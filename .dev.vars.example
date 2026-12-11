@@ -1,4 +1,7 @@
 # Lokale Secrets und Variablen. Kopieren nach .dev.vars (wird nicht eingecheckt).
+# Lokal ohne Anmeldung arbeiten:
 AUTH_DISABLED=true
-# APP_PASSWORD=1234-bitte-ändern
-# API_TOKEN=lokaler-test-token
+# Pflicht-Secrets laut wrangler.jsonc (lokal nur nötig, wenn AUTH_DISABLED nicht gesetzt ist; sonst warnt
+# Wrangler beim Start, dass sie fehlen):
+APP_PASSWORD=1234-bitte-aendern
+API_TOKEN=lokaler-test-token

@@ -1,7 +1,8 @@
-import { Braces, Download } from 'lucide-react';
+import { Braces, ChevronRight, Download, LogOut, Printer, ScanQrCode, Tags } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { Link, useNavigate } from 'react-router';
 import { formatNumber } from '../../shared/format';
-import { useItems, useLocations } from '../api/queries';
+import { useAuthStatus, useItems, useLocations, useLogout } from '../api/queries';
 import { PageHeader } from '../components/PageHeader';
 import { ThemeToggle } from '../components/ThemeToggle';
 
@@ -21,6 +22,10 @@ export function MorePage() {
   const { data: locations = [] } = useLocations();
   const low = items.filter((i) => i.is_low).length;
   const filaments = items.filter((i) => i.item_type === 'filament').length;
+  const { data: auth } = useAuthStatus();
+  const logout = useLogout();
+  const navigate = useNavigate();
+  const rowClass = 'flex min-h-14 items-center gap-3 px-4 hover:bg-stone-50 dark:hover:bg-stone-800/40';
 
   return (
     <div className="mx-auto max-w-2xl">
@@ -47,6 +52,37 @@ export function MorePage() {
           </dl>
         </Section>
 
+        <Section title="Werkzeuge">
+          <div className="card divide-y divide-stone-200 dark:divide-stone-800">
+            <Link to="/categories" className={rowClass}>
+              <Tags className="size-5 text-amber-600 dark:text-amber-400" aria-hidden />
+              <span className="flex-1">
+                <span className="block font-medium">Kategorien</span>
+                <span className="muted block text-xs">Felder für neue Teile anlegen und ändern</span>
+              </span>
+              <ChevronRight className="muted size-5" aria-hidden />
+            </Link>
+            <Link to="/print-labels" className={rowClass}>
+              <Printer className="size-5 text-amber-600 dark:text-amber-400" aria-hidden />
+              <span className="flex-1">
+                <span className="block font-medium">Etiketten drucken</span>
+                <span className="muted block text-xs">
+                  QR-Etiketten für Teile und Orte, A4 oder Etikettendrucker
+                </span>
+              </span>
+              <ChevronRight className="muted size-5" aria-hidden />
+            </Link>
+            <Link to="/scan" className={rowClass}>
+              <ScanQrCode className="size-5 text-amber-600 dark:text-amber-400" aria-hidden />
+              <span className="flex-1">
+                <span className="block font-medium">QR-Code scannen</span>
+                <span className="muted block text-xs">Etikett scannen und Teil oder Ort öffnen</span>
+              </span>
+              <ChevronRight className="muted size-5" aria-hidden />
+            </Link>
+          </div>
+        </Section>
+
         <Section title="Daten">
           <div className="card divide-y divide-stone-200 dark:divide-stone-800">
             <a
@@ -57,7 +93,7 @@ export function MorePage() {
               <Download className="size-5 text-amber-600 dark:text-amber-400" aria-hidden />
               <span className="flex-1">
                 <span className="block font-medium">Backup herunterladen</span>
-                <span className="muted block text-xs">Alle Orte und Teile als JSON-Datei</span>
+                <span className="muted block text-xs">Alle Orte, Kategorien und Teile als JSON-Datei</span>
               </span>
             </a>
             <a
@@ -75,9 +111,30 @@ export function MorePage() {
           </div>
         </Section>
 
-        <p className="muted px-1 text-xs">
-          Werkstatt-Inventar · Etiketten, QR-Scanner, Login und Offline-Modus folgen in Phase 3.
-        </p>
+        {auth?.auth_required && (
+          <Section title="Konto">
+            <div className="card">
+              <button
+                type="button"
+                className={`${rowClass} w-full text-left`}
+                disabled={logout.isPending}
+                onClick={() =>
+                  logout.mutate(undefined, { onSettled: () => void navigate('/login', { replace: true }) })
+                }
+              >
+                <LogOut className="size-5 text-red-600 dark:text-red-400" aria-hidden />
+                <span className="flex-1">
+                  <span className="block font-medium">Abmelden</span>
+                  <span className="muted block text-xs">
+                    Dieses Gerät abmelden und den Offline-Speicher leeren
+                  </span>
+                </span>
+              </button>
+            </div>
+          </Section>
+        )}
+
+        <p className="muted px-1 text-xs">Werkstatt-Inventar</p>
       </div>
     </div>
   );

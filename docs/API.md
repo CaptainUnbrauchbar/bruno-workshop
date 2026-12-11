@@ -11,8 +11,9 @@ REST-API des Workers unter `/api/*`. Die maschinenlesbare Beschreibung (OpenAPI 
 - **Zeitstempel:** ISO-8601 UTC ohne Millisekunden, z. B. `2026-12-11T14:03:00Z`.
 - **Listen:** `{ "items": [...] }` bzw. `{ "locations": [...] }`. Einzelobjekte kommen direkt.
 - **IDs** werden nie wiederverwendet. Gedruckte QR-Etiketten zeigen also nie auf ein anderes Teil.
-- **Anmeldung:** kommt erst in Phase 3. Danach gilt für Skripte `Authorization: Bearer $API_TOKEN`.
-  Lokal mit `AUTH_DISABLED=true` in `.dev.vars` braucht es keinen Header.
+- **Anmeldung:** Skripte und Agenten schicken `Authorization: Bearer $API_TOKEN`, die App nutzt ein
+  Session-Cookie (siehe [Anmeldung](#anmeldung)). Lokal mit `AUTH_DISABLED=true` in `.dev.vars` braucht es
+  nichts davon. Ohne gesetztes `APP_PASSWORD` verweigert die API jeden Zugriff (503).
 
 ### Fehler
 
@@ -36,12 +37,14 @@ Bei `validation_error` gibt es zusätzlich `details` mit den betroffenen Feldern
 
 | Code | Status | Wann |
 |---|---|---|
-| `validation_error` | 400 / 415 | Ungültige Felder, kaputtes JSON, falscher Content-Type, `weigh` bei Nicht-Filament |
-| `not_found` | 404 | Teil/Ort existiert nicht, unbekannter API-Pfad |
+| `validation_error` | 400 / 413 / 415 | Ungültige Felder, kaputtes JSON, falscher Content-Type, `weigh` bei Nicht-Filament, Bild zu groß |
+| `unauthorized` | 401 | Nicht angemeldet, Session abgelaufen, falsches Token oder Passwort |
+| `forbidden` | 403 | Schreibende Anfrage mit Cookie von fremder Herkunft (CSRF-Schutz) |
+| `not_found` | 404 | Teil/Ort/Bild existiert nicht, unbekannter API-Pfad |
 | `conflict` | 409 | Ort löschen, der nicht leer ist; Ort in eigenen Unterort verschieben |
-| `unauthorized` | 401 | ab Phase 3: nicht angemeldet |
-| `rate_limited` | 429 | ab Phase 3: zu viele Fehlversuche beim Login |
+| `rate_limited` | 429 | 5 Fehlversuche beim Login in 15 Minuten (je IP), mit `Retry-After` |
 | `internal` | 500 | Unerwarteter Fehler, Details im Worker-Log |
+| `not_configured` | 503 | `APP_PASSWORD` ist nicht gesetzt (fail closed) |
 
 ### Hinweis für Windows / PowerShell
 
@@ -52,6 +55,7 @@ Die Beispiele unten sind für Bash geschrieben.
 ```bash
 B=http://localhost:5173
 J='Content-Type: application/json'
+# Remote zusätzlich bei jedem Aufruf:  -H "Authorization: Bearer $API_TOKEN"
 ```
 
 ---
@@ -121,7 +125,9 @@ curl "$B/api/items/7"
 ### `POST /api/items` – anlegen (201)
 
 Pflicht ist nur `name`. Standardwerte: `item_type` = `part`, `category` = `Sonstiges`, `quantity` = 0,
-`attributes` = `{}`. `unit` kommt aus der Kategorie-Vorlage, sonst `Stk`. Filament hat immer `g`.
+`attributes` = `{}`. `unit` kommt aus der Kategorie, sonst `Stk`. Filament hat immer `g`.
+Eine unbekannte Kategorie wird ohne Felder angelegt. Ein bekannter Name wird auf die gespeicherte
+Schreibweise gebracht (`schrauben` → `Schrauben`). Das gilt auch für `PATCH`.
 Für Kleinteile, die nicht gezählt werden, `"stock_level": "medium"` (bzw. `low`/`high`) statt `quantity` schicken.
 
 ```bash
@@ -264,21 +270,164 @@ curl -X DELETE "$B/api/locations/4"
 
 ---
 
-## Kategorien, Export, OpenAPI
+## Bilder
+
+Fotos liegen in R2 unter `items/{id}/{uuid}.webp` (bzw. `.jpg`) und werden nur über den Worker ausgeliefert.
+Die App verkleinert sie vorher auf 800 px Breite und < 100 KB.
+
+### `PUT /api/items/:id/image` – Foto hochladen oder ersetzen
+
+Body ist das Bild selbst (`image/webp` oder `image/jpeg`, höchstens 300 KB). Antwort: das Teil mit neuem
+`image_key`. Ein vorhandenes Foto wird gelöscht.
+
+```bash
+curl -X PUT "$B/api/items/1/image" -H "Content-Type: image/webp" --data-binary @foto.webp
+```
+
+Fehler: 415 (anderer Typ), 413 (zu groß), 400 (leer oder Inhalt passt nicht zum Typ), 404 (Teil fehlt).
+
+### `DELETE /api/items/:id/image` – Foto entfernen
+
+Antwort: das Teil mit `image_key: null`.
+
+### `GET /api/images/:key`
+
+`key` ist der `image_key` des Teils. Antwort mit `Cache-Control: private, max-age=31536000, immutable`
+(der Key ändert sich bei jedem neuen Foto).
+
+```bash
+curl -o foto.webp "$B/api/images/items/1/0b8f6c1e-6d1a-4c55-9a7e-2f1d3b4c5a6e.webp"
+```
+
+---
+
+## Anmeldung
+
+Drei Wege, in dieser Reihenfolge geprüft:
+
+1. `AUTH_DISABLED=true` (nur lokal in `.dev.vars`): alles erlaubt.
+2. `Authorization: Bearer <API_TOKEN>`: für Skripte und KI-Agenten. Ohne CSRF-Prüfung, weil Browser diesen
+   Header nie automatisch mitschicken.
+3. Session-Cookie `inv_session` aus `POST /api/auth/login`: für die App. HttpOnly, Secure, SameSite=Lax,
+   180 Tage. Ist die Session älter als einen Tag, setzt die nächste Anfrage ein neues Cookie mit vollen
+   180 Tagen – ein benutztes Gerät bleibt also angemeldet. Schreibende Formular-/Text-Anfragen von fremder
+   Herkunft lehnt der CSRF-Schutz ab (403).
+
+Sonst 401. Ein neues `APP_PASSWORD` meldet alle Geräte ab (der Session-Schlüssel wird daraus abgeleitet).
+
+### `POST /api/auth/login`
+
+```bash
+curl -i -X POST "$B/api/auth/login" -H "$J" -d '{ "password": "1234" }'
+# → 204 mit Set-Cookie: inv_session=…
+```
+
+Falsch: 401 mit „Noch N Versuche“. Nach 5 Fehlversuchen in 15 Minuten je IP (`CF-Connecting-IP`): 429 mit
+`Retry-After` in Sekunden – dann auch für das richtige Passwort, bis das Fenster abgelaufen ist.
+
+### `POST /api/auth/logout`
+
+Löscht das Cookie (204). Die App leert dabei auch den Offline-Speicher.
+
+### `GET /api/auth/me`
+
+Ohne Anmeldung erreichbar.
+
+```json
+{ "authenticated": false, "auth_required": true, "password_configured": true, "public_base_url": null }
+```
+
+`public_base_url` ist die Worker-Variable `PUBLIC_BASE_URL` (Basis der QR-Etiketten), `null` = Adresse der App.
+
+---
+
+## Kategorien
+
+Eine Kategorie legt fest, welche Felder beim Anlegen eines Teils erscheinen, welche Einheit neue Teile
+bekommen und welche Werte als Chips auf der Card stehen. Teile verweisen über den Namen auf ihre Kategorie
+(`items.category`, Groß-/Kleinschreibung egal).
+
+- **Startbestand** (Migration 0004): Schrauben, Muttern, Unterlegscheiben, Einschmelzgewinde, Magnete,
+  Stellringe, Spindeln, Lager, Filament und Sonstiges.
+- **Filament-Kategorien** haben immer die Felder `nenngewicht_g`, `leergewicht_g` und `bruttogewicht_g`.
+  Sie stehen nicht in `fields` und dürfen dort auch nicht vorkommen. Einheit immer `g`, nie geschätzt.
+- **„Filament“ und „Sonstiges“** lassen sich nicht umbenennen oder löschen (409); ihre Felder schon.
+
+### Objekt `Category`
+
+```json
+{
+  "id": 1,
+  "name": "Schrauben",
+  "item_type": "part",
+  "unit": "Stk",
+  "estimate": true,
+  "fields": [
+    { "key": "gewinde", "label": "Gewinde", "kind": "select", "options": ["M2", "M2.5", "M3"] },
+    { "key": "laenge_mm", "label": "Länge", "kind": "number", "unit": "mm" },
+    { "key": "norm", "label": "Norm", "kind": "text" }
+  ],
+  "summary": ["gewinde", "laenge_mm"],
+  "item_count": 12,
+  "created_at": "2026-12-11T14:03:00Z",
+  "updated_at": "2026-12-11T14:03:00Z"
+}
+```
+
+| Feld | Bedeutung |
+|---|---|
+| `estimate` | Neue Teile standardmäßig schätzen (Wenig/Mittel/Viel) statt zählen |
+| `fields[].kind` | `text`, `number`, `select` (Vorschläge aus `options`, freie Eingabe bleibt möglich), `color` |
+| `fields[].unit` | Nur bei `number` |
+| `fields[].default` | Vorbelegung neuer Teile, passend zum Typ (Zahl bzw. `#RRGGBB`) |
+| `summary` | Bis zu 4 Keys aus `fields` für die Chips auf der Card |
 
 ### `GET /api/categories`
 
-Liefert `templates` (Vorlagen mit Feldern, siehe `src/shared/categories.ts`) und `categories` (in der DB
-verwendete Kategorien mit Anzahl). Vorlagen gibt es für Schrauben, Muttern, Unterlegscheiben,
-Einschmelzgewinde, Magnete, Stellringe, Spindeln, Lager, Filament und Sonstiges.
+Alle Kategorien alphabetisch als `{ "categories": [...] }`.
 
 ```bash
 curl "$B/api/categories"
 ```
 
+### `POST /api/categories` – anlegen (201)
+
+Pflicht ist nur `name`. Standard: `item_type` = `part`, `unit` = `Stk`, keine Felder. Name schon
+vergeben → 409. Doppelte Keys, feste Filament-Keys oder `summary`-Keys ohne Feld → 400 mit `details`.
+
+```bash
+curl -X POST "$B/api/categories" -H "$J" -d '{
+  "name": "Kabel", "unit": "m",
+  "fields": [
+    { "key": "querschnitt_mm", "label": "Querschnitt", "kind": "number", "unit": "mm" },
+    { "key": "farbe", "label": "Farbe", "kind": "select", "options": ["Rot", "Schwarz", "Blau"] }
+  ],
+  "summary": ["querschnitt_mm", "farbe"]
+}'
+```
+
+### `PATCH /api/categories/:id` – ändern oder umbenennen
+
+`fields` und `summary` werden komplett ersetzt. Ohne `summary` fallen Keys entfernter Felder aus den
+Chips. Entfernte Felder löschen keine Werte: Sie bleiben bei den Teilen als freie Attribute. Umbenennen
+ändert in einem Zug die Kategorie aller betroffenen Teile. `item_type` ist fest.
+
+```bash
+curl -X PATCH "$B/api/categories/1" -H "$J" -d '{ "name": "Zylinderschrauben" }'
+```
+
+### `DELETE /api/categories/:id` – löschen (204)
+
+Die Teile der Kategorie kommen nach „Sonstiges“ (Filament nach „Filament“), ihre Werte bleiben als freie
+Attribute erhalten.
+
+---
+
+## Export, OpenAPI
+
 ### `GET /api/export`
 
-Komplettes Backup `{ exported_at, locations, items }` als Download
+Komplettes Backup `{ exported_at, locations, categories, items }` als Download
 (`Content-Disposition: attachment; filename="inventar-JJJJ-MM-TT.json"`).
 
 ```bash

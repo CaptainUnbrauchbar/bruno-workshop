@@ -1,8 +1,10 @@
-// Rahmen der App: Tab-Leiste unten (Handy), Seitenleiste links (Desktop), Toasts, Scroll-Wiederherstellung.
+// Rahmen der App: Tab-Leiste unten (Handy), Seitenleiste links (Desktop), Toasts, Scroll-Wiederherstellung,
+// Update- und Offline-Hinweis. Beim Drucken (Etiketten) bleibt nur der Seiteninhalt.
 
-import { Boxes, Ellipsis, MapPin, Plus, Wrench, type LucideIcon } from 'lucide-react';
+import { Boxes, Ellipsis, MapPin, Plus, ScanQrCode, Wrench, type LucideIcon } from 'lucide-react';
 import { Link, Outlet, ScrollRestoration, useLocation } from 'react-router';
 import { cn } from '../lib/cn';
+import { OfflineBanner, UpdatePrompt } from './AppBanners';
 import { Toaster } from './Toaster';
 
 // Zuletzt genutzte Such-/Filterparameter der Inventarliste, damit der Tab dorthin zurückführt.
@@ -27,7 +29,13 @@ function navItems(): NavItem[] {
       match: (p) => p === '/' || (p.startsWith('/item/') && !p.startsWith('/item/new')),
     },
     { to: '/locations', label: 'Orte', icon: MapPin, match: (p) => p.startsWith('/location') },
-    { to: '/more', label: 'Mehr', icon: Ellipsis, match: (p) => p.startsWith('/more') },
+    { to: '/scan', label: 'Scannen', icon: ScanQrCode, match: (p) => p.startsWith('/scan') },
+    {
+      to: '/more',
+      label: 'Mehr',
+      icon: Ellipsis,
+      match: (p) => p.startsWith('/more') || p.startsWith('/print-labels') || p.startsWith('/categories'),
+    },
   ];
 }
 
@@ -35,9 +43,9 @@ function BottomNav({ pathname }: { pathname: string }) {
   return (
     <nav
       aria-label="Hauptnavigation"
-      className="pb-safe fixed inset-x-0 bottom-0 z-30 border-t border-stone-200 bg-white/95 backdrop-blur-md lg:hidden dark:border-stone-800 dark:bg-stone-900/95"
+      className="pb-safe fixed inset-x-0 bottom-0 z-30 border-t border-stone-200 bg-white/95 backdrop-blur-md lg:hidden print:hidden dark:border-stone-800 dark:bg-stone-900/95"
     >
-      <ul className="mx-auto grid h-nav max-w-md grid-cols-3">
+      <ul className="mx-auto grid h-nav max-w-md grid-cols-4">
         {navItems().map(({ to, label, icon: Icon, match }) => {
           const active = match(pathname);
           return (
@@ -70,7 +78,7 @@ function BottomNav({ pathname }: { pathname: string }) {
 
 function Sidebar({ pathname }: { pathname: string }) {
   return (
-    <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r border-stone-200 bg-white px-4 py-5 lg:flex dark:border-stone-800 dark:bg-stone-900">
+    <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r border-stone-200 bg-white px-4 py-5 lg:flex print:hidden dark:border-stone-800 dark:bg-stone-900">
       <Link to="/" className="mb-6 flex items-center gap-2.5 px-2">
         <span className="flex size-9 items-center justify-center rounded-xl bg-amber-400 text-stone-950">
           <Wrench className="size-5" aria-hidden />
@@ -115,13 +123,17 @@ function Sidebar({ pathname }: { pathname: string }) {
 export function AppShell() {
   const { pathname } = useLocation();
   return (
-    <div className="min-h-dvh lg:pl-64">
+    <div className="min-h-dvh lg:pl-64 print:min-h-0 print:pl-0">
       <Sidebar pathname={pathname} />
-      <main className="pb-[calc(var(--spacing-nav)+env(safe-area-inset-bottom))] lg:pb-0">
+      <OfflineBanner />
+      <main className="pb-[calc(var(--spacing-nav)+env(safe-area-inset-bottom))] lg:pb-0 print:pb-0">
         <Outlet />
       </main>
       <BottomNav pathname={pathname} />
-      <Toaster />
+      <div className="print:hidden">
+        <Toaster />
+      </div>
+      <UpdatePrompt />
       <ScrollRestoration />
     </div>
   );

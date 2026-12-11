@@ -12,6 +12,7 @@ import {
 import { tokenizeSearch } from '../../shared/format';
 import type { Attributes, Item, ItemCreate, ItemPatch, ItemType } from '../../shared/schemas';
 import { notFound, validationError } from '../lib/errors';
+import { ensureCategoryStatement, lookupCategory } from './categories';
 import {
   IS_LOW_SQL,
   ITEM_COLUMNS,
@@ -134,7 +135,10 @@ export async function createItem(db: D1Database, input: ItemCreate): Promise<Ite
   await assertLocationExists(db, input.location_id);
 
   let { quantity, attributes } = input;
-  let unit = input.unit ?? defaultUnit(input.item_type, input.category);
+  // Bekannte Kategorie: deren Schreibweise und Einheit; eine unbekannte wird unten ohne Felder angelegt.
+  const category = await lookupCategory(db, input.category);
+  const categoryName = category?.name ?? input.category;
+  let unit = input.unit ?? defaultUnit(input.item_type, category);
   // Filament wird gewogen, nie geschätzt.
   let stockLevel = input.stock_level ?? null;
   if (input.item_type === 'filament') {
@@ -144,7 +148,7 @@ export async function createItem(db: D1Database, input: ItemCreate): Promise<Ite
   }
 
   const now = nowIso();
-  const row = await db
+  const insert = db
     .prepare(
       `INSERT INTO items (item_type, name, category, location_id, quantity, min_quantity, stock_level, unit,
                           notes, attributes, created_at, updated_at)
@@ -154,7 +158,7 @@ export async function createItem(db: D1Database, input: ItemCreate): Promise<Ite
     .bind(
       input.item_type,
       input.name,
-      input.category,
+      categoryName,
       input.location_id ?? null,
       quantity,
       input.min_quantity ?? null,
@@ -164,8 +168,12 @@ export async function createItem(db: D1Database, input: ItemCreate): Promise<Ite
       JSON.stringify(attributes),
       now,
       now,
-    )
-    .first<{ id: number }>();
+    );
+  const statements = category
+    ? [insert]
+    : [ensureCategoryStatement(db, categoryName, input.item_type, unit), insert];
+  const results = await db.batch<{ id: number }>(statements);
+  const row = results.at(-1)?.results[0];
   if (!row) throw new Error('INSERT lieferte keine ID');
   return getItem(db, row.id);
 }
@@ -196,7 +204,16 @@ export async function updateItem(db: D1Database, id: number, patch: ItemPatch): 
     ({ quantity, attributes } = applyFilamentRules(attributes, quantity, preferWeight));
   }
 
-  await db
+  // Andere Kategorie: bekannte Schreibweise übernehmen bzw. die Kategorie ohne Felder anlegen.
+  let categoryName = existing.category;
+  let ensureCategory: D1PreparedStatement | null = null;
+  if (patch.category !== undefined && patch.category !== existing.category) {
+    const category = await lookupCategory(db, patch.category);
+    categoryName = category?.name ?? patch.category;
+    if (!category) ensureCategory = ensureCategoryStatement(db, categoryName, itemType, unit);
+  }
+
+  const update = db
     .prepare(
       `UPDATE items SET item_type = ?, name = ?, category = ?, location_id = ?, quantity = ?, min_quantity = ?,
                         stock_level = ?, unit = ?, notes = ?, attributes = ?, updated_at = ?
@@ -205,7 +222,7 @@ export async function updateItem(db: D1Database, id: number, patch: ItemPatch): 
     .bind(
       itemType,
       patch.name ?? existing.name,
-      patch.category ?? existing.category,
+      categoryName,
       patch.location_id !== undefined ? patch.location_id : existing.location_id,
       quantity,
       patch.min_quantity !== undefined ? patch.min_quantity : existing.min_quantity,
@@ -215,8 +232,8 @@ export async function updateItem(db: D1Database, id: number, patch: ItemPatch): 
       JSON.stringify(attributes),
       nowIso(),
       id,
-    )
-    .run();
+    );
+  await db.batch(ensureCategory ? [ensureCategory, update] : [update]);
   return getItem(db, id);
 }
 
@@ -228,6 +245,24 @@ export async function deleteItem(db: D1Database, id: number): Promise<{ image_ke
     .first<{ image_key: string | null }>();
   if (!row) throw notFound(`Teil #${id} wurde nicht gefunden.`);
   return row;
+}
+
+/** Setzt oder entfernt das Foto und liefert den bisherigen R2-Key zum Aufräumen. */
+export async function setItemImage(
+  db: D1Database,
+  id: number,
+  imageKey: string | null,
+): Promise<{ item: Item; previousKey: string | null }> {
+  const row = await db
+    .prepare('SELECT image_key FROM items WHERE id = ?')
+    .bind(id)
+    .first<{ image_key: string | null }>();
+  if (!row) throw notFound(`Teil #${id} wurde nicht gefunden.`);
+  await db
+    .prepare('UPDATE items SET image_key = ?, updated_at = ? WHERE id = ?')
+    .bind(imageKey, nowIso(), id)
+    .run();
+  return { item: await getItem(db, id), previousKey: row.image_key };
 }
 
 /**
@@ -284,15 +319,4 @@ export async function weighFilament(db: D1Database, id: number, bruttogewicht: n
     .bind(quantity, JSON.stringify(attributes), nowIso(), id)
     .run();
   return getItem(db, id);
-}
-
-/** In der DB verwendete Kategorien mit Anzahl Teile. */
-export async function listUsedCategories(db: D1Database): Promise<{ name: string; count: number }[]> {
-  const { results } = await db
-    .prepare(
-      `SELECT category AS name, count(*) AS count FROM items
-       GROUP BY category COLLATE NOCASE ORDER BY category COLLATE NOCASE`,
-    )
-    .all<{ name: string; count: number }>();
-  return results;
 }

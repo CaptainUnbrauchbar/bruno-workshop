@@ -3,8 +3,8 @@
 import { AttributeValueSchema, type Attributes, type Item, type Location } from '../../shared/schemas';
 
 /** ISO-8601 UTC ohne Millisekunden, z. B. 2026-12-11T14:03:00Z. */
-export function nowIso(): string {
-  return new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
+export function nowIso(date = new Date()): string {
+  return date.toISOString().replace(/\.\d{3}Z$/, 'Z');
 }
 
 /**

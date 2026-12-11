@@ -3,7 +3,7 @@
 
 import type { ErrorCode, ErrorResponse } from '../../shared/schemas';
 
-export type ErrorStatus = 400 | 401 | 404 | 409 | 413 | 415 | 429 | 500 | 503;
+export type ErrorStatus = 400 | 401 | 403 | 404 | 409 | 413 | 415 | 429 | 500 | 503;
 
 export type ErrorDetail = { path: string; message: string };
 
@@ -29,3 +29,8 @@ export const notFound = (message: string) => new AppError('not_found', 404, mess
 export const validationError = (message: string, details?: ErrorDetail[]) =>
   new AppError('validation_error', 400, message, details);
 export const conflict = (message: string) => new AppError('conflict', 409, message);
+export const unauthorized = (message = 'Bitte anmelden.') => new AppError('unauthorized', 401, message);
+export const rateLimited = (message: string) => new AppError('rate_limited', 429, message);
+export const notConfigured = (message: string) => new AppError('not_configured', 503, message);
+export const payloadTooLarge = (message: string) => new AppError('validation_error', 413, message);
+export const unsupportedMediaType = (message: string) => new AppError('validation_error', 415, message);

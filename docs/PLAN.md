@@ -10,7 +10,7 @@ dieses Dokument enthält die konkreten Aufgaben, Detailentscheidungen und Abnahm
 | 0 | Planung, CLAUDE.md, dieser Plan | ✅ abgeschlossen 2026-12-11 |
 | 1 | Fundament: Setup, Wrangler, D1-Migrationen, Seed, API, Tests | ✅ abgeschlossen 2026-12-11 |
 | 2 | Kern-UI: Mobile + Desktop, Suche, Quick-Actions, Formular, Filament | ✅ abgeschlossen 2026-12-11 |
-| 3 | PWA & Extras: Bilder/R2, QR-Scanner, Etiketten, Login, Offline-Cache | ⏳ wartet auf Go |
+| 3 | PWA & Extras: Bilder/R2, QR-Scanner, Etiketten, Login, Offline-Cache | 🔧 Code fertig, lokal abgenommen und deployt (2026-12-11, inkl. Ergänzung Kategorien/Spulen und Migration 0004 remote); Handy-, Druck- und Installationstest offen |
 
 ## Arbeitsweise
 
@@ -55,14 +55,14 @@ dieses Dokument enthält die konkreten Aufgaben, Detailentscheidungen und Abnahm
 | @tanstack/react-query | 5.108 ✔ | |
 | tailwindcss + @tailwindcss/vite | 4.3 ✔ | |
 | **lucide-react** | **1.89** ✔ | Icons, siehe Abweichung B1. In 1.x heißen einige Icons anders (`Trash`, `TriangleExclamationPoint`) |
-| vite-plugin-pwa + @vite-pwa/assets-generator | 2.0 | Phase 3. Peer: vite bis ^8 |
-| barcode-detector | 3.2 | Phase 3. Bringt `zxing-wasm` mit |
-| qrcode | 1.5 | Phase 3. SVG-Ausgabe für Etiketten |
+| vite-plugin-pwa + @vite-pwa/assets-generator | 2.0 ✔ | Peer: vite bis ^8. Dazu `workbox-window` 7.4 |
+| **barcode-detector** | **3.2.5** ✔ (exakt) | Bringt `zxing-wasm` 3.1.8 mit (exakt), siehe Abweichung C2 |
+| qrcode | 1.5 ✔ | SVG-Ausgabe für Etiketten, Typen aus `@types/qrcode` |
 | **vitest** | **5.1** ✔ | Siehe Abweichung A2 |
 | **@cloudflare/vitest-plugin** | **1.11** ✔ | Nachfolger von `@cloudflare/vitest-pool-workers` (umbenannt). Peer: vitest ^4.1 \|\| ^5 |
 | typescript | 7.0 ✔ | `tsc -b` mit Projekt-Referenzen läuft |
 | prettier | 3.10 ✔ | `npm run format` |
-| cloudflared (npm) | 0.9 | Phase 3. Nur für Quick-Tunnel beim Handy-Test |
+| cloudflared (npm) | 0.9 | Nicht installiert, siehe Abweichung C7 |
 
 Beim Installieren Peer-Warnungen ernst nehmen und die Versionen hier aktualisieren.
 
@@ -73,7 +73,7 @@ Beim Installieren Peer-Warnungen ernst nehmen und die Versionen hier aktualisier
 | A1 | `@cloudflare/vite-plugin` auf `~1.72.1` festgelegt statt 2.0 | 2.0 (erschienen 2026-12-08) verlangt `cloudflare.config.ts` aus dem neuen Paket `cf` und ignoriert `wrangler.jsonc`. Wrangler-CLI, D1-Befehle und Vitest-Plugin nutzen aber `wrangler.jsonc`. 1.72.1 unterstützt Vite 8. **Später als eigene Aufgabe prüfen:** Umstieg auf `cloudflare.config.ts` + `cf`-CLI, sobald das Ökosystem (wrangler, vitest-plugin, Doku) nachgezogen hat. |
 | A2 | Vitest 5.1 statt 4.x, `@cloudflare/vitest-plugin` statt `@cloudflare/vitest-pool-workers` | Das alte Paket ist umbenannt und veraltet und brachte 7 Sicherheitslücken (alte miniflare/wrangler-Kopie). Der Nachfolger unterstützt Vitest 5, damit entfällt der Grund für Vitest 4. Konfiguration über `cloudflareTest()` in `vitest.config.ts`, Requests über `exports.default.fetch()` aus `cloudflare:workers`. |
 | A3 | `compatibility_date` bleibt `2026-12-01` | Das Vite-Plugin 1.72.1 bringt workerd 1.20261201 mit. Ein neueres Datum würde `npm run dev` brechen. |
-| A4 | `"secrets": { "required": [] }` in `wrangler.jsonc`, `cf-typegen` mit `--strict-vars=false` | Sonst übernimmt `wrangler types` die Werte aus der lokalen `.dev.vars` in den `Env`-Typ (nicht reproduzierbar). Secrets sind in `src/worker/env.ts` von Hand als optional typisiert. |
+| A4 | `"secrets": { "required": [] }` in `wrangler.jsonc`, `cf-typegen` mit `--strict-vars=false` *(in Phase 3 durch C9 ersetzt)* | Sonst übernimmt `wrangler types` die Werte aus der lokalen `.dev.vars` in den `Env`-Typ (nicht reproduzierbar). Secrets sind in `src/worker/env.ts` von Hand als optional typisiert. |
 | A5 | `allowScripts` für `workerd` und `esbuild` in `package.json` | npm 11 führt Install-Skripte nur nach Freigabe aus. Freigabe per Paketname, damit Updates nicht erneut blockiert werden. |
 | A6 | Zusätzliche Dateien | `tsconfig.base.json` (gemeinsame Optionen), `tsconfig.shared.json` (prüft, dass `src/shared/` nur die ES-Bibliothek nutzt), `test/tsconfig.json`, `vitest.config.ts`, `src/worker/lib/openapi.ts` (Router, Validierungsfehler, Response-Bausteine), `src/worker/services/common.ts` (Orts-CTE, Row-Mapping), `src/client/main.ts` (Platzhalter), `.prettierignore`, `worker-configuration.d.ts` (erzeugt, eingecheckt) |
 | A7 | Kleine API-Ergänzungen | Fehler mit optionalem `details`-Array bei `validation_error`; falscher/fehlender Content-Type → 415; `DELETE /api/items/:id` löscht ein vorhandenes R2-Bild schon jetzt; Suche normalisiert Dezimalkomma (`1,75` findet `1.75`); `GET /api/export` mit `Content-Disposition` |
@@ -225,7 +225,7 @@ Teile:
   - `syncFilament(attributes, quantity)`
   - Regel: Bei Filament wird `bruttogewicht_g = leergewicht_g + quantity` immer synchron gehalten
     (auch nach `adjust`), sobald `leergewicht_g` bekannt ist.
-- **`categories.ts`:** Vorlagen.
+- **`categories.ts`:** Vorlagen. *Seit C15 liegen die Kategorien in D1; die Liste unten ist ihr Startbestand.*
   - Form: `{ name, item_type, unit, fields: FieldDef[], summary: string[] }`
   - `FieldDef = { key, label, kind: 'text'|'number'|'select'|'color', unit?, options?, default? }`
   - `summary` legt die Attribut-Chips auf der Card fest.
@@ -444,7 +444,7 @@ Kleinteile wie Schrauben werden oft nicht gezählt; wichtig ist nur, rechtzeitig
   3. `Authorization: Bearer` gleich `API_TOKEN` (zeitkonstant verglichen) → durchlassen.
   4. Gültiges Session-Cookie → durchlassen.
   5. Sonst 401.
-- **Session-Cookie:** `inv_session = base64url(payload).base64url(HMAC-SHA256)` mit Payload `{ iat, exp }` und 180 Tagen Laufzeit.
+- **Session-Cookie:** `inv_session = base64url(payload).base64url(HMAC-SHA256)` mit Payload `{ iat, exp }` und 180 Tagen Laufzeit, gleitend verlängert (siehe C8).
   - Schlüssel aus `APP_PASSWORD` abgeleitet (HKDF/SHA-256)
   - Flags: `HttpOnly; Secure; SameSite=Lax; Path=/`
 - **Login:** Passwort und `APP_PASSWORD` werden erst gehasht und dann zeitkonstant verglichen. Nach 5 Fehlversuchen in 15 Minuten pro IP (`CF-Connecting-IP`) → 429.
@@ -480,13 +480,101 @@ Kleinteile wie Schrauben werden oft nicht gezählt; wichtig ist nur, rechtzeitig
   6. `npm run deploy`
   7. Optional eigene Domain, PWA auf Android installieren
 
-### Abnahme Phase 3
+### Ergänzung: Kategorien verwalten, Spulen-Leergewichte (Wunsch vom 2026-12-11)
+
+Vor dem ersten echten Einsatz soll man Kategorien selbst anlegen und ändern können, samt der Felder, die
+beim Anlegen eines Teils erscheinen. Beim Filament soll das Leergewicht der Spule je Hersteller
+vorgeschlagen werden.
+
+- **Tabelle `categories`** (Migration `0004_categories.sql`):
+  - Spalten `id, name (UNIQUE, NOCASE), item_type, unit, estimate, fields JSON, summary JSON, created_at,
+    updated_at`.
+  - Die Migration übernimmt die bisherigen Vorlagen (Schrauben … Sonstiges) und alle Kategorien, die Teile
+    schon benutzen.
+  - Teile verweisen weiter über den Namen (`items.category`).
+- **API:**
+  - `GET/POST /api/categories`, `PATCH/DELETE /api/categories/:id`. Die Liste hat die Form
+    `{ categories: [...] }` mit `item_count`.
+  - Umbenennen ändert die Kategorie aller betroffenen Teile.
+  - Löschen verschiebt deren Teile nach „Sonstiges“ (Filament nach „Filament“); ihre Werte bleiben als
+    freie Attribute erhalten.
+  - Speichert man ein Teil mit einer unbekannten Kategorie, wird sie ohne Felder angelegt. Ein bekannter
+    Name wird auf die gespeicherte Schreibweise gebracht.
+- **Feste Teile:**
+  - „Filament“ und „Sonstiges“ lassen sich weder umbenennen noch löschen; ihre Felder sind änderbar.
+  - Jede Filament-Kategorie hat die Gewichtsfelder Nenn-, Leer- und Bruttogewicht fest eingebaut. Sie
+    stehen im Code (`FILAMENT_WEIGHT_FIELDS`), nicht in der DB.
+- **UI:**
+  - Mehr › Kategorien (`/categories`): Liste mit Anzahl Teile und Feldern.
+  - Formular `/categories/new` bzw. `/categories/:id`: Name, Art (nur beim Anlegen), Standardeinheit,
+    „standardmäßig schätzen“, Felder.
+  - Ein Feld hat Bezeichnung, Typ (Text/Zahl/Auswahl/Farbe), Einheit, Auswahlwerte, Vorbelegung und „auf
+    der Karte zeigen“ (max. 4). Felder lassen sich verschieben und entfernen.
+  - Der Schlüssel wird aus Bezeichnung und Einheit gebildet (`Länge` + mm → `laenge_mm`). Bei bestehenden
+    Feldern bleibt er fest, damit vorhandene Werte zugeordnet bleiben.
+  - Eigener Chunk per `React.lazy`.
+- **Spulen-Leergewichte:**
+  - Liste des Nutzers in `src/shared/spools.ts` (Schätzwerte; Varianten wie Karton/Kunststoff getrennt).
+  - Im Filament-Formular steht „Eigenschaften“ vor „Gewicht“.
+  - Das Herstellerfeld ist eine Auswahlliste mit Freitext. Die Liste enthält die Hersteller aus
+    `spools.ts` und die schon benutzten Werte.
+  - Eindeutiger Treffer: Das Leergewicht wird vorbelegt, solange es nicht von Hand geändert wurde.
+    Mehrere Spulenarten: Auswahl als Chips.
+  - Andere Textfelder bieten ebenfalls bereits benutzte Werte derselben Kategorie zur Auswahl an.
+- **Abnahme (lokal ✔ 2026-12-11)**, Headless-Chrome 360 px und 1280 px gegen den Dev-Server:
+  - Mehr › Kategorien listet den Startbestand nach Art.
+  - „Kabel“ mit Einheit m, Zahlenfeld mit mm und Auswahlfeld anlegen → Keys `querschnitt_mm`, `farbe`.
+    Im Teile-Formular erscheinen beide Felder, die Einheit m und die Auswahl-Chips.
+  - Umbenennen „Lager“ → „Kugellager“ ändert Teil #6 mit. Löschen fragt nach.
+  - „Filament“: Name gesperrt, kein Löschen.
+  - Filament-Formular: „Eigenschaften“ vor „Gewicht“. Die Hersteller-Liste (24 Einträge) filtert beim
+    Tippen und ist per Pfeiltaste und Enter bedienbar, ohne abzuschicken.
+  - „Bambu Lab“ → Leergewicht 256 g; „Inland“ → drei Spulen-Chips direkt unter dem Leergewicht,
+    „Karton“ → 142 g.
+  - Kein Überlauf, keine Touch-Ziele unter 40 px (außer dem unsichtbaren Farbfeld aus Phase 2 in seiner
+    48-px-Fläche), Konsole ohne Fehler.
+  - `npm run typecheck`, `npm run test` (240 Tests), `npm run build` und `prettier --check` grün.
+
+### Abweichungen vom Plan (Phase 3)
+
+| # | Abweichung | Grund |
+|---|---|---|
+| C1 | Migration heißt `0003_login_attempts.sql` | `0002` ist seit Phase 2 der geschätzte Bestand |
+| C2 | `barcode-detector` 3.2.5 statt 3.2.6, damit `zxing-wasm` 3.1.8 statt 3.1.9 | 3.2.6 und 3.1.9 erschienen erst in der Nacht zum 2026-12-11. Lieferketten-Vorsicht: lieber die seit Wochen verbreiteten Versionen |
+| C3 | `npm audit` meldet 4 mittlere Lücken in `glob`/`minimatch` unter `workbox-build` | Nur Build-Werkzeug, verarbeitet ausschließlich unsere eigenen Muster; die Behebung bräuchte einen Major-Sprung von `glob` (11 → 15) innerhalb von `workbox-build`. Bewusst akzeptiert, bei neuem `vite-plugin-pwa` erneut prüfen |
+| C4 | CSRF-Prüfung nur für Anfragen mit Session-Cookie | Hono stuft Anfragen ohne `Content-Type` als `text/plain` ein; `DELETE` per curl mit Bearer-Token würde sonst mit 403 scheitern. Bearer-Header sendet kein Browser automatisch |
+| C5 | `GET /api/auth/me` liefert zusätzlich `password_configured` und `public_base_url` | Die Login-Seite kann „Server nicht eingerichtet“ anzeigen, und die Etiketten brauchen die Worker-Variable `PUBLIC_BASE_URL` ohne extra Request |
+| C6 | Bilder: `image/webp` oder `image/jpeg`, Dateiendung passend; `PUT`/`DELETE …/image` antworten mit dem Teil | Der JPEG-Fallback der Komprimierung braucht die Gegenstelle; der Client aktualisiert so direkt seinen Cache |
+| C7 | `cloudflared` nicht als devDependency installiert | Sein Install-Skript lädt ein Binary nach, und ein Quick-Tunnel macht den Dev-Server (lokal ohne Login) öffentlich erreichbar. Nur nach ausdrücklicher Zustimmung des Nutzers starten |
+| C8 | Gleitende Session: älter als 1 Tag → neues Cookie mit vollen 180 Tagen | Wunsch des Nutzers (2026-12-11): auf eigenem PC und Android-Handy nicht ständig anmelden. Jedes eigene Gerät meldet sich einmal an und bleibt angemeldet, solange es mindestens alle 180 Tage benutzt wird; fremde Geräte brauchen das Passwort. Geräteerkennung per IP wäre unzuverlässig (Mobilfunk, wechselnde Adressen). Alle Geräte abmelden: `APP_PASSWORD` ändern |
+| C9 | `wrangler.jsonc`: `secrets.required = ["APP_PASSWORD", "API_TOKEN"]`, `AUTH_DISABLED` als Variable (Standard leer) | Korrigiert A4: Mit `secrets` in der Konfiguration lädt Wrangler aus `.dev.vars` nur dort deklarierte Namen – bei leerer Liste kam `AUTH_DISABLED=true` nie im Worker an. Jetzt entstehen die Typen reproduzierbar aus der Konfiguration, `.dev.vars` überschreibt `AUTH_DISABLED` lokal, und `wrangler deploy` prüft, dass beide Secrets gesetzt sind. `src/worker/env.ts` typisiert nichts mehr von Hand |
+| C10 | Foto auch im Formular: wird beim Auswählen verkleinert und nach dem Speichern hochgeladen | Beim Anlegen am Handy ist das der natürliche Moment fürs Foto; ein neues Teil hat vor dem Speichern noch keine ID. Auf der Detailseite (Tipp aufs Vorschaubild) wird sofort hochgeladen |
+| C11 | Icons einmalig mit `npm run pwa-assets` erzeugt und eingecheckt, nicht bei jedem Build | Der Build braucht so kein `sharp`; die Icons ändern sich selten |
+| C12 | TanStack Query: Abfragen `networkMode: 'offlineFirst'`, Mutationen `'always'` | Abfragen erreichen offline den Service-Worker-Cache; Schreibzugriffe scheitern offline sofort (Rollback + Toast) statt still in einer Warteschlange zu warten. Zusätzlich sind die Schreib-Knöpfe offline gesperrt |
+| C13 | Scanner und Etiketten per `React.lazy` + `Suspense` statt Router-`lazy` | Router-`lazy` warnt beim direkten Aufruf (fehlendes `HydrateFallback`) und blendet die AppShell aus |
+| C14 | Zusätzliche Dateien | Worker: `lib/session.ts` (Token, WebCrypto), `lib/auth.ts` (Middleware), `services/auth.ts` (Login-Sperre), `routes/auth.ts`, `routes/images.ts`; geteilt: `shared/images.ts`; Client: `lib/image.ts`, `lib/scan.ts`, `lib/labels.ts`, `lib/online.ts`, `ImagePicker`, `PhotoSheet`, `AppBanners` (Update/Offline), Seiten `LoginPage`, `ScanPage`, `LabelsPage`; `pwa-assets.config.ts`, `public/` (Icons); Tests `test/api/auth.test.ts`, `test/api/images.test.ts`, `test/unit/client/scan-labels.test.ts` |
+| C15 | Kategorien in D1 (Tabelle `categories`, Migration 0004) statt als Vorlagen in `src/shared/categories.ts`; `GET /api/categories` liefert `{ categories: [...] }` statt `{ templates, categories }` | Wunsch des Nutzers: Kategorien samt Feldern selbst anlegen und ändern. `categories.ts` enthält nur noch Konstanten und die Logik (Index, Vorlage für ein Teil, Prüfung). Der Client lädt die Kategorien als eigene Abfrage (offline aus dem Cache `api-data`); B3 gilt weiter für die Anzahl Teile je Kategorie |
+| C16 | Filament-Gewichtsfelder fest im Code, „Filament“ und „Sonstiges“ nicht umbenenn- oder löschbar | Filament-Rechnung, Standardwerte und die Kategorie neuer bzw. verwaister Teile hängen an diesen Namen und Keys |
+| C17 | Spulen-Leergewichte je Hersteller, Herstellerfeld als Auswahlliste mit Freitext, im Filament-Formular „Eigenschaften“ vor „Gewicht“ | Wunsch des Nutzers: erst Hersteller wählen, dann ist das Leergewicht vorbelegt. Neue Komponente `Combobox` statt `<datalist>` (hakelt am Handy) |
+
+### Abnahme Phase 3 (Stand 2026-12-11)
+
+Lokal geprüft mit Headless-Chrome (Handy-Emulation 360 px, Fake-Kamera) gegen Dev-Server und Produktions-Build
+(`vite preview` mit Anmeldung). Was ein echtes Handy, einen echten Drucker oder die öffentliche Adresse
+braucht, ist mit **offen** markiert und folgt nach dem Deploy (siehe docs/DEPLOY.md).
+
 - [ ] Foto vom Handy erscheint unter 100 KB in R2 und in der Liste
+  - lokal ✔: 3000 × 2000-Foto → WebP 800 × 533, 72 KB in R2, sichtbar in Liste und Detail; Ersetzen löscht das alte Objekt; Foto beim Anlegen im Formular ✔
+  - **offen:** Foto mit der echten Handykamera
 - [ ] QR-Scan eines gedruckten Etiketts öffnet das Teil (in der App und mit der normalen Kamera-App)
-- [ ] Etiketten-PDF für A4 und 62×29 mm sauber ausgerichtet
-- [ ] Ohne Login 401; falsche PIN 5× → 429; Bearer-Token funktioniert mit curl
+  - lokal ✔: Fake-Kamera zeigt QR für `/item/3` → App öffnet Teil #3; zxing-WASM von eigener Origin; ohne Kamera Hinweis + Eingabe der Nummer
+  - **offen:** gedrucktes Etikett, normale Kamera-App (braucht die öffentliche Adresse in den QR-Codes)
+- [x] Etiketten-PDF für A4 und 62×29 mm sauber ausgerichtet: PDF-Seiten 210 × 297, 62 × 29 und 30 × 15 mm (±0,2 mm Rundung von Chrome), Raster 3 × 8 à 70 × 37 mm ab 0,5 mm oben, Startfeld verschiebt auf Folgeseite. **Offen:** Probedruck auf einem echten Bogen
+- [x] Ohne Login 401; falsche PIN 5× → 429 (`Retry-After: 900`); Bearer-Token funktioniert mit curl (auch gegen den Produktions-Build)
 - [ ] App auf Android installierbar, Liste und Details offline lesbar, Update-Hinweis erscheint nach neuem Deploy
-- [ ] `npm run typecheck`, `npm run test`, `npm run build` grün
+  - lokal ✔: Manifest + Service Worker, Precache 16 Einträge ohne WASM; bei gestopptem Server und offline: Liste (9 Teile), Details und Foto aus dem Cache, Offline-Banner, Schreib-Knöpfe gesperrt; geänderter `sw.js` → „Neue Version verfügbar“ → „Neu laden“ aktiviert ihn; Abmelden leert Cookie und API-Caches
+  - **offen:** Installation auf dem Android-Handy (braucht HTTPS-Deploy)
+- [x] `npm run typecheck`, `npm run test`, `npm run build` grün
 
 ---
 

@@ -1,4 +1,4 @@
-// Lokale D1 löschen, Migrationen anwenden und Beispieldaten laden.
+// Lokale D1 und lokale Fotos (R2) löschen, Migrationen anwenden und Beispieldaten laden.
 // Plattformübergreifend (Windows/macOS/Linux): ruft wrangler direkt über Node auf, ohne Shell.
 // Achtung: Der Dev-Server (`npm run dev`) sollte dabei nicht laufen, da er die DB-Datei offen hält.
 
@@ -10,6 +10,8 @@ import { fileURLToPath } from 'node:url';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const d1State = join(root, '.wrangler', 'state', 'v3', 'd1');
+// Die Beispieldaten haben keine Fotos; alte lokale Bilder wären danach verwaist.
+const r2State = join(root, '.wrangler', 'state', 'v3', 'r2');
 const require = createRequire(import.meta.url);
 const wranglerBin = join(dirname(require.resolve('wrangler/package.json')), 'bin', 'wrangler.js');
 
@@ -42,6 +44,10 @@ if (existsSync(d1State)) {
   }
 } else {
   console.log('Keine lokale D1 vorhanden – lege sie neu an.');
+}
+if (existsSync(r2State)) {
+  rmSync(r2State, { recursive: true, force: true });
+  console.log(`Lokale Fotos (R2) gelöscht: ${r2State}`);
 }
 
 wrangler(['d1', 'migrations', 'apply', 'inventory', '--local']);

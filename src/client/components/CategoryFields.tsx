@@ -3,6 +3,7 @@
 import type { CategoryTemplate, FieldDef } from '../../shared/schemas';
 import type { FormErrors } from '../lib/itemForm';
 import { ColorField } from './ColorField';
+import { Combobox } from './Combobox';
 import { FormField, SuggestionChips, UnitInput } from './FormField';
 
 interface CategoryFieldsProps {
@@ -11,26 +12,40 @@ interface CategoryFieldsProps {
   errors: FormErrors;
   onChange: (key: string, value: string) => void;
   /** Felder, die das Formular selbst darstellt (z. B. Filament-Gewichte in eigenem Abschnitt). */
-  exclude?: string[];
+  exclude?: readonly string[];
+  /** Auswahlliste je Key für Textfelder (z. B. Hersteller, bereits benutzte Werte). */
+  suggestions?: Readonly<Record<string, readonly string[]>>;
 }
 
 function FieldInput({
   field,
   value,
   error,
+  suggestions,
   onChange,
   onChangeOther,
 }: {
   field: FieldDef;
   value: string;
   error?: string;
+  suggestions?: readonly string[];
   onChange: (value: string) => void;
   onChangeOther: (key: string, value: string) => void;
 }) {
   return (
     <FormField label={field.label} error={error}>
       {(props) =>
-        field.kind === 'color' ? (
+        field.kind === 'text' && suggestions && suggestions.length > 0 ? (
+          <Combobox
+            id={props.id}
+            describedBy={props['aria-describedby']}
+            label={field.label}
+            options={suggestions}
+            invalid={Boolean(error)}
+            value={value}
+            onChange={onChange}
+          />
+        ) : field.kind === 'color' ? (
           <ColorField
             id={props.id}
             value={value}
@@ -65,7 +80,14 @@ function FieldInput({
   );
 }
 
-export function CategoryFields({ template, values, errors, onChange, exclude = [] }: CategoryFieldsProps) {
+export function CategoryFields({
+  template,
+  values,
+  errors,
+  onChange,
+  exclude = [],
+  suggestions = {},
+}: CategoryFieldsProps) {
   const fields = template.fields.filter((f) => !exclude.includes(f.key));
   if (fields.length === 0) return null;
   return (
@@ -76,6 +98,7 @@ export function CategoryFields({ template, values, errors, onChange, exclude = [
           field={field}
           value={values[field.key] ?? ''}
           error={errors[`fields.${field.key}`]}
+          suggestions={suggestions[field.key]}
           onChange={(value) => onChange(field.key, value)}
           onChangeOther={(key, value) => {
             // Farbname nur vorbelegen, wenn noch keiner eingetragen ist.

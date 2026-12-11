@@ -5,6 +5,7 @@ import type { Location } from '../../shared/schemas';
 import { ApiError, errorMessage } from '../api/client';
 import { useCreateLocation, useLocations, useUpdateLocation } from '../api/queries';
 import { moveTargets } from '../lib/locations';
+import { OFFLINE_HINT, useOnline } from '../lib/online';
 import { BottomSheet } from './BottomSheet';
 import { FormField } from './FormField';
 
@@ -45,6 +46,7 @@ function LocationForm(props: LocationSheetProps) {
     [locations, editing],
   );
   const pending = create.isPending || update.isPending;
+  const online = useOnline();
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -115,7 +117,8 @@ function LocationForm(props: LocationSheetProps) {
           {error}
         </p>
       )}
-      <button type="submit" className="btn btn-primary w-full" disabled={pending}>
+      {!online && <p className="muted text-sm">{OFFLINE_HINT}</p>}
+      <button type="submit" className="btn btn-primary w-full" disabled={pending || !online}>
         {pending ? 'Speichere …' : props.mode === 'create' ? 'Anlegen' : 'Speichern'}
       </button>
     </form>

@@ -12,7 +12,7 @@ import {
   summaryChips,
 } from '../../../src/client/lib/attributes';
 import { AttributesSchema } from '../../../src/shared/schemas';
-import { makeItem } from '../fixtures';
+import { categoryIndex as index, makeItem } from '../fixtures';
 
 describe('normalizeAttributeKey', () => {
   it('macht aus freier Eingabe einen gültigen Key', () => {
@@ -67,13 +67,13 @@ describe('Einheit, Beschriftung, Wert', () => {
   });
 
   it('Beschriftung aus der Vorlage, sonst aus dem Key', () => {
-    expect(attributeLabel('laenge_mm', fieldFor('laenge_mm', 'Schrauben'))).toBe('Länge');
+    expect(attributeLabel('laenge_mm', fieldFor(index, 'laenge_mm', 'Schrauben'))).toBe('Länge');
     expect(attributeLabel('kabel_laenge_m')).toBe('Kabel laenge');
   });
 
   it('fieldFor findet Felder auch außerhalb der eigenen Kategorie', () => {
-    expect(fieldFor('kraft_kg', 'Eigene Kategorie')?.label).toBe('Haftkraft');
-    expect(fieldFor('gibt_es_nicht')).toBeUndefined();
+    expect(fieldFor(index, 'kraft_kg', 'Eigene Kategorie')?.label).toBe('Haftkraft');
+    expect(fieldFor(index, 'gibt_es_nicht')).toBeUndefined();
   });
 
   it('formatiert Werte deutsch mit Einheit', () => {
@@ -93,11 +93,11 @@ describe('summaryChips', () => {
       category: 'Schrauben',
       attributes: { material: 'Edelstahl A2', norm: 'ISO 4762', kopfform: '', laenge_mm: 10, gewinde: 'M3' },
     });
-    expect(summaryChips(item)).toEqual(['M3', '10 mm', 'Edelstahl A2']);
-    expect(summaryChips(item, 2)).toEqual(['M3', '10 mm']);
+    expect(summaryChips(index, item)).toEqual(['M3', '10 mm', 'Edelstahl A2']);
+    expect(summaryChips(index, item, 2)).toEqual(['M3', '10 mm']);
   });
 
-  it('Filament nutzt immer die Filament-Vorlage', () => {
+  it('Filament ohne eigene Filament-Kategorie nutzt „Filament“', () => {
     const item = makeItem({
       id: 2,
       name: 'PLA',
@@ -105,7 +105,7 @@ describe('summaryChips', () => {
       category: 'Irgendwas',
       attributes: { farbe_hex: '#FF8800', durchmesser_mm: 1.75, material: 'PLA', farbe_name: 'Orange' },
     });
-    expect(summaryChips(item)).toEqual(['PLA', 'Orange', '1,75 mm']);
+    expect(summaryChips(index, item)).toEqual(['PLA', 'Orange', '1,75 mm']);
   });
 
   it('ohne Vorlage: die ersten Attribute, technische Filament-Werte ausgeblendet', () => {
@@ -115,7 +115,7 @@ describe('summaryChips', () => {
       category: 'Elektronik',
       attributes: { farbe_hex: '#000000', querschnitt_mm: 0.5, laenge_m: 10 },
     });
-    expect(summaryChips(item)).toEqual(['0,5 mm', '10 m']);
+    expect(summaryChips(index, item)).toEqual(['0,5 mm', '10 m']);
   });
 });
 
@@ -127,7 +127,7 @@ describe('attributeRows', () => {
       category: 'Schrauben',
       attributes: { schluesselweite_mm: 2.5, material: 'Stahl verzinkt', gewinde: 'M3' },
     });
-    expect(attributeRows(item).map((r) => [r.label, r.value])).toEqual([
+    expect(attributeRows(index, item).map((r) => [r.label, r.value])).toEqual([
       ['Gewinde', 'M3'],
       ['Material', 'Stahl verzinkt'],
       ['Schluesselweite', '2,5 mm'],

@@ -1,15 +1,7 @@
 import { exports } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
-import type { CategoriesResponse, ErrorResponse, Export } from '../../src/shared/schemas';
+import type { ErrorResponse, Export } from '../../src/shared/schemas';
 import { api, json } from './helpers';
-
-describe('GET /api/categories', () => {
-  it('liefert Vorlagen und verwendete Kategorien mit Anzahl', async () => {
-    const data = await json<CategoriesResponse>(await api('/api/categories'));
-    expect(data.templates.map((t) => t.name)).toContain('Schrauben');
-    expect(data.categories).toContainEqual({ name: 'Filament', count: 2 });
-  });
-});
 
 describe('GET /api/export', () => {
   it('liefert ein komplettes Backup als Download', async () => {
@@ -19,6 +11,7 @@ describe('GET /api/export', () => {
     );
     const data = await json<Export>(res);
     expect(data.locations).toHaveLength(3);
+    expect(data.categories).toHaveLength(10);
     expect(data.items).toHaveLength(8);
     expect(data.exported_at).toMatch(/Z$/);
   });
@@ -39,6 +32,7 @@ describe('GET /api/openapi.json', () => {
         '/api/locations',
         '/api/locations/{id}',
         '/api/categories',
+        '/api/categories/{id}',
         '/api/export',
       ]),
     );

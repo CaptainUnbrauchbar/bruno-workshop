@@ -19,6 +19,8 @@ export default defineConfig({
             remoteBindings: false,
             miniflare: {
               bindings: {
+                // Unabhängig von der lokalen .dev.vars. Auth-Tests rufen die App mit eigenem Env auf.
+                AUTH_DISABLED: 'true',
                 TEST_MIGRATIONS: await readD1Migrations(fromRoot('./migrations')),
                 TEST_SEED: await readD1Migrations(fromRoot('./db')),
               },

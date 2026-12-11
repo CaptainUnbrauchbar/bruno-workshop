@@ -12,14 +12,17 @@
     {
       "binding": "DB",
       "database_name": "inventory",
-      // Nach `wrangler d1 create inventory` durch die echte ID ersetzen (siehe docs/DEPLOY.md)
-      "database_id": "local-placeholder",
+      // Erzeugt mit `wrangler d1 create inventory` (siehe docs/DEPLOY.md); keine geheime Angabe
+      "database_id": "4ae2854d-65b9-4ca9-8bce-f500951be862",
       "migrations_dir": "migrations",
     },
   ],
   "r2_buckets": [{ "binding": "IMAGES", "bucket_name": "inventory-images" }],
-  "vars": { "PUBLIC_BASE_URL": "" },
-  // Secrets (APP_PASSWORD, API_TOKEN) werden in src/worker/env.ts typisiert, nicht aus .dev.vars abgeleitet
-  "secrets": { "required": [] },
+  // PUBLIC_BASE_URL: Basis der QR-Etiketten (leer = Adresse der App). AUTH_DISABLED nur lokal per .dev.vars
+  // auf "true" setzen; .dev.vars überschreibt hier deklarierte Variablen.
+  "vars": { "PUBLIC_BASE_URL": "", "AUTH_DISABLED": "" },
+  // Pflicht-Secrets: Typen entstehen aus dieser Liste (nicht aus .dev.vars), `wrangler deploy` prüft, dass sie
+  // gesetzt sind. Lokal lädt Wrangler aus .dev.vars nur Secrets, die hier stehen.
+  "secrets": { "required": ["APP_PASSWORD", "API_TOKEN"] },
   "observability": { "enabled": true },
 }

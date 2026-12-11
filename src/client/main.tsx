@@ -5,25 +5,44 @@ import { MutationCache, QueryClient, QueryClientProvider } from '@tanstack/react
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { RouterProvider } from 'react-router/dom';
-import { errorMessage } from './api/client';
+import type { AuthStatus } from '../shared/schemas';
+import { ApiError, errorMessage, setUnauthorizedHandler } from './api/client';
+import { queryKeys } from './api/queries';
 import { router } from './App';
 import { toast } from './lib/toast';
+
+const isUnauthorized = (error: unknown) => error instanceof ApiError && error.status === 401;
 
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
       staleTime: 30_000,
       refetchOnWindowFocus: true,
-      retry: 1,
+      retry: (failures, error) =>
+        failures < 1 && !(error instanceof ApiError && error.status >= 400 && error.status < 500),
+      // Auch offline anfragen: Der Service Worker antwortet dann aus seinem Cache.
+      networkMode: 'offlineFirst',
     },
-    mutations: { retry: 0 },
+    // Schreiben braucht Netz: offline sofort scheitern (Rollback + Toast) statt still zu warten.
+    mutations: { retry: 0, networkMode: 'always' },
   },
   mutationCache: new MutationCache({
     onError: (error, _variables, _context, mutation) => {
-      if (mutation.meta?.errorToast === false) return;
+      if (mutation.meta?.errorToast === false || isUnauthorized(error)) return;
       toast.error(errorMessage(error));
     },
   }),
+});
+
+// 401 von der API: zur Anmeldung und danach zurück zur aktuellen Seite.
+setUnauthorizedHandler(() => {
+  const { pathname, search } = window.location;
+  if (pathname === '/login') return;
+  queryClient.setQueryData<AuthStatus>(
+    queryKeys.auth,
+    (status) => status && { ...status, authenticated: false },
+  );
+  void router.navigate(`/login?next=${encodeURIComponent(pathname + search)}`, { replace: true });
 });
 
 const root = document.getElementById('root');

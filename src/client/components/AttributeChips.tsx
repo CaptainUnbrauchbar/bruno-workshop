@@ -1,8 +1,10 @@
 import type { Item } from '../../shared/schemas';
+import { useCategoryIndex } from '../api/queries';
 import { summaryChips } from '../lib/attributes';
 
 export function AttributeChips({ item }: { item: Item }) {
-  const chips = summaryChips(item);
+  const index = useCategoryIndex();
+  const chips = summaryChips(index, item);
   if (chips.length === 0) return null;
   return (
     <ul className="mt-1 flex flex-wrap gap-1" aria-label="Eigenschaften">

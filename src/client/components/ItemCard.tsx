@@ -28,7 +28,7 @@ export const ItemCard = memo(function ItemCard({ item, selected = false, search 
       >
         <ItemThumb item={item} className="size-14" />
         <div className="min-w-0 flex-1">
-          <h3 className="line-clamp-2 leading-snug font-semibold">{item.name}</h3>
+          <h3 className="line-clamp-2 leading-snug font-semibold break-words hyphens-auto">{item.name}</h3>
           <AttributeChips item={item} />
           <p className="muted mt-1 flex items-center gap-1 text-xs">
             <MapPin className="size-3.5 shrink-0" aria-hidden />

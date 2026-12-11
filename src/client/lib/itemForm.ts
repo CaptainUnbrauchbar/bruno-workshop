@@ -5,10 +5,13 @@ import {
   DEFAULT_UNIT,
   FILAMENT_CATEGORY,
   defaultUnit,
+  sameCategory,
   templateForItem,
+  type CategoryIndex,
 } from '../../shared/categories';
 import { numberAttribute } from '../../shared/filament';
 import { parseNumber, toInputString } from '../../shared/format';
+import { SPOOL_BRANDS, spoolsFor } from '../../shared/spools';
 import type {
   AttributeValue,
   Attributes,
@@ -46,6 +49,8 @@ export interface ItemFormState {
   fields: Record<string, string>;
   /** Freie Attribute außerhalb der Vorlage. */
   extras: ExtraAttribute[];
+  /** Leergewicht, das aus der Spulenliste vorbelegt wurde (`null` = keins oder von Hand geändert). */
+  autoSpoolWeight: string | null;
 }
 
 export type FormErrors = Partial<Record<string, string>>;
@@ -63,9 +68,15 @@ function valueToInput(value: AttributeValue): string {
 }
 
 export function templateFor(
+  index: CategoryIndex,
   state: Pick<ItemFormState, 'item_type' | 'category'>,
 ): CategoryTemplate | undefined {
-  return templateForItem(state.item_type, state.category);
+  return templateForItem(index, state.item_type, state.category);
+}
+
+/** Standard-Einheit für Art und Kategorie (Filament g, sonst die der Kategorie oder Stk). */
+function unitFor(index: CategoryIndex, item_type: ItemType, category: string): string {
+  return defaultUnit(item_type, templateForItem(index, item_type, category));
 }
 
 /** Vorlagenfelder samt Standardwerten (z. B. Durchmesser 1,75 und Nenngewicht 1000 bei Filament). */
@@ -83,10 +94,12 @@ function defaultStockLevel(item_type: ItemType, template: CategoryTemplate | und
 }
 
 export function emptyForm(
+  index: CategoryIndex,
   options: { item_type?: ItemType; category?: string; location_id?: number | null } = {},
 ) {
   const item_type = options.item_type ?? 'part';
   const category = options.category ?? (item_type === 'filament' ? FILAMENT_CATEGORY : '');
+  const template = templateForItem(index, item_type, category);
   const state: ItemFormState = {
     item_type,
     name: '',
@@ -94,19 +107,20 @@ export function emptyForm(
     location_id: options.location_id ?? null,
     quantity: '',
     min_quantity: '',
-    stock_level: defaultStockLevel(item_type, templateForItem(item_type, category)),
+    stock_level: defaultStockLevel(item_type, template),
     autoStockMode: true,
-    unit: defaultUnit(item_type, category),
+    unit: defaultUnit(item_type, template),
     notes: '',
-    fields: defaultFieldValues(templateForItem(item_type, category)),
+    fields: defaultFieldValues(template),
     extras: [],
+    autoSpoolWeight: null,
   };
   return state;
 }
 
 /** Formular aus einem bestehenden Teil (Bearbeiten oder Duplizieren). */
-export function itemToForm(item: Item): ItemFormState {
-  const template = templateForItem(item.item_type, item.category);
+export function itemToForm(index: CategoryIndex, item: Item): ItemFormState {
+  const template = templateForItem(index, item.item_type, item.category);
   const templateKeys = new Set(template?.fields.map((f) => f.key));
   const fields: Record<string, string> = {};
   const extras: ExtraAttribute[] = [];
@@ -127,6 +141,7 @@ export function itemToForm(item: Item): ItemFormState {
     notes: item.notes ?? '',
     fields,
     extras,
+    autoSpoolWeight: null,
   };
 }
 
@@ -136,12 +151,13 @@ export function itemToForm(item: Item): ItemFormState {
  * Neue Vorlagenfelder übernehmen passende freie Attribute.
  */
 export function changeCategory(
+  index: CategoryIndex,
   state: ItemFormState,
   category: string,
   item_type: ItemType = state.item_type,
 ): ItemFormState {
-  const previousDefaults = defaultFieldValues(templateFor(state));
-  const next = templateForItem(item_type, category);
+  const previousDefaults = defaultFieldValues(templateFor(index, state));
+  const next = templateForItem(index, item_type, category);
   const nextKeys = new Set(next?.fields.map((f) => f.key));
   const fields: Record<string, string> = {};
   const extras: ExtraAttribute[] = [];
@@ -160,8 +176,9 @@ export function changeCategory(
   }
 
   // Einheit nur anpassen, wenn sie noch der Standard der alten Kategorie war.
-  const oldDefault = defaultUnit(state.item_type, state.category);
-  const unit = state.unit === oldDefault || state.unit === '' ? defaultUnit(item_type, category) : state.unit;
+  const oldDefault = unitFor(index, state.item_type, state.category);
+  const unit =
+    state.unit === oldDefault || state.unit === '' ? unitFor(index, item_type, category) : state.unit;
   const stock_level = state.autoStockMode
     ? item_type === 'part' && next?.estimate
       ? (state.stock_level ?? 'medium')
@@ -179,15 +196,46 @@ export function setStockMode(state: ItemFormState, mode: 'count' | 'estimate'): 
   };
 }
 
-/** Umschalten Bauteil/Filament. Filament bekommt Einheit g und die Filament-Vorlage. */
-export function changeItemType(state: ItemFormState, item_type: ItemType): ItemFormState {
+/** Umschalten Bauteil/Filament. Filament bekommt Einheit g und eine Filament-Kategorie. */
+export function changeItemType(
+  index: CategoryIndex,
+  state: ItemFormState,
+  item_type: ItemType,
+): ItemFormState {
   if (item_type === state.item_type) return state;
   if (item_type === 'filament') {
-    return { ...changeCategory(state, FILAMENT_CATEGORY, 'filament'), unit: 'g', stock_level: null };
+    const own = index.find(state.category);
+    const category = own?.item_type === 'filament' ? own.name : FILAMENT_CATEGORY;
+    return { ...changeCategory(index, state, category, 'filament'), unit: 'g', stock_level: null };
   }
-  const category = state.category === FILAMENT_CATEGORY ? '' : state.category;
-  const next = changeCategory(state, category, 'part');
-  return { ...next, unit: next.unit === 'g' ? DEFAULT_UNIT : next.unit };
+  const current = index.find(state.category);
+  const keep = state.category !== FILAMENT_CATEGORY && current?.item_type !== 'filament';
+  const next = changeCategory(index, state, keep ? state.category : '', 'part');
+  return { ...next, unit: next.unit === 'g' ? DEFAULT_UNIT : next.unit, autoSpoolWeight: null };
+}
+
+/**
+ * Feldwert ändern. Beim Filament-Hersteller wird das Leergewicht aus der Spulenliste vorbelegt, wenn der
+ * Hersteller genau eine bekannte Spule hat und das Leergewicht leer ist oder selbst vorbelegt war.
+ */
+export function changeField(state: ItemFormState, key: string, value: string): ItemFormState {
+  const next = { ...state, fields: { ...state.fields, [key]: value } };
+  if (state.item_type !== 'filament' || key !== 'hersteller') return next;
+  const current = next.fields.leergewicht_g ?? '';
+  if (current.trim() !== '' && current !== state.autoSpoolWeight) return next;
+  const spools = spoolsFor(value);
+  const suggestion = spools.length === 1 && spools[0] ? toInputString(spools[0].leergewicht_g) : '';
+  return {
+    ...next,
+    fields: { ...next.fields, leergewicht_g: suggestion },
+    autoSpoolWeight: suggestion === '' ? null : suggestion,
+  };
+}
+
+/** Leergewicht aus der Spulenliste gewählt (Hersteller mit mehreren Spulenarten). */
+export function pickSpoolWeight(state: ItemFormState, grams: number): ItemFormState {
+  const value = toInputString(grams);
+  return { ...state, fields: { ...state.fields, leergewicht_g: value }, autoSpoolWeight: value };
 }
 
 function parseFieldValue(field: FieldDef, raw: string): { value?: AttributeValue; error?: string } {
@@ -206,8 +254,11 @@ function parseFieldValue(field: FieldDef, raw: string): { value?: AttributeValue
 }
 
 /** Attribute aus Vorlagenfeldern und freien Zeilen. Fehler nach Feld: `fields.<key>` bzw. `extras.<id>`. */
-export function collectAttributes(state: ItemFormState): { attributes: Attributes; errors: FormErrors } {
-  const template = templateFor(state);
+export function collectAttributes(
+  index: CategoryIndex,
+  state: ItemFormState,
+): { attributes: Attributes; errors: FormErrors } {
+  const template = templateFor(index, state);
   const attributes: Attributes = {};
   const errors: FormErrors = {};
 
@@ -243,9 +294,9 @@ function parseAmount(raw: string, required: boolean): { value: number | null; er
 }
 
 /** Berechnet Filament die Menge aus den Gewichten? Dann wird `quantity` nicht mitgeschickt. */
-export function quantityFromWeights(state: ItemFormState): boolean {
+export function quantityFromWeights(index: CategoryIndex, state: ItemFormState): boolean {
   if (state.item_type !== 'filament') return false;
-  const { attributes } = collectAttributes(state);
+  const { attributes } = collectAttributes(index, state);
   return (
     numberAttribute(attributes, 'leergewicht_g') !== undefined &&
     numberAttribute(attributes, 'bruttogewicht_g') !== undefined
@@ -261,7 +312,7 @@ export interface FormResult {
  * Formular → Request-Body für POST bzw. PATCH. `original` (beim Bearbeiten) sorgt dafür, dass eine
  * unveränderte Menge nicht mitgeschickt wird und so kein paralleles Adjust überschreibt.
  */
-export function formToPayload(state: ItemFormState, original?: Item): FormResult {
+export function formToPayload(index: CategoryIndex, state: ItemFormState, original?: Item): FormResult {
   const errors: FormErrors = {};
   const name = state.name.trim();
   if (name === '') errors.name = 'Name darf nicht leer sein';
@@ -273,11 +324,11 @@ export function formToPayload(state: ItemFormState, original?: Item): FormResult
   const minQuantity = parseAmount(state.min_quantity, false);
   if (minQuantity.error && !estimated) errors.min_quantity = minQuantity.error;
 
-  const { attributes, errors: attributeErrors } = collectAttributes(state);
+  const { attributes, errors: attributeErrors } = collectAttributes(index, state);
   Object.assign(errors, attributeErrors);
 
   const category = state.category.trim() || DEFAULT_CATEGORY;
-  const unit = state.item_type === 'filament' ? 'g' : state.unit.trim() || defaultUnit('part', category);
+  const unit = state.item_type === 'filament' ? 'g' : state.unit.trim() || unitFor(index, 'part', category);
 
   const payload: ItemCreateInput & ItemPatch = {
     item_type: state.item_type,
@@ -303,4 +354,33 @@ export function formToPayload(state: ItemFormState, original?: Item): FormResult
 
 export function hasErrors(errors: FormErrors): boolean {
   return Object.values(errors).some(Boolean);
+}
+
+/**
+ * Auswahllisten für Textfelder: bereits benutzte Werte derselben Kategorie (bei Filament: aller Filamente),
+ * beim Filament-Hersteller zusätzlich die Hersteller aus der Spulenliste. Alphabetisch, ohne Doppelte.
+ */
+export function fieldSuggestions(
+  items: readonly Item[],
+  template: CategoryTemplate | undefined,
+  item_type: ItemType,
+): Record<string, string[]> {
+  const result: Record<string, string[]> = {};
+  for (const field of template?.fields ?? []) {
+    if (field.kind !== 'text') continue;
+    const values = new Map<string, string>();
+    if (item_type === 'filament' && field.key === 'hersteller') {
+      for (const brand of SPOOL_BRANDS) values.set(brand.toLowerCase(), brand);
+    }
+    for (const item of items) {
+      if (item.item_type !== item_type) continue;
+      if (item_type === 'part' && template && !sameCategory(item.category, template.name)) continue;
+      const value = item.attributes[field.key];
+      if (typeof value !== 'string' || value.trim() === '') continue;
+      const key = value.trim().toLowerCase();
+      if (!values.has(key)) values.set(key, value.trim());
+    }
+    if (values.size > 0) result[field.key] = [...values.values()].sort((a, b) => a.localeCompare(b, 'de'));
+  }
+  return result;
 }

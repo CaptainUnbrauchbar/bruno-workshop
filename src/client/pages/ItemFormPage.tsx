@@ -1,41 +1,54 @@
 // Teil anlegen, bearbeiten oder duplizieren (/item/new, /item/new?duplicate=:id, /item/:id/edit).
 // Weitere Parameter beim Anlegen: ?type=filament, ?location=:id.
 
-import { Boxes, Cylinder, PackageX } from 'lucide-react';
-import { useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { Boxes, Cylinder, LoaderCircle, PackageX, Trash } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
-import { CATEGORY_TEMPLATES, UNIT_SUGGESTIONS } from '../../shared/categories';
+import { FILAMENT_WEIGHT_KEYS, UNIT_SUGGESTIONS, type CategoryIndex } from '../../shared/categories';
 import { fillPercent, netWeight, numberAttribute } from '../../shared/filament';
-import { formatNumber } from '../../shared/format';
+import { formatNumber, parseNumber } from '../../shared/format';
+import { imageUrl } from '../../shared/images';
+import { spoolsFor } from '../../shared/spools';
 import type { Item, ItemType } from '../../shared/schemas';
 import { ApiError, errorMessage } from '../api/client';
-import { useCategories, useCreateItem, useItems, useUpdateItem } from '../api/queries';
+import {
+  useCategories,
+  useCreateItem,
+  useDeleteImage,
+  useItems,
+  useUpdateItem,
+  useUploadImage,
+} from '../api/queries';
 import { AttributeEditor } from '../components/AttributeEditor';
 import { CategoryFields } from '../components/CategoryFields';
 import { EmptyState } from '../components/EmptyState';
 import { FillBar } from '../components/FillBar';
 import { FormField, SuggestionChips, UnitInput } from '../components/FormField';
+import { ImagePicker } from '../components/ImagePicker';
 import { LocationPicker } from '../components/LocationPicker';
 import { PageHeader } from '../components/PageHeader';
 import { StockLevelButtons } from '../components/StockLevel';
 import { ErrorState } from '../components/QueryState';
 import { cn } from '../lib/cn';
+import { compressImage, formatKb } from '../lib/image';
 import {
   changeCategory,
+  changeField,
   changeItemType,
   collectAttributes,
   emptyForm,
+  fieldSuggestions,
   formToPayload,
   hasErrors,
   itemToForm,
+  pickSpoolWeight,
   setStockMode,
   templateFor,
   type FormErrors,
   type ItemFormState,
 } from '../lib/itemForm';
+import { OFFLINE_HINT, useOnline } from '../lib/online';
 import { toast } from '../lib/toast';
-
-const WEIGHT_KEYS = ['nenngewicht_g', 'leergewicht_g', 'bruttogewicht_g'];
 
 type Mode = 'create' | 'edit';
 
@@ -43,6 +56,7 @@ export function ItemFormPage({ mode }: { mode: Mode }) {
   const params = useParams();
   const [search] = useSearchParams();
   const { data: items, isPending, isError, error, refetch } = useItems();
+  const { index, list: categories } = useCategories();
 
   const editId = mode === 'edit' ? Number(params.id) : null;
   const duplicateId = mode === 'create' ? Number(search.get('duplicate')) || null : null;
@@ -52,7 +66,8 @@ export function ItemFormPage({ mode }: { mode: Mode }) {
   const title = mode === 'edit' ? 'Teil bearbeiten' : duplicateId ? 'Teil duplizieren' : 'Neues Teil';
   const back = mode === 'edit' && editId ? `/item/${editId}` : '/';
 
-  if (isPending) return <PageHeader title={title} back={back} />;
+  // Ohne Kategorien fehlen Felder und Standardwerte. Schlägt das Laden fehl (offline ohne Cache), geht es ohne.
+  if (isPending || categories.isLoading) return <PageHeader title={title} back={back} />;
   if (isError)
     return (
       <>
@@ -78,10 +93,10 @@ export function ItemFormPage({ mode }: { mode: Mode }) {
   }
 
   let initial: ItemFormState;
-  if (source) initial = itemToForm(source);
+  if (source) initial = itemToForm(index, source);
   else {
     const locationParam = Number(search.get('location'));
-    initial = emptyForm({
+    initial = emptyForm(index, {
       item_type: search.get('type') === 'filament' ? 'filament' : 'part',
       location_id: Number.isInteger(locationParam) && locationParam > 0 ? locationParam : null,
     });
@@ -111,9 +126,9 @@ function Section({ title, children, className }: { title: string; children: Reac
 }
 
 /** Fehler des Servers (details[].path) den Formularfeldern zuordnen. */
-function mapServerErrors(error: ApiError, state: ItemFormState): FormErrors {
+function mapServerErrors(index: CategoryIndex, error: ApiError, state: ItemFormState): FormErrors {
   const errors: FormErrors = {};
-  const templateKeys = new Set(templateFor(state)?.fields.map((f) => f.key));
+  const templateKeys = new Set(templateFor(index, state)?.fields.map((f) => f.key));
   for (const detail of error.details) {
     const [head, key] = detail.path.split('.');
     if (head === 'attributes' && key && templateKeys.has(key)) errors[`fields.${key}`] = detail.message;
@@ -140,45 +155,96 @@ function ItemForm({ mode, title, back, initial, original }: ItemFormProps) {
   const location = useLocation();
   const create = useCreateItem();
   const update = useUpdateItem();
-  const { used } = useCategories();
-  const pending = create.isPending || update.isPending;
+  const uploadImage = useUploadImage();
+  const deleteImage = useDeleteImage();
+  const { entries, index } = useCategories();
+  const { data: items } = useItems();
+  const online = useOnline();
+  // Foto: wird beim Auswählen verkleinert und erst nach dem Speichern des Teils hochgeladen.
+  const [photo, setPhoto] = useState<{ blob: Blob; url: string } | null>(null);
+  const [removePhoto, setRemovePhoto] = useState(false);
+  const [photoBusy, setPhotoBusy] = useState(false);
+  const [finishing, setFinishing] = useState(false);
+  const pending = create.isPending || update.isPending || finishing;
 
-  const template = templateFor(state);
+  useEffect(
+    () => () => {
+      if (photo) URL.revokeObjectURL(photo.url);
+    },
+    [photo],
+  );
+
+  async function pickPhoto(file: File) {
+    setPhotoBusy(true);
+    try {
+      const blob = await compressImage(file);
+      setPhoto({ blob, url: URL.createObjectURL(blob) });
+      setRemovePhoto(false);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Das Foto konnte nicht verarbeitet werden.');
+    } finally {
+      setPhotoBusy(false);
+    }
+  }
+
+  const existingPhoto = !removePhoto && original?.image_key ? imageUrl(original.image_key) : null;
+  const photoPreview = photo?.url ?? existingPhoto;
+
+  const template = templateFor(index, state);
   const isFilament = state.item_type === 'filament';
+  const isNewCategory = state.category.trim() !== '' && !index.find(state.category);
+  const hasManufacturer = template?.fields.some((f) => f.key === 'hersteller') ?? false;
 
   const set = <K extends keyof ItemFormState>(key: K, value: ItemFormState[K]) =>
     setState((s) => ({ ...s, [key]: value }));
-  const setField = (key: string, value: string) =>
-    setState((s) => ({ ...s, fields: { ...s.fields, [key]: value } }));
+  const setField = (key: string, value: string) => setState((s) => changeField(s, key, value));
 
+  // Passende Kategorien: meistbenutzte zuerst, dann alphabetisch.
   const categorySuggestions = useMemo(() => {
-    const names = new Map<string, string>();
-    for (const t of CATEGORY_TEMPLATES)
-      if (t.item_type === state.item_type) names.set(t.name.toLowerCase(), t.name);
-    for (const c of used) {
-      if (c.types.has(state.item_type) && !names.has(c.name.toLowerCase()))
-        names.set(c.name.toLowerCase(), c.name);
-    }
     const needle = state.category.trim().toLowerCase();
-    const all = [...names.values()];
-    const matches = needle ? all.filter((n) => n.toLowerCase().includes(needle)) : all;
-    return matches.slice(0, 14);
-  }, [used, state.item_type, state.category]);
+    return entries
+      .filter((e) => (e.category ? e.category.item_type === state.item_type : e.types.has(state.item_type)))
+      .filter((e) => needle === '' || e.name.toLowerCase().includes(needle))
+      .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, 'de'))
+      .map((e) => e.name)
+      .slice(0, 14);
+  }, [entries, state.item_type, state.category]);
+
+  const suggestions = useMemo(
+    () => fieldSuggestions(items ?? [], template, state.item_type),
+    [items, template, state.item_type],
+  );
 
   // Filament: Restgewicht und Füllstand live aus den Gewichtsfeldern.
-  const { attributes: liveAttributes } = collectAttributes(state);
+  const { attributes: liveAttributes } = collectAttributes(index, state);
   const leer = numberAttribute(liveAttributes, 'leergewicht_g');
   const brutto = numberAttribute(liveAttributes, 'bruttogewicht_g');
   const nenn = numberAttribute(liveAttributes, 'nenngewicht_g');
   const computedNet =
     isFilament && leer !== undefined && brutto !== undefined ? netWeight(brutto, leer) : undefined;
 
+  /** Nach dem Speichern: Foto hochladen bzw. entfernen. Fehler dabei zeigt der Mutation-Toast. */
+  async function finishSave(item: Item, next: boolean) {
+    setFinishing(true);
+    try {
+      if (photo) await uploadImage.mutateAsync({ id: item.id, image: photo.blob });
+      else if (removePhoto && original?.image_key) await deleteImage.mutateAsync(item.id);
+    } catch {
+      // Das Teil ist gespeichert; nur das Foto fehlt. Der Toast nennt den Grund.
+    } finally {
+      setFinishing(false);
+    }
+    setPhoto(null);
+    setRemovePhoto(false);
+    afterSave(item, next);
+  }
+
   function afterSave(item: Item, next: boolean) {
     if (next) {
       toast.success(`„${item.name}“ gespeichert. Weiter mit dem nächsten Teil.`);
       // Gleiche Kategorie, gleicher Ort, gleiche Einheit und Bestandsart – nur Name und Werte leeren.
       setState((s) => ({
-        ...emptyForm({ item_type: s.item_type, category: s.category, location_id: s.location_id }),
+        ...emptyForm(index, { item_type: s.item_type, category: s.category, location_id: s.location_id }),
         unit: s.unit,
         stock_level: s.stock_level,
         autoStockMode: s.autoStockMode,
@@ -194,25 +260,38 @@ function ItemForm({ mode, title, back, initial, original }: ItemFormProps) {
 
   function save(next: boolean) {
     setServerError(null);
-    const { payload, errors: found } = formToPayload(state, original);
+    const { payload, errors: found } = formToPayload(index, state, original);
     setErrors(found);
     if (hasErrors(found)) {
       setServerError('Bitte prüfe die markierten Felder.');
       return;
     }
     const onError = (err: unknown) => {
-      if (err instanceof ApiError) setErrors(mapServerErrors(err, state));
+      if (err instanceof ApiError) setErrors(mapServerErrors(index, err, state));
       setServerError(errorMessage(err));
     };
     if (mode === 'edit' && original) {
       update.mutate(
         { id: original.id, patch: payload },
-        { onSuccess: (item) => afterSave(item, false), onError },
+        { onSuccess: (item) => void finishSave(item, false), onError },
       );
     } else {
-      create.mutate(payload, { onSuccess: (item) => afterSave(item, next), onError });
+      create.mutate(payload, { onSuccess: (item) => void finishSave(item, next), onError });
     }
   }
+
+  const properties = template && template.fields.some((f) => !FILAMENT_WEIGHT_KEYS.includes(f.key)) && (
+    <Section title={`Eigenschaften · ${template.name}`}>
+      <CategoryFields
+        template={template}
+        values={state.fields}
+        errors={errors}
+        onChange={setField}
+        exclude={isFilament ? FILAMENT_WEIGHT_KEYS : []}
+        suggestions={suggestions}
+      />
+    </Section>
+  );
 
   const typeOptions: { value: ItemType; label: string; icon: typeof Boxes }[] = [
     { value: 'part', label: 'Bauteil', icon: Boxes },
@@ -243,7 +322,7 @@ function ItemForm({ mode, title, back, initial, original }: ItemFormProps) {
               type="button"
               role="radio"
               aria-checked={state.item_type === value}
-              onClick={() => setState((s) => changeItemType(s, value))}
+              onClick={() => setState((s) => changeItemType(index, s, value))}
               className={cn(
                 'btn min-h-12 rounded-xl',
                 state.item_type === value
@@ -277,8 +356,8 @@ function ItemForm({ mode, title, back, initial, original }: ItemFormProps) {
             label="Kategorie"
             error={errors.category}
             hint={
-              !isFilament && state.category && !template
-                ? 'Eigene Kategorie – ohne Vorlagenfelder.'
+              isNewCategory
+                ? 'Neue Kategorie – wird beim Speichern angelegt. Felder dafür legst du unter Mehr › Kategorien fest.'
                 : undefined
             }
           >
@@ -290,13 +369,13 @@ function ItemForm({ mode, title, back, initial, original }: ItemFormProps) {
                   autoComplete="off"
                   placeholder="z. B. Schrauben"
                   value={state.category}
-                  onChange={(e) => setState((s) => changeCategory(s, e.target.value))}
+                  onChange={(e) => setState((s) => changeCategory(index, s, e.target.value))}
                 />
                 <SuggestionChips
                   label="Kategorie-Vorschläge"
                   options={categorySuggestions}
                   value={state.category}
-                  onPick={(name) => setState((s) => changeCategory(s, name))}
+                  onPick={(name) => setState((s) => changeCategory(index, s, name))}
                 />
               </>
             )}
@@ -313,23 +392,67 @@ function ItemForm({ mode, title, back, initial, original }: ItemFormProps) {
           </FormField>
         </Section>
 
+        <Section title="Foto">
+          <div className="flex items-center gap-4">
+            <div className="flex size-24 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-stone-100 dark:bg-stone-800">
+              {photoBusy ? (
+                <LoaderCircle className="muted size-6 animate-spin" aria-label="Verkleinere Foto …" />
+              ) : photoPreview ? (
+                <img src={photoPreview} alt="Vorschau" className="size-full object-cover" />
+              ) : (
+                <span className="muted px-2 text-center text-xs">Kein Foto</span>
+              )}
+            </div>
+            <div className="min-w-0 flex-1 space-y-2">
+              <ImagePicker onPick={(f) => void pickPhoto(f)} disabled={photoBusy} stacked />
+              {(photo || existingPhoto) && (
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm w-full text-red-700 dark:text-red-400"
+                  onClick={() => {
+                    setPhoto(null);
+                    setRemovePhoto(true);
+                  }}
+                >
+                  <Trash className="size-4" aria-hidden />
+                  Foto entfernen
+                </button>
+              )}
+            </div>
+          </div>
+          {photo && (
+            <p className="muted text-xs">Wird beim Speichern hochgeladen ({formatKb(photo.blob.size)}).</p>
+          )}
+        </Section>
+
+        {isFilament && properties}
+
         {isFilament ? (
           <Section title="Gewicht">
-            <div className="grid gap-4 sm:grid-cols-3">
+            <div className="grid items-start gap-4 sm:grid-cols-3">
               {template?.fields
-                .filter((f) => WEIGHT_KEYS.includes(f.key))
+                .filter((f) => FILAMENT_WEIGHT_KEYS.includes(f.key))
                 .map((f) => (
                   <FormField key={f.key} label={f.label} error={errors[`fields.${f.key}`]}>
                     {(field) => (
-                      <UnitInput
-                        {...field}
-                        unit="g"
-                        inputMode="decimal"
-                        autoComplete="off"
-                        invalid={Boolean(errors[`fields.${f.key}`])}
-                        value={state.fields[f.key] ?? ''}
-                        onChange={(e) => setField(f.key, e.target.value)}
-                      />
+                      <>
+                        <UnitInput
+                          {...field}
+                          unit="g"
+                          inputMode="decimal"
+                          autoComplete="off"
+                          invalid={Boolean(errors[`fields.${f.key}`])}
+                          value={state.fields[f.key] ?? ''}
+                          onChange={(e) => setField(f.key, e.target.value)}
+                        />
+                        {f.key === 'leergewicht_g' && hasManufacturer && (
+                          <SpoolSuggestions
+                            hersteller={state.fields.hersteller ?? ''}
+                            value={state.fields.leergewicht_g ?? ''}
+                            onPick={(grams) => setState((s) => pickSpoolWeight(s, grams))}
+                          />
+                        )}
+                      </>
                     )}
                   </FormField>
                 ))}
@@ -480,17 +603,7 @@ function ItemForm({ mode, title, back, initial, original }: ItemFormProps) {
           </Section>
         )}
 
-        {template && template.fields.some((f) => !WEIGHT_KEYS.includes(f.key)) && (
-          <Section title={`Eigenschaften · ${template.name}`}>
-            <CategoryFields
-              template={template}
-              values={state.fields}
-              errors={errors}
-              onChange={setField}
-              exclude={isFilament ? WEIGHT_KEYS : []}
-            />
-          </Section>
-        )}
+        {!isFilament && properties}
 
         <Section title="Weitere Attribute">
           <p className="muted -mt-2 text-sm">
@@ -517,22 +630,76 @@ function ItemForm({ mode, title, back, initial, original }: ItemFormProps) {
             {serverError}
           </p>
         )}
+        {!online && <p className="muted mb-2 text-sm">{OFFLINE_HINT}</p>}
         <div className="flex gap-2">
           {mode === 'create' && (
             <button
               type="button"
               className="btn btn-secondary flex-1"
-              disabled={pending}
+              disabled={pending || !online}
               onClick={() => save(true)}
             >
               Speichern & nächstes
             </button>
           )}
-          <button type="submit" className="btn btn-primary flex-1" disabled={pending}>
+          <button type="submit" className="btn btn-primary flex-1" disabled={pending || !online}>
             {pending ? 'Speichere …' : 'Speichern'}
           </button>
         </div>
       </div>
     </form>
+  );
+}
+
+/** Leergewicht-Vorschläge zum gewählten Hersteller (Schätzwerte aus `src/shared/spools.ts`). */
+function SpoolSuggestions({
+  hersteller,
+  value,
+  onPick,
+}: {
+  hersteller: string;
+  value: string;
+  onPick: (grams: number) => void;
+}) {
+  const name = hersteller.trim();
+  if (name === '') {
+    return (
+      <p className="muted mt-2 text-sm">
+        Wähle oben den Hersteller, dann wird das Leergewicht der Spule vorgeschlagen.
+      </p>
+    );
+  }
+  const spools = spoolsFor(name);
+  if (spools.length === 0) {
+    return (
+      <p className="muted mt-2 text-sm">
+        Für „{name}“ ist kein Leergewicht hinterlegt. Am genauesten: eine leere Spule wiegen.
+      </p>
+    );
+  }
+  const current = parseNumber(value);
+  return (
+    <div className="mt-2 space-y-2">
+      <p className="muted text-sm">
+        {spools.length > 1 ? 'Welche Spule? ' : ''}Leergewicht laut Liste, geschätzt. Am genauesten: eine
+        leere Spule wiegen.
+      </p>
+      <div className="flex flex-wrap gap-2" role="group" aria-label="Leergewicht laut Spulenliste">
+        {spools.map((spool) => {
+          const active = current === spool.leergewicht_g;
+          return (
+            <button
+              key={`${spool.hersteller}-${spool.spule ?? ''}`}
+              type="button"
+              aria-pressed={active}
+              className={cn('chip px-3 py-1 text-left', active && 'chip-active')}
+              onClick={() => onPick(spool.leergewicht_g)}
+            >
+              {spool.spule ?? spool.hersteller} · {formatNumber(spool.leergewicht_g)} g
+            </button>
+          );
+        })}
+      </div>
+    </div>
   );
 }

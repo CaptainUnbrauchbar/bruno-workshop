@@ -4,10 +4,11 @@ Persönliche, mobile-first Inventar-App (UI komplett Deutsch) für Werkstatt-Kle
 3D-Druck-Filamente und alles andere für DIY-Projekte. Single-User. Ein Cloudflare Worker liefert API + SPA,
 Daten in D1 (SQLite), Bilder in R2.
 
-> **Status:** Phase 1 (Fundament) und Phase 2 (Kern-UI) abgeschlossen am 2026-12-11. Nächster Schritt ist
-> Phase 3 (PWA & Extras: Bilder, QR, Etiketten, Login, Offline) laut [docs/PLAN.md](docs/PLAN.md).
-> PWA, Login-Seite und Scanner fehlen noch. Abweichungen vom Plan: PLAN.md, Abschnitte „Abweichungen vom
-> Plan“ (Phase 1: A1–A8, Phase 2: B1–B10).
+> **Status:** Phase 1 (Fundament) und Phase 2 (Kern-UI) abgeschlossen am 2026-12-11. Phase 3 (Fotos, QR-Scanner,
+> Etiketten, Login, PWA/Offline) ist umgesetzt, lokal abgenommen und deployt, ergänzt um verwaltbare Kategorien und
+> Spulen-Leergewichte. Offen sind Handy-, Druck- und Installationstest ([docs/DEPLOY.md](docs/DEPLOY.md)).
+> Abweichungen vom Plan: [docs/PLAN.md](docs/PLAN.md), Abschnitte „Abweichungen vom Plan“ (Phase 1: A1–A8,
+> Phase 2: B1–B10, Phase 3: C1–C17).
 
 ## Arbeitsweise
 
@@ -32,23 +33,37 @@ Daten in D1 (SQLite), Bilder in R2.
   Das Plugin ist auf `~1.72` festgelegt, weil 2.x nur noch `cloudflare.config.ts` liest. Deshalb darf
   `compatibility_date` nicht neuer sein als dessen workerd (aktuell `2026-12-01`).
 - **Env-Typen:** `worker-configuration.d.ts` wird mit `npm run cf-typegen` erzeugt (nach jeder Änderung an
-  `wrangler.jsonc`). Secrets (`APP_PASSWORD`, `API_TOKEN`, `AUTH_DISABLED`) sind in `src/worker/env.ts` typisiert.
+  `wrangler.jsonc`). `APP_PASSWORD` und `API_TOKEN` stehen in `secrets.required`, `AUTH_DISABLED` und
+  `PUBLIC_BASE_URL` sind `vars` mit leerem Standard. Wichtig: Wrangler lädt aus `.dev.vars` nur Namen, die
+  dort deklariert sind – neue lokale Variablen also erst in `wrangler.jsonc` eintragen.
 - **Schichten im Worker:** `routes/` (HTTP, Validierung mit zod) → `services/` (Logik + SQL) → D1/R2.
   Services importieren nichts aus Hono, damit sie für einen späteren MCP-Server wiederverwendbar sind.
-- **Geteilter Code:** `src/shared/` enthält zod-Schemas, Typen, Kategorie-Vorlagen und die Filament-Logik.
+- **Geteilter Code:** `src/shared/` enthält zod-Schemas, Typen, Kategorie-Logik, Spulen-Leergewichte und die
+  Filament-Logik.
   Darf weder DOM- noch Workers-APIs nutzen.
 - **Frontend:** React + React Router (Library-Modus) + TanStack Query (Server-State, optimistische Updates)
-  + Tailwind 4 + lucide-react. Die gecachte Gesamtliste (`['items']`) ist die einzige Quelle: Suche, Filter,
-  Einzelteil, Kategorien und Ortsdetail werden daraus abgeleitet (sofort, auch offline). Mengen-Mutationen
+  + Tailwind 4 + lucide-react. Die gecachte Gesamtliste (`['items']`) ist die einzige Quelle für Teile: Suche,
+  Filter, Einzelteil, Anzahl je Kategorie und Ortsdetail werden daraus abgeleitet (sofort, auch offline). Die
+  Kategorien selbst (Felder, Einheit, Chips) sind eine eigene Abfrage `['categories']`; Formular- und
+  Anzeigelogik bekommt sie als `CategoryIndex` (`useCategoryIndex`). Mengen-Mutationen
   tragen `mutationKey: ['quantity']` und rechnen optimistisch mit `src/shared/filament.ts`/`stock.ts`.
   Das Suchfeld hat lokalen Zustand und führt die URL nach, weil Router-Navigationen als Transition laufen.
 - **Bilder:** Werden im Browser auf max. 800 px Breite als WebP (< 100 KB) komprimiert, dann per
   `PUT /api/items/:id/image` nach R2 (`items/{id}/{uuid}.webp`). Ausgeliefert nur über den Worker.
-- **Auth:** `APP_PASSWORD` → Login setzt HMAC-signiertes Session-Cookie (HttpOnly, Secure, SameSite=Lax).
-  `API_TOKEN` → `Authorization: Bearer …` für Agenten/Skripte. `AUTH_DISABLED=true` nur lokal.
-  Fehlt `APP_PASSWORD` in Produktion, verweigert die API den Zugriff (fail closed).
-- **PWA:** `vite-plugin-pwa` (Workbox). App-Shell precached, `GET /api/items|locations` NetworkFirst
-  (Offline-Lesen), Bilder CacheFirst. Schreiben braucht Netz.
+- **Auth:** Middleware `requireAuth` (`src/worker/lib/auth.ts`) für `/api/*` außer `/api/auth/*`. `APP_PASSWORD` →
+  Login setzt Session-Cookie `inv_session` (HMAC-SHA256, Schlüssel per HKDF aus dem Passwort, 180 Tage, HttpOnly,
+  Secure, SameSite=Lax), gleitend verlängert: eigene Geräte bleiben angemeldet. CSRF-Prüfung (Hono `csrf()`) nur
+  für Cookie-Anfragen. `API_TOKEN` → `Authorization: Bearer …` für Agenten/Skripte. `AUTH_DISABLED=true` nur
+  lokal. Fehlt `APP_PASSWORD`, antwortet die API mit 503 (fail closed). Login-Sperre: 5 Fehlversuche je IP in
+  15 Minuten (`login_attempts`). Bei 401 leitet der Client auf `/login?next=…` um.
+- **PWA:** `vite-plugin-pwa` (`generateSW`, `registerType: 'prompt'`, nur im Build aktiv). App-Shell precached,
+  `GET /api/items|locations|categories` NetworkFirst (Cache `api-data`), Bilder CacheFirst (`api-images`),
+  zxing-WASM zur Laufzeit. Schreiben braucht Netz: offline sind Schreib-Knöpfe gesperrt (`useOnline`).
+  `UpdatePrompt` zeigt neue Versionen an; Abmelden leert die `api-*`-Caches.
+- **QR & Etiketten:** QR-Inhalt `${PUBLIC_BASE_URL || Origin}/item/:id` bzw. `/location/:id`. Der Scanner
+  (`/scan`, BarcodeDetector oder zxing-wasm von der eigenen Origin) wertet nur den Pfad aus. Etiketten unter
+  `/print-labels` (A4 3×8, 62×29 mm, 30×15 mm) mit `@page`-CSS und `window.print()`. Scanner und Etiketten
+  sind eigene Chunks (`React.lazy`).
 
 ## Ordnerstruktur
 
@@ -58,16 +73,19 @@ worker-configuration.d.ts  Erzeugt von `npm run cf-typegen` (Env + Runtime-Typen
 vite.config.ts          React, Tailwind, Cloudflare-Plugin (ab Phase 3 zusätzlich PWA)
 vitest.config.ts        Projekte `unit` (Node) und `api` (workerd über @cloudflare/vitest-plugin)
 tsconfig.json           Referenzen auf tsconfig.{shared,app,worker,node}.json und test/tsconfig.json
-migrations/             D1-Migrationen 0001_init.sql, 0002_stock_level.sql (nie nachträglich ändern)
+migrations/             D1-Migrationen 0001_init, 0002_stock_level, 0003_login_attempts, 0004_categories
+                        (nie nachträglich ändern)
 db/seed.sql             Beispieldaten für lokal (3 Orte, 8 Teile, feste IDs 1–3 bzw. 1–8)
 scripts/                Plattformübergreifende Node-Hilfsskripte (db-reset.mjs)
-docs/                   PLAN.md (Phasenplan), API.md, später DEPLOY.md
-public/                 Icons, statische Dateien (ab Phase 3)
-src/shared/             schemas.ts, categories.ts, filament.ts, stock.ts, format.ts
-src/worker/             index.ts (Hono-App, onError), env.ts, lib/ (errors, openapi), routes/, services/
+docs/                   PLAN.md (Phasenplan), API.md, DEPLOY.md (Cloudflare, Handy, Updates)
+public/                 icon.svg und daraus erzeugte PWA-Icons (`npm run pwa-assets`, eingecheckt)
+pwa-assets.config.ts    Konfiguration für die Icon-Erzeugung
+src/shared/             schemas.ts, categories.ts, filament.ts, spools.ts, stock.ts, format.ts, images.ts
+src/worker/             index.ts (Hono-App, Auth-Middleware, onError), env.ts, lib/ (errors, openapi, auth,
+                        session), routes/, services/
 src/client/             main.tsx, App.tsx (Routen), index.css (Tailwind-Komponentenklassen), api/ (client,
-                        queries, useQuantityActions), lib/ (DOM-freie Logik: search, itemForm, attributes,
-                        locations; dazu theme, toast), components/, pages/
+                        queries, useQuantityActions), lib/ (DOM-freie Logik: search, itemForm, categoryForm,
+                        attributes, locations, scan, labels; dazu theme, toast, image, online), components/, pages/
 test/unit/              Unit-Tests für src/shared/ und (in client/) für die DOM-freie Logik aus src/client/lib/
 test/api/               API-Tests; setup.ts setzt vor jedem Test die DB auf den Seed-Stand zurück
 ```
@@ -75,6 +93,12 @@ test/api/               API-Tests; setup.ts setzt vor jedem Test die DB auf den 
 ## Datenmodell (D1)
 
 - `locations(id, name, parent_id → locations, notes, created_at)` – Hierarchie Regal › Kiste › Fach.
+- `login_attempts(ip, failures, window_start)` – Login-Sperre je IP.
+- `categories(id, name UNIQUE NOCASE, item_type, unit, estimate, fields JSON, summary JSON, created_at,
+  updated_at)` – Felder im Formular, Standard-Einheit, Chips auf der Card. Teile verweisen über den Namen
+  (`items.category`). Ein Teil mit unbekannter Kategorie legt sie ohne Felder an. „Filament“ und „Sonstiges“
+  sind nicht umbenenn- oder löschbar. Filament-Kategorien haben immer `nenngewicht_g`, `leergewicht_g`,
+  `bruttogewicht_g` (`FILAMENT_WEIGHT_FIELDS`, nicht in der DB).
 - `items(id, item_type 'part'|'filament', name, category, location_id → locations, quantity REAL,
   min_quantity, stock_level, unit, image_key, notes, attributes JSON, created_at, updated_at)`
 - IDs: `INTEGER PRIMARY KEY AUTOINCREMENT` – werden nie wiederverwendet, damit gedruckte QR-Etiketten
@@ -86,7 +110,8 @@ test/api/               API-Tests; setup.ts setzt vor jedem Test die DB auf den 
   SQL in `IS_LOW_SQL` (`services/common.ts`), TypeScript in `isLowStock` (`src/shared/stock.ts`).
 - `attributes`: flaches JSON-Objekt, Werte `string | number | boolean`. Keys deutsch, snake_case, ohne
   Umlaute, Einheit als Suffix (`gewinde`, `laenge_mm`, `kraft_kg`, `farbe_hex`, `temp_duese`).
-  Bekannte Keys je Kategorie stehen in `src/shared/categories.ts`; freie Keys sind erlaubt.
+  Bekannte Keys je Kategorie stehen in der Tabelle `categories`; freie Keys sind erlaubt. Entfernte Felder
+  löschen keine Werte (sie erscheinen dann als freie Attribute).
 - **Filament:** `quantity` = Netto-Restgewicht in g = `max(0, bruttogewicht_g − leergewicht_g)`.
   Füllstand = `quantity / nenngewicht_g`. Berechnung nur in `src/shared/filament.ts` (Client + Server).
 
@@ -96,11 +121,14 @@ test/api/               API-Tests; setup.ts setzt vor jedem Test die DB auf den 
 - Fehler: `{ "error": { "code": "…", "message": "deutsch" } }`, bei `validation_error` zusätzlich
   `details: [{ path, message }]`. Services werfen `AppError` (`src/worker/lib/errors.ts`), `app.onError`
   formatiert. Body ohne `Content-Type: application/json` → 415.
-- Listen haben die Form `{ "items": [...] }` bzw. `{ "locations": [...] }`.
+- Listen haben die Form `{ "items": [...] }`, `{ "locations": [...] }` bzw. `{ "categories": [...] }`.
 - `attributes` ist in der API ein Objekt, kein String. `PATCH` ersetzt `attributes` komplett.
 - Items enthalten zusätzlich `location_path` und `is_low`.
 - `stock_level` per `PATCH` setzen; `adjust` auf ein geschätztes Teil → 400. Zurück zum Zählen:
   `PATCH { "stock_level": null, "quantity": … }`.
+- Fotos: `PUT …/image` mit rohem `image/webp`/`image/jpeg`-Body (≤ 300 KB), R2-Key `items/{id}/{uuid}.webp`.
+- `GET /api/auth/me` (ohne Anmeldung) liefert `authenticated`, `auth_required`, `password_configured`,
+  `public_base_url`.
 
 ```
 GET    /api/items?q=&type=&category=&location_id=&low=1     Liste/Suche
@@ -110,7 +138,8 @@ POST   /api/items/:id/weigh      { "bruttogewicht_g": 812 }  setzt Netto-Restgew
 PUT    /api/items/:id/image      (Body: image/webp)          DELETE /api/items/:id/image
 GET    /api/images/:key
 GET    /api/locations            POST /api/locations         GET/PATCH/DELETE /api/locations/:id
-GET    /api/categories           GET /api/export (komplettes JSON-Backup)
+GET    /api/categories           POST /api/categories        PATCH/DELETE /api/categories/:id
+GET    /api/export               (komplettes JSON-Backup inkl. Kategorien)
 POST   /api/auth/login | /api/auth/logout                    GET /api/auth/me
 ```
 
@@ -138,11 +167,13 @@ npm run dev          Vite + Worker lokal auf http://localhost:5173 (wendet vorhe
                      Hängt die Seite nach einem automatischen Neustart des Dev-Servers: beenden und neu starten
 npm run db:migrate   Migrationen lokal anwenden
 npm run db:seed      Beispieldaten laden (nur in leere DB, sonst ID-Konflikt → db:reset)
-npm run db:reset     Lokale DB löschen, migrieren, seeden. Dev-Server vorher beenden (Windows sperrt die Datei)
+npm run db:reset     Lokale DB und lokale Fotos löschen, migrieren, seeden. Dev-Server vorher beenden (Windows sperrt die Datei)
 npm run typecheck    tsc -b für Shared, Client, Worker, Node-Konfig und Tests
 npm run test         Vitest 5: Unit-Tests (Node) + API-Tests (workerd, lokale D1)
-npm run build        Produktions-Build nach dist/
-npm run deploy       Build + wrangler deploy
+npm run build        Produktions-Build nach dist/ (inkl. Service Worker)
+npm run preview      Build + lokal wie in Produktion (Anmeldung aktiv: APP_PASSWORD/API_TOKEN in .dev.vars)
+npm run deploy       Build + wrangler deploy (Ersteinrichtung: docs/DEPLOY.md)
+npm run pwa-assets   PWA-Icons aus public/icon.svg erzeugen (nur nach Änderung am Icon)
 npm run cf-typegen   worker-configuration.d.ts aus wrangler.jsonc erzeugen
 npm run format       Prettier (Markdown ist ausgenommen)
 ```
@@ -155,6 +186,7 @@ npm run format       Prettier (Markdown ist ausgenommen)
 ## Zugriff für KI-Agenten
 
 - **Lesen lokal:** `npx wrangler d1 execute inventory --local --command "SELECT id, name, quantity FROM items"`
+- **Remote:** jede Anfrage mit `-H "Authorization: Bearer $API_TOKEN"`; ohne Token 401.
 - **Schreiben:** bevorzugt über die API, weil dort Filament-Rechnung, Validierung und `updated_at` greifen.
   Lokal mit `AUTH_DISABLED=true` ohne Token: `curl -X POST localhost:5173/api/items/3/adjust -d '{"delta":-2}'`
   (mit `-H "Content-Type: application/json"`). Remote mit `-H "Authorization: Bearer $API_TOKEN"`.

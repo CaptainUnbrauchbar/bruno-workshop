@@ -1,6 +1,7 @@
-// Vorschaubild einer Card: Foto (ab Phase 3), sonst Farbfeld bei Filament, sonst Kategorie-Symbol.
+// Vorschaubild einer Card: Foto, sonst Farbfeld bei Filament, sonst Kategorie-Symbol.
 
 import { Package } from 'lucide-react';
+import { imageUrl } from '../../shared/images';
 import type { Item } from '../../shared/schemas';
 import { cn } from '../lib/cn';
 import { ColorSwatch } from './ColorSwatch';
@@ -9,9 +10,10 @@ export function ItemThumb({ item, className }: { item: Item; className?: string 
   if (item.image_key) {
     return (
       <img
-        src={`/api/images/${item.image_key}`}
+        src={imageUrl(item.image_key)}
         alt=""
         loading="lazy"
+        decoding="async"
         className={cn('shrink-0 rounded-xl bg-stone-200 object-cover dark:bg-stone-800', className)}
       />
     );

@@ -1,6 +1,6 @@
 // Ortsdetail: Pfad, Unterorte, Teile (optional inkl. Unterorte), Anlegen/Bearbeiten/Löschen.
 
-import { ChevronRight, MapPinOff, MapPinPlus, Pencil, Plus, Trash } from 'lucide-react';
+import { ChevronRight, MapPinOff, MapPinPlus, Pencil, Plus, Printer, Trash } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { formatNumber } from '../../shared/format';
@@ -12,6 +12,7 @@ import { LocationSheet } from '../components/LocationSheet';
 import { PageHeader } from '../components/PageHeader';
 import { ErrorState } from '../components/QueryState';
 import { toast } from '../lib/toast';
+import { OFFLINE_HINT, useOnline } from '../lib/online';
 import { sortItems } from '../lib/search';
 
 export function LocationDetailPage() {
@@ -23,6 +24,7 @@ export function LocationDetailPage() {
   const remove = useDeleteLocation();
   const [recursive, setRecursive] = useState(false);
   const [sheet, setSheet] = useState<'edit' | 'child' | 'delete' | null>(null);
+  const online = useOnline();
   const close = () => setSheet(null);
 
   const location = index.byId.get(id);
@@ -112,10 +114,16 @@ export function LocationDetailPage() {
             <MapPinPlus className="size-5" aria-hidden />
             Unterort
           </button>
+          <Link to={`/print-labels?locations=${location.id}`} className="btn btn-secondary">
+            <Printer className="size-5" aria-hidden />
+            Etikett
+          </Link>
           <button
             type="button"
             className="btn btn-secondary text-red-700 dark:text-red-400"
             onClick={() => setSheet('delete')}
+            disabled={!online}
+            title={online ? undefined : OFFLINE_HINT}
           >
             <Trash className="size-5" aria-hidden />
             Löschen

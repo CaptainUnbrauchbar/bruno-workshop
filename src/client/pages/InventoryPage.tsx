@@ -50,7 +50,8 @@ export function InventoryPage() {
   const detail = useMatch('/item/:id');
   const selectedId = detail?.params.id;
   const { data: items, isPending, isError, error, refetch } = useItems();
-  const { used: categories } = useCategories();
+  const { entries } = useCategories();
+  const categories = useMemo(() => entries.filter((e) => e.count > 0), [entries]);
   const panelRef = useRef<HTMLDivElement>(null);
   useBottomPanelHeight(panelRef);
 

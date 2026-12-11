@@ -1,6 +1,10 @@
 // fetch-Wrapper für die eigene API: JSON rein/raus, Fehler als ApiError mit deutscher Meldung.
 
 import type {
+  AuthStatus,
+  Category,
+  CategoryCreateInput,
+  CategoryPatch,
   ErrorResponse,
   Item,
   ItemCreateInput,
@@ -31,10 +35,27 @@ function isErrorResponse(value: unknown): value is ErrorResponse {
   );
 }
 
-async function request<T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
+// Wird bei 401 aufgerufen (außer für /api/auth/*): leitet zur Login-Seite um. Gesetzt in main.tsx.
+let unauthorizedHandler: (() => void) | null = null;
+export function setUnauthorizedHandler(handler: () => void) {
+  unauthorizedHandler = handler;
+}
+
+interface RequestInit {
+  method?: string;
+  /** JSON-Body. */
+  body?: unknown;
+  /** Roher Body (z. B. ein Bild) samt Content-Type. */
+  raw?: { data: Blob; type: string };
+}
+
+async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers: Record<string, string> = { Accept: 'application/json' };
-  let body: string | undefined;
-  if (init.body !== undefined) {
+  let body: BodyInit | undefined;
+  if (init.raw) {
+    headers['Content-Type'] = init.raw.type;
+    body = init.raw.data;
+  } else if (init.body !== undefined) {
     headers['Content-Type'] = 'application/json';
     body = JSON.stringify(init.body);
   }
@@ -46,6 +67,7 @@ async function request<T>(path: string, init: { method?: string; body?: unknown 
     throw new ApiError('Keine Verbindung zum Server. Bist du offline?', 0, 'network');
   }
 
+  if (res.status === 401 && !path.startsWith('/api/auth/')) unauthorizedHandler?.();
   if (res.status === 204) return undefined as T;
   const data: unknown = await res.json().catch(() => null);
   if (!res.ok) {
@@ -66,12 +88,26 @@ export const api = {
     request<Item>(`/api/items/${id}/adjust`, { method: 'POST', body: { delta } }),
   weigh: (id: number, bruttogewicht_g: number) =>
     request<Item>(`/api/items/${id}/weigh`, { method: 'POST', body: { bruttogewicht_g } }),
+  uploadImage: (id: number, image: Blob) =>
+    request<Item>(`/api/items/${id}/image`, { method: 'PUT', raw: { data: image, type: image.type } }),
+  deleteImage: (id: number) => request<Item>(`/api/items/${id}/image`, { method: 'DELETE' }),
 
   listLocations: () => request<{ locations: Location[] }>('/api/locations').then((r) => r.locations),
   createLocation: (body: LocationCreate) => request<Location>('/api/locations', { method: 'POST', body }),
   updateLocation: (id: number, body: LocationPatch) =>
     request<Location>(`/api/locations/${id}`, { method: 'PATCH', body }),
   deleteLocation: (id: number) => request<void>(`/api/locations/${id}`, { method: 'DELETE' }),
+
+  listCategories: () => request<{ categories: Category[] }>('/api/categories').then((r) => r.categories),
+  createCategory: (body: CategoryCreateInput) =>
+    request<Category>('/api/categories', { method: 'POST', body }),
+  updateCategory: (id: number, body: CategoryPatch) =>
+    request<Category>(`/api/categories/${id}`, { method: 'PATCH', body }),
+  deleteCategory: (id: number) => request<void>(`/api/categories/${id}`, { method: 'DELETE' }),
+
+  authStatus: () => request<AuthStatus>('/api/auth/me'),
+  login: (password: string) => request<void>('/api/auth/login', { method: 'POST', body: { password } }),
+  logout: () => request<void>('/api/auth/logout', { method: 'POST' }),
 };
 
 export function errorMessage(error: unknown): string {

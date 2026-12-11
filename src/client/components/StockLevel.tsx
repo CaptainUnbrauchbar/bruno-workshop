@@ -50,6 +50,8 @@ interface StockLevelButtonsProps {
   onChange: (level: StockLevel) => void;
   large?: boolean;
   label?: string;
+  /** Grund, warum die Tasten gesperrt sind (z. B. offline). */
+  disabledReason?: string;
 }
 
 /** Drei große Tasten – ein Tipp setzt die Stufe. */
@@ -58,6 +60,7 @@ export function StockLevelButtons({
   onChange,
   large = false,
   label = 'Bestand schätzen',
+  disabledReason,
 }: StockLevelButtonsProps) {
   return (
     <div role="radiogroup" aria-label={label} className="grid grid-cols-3 gap-2">
@@ -70,6 +73,8 @@ export function StockLevelButtons({
             role="radio"
             aria-checked={active}
             onClick={() => onChange(level)}
+            disabled={disabledReason !== undefined}
+            title={disabledReason}
             className={cn(
               'btn font-semibold',
               large && 'min-h-14',

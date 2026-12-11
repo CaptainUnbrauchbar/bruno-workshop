@@ -1,6 +1,7 @@
 // Einzige Quelle für Validierung, Typen und OpenAPI (über `.meta({ id })`). Nur reines zod, kein Hono.
 import { z } from 'zod';
 import de from 'zod/v4/locales/de.js';
+import { MAX_CATEGORY_FIELDS, MAX_SUMMARY_KEYS } from './categories';
 
 // Fehlermeldungen von zod auf Deutsch (gilt global für Client und Worker).
 z.config(de());
@@ -66,7 +67,9 @@ export const ErrorCodeSchema = z.enum([
   'validation_error',
   'conflict',
   'unauthorized',
+  'forbidden',
   'rate_limited',
+  'not_configured',
   'internal',
 ]);
 export type ErrorCode = z.infer<typeof ErrorCodeSchema>;
@@ -180,7 +183,7 @@ export const ItemCreateSchema = z
     min_quantity: itemFields.min_quantity.optional(),
     stock_level: itemFields.stock_level.optional(),
     unit: itemFields.unit.optional().meta({
-      description: 'Standard: Einheit der Kategorie-Vorlage bzw. `Stk`. Bei Filament immer `g`.',
+      description: 'Standard: Einheit der Kategorie bzw. `Stk`. Bei Filament immer `g`.',
     }),
     notes: itemFields.notes.optional(),
     attributes: itemFields.attributes.default({}),
@@ -259,41 +262,114 @@ export type LocationDetail = z.infer<typeof LocationDetailSchema>;
 // Kategorien
 // ---------------------------------------------------------------------------------------------------------
 
-export const FieldKindSchema = z.enum(['text', 'number', 'select', 'color']);
+export const FieldKindSchema = z.enum(['text', 'number', 'select', 'color']).meta({
+  id: 'FieldKind',
+  description: '`select` = Text mit Vorschlägen aus `options`; freie Eingabe bleibt möglich',
+});
+export type FieldKind = z.infer<typeof FieldKindSchema>;
 
 export const FieldDefSchema = z
   .object({
-    key: z.string().regex(ATTRIBUTE_KEY_PATTERN),
-    label: z.string(),
+    key: z
+      .string()
+      .max(64)
+      .regex(ATTRIBUTE_KEY_PATTERN, { error: 'Schlüssel: nur a–z, 0–9 und _, Beginn mit Buchstabe' })
+      .meta({ description: 'Attribut-Key, z. B. `laenge_mm`' }),
+    label: z.string().trim().min(1, { error: 'Bezeichnung darf nicht leer sein' }).max(60),
     kind: FieldKindSchema,
-    unit: z.string().optional(),
-    options: z.array(z.string()).optional(),
-    default: AttributeValueSchema.optional(),
+    unit: z.string().trim().min(1).max(20).optional().meta({ description: 'Nur bei `number`' }),
+    options: z
+      .array(z.string().trim().min(1).max(100))
+      .max(100)
+      .optional()
+      .meta({ description: 'Nur bei `select`' }),
+    default: AttributeValueSchema.optional().meta({ description: 'Vorbelegung neuer Teile' }),
   })
   .meta({ id: 'FieldDef' });
 export type FieldDef = z.infer<typeof FieldDefSchema>;
 
-export const CategoryTemplateSchema = z
+export const CategorySchema = z
   .object({
+    id: IdSchema,
     name: z.string(),
-    item_type: ItemTypeSchema,
-    unit: z.string(),
-    estimate: z.boolean().optional().meta({ description: 'Neue Teile standardmäßig schätzen statt zählen' }),
-    fields: z.array(FieldDefSchema),
-    summary: z.array(z.string()).meta({ description: 'Attribut-Keys für die Chips auf der Card' }),
+    item_type: ItemTypeSchema.meta({ description: 'Für welche Art von Teilen die Kategorie gedacht ist' }),
+    unit: z.string().meta({ description: 'Standard-Einheit neuer Teile (Filament: immer `g`)' }),
+    estimate: z.boolean().meta({ description: 'Neue Teile standardmäßig schätzen statt zählen' }),
+    fields: z.array(FieldDefSchema).meta({
+      description:
+        'Felder im Formular, in dieser Reihenfolge. Filament-Kategorien haben zusätzlich immer ' +
+        '`nenngewicht_g`, `leergewicht_g` und `bruttogewicht_g`.',
+    }),
+    summary: z.array(z.string()).meta({ description: 'Attribut-Keys für die Chips auf der Card (max. 4)' }),
+    item_count: z.number().int().min(0).meta({ description: 'Teile in dieser Kategorie' }),
+    created_at: TimestampSchema,
+    updated_at: TimestampSchema,
   })
-  .meta({ id: 'CategoryTemplate' });
-export type CategoryTemplate = z.infer<typeof CategoryTemplateSchema>;
+  .meta({ id: 'Category' });
+export type Category = z.infer<typeof CategorySchema>;
 
-export const CategoriesResponseSchema = z
+/** Was Formular und Anzeige von einer Kategorie brauchen. */
+export type CategoryTemplate = Pick<
+  Category,
+  'name' | 'item_type' | 'unit' | 'estimate' | 'fields' | 'summary'
+>;
+
+// Basis ohne Defaults (siehe itemFields).
+const categoryFields = {
+  name: z
+    .string()
+    .trim()
+    .min(1, { error: 'Name darf nicht leer sein' })
+    .max(100, { error: 'Name ist zu lang (max. 100 Zeichen)' }),
+  unit: z.string().trim().min(1).max(20),
+  estimate: z.boolean(),
+  fields: z
+    .array(FieldDefSchema)
+    .max(MAX_CATEGORY_FIELDS, { error: `Höchstens ${MAX_CATEGORY_FIELDS} Felder pro Kategorie` }),
+  summary: z
+    .array(z.string())
+    .max(MAX_SUMMARY_KEYS, { error: `Höchstens ${MAX_SUMMARY_KEYS} Felder auf der Karte` }),
+};
+
+export const CategoryCreateSchema = z
   .object({
-    templates: z.array(CategoryTemplateSchema),
-    categories: z
-      .array(z.object({ name: z.string(), count: z.number().int().min(0) }))
-      .meta({ description: 'In der DB verwendete Kategorien mit Anzahl Teile' }),
+    name: categoryFields.name,
+    item_type: ItemTypeSchema.default('part'),
+    unit: categoryFields.unit.optional().meta({ description: 'Standard: `Stk`, bei Filament immer `g`' }),
+    estimate: categoryFields.estimate.default(false),
+    fields: categoryFields.fields.default([]),
+    summary: categoryFields.summary.default([]),
   })
-  .meta({ id: 'Categories' });
-export type CategoriesResponse = z.infer<typeof CategoriesResponseSchema>;
+  .meta({
+    id: 'CategoryCreate',
+    example: {
+      name: 'Kabel',
+      unit: 'm',
+      fields: [
+        { key: 'querschnitt_mm2', label: 'Querschnitt', kind: 'number', unit: 'mm²' },
+        { key: 'farbe', label: 'Farbe', kind: 'select', options: ['Rot', 'Schwarz'] },
+      ],
+      summary: ['querschnitt_mm2', 'farbe'],
+    },
+  });
+export type CategoryCreate = z.infer<typeof CategoryCreateSchema>;
+export type CategoryCreateInput = z.input<typeof CategoryCreateSchema>;
+
+export const CategoryPatchSchema = z
+  .object(categoryFields)
+  .partial()
+  .meta({
+    id: 'CategoryPatch',
+    description:
+      '`fields` und `summary` werden komplett ersetzt. Umbenennen ändert die Kategorie aller betroffenen ' +
+      'Teile. Die Art (`item_type`) ist fest.',
+    example: { name: 'Zylinderschrauben' },
+  });
+export type CategoryPatch = z.infer<typeof CategoryPatchSchema>;
+
+export const CategoryListSchema = z
+  .object({ categories: z.array(CategorySchema) })
+  .meta({ id: 'CategoryList' });
 
 // ---------------------------------------------------------------------------------------------------------
 // Export
@@ -303,7 +379,40 @@ export const ExportSchema = z
   .object({
     exported_at: TimestampSchema,
     locations: z.array(LocationSchema),
+    categories: z.array(CategorySchema),
     items: z.array(ItemSchema),
   })
   .meta({ id: 'Export' });
 export type Export = z.infer<typeof ExportSchema>;
+
+// ---------------------------------------------------------------------------------------------------------
+// Anmeldung
+// ---------------------------------------------------------------------------------------------------------
+
+export const LoginSchema = z
+  .object({
+    password: z
+      .string()
+      .min(1, { error: 'Bitte Passwort oder PIN eingeben' })
+      .max(200)
+      .meta({ description: 'Wert von `APP_PASSWORD`' }),
+  })
+  .meta({ id: 'Login', example: { password: '1234' } });
+export type Login = z.infer<typeof LoginSchema>;
+
+export const AuthStatusSchema = z
+  .object({
+    authenticated: z
+      .boolean()
+      .meta({ description: 'Session-Cookie oder Bearer-Token gültig (oder Anmeldung abgeschaltet)' }),
+    auth_required: z.boolean().meta({ description: '`false` nur lokal mit `AUTH_DISABLED=true`' }),
+    password_configured: z
+      .boolean()
+      .meta({ description: '`false`: `APP_PASSWORD` fehlt, die API verweigert den Zugriff' }),
+    public_base_url: z
+      .string()
+      .nullable()
+      .meta({ description: 'Basis-URL für QR-Etiketten (`PUBLIC_BASE_URL`), `null` = Origin der App' }),
+  })
+  .meta({ id: 'AuthStatus' });
+export type AuthStatus = z.infer<typeof AuthStatusSchema>;

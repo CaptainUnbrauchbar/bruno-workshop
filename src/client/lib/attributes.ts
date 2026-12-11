@@ -1,14 +1,8 @@
 // Anzeige von Attributen: Beschriftung, Einheit, formatierter Wert und Chips für die Card.
 
-import { CATEGORY_TEMPLATES, findTemplate, templateForItem } from '../../shared/categories';
+import { templateForItem, type CategoryIndex } from '../../shared/categories';
 import { formatNumber, parseNumber } from '../../shared/format';
 import type { AttributeValue, FieldDef, Item } from '../../shared/schemas';
-
-// Alle Felddefinitionen aus den Vorlagen, nach Key (erste gewinnt), für Teile mit eigener Kategorie.
-const KNOWN_FIELDS = new Map<string, FieldDef>();
-for (const template of CATEGORY_TEMPLATES) {
-  for (const field of template.fields) if (!KNOWN_FIELDS.has(field.key)) KNOWN_FIELDS.set(field.key, field);
-}
 
 const UNIT_SUFFIXES: [suffix: string, unit: string][] = [
   ['_mm', 'mm'],
@@ -24,10 +18,10 @@ const UNIT_SUFFIXES: [suffix: string, unit: string][] = [
   ['_nm', 'Nm'],
 ];
 
-/** Felddefinition aus der Vorlage der Kategorie, sonst aus irgendeiner Vorlage. */
-export function fieldFor(key: string, category?: string): FieldDef | undefined {
-  const template = category ? findTemplate(category) : undefined;
-  return template?.fields.find((f) => f.key === key) ?? KNOWN_FIELDS.get(key);
+/** Felddefinition aus der Kategorie, sonst aus irgendeiner Kategorie (für freie Attribute). */
+export function fieldFor(index: CategoryIndex, key: string, category?: string): FieldDef | undefined {
+  const template = category ? index.find(category) : undefined;
+  return template?.fields.find((f) => f.key === key) ?? index.knownField(key);
 }
 
 /** Einheit aus der Felddefinition, sonst aus dem Key-Suffix (`laenge_mm` → mm, `temp_*` → °C). */
@@ -37,7 +31,7 @@ export function attributeUnit(key: string, field?: FieldDef): string | undefined
   return UNIT_SUFFIXES.find(([suffix]) => key.endsWith(suffix))?.[1];
 }
 
-/** Beschriftung aus der Vorlage, sonst aus dem Key abgeleitet (`kabel_laenge_m` → „Kabel laenge“). */
+/** Beschriftung aus der Felddefinition, sonst aus dem Key abgeleitet (`kabel_laenge_m` → „Kabel laenge“). */
 export function attributeLabel(key: string, field?: FieldDef): string {
   if (field) return field.label;
   let base = key;
@@ -62,10 +56,10 @@ const HIDDEN_IN_SUMMARY = new Set(['farbe_hex', 'nenngewicht_g', 'leergewicht_g'
 
 /**
  * Chips für die Card, z. B. ["M3", "10 mm", "Zylinderkopf", "Edelstahl A2"]. Reihenfolge laut `summary`
- * der Vorlage; ohne Vorlage die ersten Attribute.
+ * der Kategorie; ohne Kategorie bzw. ohne `summary` die ersten Attribute.
  */
-export function summaryChips(item: Item, max = 4): string[] {
-  const template = templateForItem(item.item_type, item.category);
+export function summaryChips(index: CategoryIndex, item: Item, max = 4): string[] {
+  const template = templateForItem(index, item.item_type, item.category);
   const keys =
     template && template.summary.length > 0
       ? template.summary
@@ -74,22 +68,23 @@ export function summaryChips(item: Item, max = 4): string[] {
   for (const key of keys) {
     const value = item.attributes[key];
     if (value === undefined || value === '') continue;
-    chips.push(formatAttributeValue(key, value, fieldFor(key, item.category)));
+    chips.push(formatAttributeValue(key, value, fieldFor(index, key, item.category)));
     if (chips.length >= max) break;
   }
   return chips;
 }
 
-/** Alle Attribute für die Detailansicht: erst Vorlagenfelder in Vorlagenreihenfolge, dann der Rest. */
+/** Alle Attribute für die Detailansicht: erst Felder der Kategorie in deren Reihenfolge, dann der Rest. */
 export function attributeRows(
+  index: CategoryIndex,
   item: Item,
 ): { key: string; label: string; value: string; raw: AttributeValue }[] {
-  const template = templateForItem(item.item_type, item.category);
+  const template = templateForItem(index, item.item_type, item.category);
   const order = new Map(template?.fields.map((f, i) => [f.key, i]) ?? []);
   return Object.entries(item.attributes)
     .sort(([a], [b]) => (order.get(a) ?? 999) - (order.get(b) ?? 999))
     .map(([key, raw]) => {
-      const field = fieldFor(key, item.category);
+      const field = fieldFor(index, key, item.category);
       return { key, label: attributeLabel(key, field), value: formatAttributeValue(key, raw, field), raw };
     });
 }

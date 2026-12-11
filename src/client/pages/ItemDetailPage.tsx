@@ -1,19 +1,21 @@
 // Detail eines Teils. Mobile: Vollbild. Desktop: rechte Spalte neben der Liste.
 
-import { Copy, MapPin, PackageX, Pencil, Trash, X } from 'lucide-react';
+import { Camera, Copy, MapPin, PackageX, Pencil, Printer, Trash, X } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { formatDateTime, formatNumber, formatQuantity } from '../../shared/format';
-import { useDeleteItem, useItem } from '../api/queries';
+import { useCategoryIndex, useDeleteItem, useItem } from '../api/queries';
 import { ColorSwatch } from '../components/ColorSwatch';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { EmptyState } from '../components/EmptyState';
 import { ItemThumb } from '../components/ItemThumb';
 import { BackButton } from '../components/PageHeader';
+import { PhotoSheet } from '../components/PhotoSheet';
 import { QuantityControls } from '../components/QuantityControls';
 import { StockLevelGauge } from '../components/StockLevel';
 import { ErrorState } from '../components/QueryState';
 import { attributeRows, isValidHex } from '../lib/attributes';
+import { OFFLINE_HINT, useOnline } from '../lib/online';
 import { toast } from '../lib/toast';
 
 export function ItemDetailPage() {
@@ -24,6 +26,9 @@ export function ItemDetailPage() {
   const navigate = useNavigate();
   const remove = useDeleteItem();
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [photoOpen, setPhotoOpen] = useState(false);
+  const online = useOnline();
+  const categoryIndex = useCategoryIndex();
   const listUrl = `/${location.search}`;
 
   const header = (title?: string) => (
@@ -67,7 +72,7 @@ export function ItemDetailPage() {
     );
   }
 
-  const rows = attributeRows(item);
+  const rows = attributeRows(categoryIndex, item);
 
   return (
     <article className="pb-8">
@@ -76,9 +81,23 @@ export function ItemDetailPage() {
 
       <div className="space-y-5 px-4 pt-2 lg:px-6">
         <div className="flex gap-4">
-          <ItemThumb item={item} className="size-20" />
+          <button
+            type="button"
+            className="relative shrink-0 self-start rounded-xl"
+            onClick={() => setPhotoOpen(true)}
+            aria-label={item.image_key ? 'Foto ansehen oder ändern' : 'Foto hinzufügen'}
+          >
+            <ItemThumb item={item} className="size-20 sm:size-24" />
+            {!item.image_key && (
+              <span className="absolute -right-1.5 -bottom-1.5 flex size-8 items-center justify-center rounded-full bg-amber-400 text-stone-950 shadow-sm ring-2 ring-stone-100 dark:ring-stone-950">
+                <Camera className="size-4" aria-hidden />
+              </span>
+            )}
+          </button>
           <div className="min-w-0 flex-1">
-            <h1 className="text-2xl leading-tight font-bold">{item.name}</h1>
+            <h1 className="text-xl leading-tight font-bold break-words hyphens-auto sm:text-2xl">
+              {item.name}
+            </h1>
             {item.location_id !== null ? (
               <Link
                 to={`/location/${item.location_id}`}
@@ -164,7 +183,7 @@ export function ItemDetailPage() {
           </section>
         )}
 
-        <div className="grid grid-cols-3 gap-2">
+        <div className="grid grid-cols-2 gap-2">
           <Link to={`/item/${item.id}/edit`} className="btn btn-secondary">
             <Pencil className="size-5" aria-hidden />
             Bearbeiten
@@ -173,10 +192,16 @@ export function ItemDetailPage() {
             <Copy className="size-5" aria-hidden />
             Duplizieren
           </Link>
+          <Link to={`/print-labels?items=${item.id}`} className="btn btn-secondary">
+            <Printer className="size-5" aria-hidden />
+            Etikett
+          </Link>
           <button
             type="button"
             className="btn btn-secondary text-red-700 dark:text-red-400"
             onClick={() => setConfirmDelete(true)}
+            disabled={!online}
+            title={online ? undefined : OFFLINE_HINT}
           >
             <Trash className="size-5" aria-hidden />
             Löschen
@@ -189,6 +214,7 @@ export function ItemDetailPage() {
         </p>
       </div>
 
+      <PhotoSheet item={item} open={photoOpen} onClose={() => setPhotoOpen(false)} />
       <ConfirmDialog
         open={confirmDelete}
         title="Teil löschen?"
