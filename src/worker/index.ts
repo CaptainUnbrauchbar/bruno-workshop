@@ -1,0 +1,68 @@
+// Worker-Einstieg: Hono-API unter /api/*. Alles andere liefert Workers Static Assets (SPA) aus.
+
+import { HTTPException } from 'hono/http-exception';
+import type { ContentfulStatusCode } from 'hono/utils/http-status';
+import type { ErrorCode, ErrorResponse } from '../shared/schemas';
+import { AppError } from './lib/errors';
+import { createRouter } from './lib/openapi';
+import categories from './routes/categories';
+import exportRoutes from './routes/export';
+import items from './routes/items';
+import locations from './routes/locations';
+
+const app = createRouter();
+
+app.route('/', items);
+app.route('/', locations);
+app.route('/', categories);
+app.route('/', exportRoutes);
+
+app.doc31('/api/openapi.json', {
+  openapi: '3.1.0',
+  info: {
+    title: 'Werkstatt-Inventar API',
+    version: '1.0.0',
+    description:
+      'Inventar für Werkstatt-Kleinteile und 3D-Druck-Filamente. JSON in snake_case, Fehler als ' +
+      '`{ "error": { "code", "message" } }`. Beispiele mit curl: docs/API.md.',
+  },
+});
+
+function errorJson(code: ErrorCode, message: string): ErrorResponse {
+  return { error: { code, message } };
+}
+
+const HTTP_ERROR_CODES: Partial<Record<number, ErrorCode>> = {
+  401: 'unauthorized',
+  404: 'not_found',
+  429: 'rate_limited',
+};
+
+app.notFound((c) =>
+  c.json(errorJson('not_found', `Unbekannter API-Pfad: ${c.req.method} ${c.req.path}`), 404),
+);
+
+app.onError((err, c) => {
+  if (err instanceof AppError) {
+    return c.json(err.toBody(), err.status);
+  }
+  if (err instanceof HTTPException) {
+    // Fehler aus Hono selbst (z. B. Validator): auf das einheitliche Format und deutsche Texte abbilden.
+    const status = err.status as ContentfulStatusCode;
+    if (status === 400) {
+      return c.json(errorJson('validation_error', 'Der Request-Body ist kein gültiges JSON.'), 400);
+    }
+    if (status === 415) {
+      return c.json(
+        errorJson('validation_error', 'Nicht unterstützter Content-Type. Erwartet wird application/json.'),
+        415,
+      );
+    }
+    const code = HTTP_ERROR_CODES[status] ?? 'internal';
+    return c.json(errorJson(code, err.message || 'Fehler bei der Anfrage.'), status);
+  }
+  console.error('Unerwarteter Fehler', err);
+  return c.json(errorJson('internal', 'Interner Fehler. Details stehen im Worker-Log.'), 500);
+});
+
+export default app;

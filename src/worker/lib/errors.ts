@@ -1,0 +1,31 @@
+// Fachliche Fehler. Werden in Services geworfen und in `app.onError` zu `{ error: { code, message } }`.
+// Bewusst ohne Hono-Import, damit Services auch außerhalb von HTTP (z. B. MCP) nutzbar bleiben.
+
+import type { ErrorCode, ErrorResponse } from '../../shared/schemas';
+
+export type ErrorStatus = 400 | 401 | 404 | 409 | 413 | 415 | 429 | 500 | 503;
+
+export type ErrorDetail = { path: string; message: string };
+
+export class AppError extends Error {
+  constructor(
+    readonly code: ErrorCode,
+    readonly status: ErrorStatus,
+    message: string,
+    readonly details?: ErrorDetail[],
+  ) {
+    super(message);
+    this.name = 'AppError';
+  }
+
+  toBody(): ErrorResponse {
+    return {
+      error: { code: this.code, message: this.message, ...(this.details ? { details: this.details } : {}) },
+    };
+  }
+}
+
+export const notFound = (message: string) => new AppError('not_found', 404, message);
+export const validationError = (message: string, details?: ErrorDetail[]) =>
+  new AppError('validation_error', 400, message, details);
+export const conflict = (message: string) => new AppError('conflict', 409, message);

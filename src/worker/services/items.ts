@@ -1,0 +1,285 @@
+// Teile: Logik und SQL. Kein Hono-Import – nutzbar für HTTP-Routen und später für MCP.
+
+import { defaultUnit } from '../../shared/categories';
+import {
+  FILAMENT_UNIT,
+  netWeight,
+  numberAttribute,
+  quantityFromAttributes,
+  roundWeight,
+  syncFilament,
+} from '../../shared/filament';
+import { tokenizeSearch } from '../../shared/format';
+import type { Attributes, Item, ItemCreate, ItemPatch, ItemType } from '../../shared/schemas';
+import { notFound, validationError } from '../lib/errors';
+import {
+  ITEM_COLUMNS,
+  LOCATION_TREE_CTE,
+  escapeLike,
+  mapItem,
+  nowIso,
+  parseAttributes,
+  type ItemRow,
+} from './common';
+
+export interface ItemFilters {
+  q?: string;
+  type?: ItemType;
+  category?: string;
+  /** Nur Teile direkt an diesem Ort. */
+  locationId?: number;
+  /** Teile an diesem Ort und allen Unterorten. */
+  locationTreeId?: number;
+  lowOnly?: boolean;
+}
+
+// Suchtext je Teil: Name, Kategorie, Notizen, Ortspfad und Attribut-*Werte* (Keys nicht, sonst trifft
+// "mm" jedes Teil). Normalisierung passend zu normalizeSearch(): Kleinbuchstaben, × → x, Umlaute.
+const SEARCH_HAYSTACK = `replace(replace(replace(replace(lower(
+    i.name || ' ' || i.category || ' ' || coalesce(i.notes, '') || ' ' || coalesce(t.path, '') || ' ' ||
+    coalesce((SELECT group_concat(je.value, ' ') FROM json_each(i.attributes) AS je
+              WHERE je.type IN ('text', 'integer', 'real')), '')
+  ), '×', 'x'), 'Ä', 'ä'), 'Ö', 'ö'), 'Ü', 'ü')`;
+
+export async function listItems(db: D1Database, filters: ItemFilters = {}): Promise<Item[]> {
+  const where: string[] = [];
+  const params: (string | number)[] = [];
+
+  if (filters.type) {
+    where.push('i.item_type = ?');
+    params.push(filters.type);
+  }
+  if (filters.category) {
+    where.push('i.category = ? COLLATE NOCASE');
+    params.push(filters.category.trim());
+  }
+  if (filters.locationId !== undefined) {
+    where.push('i.location_id = ?');
+    params.push(filters.locationId);
+  }
+  if (filters.locationTreeId !== undefined) {
+    where.push(`i.location_id IN (
+      WITH RECURSIVE sub(id) AS (
+        SELECT ? UNION SELECT l.id FROM locations l JOIN sub ON l.parent_id = sub.id
+      ) SELECT id FROM sub)`);
+    params.push(filters.locationTreeId);
+  }
+  if (filters.lowOnly) {
+    where.push('i.min_quantity IS NOT NULL AND i.quantity <= i.min_quantity');
+  }
+  for (const term of tokenizeSearch(filters.q ?? '')) {
+    where.push(`${SEARCH_HAYSTACK} LIKE ? ESCAPE '\\'`);
+    params.push(`%${escapeLike(term)}%`);
+  }
+
+  const sql = `WITH RECURSIVE ${LOCATION_TREE_CTE}
+    SELECT ${ITEM_COLUMNS}
+    FROM items i LEFT JOIN loc_tree t ON t.id = i.location_id
+    ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
+    ORDER BY i.name COLLATE NOCASE, i.id`;
+
+  const { results } = await db
+    .prepare(sql)
+    .bind(...params)
+    .all<ItemRow>();
+  return results.map(mapItem);
+}
+
+export async function findItem(db: D1Database, id: number): Promise<Item | null> {
+  const row = await db
+    .prepare(
+      `WITH RECURSIVE ${LOCATION_TREE_CTE}
+       SELECT ${ITEM_COLUMNS}
+       FROM items i LEFT JOIN loc_tree t ON t.id = i.location_id
+       WHERE i.id = ?`,
+    )
+    .bind(id)
+    .first<ItemRow>();
+  return row ? mapItem(row) : null;
+}
+
+export async function getItem(db: D1Database, id: number): Promise<Item> {
+  const item = await findItem(db, id);
+  if (!item) throw notFound(`Teil #${id} wurde nicht gefunden.`);
+  return item;
+}
+
+async function assertLocationExists(db: D1Database, locationId: number | null | undefined): Promise<void> {
+  if (locationId === null || locationId === undefined) return;
+  const row = await db.prepare('SELECT 1 AS ok FROM locations WHERE id = ?').bind(locationId).first();
+  if (!row) {
+    throw validationError(`Lagerort #${locationId} existiert nicht.`, [
+      { path: 'location_id', message: 'Unbekannter Lagerort' },
+    ]);
+  }
+}
+
+/**
+ * Filament-Regeln beim Anlegen/Bearbeiten:
+ * - Sind Leer- und Bruttogewicht bekannt und `preferWeight` gesetzt, wird `quantity` daraus berechnet.
+ * - Danach wird `bruttogewicht_g` an `quantity` angeglichen (sobald `leergewicht_g` bekannt ist).
+ */
+function applyFilamentRules(
+  attributes: Attributes,
+  quantity: number,
+  preferWeight: boolean,
+): { attributes: Attributes; quantity: number } {
+  const fromWeight = preferWeight ? quantityFromAttributes(attributes) : undefined;
+  const q = roundWeight(fromWeight ?? quantity);
+  return { quantity: q, attributes: syncFilament(attributes, q) };
+}
+
+export async function createItem(db: D1Database, input: ItemCreate): Promise<Item> {
+  await assertLocationExists(db, input.location_id);
+
+  let { quantity, attributes } = input;
+  let unit = input.unit ?? defaultUnit(input.item_type, input.category);
+  if (input.item_type === 'filament') {
+    unit = FILAMENT_UNIT;
+    ({ quantity, attributes } = applyFilamentRules(attributes, quantity, true));
+  }
+
+  const now = nowIso();
+  const row = await db
+    .prepare(
+      `INSERT INTO items (item_type, name, category, location_id, quantity, min_quantity, unit, notes,
+                          attributes, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       RETURNING id`,
+    )
+    .bind(
+      input.item_type,
+      input.name,
+      input.category,
+      input.location_id ?? null,
+      quantity,
+      input.min_quantity ?? null,
+      unit,
+      input.notes ?? null,
+      JSON.stringify(attributes),
+      now,
+      now,
+    )
+    .first<{ id: number }>();
+  if (!row) throw new Error('INSERT lieferte keine ID');
+  return getItem(db, row.id);
+}
+
+export async function updateItem(db: D1Database, id: number, patch: ItemPatch): Promise<Item> {
+  const existing = await getItem(db, id);
+  if (Object.keys(patch).length === 0) return existing;
+
+  if (patch.location_id !== undefined && patch.location_id !== existing.location_id) {
+    await assertLocationExists(db, patch.location_id);
+  }
+
+  const itemType = patch.item_type ?? existing.item_type;
+  let quantity = patch.quantity ?? existing.quantity;
+  let attributes = patch.attributes ?? existing.attributes;
+  let unit = patch.unit ?? existing.unit;
+
+  if (itemType === 'filament') {
+    unit = FILAMENT_UNIT;
+    // Gewicht hat Vorrang, außer der Client setzt die Menge ausdrücklich und das Bruttogewicht bleibt gleich
+    // (das Formular schickt immer alle Attribute mit, auch das alte Bruttogewicht).
+    const bruttoChanged =
+      numberAttribute(attributes, 'bruttogewicht_g') !==
+      numberAttribute(existing.attributes, 'bruttogewicht_g');
+    const preferWeight = patch.quantity === undefined || bruttoChanged;
+    ({ quantity, attributes } = applyFilamentRules(attributes, quantity, preferWeight));
+  }
+
+  await db
+    .prepare(
+      `UPDATE items SET item_type = ?, name = ?, category = ?, location_id = ?, quantity = ?, min_quantity = ?,
+                        unit = ?, notes = ?, attributes = ?, updated_at = ?
+       WHERE id = ?`,
+    )
+    .bind(
+      itemType,
+      patch.name ?? existing.name,
+      patch.category ?? existing.category,
+      patch.location_id !== undefined ? patch.location_id : existing.location_id,
+      quantity,
+      patch.min_quantity !== undefined ? patch.min_quantity : existing.min_quantity,
+      unit,
+      patch.notes !== undefined ? patch.notes : existing.notes,
+      JSON.stringify(attributes),
+      nowIso(),
+      id,
+    )
+    .run();
+  return getItem(db, id);
+}
+
+/** Löscht ein Teil. Gibt den Bild-Key zurück, damit der Aufrufer das Bild in R2 entfernen kann. */
+export async function deleteItem(db: D1Database, id: number): Promise<{ image_key: string | null }> {
+  const row = await db
+    .prepare('DELETE FROM items WHERE id = ? RETURNING image_key')
+    .bind(id)
+    .first<{ image_key: string | null }>();
+  if (!row) throw notFound(`Teil #${id} wurde nicht gefunden.`);
+  return row;
+}
+
+/**
+ * Ändert die Menge atomar um `delta` (nie unter 0). Bei Filament wird danach das Bruttogewicht
+ * angeglichen; die Bedingung `quantity = ?` verhindert, dass ein paralleles Adjust überschrieben wird.
+ */
+export async function adjustQuantity(db: D1Database, id: number, delta: number): Promise<Item> {
+  const row = await db
+    .prepare(
+      `UPDATE items SET quantity = max(0, round(quantity + ?, 4)), updated_at = ?
+       WHERE id = ?
+       RETURNING item_type, quantity, attributes`,
+    )
+    .bind(delta, nowIso(), id)
+    .first<{ item_type: ItemType; quantity: number; attributes: string }>();
+  if (!row) throw notFound(`Teil #${id} wurde nicht gefunden.`);
+
+  if (row.item_type === 'filament') {
+    const attributes = parseAttributes(row.attributes);
+    const synced = syncFilament(attributes, row.quantity);
+    if (synced !== attributes) {
+      await db
+        .prepare('UPDATE items SET attributes = ? WHERE id = ? AND quantity = ?')
+        .bind(JSON.stringify(synced), id, row.quantity)
+        .run();
+    }
+  }
+  return getItem(db, id);
+}
+
+/** Filament wiegen: setzt Netto-Restgewicht = brutto − leer und das Attribut `bruttogewicht_g`. */
+export async function weighFilament(db: D1Database, id: number, bruttogewicht: number): Promise<Item> {
+  const item = await getItem(db, id);
+  if (item.item_type !== 'filament') {
+    throw validationError('Nur Filamente können gewogen werden. Für Bauteile die Menge anpassen.');
+  }
+  const leer = numberAttribute(item.attributes, 'leergewicht_g');
+  if (leer === undefined) {
+    throw validationError(
+      'Für dieses Filament ist kein Leergewicht der Spule (leergewicht_g) hinterlegt. Bitte zuerst eintragen.',
+      [{ path: 'attributes.leergewicht_g', message: 'Leergewicht fehlt' }],
+    );
+  }
+  const quantity = netWeight(bruttogewicht, leer);
+  const attributes = syncFilament({ ...item.attributes, bruttogewicht_g: bruttogewicht }, quantity);
+
+  await db
+    .prepare('UPDATE items SET quantity = ?, attributes = ?, updated_at = ? WHERE id = ?')
+    .bind(quantity, JSON.stringify(attributes), nowIso(), id)
+    .run();
+  return getItem(db, id);
+}
+
+/** In der DB verwendete Kategorien mit Anzahl Teile. */
+export async function listUsedCategories(db: D1Database): Promise<{ name: string; count: number }[]> {
+  const { results } = await db
+    .prepare(
+      `SELECT category AS name, count(*) AS count FROM items
+       GROUP BY category COLLATE NOCASE ORDER BY category COLLATE NOCASE`,
+    )
+    .all<{ name: string; count: number }>();
+  return results;
+}

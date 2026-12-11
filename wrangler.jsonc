@@ -1,0 +1,25 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "inventory-app",
+  "main": "src/worker/index.ts",
+  // Nicht neuer als die installierte workerd-Version (aktuell 1.20261208)
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"],
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "inventory",
+      // Nach `wrangler d1 create inventory` durch die echte ID ersetzen (siehe docs/DEPLOY.md)
+      "database_id": "local-placeholder",
+      "migrations_dir": "migrations",
+    },
+  ],
+  "r2_buckets": [{ "binding": "IMAGES", "bucket_name": "inventory-images" }],
+  "vars": { "PUBLIC_BASE_URL": "" },
+  // Secrets (APP_PASSWORD, API_TOKEN) werden in src/worker/env.ts typisiert, nicht aus .dev.vars abgeleitet
+  "secrets": { "required": [] },
+  "observability": { "enabled": true },
+}

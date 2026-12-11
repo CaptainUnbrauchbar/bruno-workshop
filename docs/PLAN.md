@@ -1,0 +1,468 @@
+# Implementierungsplan – Werkstatt-Inventar
+
+Arbeitsplan für die Phasen 1–3. Architektur und Konventionen stehen in [../CLAUDE.md](../CLAUDE.md);
+dieses Dokument enthält die konkreten Aufgaben, Detailentscheidungen und Abnahmekriterien.
+
+## Status
+
+| Phase | Inhalt | Status |
+|---|---|---|
+| 0 | Planung, CLAUDE.md, dieser Plan | ✅ abgeschlossen 2026-12-11 |
+| 1 | Fundament: Setup, Wrangler, D1-Migrationen, Seed, API, Tests | ✅ abgeschlossen 2026-12-11 |
+| 2 | Kern-UI: Mobile + Desktop, Suche, Quick-Actions, Formular, Filament | ⏳ wartet auf Go |
+| 3 | PWA & Extras: Bilder/R2, QR-Scanner, Etiketten, Login, Offline-Cache | offen |
+
+## Arbeitsweise
+
+- Phasen strikt nacheinander. **Vor jeder Phase das „Go“ des Nutzers abwarten.**
+- Am Ende einer Phase: Abnahmekriterien prüfen (Befehle wirklich ausführen), Status-Tabelle oben
+  aktualisieren, CLAUDE.md nachziehen (z. B. „geplant“-Hinweise entfernen), dem Nutzer kurz berichten.
+- Kommunikation und UI auf Deutsch.
+- Entwicklungsrechner ist Windows 11: npm-Skripte müssen plattformübergreifend laufen
+  (Node-Skripte statt `rm -rf`, keine Bash-Spezialitäten in `package.json`).
+- Projekt liegt bewusst außerhalb von OneDrive (`C:\Users\daflo\Projects\inventory-app`).
+
+## Getroffene Entscheidungen
+
+| # | Entscheidung | Begründung |
+|---|---|---|
+| 1 | Ein Worker mit Static Assets statt Pages Functions | Aktuelle Cloudflare-Empfehlung, API + SPA auf einer Origin, kein CORS |
+| 2 | `@cloudflare/vite-plugin` für `npm run dev` | Ein Prozess mit HMR, Worker läuft in workerd mit lokaler D1/R2, nutzt `wrangler.jsonc` und `.wrangler/state` wie die Wrangler-CLI |
+| 3 | QR-Scan mit `barcode-detector` statt `html5-qrcode` | Android Chrome hat native BarcodeDetector-API; WASM-Fallback (`zxing-wasm`) wird selbst ausgeliefert, kein CDN, offline-fähig |
+| 4 | Filament-Attribut `nenngewicht_g` zusätzlich | Ohne Füllmenge einer vollen Spule kein Füllstand in Prozent |
+| 5 | `unit` als freier Text, Vorschläge Stk / g / m / ml | Inventar soll nicht auf Kleinteile begrenzt sein; Filament ist per CHECK immer `g` |
+| 6 | `API_TOKEN` (Bearer), `/api/openapi.json`, `/api/export` | Einfacher Zugriff für KI-Agenten und Skripte, Backup |
+| 7 | IDs `INTEGER AUTOINCREMENT`, nie wiederverwendet | Kurze QR-Inhalte, gedruckte Etiketten zeigen nie auf ein anderes Teil |
+| 8 | Suche im Client über die gecachte Gesamtliste, zusätzlich `?q=` serverseitig | Sofort und offline in der App; Server-Suche für Agenten |
+| 9 | Login-Sperre über D1-Tabelle `login_attempts` | Schutz gegen PIN-Raten, funktioniert lokal und remote identisch |
+| 10 | Session-Schlüssel aus `APP_PASSWORD` abgeleitet | Nur ein Secret nötig; Passwortwechsel meldet alle Geräte ab |
+
+## Stack (Versionen Stand 2026-12-11)
+
+✔ = in Phase 1 installiert und geprüft. Node 26.7, npm 11.19.
+
+| Paket | Version | Hinweis |
+|---|---|---|
+| vite | 8.4 ✔ | |
+| @vitejs/plugin-react | 6.3 | Phase 2 |
+| **@cloudflare/vite-plugin** | **~1.72.1** ✔ (nicht 2.0) | 2.0 liest `wrangler.jsonc` nicht mehr, siehe Abweichung A1. Bringt eigenes wrangler 4.171 / workerd 1.20261201 mit |
+| wrangler | 4.173 ✔ | Zeigt ein Banner für die neue `cf`-CLI; ausblendbar mit `WRANGLER_HIDE_BANNER=true` |
+| hono | 5.0 ✔ | |
+| @hono/zod-openapi | 1.6 ✔ | Peer: zod ^4, hono >= 4.10. Mit Hono 5 getestet: läuft |
+| zod | 4.6 ✔ | Deutsche Fehlermeldungen über `zod/v4/locales/de.js` |
+| react / react-dom | 19.3 | Phase 2 |
+| react-router | 8.5 | Phase 2. Library-Modus (`createBrowserRouter`), kein Framework-Modus |
+| @tanstack/react-query | 5.108 | Phase 2 |
+| tailwindcss + @tailwindcss/vite | 4.3 | Phase 2 |
+| vite-plugin-pwa + @vite-pwa/assets-generator | 2.0 | Phase 3. Peer: vite bis ^8 |
+| barcode-detector | 3.2 | Phase 3. Bringt `zxing-wasm` mit |
+| qrcode | 1.5 | Phase 3. SVG-Ausgabe für Etiketten |
+| **vitest** | **5.1** ✔ | Siehe Abweichung A2 |
+| **@cloudflare/vitest-plugin** | **1.11** ✔ | Nachfolger von `@cloudflare/vitest-pool-workers` (umbenannt). Peer: vitest ^4.1 \|\| ^5 |
+| typescript | 7.0 ✔ | `tsc -b` mit Projekt-Referenzen läuft |
+| prettier | 3.10 ✔ | `npm run format` |
+| cloudflared (npm) | 0.9 | Phase 3. Nur für Quick-Tunnel beim Handy-Test |
+
+Beim Installieren Peer-Warnungen ernst nehmen und die Versionen hier aktualisieren.
+
+## Abweichungen vom Plan (Phase 1)
+
+| # | Abweichung | Grund |
+|---|---|---|
+| A1 | `@cloudflare/vite-plugin` auf `~1.72.1` festgelegt statt 2.0 | 2.0 (erschienen 2026-12-08) verlangt `cloudflare.config.ts` aus dem neuen Paket `cf` und ignoriert `wrangler.jsonc`. Wrangler-CLI, D1-Befehle und Vitest-Plugin nutzen aber `wrangler.jsonc`. 1.72.1 unterstützt Vite 8. **Später als eigene Aufgabe prüfen:** Umstieg auf `cloudflare.config.ts` + `cf`-CLI, sobald das Ökosystem (wrangler, vitest-plugin, Doku) nachgezogen hat. |
+| A2 | Vitest 5.1 statt 4.x, `@cloudflare/vitest-plugin` statt `@cloudflare/vitest-pool-workers` | Das alte Paket ist umbenannt und veraltet und brachte 7 Sicherheitslücken (alte miniflare/wrangler-Kopie). Der Nachfolger unterstützt Vitest 5, damit entfällt der Grund für Vitest 4. Konfiguration über `cloudflareTest()` in `vitest.config.ts`, Requests über `exports.default.fetch()` aus `cloudflare:workers`. |
+| A3 | `compatibility_date` bleibt `2026-12-01` | Das Vite-Plugin 1.72.1 bringt workerd 1.20261201 mit. Ein neueres Datum würde `npm run dev` brechen. |
+| A4 | `"secrets": { "required": [] }` in `wrangler.jsonc`, `cf-typegen` mit `--strict-vars=false` | Sonst übernimmt `wrangler types` die Werte aus der lokalen `.dev.vars` in den `Env`-Typ (nicht reproduzierbar). Secrets sind in `src/worker/env.ts` von Hand als optional typisiert. |
+| A5 | `allowScripts` für `workerd` und `esbuild` in `package.json` | npm 11 führt Install-Skripte nur nach Freigabe aus. Freigabe per Paketname, damit Updates nicht erneut blockiert werden. |
+| A6 | Zusätzliche Dateien | `tsconfig.base.json` (gemeinsame Optionen), `tsconfig.shared.json` (prüft, dass `src/shared/` nur die ES-Bibliothek nutzt), `test/tsconfig.json`, `vitest.config.ts`, `src/worker/lib/openapi.ts` (Router, Validierungsfehler, Response-Bausteine), `src/worker/services/common.ts` (Orts-CTE, Row-Mapping), `src/client/main.ts` (Platzhalter), `.prettierignore`, `worker-configuration.d.ts` (erzeugt, eingecheckt) |
+| A7 | Kleine API-Ergänzungen | Fehler mit optionalem `details`-Array bei `validation_error`; falscher/fehlender Content-Type → 415; `DELETE /api/items/:id` löscht ein vorhandenes R2-Bild schon jetzt; Suche normalisiert Dezimalkomma (`1,75` findet `1.75`); `GET /api/export` mit `Content-Disposition` |
+| A8 | Filament-Regel bei `PATCH` präzisiert | Geändertes Brutto- oder Leergewicht bestimmt die Menge. Eine ausdrücklich gesetzte `quantity` gewinnt nur bei unverändertem Bruttogewicht, weil das Formular immer alle Attribute mitschickt. |
+
+---
+
+## Phase 1 – Fundament
+
+### Dateien
+
+```
+package.json, .gitignore, .prettierrc, .dev.vars.example
+wrangler.jsonc, vite.config.ts, index.html (Platzhalter-Seite)
+tsconfig.json (References) + tsconfig.app.json (DOM) + tsconfig.worker.json + tsconfig.node.json
+migrations/0001_init.sql
+db/seed.sql
+scripts/db-reset.mjs
+src/shared/schemas.ts, categories.ts, filament.ts, format.ts
+src/worker/index.ts, env.ts
+src/worker/lib/errors.ts
+src/worker/routes/items.ts, locations.ts, categories.ts, export.ts
+src/worker/services/items.ts, locations.ts
+test/ (Vitest)
+docs/API.md
+```
+
+### Setup
+- `git init`, `.gitignore`: `node_modules`, `dist`, `.wrangler`, `.dev.vars`, `*.local`.
+- `src/shared/` wird von beiden tsconfigs eingebunden, darf aber weder DOM- noch Workers-Typen nutzen.
+- Binding-Typen mit `wrangler types` erzeugen (`npm run cf-typegen`).
+
+### `package.json`-Skripte
+
+```
+"dev":        "npm run db:migrate && vite"
+"build":      "tsc -b && vite build"
+"preview":    "npm run build && vite preview"
+"deploy":     "npm run build && wrangler deploy"
+"db:migrate": "wrangler d1 migrations apply inventory --local"
+"db:seed":    "wrangler d1 execute inventory --local --file=db/seed.sql"
+"db:reset":   "node scripts/db-reset.mjs"   (löscht .wrangler/state/v3/d1, dann migrate + seed)
+"typecheck":  "tsc -b --noEmit"
+"test":       "vitest run"
+"cf-typegen": "wrangler types"
+```
+
+### `wrangler.jsonc` (Gerüst)
+
+```jsonc
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "inventory-app",
+  "main": "src/worker/index.ts",
+  "compatibility_date": "2026-12-01",   // neuestes Datum, das die installierte workerd-Version kennt
+  "assets": {
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+  "d1_databases": [{
+    "binding": "DB",
+    "database_name": "inventory",
+    "database_id": "local-placeholder",   // nach `wrangler d1 create inventory` ersetzen
+    "migrations_dir": "migrations"
+  }],
+  "r2_buckets": [{ "binding": "IMAGES", "bucket_name": "inventory-images" }],
+  "vars": { "PUBLIC_BASE_URL": "" },
+  "observability": { "enabled": true }
+}
+```
+
+Secrets (`APP_PASSWORD`, `API_TOKEN`) nur per `wrangler secret put`; lokal in `.dev.vars`.
+`.dev.vars.example`:
+
+```
+AUTH_DISABLED=true
+# APP_PASSWORD=1234-bitte-ändern
+# API_TOKEN=lokaler-test-token
+```
+
+### Migration `0001_init.sql` (Entwurf)
+
+```sql
+CREATE TABLE locations (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  name       TEXT NOT NULL CHECK (length(trim(name)) > 0),
+  parent_id  INTEGER REFERENCES locations(id) ON DELETE RESTRICT,
+  notes      TEXT,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
+);
+CREATE INDEX idx_locations_parent ON locations(parent_id);
+
+CREATE TABLE items (
+  id           INTEGER PRIMARY KEY AUTOINCREMENT,
+  item_type    TEXT NOT NULL CHECK (item_type IN ('part', 'filament')),
+  name         TEXT NOT NULL CHECK (length(trim(name)) > 0),
+  category     TEXT NOT NULL DEFAULT 'Sonstiges',
+  location_id  INTEGER REFERENCES locations(id) ON DELETE RESTRICT,
+  quantity     REAL NOT NULL DEFAULT 0 CHECK (quantity >= 0),
+  min_quantity REAL CHECK (min_quantity IS NULL OR min_quantity >= 0),
+  unit         TEXT NOT NULL DEFAULT 'Stk',
+  image_key    TEXT,
+  notes        TEXT,
+  attributes   TEXT NOT NULL DEFAULT '{}'
+               CHECK (json_valid(attributes) AND json_type(attributes) = 'object'),
+  created_at   TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+  updated_at   TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+  CHECK (item_type <> 'filament' OR unit = 'g')
+);
+CREATE INDEX idx_items_location ON items(location_id);
+CREATE INDEX idx_items_type     ON items(item_type);
+CREATE INDEX idx_items_category ON items(category);
+```
+
+Ein Ort mit Unterorten oder Teilen kann nicht gelöscht werden (RESTRICT). Die API meldet dann 409 mit
+deutscher Meldung. D1 erzwingt Foreign Keys standardmäßig.
+
+### Seed `db/seed.sql`
+
+Lagerorte:
+
+| id | Name | Eltern | Notiz |
+|---|---|---|---|
+| 1 | Werkstattregal | – | Regal über der Werkbank |
+| 2 | Sortimentskasten Schrauben | 1 | Fächer A1–D6 |
+| 3 | Filament-Trockenbox | – | Mit Silikagel und Hygrometer |
+
+Teile:
+
+| Name | Typ / Kategorie | Ort | Menge | Min | Attribute |
+|---|---|---|---|---|---|
+| Zylinderkopfschraube M3×10 | part / Schrauben | 2 | 180 Stk | 50 | gewinde M3, laenge_mm 10, kopfform Zylinderkopf, antrieb Innensechskant, norm ISO 4762, material Edelstahl A2 |
+| Einschmelzgewinde M3 | part / Einschmelzgewinde | 2 | 35 Stk | 50 | gewinde M3, laenge_mm 5.7, aussendurchmesser_mm 4.6, material Messing → **bald leer** |
+| Neodym-Scheibenmagnet 6×3 mm | part / Magnete | 2 | 40 Stk | 10 | form Scheibe, durchmesser_mm 6, hoehe_mm 3, guete N52, kraft_kg 1.0 |
+| Stellring 8 mm | part / Stellringe | 1 | 6 Stk | 4 | innendurchmesser_mm 8, aussendurchmesser_mm 16, breite_mm 8, befestigung Madenschraube M4, material Stahl verzinkt |
+| Trapezgewindespindel TR8×8, 300 mm | part / Spindeln | 1 | 2 Stk | – | gewinde TR8x8, durchmesser_mm 8, steigung_mm 8, laenge_mm 300, material Edelstahl, mutter Messing-Flanschmutter |
+| Kugellager 608ZZ | part / Lager | 1 | 12 Stk | 4 | bezeichnung 608ZZ, innendurchmesser_mm 8, aussendurchmesser_mm 22, breite_mm 7 |
+| PETG Schwarz | filament / Filament | 3 | 930 g | 200 | material PETG, hersteller eSUN, farbe_name Schwarz, farbe_hex #1A1A1A, durchmesser_mm 1.75, nenngewicht_g 1000, leergewicht_g 250, bruttogewicht_g 1180, temp_duese 240, temp_bett 80 |
+| PLA Orange | filament / Filament | 3 | 165 g | 200 | material PLA, hersteller Polymaker, farbe_name Orange, farbe_hex #F57C00, durchmesser_mm 1.75, nenngewicht_g 1000, leergewicht_g 230, bruttogewicht_g 395, temp_duese 210, temp_bett 60 → **bald leer** |
+
+### Geteilter Code (`src/shared/`)
+
+- **`schemas.ts`:** zod-Schemas für `Location`, `Item`, `ItemCreate`, `ItemPatch`, `Adjust`, `Weigh`,
+  `Attributes` (Record aus string/number/boolean, Keys `^[a-z][a-z0-9_]*$`) und das Fehlerformat.
+  Typen per `z.infer`.
+- **`filament.ts`:**
+  - `netWeight(brutto, leer)` = `max(0, brutto − leer)`
+  - `fillPercent(quantity, nenn)` mit Begrenzung auf 0–100
+  - `syncFilament(attributes, quantity)`
+  - Regel: Bei Filament wird `bruttogewicht_g = leergewicht_g + quantity` immer synchron gehalten
+    (auch nach `adjust`), sobald `leergewicht_g` bekannt ist.
+- **`categories.ts`:** Vorlagen.
+  - Form: `{ name, item_type, unit, fields: FieldDef[], summary: string[] }`
+  - `FieldDef = { key, label, kind: 'text'|'number'|'select'|'color', unit?, options?, default? }`
+  - `summary` legt die Attribut-Chips auf der Card fest.
+  - Vorlagen:
+    - **Schrauben:** gewinde (M2–M8), laenge_mm, kopfform (Zylinderkopf, Senkkopf, Linsenkopf,
+      Flachkopf, Sechskant), antrieb (Innensechskant, Torx, Kreuzschlitz), norm, material (Edelstahl A2,
+      Edelstahl A4, Stahl verzinkt, Stahl 12.9 schwarz, Messing, Nylon)
+    - **Muttern:** gewinde, form (Sechskant, Stopmutter, Vierkant, Hutmutter, Nutenstein), material
+    - **Unterlegscheiben:** gewinde, aussendurchmesser_mm, material
+    - **Einschmelzgewinde:** gewinde, laenge_mm, aussendurchmesser_mm, material
+    - **Magnete:** form (Scheibe, Quader, Ring, Kugel), durchmesser_mm, hoehe_mm, laenge_mm, breite_mm,
+      guete, kraft_kg
+    - **Stellringe:** innendurchmesser_mm, aussendurchmesser_mm, breite_mm, befestigung, material
+    - **Spindeln:** gewinde, durchmesser_mm, steigung_mm, laenge_mm, material, mutter
+    - **Lager:** bezeichnung, innendurchmesser_mm, aussendurchmesser_mm, breite_mm
+    - **Filament:** material (PLA, PETG, TPU, ABS, ASA, PA, PC), hersteller, farbe_name, farbe_hex,
+      durchmesser_mm (1.75), nenngewicht_g (1000), leergewicht_g, bruttogewicht_g, temp_duese, temp_bett
+    - **Sonstiges:** keine Vorschlagsfelder
+- **`format.ts`:**
+  - `formatNumber` mit de-DE und maximal 2 Nachkommastellen
+  - `parseNumber` akzeptiert Komma und Punkt
+  - `formatQuantity(item)` liefert z. B. `180 Stk` oder `930 g`
+  - `normalizeSearch` setzt alles in Kleinbuchstaben, macht aus `×` ein `x` und vereinheitlicht Leerzeichen
+
+### API-Verhalten (Worker)
+
+Allgemein:
+- Hono-App mit `@hono/zod-openapi`. Routen sind mit `createRoute` definiert, daraus entsteht `GET /api/openapi.json`.
+- Fehler laufen über `AppError(code, status, message)` und `app.onError` und kommen immer als `{ error: { code, message } }`.
+  - Codes: `not_found`, `validation_error`, `conflict`, `unauthorized`, `rate_limited`, `internal`.
+- Listen haben die Form `{ "items": [...] }` bzw. `{ "locations": [...] }`, Einzelobjekte werden direkt zurückgegeben.
+
+Teile (`/api/items`):
+- `attributes` kommt in der API als JSON-Objekt, nicht als String. Jedes Item enthält zusätzlich `location_path`
+  (z. B. `"Werkstattregal › Sortimentskasten Schrauben"`) und `is_low`.
+- `GET /api/items`: Filter `q`, `type`, `category`, `location_id` und `low=1`.
+  - `q` wird in Wörter zerlegt, jedes Wort muss vorkommen (`LIKE` über Name, Kategorie, Notizen, Ortspfad und Attribut-*Werte*).
+  - Die Werte kommen per `json_each` aus `attributes`, die Keys nicht, damit z. B. „mm“ nicht alles findet.
+- `POST` / `PATCH`:
+  - `PATCH` ersetzt `attributes` komplett, weil der Client immer das ganze Objekt schickt.
+  - Bei Filament mit `leergewicht_g` + `bruttogewicht_g` berechnet der Server `quantity`.
+- `POST /:id/adjust { delta }`: in einem SQL-Statement `quantity = max(0, quantity + ?)`. Danach Filament synchronisieren und das neue Item zurückgeben.
+- `POST /:id/weigh { bruttogewicht_g }`: nur bei Filament, sonst 400. Setzt Netto-Gewicht und Attribut.
+- `DELETE /:id` löscht auch das Bild in R2 (ab Phase 3).
+
+Orte, Kategorien, Export:
+- `GET /api/locations` liefert eine flache Liste mit `path`, `depth`, `item_count` und `child_count`, berechnet mit rekursivem CTE.
+- `GET /api/locations/:id` liefert Ort, Pfad, Unterorte und Teile; mit `?recursive=1` auch Teile aus Unterorten.
+- `PATCH` auf einen Ort prüft per rekursivem CTE, dass kein Zyklus entsteht.
+- `GET /api/categories` liefert die Vorlagen plus die in der DB vorhandenen Kategorien mit Anzahl.
+- `GET /api/export` liefert `{ exported_at, locations, items }`.
+
+### Tests
+- Unit-Tests (Vitest 5, Projekt `unit`, Node) für `filament.ts`, `format.ts`, Suchnormalisierung und Kategorie-Vorlagen.
+- API-Integrationstests mit `@cloudflare/vitest-plugin` (Projekt `api`, workerd). Vor jedem Test: `reset()`, Migrationen über `readD1Migrations` + `applyD1Migrations`, dann `db/seed.sql`.
+  - Abgedeckt: CRUD, `adjust` (nie negativ), `weigh`, Suche nach „M3“ und „PETG“, `low=1`, Ort löschen mit Inhalt → 409, Zyklusschutz.
+- Falls der Pool mit den aktuellen Versionen nicht läuft: Unit-Tests behalten und ein Smoke-Test-Skript mit `fetch` gegen den laufenden Dev-Server schreiben (Abweichung dem Nutzer melden).
+
+### Abnahme Phase 1 (geprüft 2026-12-11)
+- [x] `npm install` ohne Peer-Fehler und ohne Sicherheitslücken, `npm run typecheck` grün
+- [x] `npm run db:reset` legt 3 Orte und 8 Teile an
+- [x] `npm run dev` läuft, `GET /api/items?q=m3` liefert Schraube + Einschmelzgewinde, `?low=1` liefert Einschmelzgewinde + PLA
+- [x] `POST /api/items/7/weigh {"bruttogewicht_g": 800}` ergibt 550 g
+- [x] `/api/openapi.json` erreichbar (OpenAPI 3.1), `docs/API.md` mit curl-Beispielen (gegen den Dev-Server ausprobiert)
+- [x] `npm run test` grün: 78 Tests (30 Unit in Node, 48 API in workerd mit lokaler D1)
+- [x] Zusätzlich: `npm run build` läuft, `prettier --check` sauber
+
+### Hinweise für Phase 2
+- React, React Router, TanStack Query und Tailwind sind noch nicht installiert; `vite.config.ts` enthält
+  bisher nur das Cloudflare-Plugin. `src/client/main.ts` ist ein Platzhalter und wird durch `main.tsx` ersetzt.
+- `src/shared/schemas.ts` setzt die deutsche zod-Locale global; im Client einfach importieren.
+- Vor `npm run db:reset` muss `npm run dev` beendet sein (Windows sperrt die SQLite-Datei).
+
+---
+
+## Phase 2 – Kern-UI
+
+### Struktur `src/client/`
+
+```
+main.tsx, App.tsx (Router), index.css (Tailwind, Farbtokens, Dark Mode)
+api/client.ts      fetch-Wrapper: Fehler → deutsche Meldung, 401 → /login (ab Phase 3)
+api/queries.ts     useItems, useItem, useLocations, useLocation, useCategories,
+                   useAdjust, useWeigh, useCreateItem, useUpdateItem, useDeleteItem, Orte-Mutations
+lib/search.ts      Tokenisierung + Matching über Name, Kategorie, Ortspfad, Notizen, Attributwerte
+components/        AppShell (BottomNav / Sidebar), SearchBar, FilterChips, ItemCard, AttributeChips,
+                   QuantityControls, QuantitySheet, WeighSheet, FillBar, ColorSwatch, CategoryFields,
+                   AttributeEditor, LocationPicker, LocationTree, BottomSheet, ConfirmDialog,
+                   Toast (mit Rückgängig), EmptyState, ThemeToggle
+pages/             InventoryPage, ItemDetailPage, ItemFormPage, LocationsPage, LocationDetailPage, MorePage
+```
+
+### Routen
+
+| Route | Seite |
+|---|---|
+| `/` | Inventar (Liste, Suche, Filter) |
+| `/item/:id` | Detail (Desktop: rechts neben der Liste, Mobile: Vollbild) |
+| `/item/new`, `/item/new?duplicate=:id`, `/item/:id/edit` | Formular |
+| `/locations`, `/location/:id` | Ortsbaum, Ortsdetail |
+| `/more` | Theme, Export herunterladen, Etiketten, Abmelden |
+
+### Verhalten
+- **Daten:** `useItems` lädt einmal die Gesamtliste (`staleTime` 30 s, Refetch bei Fokus). Gefiltert wird im Client, das reicht für einige tausend Teile.
+- **Mobile-Layout:**
+  - Tab-Leiste unten: Inventar · Orte · Scannen (ab Phase 3) · Mehr
+  - Suchfeld und Filter-Chips unten über der Tab-Leiste, im Daumenbereich
+  - FAB „+“ unten rechts
+  - Touch-Ziele ≥ 48 px
+- **Desktop (`lg:`):** Seitenleiste, Liste und Detail nebeneinander (Layout-Route mit `<Outlet>`), Cards im Raster, Taste `/` fokussiert die Suche.
+- **Card:** Foto bzw. Farbfeld, Name, Chips aus `summary` (z. B. `M3 · 10 mm · Edelstahl A2`), Ortspfad, große Menge, „Bald leer“-Badge, Quick-Actions.
+- **Suche:** Jedes Wort muss vorkommen („m3 messing“), `m3x10` findet `M3×10`.
+  - Chips: Alle / Bauteile / Filamente / Bald leer
+  - Dazu Kategorie-Filter und Sortierung nach Name, zuletzt geändert, Menge
+  - Zustand in der URL (`?q=&f=`), damit Zurück-Navigation ihn behält
+- **Quick-Actions Bauteile:** −1, −5, +10, ✎.
+  - ✎ öffnet ein Bottom-Sheet mit Zahlenfeld (`inputMode="decimal"`) und den Modi „Menge setzen“ oder „±“.
+  - Optimistisch per `setQueryData`, bei Fehler Rollback und Toast.
+  - Erfolgs-Toast mit „Rückgängig“ (sendet das inverse Delta), dazu `navigator.vibrate(10)`.
+- **Filament:** `FillBar` in `farbe_hex` mit Prozent und Gramm. „Neu wiegen“ öffnet ein Bottom-Sheet für das Bruttogewicht, das Netto-Gewicht und den Füllstand schon beim Tippen anzeigt.
+- **Detailseite:** Bild, alle Attribute, Quick-Actions, Bearbeiten, Duplizieren, Löschen (über `ConfirmDialog`), später „Etikett drucken“.
+- **Formular:**
+  - Umschalter Bauteil/Filament
+  - Kategorie-Eingabe mit Vorschlägen (Vorlagen + vorhandene Kategorien); passende Vorlagenfelder erscheinen
+  - Farb-Picker mit Hex-Feld und Schnellfarben
+  - `AttributeEditor` für freie Name/Wert-Zeilen
+  - `LocationPicker` mit Suche über Pfade und „Neuen Ort anlegen“
+  - Buttons „Speichern“ und „Speichern & nächstes“; das Formular bleibt dabei mit gleicher Kategorie und gleichem Ort gefüllt
+- **Orte:** Baum mit Anzahl. Detail zeigt Unterorte und Teile (Schalter „inkl. Unterorte“). Anlegen, umbenennen und verschieben im Bottom-Sheet, Löschen nur wenn leer.
+- **Dark Mode:** System/Hell/Dunkel in `localStorage`, Klasse `dark` auf `<html>`, ohne Aufblitzen beim Laden.
+
+### Abnahme Phase 2
+- [ ] Alle Seeds sichtbar, Suche „M3“ und „PETG“ treffen, Chips funktionieren
+- [ ] Quick-Actions ändern die Menge sofort und bleiben nach Reload erhalten; Rückgängig funktioniert
+- [ ] „Neu wiegen“ bei PLA mit 500 g → 270 g, Balken passt sich an
+- [ ] Neues Teil „Schrauben“ zeigt die Schrauben-Felder; Filament zeigt Farbe und Gewichte; freie Attribute werden gespeichert
+- [ ] Bedienbar bei 360 px Breite (Chrome DevTools, Android-Profil) und am Desktop ab 1280 px, hell und dunkel
+- [ ] `npm run typecheck` und `npm run test` grün
+
+---
+
+## Phase 3 – PWA & Extras
+
+### Bilder
+- **Komprimierung:** `src/client/lib/image.ts`
+  - `createImageBitmap(file, { imageOrientation: 'from-image' })`, auf maximal 800 px Breite skalieren
+  - `canvas.toBlob('image/webp', q)` mit q = 0.8 → 0.4, bis die Datei unter 100 KB ist
+  - Fallback JPEG, falls WebP nicht unterstützt wird
+- **`ImagePicker`:** zwei Buttons, „Kamera“ (`capture="environment"`) und „Galerie“
+- **Worker:**
+  - `PUT /api/items/:id/image`: Content-Type prüfen, maximal 300 KB. Speichert nach `items/{id}/{uuid}.webp`, setzt `image_key` und löscht das alte Objekt.
+  - `GET /api/images/*`: Auslieferung mit `Cache-Control: private, max-age=31536000, immutable`.
+
+### QR-Scanner `/scan`
+- Kamera per `getUserMedia({ video: { facingMode: 'environment' } })`, Erkennung mit `barcode-detector`.
+  - Der `zxing-wasm`-Fallback wird lokal ausgeliefert (über `?url`-Import bzw. `locateFile`), nicht vom CDN.
+- Taschenlampen-Schalter, falls `torch` unterstützt wird.
+- Erkannte Texte mit `new URL()` parsen. Passt der Pfad auf `^/(item|location)/(\d+)$`, wird die Route geöffnet (Host egal). Sonst wird der Text angezeigt.
+- Fallback: ID von Hand eingeben, mit Auswahl Teil oder Ort.
+
+### Etiketten `/print-labels`
+- **Auswahl:** über Suche und Filter mit Mehrfachauswahl, außerdem direkt von Detailseite oder Ort (`?items=1,2,3&locations=2`).
+- **Formate:**
+  - A4-Bogen 3×8 à 70×37 mm; Startposition wählbar, damit angebrochene Bögen nutzbar bleiben
+  - Labeldrucker 62×29 mm
+  - Mini 30×15 mm (nur QR und `#ID`)
+- **Inhalt:** QR als SVG (`qrcode`, Fehlerkorrektur M), Name, wichtigste Attribute, `#ID`.
+- **Druck:** `@page`-CSS in mm, ausgelöst mit dem Button „Drucken / Als PDF speichern“ (`window.print()`).
+- **QR-Inhalt:** `${PUBLIC_BASE_URL || location.origin}/item/:id` (bzw. `/location/:id`). Hinweis anzeigen, wenn die Basis `localhost` ist.
+
+### Login & Zugriffsschutz
+- `migrations/0002_login_attempts.sql`: `login_attempts(ip TEXT PRIMARY KEY, failures INTEGER, window_start TEXT)`.
+- **Middleware für `/api/*`** (außer `/api/auth/login` und `/api/auth/me`):
+  1. `AUTH_DISABLED=true` → durchlassen (nur lokal).
+  2. `APP_PASSWORD` fehlt → 503 „APP_PASSWORD ist nicht gesetzt“ (fail closed).
+  3. `Authorization: Bearer` gleich `API_TOKEN` (zeitkonstant verglichen) → durchlassen.
+  4. Gültiges Session-Cookie → durchlassen.
+  5. Sonst 401.
+- **Session-Cookie:** `inv_session = base64url(payload).base64url(HMAC-SHA256)` mit Payload `{ iat, exp }` und 180 Tagen Laufzeit.
+  - Schlüssel aus `APP_PASSWORD` abgeleitet (HKDF/SHA-256)
+  - Flags: `HttpOnly; Secure; SameSite=Lax; Path=/`
+- **Login:** Passwort und `APP_PASSWORD` werden erst gehasht und dann zeitkonstant verglichen. Nach 5 Fehlversuchen in 15 Minuten pro IP (`CF-Connecting-IP`) → 429.
+- **CSRF:** Hono-`csrf()`-Middleware für alles, was schreibt.
+- **Client:**
+  - Seite `/login` mit großem Zahlenfeld, das auch Passwörter erlaubt
+  - Bei 401 leitet die App auf `/login` weiter und kehrt danach zurück
+  - Beim Abmelden Query-Cache und SW-Caches leeren
+
+### PWA
+- **`vite-plugin-pwa` (`generateSW`, `registerType: 'prompt'`):**
+  - Manifest auf Deutsch: Name „Werkstatt-Inventar“, `display: standalone`, Theme-Farben für hell und dunkel
+  - Shortcuts „Scannen“ (`/scan`) und „Neues Teil“ (`/item/new`)
+- **Icons:** aus `public/icon.svg` mit `@vite-pwa/assets-generator` erzeugen (Preset minimal-2023, inkl. maskable).
+- **Workbox:**
+  - Precache für die App-Shell; `navigateFallback: '/index.html'` mit `navigateFallbackDenylist: [/^\/api\//]`
+  - `GET /api/(items|locations|categories)` → NetworkFirst (Timeout 3 s, nur Status 200 cachen)
+  - `/api/images/*` → CacheFirst (500 Einträge, 60 Tage)
+  - `zxing`-WASM als Runtime-Cache, nicht im Precache
+- **UI:**
+  - `UpdatePrompt` zeigt „Neue Version verfügbar – Neu laden“.
+  - `OfflineBanner` erscheint offline; Schreib-Buttons sind dann deaktiviert und erklären, warum.
+- **Prüfen:** Läuft `vite-plugin-pwa` zusammen mit `@cloudflare/vite-plugin`? Im Build muss der Service Worker in der Client-Ausgabe landen. Falls nicht, auf `injectManifest` oder einen eigenen Build-Schritt ausweichen.
+
+### Handy-Test & Deploy
+- Die Kamera braucht HTTPS. Für den Handy-Test vor dem Deploy: Quick Tunnel mit `npx cloudflared tunnel --url http://localhost:5173`, dazu in Vite `server.allowedHosts: ['.trycloudflare.com']`.
+- `docs/DEPLOY.md`:
+  1. `wrangler login`
+  2. `wrangler d1 create inventory`, dann `database_id` eintragen
+  3. `wrangler r2 bucket create inventory-images`
+  4. `wrangler secret put APP_PASSWORD` und `API_TOKEN`
+  5. `wrangler d1 migrations apply inventory --remote`
+  6. `npm run deploy`
+  7. Optional eigene Domain, PWA auf Android installieren
+
+### Abnahme Phase 3
+- [ ] Foto vom Handy erscheint unter 100 KB in R2 und in der Liste
+- [ ] QR-Scan eines gedruckten Etiketts öffnet das Teil (in der App und mit der normalen Kamera-App)
+- [ ] Etiketten-PDF für A4 und 62×29 mm sauber ausgerichtet
+- [ ] Ohne Login 401; falsche PIN 5× → 429; Bearer-Token funktioniert mit curl
+- [ ] App auf Android installierbar, Liste und Details offline lesbar, Update-Hinweis erscheint nach neuem Deploy
+- [ ] `npm run typecheck`, `npm run test`, `npm run build` grün
+
+---
+
+## Nach dem MVP (Ideen, nicht eingeplant)
+- MCP-Endpunkt `/mcp` im Worker (Bearer-Token) mit Tools wie `search_items`, `get_item`, `adjust_quantity`, `weigh_filament`, `create_item`, `list_locations`. Die Tools rufen die Services direkt auf.
+- Bewegungshistorie pro Teil (Tabelle `stock_movements`)
+- CSV-/JSON-Import (Gegenstück zu `/api/export`)
+- Projekte und Stücklisten: „Was fehlt mir für Projekt X?“
+- Bilder auch für Lagerorte
+- Native Hülle (Trusted Web Activity) für den Play Store
+
+## Risiken und offene Prüfpunkte
+- ~~Versionen und Peer-Abhängigkeiten, besonders Vitest 4 vs. 5 und TypeScript 7~~ → geklärt in Phase 1
+  (Vitest 5 + `@cloudflare/vitest-plugin`, TypeScript 7 läuft)
+- Zusammenspiel von `vite-plugin-pwa` und `@cloudflare/vite-plugin` (1.72) beim Build
+- Umstieg `@cloudflare/vite-plugin` 2.x / `cloudflare.config.ts` / `cf`-CLI (Abweichung A1)
+- ~~`database_id`-Platzhalter~~ → lokal geprüft, läuft. Achtung: Die lokale DB-Datei hängt an der
+  `database_id`. Nach dem Eintragen der echten ID ist die lokale DB leer, dann `npm run db:reset`.
+- `compatibility_date` darf nicht neuer sein als die workerd-Version des Vite-Plugins (aktuell 1.20261201)
+- Secure-Cookie auf `http://localhost`: Chrome erlaubt es; andere Browser im Dev notfalls mit `AUTH_DISABLED`

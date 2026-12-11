@@ -1,0 +1,4 @@
+# Lokale Secrets und Variablen. Kopieren nach .dev.vars (wird nicht eingecheckt).
+AUTH_DISABLED=true
+# APP_PASSWORD=1234-bitte-ändern
+# API_TOKEN=lokaler-test-token
