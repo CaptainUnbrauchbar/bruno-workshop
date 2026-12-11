@@ -39,6 +39,7 @@ export const CATEGORY_TEMPLATES: readonly CategoryTemplate[] = [
     name: 'Schrauben',
     item_type: 'part',
     unit: 'Stk',
+    estimate: true,
     fields: [
       f.gewinde,
       f.laenge_mm,
@@ -63,6 +64,7 @@ export const CATEGORY_TEMPLATES: readonly CategoryTemplate[] = [
     name: 'Muttern',
     item_type: 'part',
     unit: 'Stk',
+    estimate: true,
     fields: [
       f.gewinde,
       {
@@ -79,6 +81,7 @@ export const CATEGORY_TEMPLATES: readonly CategoryTemplate[] = [
     name: 'Unterlegscheiben',
     item_type: 'part',
     unit: 'Stk',
+    estimate: true,
     fields: [f.gewinde, f.aussendurchmesser_mm, f.material],
     summary: ['gewinde', 'aussendurchmesser_mm', 'material'],
   },
@@ -86,6 +89,7 @@ export const CATEGORY_TEMPLATES: readonly CategoryTemplate[] = [
     name: 'Einschmelzgewinde',
     item_type: 'part',
     unit: 'Stk',
+    estimate: true,
     fields: [f.gewinde, f.laenge_mm, f.aussendurchmesser_mm, f.material],
     summary: ['gewinde', 'laenge_mm', 'aussendurchmesser_mm'],
   },
@@ -179,6 +183,16 @@ export const CATEGORY_TEMPLATES: readonly CategoryTemplate[] = [
 export function findTemplate(category: string): CategoryTemplate | undefined {
   const needle = category.trim().toLowerCase();
   return CATEGORY_TEMPLATES.find((t) => t.name.toLowerCase() === needle);
+}
+
+/** Vorlage für ein Teil: Filament nutzt immer die Filament-Vorlage, sonst die der Kategorie. */
+export function templateForItem(
+  itemType: 'part' | 'filament',
+  category: string,
+): CategoryTemplate | undefined {
+  if (itemType === 'filament') return findTemplate(FILAMENT_CATEGORY);
+  const template = findTemplate(category);
+  return template?.item_type === 'part' ? template : undefined;
 }
 
 /** Standard-Einheit für ein neues Teil: Filament immer g, sonst Vorlage oder Stk. */

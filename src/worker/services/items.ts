@@ -13,6 +13,7 @@ import { tokenizeSearch } from '../../shared/format';
 import type { Attributes, Item, ItemCreate, ItemPatch, ItemType } from '../../shared/schemas';
 import { notFound, validationError } from '../lib/errors';
 import {
+  IS_LOW_SQL,
   ITEM_COLUMNS,
   LOCATION_TREE_CTE,
   escapeLike,
@@ -65,7 +66,7 @@ export async function listItems(db: D1Database, filters: ItemFilters = {}): Prom
     params.push(filters.locationTreeId);
   }
   if (filters.lowOnly) {
-    where.push('i.min_quantity IS NOT NULL AND i.quantity <= i.min_quantity');
+    where.push(IS_LOW_SQL);
   }
   for (const term of tokenizeSearch(filters.q ?? '')) {
     where.push(`${SEARCH_HAYSTACK} LIKE ? ESCAPE '\\'`);
@@ -134,17 +135,20 @@ export async function createItem(db: D1Database, input: ItemCreate): Promise<Ite
 
   let { quantity, attributes } = input;
   let unit = input.unit ?? defaultUnit(input.item_type, input.category);
+  // Filament wird gewogen, nie geschätzt.
+  let stockLevel = input.stock_level ?? null;
   if (input.item_type === 'filament') {
     unit = FILAMENT_UNIT;
+    stockLevel = null;
     ({ quantity, attributes } = applyFilamentRules(attributes, quantity, true));
   }
 
   const now = nowIso();
   const row = await db
     .prepare(
-      `INSERT INTO items (item_type, name, category, location_id, quantity, min_quantity, unit, notes,
-                          attributes, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `INSERT INTO items (item_type, name, category, location_id, quantity, min_quantity, stock_level, unit,
+                          notes, attributes, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        RETURNING id`,
     )
     .bind(
@@ -154,6 +158,7 @@ export async function createItem(db: D1Database, input: ItemCreate): Promise<Ite
       input.location_id ?? null,
       quantity,
       input.min_quantity ?? null,
+      stockLevel,
       unit,
       input.notes ?? null,
       JSON.stringify(attributes),
@@ -177,9 +182,11 @@ export async function updateItem(db: D1Database, id: number, patch: ItemPatch): 
   let quantity = patch.quantity ?? existing.quantity;
   let attributes = patch.attributes ?? existing.attributes;
   let unit = patch.unit ?? existing.unit;
+  let stockLevel = patch.stock_level !== undefined ? patch.stock_level : existing.stock_level;
 
   if (itemType === 'filament') {
     unit = FILAMENT_UNIT;
+    stockLevel = null;
     // Gewicht hat Vorrang, außer der Client setzt die Menge ausdrücklich und das Bruttogewicht bleibt gleich
     // (das Formular schickt immer alle Attribute mit, auch das alte Bruttogewicht).
     const bruttoChanged =
@@ -192,7 +199,7 @@ export async function updateItem(db: D1Database, id: number, patch: ItemPatch): 
   await db
     .prepare(
       `UPDATE items SET item_type = ?, name = ?, category = ?, location_id = ?, quantity = ?, min_quantity = ?,
-                        unit = ?, notes = ?, attributes = ?, updated_at = ?
+                        stock_level = ?, unit = ?, notes = ?, attributes = ?, updated_at = ?
        WHERE id = ?`,
     )
     .bind(
@@ -202,6 +209,7 @@ export async function updateItem(db: D1Database, id: number, patch: ItemPatch): 
       patch.location_id !== undefined ? patch.location_id : existing.location_id,
       quantity,
       patch.min_quantity !== undefined ? patch.min_quantity : existing.min_quantity,
+      stockLevel,
       unit,
       patch.notes !== undefined ? patch.notes : existing.notes,
       JSON.stringify(attributes),
@@ -230,12 +238,17 @@ export async function adjustQuantity(db: D1Database, id: number, delta: number):
   const row = await db
     .prepare(
       `UPDATE items SET quantity = max(0, round(quantity + ?, 4)), updated_at = ?
-       WHERE id = ?
+       WHERE id = ? AND stock_level IS NULL
        RETURNING item_type, quantity, attributes`,
     )
     .bind(delta, nowIso(), id)
     .first<{ item_type: ItemType; quantity: number; attributes: string }>();
-  if (!row) throw notFound(`Teil #${id} wurde nicht gefunden.`);
+  if (!row) {
+    const item = await getItem(db, id); // wirft 404, falls es das Teil nicht gibt
+    throw validationError(
+      `„${item.name}“ hat einen geschätzten Bestand (Wenig/Mittel/Viel) statt einer Anzahl. Füllstand per PATCH { "stock_level": "low" | "medium" | "high" } setzen oder mit { "stock_level": null, "quantity": … } aufs Zählen umstellen.`,
+    );
+  }
 
   if (row.item_type === 'filament') {
     const attributes = parseAttributes(row.attributes);

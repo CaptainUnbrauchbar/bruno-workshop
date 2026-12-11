@@ -1,0 +1,88 @@
+// Felder der Kategorie-Vorlage (z. B. Gewinde, Länge, Material bei Schrauben).
+
+import type { CategoryTemplate, FieldDef } from '../../shared/schemas';
+import type { FormErrors } from '../lib/itemForm';
+import { ColorField } from './ColorField';
+import { FormField, SuggestionChips, UnitInput } from './FormField';
+
+interface CategoryFieldsProps {
+  template: CategoryTemplate;
+  values: Record<string, string>;
+  errors: FormErrors;
+  onChange: (key: string, value: string) => void;
+  /** Felder, die das Formular selbst darstellt (z. B. Filament-Gewichte in eigenem Abschnitt). */
+  exclude?: string[];
+}
+
+function FieldInput({
+  field,
+  value,
+  error,
+  onChange,
+  onChangeOther,
+}: {
+  field: FieldDef;
+  value: string;
+  error?: string;
+  onChange: (value: string) => void;
+  onChangeOther: (key: string, value: string) => void;
+}) {
+  return (
+    <FormField label={field.label} error={error}>
+      {(props) =>
+        field.kind === 'color' ? (
+          <ColorField
+            id={props.id}
+            value={value}
+            invalid={Boolean(error)}
+            describedBy={props['aria-describedby']}
+            onChange={onChange}
+            onPickNamed={(name) => onChangeOther('farbe_name', name)}
+          />
+        ) : (
+          <>
+            <UnitInput
+              {...props}
+              unit={field.unit}
+              invalid={Boolean(error)}
+              value={value}
+              inputMode={field.kind === 'number' ? 'decimal' : undefined}
+              autoComplete="off"
+              onChange={(e) => onChange(e.target.value)}
+            />
+            {field.kind === 'select' && field.options && (
+              <SuggestionChips
+                label={`Vorschläge ${field.label}`}
+                options={field.options}
+                value={value}
+                onPick={onChange}
+              />
+            )}
+          </>
+        )
+      }
+    </FormField>
+  );
+}
+
+export function CategoryFields({ template, values, errors, onChange, exclude = [] }: CategoryFieldsProps) {
+  const fields = template.fields.filter((f) => !exclude.includes(f.key));
+  if (fields.length === 0) return null;
+  return (
+    <div className="grid gap-4 *:min-w-0 sm:grid-cols-2">
+      {fields.map((field) => (
+        <FieldInput
+          key={field.key}
+          field={field}
+          value={values[field.key] ?? ''}
+          error={errors[`fields.${field.key}`]}
+          onChange={(value) => onChange(field.key, value)}
+          onChangeOther={(key, value) => {
+            // Farbname nur vorbelegen, wenn noch keiner eingetragen ist.
+            if (!(values[key] ?? '').trim()) onChange(key, value);
+          }}
+        />
+      ))}
+    </div>
+  );
+}

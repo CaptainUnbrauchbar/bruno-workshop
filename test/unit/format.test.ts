@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
+  formatDateTime,
   formatNumber,
   formatQuantity,
+  formatSigned,
   normalizeSearch,
   parseNumber,
+  toInputString,
   tokenizeSearch,
 } from '../../src/shared/format';
 
@@ -62,5 +65,35 @@ describe('normalizeSearch / tokenizeSearch', () => {
 
   it('m3x10 trifft M3×10', () => {
     expect(normalizeSearch('Zylinderkopfschraube M3×10')).toContain(tokenizeSearch('m3x10')[0]);
+  });
+});
+
+describe('toInputString', () => {
+  it('schreibt Dezimalkomma ohne Tausenderpunkte', () => {
+    expect(toInputString(1.75)).toBe('1,75');
+    expect(toInputString(1000)).toBe('1000');
+  });
+
+  it('liest parseNumber unverändert zurück', () => {
+    for (const n of [0, 1.75, 1000, 1234.5, 0.05]) expect(parseNumber(toInputString(n))).toBe(n);
+  });
+});
+
+describe('formatSigned', () => {
+  it('zeigt Vorzeichen mit typografischem Minus', () => {
+    expect(formatSigned(10)).toBe('+10');
+    expect(formatSigned(-5)).toBe('−5');
+    expect(formatSigned(-0.5)).toBe('−0,5');
+    expect(formatSigned(0)).toBe('0');
+  });
+});
+
+describe('formatDateTime', () => {
+  it('formatiert ISO-Zeitstempel deutsch', () => {
+    expect(formatDateTime('2026-12-11T14:03:00Z')).toMatch(/^11\.12\.2026, \d{2}:03$/);
+  });
+
+  it('gibt ungültige Werte unverändert zurück', () => {
+    expect(formatDateTime('kein Datum')).toBe('kein Datum');
   });
 });

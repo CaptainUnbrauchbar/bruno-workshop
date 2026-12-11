@@ -2,18 +2,32 @@
 <html lang="de">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content"
+    />
+    <meta name="theme-color" content="#f5f5f4" />
+    <meta name="color-scheme" content="light dark" />
     <title>Werkstatt-Inventar</title>
+    <script>
+      // Dark Mode vor dem ersten Zeichnen setzen, damit nichts aufblitzt (siehe src/client/lib/theme.ts).
+      (function () {
+        try {
+          var pref = localStorage.getItem('theme');
+          var dark =
+            pref === 'dark' ||
+            (pref !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+          document.documentElement.classList.toggle('dark', dark);
+          document
+            .querySelector('meta[name="theme-color"]')
+            .setAttribute('content', dark ? '#0c0a09' : '#f5f5f4');
+        } catch (e) {}
+      })();
+    </script>
   </head>
   <body>
-    <main id="app">
-      <h1>Werkstatt-Inventar</h1>
-      <p>
-        Die Oberfläche folgt in Phase 2. Die API läuft unter
-        <a href="/api/openapi.json">/api/openapi.json</a>.
-      </p>
-      <p id="status">Verbinde mit der API …</p>
-    </main>
-    <script type="module" src="/src/client/main.ts"></script>
+    <div id="root"></div>
+    <noscript>Das Werkstatt-Inventar braucht JavaScript.</noscript>
+    <script type="module" src="/src/client/main.tsx"></script>
   </body>
 </html>

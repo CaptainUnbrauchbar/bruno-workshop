@@ -1,0 +1,42 @@
+// Vorschaubild einer Card: Foto (ab Phase 3), sonst Farbfeld bei Filament, sonst Kategorie-Symbol.
+
+import { Package } from 'lucide-react';
+import type { Item } from '../../shared/schemas';
+import { cn } from '../lib/cn';
+import { ColorSwatch } from './ColorSwatch';
+
+export function ItemThumb({ item, className }: { item: Item; className?: string }) {
+  if (item.image_key) {
+    return (
+      <img
+        src={`/api/images/${item.image_key}`}
+        alt=""
+        loading="lazy"
+        className={cn('shrink-0 rounded-xl bg-stone-200 object-cover dark:bg-stone-800', className)}
+      />
+    );
+  }
+  if (item.item_type === 'filament') {
+    const hex = item.attributes.farbe_hex;
+    return (
+      <div
+        className={cn(
+          'flex shrink-0 items-center justify-center rounded-xl bg-stone-100 dark:bg-stone-800',
+          className,
+        )}
+      >
+        <ColorSwatch color={typeof hex === 'string' ? hex : undefined} className="size-3/5" />
+      </div>
+    );
+  }
+  return (
+    <div
+      className={cn(
+        'flex shrink-0 items-center justify-center rounded-xl bg-stone-100 dark:bg-stone-800',
+        className,
+      )}
+    >
+      <Package className="size-1/2 text-stone-400 dark:text-stone-500" aria-hidden />
+    </div>
+  );
+}

@@ -1,0 +1,57 @@
+import { MapPin } from 'lucide-react';
+import { memo } from 'react';
+import { Link } from 'react-router';
+import { formatNumber } from '../../shared/format';
+import type { Item } from '../../shared/schemas';
+import { cn } from '../lib/cn';
+import { AttributeChips } from './AttributeChips';
+import { ItemThumb } from './ItemThumb';
+import { QuantityControls } from './QuantityControls';
+import { StockLevelGauge } from './StockLevel';
+
+interface ItemCardProps {
+  item: Item;
+  selected?: boolean;
+  /** Aktuelle Such-Parameter, damit Liste und Filter beim Öffnen des Details erhalten bleiben. */
+  search?: string;
+}
+
+export const ItemCard = memo(function ItemCard({ item, selected = false, search = '' }: ItemCardProps) {
+  return (
+    <article
+      className={cn('card flex flex-col', selected && 'ring-2 ring-amber-400 dark:ring-amber-400')}
+      aria-current={selected ? 'true' : undefined}
+    >
+      <Link
+        to={{ pathname: `/item/${item.id}`, search }}
+        className="flex flex-1 gap-3 rounded-t-2xl p-3 pb-2 hover:bg-stone-50 dark:hover:bg-stone-800/40"
+      >
+        <ItemThumb item={item} className="size-14" />
+        <div className="min-w-0 flex-1">
+          <h3 className="line-clamp-2 leading-snug font-semibold">{item.name}</h3>
+          <AttributeChips item={item} />
+          <p className="muted mt-1 flex items-center gap-1 text-xs">
+            <MapPin className="size-3.5 shrink-0" aria-hidden />
+            <span className="truncate">{item.location_path ?? 'Kein Lagerort'}</span>
+          </p>
+        </div>
+        <div className="flex shrink-0 flex-col items-end">
+          {item.stock_level !== null ? (
+            <StockLevelGauge level={item.stock_level} />
+          ) : (
+            <>
+              <span className="text-2xl leading-tight font-bold tabular-nums">
+                {formatNumber(item.quantity)}
+              </span>
+              <span className="muted text-xs">{item.unit}</span>
+            </>
+          )}
+          {item.is_low && <span className="badge-low mt-1">Bald leer</span>}
+        </div>
+      </Link>
+      <div className="px-3 pb-3">
+        <QuantityControls item={item} />
+      </div>
+    </article>
+  );
+});

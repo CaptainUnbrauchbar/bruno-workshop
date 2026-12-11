@@ -22,10 +22,14 @@ export const LOCATION_TREE_CTE = `loc_tree(id, path, depth, sort_key) AS (
     WHERE t.depth < 32
 )`;
 
+/** „Bald leer“ – gleiche Regel wie isLowStock() in src/shared/stock.ts. */
+export const IS_LOW_SQL = `(CASE WHEN i.stock_level IS NOT NULL THEN i.stock_level = 'low'
+  ELSE i.min_quantity IS NOT NULL AND i.quantity <= i.min_quantity END)`;
+
 export const ITEM_COLUMNS = `i.id, i.item_type, i.name, i.category, i.location_id, i.quantity, i.min_quantity,
-  i.unit, i.image_key, i.notes, i.attributes, i.created_at, i.updated_at,
+  i.stock_level, i.unit, i.image_key, i.notes, i.attributes, i.created_at, i.updated_at,
   t.path AS location_path,
-  (i.min_quantity IS NOT NULL AND i.quantity <= i.min_quantity) AS is_low`;
+  ${IS_LOW_SQL} AS is_low`;
 
 export const LOCATION_COLUMNS = `l.id, l.name, l.parent_id, l.notes, l.created_at, t.path, t.depth,
   (SELECT count(*) FROM items i WHERE i.location_id = l.id) AS item_count,
@@ -60,6 +64,7 @@ export function mapItem(row: ItemRow): Item {
     location_id: row.location_id,
     quantity: row.quantity,
     min_quantity: row.min_quantity,
+    stock_level: row.stock_level,
     unit: row.unit,
     image_key: row.image_key,
     notes: row.notes,

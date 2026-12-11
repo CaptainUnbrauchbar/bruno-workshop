@@ -69,6 +69,7 @@ J='Content-Type: application/json'
   "location_id": 3,
   "quantity": 930,
   "min_quantity": 200,
+  "stock_level": null,
   "unit": "g",
   "image_key": null,
   "notes": null,
@@ -88,7 +89,11 @@ J='Content-Type: application/json'
 - `attributes`: flaches Objekt mit Werten vom Typ `string | number | boolean`. Keys: Kleinbuchstaben,
   Ziffern und `_`, Beginn mit Buchstabe, Einheit als Suffix (`laenge_mm`). Höchstens 50 Einträge.
 - `location_path`: Pfad des Lagerorts (`Regal › Kiste`), `null` ohne Ort.
-- `is_low`: `min_quantity` ist gesetzt und `quantity <= min_quantity` („bald leer“).
+- `stock_level`: `null` = gezählter Bestand (Normalfall). Für Kleinteile, die man nicht zählt, ein geschätzter
+  Füllstand `low` | `medium` | `high` (UI: Wenig / Mittel / Viel). Nur bei `part`; `quantity` hat dann keine
+  Bedeutung.
+- `is_low` („bald leer“): bei geschätztem Bestand `stock_level = low`, sonst `min_quantity` gesetzt und
+  `quantity <= min_quantity`.
 
 ### `GET /api/items` – auflisten und suchen
 
@@ -117,6 +122,7 @@ curl "$B/api/items/7"
 
 Pflicht ist nur `name`. Standardwerte: `item_type` = `part`, `category` = `Sonstiges`, `quantity` = 0,
 `attributes` = `{}`. `unit` kommt aus der Kategorie-Vorlage, sonst `Stk`. Filament hat immer `g`.
+Für Kleinteile, die nicht gezählt werden, `"stock_level": "medium"` (bzw. `low`/`high`) statt `quantity` schicken.
 
 ```bash
 curl -X POST "$B/api/items" -H "$J" -d '{
@@ -152,6 +158,14 @@ schicken. `null` löscht `location_id`, `min_quantity` oder `notes`.
 curl -X PATCH "$B/api/items/1" -H "$J" -d '{ "min_quantity": 100, "notes": "Fach B2" }'
 ```
 
+Geschätzter Bestand: Füllstand setzen bzw. wieder auf Zählen umstellen (bei Filament wird `stock_level`
+ignoriert und bleibt `null`):
+
+```bash
+curl -X PATCH "$B/api/items/1" -H "$J" -d '{ "stock_level": "low" }'                     # Schrauben werden knapp
+curl -X PATCH "$B/api/items/1" -H "$J" -d '{ "stock_level": null, "quantity": 180 }'     # wieder zählen
+```
+
 Mengen besser über `adjust` bzw. `weigh` ändern. Bei Filament gilt im PATCH: Ein geändertes
 `bruttogewicht_g` (oder `leergewicht_g`) bestimmt die Menge. Eine ausdrücklich gesetzte `quantity` gewinnt
 nur, wenn das Bruttogewicht gleich bleibt.
@@ -167,7 +181,8 @@ curl -X DELETE "$B/api/items/9"
 ### `POST /api/items/:id/adjust` – Menge ändern
 
 `delta` positiv = Zugang, negativ = Entnahme. Läuft atomar in einem SQL-Statement; die Menge wird nie
-negativ. Bei Filament wird `bruttogewicht_g` mitgeführt (`= leergewicht_g + quantity`).
+negativ. Bei Filament wird `bruttogewicht_g` mitgeführt (`= leergewicht_g + quantity`). Bei geschätztem
+Bestand (`stock_level` gesetzt) gibt es 400 `validation_error` mit Hinweis auf `PATCH { "stock_level": … }`.
 
 ```bash
 curl -X POST "$B/api/items/1/adjust" -H "$J" -d '{ "delta": -5 }'    # 5 Schrauben entnommen

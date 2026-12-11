@@ -23,9 +23,32 @@ export function parseNumber(input: string): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
+/**
+ * Zahl für ein Eingabefeld: Dezimalkomma, aber ohne Tausenderpunkte ("1000", "1,75"), damit
+ * `parseNumber` den Wert unverändert zurückliest.
+ */
+export function toInputString(value: number): string {
+  return String(value).replace('.', ',');
+}
+
+/** Mit Vorzeichen, z. B. "+10", "−5" (typografisches Minus). */
+export function formatSigned(value: number): string {
+  if (value > 0) return `+${formatNumber(value)}`;
+  if (value < 0) return `−${formatNumber(Math.abs(value))}`;
+  return formatNumber(0);
+}
+
 /** "180 Stk", "930 g", "1,5 m". */
 export function formatQuantity(item: { quantity: number; unit: string }): string {
   return `${formatNumber(item.quantity)} ${item.unit}`;
+}
+
+const dateTimeFormat = new Intl.DateTimeFormat('de-DE', { dateStyle: 'medium', timeStyle: 'short' });
+
+/** ISO-Zeitstempel → "11.12.2026, 15:03" in lokaler Zeit. */
+export function formatDateTime(iso: string): string {
+  const date = new Date(iso);
+  return Number.isNaN(date.getTime()) ? iso : dateTimeFormat.format(date);
 }
 
 /**

@@ -9,8 +9,8 @@ dieses Dokument enthält die konkreten Aufgaben, Detailentscheidungen und Abnahm
 |---|---|---|
 | 0 | Planung, CLAUDE.md, dieser Plan | ✅ abgeschlossen 2026-12-11 |
 | 1 | Fundament: Setup, Wrangler, D1-Migrationen, Seed, API, Tests | ✅ abgeschlossen 2026-12-11 |
-| 2 | Kern-UI: Mobile + Desktop, Suche, Quick-Actions, Formular, Filament | ⏳ wartet auf Go |
-| 3 | PWA & Extras: Bilder/R2, QR-Scanner, Etiketten, Login, Offline-Cache | offen |
+| 2 | Kern-UI: Mobile + Desktop, Suche, Quick-Actions, Formular, Filament | ✅ abgeschlossen 2026-12-11 |
+| 3 | PWA & Extras: Bilder/R2, QR-Scanner, Etiketten, Login, Offline-Cache | ⏳ wartet auf Go |
 
 ## Arbeitsweise
 
@@ -39,21 +39,22 @@ dieses Dokument enthält die konkreten Aufgaben, Detailentscheidungen und Abnahm
 
 ## Stack (Versionen Stand 2026-12-11)
 
-✔ = in Phase 1 installiert und geprüft. Node 26.7, npm 11.19.
+✔ = installiert und geprüft (Phase 1 bzw. 2). Node 26.7, npm 11.19.
 
 | Paket | Version | Hinweis |
 |---|---|---|
 | vite | 8.4 ✔ | |
-| @vitejs/plugin-react | 6.3 | Phase 2 |
+| @vitejs/plugin-react | 6.3 ✔ | |
 | **@cloudflare/vite-plugin** | **~1.72.1** ✔ (nicht 2.0) | 2.0 liest `wrangler.jsonc` nicht mehr, siehe Abweichung A1. Bringt eigenes wrangler 4.171 / workerd 1.20261201 mit |
 | wrangler | 4.173 ✔ | Zeigt ein Banner für die neue `cf`-CLI; ausblendbar mit `WRANGLER_HIDE_BANNER=true` |
 | hono | 5.0 ✔ | |
 | @hono/zod-openapi | 1.6 ✔ | Peer: zod ^4, hono >= 4.10. Mit Hono 5 getestet: läuft |
 | zod | 4.6 ✔ | Deutsche Fehlermeldungen über `zod/v4/locales/de.js` |
-| react / react-dom | 19.3 | Phase 2 |
-| react-router | 8.5 | Phase 2. Library-Modus (`createBrowserRouter`), kein Framework-Modus |
-| @tanstack/react-query | 5.108 | Phase 2 |
-| tailwindcss + @tailwindcss/vite | 4.3 | Phase 2 |
+| react / react-dom | 19.3 ✔ | |
+| react-router | 8.5 ✔ | Library-Modus (`createBrowserRouter`), `RouterProvider` aus `react-router/dom` |
+| @tanstack/react-query | 5.108 ✔ | |
+| tailwindcss + @tailwindcss/vite | 4.3 ✔ | |
+| **lucide-react** | **1.89** ✔ | Icons, siehe Abweichung B1. In 1.x heißen einige Icons anders (`Trash`, `TriangleExclamationPoint`) |
 | vite-plugin-pwa + @vite-pwa/assets-generator | 2.0 | Phase 3. Peer: vite bis ^8 |
 | barcode-detector | 3.2 | Phase 3. Bringt `zxing-wasm` mit |
 | qrcode | 1.5 | Phase 3. SVG-Ausgabe für Etiketten |
@@ -296,6 +297,7 @@ Orte, Kategorien, Export:
 - React, React Router, TanStack Query und Tailwind sind noch nicht installiert; `vite.config.ts` enthält
   bisher nur das Cloudflare-Plugin. `src/client/main.ts` ist ein Platzhalter und wird durch `main.tsx` ersetzt.
 - `src/shared/schemas.ts` setzt die deutsche zod-Locale global; im Client einfach importieren.
+  *(Überholt in Phase 2: Der Client importiert nur Typen, siehe B7.)*
 - Vor `npm run db:reset` muss `npm run dev` beendet sein (Windows sperrt die SQLite-Datei).
 
 ---
@@ -356,13 +358,52 @@ pages/             InventoryPage, ItemDetailPage, ItemFormPage, LocationsPage, L
 - **Orte:** Baum mit Anzahl. Detail zeigt Unterorte und Teile (Schalter „inkl. Unterorte“). Anlegen, umbenennen und verschieben im Bottom-Sheet, Löschen nur wenn leer.
 - **Dark Mode:** System/Hell/Dunkel in `localStorage`, Klasse `dark` auf `<html>`, ohne Aufblitzen beim Laden.
 
-### Abnahme Phase 2
-- [ ] Alle Seeds sichtbar, Suche „M3“ und „PETG“ treffen, Chips funktionieren
-- [ ] Quick-Actions ändern die Menge sofort und bleiben nach Reload erhalten; Rückgängig funktioniert
-- [ ] „Neu wiegen“ bei PLA mit 500 g → 270 g, Balken passt sich an
-- [ ] Neues Teil „Schrauben“ zeigt die Schrauben-Felder; Filament zeigt Farbe und Gewichte; freie Attribute werden gespeichert
-- [ ] Bedienbar bei 360 px Breite (Chrome DevTools, Android-Profil) und am Desktop ab 1280 px, hell und dunkel
-- [ ] `npm run typecheck` und `npm run test` grün
+### Ergänzung: Geschätzter Bestand (Wunsch vom 2026-12-11)
+Kleinteile wie Schrauben werden oft nicht gezählt; wichtig ist nur, rechtzeitig zu merken, wenn sie knapp werden.
+- **DB:** `migrations/0002_stock_level.sql` fügt `items.stock_level TEXT` hinzu: `NULL` = gezählt (wie bisher),
+  sonst `'low' | 'medium' | 'high'` (UI: Wenig / Mittel / Viel). Nur für `part`, per CHECK erzwungen.
+- **„Bald leer“:** `stock_level = 'low'` gilt als bald leer; `min_quantity` zählt nur bei gezählten Teilen.
+- **API:** `stock_level` in Item, ItemCreate und ItemPatch. Setzen per `PATCH`. `adjust` auf ein geschätztes Teil → 400
+  mit Hinweis. Wechsel zurück zum Zählen: `PATCH { "stock_level": null, "quantity": … }`. Bei Filament wird ein
+  Füllstand ignoriert.
+- **UI:** Card und Detail zeigen statt der Zahl den Füllstand; Quick-Actions sind drei Tasten Wenig/Mittel/Viel (mit
+  Rückgängig). Im Formular Umschalter „Zählen | Schätzen“. Vorlagen mit `estimate: true` (Schrauben, Muttern,
+  Unterlegscheiben, Einschmelzgewinde) wählen beim Anlegen „Schätzen / Mittel“ vor, bis man selbst umschaltet.
+- **Sortierung „Bestand“:** bald leer zuerst, dann gezählte Teile nach Menge, dann geschätzte nach Stufe.
+- Seed bleibt unverändert (8 Teile, Tests und Abnahme hängen daran).
+
+### Abweichungen vom Plan (Phase 2)
+
+| # | Abweichung | Grund |
+|---|---|---|
+| B1 | `lucide-react` zusätzlich | Einheitliche, tree-shakebare SVG-Icons statt eigener Grafiken |
+| B2 | Tab „Scannen“ fehlt noch, Tab-Leiste: Inventar · Orte · Mehr | Kommt mit dem QR-Scanner in Phase 3 |
+| B3 | `useLocation`/`useCategories` ohne eigene Requests | Ortsdetail (`useLocationIndex`) und Kategorien werden aus den gecachten Listen abgeleitet. Ein Cache, keine Inkonsistenzen, offline nutzbar. `GET /api/categories` und `/api/locations/:id` bleiben für Agenten |
+| B4 | Geschätzter Bestand (`stock_level`, Migration 0002) | Wunsch des Nutzers, siehe Ergänzung oben |
+| B5 | Toast mit „Rückgängig“ steht 8 s und pausiert bei Hover/Fokus; mehrere Taps auf dasselbe Teil werden zu einem Toast zusammengefasst | Bei 6 s lief der Toast im Test ab, bevor man „Rückgängig“ traf; `−1 −1 −1` soll mit einem Tap rückgängig sein |
+| B6 | Zusätzliche Route `/item/new?location=:id` | „Teil hier anlegen“ im Ortsdetail belegt den Ort vor |
+| B7 | Client importiert aus `src/shared/schemas.ts` nur Typen | zod im Client hätte das Bundle um ~100 kB vergrößert, validiert wird ohnehin im Formular (`lib/itemForm.ts`) und auf dem Server. Bundle jetzt 454 kB (140 kB gzip) |
+| B8 | Suchfeld mit lokalem Zustand, URL wird nachgeführt | React Router 8 führt Navigationen als Transition aus; bei schnellem Tippen gingen sonst Zeichen verloren |
+| B9 | Zusätzliche Dateien | `src/shared/stock.ts` (Bald-leer-Regel, Delta), `client/lib/` (`attributes`, `itemForm`, `locations`, `theme`, `toast`, `cn`), `client/api/useQuantityActions.ts` (Quick-Actions mit Rückgängig), Komponenten `PageHeader`, `FormField`, `ColorField`, `LocationSheet`, `QueryState`, `StockLevel`, `ItemThumb`; Unit-Tests für die Client-Logik in `test/unit/client/` |
+| B10 | Formular: Typwechsel Filament → Bauteil verwirft unveränderte Filament-Standardwerte | Sonst landen Durchmesser 1,75 und Nenngewicht 1000 als freie Attribute im Bauteil |
+
+### Abnahme Phase 2 (geprüft 2026-12-11)
+- [x] Alle Seeds sichtbar, Suche „M3“ und „PETG“ treffen, Chips funktionieren (auch „m3 messing“, „m3x10“, Kategorie- und Sortierfilter)
+- [x] Quick-Actions ändern die Menge sofort und bleiben nach Reload erhalten; Rückgängig funktioniert (auch zusammengefasst)
+- [x] „Neu wiegen“ bei PLA mit 500 g → 270 g, Balken passt sich an (27 %)
+- [x] Neues Teil „Schrauben“ zeigt die Schrauben-Felder; Filament zeigt Farbe und Gewichte; freie Attribute werden gespeichert („Schlüsselweite (mm)“ → `schluesselweite_mm: 2.5`)
+- [x] Bedienbar bei 360 px Breite (Headless-Chrome mit Touch-Emulation) und am Desktop ab 1280 px, hell und dunkel: kein horizontaler Überlauf, Touch-Ziele ≥ 48 px (Checkbox über ihr Label), keine Konsolenfehler
+- [x] Orte: anlegen, Unterort, umbenennen, verschieben (ohne Zyklen), Löschen nur wenn leer
+- [x] Geschätzter Bestand: Schrauben starten mit „Schätzen / Mittel“, „Wenig“ zählt als bald leer, Rückgängig stellt die Stufe wieder her
+- [x] `npm run typecheck` und `npm run test` grün: 158 Tests (102 Unit in Node, 56 API in workerd)
+- [x] Zusätzlich: `npm run build` ohne Warnung, `prettier --check` sauber
+
+### Hinweise für Phase 3
+- `api/client.ts` leitet bei 401 noch nicht auf `/login` um.
+- Tab „Scannen“ in `AppShell` (BottomNav und Sidebar) ergänzen.
+- QR-Scanner (`zxing-wasm`) per `lazy()`-Route laden, damit das Haupt-Bundle klein bleibt.
+- Startet der Dev-Server sich selbst neu (z. B. nach Änderungen an `wrangler.jsonc` oder `.dev.vars`), können
+  Anfragen an `/node_modules/.vite/deps/…` hängen bleiben. Dann den Dev-Server beenden und neu starten.
 
 ---
 

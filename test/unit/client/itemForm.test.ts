@@ -1,0 +1,260 @@
+import { describe, expect, it } from 'vitest';
+import {
+  changeCategory,
+  changeItemType,
+  emptyForm,
+  formToPayload,
+  hasErrors,
+  itemToForm,
+  newExtra,
+  quantityFromWeights,
+  setStockMode,
+  type ItemFormState,
+} from '../../../src/client/lib/itemForm';
+import { makeItem } from '../fixtures';
+
+const form = (overrides: Partial<ItemFormState> = {}): ItemFormState => ({
+  ...emptyForm(),
+  name: 'Testteil',
+  ...overrides,
+});
+
+describe('emptyForm', () => {
+  it('Bauteil: gezählt, Einheit Stk, keine Felder', () => {
+    const state = emptyForm();
+    expect(state).toMatchObject({
+      item_type: 'part',
+      category: '',
+      unit: 'Stk',
+      stock_level: null,
+      autoStockMode: true,
+    });
+    expect(state.fields).toEqual({});
+  });
+
+  it('Filament: Kategorie Filament, Einheit g, Standardwerte als Eingabetext', () => {
+    const state = emptyForm({ item_type: 'filament' });
+    expect(state).toMatchObject({ category: 'Filament', unit: 'g', stock_level: null });
+    expect(state.fields).toEqual({ durchmesser_mm: '1,75', nenngewicht_g: '1000' });
+  });
+
+  it('Kleinteil-Kategorien starten geschätzt mit „Mittel“', () => {
+    expect(emptyForm({ category: 'Schrauben' }).stock_level).toBe('medium');
+    expect(emptyForm({ category: 'Lager' }).stock_level).toBeNull();
+  });
+});
+
+describe('changeCategory', () => {
+  it('unbekannte Felder wandern zu den freien Attributen und zurück', () => {
+    let state = changeCategory(form(), 'Schrauben');
+    state = { ...state, fields: { ...state.fields, gewinde: 'M3', kopfform: 'Senkkopf', norm: '' } };
+
+    state = changeCategory(state, 'Muttern');
+    expect(state.fields.gewinde).toBe('M3');
+    expect(state.fields.kopfform).toBeUndefined();
+    // Leere Felder gehen verloren, gefüllte bleiben als freie Attribute erhalten.
+    expect(state.extras.map((e) => [e.key, e.value])).toEqual([['kopfform', 'Senkkopf']]);
+
+    state = changeCategory(state, 'Schrauben');
+    expect(state.fields.kopfform).toBe('Senkkopf');
+    expect(state.extras).toEqual([]);
+  });
+
+  it('übernimmt freie Attribute mit passendem Namen in Vorlagenfelder', () => {
+    const state = changeCategory(form({ extras: [newExtra('Länge (mm)', '12')] }), 'Schrauben');
+    expect(state.fields.laenge_mm).toBe('12');
+    expect(state.extras).toEqual([]);
+  });
+
+  it('Einheit folgt der Kategorie nur, solange sie Standard ist', () => {
+    expect(changeCategory(form({ unit: 'Stk' }), 'Schrauben').unit).toBe('Stk');
+    expect(changeCategory(form({ unit: 'Pack' }), 'Schrauben').unit).toBe('Pack');
+    expect(changeCategory(form({ unit: '' }), 'Lager').unit).toBe('Stk');
+  });
+
+  it('Zählen/Schätzen folgt der Vorlage, solange man nicht selbst umschaltet', () => {
+    let state = changeCategory(form(), 'Schrauben');
+    expect(state.stock_level).toBe('medium');
+    state = changeCategory({ ...state, stock_level: 'high' }, 'Muttern');
+    expect(state.stock_level).toBe('high');
+    state = changeCategory(state, 'Lager');
+    expect(state.stock_level).toBeNull();
+
+    const manual = setStockMode(form(), 'count');
+    expect(changeCategory(manual, 'Schrauben').stock_level).toBeNull();
+  });
+});
+
+describe('setStockMode', () => {
+  it('Schätzen behält eine gewählte Stufe, Zählen setzt sie zurück', () => {
+    expect(setStockMode(form(), 'estimate')).toMatchObject({ stock_level: 'medium', autoStockMode: false });
+    expect(setStockMode(form({ stock_level: 'low' }), 'estimate').stock_level).toBe('low');
+    expect(setStockMode(form({ stock_level: 'low' }), 'count').stock_level).toBeNull();
+  });
+});
+
+describe('changeItemType', () => {
+  it('zu Filament: Vorlage, Einheit g, nie geschätzt', () => {
+    const state = changeItemType(changeCategory(form(), 'Schrauben'), 'filament');
+    expect(state).toMatchObject({
+      item_type: 'filament',
+      category: 'Filament',
+      unit: 'g',
+      stock_level: null,
+    });
+    expect(state.fields.nenngewicht_g).toBe('1000');
+  });
+
+  it('zurück zu Bauteil: Kategorie leer, Einheit Stk', () => {
+    const state = changeItemType(emptyForm({ item_type: 'filament' }), 'part');
+    expect(state).toMatchObject({ item_type: 'part', category: '', unit: 'Stk' });
+  });
+
+  it('versehentlich Filament gewählt: unveränderte Standardwerte bleiben nicht hängen', () => {
+    const filament = emptyForm({ item_type: 'filament' });
+    expect(changeItemType(filament, 'part').extras).toEqual([]);
+
+    const edited = { ...filament, fields: { ...filament.fields, durchmesser_mm: '2,85', material: 'PETG' } };
+    const extras = changeItemType(edited, 'part').extras.map((e) => [e.key, e.value]);
+    expect(extras).toEqual([
+      ['durchmesser_mm', '2,85'],
+      ['material', 'PETG'],
+    ]);
+  });
+
+  it('gleicher Typ ändert nichts', () => {
+    const state = form();
+    expect(changeItemType(state, 'part')).toBe(state);
+  });
+});
+
+describe('itemToForm', () => {
+  const item = makeItem({
+    id: 7,
+    name: 'Zylinderkopfschraube M3×10',
+    category: 'Schrauben',
+    quantity: 180,
+    min_quantity: 50,
+    notes: 'ISO 4762',
+    attributes: { gewinde: 'M3', laenge_mm: 10, schluesselweite_mm: 2.5, magnetisch: false },
+  });
+
+  it('teilt Attribute in Vorlagenfelder und freie Attribute', () => {
+    const state = itemToForm(item);
+    expect(state.fields).toEqual({ gewinde: 'M3', laenge_mm: '10' });
+    expect(state.extras.map((e) => [e.key, e.value])).toEqual([
+      ['schluesselweite_mm', '2,5'],
+      ['magnetisch', 'false'],
+    ]);
+    expect(state).toMatchObject({
+      quantity: '180',
+      min_quantity: '50',
+      notes: 'ISO 4762',
+      autoStockMode: false,
+    });
+  });
+
+  it('unverändert gespeichert ergibt dieselben Werte (ohne Menge)', () => {
+    const { payload, errors } = formToPayload(itemToForm(item), item);
+    expect(hasErrors(errors)).toBe(false);
+    expect(payload).toMatchObject({
+      name: item.name,
+      category: 'Schrauben',
+      min_quantity: 50,
+      notes: 'ISO 4762',
+    });
+    expect(payload.attributes).toEqual({
+      gewinde: 'M3',
+      laenge_mm: 10,
+      schluesselweite_mm: 2.5,
+      magnetisch: 'false',
+    });
+    expect('quantity' in payload).toBe(false);
+  });
+});
+
+describe('formToPayload', () => {
+  it('prüft Name und Mengen', () => {
+    const { errors } = formToPayload(form({ name: '  ', quantity: 'viel', min_quantity: '-1' }));
+    expect(errors).toEqual({
+      name: 'Name darf nicht leer sein',
+      quantity: 'Bitte eine Zahl eingeben',
+      min_quantity: 'Darf nicht negativ sein',
+    });
+  });
+
+  it('liest Komma-Zahlen, leere Menge ist 0, leerer Mindestbestand null', () => {
+    expect(formToPayload(form({ quantity: '1,5', min_quantity: '0,5' })).payload).toMatchObject({
+      quantity: 1.5,
+      min_quantity: 0.5,
+    });
+    expect(formToPayload(form()).payload).toMatchObject({ quantity: 0, min_quantity: null });
+  });
+
+  it('Standardwerte: Kategorie Sonstiges, Einheit Stk, leere Notiz null', () => {
+    const { payload } = formToPayload(form({ unit: ' ', notes: '  ' }));
+    expect(payload).toMatchObject({ category: 'Sonstiges', unit: 'Stk', notes: null, stock_level: null });
+  });
+
+  it('geschätzt: Stufe senden, Menge und Mindestbestand weder prüfen noch senden', () => {
+    const state = setStockMode(
+      form({ category: 'Schrauben', quantity: 'quatsch', min_quantity: 'x' }),
+      'estimate',
+    );
+    const { payload, errors } = formToPayload(state);
+    expect(hasErrors(errors)).toBe(false);
+    expect(payload.stock_level).toBe('medium');
+    expect('quantity' in payload).toBe(false);
+  });
+
+  it('Bearbeiten: Menge nur senden, wenn sie sich geändert hat', () => {
+    const original = makeItem({ id: 1, name: 'Teil', quantity: 20 });
+    expect('quantity' in formToPayload(itemToForm(original), original).payload).toBe(false);
+    const changed = { ...itemToForm(original), quantity: '25' };
+    expect(formToPayload(changed, original).payload.quantity).toBe(25);
+  });
+
+  it('Filament mit beiden Gewichten: Menge rechnet der Server', () => {
+    const state = {
+      ...emptyForm({ item_type: 'filament' }),
+      name: 'PLA',
+      quantity: '500',
+      fields: { nenngewicht_g: '1000', leergewicht_g: '230', bruttogewicht_g: '1230', farbe_hex: '#ff8800' },
+    };
+    expect(quantityFromWeights(state)).toBe(true);
+    const { payload } = formToPayload(state);
+    expect('quantity' in payload).toBe(false);
+    expect(payload).toMatchObject({ unit: 'g', stock_level: null });
+    expect(payload.attributes).toMatchObject({
+      leergewicht_g: 230,
+      bruttogewicht_g: 1230,
+      farbe_hex: '#FF8800',
+    });
+  });
+
+  it('meldet Fehler in Vorlagenfeldern und freien Attributen', () => {
+    const state = {
+      ...changeCategory(form(), 'Schrauben'),
+      fields: { laenge_mm: 'zehn', gewinde: 'M3' },
+      extras: [
+        newExtra('Gewinde', 'M4'),
+        newExtra('', 'ohne Name'),
+        newExtra('', ''),
+        newExtra('Schlüsselweite (mm)', '2,5'),
+      ],
+    };
+    const [duplicate, unnamed, empty, ok] = state.extras;
+    const { payload, errors } = formToPayload(state);
+    expect(errors[`fields.laenge_mm`]).toBe('Bitte eine Zahl eingeben');
+    expect(errors[`extras.${duplicate?.id}`]).toBe('„gewinde“ gibt es schon');
+    expect(errors[`extras.${unnamed?.id}`]).toBe('Bitte einen Namen angeben');
+    expect(errors[`extras.${empty?.id}`]).toBeUndefined();
+    expect(errors[`extras.${ok?.id}`]).toBeUndefined();
+    expect(payload.attributes).toEqual({ gewinde: 'M3', schluesselweite_mm: 2.5 });
+  });
+
+  it('prüft Farbwerte', () => {
+    const state = { ...emptyForm({ item_type: 'filament' }), name: 'PLA', fields: { farbe_hex: 'orange' } };
+    expect(formToPayload(state).errors['fields.farbe_hex']).toBe('Farbwert wie #1A1A1A');
+  });
+});

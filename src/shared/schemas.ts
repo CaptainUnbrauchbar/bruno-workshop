@@ -16,6 +16,14 @@ export const ItemTypeSchema = z.enum(ITEM_TYPES).meta({
 });
 export type ItemType = z.infer<typeof ItemTypeSchema>;
 
+export const StockLevelSchema = z.enum(['low', 'medium', 'high']).meta({
+  id: 'StockLevel',
+  description:
+    'Geschätzter Bestand für Teile, die nicht gezählt werden (UI: Wenig / Mittel / Viel). ' +
+    '`low` gilt als „bald leer“. `null` = gezählt, dann gilt `quantity`.',
+});
+export type StockLevel = z.infer<typeof StockLevelSchema>;
+
 export const ATTRIBUTE_KEY_PATTERN = /^[a-z][a-z0-9_]*$/;
 export const MAX_ATTRIBUTES = 50;
 
@@ -128,8 +136,11 @@ export const ItemSchema = z
     name: z.string(),
     category: z.string(),
     location_id: IdSchema.nullable(),
-    quantity: z.number().meta({ description: 'Bei Filament: Netto-Restgewicht in g' }),
+    quantity: z
+      .number()
+      .meta({ description: 'Bei Filament: Netto-Restgewicht in g. Bei geschätztem Bestand ohne Bedeutung.' }),
     min_quantity: z.number().nullable(),
+    stock_level: StockLevelSchema.nullable(),
     unit: z.string(),
     image_key: z.string().nullable(),
     notes: z.string().nullable(),
@@ -137,7 +148,10 @@ export const ItemSchema = z
     created_at: TimestampSchema,
     updated_at: TimestampSchema,
     location_path: z.string().nullable().meta({ example: 'Werkstattregal › Sortimentskasten Schrauben' }),
-    is_low: z.boolean().meta({ description: '`min_quantity` gesetzt und `quantity <= min_quantity`' }),
+    is_low: z.boolean().meta({
+      description:
+        'Geschätzt: `stock_level = low`. Gezählt: `min_quantity` gesetzt und `quantity <= min_quantity`.',
+    }),
   })
   .meta({ id: 'Item' });
 export type Item = z.infer<typeof ItemSchema>;
@@ -150,6 +164,7 @@ const itemFields = {
   location_id: IdSchema.nullable(),
   quantity: amountField,
   min_quantity: amountField.nullable(),
+  stock_level: StockLevelSchema.nullable(),
   unit: z.string().trim().min(1).max(20),
   notes: notesField,
   attributes: AttributesSchema,
@@ -163,6 +178,7 @@ export const ItemCreateSchema = z
     location_id: itemFields.location_id.optional(),
     quantity: itemFields.quantity.default(0),
     min_quantity: itemFields.min_quantity.optional(),
+    stock_level: itemFields.stock_level.optional(),
     unit: itemFields.unit.optional().meta({
       description: 'Standard: Einheit der Kategorie-Vorlage bzw. `Stk`. Bei Filament immer `g`.',
     }),
@@ -262,6 +278,7 @@ export const CategoryTemplateSchema = z
     name: z.string(),
     item_type: ItemTypeSchema,
     unit: z.string(),
+    estimate: z.boolean().optional().meta({ description: 'Neue Teile standardmäßig schätzen statt zählen' }),
     fields: z.array(FieldDefSchema),
     summary: z.array(z.string()).meta({ description: 'Attribut-Keys für die Chips auf der Card' }),
   })

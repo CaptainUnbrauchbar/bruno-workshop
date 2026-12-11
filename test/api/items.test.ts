@@ -255,3 +255,85 @@ describe('Filament anlegen und bearbeiten', () => {
     expect(item.quantity).toBe(1000);
   });
 });
+
+describe('Geschätzter Bestand (stock_level)', () => {
+  const schraube = { name: 'Linsenkopfschraube M3×8', category: 'Schrauben', stock_level: 'medium' };
+
+  it('Seed-Teile sind gezählt (stock_level null)', async () => {
+    const { items } = await json<{ items: Item[] }>(await api('/api/items'));
+    expect(items.every((i) => i.stock_level === null)).toBe(true);
+  });
+
+  it('legt ein geschätztes Teil an; Mittel ist nicht „bald leer“', async () => {
+    const res = await api('/api/items', { method: 'POST', body: schraube });
+    expect(res.status).toBe(201);
+    const item = await json<Item>(res);
+    expect(item).toMatchObject({ stock_level: 'medium', is_low: false, quantity: 0 });
+  });
+
+  it('„Wenig“ gilt als bald leer und erscheint bei low=1', async () => {
+    const { id } = await json<Item>(await api('/api/items', { method: 'POST', body: schraube }));
+    const patched = await json<Item>(
+      await api(`/api/items/${id}`, { method: 'PATCH', body: { stock_level: 'low' } }),
+    );
+    expect(patched.is_low).toBe(true);
+    const { items } = await json<{ items: Item[] }>(await api('/api/items?low=1'));
+    expect(names(items)).toEqual(['Einschmelzgewinde M3', 'Linsenkopfschraube M3×8', 'PLA Orange']);
+  });
+
+  it('min_quantity zählt bei geschätztem Bestand nicht', async () => {
+    const item = await json<Item>(
+      await api('/api/items/2', { method: 'PATCH', body: { stock_level: 'high' } }),
+    );
+    expect(item.quantity).toBe(35);
+    expect(item.min_quantity).toBe(50);
+    expect(item.is_low).toBe(false);
+  });
+
+  it('adjust auf geschätztes Teil → 400 mit Hinweis, unbekanntes Teil weiterhin 404', async () => {
+    const { id } = await json<Item>(await api('/api/items', { method: 'POST', body: schraube }));
+    const res = await api(`/api/items/${id}/adjust`, { method: 'POST', body: { delta: -1 } });
+    expect(res.status).toBe(400);
+    expect((await json<ErrorResponse>(res)).error.message).toContain('geschätzten Bestand');
+    expect((await api('/api/items/999/adjust', { method: 'POST', body: { delta: -1 } })).status).toBe(404);
+  });
+
+  it('zurück aufs Zählen mit stock_level null und Menge', async () => {
+    const { id } = await json<Item>(await api('/api/items', { method: 'POST', body: schraube }));
+    const counted = await json<Item>(
+      await api(`/api/items/${id}`, {
+        method: 'PATCH',
+        body: { stock_level: null, quantity: 120, min_quantity: 30 },
+      }),
+    );
+    expect(counted).toMatchObject({ stock_level: null, quantity: 120, is_low: false });
+    const adjusted = await json<Item>(
+      await api(`/api/items/${id}/adjust`, { method: 'POST', body: { delta: -100 } }),
+    );
+    expect(adjusted).toMatchObject({ quantity: 20, is_low: true });
+  });
+
+  it('Filament wird nie geschätzt', async () => {
+    const created = await json<Item>(
+      await api('/api/items', {
+        method: 'POST',
+        body: {
+          item_type: 'filament',
+          name: 'TPU Klar',
+          stock_level: 'low',
+          attributes: { leergewicht_g: 200 },
+        },
+      }),
+    );
+    expect(created.stock_level).toBeNull();
+    const patched = await json<Item>(
+      await api('/api/items/7', { method: 'PATCH', body: { stock_level: 'low' } }),
+    );
+    expect(patched.stock_level).toBeNull();
+  });
+
+  it('lehnt unbekannte Stufen ab', async () => {
+    const res = await api('/api/items', { method: 'POST', body: { ...schraube, stock_level: 'egal' } });
+    expect(res.status).toBe(400);
+  });
+});

@@ -1,7 +1,9 @@
 import { cloudflare } from '@cloudflare/vite-plugin';
+import tailwindcss from '@tailwindcss/vite';
+import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 
-// Phase 1: nur Worker + Platzhalter-Seite. React, Tailwind und PWA folgen in Phase 2/3.
+// PWA-Plugin folgt in Phase 3.
 export default defineConfig({
-  plugins: [cloudflare()],
+  plugins: [react(), tailwindcss(), cloudflare()],
 });
