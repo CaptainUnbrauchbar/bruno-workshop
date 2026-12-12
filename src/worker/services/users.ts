@@ -1,0 +1,210 @@
+// Nutzerverwaltung: Logik und SQL. Kein Hono-Import.
+
+import type { Role, SessionUser, User, UserCreate, UserPatch } from '../../shared/schemas';
+import { conflict, forbidden, notFound, validationError } from '../lib/errors';
+import { hashPin } from '../lib/pin';
+import { nowIso } from './common';
+import { clearNameLockStatements } from './loginAttempts';
+import { createSession, deleteUserSessionsStatement } from './sessions';
+
+const USER_COLUMNS = `u.id, u.name, u.role, u.active, u.created_at, u.updated_at, u.last_login_at,
+  (SELECT count(*) FROM jobs j WHERE j.user_id = u.id) AS job_count,
+  (SELECT count(*) FROM jobs j WHERE j.user_id = u.id AND j.status IN ('queued', 'printing', 'done')) AS open_job_count`;
+
+type UserRow = Omit<User, 'active'> & { active: number };
+
+function mapUser(row: UserRow): User {
+  return {
+    id: row.id,
+    name: row.name,
+    role: row.role,
+    active: row.active === 1,
+    created_at: row.created_at,
+    updated_at: row.updated_at,
+    last_login_at: row.last_login_at,
+    job_count: row.job_count,
+    open_job_count: row.open_job_count,
+  };
+}
+
+export async function listUsers(db: D1Database): Promise<User[]> {
+  const { results } = await db
+    .prepare(`SELECT ${USER_COLUMNS} FROM users u ORDER BY u.active DESC, u.name COLLATE NOCASE`)
+    .all<UserRow>();
+  return results.map(mapUser);
+}
+
+export async function getUser(db: D1Database, id: number): Promise<User> {
+  const row = await db
+    .prepare(`SELECT ${USER_COLUMNS} FROM users u WHERE u.id = ?`)
+    .bind(id)
+    .first<UserRow>();
+  if (!row) throw notFound(`Nutzer #${id} wurde nicht gefunden.`);
+  return mapUser(row);
+}
+
+export async function countUsers(db: D1Database): Promise<number> {
+  const row = await db.prepare('SELECT count(*) AS n FROM users').first<{ n: number }>();
+  return row?.n ?? 0;
+}
+
+export interface LoginCandidate {
+  id: number;
+  name: string;
+  role: Role;
+  active: boolean;
+  pin_hash: string;
+}
+
+/** Für den Login: Nutzer nach Name (ohne Groß-/Kleinschreibung) samt PIN-Hash. */
+export async function findLoginCandidate(db: D1Database, name: string): Promise<LoginCandidate | null> {
+  const row = await db
+    .prepare('SELECT id, name, role, active, pin_hash FROM users WHERE name = ? COLLATE NOCASE')
+    .bind(name.trim())
+    .first<Omit<LoginCandidate, 'active'> & { active: number }>();
+  return row ? { ...row, active: row.active === 1 } : null;
+}
+
+export async function getPinHash(db: D1Database, id: number): Promise<string> {
+  const row = await db
+    .prepare('SELECT pin_hash FROM users WHERE id = ?')
+    .bind(id)
+    .first<{ pin_hash: string }>();
+  if (!row) throw notFound(`Nutzer #${id} wurde nicht gefunden.`);
+  return row.pin_hash;
+}
+
+export async function touchLastLogin(db: D1Database, id: number): Promise<void> {
+  await db.prepare('UPDATE users SET last_login_at = ? WHERE id = ?').bind(nowIso(), id).run();
+}
+
+async function assertNameFree(db: D1Database, name: string, exceptId?: number): Promise<void> {
+  const row = await db
+    .prepare('SELECT id FROM users WHERE name = ? COLLATE NOCASE')
+    .bind(name)
+    .first<{ id: number }>();
+  if (row && row.id !== exceptId) {
+    throw conflict(`Den Namen „${name}“ gibt es schon.`);
+  }
+}
+
+export async function createUser(db: D1Database, input: UserCreate): Promise<User> {
+  await assertNameFree(db, input.name);
+  const now = nowIso();
+  const row = await db
+    .prepare(
+      `INSERT INTO users (name, pin_hash, role, active, created_at, updated_at)
+       VALUES (?, ?, ?, 1, ?, ?) RETURNING id`,
+    )
+    .bind(input.name, await hashPin(input.pin), input.role, now, now)
+    .first<{ id: number }>();
+  if (!row) throw new Error('INSERT lieferte keine ID');
+  return getUser(db, row.id);
+}
+
+async function otherActiveAdmins(db: D1Database, id: number): Promise<number> {
+  const row = await db
+    .prepare("SELECT count(*) AS n FROM users WHERE role = 'admin' AND active = 1 AND id <> ?")
+    .bind(id)
+    .first<{ n: number }>();
+  return row?.n ?? 0;
+}
+
+/**
+ * Ändert Name, PIN, Rolle oder Aktiv-Status. Schutz: niemand sperrt sich selbst aus, ein Admin bleibt immer.
+ * `actorTokenHash`: aktuelle Session des Admins; sie bleibt erhalten, wenn er seine eigene PIN ändert.
+ */
+export async function updateUser(
+  db: D1Database,
+  actor: SessionUser,
+  id: number,
+  patch: UserPatch,
+  actorTokenHash?: string,
+): Promise<User> {
+  const existing = await getUser(db, id);
+  if (Object.keys(patch).length === 0) return existing;
+
+  const losesAdmin =
+    existing.role === 'admin' &&
+    existing.active &&
+    ((patch.role !== undefined && patch.role !== 'admin') || patch.active === false);
+  if (losesAdmin) {
+    if (actor.id === id) throw forbidden('Du kannst dir die Admin-Rechte nicht selbst entziehen.');
+    if ((await otherActiveAdmins(db, id)) === 0) {
+      throw validationError('Es muss mindestens einen aktiven Admin geben.');
+    }
+  }
+  if (patch.active === false && actor.id === id) {
+    throw forbidden('Du kannst dich nicht selbst deaktivieren.');
+  }
+  if (patch.name !== undefined && patch.name.toLowerCase() !== existing.name.toLowerCase()) {
+    await assertNameFree(db, patch.name, id);
+  }
+
+  const pinHash = patch.pin !== undefined ? await hashPin(patch.pin) : null;
+  const update = db
+    .prepare(
+      `UPDATE users SET name = ?, pin_hash = coalesce(?, pin_hash), role = ?, active = ?, updated_at = ?
+       WHERE id = ?`,
+    )
+    .bind(
+      patch.name ?? existing.name,
+      pinHash,
+      patch.role ?? existing.role,
+      (patch.active ?? existing.active) ? 1 : 0,
+      nowIso(),
+      id,
+    );
+  // Neue PIN, Deaktivieren oder Rollenwechsel: alle Geräte abmelden (bei der eigenen PIN bleibt die aktuelle Session).
+  const logout =
+    patch.pin !== undefined ||
+    patch.active === false ||
+    (patch.role !== undefined && patch.role !== existing.role);
+  const keep = actor.id === id ? actorTokenHash : undefined;
+  await db.batch([
+    update,
+    ...(logout ? [deleteUserSessionsStatement(db, id, keep)] : []),
+    // Neue PIN vom Admin hebt eine Login-Sperre des Namens auf (z. B. nach Angriff oder Vergessen).
+    ...(patch.pin !== undefined
+      ? clearNameLockStatements(db, existing.name, patch.name ?? existing.name)
+      : []),
+  ]);
+  return getUser(db, id);
+}
+
+/**
+ * Eigene PIN ändern (aktuelle PIN ist vorher geprüft). Beendet alle Sessions der Person und liefert das Token
+ * einer neuen Session für dieses Gerät.
+ */
+export async function changeOwnPin(db: D1Database, id: number, newPin: string): Promise<string> {
+  await db.batch([
+    db
+      .prepare('UPDATE users SET pin_hash = ?, updated_at = ? WHERE id = ?')
+      .bind(await hashPin(newPin), nowIso(), id),
+    deleteUserSessionsStatement(db, id),
+  ]);
+  return createSession(db, id);
+}
+
+/**
+ * Löscht eine Person mit allen Aufträgen und Sessions. Liefert die R2-Keys der Dateien, damit der Aufrufer sie
+ * entfernen kann.
+ */
+export async function deleteUser(db: D1Database, actor: SessionUser, id: number): Promise<string[]> {
+  const existing = await getUser(db, id);
+  if (actor.id === id) throw forbidden('Du kannst dich nicht selbst löschen.');
+  if (existing.role === 'admin' && existing.active && (await otherActiveAdmins(db, id)) === 0) {
+    throw validationError('Es muss mindestens einen aktiven Admin geben.');
+  }
+  const { results } = await db
+    .prepare('SELECT f.r2_key FROM job_files f JOIN jobs j ON j.id = f.job_id WHERE j.user_id = ?')
+    .bind(id)
+    .all<{ r2_key: string }>();
+  await db.batch([
+    db.prepare('DELETE FROM job_files WHERE job_id IN (SELECT id FROM jobs WHERE user_id = ?)').bind(id),
+    db.prepare('DELETE FROM jobs WHERE user_id = ?').bind(id),
+    deleteUserSessionsStatement(db, id),
+    db.prepare('DELETE FROM users WHERE id = ?').bind(id),
+  ]);
+  return results.map((r) => r.r2_key);
+}
