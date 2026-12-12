@@ -106,7 +106,8 @@ export function toSpool(item: InventoryItem): InventorySpool {
   return {
     id: item.id,
     name: item.name,
-    material: text(a.material)?.toUpperCase() ?? null,
+    // Wie im Inventar („PETG Matte“ bleibt so); Groß-/Kleinschreibung vergleicht der Client ohnehin nicht.
+    material: text(a.material)?.replace(/\s+/g, ' ') ?? null,
     color_name: text(a.farbe_name),
     color_hex: hex && /^#[0-9a-fA-F]{6}$/.test(hex) ? hex.toUpperCase() : null,
     manufacturer: text(a.hersteller),

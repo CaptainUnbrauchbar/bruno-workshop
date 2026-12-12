@@ -57,10 +57,13 @@ export function priceOf(
 
 /** Ein Material-Button im Formular. */
 export interface MaterialOption {
-  /** Wert für `material` im Auftrag, z. B. "PLA" oder "PPA-CF". */
+  /** Wert für `material` im Auftrag, genau wie im Inventar: „PETG“, „PETG Matte“, „PPA-CF“. */
   value: string;
   label: string;
-  /** Katalogeintrag mit Beschreibung, Dichte und typischem Preis; `null` bei Materialien außerhalb des Katalogs. */
+  /**
+   * Katalogeintrag des Grundmaterials (Beschreibung, Dichte, typischer Preis), bei „PETG Matte“ also PETG;
+   * `null` bei Materialien außerhalb des Katalogs.
+   */
   info: MaterialInfo | null;
 }
 
@@ -71,39 +74,46 @@ export const CATALOG_OPTIONS: MaterialOption[] = MATERIALS.map((m) => ({
   info: m,
 }));
 
-/** Gehört die Spule zu diesem Material? Varianten wie „PLA+“ oder „PLA Silk“ zählen zum Grundmaterial. */
+/** Eine Variante wie „PETG Matte“ (eigener Button, Eigenschaften vom Grundmaterial)? */
+export const isVariant = (option: MaterialOption): boolean =>
+  option.info !== null && option.value.toLowerCase() !== option.info.key.toLowerCase();
+
+/** Gehört die Spule zu diesem Material? Genau derselbe Materialwert: „PETG Matte“ ist nicht „PETG“. */
 export function spoolMatches(option: MaterialOption, spool: Spool): boolean {
-  if (!spool.material) return false;
-  return option.info
-    ? findMaterial(spool.material)?.key === option.info.key
-    : spool.material.toLowerCase() === option.value.toLowerCase();
+  return spool.material?.toLowerCase() === option.value.toLowerCase();
 }
 
-/** Materialien, die im Vorrat sind: Katalogmaterialien in Katalogreihenfolge, danach andere (z. B. PPA-CF). */
+/**
+ * Materialien, die im Vorrat sind, je Materialwert ein Button: Katalogmaterialien in Katalogreihenfolge, das
+ * Grundmaterial vor seinen Varianten („PETG“, „PETG Matte“), danach andere (z. B. PPA-CF).
+ */
 export function stockMaterials(spools: Spool[]): MaterialOption[] {
-  const catalog = new Set<string>();
-  const others = new Map<string, string>();
+  const names = new Map<string, string>();
   for (const spool of spools) {
-    if (!spool.material) continue;
-    const info = findMaterial(spool.material);
-    if (info) catalog.add(info.key);
-    else if (!others.has(spool.material.toLowerCase()))
-      others.set(spool.material.toLowerCase(), spool.material);
+    const key = spool.material?.toLowerCase();
+    if (spool.material && key && !names.has(key)) names.set(key, spool.material);
   }
-  return [
-    ...CATALOG_OPTIONS.filter((o) => o.info && catalog.has(o.info.key)),
-    ...[...others.values()]
-      .sort((a, b) => a.localeCompare(b, 'de'))
-      .map((name) => ({ value: name, label: name, info: null })),
-  ];
+  return [...names.values()]
+    .map((name): MaterialOption => {
+      const info = findMaterial(name) ?? null;
+      const exact = info !== null && info.key.toLowerCase() === name.toLowerCase();
+      return exact ? { value: info.key, label: info.name, info } : { value: name, label: name, info };
+    })
+    .sort((a, b) => {
+      const rank = (o: MaterialOption) => (o.info ? MATERIALS.indexOf(o.info) : MATERIALS.length);
+      return (
+        rank(a) - rank(b) ||
+        Number(isVariant(a)) - Number(isVariant(b)) ||
+        a.label.localeCompare(b.label, 'de')
+      );
+    });
 }
 
-/** Der Button, der zu einem gespeicherten Materialwert gehört (auch für Varianten wie „PLA+“), sonst `null`. */
+/** Der Button mit genau diesem Materialwert, sonst `null` (dann gilt der Wert als „Anderes“). */
 export function matchOption(options: MaterialOption[], value: string): MaterialOption | null {
   const key = value.trim().toLowerCase();
   if (!key) return null;
-  const info = findMaterial(key);
-  return options.find((o) => (o.info ? o.info.key === info?.key : o.value.toLowerCase() === key)) ?? null;
+  return options.find((o) => o.value.toLowerCase() === key) ?? null;
 }
 
 export interface ColorOption {
@@ -122,13 +132,16 @@ export function stockColors(spools: Spool[], option: MaterialOption | null): Col
   return [...colors.values()].sort((a, b) => a.name.localeCompare(b.name, 'de'));
 }
 
-/** Preis je kg für einen Material-Button: Katalog wie `priceFor`, sonst Median der passenden Spulen oder `null`. */
+/**
+ * Preis je kg für einen Material-Button: Median der Spulen genau dieses Materials, sonst wie `priceFor` über das
+ * Grundmaterial (Inventar, dann typischer Preis), außerhalb des Katalogs `null`.
+ */
 export function priceForOption(option: MaterialOption, spools: Spool[]): PriceInfo | null {
-  if (option.info) return priceFor(option.info, spools, null);
   const fromInventory = median(
     spools.filter((s) => spoolMatches(option, s) && s.price_per_kg != null).map((s) => s.price_per_kg ?? 0),
   );
-  return fromInventory !== null ? { eurPerKg: fromInventory, source: 'inventory' } : null;
+  if (fromInventory !== null) return { eurPerKg: fromInventory, source: 'inventory' };
+  return option.info ? priceFor(option.info, spools, null) : null;
 }
 
 export const densityForOption = (option: MaterialOption): number => option.info?.density ?? DEFAULT_DENSITY;
@@ -149,14 +162,17 @@ const NO_MATERIAL = 'Ohne Material';
  * Spulen ohne Material kommen ans Ende.
  */
 export function groupSpools(spools: Spool[]): SpoolGroup[] {
-  const groups = new Map<string, Spool[]>();
+  // Schlüssel ohne Groß-/Kleinschreibung, angezeigt wird die erste Schreibweise.
+  const groups = new Map<string, SpoolGroup>();
   for (const spool of spools) {
-    const key = spool.material ?? NO_MATERIAL;
-    groups.set(key, [...(groups.get(key) ?? []), spool]);
+    const material = spool.material ?? NO_MATERIAL;
+    const group = groups.get(material.toLowerCase());
+    if (group) group.spools.push(spool);
+    else groups.set(material.toLowerCase(), { material, spools: [spool] });
   }
-  return [...groups]
-    .map(([material, list]) => ({ material, spools: list }))
-    .sort((a, b) => Number(a.material === NO_MATERIAL) - Number(b.material === NO_MATERIAL));
+  return [...groups.values()].sort(
+    (a, b) => Number(a.material === NO_MATERIAL) - Number(b.material === NO_MATERIAL),
+  );
 }
 
 /** Summe der Volumen aller Modelle (cm³); `null`, wenn kein Modell ein Volumen hat. */

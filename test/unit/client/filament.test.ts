@@ -6,6 +6,7 @@ import {
   densityForOption,
   estimateJob,
   groupSpools,
+  isVariant,
   matchOption,
   priceFor,
   priceForOption,
@@ -34,62 +35,74 @@ const spool = (overrides: Partial<Spool>): Spool => ({
 const PLA = findMaterial('PLA')!;
 
 describe('Material und Farbe aus dem Vorrat', () => {
+  const PETG = findMaterial('PETG')!;
   const stock = [
-    spool({ id: 1, material: 'PETG-HF', color_name: 'Rot', color_hex: '#FF0000', price_per_kg: 25 }),
+    spool({ id: 1, material: 'PETG', color_name: 'Schwarz', color_hex: '#111111', price_per_kg: 22 }),
+    spool({ id: 2, material: 'PETG Matte', color_name: 'Rot', color_hex: '#FF0000', price_per_kg: 28 }),
     spool({
-      id: 2,
+      id: 3,
       material: 'PPA-CF',
       color_name: 'Carbon Schwarz',
       color_hex: '#222222',
       price_per_kg: 89.9,
     }),
-    spool({ id: 3, material: 'PLA', color_name: 'Weiß', color_hex: '#FFFFFF' }),
-    spool({ id: 4, material: 'PLA SILK', color_name: 'Gold', color_hex: null, price_per_kg: 30 }),
-    spool({ id: 5, material: 'PLA', color_name: 'weiß', color_hex: '#FAFAFA' }),
-    spool({ id: 6, material: null, color_name: 'Grau' }),
-    spool({ id: 7, material: 'PPA-CF', color_name: null, price_per_kg: null }),
+    spool({ id: 4, material: 'PLA', color_name: 'Weiß', color_hex: '#FFFFFF', price_per_kg: 20 }),
+    spool({ id: 5, material: 'pla', color_name: 'weiß', color_hex: '#FAFAFA', price_per_kg: 24 }),
+    spool({ id: 6, material: 'PLA Matte', color_name: 'Gold', color_hex: null, price_per_kg: null }),
+    spool({ id: 7, material: null, color_name: 'Grau' }),
+    spool({ id: 8, material: 'PPA-CF', color_name: null, price_per_kg: null }),
+    spool({ id: 9, material: 'TPU', color_name: 'Schwarz', color_hex: '#000000' }),
   ];
+  const byValue = (value: string) => stockMaterials(stock).find((o) => o.value === value)!;
 
-  it('nur vorrätige Materialien: Katalogreihenfolge, Varianten zum Grundmaterial, andere danach', () => {
+  it('je Materialwert ein Button: Katalogreihenfolge, Grundmaterial vor Varianten, andere danach', () => {
     const options = stockMaterials(stock);
-    expect(options.map((o) => o.value)).toEqual(['PLA', 'PETG', 'PPA-CF']);
-    expect(options[2]?.info).toBeNull();
+    expect(options.map((o) => o.value)).toEqual(['PLA', 'PLA Matte', 'PETG', 'PETG Matte', 'TPU', 'PPA-CF']);
+    expect(options.map((o) => o.label)).toContain('TPU (flexibel)');
+    expect(byValue('PETG Matte').info).toBe(PETG);
+    expect(byValue('PPA-CF').info).toBeNull();
+    expect(options.filter(isVariant).map((o) => o.value)).toEqual(['PLA Matte', 'PETG Matte']);
     expect(stockMaterials([])).toEqual([]);
     expect(CATALOG_OPTIONS.map((o) => o.value)).toContain('ASA');
   });
 
-  it('ordnet gespeicherte Werte dem Button zu', () => {
+  it('ordnet gespeicherte Werte genau dem passenden Button zu', () => {
     const options = stockMaterials(stock);
-    expect(matchOption(options, 'pla+')?.value).toBe('PLA');
-    expect(matchOption(options, 'ppa-cf')?.value).toBe('PPA-CF');
+    expect(matchOption(options, 'petg matte')?.value).toBe('PETG Matte');
+    expect(matchOption(options, 'PETG')?.value).toBe('PETG');
+    expect(matchOption(options, 'tpu')?.value).toBe('TPU');
+    expect(matchOption(options, 'pla+')).toBeNull(); // keine eigene Spule → „Anderes“
     expect(matchOption(options, 'ASA')).toBeNull(); // nicht im Vorrat
     expect(matchOption(options, '')).toBeNull();
   });
 
-  it('Farben je Material, ohne Doppelte, alphabetisch', () => {
-    const [pla, petg, ppa] = stockMaterials(stock);
-    expect(stockColors(stock, pla!)).toEqual([
-      { name: 'Gold', hex: null },
-      { name: 'Weiß', hex: '#FFFFFF' },
-    ]);
-    expect(stockColors(stock, petg!).map((c) => c.name)).toEqual(['Rot']);
-    expect(stockColors(stock, ppa!).map((c) => c.name)).toEqual(['Carbon Schwarz']);
+  it('Farben genau des gewählten Materials, ohne Doppelte, alphabetisch', () => {
+    expect(stockColors(stock, byValue('PLA'))).toEqual([{ name: 'Weiß', hex: '#FFFFFF' }]);
+    expect(stockColors(stock, byValue('PLA Matte'))).toEqual([{ name: 'Gold', hex: null }]);
+    expect(stockColors(stock, byValue('PETG')).map((c) => c.name)).toEqual(['Schwarz']);
+    expect(stockColors(stock, byValue('PETG Matte')).map((c) => c.name)).toEqual(['Rot']);
+    expect(stockColors(stock, byValue('PPA-CF')).map((c) => c.name)).toEqual(['Carbon Schwarz']);
     expect(stockColors(stock, null).map((c) => c.name)).toEqual([
       'Carbon Schwarz',
       'Gold',
       'Grau',
       'Rot',
+      'Schwarz',
       'Weiß',
     ]);
   });
 
-  it('Preis und Dichte je Button', () => {
-    const [pla, , ppa] = stockMaterials(stock);
-    expect(priceForOption(pla!, stock)).toEqual({ eurPerKg: 20, source: 'inventory' }); // Median 20, 20, 30
-    expect(priceForOption(ppa!, stock)).toEqual({ eurPerKg: 89.9, source: 'inventory' });
-    expect(priceForOption(ppa!, [])).toBeNull();
-    expect(densityForOption(pla!)).toBe(PLA.density);
-    expect(densityForOption(ppa!)).toBe(DEFAULT_DENSITY);
+  it('Preis: eigene Spulen, sonst Grundmaterial im Inventar, sonst typisch; Dichte vom Grundmaterial', () => {
+    expect(priceForOption(byValue('PLA'), stock)).toEqual({ eurPerKg: 22, source: 'inventory' }); // 20, 24
+    expect(priceForOption(byValue('PETG Matte'), stock)).toEqual({ eurPerKg: 28, source: 'inventory' });
+    // PLA Matte ohne eigenen Preis: Median aller PLA-Spulen
+    expect(priceForOption(byValue('PLA Matte'), stock)).toEqual({ eurPerKg: 22, source: 'inventory' });
+    expect(priceForOption(byValue('TPU'), [])?.source).toBe('typical');
+    expect(priceForOption(byValue('PPA-CF'), stock)).toEqual({ eurPerKg: 89.9, source: 'inventory' });
+    expect(priceForOption(byValue('PPA-CF'), [])).toBeNull();
+    expect(densityForOption(byValue('PETG Matte'))).toBe(PETG.density);
+    expect(densityForOption(byValue('PLA'))).toBe(PLA.density);
+    expect(densityForOption(byValue('PPA-CF'))).toBe(DEFAULT_DENSITY);
   });
 });
 

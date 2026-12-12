@@ -24,6 +24,7 @@ import {
   densityForOption,
   estimateJob,
   groupSpools,
+  isVariant,
   matchOption,
   priceForOption,
   priceOf,
@@ -378,6 +379,11 @@ function MaterialCard({ option, children }: { option: MaterialOption; children: 
   const { info } = option;
   return (
     <div className="card space-y-3 p-4" aria-live="polite">
+      {info && isVariant(option) && (
+        <p className="muted -mb-2 text-xs">
+          {option.label} ist eine Variante von {info.name} und verhält sich beim Drucken ähnlich.
+        </p>
+      )}
       <p className="font-medium">{info ? info.summary : `${option.label} ist im Vorrat.`}</p>
       {info && (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">

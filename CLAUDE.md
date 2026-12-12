@@ -99,12 +99,14 @@ gleiche Konventionen). Wenn dort etwas verbessert wird, lohnt oft ein Blick, ob 
   (60 s Cache je Isolate) und zieht beim Fertigmelden über `POST /api/items/:id/adjust` ab (einmal je Auftrag,
   `filament_deducted`). Preis je kg aus Spulenpreis und `nenngewicht_g`, sonst typischer Preis aus `filaments.ts`.
   Auftragsformular: Dateien direkt unter der Anzahl, darunter die Filamentauswahl (sie schätzt aus den Modellen).
-  Formular (`FilamentSelector`): Material-Chips „Keine Ahnung“ (speichert genau diesen Text: Der Admin wählt),
-  dann mit Inventar-App nur vorrätige Materialien (`stockMaterials`: Katalog, Varianten wie „PLA+“ zum
-  Grundmaterial, danach andere wie PPA-CF), ohne Inventar der ganze Katalog; „Egal“, „Anderes“ und zuletzt
+  `FilamentSelector`: Material-Chips „Keine Ahnung“ (speichert genau diesen Text: Der Admin wählt), dann mit
+  Inventar-App je vorrätigem Materialwert ein Chip (`stockMaterials`: „PETG“ und „PETG Matte“ getrennt, Katalog-
+  reihenfolge, Grundmaterial vor Varianten, danach andere wie PPA-CF; Beschreibung, Dichte und Ersatzpreis vom
+  Grundmaterial per `findMaterial`), ohne Inventar der ganze Katalog; „Egal“, „Anderes“ und zuletzt
   „Vorhandene Filamentrolle wählen“. Nur dieser Chip zeigt die Auswahlliste aller Spulen; eine gewählte Spule setzt
-  Material, Farbe und Farbwert, blendet die Farbe aus und zeigt ihr Foto. Farb-Chips = vorrätige Farben des
-  gewählten Materials (`stockColors`, mit Farbtupfer) + „egal“, ohne Inventar `COLOR_SUGGESTIONS`. Ein nicht mehr
+  Material, Farbe und Farbwert, blendet die Farbe aus und zeigt ihr Foto. Farb-Chips = vorrätige Farben genau des
+  gewählten Materials (`stockColors`, mit Farbtupfer) + „egal“, ohne Inventar `COLOR_SUGGESTIONS`. Materialnamen
+  kommen unverändert aus dem Inventar (nur Leerraum bereinigt), ohne Groß-/Kleinschreibung verglichen. Ein nicht mehr
   vorrätiges Material eines bestehenden Auftrags erscheint als „Anderes“.
   Schätzung mit Katalogdichte, sonst `DEFAULT_DENSITY`; Gramm brauchen keinen Preis.
   Spulenfotos: Die Inventar-App gibt `/api/images/:key` nur mit Token heraus, deshalb reicht

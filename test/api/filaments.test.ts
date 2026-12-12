@@ -38,7 +38,7 @@ const spools = (): FakeItem[] => [
     quantity: 240,
     price: null,
     image_key: '../../api/items',
-    attributes: { material: 'petg', farbe_name: 'Rot', farbe_hex: 'rot', nenngewicht_g: 1000 },
+    attributes: { material: ' PETG  Matte ', farbe_name: 'Rot', farbe_hex: 'rot', nenngewicht_g: 1000 },
   },
   { id: 9, name: 'PLA leer', item_type: 'filament', quantity: 0, price: 20, attributes: { material: 'PLA' } },
   { id: 10, name: 'Schrauben M3', item_type: 'part', quantity: 100, price: 0.04, attributes: {} },
@@ -63,7 +63,7 @@ describe('GET /api/filaments', () => {
       {
         id: 8,
         name: 'PETG Rot',
-        material: 'PETG',
+        material: 'PETG Matte', // wie im Inventar, nur Leerraum bereinigt
         color_name: 'Rot',
         color_hex: null,
         manufacturer: null,
