@@ -14,18 +14,21 @@ export function formatBytes(bytes: number): string {
   return `${formatNumber(Math.round((bytes / (1024 * 1024)) * 10) / 10)} MB`;
 }
 
-const dateTimeFormat = new Intl.DateTimeFormat('de-DE', { dateStyle: 'medium', timeStyle: 'short' });
-const dateFormat = new Intl.DateTimeFormat('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' });
-const shortDateFormat = new Intl.DateTimeFormat('de-DE', {
-  weekday: 'short',
-  day: '2-digit',
-  month: '2-digit',
-});
+// Datumsformat der App: TT-MM-JJJJ („20-12-2026“). Intl kennt das für Deutsch nicht und kürzt Wochentage je nach
+// Laufzeit verschieden („So“/„So.“), daher alles von Hand und überall gleich.
+const WEEKDAYS = ['So.', 'Mo.', 'Di.', 'Mi.', 'Do.', 'Fr.', 'Sa.'];
+const pad2 = (n: number) => String(n).padStart(2, '0');
 
-/** ISO-Zeitstempel → "11.12.2026, 15:03" in lokaler Zeit. */
+/** Date → "20-12-2026" (lokale Zeit). */
+function dayMonthYear(date: Date): string {
+  return `${pad2(date.getDate())}-${pad2(date.getMonth() + 1)}-${date.getFullYear()}`;
+}
+
+/** ISO-Zeitstempel → "11-12-2026, 15:03" in lokaler Zeit. */
 export function formatDateTime(iso: string): string {
   const date = new Date(iso);
-  return Number.isNaN(date.getTime()) ? iso : dateTimeFormat.format(date);
+  if (Number.isNaN(date.getTime())) return iso;
+  return `${dayMonthYear(date)}, ${pad2(date.getHours())}:${pad2(date.getMinutes())}`;
 }
 
 /** Kalenderdatum "2026-12-20" → Date um 00:00 lokaler Zeit (nicht UTC, sonst verrutscht der Tag). */
@@ -36,16 +39,16 @@ export function parseDateOnly(value: string): Date | null {
   return Number.isNaN(date.getTime()) ? null : date;
 }
 
-/** "2026-12-20" → "20.12.2026". */
+/** "2026-12-20" → "20-12-2026". */
 export function formatDate(value: string): string {
   const date = parseDateOnly(value);
-  return date ? dateFormat.format(date) : value;
+  return date ? dayMonthYear(date) : value;
 }
 
-/** "2026-12-20" → "So., 20.12.". */
+/** "2026-12-20" → "So., 20-12-2026" (mit Wochentag, für den Wunschtermin auf den Karten). */
 export function formatShortDate(value: string): string {
   const date = parseDateOnly(value);
-  return date ? shortDateFormat.format(date) : value;
+  return date ? `${WEEKDAYS[date.getDay()]}, ${dayMonthYear(date)}` : value;
 }
 
 /** Ganze Tage von heute bis zum Datum (negativ = überfällig). */

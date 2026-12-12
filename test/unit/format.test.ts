@@ -4,7 +4,9 @@ import {
   describeDue,
   formatBytes,
   formatDate,
+  formatDateTime,
   formatRelative,
+  formatShortDate,
   linkHost,
   parseDateOnly,
   tokenizeSearch,
@@ -27,8 +29,12 @@ describe('Kalenderdaten', () => {
     expect(parseDateOnly('20.12.2026')).toBeNull();
   });
 
-  it('formatDate', () => {
-    expect(formatDate('2026-12-20')).toBe('20.12.2026');
+  it('Datumsformat TT-MM-JJJJ', () => {
+    expect(formatDate('2026-12-20')).toBe('20-12-2026');
+    expect(formatDate('2027-01-05')).toBe('05-01-2027');
+    expect(formatDate('kein Datum')).toBe('kein Datum');
+    expect(formatShortDate('2026-12-20')).toBe('So., 20-12-2026');
+    expect(formatDateTime(new Date(2026, 11, 11, 15, 3).toISOString())).toBe('11-12-2026, 15:03');
   });
 
   it('daysUntil und describeDue', () => {

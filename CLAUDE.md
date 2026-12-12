@@ -204,6 +204,9 @@ GET    /api/admin/backups   POST /api/admin/backups   GET /api/admin/backups/:na
   Validierung, Typen und OpenAPI. Der Client importiert daraus **nur Typen** (`import type`), damit zod nicht im
   Bundle landet; Konstanten, die der Client braucht, gehören nach `src/shared/jobs.ts`.
 - Bezeichner, Dateinamen, DB-Spalten: Englisch. UI-Texte: Deutsch, Du-Form. Kommentare: Deutsch, sparsam.
+- Daten in der UI als TT-MM-JJJJ („20-12-2026“, mit Wochentag „So., 20-12-2026“, mit Uhrzeit
+  „20-12-2026, 15:03“) – nur über `formatDate`/`formatShortDate`/`formatDateTime` aus `shared/format.ts`, nie
+  `toLocaleDateString`. API und DB bleiben bei ISO (`JJJJ-MM-TT`).
 - SQL nur in `src/worker/services/`, immer mit `.bind()`, nie per String-Verkettung.
 - Schemaänderungen nur als neue Datei in `migrations/`.
 - UI mobile-first, Touch-Ziele ≥ 48 px, Card-Layout. Keine `window.confirm/alert`, sondern `BottomSheet` und
