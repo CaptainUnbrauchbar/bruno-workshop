@@ -1,0 +1,7 @@
+# Lokale Variablen für `npm run dev` – kopieren nach .dev.vars (wird nicht eingecheckt).
+
+# Inventar-App für die Filamentauswahl (läuft lokal auf Port 5173, diese App auf 5174). Leer = aus.
+INVENTORY_URL=http://localhost:5173
+
+# Bearer-Token der Inventar-App (dort API_TOKEN). Lokal meist nicht nötig, wenn dort AUTH_DISABLED=true gilt.
+INVENTORY_API_TOKEN=
