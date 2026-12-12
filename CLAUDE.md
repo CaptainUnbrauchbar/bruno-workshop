@@ -98,6 +98,7 @@ gleiche Konventionen). Wenn dort etwas verbessert wird, lohnt oft ein Blick, ob 
 - **Filament / Inventar:** `services/inventory.ts` liest `GET /api/items?type=filament` der Inventar-App
   (60 s Cache je Isolate) und zieht beim Fertigmelden über `POST /api/items/:id/adjust` ab (einmal je Auftrag,
   `filament_deducted`). Preis je kg aus Spulenpreis und `nenngewicht_g`, sonst typischer Preis aus `filaments.ts`.
+  Auftragsformular: Dateien direkt unter der Anzahl, darunter die Filamentauswahl (sie schätzt aus den Modellen).
   Formular (`FilamentSelector`): Material-Chips „Keine Ahnung“ (speichert genau diesen Text: Der Admin wählt),
   dann mit Inventar-App nur vorrätige Materialien (`stockMaterials`: Katalog, Varianten wie „PLA+“ zum
   Grundmaterial, danach andere wie PPA-CF), ohne Inventar der ganze Katalog; „Egal“, „Anderes“ und zuletzt

@@ -301,6 +301,29 @@ function JobForm({ mode, job }: { mode: 'create' | 'edit'; job?: Job }) {
           )}
         </FormField>
 
+        {/* Vor der Filamentauswahl: Aus den Modellen schätzt sie Gewicht und Kosten. */}
+        <div>
+          <p className="label">Dateien (optional)</p>
+          <FilePicker
+            printer={values.printer}
+            pending={pending}
+            onAdd={(files) => setPending((p) => [...p, ...files])}
+            onRemove={(key) => setPending((p) => p.filter((f) => f.key !== key))}
+            existing={job?.files}
+            removedIds={removedIds}
+            onToggleExisting={(fileId) =>
+              setRemovedIds((ids) => {
+                const next = new Set(ids);
+                if (next.has(fileId)) next.delete(fileId);
+                else next.add(fileId);
+                return next;
+              })
+            }
+            color={is3d ? values.color_hex || null : null}
+            disabled={busy}
+          />
+        </div>
+
         {is3d ? (
           <FilamentSelector
             value={values}
@@ -435,27 +458,6 @@ function JobForm({ mode, job }: { mode: 'create' | 'edit'; job?: Job }) {
             </button>
           )}
         </div>
-      </Section>
-
-      <Section title="Dateien (optional)">
-        <FilePicker
-          printer={values.printer}
-          pending={pending}
-          onAdd={(files) => setPending((p) => [...p, ...files])}
-          onRemove={(key) => setPending((p) => p.filter((f) => f.key !== key))}
-          existing={job?.files}
-          removedIds={removedIds}
-          onToggleExisting={(fileId) =>
-            setRemovedIds((ids) => {
-              const next = new Set(ids);
-              if (next.has(fileId)) next.delete(fileId);
-              else next.add(fileId);
-              return next;
-            })
-          }
-          color={is3d ? values.color_hex || null : null}
-          disabled={busy}
-        />
       </Section>
 
       <div className="sticky bottom-[calc(var(--spacing-nav)+env(safe-area-inset-bottom))] z-10 -mx-4 border-t border-stone-200 bg-stone-100/95 px-4 py-3 backdrop-blur-md lg:static lg:mx-0 lg:border-0 lg:bg-transparent lg:px-0 lg:backdrop-blur-none dark:border-stone-800 dark:bg-stone-950/95 dark:lg:bg-transparent">
