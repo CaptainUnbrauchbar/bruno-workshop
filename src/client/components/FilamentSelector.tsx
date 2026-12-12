@@ -14,7 +14,7 @@ import {
   ThumbsUp,
 } from 'lucide-react';
 import { useId, useState, type ReactNode } from 'react';
-import { densityOf, formatEuro, formatEuroRange, formatGramRange } from '../../shared/filaments';
+import { densityOf, formatEuro, formatEuroRange, formatGramRange, variantPros } from '../../shared/filaments';
 import { COLOR_SUGGESTIONS } from '../../shared/jobs';
 import type { Spool } from '../../shared/schemas';
 import { useFilaments } from '../api/queries';
@@ -24,7 +24,6 @@ import {
   densityForOption,
   estimateJob,
   groupSpools,
-  isVariant,
   matchOption,
   priceForOption,
   priceOf,
@@ -377,18 +376,15 @@ export function FilamentSelector({ value, onChange, volumeCm3, quantity }: Filam
 /** Beschreibung des gewählten Materials mit Vor- und Nachteilen; Materialien außerhalb des Katalogs nur kurz. */
 function MaterialCard({ option, children }: { option: MaterialOption; children: ReactNode }) {
   const { info } = option;
+  // Varianten wie „PETG Matte“: Eigenschaften des Grundmaterials, dazu was der Zusatz bringt (vorne).
+  const pros = info ? [...variantPros(option.value, info), ...info.pros] : [];
   return (
     <div className="card space-y-3 p-4" aria-live="polite">
-      {info && isVariant(option) && (
-        <p className="muted -mb-2 text-xs">
-          {option.label} ist eine Variante von {info.name} und verhält sich beim Drucken ähnlich.
-        </p>
-      )}
       <p className="font-medium">{info ? info.summary : `${option.label} ist im Vorrat.`}</p>
       {info && (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <ul className="space-y-1 text-sm" aria-label="Vorteile">
-            {info.pros.map((pro) => (
+            {pros.map((pro) => (
               <li key={pro} className="flex gap-2">
                 <ThumbsUp
                   className="mt-0.5 size-4 shrink-0 text-emerald-600 dark:text-emerald-400"

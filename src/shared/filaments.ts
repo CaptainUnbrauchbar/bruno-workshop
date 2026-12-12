@@ -210,6 +210,20 @@ export function isBaseName(name: string, info: MaterialInfo): boolean {
   return [info.key, ...(info.aliases ?? [])].some((n) => materialKey(n) === key);
 }
 
+// Zusätzliche Vorteile einer Variante, erkannt am Namenszusatz hinter dem Grundmaterial.
+const VARIANT_PROS: { pattern: RegExp; pro: string }[] = [
+  { pattern: /\bmatte?\b/i, pro: 'Matte Farbe, glänzt nicht' },
+  { pattern: /\bsilk\b/i, pro: 'Seidig glänzende Farbe' },
+  { pattern: /\bhf\b|high[\s-]?flow/i, pro: 'Für schnelles Drucken optimiert' },
+];
+
+/** Vorteile, die eine Variante zusätzlich zum Grundmaterial hat: „PETG Matte“ → matte Farbe. */
+export function variantPros(name: string, info: MaterialInfo): string[] {
+  if (isBaseName(name, info)) return [];
+  const suffix = name.trim().slice(info.key.length);
+  return VARIANT_PROS.filter((v) => v.pattern.test(suffix)).map((v) => v.pro);
+}
+
 /** Dichte für Materialien außerhalb des Katalogs (z. B. PEEK); die meisten Filamente liegen bei 1,0–1,3 g/cm³. */
 export const DEFAULT_DENSITY = 1.25;
 

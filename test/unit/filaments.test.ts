@@ -8,6 +8,7 @@ import {
   formatEuroRange,
   formatGramRange,
   spoolPricePerKg,
+  variantPros,
 } from '../../src/shared/filaments';
 
 describe('Materialkatalog', () => {
@@ -42,6 +43,17 @@ describe('Materialkatalog', () => {
     // Nach dem Katalognamen ein Buchstabe: kein Treffer
     expect(findMaterial('PCX')).toBeUndefined();
     expect(findMaterial('PEEK')).toBeUndefined();
+  });
+
+  it('Varianten bringen eigene Vorteile mit (Pluspunkt statt Hinweistext)', () => {
+    const petg = findMaterial('PETG')!;
+    const pla = findMaterial('PLA')!;
+    expect(variantPros('PETG Matte', petg)).toEqual(['Matte Farbe, glänzt nicht']);
+    expect(variantPros('PLA Matt', pla)).toEqual(['Matte Farbe, glänzt nicht']);
+    expect(variantPros('PLA Silk', pla)).toEqual(['Seidig glänzende Farbe']);
+    expect(variantPros('PETG-HF', petg)).toEqual(['Für schnelles Drucken optimiert']);
+    expect(variantPros('PETG', petg)).toEqual([]);
+    expect(variantPros('PLA+', pla)).toEqual([]);
   });
 
   it('Namen im Katalog sind eindeutig', () => {

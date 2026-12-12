@@ -102,7 +102,8 @@ gleiche Konventionen). Wenn dort etwas verbessert wird, lohnt oft ein Blick, ob 
   `FilamentSelector`: Material-Chips „Keine Ahnung“ (speichert genau diesen Text: Der Admin wählt), dann mit
   Inventar-App je vorrätigem Materialwert ein Chip (`stockMaterials`: „PETG“ und „PETG Matte“ getrennt, Katalog-
   reihenfolge, Grundmaterial vor Varianten, danach Unbekannte; Beschreibung, Dichte und Ersatzpreis vom
-  Grundmaterial per `findMaterial`), ohne Inventar nur die Grundauswahl (`basic`); „Egal“, „Anderes“ und zuletzt
+  Grundmaterial per `findMaterial`, dazu vorn die Vorteile des Zusatzes per `variantPros`, z. B. „Matte Farbe,
+  glänzt nicht“), ohne Inventar nur die Grundauswahl (`basic`); „Egal“, „Anderes“ und zuletzt
   „Vorhandene Filamentrolle wählen“. Nur dieser Chip zeigt die Auswahlliste aller Spulen; eine gewählte Spule setzt
   Material, Farbe und Farbwert, blendet die Farbe aus und zeigt ihr Foto. Farb-Chips = vorrätige Farben genau des
   gewählten Materials (`stockColors`, mit Farbtupfer) + „egal“, ohne Inventar `COLOR_SUGGESTIONS`. Materialnamen
