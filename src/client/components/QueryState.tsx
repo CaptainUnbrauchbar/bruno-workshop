@@ -1,0 +1,36 @@
+import { CircleAlert } from 'lucide-react';
+import { errorMessage } from '../api/client';
+
+export function CardSkeletons({ count = 4, label = 'Lade Aufträge …' }: { count?: number; label?: string }) {
+  return (
+    <>
+      {Array.from({ length: count }, (_, i) => (
+        <div key={i} className="card h-28 animate-pulse p-3" aria-hidden>
+          <div className="flex gap-3">
+            <div className="size-14 rounded-xl bg-stone-200 dark:bg-stone-800" />
+            <div className="flex-1 space-y-2 pt-1">
+              <div className="h-4 w-3/4 rounded bg-stone-200 dark:bg-stone-800" />
+              <div className="h-3 w-1/2 rounded bg-stone-200 dark:bg-stone-800" />
+            </div>
+          </div>
+        </div>
+      ))}
+      <span className="sr-only">{label}</span>
+    </>
+  );
+}
+
+export function ErrorState({ error, onRetry }: { error: unknown; onRetry?: () => void }) {
+  return (
+    <div role="alert" className="flex flex-col items-center px-6 py-14 text-center">
+      <CircleAlert className="mb-3 size-10 text-red-600 dark:text-red-400" aria-hidden />
+      <h2 className="text-lg font-semibold">Laden fehlgeschlagen</h2>
+      <p className="muted mt-1 max-w-sm text-sm">{errorMessage(error)}</p>
+      {onRetry && (
+        <button type="button" className="btn btn-secondary mt-5" onClick={onRetry}>
+          Erneut versuchen
+        </button>
+      )}
+    </div>
+  );
+}

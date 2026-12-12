@@ -1,0 +1,222 @@
+// Rahmen der App: Tab-Leiste unten (Handy), Seitenleiste links (Desktop), Toasts, Scroll-Wiederherstellung,
+// Update- und Offline-Hinweis. Die Navigation hängt von der Rolle ab; ohne Anmeldung geht es zum Login.
+
+import {
+  Ellipsis,
+  Inbox,
+  Layers,
+  LoaderCircle,
+  Plus,
+  Printer,
+  ShieldCheck,
+  Users,
+  type LucideIcon,
+} from 'lucide-react';
+import { useEffect } from 'react';
+import { Link, Navigate, Outlet, ScrollRestoration, useLocation } from 'react-router';
+import type { SessionUser } from '../../shared/schemas';
+import { useAllJobs, useAuthStatus, useMyJobs } from '../api/queries';
+import { cn } from '../lib/cn';
+import { syncPush } from '../lib/push';
+import { OfflineBanner, UpdatePrompt } from './AppBanners';
+import { Toaster } from './Toaster';
+
+interface NavItem {
+  to: string;
+  label: string;
+  icon: LucideIcon;
+  match: (pathname: string) => boolean;
+  /** Zahl am Symbol (z. B. wartende Aufträge). */
+  badge?: number;
+}
+
+const isMine = (p: string) => p === '/' || (p.startsWith('/job/') && !p.startsWith('/job/new'));
+
+function useNavItems(user: SessionUser): NavItem[] {
+  const isAdmin = user.role === 'admin';
+  const { data: mine } = useMyJobs();
+  const { data: all } = useAllJobs(isAdmin);
+  // Braucht Aufmerksamkeit: abholbereit oder ungelesene Nachrichten.
+  const readyForPickup = mine?.jobs.filter((j) => j.status === 'done' || j.unread_count > 0).length ?? 0;
+  const waiting = all ? all.queues['3d'].waiting + all.queues.paper.waiting : 0;
+
+  const more: NavItem = { to: '/more', label: 'Mehr', icon: Ellipsis, match: (p) => p.startsWith('/more') };
+  if (!isAdmin) {
+    return [
+      { to: '/', label: 'Meine Aufträge', icon: Inbox, match: isMine, badge: readyForPickup },
+      { to: '/job/new', label: 'Neu', icon: Plus, match: (p) => p.startsWith('/job/new') },
+      more,
+    ];
+  }
+  return [
+    {
+      to: '/admin',
+      label: 'Warteschlange',
+      icon: Layers,
+      match: (p) => p === '/admin' || p.startsWith('/admin/job'),
+      badge: waiting,
+    },
+    { to: '/', label: 'Meine', icon: Inbox, match: isMine, badge: readyForPickup },
+    { to: '/admin/users', label: 'Nutzer', icon: Users, match: (p) => p.startsWith('/admin/users') },
+    more,
+  ];
+}
+
+function CountBadge({ count, className }: { count: number | undefined; className?: string }) {
+  if (!count) return null;
+  return (
+    <span
+      className={cn(
+        'min-w-5 rounded-full bg-red-600 px-1.5 text-center text-[0.7rem] leading-5 font-bold text-white tabular-nums',
+        className,
+      )}
+    >
+      {count > 99 ? '99+' : count}
+    </span>
+  );
+}
+
+function BottomNav({ items, pathname }: { items: NavItem[]; pathname: string }) {
+  return (
+    <nav
+      aria-label="Hauptnavigation"
+      className="pb-safe fixed inset-x-0 bottom-0 z-30 border-t border-stone-200 bg-white/95 backdrop-blur-md lg:hidden print:hidden dark:border-stone-800 dark:bg-stone-900/95"
+    >
+      <ul
+        className="mx-auto grid h-nav max-w-md"
+        style={{ gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))` }}
+      >
+        {items.map(({ to, label, icon: Icon, match, badge }) => {
+          const active = match(pathname);
+          return (
+            <li key={label}>
+              <Link
+                to={to}
+                aria-current={active ? 'page' : undefined}
+                className={cn(
+                  'flex h-full flex-col items-center justify-center gap-0.5 text-xs font-medium',
+                  active ? 'text-stone-950 dark:text-white' : 'text-stone-500 dark:text-stone-400',
+                )}
+              >
+                <span
+                  className={cn(
+                    'relative flex h-8 w-14 items-center justify-center rounded-full transition',
+                    active && 'bg-amber-400 text-stone-950',
+                  )}
+                >
+                  <Icon className="size-5" aria-hidden />
+                  <CountBadge count={badge} className="absolute -top-1 right-1" />
+                </span>
+                <span className="max-w-full truncate px-1">{label}</span>
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+    </nav>
+  );
+}
+
+function Sidebar({ items, pathname, user }: { items: NavItem[]; pathname: string; user: SessionUser }) {
+  return (
+    <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r border-stone-200 bg-white px-4 py-5 lg:flex print:hidden dark:border-stone-800 dark:bg-stone-900">
+      <Link to={user.role === 'admin' ? '/admin' : '/'} className="mb-6 flex items-center gap-2.5 px-2">
+        <span className="flex size-9 items-center justify-center rounded-xl bg-amber-400 text-stone-950">
+          <Printer className="size-5" aria-hidden />
+        </span>
+        <span className="text-lg leading-tight font-bold">Druckwarteschlange</span>
+      </Link>
+      <Link to="/job/new" className="btn btn-primary mb-4 w-full">
+        <Plus className="size-5" aria-hidden />
+        Neuer Auftrag
+      </Link>
+      <nav aria-label="Hauptnavigation">
+        <ul className="space-y-1">
+          {items
+            .filter((item) => item.to !== '/job/new')
+            .map(({ to, label, icon: Icon, match, badge }) => {
+              const active = match(pathname);
+              return (
+                <li key={label}>
+                  <Link
+                    to={to}
+                    aria-current={active ? 'page' : undefined}
+                    className={cn(
+                      'flex min-h-11 items-center gap-3 rounded-xl px-3 font-medium',
+                      active
+                        ? 'bg-stone-100 text-stone-950 dark:bg-stone-800 dark:text-white'
+                        : 'text-stone-600 hover:bg-stone-50 dark:text-stone-400 dark:hover:bg-stone-800/50',
+                    )}
+                  >
+                    <Icon
+                      className={cn('size-5', active && 'text-amber-600 dark:text-amber-400')}
+                      aria-hidden
+                    />
+                    <span className="flex-1">{label === 'Meine' ? 'Meine Aufträge' : label}</span>
+                    <CountBadge count={badge} />
+                  </Link>
+                </li>
+              );
+            })}
+        </ul>
+      </nav>
+      <Link
+        to="/more"
+        className="mt-auto flex items-center gap-3 rounded-xl px-3 py-2 hover:bg-stone-50 dark:hover:bg-stone-800/50"
+      >
+        <span className="flex size-9 items-center justify-center rounded-full bg-stone-200 font-bold dark:bg-stone-800">
+          {user.name.slice(0, 1).toUpperCase()}
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate font-medium">{user.name}</span>
+          <span className="muted flex items-center gap-1 text-xs">
+            {user.role === 'admin' && <ShieldCheck className="size-3.5" aria-hidden />}
+            {user.role === 'admin' ? 'Admin' : 'Angemeldet'}
+          </span>
+        </span>
+      </Link>
+    </aside>
+  );
+}
+
+function SignedInShell({ user }: { user: SessionUser }) {
+  const { pathname } = useLocation();
+  const items = useNavItems(user);
+  // Bestehendes Push-Abo dieses Geräts der angemeldeten Person zuordnen (fragt nie nach der Erlaubnis).
+  useEffect(() => {
+    void syncPush().catch(() => undefined);
+  }, [user.id]);
+  return (
+    <div className="min-h-dvh lg:pl-64 print:min-h-0 print:pl-0">
+      <Sidebar items={items} pathname={pathname} user={user} />
+      <OfflineBanner />
+      <main className="pb-[calc(var(--spacing-nav)+env(safe-area-inset-bottom))] lg:pb-0 print:pb-0">
+        <Outlet />
+      </main>
+      <BottomNav items={items} pathname={pathname} />
+      <div className="print:hidden">
+        <Toaster />
+      </div>
+      <UpdatePrompt />
+      <ScrollRestoration />
+    </div>
+  );
+}
+
+export function AppShell() {
+  const { data: auth, isPending, isError } = useAuthStatus();
+  const { pathname, search } = useLocation();
+
+  if (isPending) {
+    return (
+      <div className="muted flex min-h-dvh items-center justify-center gap-2" role="status">
+        <LoaderCircle className="size-5 animate-spin" aria-hidden />
+        Lade …
+      </div>
+    );
+  }
+  if (isError || !auth?.user) {
+    return <Navigate to={`/login?next=${encodeURIComponent(pathname + search)}`} replace />;
+  }
+  return <SignedInShell user={auth.user} />;
+}

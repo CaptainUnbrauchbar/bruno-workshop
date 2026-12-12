@@ -1,0 +1,155 @@
+// Dateien eines Auftrags auf der Detailseite: Fotos als Raster (antippen = groß), Modelle mit 3D-Vorschau,
+// Modelle und PDFs zum Download. Gelöschte Dateien (Aufbewahrungsfrist) bleiben ausgegraut sichtbar.
+
+import { Box, Download, FileBox, FileText, ImageOff, Trash2 } from 'lucide-react';
+import { useState } from 'react';
+import { formatBytes, formatDate } from '../../shared/format';
+import type { JobFile } from '../../shared/schemas';
+import { formatSize, formatVolume, previewExtension } from '../lib/model';
+import { BottomSheet } from './BottomSheet';
+import { ModelPreviewSheet } from './ModelPreview';
+
+export function FileKindIcon({ kind, className }: { kind: JobFile['kind']; className?: string }) {
+  const Icon = kind === 'document' ? FileText : FileBox;
+  return <Icon className={className} aria-hidden />;
+}
+
+function fileDetails(file: JobFile): string {
+  const parts = [
+    file.kind === 'model' ? '3D-Modell' : file.kind === 'image' ? 'Foto' : 'PDF',
+    formatBytes(file.size),
+  ];
+  if (file.size_mm) parts.push(formatSize(file.size_mm));
+  if (file.volume_cm3 !== null) parts.push(formatVolume(file.volume_cm3));
+  return parts.join(' · ');
+}
+
+export function FileList({ files, color }: { files: JobFile[]; color?: string | null }) {
+  const [viewing, setViewing] = useState<JobFile | null>(null);
+  const [model, setModel] = useState<JobFile | null>(null);
+  const live = files.filter((f) => !f.deleted_at);
+  const deleted = files.filter((f) => f.deleted_at);
+  const images = live.filter((f) => f.kind === 'image');
+  const others = live.filter((f) => f.kind !== 'image');
+
+  return (
+    <div className="space-y-3">
+      {images.length > 0 && (
+        <ul className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+          {images.map((file) => (
+            <li key={file.id}>
+              <button
+                type="button"
+                className="block aspect-square w-full overflow-hidden rounded-xl bg-stone-200 dark:bg-stone-800"
+                onClick={() => setViewing(file)}
+                aria-label={`Foto ${file.filename} groß anzeigen`}
+              >
+                <img
+                  src={file.url}
+                  alt=""
+                  loading="lazy"
+                  decoding="async"
+                  className="size-full object-cover"
+                />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {others.length > 0 && (
+        <ul className="card divide-y divide-stone-200 dark:divide-stone-800">
+          {others.map((file) => (
+            <li key={file.id} className="flex items-center">
+              <a
+                href={file.url}
+                download={file.filename}
+                className="flex min-h-14 min-w-0 flex-1 items-center gap-3 py-2 pr-2 pl-4 hover:bg-stone-50 dark:hover:bg-stone-800/40"
+              >
+                <FileKindIcon
+                  kind={file.kind}
+                  className="size-6 shrink-0 text-amber-600 dark:text-amber-400"
+                />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-medium">{file.filename}</span>
+                  <span className="muted block text-xs">{fileDetails(file)}</span>
+                </span>
+                <Download className="muted size-5 shrink-0" aria-label="Herunterladen" />
+              </a>
+              {file.kind === 'model' && previewExtension(file.filename) && (
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-icon mr-1 shrink-0"
+                  onClick={() => setModel(file)}
+                  aria-label={`3D-Vorschau von ${file.filename}`}
+                  title="3D-Vorschau"
+                >
+                  <Box className="size-5 text-amber-600 dark:text-amber-400" />
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {deleted.length > 0 && (
+        <ul className="card divide-y divide-stone-200 opacity-70 dark:divide-stone-800">
+          {deleted.map((file) => (
+            <li key={file.id} className="flex min-h-12 items-center gap-3 px-4 py-2">
+              <Trash2 className="muted size-5 shrink-0" aria-hidden />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-sm line-through">{file.filename}</span>
+                <span className="muted block text-xs">
+                  {fileDetails(file)} · gelöscht am {formatDate((file.deleted_at ?? '').slice(0, 10))}
+                </span>
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <ModelPreviewSheet
+        open={model !== null}
+        onClose={() => setModel(null)}
+        name={model?.filename ?? ''}
+        source={model ? { url: model.url } : null}
+        color={color}
+        stats={
+          model && model.volume_cm3 !== null && model.size_mm
+            ? { volumeCm3: model.volume_cm3, sizeMm: model.size_mm }
+            : null
+        }
+        footer={
+          model && (
+            <a href={model.url} download={model.filename} className="btn btn-secondary flex-1">
+              <Download className="size-5" aria-hidden />
+              Herunterladen ({formatBytes(model.size)})
+            </a>
+          )
+        }
+      />
+
+      <BottomSheet
+        open={viewing !== null}
+        onClose={() => setViewing(null)}
+        title={viewing?.filename ?? 'Foto'}
+        footer={
+          viewing && (
+            <a href={viewing.url} download={viewing.filename} className="btn btn-secondary flex-1">
+              <Download className="size-5" aria-hidden />
+              Herunterladen ({formatBytes(viewing.size)})
+            </a>
+          )
+        }
+      >
+        {viewing ? (
+          <img
+            src={viewing.url}
+            alt={viewing.filename}
+            className="max-h-[70dvh] w-full rounded-2xl bg-stone-100 object-contain dark:bg-stone-800"
+          />
+        ) : (
+          <ImageOff className="muted mx-auto size-10" aria-hidden />
+        )}
+      </BottomSheet>
+    </div>
+  );
+}
