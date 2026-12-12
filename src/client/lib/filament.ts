@@ -7,6 +7,8 @@ import {
   estimateCost,
   estimateGrams,
   findMaterial,
+  isBaseName,
+  materialKey,
   type MaterialInfo,
   type Range,
 } from '../../shared/filaments';
@@ -39,7 +41,7 @@ export function priceFor(material: MaterialInfo, spools: Spool[], selected: Spoo
 
 /**
  * Preis je kg für eine Spule oder, ohne Spule, für einen Materialnamen. Eine Spule ohne Preis nimmt den Preis
- * ihres eigenen Materials; ist das nicht im Katalog (z. B. PPA-CF), gibt es keinen Preis.
+ * ihres eigenen Materials; ist das nicht im Katalog (z. B. PEEK), gibt es keinen Preis.
  */
 export function priceOf(
   spools: Spool[],
@@ -67,8 +69,8 @@ export interface MaterialOption {
   info: MaterialInfo | null;
 }
 
-/** Alle Katalogmaterialien (ohne Inventar-App). */
-export const CATALOG_OPTIONS: MaterialOption[] = MATERIALS.map((m) => ({
+/** Grundauswahl ohne Inventar-App: nur die gängigen Materialien, keine Faserverstärkten und Mischungen. */
+export const CATALOG_OPTIONS: MaterialOption[] = MATERIALS.filter((m) => m.basic).map((m) => ({
   value: m.key,
   label: m.name,
   info: m,
@@ -76,27 +78,28 @@ export const CATALOG_OPTIONS: MaterialOption[] = MATERIALS.map((m) => ({
 
 /** Eine Variante wie „PETG Matte“ (eigener Button, Eigenschaften vom Grundmaterial)? */
 export const isVariant = (option: MaterialOption): boolean =>
-  option.info !== null && option.value.toLowerCase() !== option.info.key.toLowerCase();
+  option.info !== null && !isBaseName(option.value, option.info);
 
 /** Gehört die Spule zu diesem Material? Genau derselbe Materialwert: „PETG Matte“ ist nicht „PETG“. */
 export function spoolMatches(option: MaterialOption, spool: Spool): boolean {
-  return spool.material?.toLowerCase() === option.value.toLowerCase();
+  return spool.material !== null && materialKey(spool.material) === materialKey(option.value);
 }
 
 /**
  * Materialien, die im Vorrat sind, je Materialwert ein Button: Katalogmaterialien in Katalogreihenfolge, das
- * Grundmaterial vor seinen Varianten („PETG“, „PETG Matte“), danach andere (z. B. PPA-CF).
+ * Grundmaterial vor seinen Varianten („PETG“, „PETG Matte“), danach Unbekannte (z. B. PEEK).
  */
 export function stockMaterials(spools: Spool[]): MaterialOption[] {
   const names = new Map<string, string>();
   for (const spool of spools) {
-    const key = spool.material?.toLowerCase();
-    if (spool.material && key && !names.has(key)) names.set(key, spool.material);
+    if (spool.material && !names.has(materialKey(spool.material)))
+      names.set(materialKey(spool.material), spool.material);
   }
   return [...names.values()]
     .map((name): MaterialOption => {
       const info = findMaterial(name) ?? null;
-      const exact = info !== null && info.key.toLowerCase() === name.toLowerCase();
+      // Genau der Katalogname: dessen Schreibweise und Bezeichnung; Aliasse und Varianten wie im Inventar.
+      const exact = info !== null && materialKey(name) === materialKey(info.key);
       return exact ? { value: info.key, label: info.name, info } : { value: name, label: name, info };
     })
     .sort((a, b) => {
@@ -111,9 +114,9 @@ export function stockMaterials(spools: Spool[]): MaterialOption[] {
 
 /** Der Button mit genau diesem Materialwert, sonst `null` (dann gilt der Wert als „Anderes“). */
 export function matchOption(options: MaterialOption[], value: string): MaterialOption | null {
-  const key = value.trim().toLowerCase();
+  const key = materialKey(value);
   if (!key) return null;
-  return options.find((o) => o.value.toLowerCase() === key) ?? null;
+  return options.find((o) => materialKey(o.value) === key) ?? null;
 }
 
 export interface ColorOption {
@@ -162,13 +165,13 @@ const NO_MATERIAL = 'Ohne Material';
  * Spulen ohne Material kommen ans Ende.
  */
 export function groupSpools(spools: Spool[]): SpoolGroup[] {
-  // Schlüssel ohne Groß-/Kleinschreibung, angezeigt wird die erste Schreibweise.
+  // Gleiche Materialien in einer Gruppe (`materialKey`), angezeigt wird die erste Schreibweise.
   const groups = new Map<string, SpoolGroup>();
   for (const spool of spools) {
     const material = spool.material ?? NO_MATERIAL;
-    const group = groups.get(material.toLowerCase());
+    const group = groups.get(materialKey(material));
     if (group) group.spools.push(spool);
-    else groups.set(material.toLowerCase(), { material, spools: [spool] });
+    else groups.set(materialKey(material), { material, spools: [spool] });
   }
   return [...groups.values()].sort(
     (a, b) => Number(a.material === NO_MATERIAL) - Number(b.material === NO_MATERIAL),

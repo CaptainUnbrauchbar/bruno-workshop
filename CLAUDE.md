@@ -101,14 +101,19 @@ gleiche Konventionen). Wenn dort etwas verbessert wird, lohnt oft ein Blick, ob 
   Auftragsformular: Dateien direkt unter der Anzahl, darunter die Filamentauswahl (sie schätzt aus den Modellen).
   `FilamentSelector`: Material-Chips „Keine Ahnung“ (speichert genau diesen Text: Der Admin wählt), dann mit
   Inventar-App je vorrätigem Materialwert ein Chip (`stockMaterials`: „PETG“ und „PETG Matte“ getrennt, Katalog-
-  reihenfolge, Grundmaterial vor Varianten, danach andere wie PPA-CF; Beschreibung, Dichte und Ersatzpreis vom
-  Grundmaterial per `findMaterial`), ohne Inventar der ganze Katalog; „Egal“, „Anderes“ und zuletzt
+  reihenfolge, Grundmaterial vor Varianten, danach Unbekannte; Beschreibung, Dichte und Ersatzpreis vom
+  Grundmaterial per `findMaterial`), ohne Inventar nur die Grundauswahl (`basic`); „Egal“, „Anderes“ und zuletzt
   „Vorhandene Filamentrolle wählen“. Nur dieser Chip zeigt die Auswahlliste aller Spulen; eine gewählte Spule setzt
   Material, Farbe und Farbwert, blendet die Farbe aus und zeigt ihr Foto. Farb-Chips = vorrätige Farben genau des
   gewählten Materials (`stockColors`, mit Farbtupfer) + „egal“, ohne Inventar `COLOR_SUGGESTIONS`. Materialnamen
-  kommen unverändert aus dem Inventar (nur Leerraum bereinigt), ohne Groß-/Kleinschreibung verglichen. Ein nicht mehr
+  kommen unverändert aus dem Inventar (nur Leerraum bereinigt), verglichen über `materialKey`. Ein nicht mehr
   vorrätiges Material eines bestehenden Auftrags erscheint als „Anderes“.
   Schätzung mit Katalogdichte, sonst `DEFAULT_DENSITY`; Gramm brauchen keinen Preis.
+  Materialkatalog (`MATERIALS`): Grundauswahl PLA, PETG, TPU, ASA, ABS, PC, PA plus eigenständige Materialien
+  (PLA-CF, PETG-CF, PCTG, ASA-CF, PC-ABS, PA-CF mit Aliassen wie PAHT-CF, PPA-CF). `findMaterial` vergleicht über
+  `materialKey` („PC ABS“ = „PC-ABS“): genauer Name/Alias oder Variante, d. h. Katalogname als Anfang und danach
+  kein Buchstabe („PETG Matte“ → PETG, aber „PCTG“ ≠ PC). Neue eigenständige Materialien in den Katalog aufnehmen,
+  sonst landen sie als Variante beim Grundmaterial, mit dem ihr Name beginnt.
   Spulenfotos: Die Inventar-App gibt `/api/images/:key` nur mit Token heraus, deshalb reicht
   `GET /api/filaments/:id/image/:name` sie durch (nur Spulen aus der Liste; `name` = Dateiname des Keys, wechselt
   mit jedem Foto → `immutable`). Der Key bleibt im Worker (`InventorySpool.image_key`), nach außen nur `image_url`.

@@ -26,6 +26,28 @@ describe('Materialkatalog', () => {
     expect(findMaterial('egal')).toBeUndefined();
     expect(findMaterial(null)).toBeUndefined();
   });
+
+  it('Varianten zum Grundmaterial, eigenständige Materialien nicht', () => {
+    expect(findMaterial('PETG Matte')?.key).toBe('PETG');
+    expect(findMaterial('PETG-HF')?.key).toBe('PETG');
+    expect(findMaterial('PLA Silk')?.key).toBe('PLA');
+    // Früher fälschlich ASA bzw. PC, weil der Name damit beginnt
+    expect(findMaterial('ASA-CF')?.key).toBe('ASA-CF');
+    expect(findMaterial('PC-ABS')?.key).toBe('PC-ABS');
+    expect(findMaterial('pc abs')?.key).toBe('PC-ABS');
+    expect(findMaterial('PCTG')?.key).toBe('PCTG');
+    expect(findMaterial('PPA-CF')?.key).toBe('PPA-CF');
+    expect(findMaterial('PAHT-CF')?.key).toBe('PA-CF');
+    expect(findMaterial('PETG-CF Matte')?.key).toBe('PETG-CF');
+    // Nach dem Katalognamen ein Buchstabe: kein Treffer
+    expect(findMaterial('PCX')).toBeUndefined();
+    expect(findMaterial('PEEK')).toBeUndefined();
+  });
+
+  it('Namen im Katalog sind eindeutig', () => {
+    const names = MATERIALS.flatMap((m) => [m.key, ...(m.aliases ?? [])].map((n) => n.toLowerCase()));
+    expect(new Set(names).size).toBe(names.length);
+  });
 });
 
 describe('Schätzung', () => {

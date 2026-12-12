@@ -41,7 +41,7 @@ describe('Material und Farbe aus dem Vorrat', () => {
     spool({ id: 2, material: 'PETG Matte', color_name: 'Rot', color_hex: '#FF0000', price_per_kg: 28 }),
     spool({
       id: 3,
-      material: 'PPA-CF',
+      material: 'PEEK',
       color_name: 'Carbon Schwarz',
       color_hex: '#222222',
       price_per_kg: 89.9,
@@ -50,20 +50,41 @@ describe('Material und Farbe aus dem Vorrat', () => {
     spool({ id: 5, material: 'pla', color_name: 'weiß', color_hex: '#FAFAFA', price_per_kg: 24 }),
     spool({ id: 6, material: 'PLA Matte', color_name: 'Gold', color_hex: null, price_per_kg: null }),
     spool({ id: 7, material: null, color_name: 'Grau' }),
-    spool({ id: 8, material: 'PPA-CF', color_name: null, price_per_kg: null }),
+    spool({ id: 8, material: 'PEEK', color_name: null, price_per_kg: null }),
     spool({ id: 9, material: 'TPU', color_name: 'Schwarz', color_hex: '#000000' }),
   ];
   const byValue = (value: string) => stockMaterials(stock).find((o) => o.value === value)!;
 
   it('je Materialwert ein Button: Katalogreihenfolge, Grundmaterial vor Varianten, andere danach', () => {
     const options = stockMaterials(stock);
-    expect(options.map((o) => o.value)).toEqual(['PLA', 'PLA Matte', 'PETG', 'PETG Matte', 'TPU', 'PPA-CF']);
+    expect(options.map((o) => o.value)).toEqual(['PLA', 'PLA Matte', 'PETG', 'PETG Matte', 'TPU', 'PEEK']);
     expect(options.map((o) => o.label)).toContain('TPU (flexibel)');
     expect(byValue('PETG Matte').info).toBe(PETG);
-    expect(byValue('PPA-CF').info).toBeNull();
+    expect(byValue('PEEK').info).toBeNull();
     expect(options.filter(isVariant).map((o) => o.value)).toEqual(['PLA Matte', 'PETG Matte']);
     expect(stockMaterials([])).toEqual([]);
     expect(CATALOG_OPTIONS.map((o) => o.value)).toContain('ASA');
+  });
+
+  it('eigenständige Materialien wie ASA-CF, PC-ABS und PCTG sind eigene Katalogeinträge, keine Varianten', () => {
+    const options = stockMaterials([
+      spool({ id: 1, material: 'ASA-CF' }),
+      spool({ id: 2, material: 'PC ABS' }),
+      spool({ id: 3, material: 'PCTG' }),
+      spool({ id: 4, material: 'PAHT-CF' }),
+      spool({ id: 5, material: 'PC' }),
+      spool({ id: 6, material: 'ASA' }),
+    ]);
+    expect(options.map((o) => [o.value, o.info?.key, isVariant(o)])).toEqual([
+      ['PCTG', 'PCTG', false],
+      ['ASA', 'ASA', false],
+      ['ASA-CF', 'ASA-CF', false],
+      ['PC', 'PC', false],
+      ['PC-ABS', 'PC-ABS', false], // „PC ABS“ aus dem Inventar = Katalogname
+      ['PAHT-CF', 'PA-CF', false], // Alias: eigene Schreibweise, Beschreibung von PA-CF
+    ]);
+    expect(CATALOG_OPTIONS.every((o) => o.info?.basic)).toBe(true);
+    expect(CATALOG_OPTIONS.map((o) => o.value)).not.toContain('PPA-CF');
   });
 
   it('ordnet gespeicherte Werte genau dem passenden Button zu', () => {
@@ -81,7 +102,7 @@ describe('Material und Farbe aus dem Vorrat', () => {
     expect(stockColors(stock, byValue('PLA Matte'))).toEqual([{ name: 'Gold', hex: null }]);
     expect(stockColors(stock, byValue('PETG')).map((c) => c.name)).toEqual(['Schwarz']);
     expect(stockColors(stock, byValue('PETG Matte')).map((c) => c.name)).toEqual(['Rot']);
-    expect(stockColors(stock, byValue('PPA-CF')).map((c) => c.name)).toEqual(['Carbon Schwarz']);
+    expect(stockColors(stock, byValue('PEEK')).map((c) => c.name)).toEqual(['Carbon Schwarz']);
     expect(stockColors(stock, null).map((c) => c.name)).toEqual([
       'Carbon Schwarz',
       'Gold',
@@ -98,11 +119,11 @@ describe('Material und Farbe aus dem Vorrat', () => {
     // PLA Matte ohne eigenen Preis: Median aller PLA-Spulen
     expect(priceForOption(byValue('PLA Matte'), stock)).toEqual({ eurPerKg: 22, source: 'inventory' });
     expect(priceForOption(byValue('TPU'), [])?.source).toBe('typical');
-    expect(priceForOption(byValue('PPA-CF'), stock)).toEqual({ eurPerKg: 89.9, source: 'inventory' });
-    expect(priceForOption(byValue('PPA-CF'), [])).toBeNull();
+    expect(priceForOption(byValue('PEEK'), stock)).toEqual({ eurPerKg: 89.9, source: 'inventory' });
+    expect(priceForOption(byValue('PEEK'), [])).toBeNull();
     expect(densityForOption(byValue('PETG Matte'))).toBe(PETG.density);
     expect(densityForOption(byValue('PLA'))).toBe(PLA.density);
-    expect(densityForOption(byValue('PPA-CF'))).toBe(DEFAULT_DENSITY);
+    expect(densityForOption(byValue('PEEK'))).toBe(DEFAULT_DENSITY);
   });
 });
 
@@ -123,16 +144,16 @@ describe('priceFor', () => {
 
   it('priceOf: Spule zuerst, sonst ihr Material; außerhalb des Katalogs ohne Preis', () => {
     const plaSpools = [spool({ id: 1, price_per_kg: 18 }), spool({ id: 2, price_per_kg: 30 })];
-    const ppa = spool({ id: 3, material: 'PPA-CF', price_per_kg: 89.9 });
-    const ppaNoPrice = spool({ id: 4, material: 'PPA-CF', price_per_kg: null });
+    const peek = spool({ id: 3, material: 'PEEK', price_per_kg: 89.9 });
+    const peekNoPrice = spool({ id: 4, material: 'PEEK', price_per_kg: null });
     const plaNoPrice = spool({ id: 5, price_per_kg: null });
-    const spools = [...plaSpools, ppa, ppaNoPrice, plaNoPrice];
-    expect(priceOf(spools, ppa, null)).toEqual({ eurPerKg: 89.9, source: 'spool' });
+    const spools = [...plaSpools, peek, peekNoPrice, plaNoPrice];
+    expect(priceOf(spools, peek, null)).toEqual({ eurPerKg: 89.9, source: 'spool' });
     expect(priceOf(spools, plaNoPrice, 'PETG')).toEqual({ eurPerKg: 24, source: 'inventory' });
     // Keine Übernahme des Wunschmaterials, wenn die Spule ein anderes hat
-    expect(priceOf(spools, ppaNoPrice, 'PLA')).toBeNull();
+    expect(priceOf(spools, peekNoPrice, 'PLA')).toBeNull();
     expect(priceOf(spools, null, 'PLA')).toEqual({ eurPerKg: 24, source: 'inventory' });
-    expect(priceOf([], null, 'PPA-CF')).toBeNull();
+    expect(priceOf([], null, 'PEEK')).toBeNull();
   });
 });
 
@@ -174,7 +195,7 @@ describe('Schätzung', () => {
   });
 
   it('ohne Preis nur Gramm; unbekanntes Material mit Standarddichte', () => {
-    const estimate = estimateJob(10, 1, densityOf('PPA-CF'), null);
+    const estimate = estimateJob(10, 1, densityOf('PEEK'), null);
     expect(estimate.cost).toBeNull();
     expect(estimate.grams.min).toBeCloseTo(10 * DEFAULT_DENSITY * 0.3);
     expect(densityOf('petg-hf')).toBe(findMaterial('PETG')?.density);

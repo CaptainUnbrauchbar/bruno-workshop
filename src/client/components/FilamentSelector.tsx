@@ -1,5 +1,5 @@
 // Filamentauswahl im Auftragsformular. Material als Buttons – mit Inventar-App nur, was im Vorrat ist (auch
-// außerhalb des Katalogs wie PPA-CF) – mit Vor- und Nachteilen und Kostenschätzung, darunter die Farbe mit den
+// Mischungen wie PC-ABS oder Unbekanntes) – mit Vor- und Nachteilen und Kostenschätzung, darunter die Farbe mit den
 // vorrätigen Farben als Vorschlag. Wer eine bestimmte Rolle will, wählt „Vorhandene Filamentrolle wählen“: Dann
 // erscheint die Liste aller Spulen, und Material und Farbe ergeben sich aus der gewählten Spule.
 
