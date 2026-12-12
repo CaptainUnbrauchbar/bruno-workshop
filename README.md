@@ -1,0 +1,71 @@
+# Druckwarteschlange
+
+Mobile-first Web-App (PWA) für Druckaufträge an einen 3D-Drucker und einen Papierdrucker. Freunde melden sich
+mit Name und PIN an, reichen Aufträge ein und sehen ihren Platz in der Warteschlange; der Admin druckt, meldet
+fertig und verwaltet die Zugänge. Die Oberfläche ist komplett auf Deutsch.
+
+Läuft als ein einziger Cloudflare Worker (API + App) mit D1 als Datenbank und R2 für Dateien – im kostenlosen
+Tarif.
+
+## Funktionen
+
+- **Aufträge** für 3D- und Papierdruck mit Beschreibung, Links, Wunschtermin und Dateien (STL/3MF/OBJ/STEP,
+  Fotos, PDFs), je Drucker eine eigene Warteschlange mit Platzanzeige
+- **3D-Vorschau** der Modelle im Browser (three.js), Volumen und Maße für die Filamentschätzung
+- **Filament aus der Inventar-App**: nur vorrätige Materialien und Farben zur Auswahl, gezielte Rollenwahl mit
+  Foto, Kostenschätzung und Abzug des Verbrauchs beim Fertigmelden
+- **Verlauf** je Auftrag mit Nachrichten und Statuswechseln, **Web-Push-Benachrichtigungen** (ohne Bibliothek)
+- **API-Tokens** für Skripte und KI-Agenten; so eingereichte Aufträge sind nachrangig
+- **Admin**: Status, Reihenfolge, Zugänge, Speicherübersicht, Export und wöchentliche Backups
+- **Aufbewahrung**: Dateien abgeschlossener Aufträge werden nach 90 Tagen automatisch gelöscht
+- Login mit Name + PIN, Sessions in D1, gestaffelte Login-Sperre gegen Durchprobieren
+- Installierbar als App, Hell/Dunkel, lesend auch offline
+
+## Technik
+
+Cloudflare Workers + Static Assets · [Hono](https://hono.dev) mit zod-OpenAPI · D1 (SQLite) · R2 · React 19 ·
+React Router · TanStack Query · Tailwind CSS 4 · Vite mit `@cloudflare/vite-plugin` · Vitest (Node und workerd)
+
+## Lokal starten
+
+Voraussetzungen: Node.js 24 oder neuer (entwickelt mit Node 26) und npm. Ein Cloudflare-Konto braucht es nur
+zum Deployen.
+
+```bash
+npm install
+npm run db:reset   # lokale D1 anlegen, migrieren, Beispieldaten einspielen
+npm run dev        # http://localhost:5174
+```
+
+Zugänge der Beispieldaten: **Admin / 1234**, Max / 1111, Lea / 2222 (Tom / 3333 ist deaktiviert).
+
+Optional die Inventar-App anbinden: `.dev.vars.example` nach `.dev.vars` kopieren und ausfüllen.
+
+## Befehle
+
+| Befehl | |
+| --- | --- |
+| `npm run dev` | Vite + Worker lokal (wendet vorher ausstehende Migrationen an) |
+| `npm run db:reset` | Lokale DB und Dateien zurücksetzen (Dev-Server vorher beenden) |
+| `npm run typecheck` | TypeScript für Shared, Client, Worker und Tests |
+| `npm run test` | Unit-Tests (Node) und API-Tests (workerd mit lokaler D1/R2) |
+| `npm run format` / `format:check` | Prettier anwenden bzw. prüfen |
+| `npm run build` / `preview` | Produktions-Build, lokal wie in Produktion (mit Service Worker) |
+| `npm run deploy` | Build + `wrangler deploy` |
+| `npm run user:create -- --name "…" --admin [--remote]` | Admin anlegen oder PIN zurücksetzen |
+
+## Dokumentation
+
+- [docs/DEPLOY.md](docs/DEPLOY.md) – Ersteinrichtung auf Cloudflare, Inventar-Anbindung, Updates, Fehlerhilfe
+- [docs/API.md](docs/API.md) – API mit curl-Beispielen; vollständig als OpenAPI unter `GET /api/openapi.json`
+- [docs/AGENT.md](docs/AGENT.md) – Anleitung zum Weitergeben an KI-Agenten mit API-Token
+- [CLAUDE.md](CLAUDE.md) – Architektur, Datenmodell und Konventionen im Detail
+
+## Aufbau
+
+```
+src/shared/   zod-Schemas (Validierung, Typen, OpenAPI), Regeln, Materialkatalog – für Client und Worker
+src/worker/   Hono-API: routes/ (HTTP) → services/ (Logik + SQL) → D1/R2, dazu Cron für Aufräumen und Backups
+src/client/   React-App: pages/, components/, api/ (Queries), lib/ (DOM-freie Logik)
+migrations/   D1-Migrationen        db/   Beispieldaten        test/   Unit- und API-Tests
+```
