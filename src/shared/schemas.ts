@@ -56,11 +56,12 @@ export type Attributes = z.infer<typeof AttributesSchema>;
 const IdSchema = z.number().int().positive();
 const TimestampSchema = z.string().meta({ description: 'ISO-8601 UTC', example: '2026-12-11T14:03:00Z' });
 
+export const NAME_MAX_LENGTH = 200;
 const nameField = z
   .string()
   .trim()
   .min(1, { error: 'Name darf nicht leer sein' })
-  .max(200, { error: 'Name ist zu lang (max. 200 Zeichen)' });
+  .max(NAME_MAX_LENGTH, { error: `Name ist zu lang (max. ${NAME_MAX_LENGTH} Zeichen)` });
 const notesField = z.string().max(5000).nullable();
 const amountField = z.number().min(0, { error: 'Darf nicht negativ sein' }).max(1e9);
 const PRICE_DESCRIPTION =
@@ -190,6 +191,11 @@ const itemFields = {
 export const ItemCreateSchema = z
   .object({
     ...itemFields,
+    name: itemFields.name.optional().meta({
+      description:
+        'Pflicht bei Bauteilen. Bei Filament optional: fehlt er, entsteht er aus `material`, `zusatz` und ' +
+        '`farbe_name`, z. B. „PLA Basic Weiß“.',
+    }),
     item_type: itemFields.item_type.default('part'),
     category: itemFields.category.default('Sonstiges'),
     location_id: itemFields.location_id.optional(),

@@ -9,7 +9,7 @@ import {
   templateForItem,
   type CategoryIndex,
 } from '../../shared/categories';
-import { numberAttribute } from '../../shared/filament';
+import { filamentName, numberAttribute } from '../../shared/filament';
 import { parseNumber, toInputString } from '../../shared/format';
 import { PRICE_MAX } from '../../shared/price';
 import { SPOOL_BRANDS, spoolsFor } from '../../shared/spools';
@@ -35,7 +35,10 @@ export interface ExtraAttribute {
 
 export interface ItemFormState {
   item_type: ItemType;
+  /** Getippter Name. Bei Filament mit `autoName` gilt stattdessen der gebaute (`effectiveName`). */
   name: string;
+  /** Filament: Name folgt Material, Zusatz und Farbe, bis man ihn selbst ändert. */
+  autoName: boolean;
   category: string;
   location_id: number | null;
   quantity: string;
@@ -106,6 +109,7 @@ export function emptyForm(
   const state: ItemFormState = {
     item_type,
     name: '',
+    autoName: true,
     category,
     location_id: options.location_id ?? null,
     quantity: '',
@@ -135,6 +139,8 @@ export function itemToForm(index: CategoryIndex, item: Item): ItemFormState {
   return {
     item_type: item.item_type,
     name: item.name,
+    // Entspricht der Name der Regel, folgt er weiter (z. B. beim Duplizieren mit anderer Farbe).
+    autoName: item.item_type === 'filament' && item.name === filamentName(item.attributes),
     category: item.category,
     location_id: item.location_id,
     quantity: toInputString(item.quantity),
@@ -216,7 +222,42 @@ export function changeItemType(
   const current = index.find(state.category);
   const keep = state.category !== FILAMENT_CATEGORY && current?.item_type !== 'filament';
   const next = changeCategory(index, state, keep ? state.category : '', 'part');
-  return { ...next, unit: next.unit === 'g' ? DEFAULT_UNIT : next.unit, autoSpoolWeight: null };
+  return {
+    ...next,
+    // Ein Bauteil baut keinen Namen: den bisher angezeigten behalten.
+    name: effectiveName(state),
+    unit: next.unit === 'g' ? DEFAULT_UNIT : next.unit,
+    autoSpoolWeight: null,
+  };
+}
+
+/**
+ * Name aus Material, Zusatz und Farbe (nur Filament, sonst `''`). Hat die Vorlage eines der Felder nicht,
+ * zählt ein freies Attribut mit diesem Namen.
+ */
+export function generatedName(state: Pick<ItemFormState, 'item_type' | 'fields' | 'extras'>): string {
+  if (state.item_type !== 'filament') return '';
+  const values: Record<string, string> = {};
+  for (const extra of state.extras) {
+    const key = normalizeAttributeKey(extra.key);
+    if (key) values[key] = extra.value;
+  }
+  return filamentName({ ...values, ...state.fields });
+}
+
+/** Angezeigter und gespeicherter Name: bei Filament im Automatik-Modus der gebaute, sonst der getippte. */
+export function effectiveName(state: ItemFormState): string {
+  return state.item_type === 'filament' && state.autoName ? generatedName(state) : state.name;
+}
+
+/** Name von Hand geändert: ab jetzt eine Ausnahme, die nicht mehr Material, Zusatz und Farbe folgt. */
+export function changeName(state: ItemFormState, name: string): ItemFormState {
+  return { ...state, name, autoName: false };
+}
+
+/** Zurück zum gebauten Namen. */
+export function resetAutoName(state: ItemFormState): ItemFormState {
+  return { ...state, name: generatedName(state), autoName: true };
 }
 
 /**
@@ -319,8 +360,13 @@ export interface FormResult {
  */
 export function formToPayload(index: CategoryIndex, state: ItemFormState, original?: Item): FormResult {
   const errors: FormErrors = {};
-  const name = state.name.trim();
-  if (name === '') errors.name = 'Name darf nicht leer sein';
+  const name = effectiveName(state).trim();
+  if (name === '') {
+    errors.name =
+      state.item_type === 'filament' && state.autoName
+        ? 'Material oder Farbe eintragen, daraus entsteht der Name'
+        : 'Name darf nicht leer sein';
+  }
 
   const estimated = state.item_type === 'part' && state.stock_level !== null;
   // Beim Schätzen sind Menge und Mindestbestand ausgeblendet: nicht prüfen, Menge nicht senden.

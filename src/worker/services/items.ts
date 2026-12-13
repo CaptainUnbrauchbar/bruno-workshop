@@ -3,6 +3,7 @@
 import { defaultUnit } from '../../shared/categories';
 import {
   FILAMENT_UNIT,
+  filamentName,
   netWeight,
   numberAttribute,
   quantityFromAttributes,
@@ -11,7 +12,14 @@ import {
 } from '../../shared/filament';
 import { tokenizeSearch } from '../../shared/format';
 import { roundPrice } from '../../shared/price';
-import type { Attributes, Item, ItemCreate, ItemPatch, ItemType } from '../../shared/schemas';
+import {
+  NAME_MAX_LENGTH,
+  type Attributes,
+  type Item,
+  type ItemCreate,
+  type ItemPatch,
+  type ItemType,
+} from '../../shared/schemas';
 import { notFound, validationError } from '../lib/errors';
 import { ensureCategoryStatement, lookupCategory } from './categories';
 import {
@@ -136,7 +144,25 @@ function applyFilamentRules(
   return { quantity: q, attributes: syncFilament(attributes, q) };
 }
 
+/** Name beim Anlegen: der angegebene, bei Filament sonst aus Material, Zusatz und Farbe. */
+function nameForCreate(input: ItemCreate): string {
+  const name = input.name ?? (input.item_type === 'filament' ? filamentName(input.attributes) : '');
+  if (name === '') {
+    const message =
+      input.item_type === 'filament'
+        ? 'Name fehlt: `name` oder `material`/`farbe_name` angeben'
+        : 'Name darf nicht leer sein';
+    throw validationError(message, [{ path: 'name', message }]);
+  }
+  if (name.length > NAME_MAX_LENGTH) {
+    const message = `Name ist zu lang (max. ${NAME_MAX_LENGTH} Zeichen)`;
+    throw validationError(message, [{ path: 'name', message }]);
+  }
+  return name;
+}
+
 export async function createItem(db: D1Database, input: ItemCreate): Promise<Item> {
+  const name = nameForCreate(input);
   await assertLocationExists(db, input.location_id);
 
   let { quantity, attributes } = input;
@@ -162,7 +188,7 @@ export async function createItem(db: D1Database, input: ItemCreate): Promise<Ite
     )
     .bind(
       input.item_type,
-      input.name,
+      name,
       categoryName,
       input.location_id ?? null,
       quantity,

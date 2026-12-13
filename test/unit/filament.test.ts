@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  filamentName,
   fillPercent,
   netWeight,
   numberAttribute,
@@ -86,5 +87,27 @@ describe('roundWeight', () => {
   it('rundet auf 2 Nachkommastellen', () => {
     expect(roundWeight(0.1 + 0.2)).toBe(0.3);
     expect(roundWeight(12.345678)).toBe(12.35);
+  });
+});
+
+describe('filamentName', () => {
+  it('Material, Zusatz und Farbe in dieser Reihenfolge', () => {
+    expect(
+      filamentName({ material: 'PLA', zusatz: 'Basic', farbe_name: 'Weiß', hersteller: 'Bambu Lab' }),
+    ).toBe('PLA Basic Weiß');
+    expect(filamentName({ material: 'PLA Matte', farbe_name: 'Schwarz' })).toBe('PLA Matte Schwarz');
+  });
+
+  it('leere Angaben fallen weg, Leerzeichen werden bereinigt', () => {
+    expect(filamentName({ material: ' PETG ', zusatz: '', farbe_name: 'Marble  White' })).toBe(
+      'PETG Marble White',
+    );
+    expect(filamentName({ farbe_name: 'Rot' })).toBe('Rot');
+    expect(filamentName({ durchmesser_mm: 1.75 })).toBe('');
+  });
+
+  it('Zahlen im deutschen Format, Wahrheitswerte zählen nicht', () => {
+    expect(filamentName({ material: 'TPU', zusatz: 95, farbe_name: true })).toBe('TPU 95');
+    expect(filamentName({ material: 'PLA', zusatz: 1.5 })).toBe('PLA 1,5');
   });
 });

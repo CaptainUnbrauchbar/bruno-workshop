@@ -1,7 +1,7 @@
 // Teil anlegen, bearbeiten oder duplizieren (/item/new, /item/new?duplicate=:id, /item/:id/edit).
 // Weitere Parameter beim Anlegen: ?type=filament, ?location=:id.
 
-import { Boxes, Cylinder, LoaderCircle, PackageX, Trash } from 'lucide-react';
+import { Boxes, Cylinder, LoaderCircle, PackageX, Trash, WandSparkles } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 import { FILAMENT_WEIGHT_KEYS, UNIT_SUGGESTIONS, type CategoryIndex } from '../../shared/categories';
@@ -36,13 +36,17 @@ import {
   changeCategory,
   changeField,
   changeItemType,
+  changeName,
   collectAttributes,
+  effectiveName,
   emptyForm,
   fieldSuggestions,
   formToPayload,
+  generatedName,
   hasErrors,
   itemToForm,
   pickSpoolWeight,
+  resetAutoName,
   setStockMode,
   templateFor,
   type FormErrors,
@@ -195,6 +199,16 @@ function ItemForm({ mode, title, back, initial, original }: ItemFormProps) {
   const isFilament = state.item_type === 'filament';
   const isNewCategory = state.category.trim() !== '' && !index.find(state.category);
   const hasManufacturer = template?.fields.some((f) => f.key === 'hersteller') ?? false;
+  // Filament: Name aus Material, Zusatz und Farbe, solange man ihn nicht selbst ändert.
+  const builtName = generatedName(state);
+  const offerAutoName = isFilament && !state.autoName && builtName !== '' && builtName !== state.name.trim();
+  const nameHint = !isFilament
+    ? undefined
+    : state.autoName
+      ? 'Entsteht aus Material, Zusatz und Farbe. Für eine Ausnahme einfach überschreiben.'
+      : offerAutoName
+        ? 'Eigener Name, folgt nicht mehr Material, Zusatz und Farbe.'
+        : undefined;
 
   const set = <K extends keyof ItemFormState>(key: K, value: ItemFormState[K]) =>
     setState((s) => ({ ...s, [key]: value }));
@@ -285,7 +299,8 @@ function ItemForm({ mode, title, back, initial, original }: ItemFormProps) {
       }));
       setErrors({});
       window.scrollTo({ top: 0 });
-      nameRef.current?.focus();
+      // Filament benennt sich selbst; dort geht es bei den Eigenschaften weiter.
+      if (item.item_type !== 'filament') nameRef.current?.focus();
       return;
     }
     if (mode === 'edit' && location.key !== 'default') void navigate(-1);
@@ -371,18 +386,34 @@ function ItemForm({ mode, title, back, initial, original }: ItemFormProps) {
         </div>
 
         <Section title="Grunddaten">
-          <FormField label="Name" error={errors.name}>
+          <FormField label="Name" error={errors.name} hint={nameHint}>
             {(field) => (
-              <input
-                {...field}
-                ref={nameRef}
-                className={cn('input', errors.name && 'input-invalid')}
-                autoFocus={mode === 'create' && !original}
-                autoComplete="off"
-                placeholder={isFilament ? 'z. B. PETG Schwarz' : 'z. B. Zylinderkopfschraube M3×10'}
-                value={state.name}
-                onChange={(e) => set('name', e.target.value)}
-              />
+              <>
+                <input
+                  {...field}
+                  ref={nameRef}
+                  className={cn('input', errors.name && 'input-invalid')}
+                  autoFocus={mode === 'create' && !original && !isFilament}
+                  autoComplete="off"
+                  placeholder={
+                    isFilament
+                      ? 'Entsteht aus Material, Zusatz und Farbe'
+                      : 'z. B. Zylinderkopfschraube M3×10'
+                  }
+                  value={effectiveName(state)}
+                  onChange={(e) => setState((s) => changeName(s, e.target.value))}
+                />
+                {offerAutoName && (
+                  <button
+                    type="button"
+                    className="chip mt-2 max-w-full px-3"
+                    onClick={() => setState(resetAutoName)}
+                  >
+                    <WandSparkles className="size-4 shrink-0" aria-hidden />
+                    <span className="truncate">Automatisch: {builtName}</span>
+                  </button>
+                )}
+              </>
             )}
           </FormField>
 

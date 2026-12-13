@@ -54,7 +54,9 @@ app.openapi(
     path: '/api/items',
     tags,
     summary: 'Teil anlegen',
-    description: 'Bei Filament mit `leergewicht_g` und `bruttogewicht_g` berechnet der Server `quantity`.',
+    description:
+      'Bei Filament mit `leergewicht_g` und `bruttogewicht_g` berechnet der Server `quantity`. ' +
+      'Ohne `name` baut er bei Filament den Namen aus `material`, `zusatz` und `farbe_name`.',
     request: { body: jsonBody(ItemCreateSchema) },
     responses: { 201: jsonContent(ItemSchema, 'Angelegtes Teil'), 400: errorResponses[400] },
   }),

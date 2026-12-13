@@ -269,6 +269,40 @@ describe('POST /api/items/:id/weigh', () => {
   });
 });
 
+describe('Name beim Anlegen', () => {
+  it('Filament ohne Namen: aus Material, Zusatz und Farbe', async () => {
+    const res = await api('/api/items', {
+      method: 'POST',
+      body: {
+        item_type: 'filament',
+        attributes: { material: 'PLA', zusatz: 'Basic', farbe_name: 'Weiß', hersteller: 'Bambu Lab' },
+      },
+    });
+    expect(res.status).toBe(201);
+    expect((await json<Item>(res)).name).toBe('PLA Basic Weiß');
+  });
+
+  it('ein angegebener Name hat Vorrang', async () => {
+    const item = await json<Item>(
+      await api('/api/items', {
+        method: 'POST',
+        body: { item_type: 'filament', name: 'TPU for AMS (68D)', attributes: { material: 'TPU' } },
+      }),
+    );
+    expect(item.name).toBe('TPU for AMS (68D)');
+  });
+
+  it('ohne Namen und ohne Material/Farbe bzw. bei Bauteilen: 400 am Namen', async () => {
+    for (const body of [{ item_type: 'filament', attributes: { hersteller: 'eSUN' } }, { quantity: 5 }]) {
+      const res = await api('/api/items', { method: 'POST', body });
+      expect(res.status).toBe(400);
+      const { error } = await json<ErrorResponse>(res);
+      expect(error.code).toBe('validation_error');
+      expect(error.details?.map((d) => d.path)).toEqual(['name']);
+    }
+  });
+});
+
 describe('Filament anlegen und bearbeiten', () => {
   const spule = {
     item_type: 'filament',

@@ -3,10 +3,28 @@
 // quantity        = Netto-Restgewicht in g = max(0, bruttogewicht_g − leergewicht_g)
 // Füllstand       = quantity / nenngewicht_g
 // Synchronisation = sobald leergewicht_g bekannt ist, gilt immer bruttogewicht_g = leergewicht_g + quantity
+// Name            = Material [Zusatz] Farbe, z. B. „PLA Basic Weiß“ (Ausnahmen setzt man von Hand)
 
-import type { Attributes } from './schemas';
+import { formatNumber } from './format';
+import type { AttributeValue, Attributes } from './schemas';
 
 export const FILAMENT_UNIT = 'g';
+
+/** Felder, aus denen der Name eines Filaments entsteht, in dieser Reihenfolge. */
+export const FILAMENT_NAME_KEYS = ['material', 'zusatz', 'farbe_name'] as const;
+
+/**
+ * Name eines Filaments aus Material, Zusatz und Farbe: „PLA Basic Weiß“, „PLA Matte Schwarz“.
+ * Leere Angaben fallen weg; ohne jede Angabe `''`. Nimmt Attribute oder Formularwerte (Text).
+ */
+export function filamentName(values: Readonly<Record<string, AttributeValue | undefined>>): string {
+  const parts = FILAMENT_NAME_KEYS.map((key) => {
+    const value = values[key];
+    if (typeof value === 'number') return formatNumber(value);
+    return typeof value === 'string' ? value.trim().replace(/\s+/g, ' ') : '';
+  });
+  return parts.filter((part) => part !== '').join(' ');
+}
 
 /** Rundet auf 2 Nachkommastellen, um Gleitkomma-Reste (0.1 + 0.2) zu vermeiden. */
 export function roundWeight(value: number): number {

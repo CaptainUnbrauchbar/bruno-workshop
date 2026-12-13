@@ -3,14 +3,18 @@ import {
   changeCategory,
   changeField,
   changeItemType,
+  changeName,
+  effectiveName,
   emptyForm,
   fieldSuggestions,
   formToPayload,
+  generatedName,
   hasErrors,
   itemToForm,
   newExtra,
   pickSpoolWeight,
   quantityFromWeights,
+  resetAutoName,
   setStockMode,
   templateFor,
   type ItemFormState,
@@ -362,5 +366,80 @@ describe('fieldSuggestions', () => {
   it('Textfelder: nur Werte derselben Kategorie', () => {
     const template = templateFor(index, { item_type: 'part', category: 'Schrauben' });
     expect(fieldSuggestions(items, template, 'part')).toEqual({ norm: ['ISO 4762'] });
+  });
+});
+
+describe('Automatischer Filament-Name', () => {
+  const filament = () => emptyForm(index, { item_type: 'filament' });
+  const fill = (state: ItemFormState, values: Record<string, string>) =>
+    Object.entries(values).reduce((s, [key, value]) => changeField(s, key, value), state);
+
+  it('folgt Material, Zusatz und Farbe und wird so gespeichert', () => {
+    let state = fill(filament(), { material: 'PLA', zusatz: 'Basic', farbe_name: 'Weiß' });
+    expect(effectiveName(state)).toBe('PLA Basic Weiß');
+    state = changeField(state, 'farbe_name', 'Schwarz');
+    expect(effectiveName(state)).toBe('PLA Basic Schwarz');
+    expect(formToPayload(index, state).payload.name).toBe('PLA Basic Schwarz');
+  });
+
+  it('ohne Material und Farbe: Fehler am Namen mit Hinweis', () => {
+    const { errors } = formToPayload(index, filament());
+    expect(errors.name).toBe('Material oder Farbe eintragen, daraus entsteht der Name');
+  });
+
+  it('selbst getippt bleibt der Name, bis man „Automatisch“ wählt', () => {
+    let state = fill(filament(), { material: 'TPU', farbe_name: 'Schwarz' });
+    state = changeName(state, 'TPU for AMS (68D)');
+    state = changeField(state, 'farbe_name', 'Weiß');
+    expect(effectiveName(state)).toBe('TPU for AMS (68D)');
+    expect(generatedName(state)).toBe('TPU Weiß');
+
+    state = resetAutoName(state);
+    expect(state.autoName).toBe(true);
+    expect(effectiveName(state)).toBe('TPU Weiß');
+  });
+
+  it('Bearbeiten und Duplizieren: automatisch nur, wenn der Name der Regel entspricht', () => {
+    const attributes = { material: 'PLA', zusatz: 'Basic', farbe_name: 'Weiß', nenngewicht_g: 1000 };
+    const regular = makeItem({
+      id: 3,
+      name: 'PLA Basic Weiß',
+      item_type: 'filament',
+      category: 'Filament',
+      attributes,
+    });
+    const special = makeItem({ ...regular, name: 'PLA Basic Weiß (Reste)' });
+
+    const duplicate = changeField(itemToForm(index, regular), 'farbe_name', 'Rot');
+    expect(duplicate.autoName).toBe(true);
+    expect(effectiveName(duplicate)).toBe('PLA Basic Rot');
+
+    const kept = changeField(itemToForm(index, special), 'farbe_name', 'Rot');
+    expect(kept.autoName).toBe(false);
+    expect(effectiveName(kept)).toBe('PLA Basic Weiß (Reste)');
+  });
+
+  it('ohne Zusatz-Feld in der Vorlage zählt ein freies Attribut', () => {
+    const state = {
+      ...fill(filament(), { material: 'PLA', farbe_name: 'Gelb' }),
+      extras: [newExtra('Zusatz', 'Lite')],
+    };
+    expect(generatedName(state)).toBe('PLA Lite Gelb');
+  });
+
+  it('nur bei Filament; beim Wechsel zu Bauteil bleibt der angezeigte Name stehen', () => {
+    const part = form({ name: '' });
+    expect(generatedName({ ...part, fields: { material: 'PLA' } })).toBe('');
+
+    const state = fill(filament(), { material: 'PETG', zusatz: 'Matte', farbe_name: 'Grau' });
+    const switched = changeItemType(index, state, 'part');
+    expect(switched.name).toBe('PETG Matte Grau');
+    expect(effectiveName(switched)).toBe('PETG Matte Grau');
+  });
+
+  it('Bauteile behalten den getippten Namen', () => {
+    const state = changeName(emptyForm(index), 'Mutter M3');
+    expect(effectiveName(state)).toBe('Mutter M3');
+    expect(effectiveName(changeItemType(index, state, 'filament'))).toBe('Mutter M3');
   });
 });

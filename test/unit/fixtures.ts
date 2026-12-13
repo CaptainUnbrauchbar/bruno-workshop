@@ -37,7 +37,10 @@ export function makeLocation(overrides: Partial<Location> & Pick<Location, 'id' 
   };
 }
 
-/** Startbestand der Kategorien wie in migrations/0004_categories.sql (test/api/categories.test.ts prüft den Abgleich). */
+/**
+ * Startbestand der Kategorien wie nach migrations/0004_categories.sql und 0007_filament_zusatz.sql
+ * (test/api/categories.test.ts prüft den Abgleich).
+ */
 export const CATEGORIES: CategoryTemplate[] = [
   {
     name: 'Schrauben',
@@ -343,7 +346,12 @@ export const CATEGORIES: CategoryTemplate[] = [
         key: 'material',
         label: 'Material',
         kind: 'select',
-        options: ['PLA', 'PETG', 'TPU', 'ABS', 'ASA', 'PA', 'PC'],
+        options: ['PLA', 'PLA Matte', 'PETG', 'PETG Matte', 'TPU', 'ABS', 'ASA', 'PA', 'PC'],
+      },
+      {
+        key: 'zusatz',
+        label: 'Zusatz',
+        kind: 'text',
       },
       {
         key: 'hersteller',
