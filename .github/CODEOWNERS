@@ -1,0 +1,3 @@
+# Alle Dateien gehören dem Maintainer: Er wird bei jedem Pull Request automatisch als Reviewer angefragt.
+# Eine Freigabe verlangt das Ruleset „main push protected“ nicht, wohl aber eine grüne CI.
+* @CaptainUnbrauchbar
