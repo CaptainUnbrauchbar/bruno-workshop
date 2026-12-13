@@ -34,6 +34,8 @@ describe('GET /api/openapi.json', () => {
         '/api/categories',
         '/api/categories/{id}',
         '/api/export',
+        '/api/backups',
+        '/api/backups/{name}',
       ]),
     );
   });

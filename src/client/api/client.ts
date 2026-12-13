@@ -2,6 +2,7 @@
 
 import type {
   AuthStatus,
+  Backup,
   Category,
   CategoryCreateInput,
   CategoryPatch,
@@ -104,6 +105,9 @@ export const api = {
   updateCategory: (id: number, body: CategoryPatch) =>
     request<Category>(`/api/categories/${id}`, { method: 'PATCH', body }),
   deleteCategory: (id: number) => request<void>(`/api/categories/${id}`, { method: 'DELETE' }),
+
+  listBackups: () => request<{ backups: Backup[] }>('/api/backups').then((r) => r.backups),
+  createBackup: () => request<Backup>('/api/backups', { method: 'POST' }),
 
   authStatus: () => request<AuthStatus>('/api/auth/me'),
   login: (password: string) => request<void>('/api/auth/login', { method: 'POST', body: { password } }),

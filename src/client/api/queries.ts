@@ -36,6 +36,7 @@ export const queryKeys = {
   items: ['items'] as const,
   locations: ['locations'] as const,
   categories: ['categories'] as const,
+  backups: ['backups'] as const,
   auth: ['auth'] as const,
 };
 
@@ -321,6 +322,21 @@ export function useDeleteCategory() {
   return useMutation({
     mutationFn: (id: number) => api.deleteCategory(id),
     onSuccess: () => refreshAfterCategoryChange(qc),
+  });
+}
+
+// --- Backups ---------------------------------------------------------------------------------------------
+
+/** Gespeicherte Backups; nur laden, wenn die Liste sichtbar ist. */
+export function useBackups(enabled: boolean) {
+  return useQuery({ queryKey: queryKeys.backups, queryFn: api.listBackups, enabled });
+}
+
+export function useCreateBackup() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.createBackup(),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: queryKeys.backups }),
   });
 }
 

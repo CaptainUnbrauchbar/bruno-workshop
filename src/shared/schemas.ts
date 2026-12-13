@@ -385,6 +385,19 @@ export const ExportSchema = z
   .meta({ id: 'Export' });
 export type Export = z.infer<typeof ExportSchema>;
 
+export const BackupSchema = z
+  .object({
+    name: z.string().meta({ example: 'inventar-2026-12-13T03-00-00Z.json' }),
+    size: z.number().int().min(0).meta({ description: 'Größe in Bytes' }),
+    created_at: TimestampSchema,
+  })
+  .meta({ id: 'Backup', description: 'Gespeichertes Backup (Inhalt wie `GET /api/export`) in R2' });
+export type Backup = z.infer<typeof BackupSchema>;
+
+export const BackupListSchema = z
+  .object({ backups: z.array(BackupSchema).meta({ description: 'Neueste zuerst' }) })
+  .meta({ id: 'BackupList' });
+
 // ---------------------------------------------------------------------------------------------------------
 // Anmeldung
 // ---------------------------------------------------------------------------------------------------------

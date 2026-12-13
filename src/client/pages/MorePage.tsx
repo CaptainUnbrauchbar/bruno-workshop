@@ -1,8 +1,18 @@
-import { Braces, ChevronRight, Download, LogOut, Printer, ScanQrCode, Tags } from 'lucide-react';
-import type { ReactNode } from 'react';
+import {
+  Braces,
+  ChevronRight,
+  DatabaseBackup,
+  Download,
+  LogOut,
+  Printer,
+  ScanQrCode,
+  Tags,
+} from 'lucide-react';
+import { useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { formatNumber } from '../../shared/format';
 import { useAuthStatus, useItems, useLocations, useLogout } from '../api/queries';
+import { BackupSheet } from '../components/BackupSheet';
 import { PageHeader } from '../components/PageHeader';
 import { ThemeToggle } from '../components/ThemeToggle';
 
@@ -25,6 +35,7 @@ export function MorePage() {
   const { data: auth } = useAuthStatus();
   const logout = useLogout();
   const navigate = useNavigate();
+  const [backupsOpen, setBackupsOpen] = useState(false);
   const rowClass = 'flex min-h-14 items-center gap-3 px-4 hover:bg-stone-50 dark:hover:bg-stone-800/40';
 
   return (
@@ -85,6 +96,18 @@ export function MorePage() {
 
         <Section title="Daten">
           <div className="card divide-y divide-stone-200 dark:divide-stone-800">
+            <button
+              type="button"
+              className={`${rowClass} w-full text-left`}
+              onClick={() => setBackupsOpen(true)}
+            >
+              <DatabaseBackup className="size-5 text-amber-600 dark:text-amber-400" aria-hidden />
+              <span className="flex-1">
+                <span className="block font-medium">Backups</span>
+                <span className="muted block text-xs">Jeden Sonntag automatisch, die letzten 5 bleiben</span>
+              </span>
+              <ChevronRight className="muted size-5" aria-hidden />
+            </button>
             <a
               href="/api/export"
               download
@@ -92,7 +115,7 @@ export function MorePage() {
             >
               <Download className="size-5 text-amber-600 dark:text-amber-400" aria-hidden />
               <span className="flex-1">
-                <span className="block font-medium">Backup herunterladen</span>
+                <span className="block font-medium">Aktuellen Stand herunterladen</span>
                 <span className="muted block text-xs">Alle Orte, Kategorien und Teile als JSON-Datei</span>
               </span>
             </a>
@@ -136,6 +159,7 @@ export function MorePage() {
 
         <p className="muted px-1 text-xs">Werkstatt-Inventar</p>
       </div>
+      <BackupSheet open={backupsOpen} onClose={() => setBackupsOpen(false)} />
     </div>
   );
 }

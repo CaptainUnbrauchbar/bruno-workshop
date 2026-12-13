@@ -1,17 +1,21 @@
 // Worker-Einstieg: Hono-API unter /api/*. Alles andere liefert Workers Static Assets (SPA) aus.
+// `scheduled` läuft per Cron-Trigger (wrangler.jsonc) und legt das wöchentliche Backup an.
 
 import { HTTPException } from 'hono/http-exception';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import type { ErrorCode, ErrorResponse } from '../shared/schemas';
+import type { Bindings } from './env';
 import { requireAuth } from './lib/auth';
 import { AppError } from './lib/errors';
 import { createRouter } from './lib/openapi';
 import auth from './routes/auth';
+import backups from './routes/backups';
 import categories from './routes/categories';
 import exportRoutes from './routes/export';
 import images from './routes/images';
 import items from './routes/items';
 import locations from './routes/locations';
+import { createBackup } from './services/backups';
 
 const app = createRouter();
 
@@ -24,6 +28,7 @@ app.route('/', images);
 app.route('/', locations);
 app.route('/', categories);
 app.route('/', exportRoutes);
+app.route('/', backups);
 
 app.doc31('/api/openapi.json', {
   openapi: '3.1.0',
@@ -79,4 +84,10 @@ app.onError((err, c) => {
   return c.json(errorJson('internal', 'Interner Fehler. Details stehen im Worker-Log.'), 500);
 });
 
-export default app;
+export default {
+  fetch: app.fetch,
+  async scheduled(controller, env) {
+    const { backup, deleted } = await createBackup(env.DB, env.IMAGES, new Date(controller.scheduledTime));
+    console.log(`Backup ${backup.name} gespeichert (${backup.size} Bytes), ${deleted.length} alte gelöscht`);
+  },
+} satisfies ExportedHandler<Bindings>;

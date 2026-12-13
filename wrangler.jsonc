@@ -18,6 +18,9 @@
     },
   ],
   "r2_buckets": [{ "binding": "IMAGES", "bucket_name": "inventory-images" }],
+  // Wöchentliches Backup nach R2 (backups/, die neuesten 5 bleiben). UTC: sonntags 03:00 = 04:00 bzw. 05:00 Uhr in
+  // Deutschland. Wochentage als Namen, weil Cloudflare 1 = Sonntag zählt.
+  "triggers": { "crons": ["0 3 * * SUN"] },
   // PUBLIC_BASE_URL: Basis der QR-Etiketten (leer = Adresse der App). AUTH_DISABLED nur lokal per .dev.vars
   // auf "true" setzen; .dev.vars überschreibt hier deklarierte Variablen.
   "vars": { "PUBLIC_BASE_URL": "", "AUTH_DISABLED": "" },
