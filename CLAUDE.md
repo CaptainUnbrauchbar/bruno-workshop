@@ -25,8 +25,9 @@ Daten in D1 (SQLite), Bilder in R2.
   zum Tag passen, prüft, spielt D1-Migrationen ein, deployt, legt dann das GitHub-Release mit der Tag-Nachricht an).
   Ablauf: `npm version X.Y.Z --no-git-tag-version`, committen, `git tag -a vX.Y.Z -m "…"`. Pushen nur nach
   Rückfrage; Migrationen, die Daten löschen, vor dem Tag mit dem Nutzer klären. Secrets bei GitHub:
-  `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` (docs/DEPLOY.md). Dependabot schlägt wöchentlich Updates vor
-  (ohne Major des Vite-Plugins). Gleicher Aufbau wie in der Druckwarteschlange (`printing-queue-app`).
+  `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` (docs/DEPLOY.md). Im Repo aktiv: Dependabot (Warnungen,
+  Sicherheits-Updates, wöchentliche Updates ohne Major des Vite-Plugins), Secret Scanning mit Push-Schutz, CodeQL.
+  Gleicher Aufbau wie in der Druckwarteschlange (`printing-queue-app`).
 - Gebaut wird in Phasen (1 Fundament → 2 Kern-UI → 3 PWA & Extras). Aufgaben, Detailentscheidungen und
   Abnahmekriterien stehen in [docs/PLAN.md](docs/PLAN.md). **Vor jeder Phase das „Go“ des Nutzers abwarten.**
 - Am Ende einer Phase:

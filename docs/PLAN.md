@@ -825,9 +825,12 @@ Gleicher Stand wie `printing-queue-app` (dort v1.0.0 per Release-Workflow deploy
     (Scanner, Etiketten, Kategorien, Kategorie-Formular) weichen ab, weil der Bundler sie bei gegenseitigen
     Verweisen auf Linux (CI) anders rechnet als auf Windows. Zum Vergleichen die Hashes normalisieren.
   - Repo öffentlich, Ruleset aktiv, Secrets `CLOUDFLARE_API_TOKEN` und `CLOUDFLARE_ACCOUNT_ID` gesetzt.
-    Dependabot-PR #1 (Actions auf v7) mit grüner CI, wartet auf die Freigabe des Code Owners.
-  - **Offen** (Repo-Einstellungen, in der Druckwarteschlange aktiv): Secret Scanning mit Push-Schutz,
-    Dependabot-Warnungen und -Sicherheitsupdates, CodeQL-Standard-Setup.
+    Dependabot-PR #1 (`actions/checkout` und `actions/setup-node` auf v7) gemerged.
+  - Repo-Einstellungen wie in der Druckwarteschlange eingeschaltet: Secret Scanning mit Push-Schutz,
+    Dependabot-Warnungen und -Sicherheitsupdates, CodeQL-Standard-Setup (Actions und JavaScript/TypeScript,
+    wöchentlich). Erster CodeQL-Lauf und Secret Scanning ohne Befund. Dependabot meldet drei mittlere Lücken in
+    `glob` und `minimatch`, nur Entwicklungsabhängigkeiten über `vite-plugin-pwa` → `workbox-build`, dieselben
+    wie in der Druckwarteschlange; die Behebung verlangt dort ein Major-Downgrade und bleibt offen.
 
 ### Abweichungen vom Plan (Phase 3)
 
