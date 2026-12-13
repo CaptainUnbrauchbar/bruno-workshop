@@ -14,11 +14,11 @@ leer (`submodule.inventory-app.update = none` in `.git/config`, nicht klonen); g
 `npm run inventory:update` setzt den Submodul-Stand ohne Klon auf den neuesten Commit von deren `main` (danach
 committen) – sinnvoll, nachdem dort etwas gepusht wurde, das diese App braucht.
 
-> **Status (2026-12-12):** Version 2 live auf Cloudflare (Verlauf, Web Push, 3D-Vorschau, Filament mit
-> Inventar-Anbindung und Spulenfotos, Aufbewahrungsfrist + Backups, API-Tokens, gehärtete Login-Sperre).
-> Lokal fertig, aber noch nicht deployt: nachrangige API-Aufträge (Migration `0003` vorher remote einspielen)
-> und das Material-Layout mit vorrätigen Materialien/Farben. Git-Repo mit privatem GitHub-Remote, CI in
-> `.github/workflows/ci.yml`. Push-Empfang auf echten Geräten ist noch ungetestet.
+> **Status (2026-12-13):** Version 2 live auf Cloudflare (Verlauf, Web Push, 3D-Vorschau, Filament mit
+> Inventar-Anbindung und Spulenfotos, Aufbewahrungsfrist + Backups, API-Tokens, gehärtete Login-Sperre,
+> nachrangige API-Aufträge, Materialauswahl nach Vorrat). Vorbereitet für ein öffentliches Repo: MIT-Lizenz,
+> README mit Screenshots und KI-Hinweis, Akzentfarbe in `app.config.ts`, Inventar-App als Submodul. Git-Repo mit
+> privatem GitHub-Remote, CI in `.github/workflows/ci.yml`. Push-Empfang auf echten Geräten ist noch ungetestet.
 
 ## Arbeitsweise
 
@@ -136,7 +136,8 @@ committen) – sinnvoll, nachdem dort etwas gepusht wurde, das diese App braucht
 ## Ordnerstruktur
 
 ```
-README.md               Überblick für GitHub (Funktionen, lokal starten, Befehle, Links zur Doku)
+README.md               Überblick für GitHub (Screenshots, Funktionen, lokal starten, Anpassen, KI-Hinweis, Lizenz)
+LICENSE                 MIT
 app.config.ts           Einstellungen der Instanz: Akzentfarbe (in README „Anpassen“ dokumentiert)
 .gitmodules             Submodul inventory-app/ (hier lokal leer, siehe oben)
 .github/workflows/      ci.yml: format:check, typecheck, test, build bei Push auf main und Pull Requests
@@ -152,7 +153,8 @@ db/seed.sql             Beispieldaten lokal/Tests: 4 Nutzer, 8 Aufträge, 7 Verl
 scripts/                db-reset.mjs, create-user.ts, accent.ts (Akzentpalette, nur Build), icons.ts,
                         inventory-submodule.mjs
 docs/                   DEPLOY.md (Cloudflare, Handy, Updates), API.md, AGENT.md (Anleitung zum Weitergeben an
-                        KI-Agenten mit API-Token; bei API-Änderungen mitpflegen)
+                        KI-Agenten mit API-Token; bei API-Änderungen mitpflegen), screenshots/ (README-Bilder,
+                        Handy 390 × 844 in doppelter Auflösung, Seed-Daten)
 public/                 icon.svg, PWA-Icons (`npm run pwa-assets`), push-sw.js (Push im Service Worker)
 src/shared/             schemas.ts, jobs.ts, filaments.ts, format.ts
 src/worker/             index.ts, env.ts, lib/ (auth, session, pin, errors, openapi, webpush, background),

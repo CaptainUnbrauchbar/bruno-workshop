@@ -7,6 +7,10 @@ fertig und verwaltet die Zugänge. Die Oberfläche ist komplett auf Deutsch.
 Läuft als ein einziger Cloudflare Worker (API + App) mit D1 als Datenbank und R2 für Dateien – im kostenlosen
 Tarif.
 
+| Meine Aufträge | Neuer Auftrag | Verlauf | Warteschlange (Admin) |
+| :---: | :---: | :---: | :---: |
+| <img src="docs/screenshots/meine-auftraege.png" alt="Meine Aufträge mit Platz in der Warteschlange und Hinweis auf einen abholbereiten Auftrag" width="200"> | <img src="docs/screenshots/neuer-auftrag.png" alt="Neuer Auftrag mit hochgeladenem 3D-Modell, vorrätigen Materialien und Kostenschätzung" width="200"> | <img src="docs/screenshots/verlauf.png" alt="Verlauf eines Auftrags mit Nachrichten zwischen Admin und Besteller, dunkles Design" width="200"> | <img src="docs/screenshots/warteschlange.png" alt="Warteschlange des Admins mit Schnellaktionen, dunkles Design" width="200"> |
+
 ## Funktionen
 
 - **Aufträge** für 3D- und Papierdruck mit Beschreibung, Links, Wunschtermin und Dateien (STL/3MF/OBJ/STEP,
@@ -106,3 +110,14 @@ migrations/   D1-Migrationen        db/   Beispieldaten        test/   Unit- und
 app.config.ts Einstellungen der eigenen Instanz (Akzentfarbe)
 inventory-app/  Inventar-App als Git-Submodul (optional)
 ```
+
+## KI-Hinweis
+
+Dieses Projekt ist mit Unterstützung von KI entstanden: Große Teile des Codes, der Tests und der Dokumentation
+wurden mit [Claude Code](https://claude.com/claude-code) (Anthropic) erstellt, unter Anleitung und Verantwortung
+des Maintainers. Automatische Tests und CI sichern das Verhalten ab, trotzdem können Fehler enthalten sein. Prüfe
+den Code selbst, bevor du ihn für Wichtiges einsetzt; es gilt der Haftungsausschluss der [MIT-Lizenz](LICENSE).
+
+## Lizenz
+
+[MIT](LICENSE) © 2026 Florian Frankreiter
