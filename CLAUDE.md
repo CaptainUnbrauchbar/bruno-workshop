@@ -9,7 +9,8 @@ Daten in D1 (SQLite), Bilder in R2.
 > Spulen-Leergewichte und wöchentliche Backups. Offen sind Handy-, Druck- und Installationstest ([docs/DEPLOY.md](docs/DEPLOY.md)).
 > Gehärtete Anmeldung und Passwortwechsel in der App, Kosten je Teil/Spule, automatische Filament-Namen und
 > API-Tokens in der App (2026-12-12) sind lokal abgenommen und deployt (2026-12-12, Migrationen 0005–0008 remote).
-> `npm run deploy` spielt ausstehende Migrationen seitdem selbst ein.
+> `npm run deploy` spielt ausstehende Migrationen seitdem selbst ein. Für GitHub vorbereitet (2026-12-13): README mit
+> Screenshots und KI-Hinweis, MIT-Lizenz, CI, Akzentfarbe in `app.config.ts`.
 > Abweichungen vom Plan: [docs/PLAN.md](docs/PLAN.md), Abschnitte „Abweichungen vom Plan“ (Phase 1: A1–A8,
 > Phase 2: B1–B10, Phase 3: C1–C21).
 
@@ -72,6 +73,11 @@ Daten in D1 (SQLite), Bilder in R2.
 - **Login-Sperre:** 15-Minuten-Fenster in `login_attempts`: 5 Fehlversuche je Adresse (IPv6 je /64,
   `loginRateKey`) und 20 über alle Adressen (Zeile `*`). Der Versuch wird vor der Passwortprüfung atomar
   reserviert (`reserveLoginAttempt`) und bei Erfolg zurückgegeben. Gilt für Login und Passwortwechsel.
+- **Akzentfarbe:** `accentColor` in `app.config.ts` (Name einer bunten Tailwind-Palette, geprüft in
+  `scripts/accent.ts`). Das Vite-Plugin `accent-color` schreibt die Stufen als `--accent-50 … 950` per `<style>` in
+  index.html, `@theme inline` in index.css macht daraus die Tailwind-Farbe `accent`. `npm run pwa-assets` färbt
+  vorher `public/icon.svg` (`scripts/icons.ts`) und nimmt die Farbe auch als Icon-Hintergrund. Gleiche Lösung wie in
+  der Druckwarteschlange.
 - **PWA:** `vite-plugin-pwa` (`generateSW`, `registerType: 'prompt'`, nur im Build aktiv). App-Shell precached,
   `GET /api/items|locations|categories` NetworkFirst (Cache `api-data`), Bilder CacheFirst (`api-images`),
   zxing-WASM zur Laufzeit. Schreiben braucht Netz: offline sind Schreib-Knöpfe gesperrt (`useOnline`).
@@ -89,20 +95,26 @@ Daten in D1 (SQLite), Bilder in R2.
 ## Ordnerstruktur
 
 ```
+README.md               Überblick für GitHub (Screenshots, Funktionen, lokal starten, Anpassen, KI-Hinweis, Lizenz)
+LICENSE                 MIT
+app.config.ts           Einstellungen der Instanz: Akzentfarbe (in README „Anpassen“ dokumentiert)
+.github/workflows/ci.yml  CI bei Push auf main und Pull Requests: format:check, typecheck, test, build
 wrangler.jsonc          Worker-, D1-, R2-, Assets-Konfiguration
 worker-configuration.d.ts  Erzeugt von `npm run cf-typegen` (Env + Runtime-Typen), eingecheckt
-vite.config.ts          React, Tailwind, Cloudflare-Plugin (ab Phase 3 zusätzlich PWA)
+vite.config.ts          React, Tailwind, Cloudflare-Plugin, PWA, Akzentfarbe (Plugin `accent-color`)
 vitest.config.ts        Projekte `unit` (Node) und `api` (workerd über @cloudflare/vitest-plugin)
 tsconfig.json           Referenzen auf tsconfig.{shared,app,worker,node}.json und test/tsconfig.json
 migrations/             D1-Migrationen 0001_init, 0002_stock_level, 0003_login_attempts, 0004_categories,
                         0005_app_password, 0006_item_price, 0007_filament_zusatz, 0008_api_tokens
                         (nie nachträglich ändern)
 db/seed.sql             Beispieldaten für lokal (3 Orte, 8 Teile, feste IDs 1–3 bzw. 1–8; Preise für 1, 6, 7, 8)
-scripts/                Plattformübergreifende Node-Hilfsskripte (db-reset.mjs)
+scripts/                Plattformübergreifende Node-Hilfsskripte: db-reset.mjs, accent.ts (Akzentpalette, nur
+                        Build), icons.ts (färbt public/icon.svg)
 docs/                   PLAN.md (Phasenplan), API.md, DEPLOY.md (Cloudflare, Handy, Updates), AGENT.md
-                        (Anleitung für KI-Agenten, die die API benutzen)
+                        (Anleitung für KI-Agenten, die die API benutzen), screenshots/ (README-Bilder, 390 × 844
+                        bei 2×, aus den Beispieldaten)
 public/                 icon.svg und daraus erzeugte PWA-Icons (`npm run pwa-assets`, eingecheckt)
-pwa-assets.config.ts    Konfiguration für die Icon-Erzeugung
+pwa-assets.config.ts    Konfiguration für die Icon-Erzeugung (Hintergrund in der Akzentfarbe)
 src/shared/             schemas.ts, categories.ts, filament.ts, spools.ts, stock.ts, format.ts, images.ts,
                         password.ts, price.ts
 src/worker/             index.ts (Hono-App, Auth-Middleware, onError), env.ts, lib/ (errors, openapi, auth,
@@ -203,6 +215,8 @@ GET    /api/tokens               POST /api/tokens { "name": "…" }  DELETE /api
   Fokus im Dialog per `data-autofocus` (React schreibt `autoFocus` nicht ins DOM).
 - Zahlen im UI im deutschen Format (`1,75 mm`). Eingabefelder akzeptieren Komma und Punkt.
 - Dark Mode über Tailwind-Variante `dark:` (Klasse auf `<html>`, Einstellung System/Hell/Dunkel).
+- Akzentfarbe nur als `accent-*`, nie `amber-*` direkt. `amber` steht nur für Warnhinweise (Spule ohne Leergewicht,
+  QR-Codes auf localhost) und „Mittel“ beim geschätzten Bestand (Ampel mit Rot und Grün).
 - Secrets nie ins Repo: `.dev.vars` ist ignoriert, `.dev.vars.example` ist eingecheckt.
 
 ## Befehle
@@ -220,9 +234,10 @@ npm run preview      Build + lokal wie in Produktion (Anmeldung aktiv: APP_PASSW
                      in .dev.vars)
 npm run deploy       Build, ausstehende Migrationen remote, wrangler deploy (Ersteinrichtung: docs/DEPLOY.md)
 npm run db:migrate:remote  Nur die Migrationen remote einspielen (Wrangler fragt bei ausstehenden nach)
-npm run pwa-assets   PWA-Icons aus public/icon.svg erzeugen (nur nach Änderung am Icon)
+npm run pwa-assets   App-Icons in der Akzentfarbe aus app.config.ts erzeugen (färbt public/icon.svg; nach Änderung
+                     an Icon oder Farbe)
 npm run cf-typegen   worker-configuration.d.ts aus wrangler.jsonc erzeugen
-npm run format       Prettier (Markdown ist ausgenommen)
+npm run format       Prettier (Markdown ist ausgenommen); format:check prüft nur (CI)
 ```
 
 - npm 11 führt Install-Skripte nur für Pakete in `allowScripts` (package.json) aus; derzeit `workerd`

@@ -10,7 +10,7 @@ dieses Dokument enthält die konkreten Aufgaben, Detailentscheidungen und Abnahm
 | 0 | Planung, CLAUDE.md, dieser Plan | ✅ abgeschlossen 2026-12-11 |
 | 1 | Fundament: Setup, Wrangler, D1-Migrationen, Seed, API, Tests | ✅ abgeschlossen 2026-12-11 |
 | 2 | Kern-UI: Mobile + Desktop, Suche, Quick-Actions, Formular, Filament | ✅ abgeschlossen 2026-12-11 |
-| 3 | PWA & Extras: Bilder/R2, QR-Scanner, Etiketten, Login, Offline-Cache | 🔧 Code fertig, lokal abgenommen und deployt (2026-12-11, inkl. Ergänzung Kategorien/Spulen und Migration 0004 remote); Handy-, Druck- und Installationstest offen. Ergänzung „Anmeldung härten, Passwort ändern“ (2026-12-12) lokal abgenommen, **noch nicht deployt** (braucht `SESSION_SECRET` und Migration 0005 remote) |
+| 3 | PWA & Extras: Bilder/R2, QR-Scanner, Etiketten, Login, Offline-Cache | 🔧 Code fertig, lokal abgenommen und deployt (2026-12-11, inkl. Ergänzung Kategorien/Spulen und Migration 0004 remote); Handy-, Druck- und Installationstest offen. Ergänzungen vom 2026-12-12 (Anmeldung, Preise, Filament-Namen, API-Tokens) deployt, Migrationen 0005–0008 remote. Veröffentlichung auf GitHub und Akzentfarbe (2026-12-13) siehe unten |
 
 ## Arbeitsweise
 
@@ -20,7 +20,7 @@ dieses Dokument enthält die konkreten Aufgaben, Detailentscheidungen und Abnahm
 - Kommunikation und UI auf Deutsch.
 - Entwicklungsrechner ist Windows 11: npm-Skripte müssen plattformübergreifend laufen
   (Node-Skripte statt `rm -rf`, keine Bash-Spezialitäten in `package.json`).
-- Projekt liegt bewusst außerhalb von OneDrive (`C:\Users\daflo\Projects\inventory-app`).
+- Projekt liegt bewusst außerhalb eines von OneDrive synchronisierten Ordners.
 
 ## Getroffene Entscheidungen
 
@@ -746,8 +746,54 @@ Mehr › „Für Skripte und KI-Agenten“ › API-Tokens. Dazu eine Anleitung f
     „inv_…· noch nie benutzt“, Widerrufen mit Rückfrage entfernt es. Konsole ohne Fehler.
   - `npm run typecheck`, `npm run test` (300 Tests), `npm run build`, `prettier --check` grün.
   - Deployt am 2026-12-12. Zuerst ohne Migration 0008: Token anlegen gab 500, danach Migration remote
-    eingespielt (seitdem macht `npm run deploy` das selbst). **Offen:** Umstieg der Druckwarteschlange auf ein
-    App-Token (docs/DEPLOY.md, „Updates“).
+    eingespielt (seitdem macht `npm run deploy` das selbst). Die Druckwarteschlange nutzt seit dem 2026-12-12
+    ein App-Token („printing-queue-app“). **Offen:** das alte Secret `API_TOKEN` löschen
+    (docs/DEPLOY.md, „Updates“).
+
+### Ergänzung: Veröffentlichung auf GitHub und Akzentfarbe (Wunsch vom 2026-12-13)
+
+Das Repository soll öffentlich taugen, nach dem Vorbild der Druckwarteschlange (`printing-queue-app`).
+
+- **Commits:** Die offenen Änderungen seit Phase 3 werden logisch getrennt committet: je Funktion Code, Tests
+  und Migration (Bottom-Sheet-Fix, Backups, Anmeldung, Preise, Filament-Namen, API-Tokens, Deploy), die Doku
+  extra. Jeder Commit besteht Typecheck und Tests.
+- **README.md** wie in der Druckwarteschlange: Badges, Screenshots (`docs/screenshots/`, 390 × 844 bei 2×,
+  aus den Beispieldaten), Funktionen, Technik, lokal starten, Anpassen, Befehle, Dokumentation, Aufbau,
+  KI-Hinweis, Lizenz. **LICENSE:** MIT.
+- **Keine lokalen Pfade oder Geheimnisse:** Pfad in PLAN.md entfernt, `.gitignore` um
+  `.claude/settings.local.json` und Betriebssystem-Dateien ergänzt. Bewusst bleiben: die `database_id` in
+  `wrangler.jsonc` (kein Geheimnis, docs/DEPLOY.md sagt, dass man sie ersetzt) und die Basis-URL der eigenen
+  Instanz in docs/AGENT.md (wie in der Druckwarteschlange, mit Hinweis für eigene Instanzen). Die Git-Historie
+  bleibt unverändert: Ein Phase-1-Commit enthält den Pfad noch, aber die Druckwarteschlange bindet Commit
+  `4d830fd` als Submodul ein, ein Umschreiben würde diesen Verweis brechen.
+- **CI:** GitHub Actions wie in der Druckwarteschlange (`format:check`, `typecheck`, `test`, `build` bei
+  jedem Push auf `main` und jedem Pull Request). Neues Skript `format:check`, `license` in package.json.
+- **Akzentfarbe** in `app.config.ts` im Hauptverzeichnis, dieselbe Lösung wie in der Druckwarteschlange:
+  - `accentColor`: Name einer bunten Tailwind-Palette (`red` … `rose`, Standard `amber`).
+    `scripts/accent.ts` prüft den Namen (unbekannt → Build bricht mit Liste der erlaubten Farben ab) und
+    liefert Palette, CSS und Hex.
+  - Das Vite-Plugin `accent-color` schreibt `--accent-50 … 950` per `<style>` in index.html, `@theme inline`
+    in index.css macht daraus die Tailwind-Farbe `accent`. Alle Akzent-Verwendungen `amber-*` werden zu
+    `accent-*`.
+  - `amber` bleibt nur, wo es Bedeutung trägt: Warnhinweise (Spule ohne Leergewicht, QR-Codes auf
+    localhost) und „Mittel“ beim geschätzten Bestand (Ampel Rot/Gelb/Grün).
+  - `npm run pwa-assets` färbt vorher `public/icon.svg` (`scripts/icons.ts`) und nimmt die Farbe auch als
+    Hintergrund der maskierbaren Icons und des Apple-Touch-Icons.
+  - In README („Anpassen“), CLAUDE.md und docs/DEPLOY.md dokumentiert. Unit-Test `test/unit/accent.test.ts`.
+- **Abnahme (lokal ✔ 2026-12-13):**
+  - Neun Commits von `7d5fc68` bis `b5adcbe`, jeder einzeln geprüft: Typecheck und Tests grün (244 → 300).
+    Der letzte ergibt exakt den vorherigen Arbeitsstand.
+  - `npm run format:check`, `npm run typecheck`, `npm run test` (303 Tests), `npm run build` grün. Im Build
+    stehen `--accent-50 … 950` in `index.html`.
+  - Gegenprobe mit `accentColor: 'blue'` im Dev-Server: Buttons, Chips, Navigation, Symbole und die
+    Etikettenauswahl blau, „Bald leer“ bleibt rot. `'gelb'` bricht Typecheck und Build ab, mit der Liste der
+    erlaubten Farben.
+  - `npm run pwa-assets` färbt das Icon in Amber (`#ffb900`, Tailwind 4 statt bisher `#fbbf24`) und erzeugt die
+    PNGs neu.
+  - Screenshots über das Chrome-DevTools-Protokoll (Viewport 390 × 844, 2×, Farbschema fest), lokale DB mit den
+    Beispieldaten. Ihr fehlten die Preise aus `seed.sql` (vor Migration 0006 befüllt), sie wurden nachgetragen.
+  - Scan aller Dateien im Repo: keine lokalen Pfade, E-Mail-Adressen, Tokens oder Schlüssel, nur die
+    Platzhalter in `.dev.vars.example`.
 
 ### Abweichungen vom Plan (Phase 3)
 

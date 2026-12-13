@@ -11,8 +11,8 @@ Workers-Plan reicht für den Eigengebrauch. Alle Befehle im Projektordner ausfü
    npx wrangler login
    ```
 
-2. **Datenbank anlegen** und die ausgegebene `database_id` in `wrangler.jsonc` statt `local-placeholder`
-   eintragen:
+2. **Datenbank anlegen** und die ausgegebene `database_id` in `wrangler.jsonc` beim Binding `DB` eintragen
+   (die dort stehende gehört zur Instanz des Autors und funktioniert nur in dessen Konto):
 
    ```bash
    npx wrangler d1 create inventory
@@ -37,7 +37,8 @@ Workers-Plan reicht für den Eigengebrauch. Alle Befehle im Projektordner ausfü
    ab. `SESSION_SECRET` braucht mindestens 32 Zeichen und muss nirgends eingetippt werden – nicht
    aufbewahren ist in Ordnung, ein neuer Wert meldet nur alle Geräte ab.
 
-5. **Veröffentlichen:**
+5. **Veröffentlichen.** Eigene Akzentfarbe vorher in `app.config.ts` wählen, siehe
+   [README](../README.md#anpassen).
 
    ```bash
    npm run deploy

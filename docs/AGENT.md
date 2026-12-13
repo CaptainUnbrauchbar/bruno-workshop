@@ -8,7 +8,7 @@ kannst du Teile suchen, Bestände ändern, Filament-Spulen wiegen, neue Teile un
 
 | | |
 | --- | --- |
-| Basis-URL | `https://inventory-app.f-frankreiter.workers.dev` |
+| Basis-URL | `https://inventory-app.f-frankreiter.workers.dev` (eigene Instanz: deren Adresse einsetzen) |
 | Anmeldung | Header `Authorization: Bearer <TOKEN>` bei **jeder** Anfrage |
 | Token | beginnt mit `inv_`, steht in der Umgebungsvariable `INV_TOKEN` |
 | Format | JSON (UTF-8), Feldnamen in `snake_case`. Requests mit Body brauchen `Content-Type: application/json` |
