@@ -46,12 +46,15 @@ nicht weiter probieren. Ein neues Token legt sie in der App an (Mehr › Für Sk
    nur, wenn die Person es ausdrücklich will, und nenne vorher Name und ID.
 4. **Keine Doppelten.** `POST` ist nicht idempotent. Vor dem Anlegen suchen, ob es das Teil schon gibt. Nach
    Timeout oder Netzfehler erst nachsehen, ob es angelegt wurde, bevor du es erneut versuchst.
-5. **Auf Deutsch schreiben.** Namen, Notizen und Kategorien sind deutsch, Zahlen im Namen mit Komma
-   (`1,75 mm`). Attribut-Keys dagegen: Kleinbuchstaben, ohne Umlaute, snake_case, Einheit als Suffix
-   (`laenge_mm`, `kraft_kg`, `temp_duese`).
+5. **In der Sprache der Daten schreiben.** Namen, Notizen und Kategorien bleiben, wie die Person sie angelegt hat;
+   schau dir vorhandene Teile an und schreib neue genauso (in einer deutschen Instanz Zahlen im Namen mit Komma,
+   `1,75 mm`). Die eingebaute Kategorie heißt in der API immer `Sonstiges`, auch wenn die App sie auf Englisch
+   „Other“ nennt. Attribut-Keys: Kleinbuchstaben, ohne Umlaute, snake_case, Einheit als Suffix (`laenge_mm`,
+   `kraft_kg`, `temp_duese`).
 6. **Sparsam abfragen.** Für Übersichten einmal `GET /api/items` laden und selbst filtern statt viele
    Einzelabfragen.
-7. **Nicht erreichbar per Token:** `/api/tokens` und `POST /api/auth/password` antworten mit `403 forbidden`.
+7. **Nicht erreichbar per Token:** `/api/tokens`, `POST /api/auth/password` und `PATCH /api/auth/me` (Sprache)
+   antworten mit `403 forbidden`.
 
 ## Datenmodell in Kürze
 
@@ -164,7 +167,7 @@ curl -s -H "$AUTH" -H "$J" -X POST $BASE/api/items -d '{
 ```
 
 Antwort `201` mit dem Teil. Pflicht ist nur `name`. Standard: `item_type` `part`, Kategorie `Sonstiges`,
-`quantity` 0, Einheit aus der Kategorie (sonst `Stk`). Nutze die Keys aus `fields` der Kategorie und die
+`quantity` 0, Einheit aus der Kategorie (sonst `pcs` bzw. mit `Accept-Language: de` `Stk`). Nutze die Keys aus `fields` der Kategorie und die
 Schreibweise der vorhandenen Werte (`select`-Felder haben `options`). Eine unbekannte Kategorie wird ohne
 Felder angelegt, also lieber eine vorhandene nehmen. Kleinteile, die man nicht zählt: `"stock_level":
 "medium"` statt `quantity`.
@@ -224,18 +227,20 @@ an. Jeden Sonntag läuft das ohnehin automatisch.
 
 ## Fehler
 
-Alle Fehler haben dieselbe Form, die Meldung ist deutsch und für Menschen lesbar:
+Alle Fehler haben dieselbe Form. Werte `code` aus; `message` ist für Menschen. Sie steht in der Sprache aus
+`Accept-Language` (`en` oder `de`), ohne Header in der Standardsprache der Instanz. Für Meldungen an eine
+deutschsprachige Person also `-H "Accept-Language: de"` mitschicken:
 
 ```json
-{ "error": { "code": "validation_error", "message": "Ungültige Eingabe – name: Name darf nicht leer sein",
-             "details": [{ "path": "name", "message": "Name darf nicht leer sein" }] } }
+{ "error": { "code": "validation_error", "message": "Invalid input – name: Name must not be empty",
+             "details": [{ "path": "name", "message": "Name must not be empty" }] } }
 ```
 
 | Status | `code` | Was tun |
 | --- | --- | --- |
 | 400 | `validation_error` | Eingabe korrigieren, `details` nennt das Feld. Nicht unverändert wiederholen |
 | 401 | `unauthorized` | Token ungültig oder widerrufen: abbrechen und der Person Bescheid geben |
-| 403 | `forbidden` | Geht nicht per Token (Tokens, Passwort). Die Person muss es in der App tun |
+| 403 | `forbidden` | Geht nicht per Token (Tokens, Passwort, Sprache). Die Person muss es in der App tun |
 | 404 | `not_found` | ID falsch oder Teil gelöscht: neu suchen |
 | 409 | `conflict` | Z. B. Ort nicht leer, Kategoriename vergeben: der Person erklären |
 | 413 / 415 | `validation_error` | Bild zu groß bzw. falscher `Content-Type` |

@@ -18,11 +18,15 @@ REST-API des Workers unter `/api/*`. Die maschinenlesbare Beschreibung (OpenAPI 
 
 ### Fehler
 
-Alle Fehler haben dieselbe Form, die Meldung ist deutsch:
+Alle Fehler haben dieselbe Form. Maschinen werten `code` aus; `message` ist für Menschen und steht in der Sprache
+aus dem Header `Accept-Language` (`en` oder `de`, Gewichtung mit `q` wird beachtet). Ohne passenden Header gilt die
+Standardsprache der Instanz (`language` in `app.config.ts`, Standard Englisch):
 
 ```json
-{ "error": { "code": "not_found", "message": "Teil #999 wurde nicht gefunden." } }
+{ "error": { "code": "not_found", "message": "Item #999 not found." } }
 ```
+
+Mit `Accept-Language: de`: `"message": "Teil #999 wurde nicht gefunden."`.
 
 Bei `validation_error` gibt es zusätzlich `details` mit den betroffenen Feldern:
 
@@ -30,8 +34,8 @@ Bei `validation_error` gibt es zusätzlich `details` mit den betroffenen Feldern
 {
   "error": {
     "code": "validation_error",
-    "message": "Ungültige Eingabe – name: Name darf nicht leer sein",
-    "details": [{ "path": "name", "message": "Name darf nicht leer sein" }]
+    "message": "Invalid input – name: Name must not be empty",
+    "details": [{ "path": "name", "message": "Name must not be empty" }]
   }
 }
 ```
@@ -40,7 +44,7 @@ Bei `validation_error` gibt es zusätzlich `details` mit den betroffenen Feldern
 |---|---|---|
 | `validation_error` | 400 / 413 / 415 | Ungültige Felder, kaputtes JSON, falscher Content-Type, `weigh` bei Nicht-Filament, Bild zu groß |
 | `unauthorized` | 401 | Nicht angemeldet, Session abgelaufen, falsches Token oder Passwort |
-| `forbidden` | 403 | Schreibende Anfrage mit Cookie von fremder Herkunft (CSRF-Schutz); Tokens verwalten oder Passwort ändern per API-Token |
+| `forbidden` | 403 | Schreibende Anfrage mit Cookie von fremder Herkunft (CSRF-Schutz); Tokens verwalten, Passwort oder Sprache ändern per API-Token |
 | `not_found` | 404 | Teil/Ort/Bild existiert nicht, unbekannter API-Pfad |
 | `conflict` | 409 | Ort löschen, der nicht leer ist; Ort in eigenen Unterort verschieben |
 | `rate_limited` | 429 | Zu viele Fehlversuche beim Passwort in 15 Minuten (5 je Adresse, 20 insgesamt), mit `Retry-After` |
@@ -131,7 +135,8 @@ curl "$B/api/items/7"
 ### `POST /api/items` – anlegen (201)
 
 Pflicht ist nur `name`, bei Filament nicht einmal der (siehe unten). Standardwerte: `item_type` = `part`, `category` = `Sonstiges`, `quantity` = 0,
-`attributes` = `{}`. `unit` kommt aus der Kategorie, sonst `Stk`. Filament hat immer `g`.
+`attributes` = `{}`. `unit` kommt aus der Kategorie, sonst aus der Sprache der Anfrage (`pcs` bzw. `Stk`, siehe
+[Fehler](#fehler)). Filament hat immer `g`.
 Eine unbekannte Kategorie wird ohne Felder angelegt. Ein bekannter Name wird auf die gespeicherte
 Schreibweise gebracht (`schrauben` → `Schrauben`). Das gilt auch für `PATCH`.
 Für Kleinteile, die nicht gezählt werden, `"stock_level": "medium"` (bzw. `low`/`high`) statt `quantity` schicken.
@@ -388,7 +393,14 @@ API-Token 403 `forbidden`).
 Ohne Anmeldung erreichbar.
 
 ```json
-{ "authenticated": false, "auth_required": true, "password_configured": true, "public_base_url": null }
+{
+  "authenticated": false,
+  "auth_required": true,
+  "password_configured": true,
+  "public_base_url": null,
+  "language": null,
+  "default_language": "en"
+}
 ```
 
 - `authenticated`: Session-Cookie oder API-Token gültig. Ein Cookie mit falscher Signatur oder zu einem
@@ -397,6 +409,21 @@ Ohne Anmeldung erreichbar.
 - `password_configured`: `false`, wenn `APP_PASSWORD` oder `SESSION_SECRET` fehlt oder `SESSION_SECRET` zu
   kurz ist. Die Login-Seite zeigt dann „Server ist noch nicht eingerichtet“.
 - `public_base_url`: die Worker-Variable `PUBLIC_BASE_URL` (Basis der QR-Etiketten), `null` = Adresse der App.
+- `language`: die im Konto gewählte Sprache (`"en"` oder `"de"`), `null` = Standard der Instanz. Ohne Anmeldung
+  immer `null`.
+- `default_language`: Standardsprache der Instanz (`language` in `app.config.ts`).
+
+### `PATCH /api/auth/me`
+
+Sprache des Kontos setzen, nur mit Session (per API-Token 403). Gespeichert in D1 (Tabelle `account_settings`),
+gilt also auf allen Geräten. Nicht im Export und nicht in den Backups.
+
+```json
+{ "language": "de" }
+```
+
+`"en"`, `"de"` oder `null` (zurück zum Standard der Instanz); anderes → 400. Antwort: der Status wie bei
+`GET /api/auth/me`.
 
 ---
 
@@ -451,7 +478,7 @@ curl "$B/api/categories"
 
 ### `POST /api/categories` – anlegen (201)
 
-Pflicht ist nur `name`. Standard: `item_type` = `part`, `unit` = `Stk`, keine Felder. Name schon
+Pflicht ist nur `name`. Standard: `item_type` = `part`, `unit` = `pcs` bzw. `Stk` (Sprache der Anfrage), keine Felder. Name schon
 vergeben → 409. Doppelte Keys, feste Filament-Keys oder `summary`-Keys ohne Feld → 400 mit `details`.
 
 ```bash

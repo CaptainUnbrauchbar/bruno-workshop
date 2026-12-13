@@ -11,7 +11,7 @@ dieses Dokument enthält die konkreten Aufgaben, Detailentscheidungen und Abnahm
 | 1 | Fundament: Setup, Wrangler, D1-Migrationen, Seed, API, Tests | ✅ abgeschlossen 2026-12-11 |
 | 2 | Kern-UI: Mobile + Desktop, Suche, Quick-Actions, Formular, Filament | ✅ abgeschlossen 2026-12-11 |
 | 3 | PWA & Extras: Bilder/R2, QR-Scanner, Etiketten, Login, Offline-Cache | 🔧 Code fertig, lokal abgenommen und deployt (2026-12-11, inkl. Ergänzung Kategorien/Spulen und Migration 0004 remote); Handy-, Druck- und Installationstest offen. Ergänzungen vom 2026-12-12 (Anmeldung, Preise, Filament-Namen, API-Tokens) deployt, Migrationen 0005–0008 remote. Veröffentlichung auf GitHub und Akzentfarbe (2026-12-13) siehe unten |
-| 4 | Mehrsprachigkeit: Englisch als Standard, Deutsch, Sprache je Konto | 📝 Entwurf 2026-12-13, wartet auf Go |
+| 4 | Mehrsprachigkeit: Englisch als Standard, Deutsch, Sprache je Konto | 🔧 Go und Umsetzung 2026-12-13 (Branch `feat/mehrsprachigkeit`), lokal abgenommen; PR, CI und Handytest offen |
 
 ## Arbeitsweise
 
@@ -880,7 +880,7 @@ braucht, ist mit **offen** markiert und folgt nach dem Deploy (siehe docs/DEPLOY
 
 ---
 
-## Phase 4 – Mehrsprachigkeit (Entwurf 2026-12-13, wartet auf Go)
+## Phase 4 – Mehrsprachigkeit (Go 2026-12-13, umgesetzt)
 
 Wunsch vom 2026-12-13: Die App wird mehrsprachig, zuerst Englisch. Die Standardsprache der Instanz steht in
 `app.config.ts`, jedes Konto kann sie in seinen Einstellungen umstellen. **Standard ist ab jetzt Englisch.** Beide
@@ -985,6 +985,39 @@ Voraussetzung: PR #4 (`appName`, `shortName`, `inventoryTitle` in `app.config.ts
 - Browserprüfung der Hauptabläufe in beiden Sprachen (Suche, Teil anlegen, Menge, Wiegen, Kategorien, Etiketten,
   Backups, Konto).
 - `npm run typecheck`, `npm run test`, `npm run build` grün, CI grün.
+
+Entscheidungen A–D vom Nutzer am 2026-12-13 wie empfohlen getroffen: A Datum TT-MM-JJJJ mit 24 h in beiden Sprachen,
+B keine Browsersprache, C Namen optional mit Standard je Sprache, D „Sonstiges“ nur in der Anzeige übersetzt.
+Öffentlich ist Englisch der Standard; die eigene Instanz bleibt per `app.config.local.json` bzw. `APP_CONFIG_JSON`
+(`"language": "de"`) deutsch.
+
+### Abweichungen vom Plan (Phase 4)
+
+| # | Abweichung | Grund |
+|---|---|---|
+| D1 | Eigene zod-Meldungen sind Schlüssel (`msg('name_empty')` in `schemas.ts`), übersetzt je Anfrage in `zodToAppError`. Die seltenen zod-Standardmeldungen (falscher Typ o. Ä.) kommen in der Standardsprache der Instanz (`z.config` beim Start des Workers) | Eine zod-Locale je Anfrage hieße neu prüfen oder eigene Fehlerkarten je Schema; die Schlüssel decken alle Meldungen ab, die Menschen in der App sehen |
+| D2 | `AppError(code, status, msg)` mit `msg = (m) => m.itemNotFound(id)` statt `AppError(code, params)` | Typsicher ohne zweite Schlüsselliste; Services bleiben frei von Hono und Sprache |
+| D3 | Sprach-Store in `client/i18n/store.ts` (in beiden Apps gleich), Wörterbücher und `appName()`, `inventoryTitle()`, `categoryName()` in `client/i18n/index.ts` statt `client/lib/language.ts` | Gemeinsamer Kern mit der Druckwarteschlange |
+| D4 | Auch Konstanten im Code folgen der Sprache: Beschriftung der Filament-Gewichtsfelder (`filamentWeightFields(lang)`, `buildCategoryIndex(…, lang)`), Spulenarten in `spools.ts`, Namen der Etikettenformate, Schnellfarben (belegen `farbe_name` in der aktiven Sprache vor), Standard-Einheit neuer Teile (`pcs`/`Stk`) | Sonst blieben deutsche Texte in der englischen Oberfläche |
+| D5 | Die Kategorie-Eingabe im Teile-Formular zeigt „Sonstiges“ als „Other“ und speichert „Other“ als „Sonstiges“ (`categoryValue`) | Folge aus Entscheidung D; sonst entstünde beim Tippen eine zweite Kategorie „Other“ |
+| D6 | `vitest.config.ts` bricht ab, wenn das Arbeitsverzeichnis mit kleinem Laufwerksbuchstaben beginnt | Nicht i18n: Ursache der „reading 'config'“-Fehler gefunden (siehe „Risiken“), beim Umbau der Tests reproduziert |
+
+### Abnahme Phase 4 (Stand 2026-12-13)
+
+- ✅ `npm run format:check`, `npm run typecheck`, `npm run test` (21 Dateien, 316 Tests), `npm run build` grün.
+- ✅ Build mit Standardeinstellung: `<html lang="en">`, Titel „Workshop Inventory“, Manifest `lang: en` mit
+  englischen Namen und Shortcuts. Jede Sprache ein eigener Chunk (je ca. 9 KB gzip), Haupt-Chunk nicht größer
+  als vorher, kein zod im Client.
+- ✅ Lokal mit `{"language": "de"}` in `app.config.local.json`: alles deutsch, `default_language: "de"`.
+- ✅ Mehr › Konto › Sprache › English im Browser (Chrome headless per DevTools-Protokoll): sofort englisch,
+  `<html lang="en">`, gespeichert in D1 und localStorage, bleibt nach Neuladen. Alle Hauptseiten englisch ohne
+  Konsolenfehler; deutsch bleiben nur Daten (Teilenamen, Notizen, Feldbezeichnungen der Beispielkategorien).
+  „Sonstiges“ erscheint als „Other“ und bleibt beim Speichern „Sonstiges“.
+- ✅ API: mit `Accept-Language: de` deutsch, mit `en` englisch, ohne Header in der Standardsprache;
+  `PATCH /api/auth/me` mit Token → 403, ungültige Sprache → 400 (API-Tests).
+- ✅ Ein entfernter Schlüssel in `de.ts` bricht den Typecheck (TS2741).
+- Offen: CI, Handy, Offline-Start in der zuletzt aktiven Sprache, „App-Standard“ über die Oberfläche (per API
+  geprüft), Druck der Etiketten auf Englisch.
 
 ---
 
