@@ -312,6 +312,29 @@ describe('POST /api/admin/inventory/import', () => {
     );
   });
 
+  it('photos stay where they are: the key comes over, the object in the bucket is not touched', async () => {
+    const photo = new Uint8Array(64);
+    photo.set([0x52, 0x49, 0x46, 0x46], 0); // "RIFF"
+    photo.set([0x57, 0x45, 0x42, 0x50], 8); // "WEBP"
+    const uploaded = await json<Item>(
+      await api('/api/admin/inventory/items/7/image', {
+        method: 'PUT',
+        raw: { data: photo, type: 'image/webp' },
+      }),
+    );
+    const key = uploaded.image_key ?? '';
+    const file = await oldExport();
+    // The item loses its photo in the app, the export still knows the key (the bucket is shared with the old app).
+    await env.DB.prepare('UPDATE items SET image_key = NULL WHERE id = 7').run();
+
+    expect((await post(`${IMPORT}?replace=true`, file)).status).toBe(200);
+    expect((await json<Item>(await api('/api/admin/inventory/items/7'))).image_key).toBe(key);
+    const res = await api(`/api/admin/inventory/images/${key}`);
+    expect(res.status).toBe(200);
+    expect((await res.arrayBuffer()).byteLength).toBe(64);
+    expect((await env.IMAGES.list({ prefix: 'items/' })).objects.map((o) => o.key)).toEqual([key]);
+  });
+
   it('ignores derived fields of the export and everything else in the file', async () => {
     const file = await oldExport();
     const tampered = {
@@ -375,6 +398,16 @@ describe('POST /api/admin/inventory/import', () => {
         file: { locations: [], categories: [], items: [part(1, 'PLA', { item_type: 'filament' })] },
         path: 'items.0.unit',
         message: 'Filament always uses the unit g',
+      },
+      {
+        // Deleting the item would delete this object from the bucket.
+        file: {
+          locations: [],
+          categories: [],
+          items: [part(1, 'X', { image_key: 'backups/inventar-2026-12-13T03-00-00Z.json' })],
+        },
+        path: 'items.0.image_key',
+        message: 'Not a photo of the inventory',
       },
       {
         file: { locations: [], categories: [], items: [part(1, '   ')] },

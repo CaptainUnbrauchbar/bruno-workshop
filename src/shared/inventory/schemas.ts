@@ -3,6 +3,7 @@
 import { z } from 'zod';
 import type { InventoryValidationKey } from '../i18n/api';
 import { MAX_CATEGORY_FIELDS, MAX_SUMMARY_KEYS } from './categories';
+import { IMAGE_KEY_PATTERN } from './images';
 import {
   CATEGORY_NAME_MAX_LENGTH,
   INVENTORY_VALIDATION_PREFIX,
@@ -415,8 +416,10 @@ export type InventoryExport = z.infer<typeof InventoryExportSchema>;
 
 // The import reads only what is stored: derived fields of an export (`path`, `depth`, counts, `location_path`,
 // `is_low`) are unknown keys here and dropped. It checks what the tables themselves require and nothing more, so
-// that every row the old database accepted comes over unchanged (no trimming, no length limits). One exception: an
-// item needs a category name, because the import creates the category if the file does not have it.
+// that every row the old database accepted comes over unchanged (no trimming, no length limits). Two exceptions: an
+// item needs a category name, because the import creates the category if the file does not have it. And a photo
+// key must be one the app itself hands out (`items/{id}/{uuid}.webp`): deleting an item deletes that object from
+// the bucket, so no other key may get in through a file.
 /** As the CHECK `length(trim(name)) > 0` of the tables: SQLite's trim() removes spaces only. */
 const nonBlank = (key: InventoryValidationKey) =>
   z.string().refine((value) => /[^ ]/.test(value), { error: msg(key) });
@@ -462,7 +465,10 @@ const ImportItemSchema = z
     stock_level: StockLevelSchema.nullable(),
     unit: z.string(),
     price: storedAmount.nullable(),
-    image_key: z.string().nullable(),
+    image_key: z
+      .string()
+      .regex(IMAGE_KEY_PATTERN, { error: msg('image_key_invalid') })
+      .nullable(),
     notes: z.string().nullable(),
     attributes: z.record(z.string(), AttributeValueSchema),
     created_at: storedTimestamp,

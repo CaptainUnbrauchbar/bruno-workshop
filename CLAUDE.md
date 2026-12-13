@@ -87,7 +87,9 @@ committen) – sinnvoll, nachdem dort etwas gepusht wurde, das diese App braucht
     data), parents before children, categories by name with "Filament" and "Sonstiges" guaranteed, derived fields
     ignored. Afterwards the AUTOINCREMENT counter of each table is at least 1000 above the highest imported ID
     (`sequences` in the file wins if higher, a counter is never lowered) – raised by inserting and deleting a
-    placeholder row. Photos are not touched. Sets the flag `inventory_migrated`.
+    placeholder row. Photos are not touched; `image_key` must have the form the app itself hands out
+    (`items/{id}/{uuid}.webp|jpg`), because deleting an item deletes that object. Sets the flag
+    `inventory_migrated`.
   - **Export and backup:** `GET /api/admin/export` and the weekly backup carry the inventory under `inventory`
     (`locations`, `categories`, `items`, `sequences`). The inventory's own cron and backup routes are gone; its
     old backups stay untouched in the bucket `IMAGES` under `backups/`.

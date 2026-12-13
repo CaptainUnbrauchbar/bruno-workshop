@@ -241,6 +241,7 @@ export const en = {
       filament_unit: 'Filament always uses the unit g',
       filament_not_estimated: 'Only parts can have an estimated stock, filament is weighed',
       filament_category: 'Filament categories use the unit g and are never estimated',
+      image_key_invalid: 'Not a photo of the inventory (expected items/{id}/{uuid}.webp or .jpg)',
     },
   },
 
