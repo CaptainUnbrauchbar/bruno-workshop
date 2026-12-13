@@ -16,6 +16,7 @@ import admin from './routes/admin';
 import auth from './routes/auth';
 import filaments from './routes/filaments';
 import files from './routes/files';
+import inventory from './routes/inventory';
 import jobs from './routes/jobs';
 import push from './routes/push';
 import tokens from './routes/tokens';
@@ -43,6 +44,8 @@ app.route('/', filaments);
 app.route('/', push);
 app.route('/', tokens);
 app.route('/', admin);
+// Every inventory route is under /api/admin/inventory/ and so behind `requireAdmin` above.
+app.route('/', inventory);
 
 app.doc31('/api/openapi.json', {
   openapi: '3.1.0',

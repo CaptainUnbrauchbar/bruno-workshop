@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import type { Category, ErrorResponse, Item } from '../../src/shared/schemas';
-import { CATEGORIES } from '../unit/fixtures';
+import type { Category, Item } from '../../../src/shared/inventory/schemas';
+import type { ErrorResponse } from '../../../src/shared/schemas';
+import { CATEGORIES } from '../../unit/inventory/fixtures';
 import { api, json } from './helpers';
 
 async function list(): Promise<Category[]> {
-  return (await json<{ categories: Category[] }>(await api('/api/categories'))).categories;
+  return (await json<{ categories: Category[] }>(await api('/api/admin/inventory/categories'))).categories;
 }
 
 async function byName(name: string): Promise<Category> {
@@ -14,10 +15,10 @@ async function byName(name: string): Promise<Category> {
 }
 
 async function create(body: Record<string, unknown>): Promise<Response> {
-  return api('/api/categories', { method: 'POST', body });
+  return api('/api/admin/inventory/categories', { method: 'POST', body });
 }
 
-describe('GET /api/categories', () => {
+describe('GET /api/admin/inventory/categories', () => {
   it('liefert den Startbestand aus der Migration, alphabetisch, mit Anzahl Teile', async () => {
     const categories = await list();
     const strip = ({ name, item_type, unit, estimate, fields, summary }: Category) => ({
@@ -35,7 +36,7 @@ describe('GET /api/categories', () => {
   });
 });
 
-describe('POST /api/categories', () => {
+describe('POST /api/admin/inventory/categories', () => {
   it('legt eine Kategorie mit Feldern an; neue Teile übernehmen deren Einheit', async () => {
     const res = await create({
       name: 'Kabel',
@@ -62,7 +63,7 @@ describe('POST /api/categories', () => {
     ]);
 
     const item = await json<Item>(
-      await api('/api/items', { method: 'POST', body: { name: 'Litze', category: 'kabel' } }),
+      await api('/api/admin/inventory/items', { method: 'POST', body: { name: 'Litze', category: 'kabel' } }),
     );
     expect(item).toMatchObject({ category: 'Kabel', unit: 'm' });
   });
@@ -100,10 +101,10 @@ describe('POST /api/categories', () => {
   });
 });
 
-describe('PATCH /api/categories/:id', () => {
+describe('PATCH /api/admin/inventory/categories/:id', () => {
   it('ändert Felder; Chips entfernter Felder fallen weg', async () => {
     const lager = await byName('Lager');
-    const res = await api(`/api/categories/${lager.id}`, {
+    const res = await api(`/api/admin/inventory/categories/${lager.id}`, {
       method: 'PATCH',
       body: { fields: lager.fields.filter((f) => f.key !== 'breite_mm'), estimate: true },
     });
@@ -113,16 +114,19 @@ describe('PATCH /api/categories/:id', () => {
     expect(updated.summary).toEqual(['bezeichnung', 'innendurchmesser_mm', 'aussendurchmesser_mm']);
     expect(updated.estimate).toBe(true);
     // Werte bleiben beim Teil erhalten.
-    const item = await json<Item>(await api('/api/items/6'));
+    const item = await json<Item>(await api('/api/admin/inventory/items/6'));
     expect(item.attributes.breite_mm).toBe(7);
   });
 
   it('Umbenennen ändert die Kategorie aller Teile', async () => {
-    const before = await json<Item>(await api('/api/items/6'));
+    const before = await json<Item>(await api('/api/admin/inventory/items/6'));
     const lager = await byName('Lager');
-    const res = await api(`/api/categories/${lager.id}`, { method: 'PATCH', body: { name: 'Kugellager' } });
+    const res = await api(`/api/admin/inventory/categories/${lager.id}`, {
+      method: 'PATCH',
+      body: { name: 'Kugellager' },
+    });
     expect((await json<Category>(res)).item_count).toBe(1);
-    const item = await json<Item>(await api('/api/items/6'));
+    const item = await json<Item>(await api('/api/admin/inventory/items/6'));
     expect(item.category).toBe('Kugellager');
     expect(item.updated_at >= before.updated_at).toBe(true);
   });
@@ -130,35 +134,46 @@ describe('PATCH /api/categories/:id', () => {
   it('nur Groß-/Kleinschreibung ändern geht, Namen anderer Kategorien nicht', async () => {
     const lager = await byName('Lager');
     expect(
-      (await api(`/api/categories/${lager.id}`, { method: 'PATCH', body: { name: 'LAGER' } })).status,
+      (await api(`/api/admin/inventory/categories/${lager.id}`, { method: 'PATCH', body: { name: 'LAGER' } }))
+        .status,
     ).toBe(200);
-    const taken = await api(`/api/categories/${lager.id}`, { method: 'PATCH', body: { name: 'Magnete' } });
+    const taken = await api(`/api/admin/inventory/categories/${lager.id}`, {
+      method: 'PATCH',
+      body: { name: 'Magnete' },
+    });
     expect(taken.status).toBe(409);
   });
 
   it('„Filament“ und „Sonstiges“ lassen sich nicht umbenennen, ihre Felder schon', async () => {
     const filament = await byName('Filament');
-    const rename = await api(`/api/categories/${filament.id}`, {
+    const rename = await api(`/api/admin/inventory/categories/${filament.id}`, {
       method: 'PATCH',
       body: { name: 'Filamentrollen' },
     });
     expect(rename.status).toBe(409);
     const fields = [...filament.fields, { key: 'trocknung', label: 'Trocknung', kind: 'text' }];
-    const res = await api(`/api/categories/${filament.id}`, { method: 'PATCH', body: { fields } });
+    const res = await api(`/api/admin/inventory/categories/${filament.id}`, {
+      method: 'PATCH',
+      body: { fields },
+    });
     expect(res.status).toBe(200);
     expect((await json<Category>(res)).fields.at(-1)?.key).toBe('trocknung');
   });
 
   it('unbekannte Kategorie → 404', async () => {
-    expect((await api('/api/categories/999', { method: 'PATCH', body: { name: 'X' } })).status).toBe(404);
+    expect(
+      (await api('/api/admin/inventory/categories/999', { method: 'PATCH', body: { name: 'X' } })).status,
+    ).toBe(404);
   });
 });
 
-describe('DELETE /api/categories/:id', () => {
+describe('DELETE /api/admin/inventory/categories/:id', () => {
   it('verschiebt Teile nach „Sonstiges“, Werte bleiben', async () => {
     const magnete = await byName('Magnete');
-    expect((await api(`/api/categories/${magnete.id}`, { method: 'DELETE' })).status).toBe(204);
-    const item = await json<Item>(await api('/api/items/3'));
+    expect((await api(`/api/admin/inventory/categories/${magnete.id}`, { method: 'DELETE' })).status).toBe(
+      204,
+    );
+    const item = await json<Item>(await api('/api/admin/inventory/items/3'));
     expect(item.category).toBe('Sonstiges');
     expect(item.attributes.guete).toBe('N52');
     expect((await list()).some((c) => c.name === 'Magnete')).toBe(false);
@@ -166,15 +181,19 @@ describe('DELETE /api/categories/:id', () => {
 
   it('Filament-Teile kommen nach „Filament“', async () => {
     const proben = await json<Category>(await create({ name: 'Proben', item_type: 'filament' }));
-    await api('/api/items/7', { method: 'PATCH', body: { category: 'Proben' } });
-    expect((await api(`/api/categories/${proben.id}`, { method: 'DELETE' })).status).toBe(204);
-    expect((await json<Item>(await api('/api/items/7'))).category).toBe('Filament');
+    await api('/api/admin/inventory/items/7', { method: 'PATCH', body: { category: 'Proben' } });
+    expect((await api(`/api/admin/inventory/categories/${proben.id}`, { method: 'DELETE' })).status).toBe(
+      204,
+    );
+    expect((await json<Item>(await api('/api/admin/inventory/items/7'))).category).toBe('Filament');
   });
 
   it('„Sonstiges“ und „Filament“ lassen sich nicht löschen', async () => {
     for (const name of ['Sonstiges', 'Filament']) {
       const category = await byName(name);
-      expect((await api(`/api/categories/${category.id}`, { method: 'DELETE' })).status).toBe(409);
+      expect((await api(`/api/admin/inventory/categories/${category.id}`, { method: 'DELETE' })).status).toBe(
+        409,
+      );
     }
   });
 });
@@ -182,7 +201,7 @@ describe('DELETE /api/categories/:id', () => {
 describe('Teile mit neuer Kategorie', () => {
   it('legen die Kategorie ohne Felder an', async () => {
     const item = await json<Item>(
-      await api('/api/items', {
+      await api('/api/admin/inventory/items', {
         method: 'POST',
         body: { name: 'Lüfter 40 mm', category: 'Elektronik', unit: 'Pack' },
       }),
@@ -197,10 +216,10 @@ describe('Teile mit neuer Kategorie', () => {
   });
 
   it('auch beim Ändern, und übernehmen die Schreibweise einer bekannten Kategorie', async () => {
-    await api('/api/items/1', { method: 'PATCH', body: { category: 'Werkzeug' } });
+    await api('/api/admin/inventory/items/1', { method: 'PATCH', body: { category: 'Werkzeug' } });
     expect((await byName('Werkzeug')).item_count).toBe(1);
     const item = await json<Item>(
-      await api('/api/items/2', { method: 'PATCH', body: { category: 'MUTTERN' } }),
+      await api('/api/admin/inventory/items/2', { method: 'PATCH', body: { category: 'MUTTERN' } }),
     );
     expect(item.category).toBe('Muttern');
   });

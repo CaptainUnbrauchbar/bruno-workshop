@@ -1,7 +1,7 @@
 // Zahlen- und Textformatierung für UI und Suche. Was von der Sprache abhängt, bekommt sie als Parameter (der Client
 // setzt sie in client/lib/format.ts ein); Zahlen, Datum und relative Zeit liegen im gemeinsamen Kern i18n/core.
 
-import { formatNumber, type Language } from './i18n/core';
+import { formatNumber, type Language } from '../i18n/core';
 
 /**
  * Liest eine Zahl aus Benutzereingaben. Akzeptiert Komma und Punkt als Dezimaltrennzeichen sowie

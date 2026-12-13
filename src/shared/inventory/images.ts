@@ -19,5 +19,5 @@ export const IMAGE_KEY_PATTERN = /^items\/\d+\/[0-9a-f-]{36}\.(webp|jpg)$/;
 
 /** URL, unter der der Worker das Foto ausliefert. */
 export function imageUrl(key: string): string {
-  return `/api/images/${key}`;
+  return `/api/admin/inventory/images/${key}`;
 }

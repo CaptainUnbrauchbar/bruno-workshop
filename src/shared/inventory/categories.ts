@@ -2,7 +2,7 @@
 // Eine Kategorie legt die Felder im Formular, die Standard-Einheit und die Attribut-Chips der Card fest.
 // Freie Attribute und Kategorien ohne Felder sind trotzdem jederzeit erlaubt.
 
-import type { Language } from './i18n/core';
+import type { Language } from '../i18n/core';
 import type { CategoryTemplate, FieldDef, ItemType } from './schemas';
 
 // „Sonstiges“ ist ein Wert in D1 und in der API (Agenten schicken ihn so); übersetzt wird nur die Anzeige.

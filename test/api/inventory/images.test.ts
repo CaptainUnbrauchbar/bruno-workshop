@@ -1,6 +1,7 @@
-import { env, exports } from 'cloudflare:workers';
+import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
-import type { ErrorResponse, Item } from '../../src/shared/schemas';
+import type { Item } from '../../../src/shared/inventory/schemas';
+import type { ErrorResponse } from '../../../src/shared/schemas';
 import { api, json } from './helpers';
 
 // Kleinste gültige Köpfe; der Worker prüft nur Typ, Größe und die ersten Bytes.
@@ -23,16 +24,10 @@ function jpeg(size = 64): Uint8Array {
 }
 
 function upload(id: number, body: Uint8Array, type = 'image/webp'): Promise<Response> {
-  return exports.default.fetch(
-    new Request(`http://localhost/api/items/${id}/image`, {
-      method: 'PUT',
-      headers: { 'Content-Type': type },
-      body,
-    }),
-  );
+  return api(`/api/admin/inventory/items/${id}/image`, { method: 'PUT', raw: { data: body, type } });
 }
 
-describe('PUT /api/items/:id/image', () => {
+describe('PUT /api/admin/inventory/items/:id/image', () => {
   it('speichert das Bild in R2 und setzt image_key', async () => {
     const res = await upload(1, webp());
     expect(res.status).toBe(200);
@@ -66,7 +61,7 @@ describe('PUT /api/items/:id/image', () => {
     expect(big.status).toBe(413);
     const empty = await upload(1, new Uint8Array(0));
     expect(empty.status).toBe(400);
-    expect((await json<Item>(await api('/api/items/1'))).image_key).toBeNull();
+    expect((await json<Item>(await api('/api/admin/inventory/items/1'))).image_key).toBeNull();
   });
 
   it('404 für unbekanntes Teil, ohne Objekt in R2 anzulegen', async () => {
@@ -77,10 +72,10 @@ describe('PUT /api/items/:id/image', () => {
   });
 });
 
-describe('GET /api/images/:key', () => {
+describe('GET /api/admin/inventory/images/:key', () => {
   it('liefert das Bild mit langem, privatem Cache', async () => {
     const item = await json<Item>(await upload(3, webp(70)));
-    const res = await api(`/api/images/${item.image_key}`);
+    const res = await api(`/api/admin/inventory/images/${item.image_key}`);
     expect(res.status).toBe(200);
     expect(res.headers.get('Content-Type')).toBe('image/webp');
     expect(res.headers.get('Cache-Control')).toBe('private, max-age=31536000, immutable');
@@ -88,16 +83,18 @@ describe('GET /api/images/:key', () => {
   });
 
   it('404 für unbekannte oder ungültige Keys', async () => {
-    expect((await api('/api/images/items/3/00000000-0000-0000-0000-000000000000.webp')).status).toBe(404);
-    expect((await api('/api/images/../secret')).status).toBe(404);
-    expect((await api('/api/images/andere/datei.txt')).status).toBe(404);
+    expect(
+      (await api('/api/admin/inventory/images/items/3/00000000-0000-0000-0000-000000000000.webp')).status,
+    ).toBe(404);
+    expect((await api('/api/admin/inventory/images/../secret')).status).toBe(404);
+    expect((await api('/api/admin/inventory/images/andere/datei.txt')).status).toBe(404);
   });
 });
 
 describe('Bild entfernen', () => {
-  it('DELETE /api/items/:id/image setzt image_key zurück und löscht das Objekt', async () => {
+  it('DELETE /api/admin/inventory/items/:id/image setzt image_key zurück und löscht das Objekt', async () => {
     const { image_key } = await json<Item>(await upload(4, webp()));
-    const res = await api('/api/items/4/image', { method: 'DELETE' });
+    const res = await api('/api/admin/inventory/items/4/image', { method: 'DELETE' });
     expect(res.status).toBe(200);
     expect((await json<Item>(res)).image_key).toBeNull();
     expect(await env.IMAGES.head(image_key ?? '')).toBeNull();
@@ -105,7 +102,7 @@ describe('Bild entfernen', () => {
 
   it('Teil löschen löscht auch das Bild', async () => {
     const { image_key } = await json<Item>(await upload(5, webp()));
-    expect((await api('/api/items/5', { method: 'DELETE' })).status).toBe(204);
+    expect((await api('/api/admin/inventory/items/5', { method: 'DELETE' })).status).toBe(204);
     expect(await env.IMAGES.head(image_key ?? '')).toBeNull();
   });
 });

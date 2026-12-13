@@ -1,8 +1,14 @@
 // Lagerorte (Hierarchie Regal › Kiste › Fach): Logik und SQL. Kein Hono-Import.
 
-import type { Location, LocationCreate, LocationDetail, LocationPatch } from '../../shared/schemas';
-import { conflict, notFound, validationError } from '../lib/errors';
-import { LOCATION_COLUMNS, LOCATION_TREE_CTE, mapLocation, nowIso, type LocationRow } from './common';
+import type {
+  Location,
+  LocationCreate,
+  LocationDetail,
+  LocationPatch,
+} from '../../../shared/inventory/schemas';
+import { conflict, notFound, validationError } from '../../lib/errors';
+import { nowIso } from '../common';
+import { LOCATION_COLUMNS, LOCATION_TREE_CTE, mapLocation, type LocationRow } from './common';
 import { listItems } from './items';
 
 export async function listLocations(db: D1Database): Promise<Location[]> {
@@ -32,7 +38,7 @@ export async function findLocation(db: D1Database, id: number): Promise<Location
 
 export async function getLocation(db: D1Database, id: number): Promise<Location> {
   const location = await findLocation(db, id);
-  if (!location) throw notFound((m) => m.locationNotFound(id));
+  if (!location) throw notFound((m) => m.inventory.locationNotFound(id));
   return location;
 }
 
@@ -62,8 +68,8 @@ async function assertParentExists(db: D1Database, parentId: number | null | unde
   const row = await db.prepare('SELECT 1 AS ok FROM locations WHERE id = ?').bind(parentId).first();
   if (!row) {
     throw validationError(
-      (m) => m.parentMissing(parentId),
-      [{ path: 'parent_id', message: (m) => m.unknownLocation }],
+      (m) => m.inventory.parentMissing(parentId),
+      [{ path: 'parent_id', message: (m) => m.inventory.unknownLocation }],
     );
   }
 }
@@ -99,7 +105,7 @@ export async function updateLocation(db: D1Database, id: number, patch: Location
   if (patch.parent_id !== undefined && patch.parent_id !== null && patch.parent_id !== existing.parent_id) {
     await assertParentExists(db, patch.parent_id);
     if (await isSelfOrDescendant(db, id, patch.parent_id)) {
-      throw conflict((m) => m.locationCycle);
+      throw conflict((m) => m.inventory.locationCycle);
     }
   }
 
@@ -118,14 +124,16 @@ export async function updateLocation(db: D1Database, id: number, patch: Location
 export async function deleteLocation(db: D1Database, id: number): Promise<void> {
   const location = await getLocation(db, id);
   if (location.child_count > 0 || location.item_count > 0) {
-    throw conflict((m) => m.locationNotEmpty(location.name, location.child_count, location.item_count));
+    throw conflict((m) =>
+      m.inventory.locationNotEmpty(location.name, location.child_count, location.item_count),
+    );
   }
   try {
     await db.prepare('DELETE FROM locations WHERE id = ?').bind(id).run();
   } catch (err) {
     // Fallback, falls zwischen Prüfung und Löschen etwas hinzukam (ON DELETE RESTRICT greift).
     if (err instanceof Error && /FOREIGN KEY/i.test(err.message)) {
-      throw conflict((m) => m.locationNotEmptyShort(location.name));
+      throw conflict((m) => m.inventory.locationNotEmptyShort(location.name));
     }
     throw err;
   }

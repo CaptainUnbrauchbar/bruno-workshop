@@ -17,11 +17,17 @@
       "migrations_dir": "migrations",
     },
   ],
-  // STL-/3MF-Modelle, Fotos und PDFs der Druckaufträge (jobs/{id}/{uuid}.{ext})
+  // FILES: STL-/3MF-Modelle, Fotos und PDFs der Druckaufträge (jobs/{id}/{uuid}.{ext}) und die Backups (backups/).
+  // IMAGES: photos of the inventory items (items/{id}/{uuid}.webp). The bucket of the former inventory-app, bound
+  // here as it is: no object is copied and the stored keys stay valid.
   "r2_buckets": [
     {
       "binding": "FILES",
       "bucket_name": "printqueue-files",
+    },
+    {
+      "binding": "IMAGES",
+      "bucket_name": "inventory-images",
     },
   ],
   // Täglich 3:30 UTC: Dateien abgeschlossener Aufträge nach 90 Tagen löschen; sonntags zusätzlich Backup in R2
@@ -31,8 +37,13 @@
   "vars": {
     // Basis-URL der Inventar-App für die Filamentauswahl, z. B. https://inventory-app.<name>.workers.dev; leer = aus.
     // Lokal per .dev.vars überschreiben (siehe .dev.vars.example). Token: `wrangler secret put INVENTORY_API_TOKEN`.
+    // Only read until the switch-over: once the flag `inventory_migrated` is set (an import sets it), the app uses
+    // its own inventory tables. Empty = always the own tables.
     "INVENTORY_URL": "https://inventory-app.f-frankreiter.workers.dev",
+    // Base URL printed into the QR labels of the inventory (empty = the address of the app).
+    "PUBLIC_BASE_URL": "",
   },
+  // Until the switch-over only (see INVENTORY_URL).
   // Weg zur Inventar-App im selben Cloudflare-Konto (workers.dev → workers.dev per fetch gibt Fehler 1042).
   // Name = "name" aus der wrangler.jsonc der Inventar-App. Für localhost-Adressen wird er nicht benutzt.
   "services": [

@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { formatPrice, pricePerKg, roundPrice, stockValue, type PricedItem } from '../../src/shared/price';
+import {
+  formatPrice,
+  pricePerKg,
+  roundPrice,
+  stockValue,
+  type PricedItem,
+} from '../../../src/shared/inventory/price';
 
 const part = (overrides: Partial<PricedItem> = {}): PricedItem => ({
   item_type: 'part',

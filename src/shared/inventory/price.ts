@@ -5,7 +5,7 @@
 //           Preis je kg = price / nenngewicht_g × 1000, Wert des Rests = price × quantity / nenngewicht_g.
 
 import { numberAttribute } from './filament';
-import { LOCALES, type Language } from './i18n/core';
+import { LOCALES, type Language } from '../i18n/core';
 import type { Attributes, ItemType, StockLevel } from './schemas';
 
 export const PRICE_MAX = 1_000_000;

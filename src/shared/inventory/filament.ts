@@ -5,7 +5,7 @@
 // Synchronisation = sobald leergewicht_g bekannt ist, gilt immer bruttogewicht_g = leergewicht_g + quantity
 // Name            = Material [Zusatz] Farbe, z. B. „PLA Basic Weiß“ (Ausnahmen setzt man von Hand)
 
-import { formatNumber, type Language } from './i18n/core';
+import { formatNumber, type Language } from '../i18n/core';
 import type { AttributeValue, Attributes } from './schemas';
 
 export const FILAMENT_UNIT = 'g';

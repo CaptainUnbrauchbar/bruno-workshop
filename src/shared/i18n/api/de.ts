@@ -1,6 +1,9 @@
 // API-Texte, Deutsch (Form von en.ts; ein fehlender oder überzähliger Schlüssel ist ein Typfehler).
 
 import { formatBytes } from '../../format';
+import { MAX_CATEGORY_FIELDS, MAX_SUMMARY_KEYS } from '../../inventory/categories';
+import { IMAGE_MAX_BYTES } from '../../inventory/images';
+import { CATEGORY_NAME_MAX_LENGTH, MAX_ATTRIBUTES, NAME_MAX_LENGTH } from '../../inventory/limits';
 import {
   MAX_COMMENT_LENGTH,
   MAX_FILES_PER_JOB,
@@ -129,10 +132,97 @@ export const de = {
     inventoryPartNotFound: 'Teil in der Inventar-App nicht gefunden.',
     inventoryHttp: (status: number) => `Die Inventar-App antwortet mit HTTP ${status}.`,
     inventoryNoImage: 'Die Inventar-App liefert kein Bild.',
-    inventoryNotConfigured: 'Die Inventar-App ist nicht eingerichtet (INVENTORY_URL).',
     chooseSpool: 'Zum Abziehen bitte eine Spule wählen.',
     spoolGone: 'Die Spule gibt es im Inventar nicht (mehr).',
     notDeducted: 'Der Verbrauch wurde nicht abgezogen.',
+  },
+
+  inventory: {
+    imageTypeExpected: 'Erwartet wird ein Bild als image/webp oder image/jpeg.',
+    imageTooLarge: `Das Bild ist größer als ${Math.round(IMAGE_MAX_BYTES / 1024)} KB.`,
+    imageBodyEmpty: 'Der Body ist leer – erwartet wird das Bild.',
+    imageInvalid: (type) => `Die Datei ist kein gültiges ${type}-Bild.`,
+    imageNotFound: 'Bild wurde nicht gefunden.',
+
+    categoryNotFound: (id) => `Kategorie #${id} wurde nicht gefunden.`,
+    categoryExists: (name) => `Die Kategorie „${name}“ gibt es schon.`,
+    categoryBuiltinRename: (name) => `„${name}“ ist eine Standardkategorie und kann nicht umbenannt werden.`,
+    categoryBuiltinDelete: (name) => `„${name}“ ist eine Standardkategorie und kann nicht gelöscht werden.`,
+    categoryIssue: (issue) => {
+      switch (issue.code) {
+        case 'duplicate_field':
+          return `Das Feld „${issue.key}“ gibt es schon`;
+        case 'builtin_weight_field':
+          return `„${issue.key}“ ist bei Filament fest eingebaut`;
+        case 'default_not_number':
+          return 'Vorbelegung muss eine Zahl sein';
+        case 'default_not_color':
+          return 'Vorbelegung als Farbwert wie #1A1A1A';
+        case 'default_not_text':
+          return 'Vorbelegung muss Text sein';
+        case 'summary_not_field':
+          return `„${issue.key}“ ist kein Feld dieser Kategorie`;
+        case 'summary_duplicate':
+          return `„${issue.key}“ steht doppelt in der Liste`;
+      }
+    },
+
+    itemNotFound: (id) => `Teil #${id} wurde nicht gefunden.`,
+    locationMissing: (id) => `Lagerort #${id} existiert nicht.`,
+    unknownLocation: 'Unbekannter Lagerort',
+    nameMissingFilament: 'Name fehlt: `name` oder `material`/`farbe_name` angeben',
+    estimatedStock: (name) =>
+      `„${name}“ hat einen geschätzten Bestand (Wenig/Mittel/Viel) statt einer Anzahl. Füllstand per PATCH ` +
+      '{ "stock_level": "low" | "medium" | "high" } setzen oder mit { "stock_level": null, "quantity": … } aufs ' +
+      'Zählen umstellen.',
+    weighOnlyFilament: 'Nur Filamente können gewogen werden. Für Bauteile die Menge anpassen.',
+    tareMissing:
+      'Für dieses Filament ist kein Leergewicht der Spule (leergewicht_g) hinterlegt. Bitte zuerst eintragen.',
+    tareMissingShort: 'Leergewicht fehlt',
+
+    locationNotFound: (id) => `Lagerort #${id} wurde nicht gefunden.`,
+    parentMissing: (id) => `Übergeordneter Ort #${id} existiert nicht.`,
+    locationCycle: 'Ein Ort kann nicht in sich selbst oder in einen seiner Unterorte verschoben werden.',
+    locationNotEmpty: (name, children, items) => {
+      const parts: string[] = [];
+      if (children > 0) parts.push(children === 1 ? '1 Unterort' : `${children} Unterorte`);
+      if (items > 0) parts.push(items === 1 ? '1 Teil' : `${items} Teile`);
+      return `„${name}“ enthält noch ${parts.join(' und ')}. Verschiebe oder lösche sie zuerst.`;
+    },
+    locationNotEmptyShort: (name) => `„${name}“ ist nicht leer und kann nicht gelöscht werden.`,
+
+    importNotEmpty: (locations, categories, items) =>
+      `Das Inventar enthält schon Daten (${plural(locations, 'Lagerort', 'Lagerorte')}, ` +
+      `${plural(categories, 'Kategorie', 'Kategorien')}, ${plural(items, 'Teil', 'Teile')}). Ein Import ersetzt ` +
+      'alles. Zum Bestätigen mit replace=true wiederholen.',
+    importDuplicateId: (id) => `ID ${id} kommt mehrfach vor`,
+    importDuplicateCategory: (name) =>
+      `Die Kategorie „${name}“ kommt mehrfach vor (Groß-/Kleinschreibung zählt nicht)`,
+    importParentMissing: (id) => `Übergeordneter Ort #${id} fehlt in der Datei`,
+    importLocationCycle: 'Die Lagerorte bilden einen Kreis',
+    importLocationMissing: (id) => `Lagerort #${id} fehlt in der Datei`,
+
+    validation: {
+      attribute_value: 'Attributwerte müssen Text, Zahl oder true/false sein',
+      attribute_key: 'Ungültiger Attribut-Schlüssel: nur a–z, 0–9 und _, Beginn mit Buchstabe',
+      too_many_attributes: `Höchstens ${MAX_ATTRIBUTES} Attribute pro Teil`,
+      name_empty: 'Name darf nicht leer sein',
+      name_too_long: `Name ist zu lang (max. ${NAME_MAX_LENGTH} Zeichen)`,
+      not_negative: 'Darf nicht negativ sein',
+      price_too_high: 'Preis ist zu hoch',
+      category_empty: 'Kategorie darf nicht leer sein',
+      weight_not_negative: 'Gewicht darf nicht negativ sein',
+      field_key_pattern: 'Schlüssel: nur a–z, 0–9 und _, Beginn mit Buchstabe',
+      label_empty: 'Bezeichnung darf nicht leer sein',
+      category_name_too_long: `Name ist zu lang (max. ${CATEGORY_NAME_MAX_LENGTH} Zeichen)`,
+      too_many_fields: `Höchstens ${MAX_CATEGORY_FIELDS} Felder pro Kategorie`,
+      too_many_summary: `Höchstens ${MAX_SUMMARY_KEYS} Felder auf der Karte`,
+      import_shape:
+        'Erwartet wird ein Inventar-Export mit `locations`, `categories` und `items` (oben oder unter `inventory`)',
+      filament_unit: 'Filament hat immer die Einheit g',
+      filament_not_estimated: 'Nur Bauteile können einen geschätzten Bestand haben, Filament wird gewogen',
+      filament_category: 'Filament-Kategorien haben die Einheit g und werden nie geschätzt',
+    },
   },
 
   push: {

@@ -1,4 +1,6 @@
 // Filament: Spulen aus der Inventar-App, Auswahl im Auftrag, Verbrauch beim Fertigmelden.
+// These tests cover the old HTTP integration, which stays active while INVENTORY_URL is set and the flag
+// `inventory_migrated` is not. The app's own tables (the default) and the switch: inventory/spools.test.ts.
 import { describe, expect, it } from 'vitest';
 import type { ErrorResponse, FilamentOverview, Job } from '../../src/shared/schemas';
 import {
@@ -51,8 +53,12 @@ const patch = (cookie: string, id: number, body: unknown) =>
   call(`/api/admin/jobs/${id}`, { method: 'PATCH', cookie, body, env: INVENTORY_ENV });
 
 describe('GET /api/filaments', () => {
-  it('ohne Inventar-App: nicht verbunden, kein Fehler', async () => {
-    expect(await overview()).toEqual({ connected: false, error: null, spools: [] });
+  it('without INVENTORY_URL: spools from the own tables, nothing is fetched', async () => {
+    const calls = stubOutbound(() => new Response('unexpected', { status: 599 }));
+    const result = await overview();
+    expect(result).toMatchObject({ connected: true, error: null });
+    expect(result.spools.map((s) => s.id)).toEqual([7, 8]);
+    expect(calls).toHaveLength(0);
   });
 
   it('Spulen mit Rest, Preis je kg aus Spulenpreis und Nenngewicht', async () => {
@@ -242,7 +248,7 @@ describe('Verbrauch beim Fertigmelden', () => {
     expect(items[0]?.quantity).toBe(787);
   });
 
-  it('ohne Inventar: Kosten mit dem typischen Materialpreis, kein Abzug', async () => {
+  it('without a spool: cost from the typical price of the material, nothing deducted', async () => {
     const admin = await loginAs('admin');
     const job = await json<Job>(
       await call('/api/admin/jobs/3', {
@@ -252,13 +258,6 @@ describe('Verbrauch beim Fertigmelden', () => {
       }),
     );
     expect(job).toMatchObject({ filament_used_g: 10, filament_cost_eur: 0.2, filament_deducted: false });
-
-    const noInventory = await call('/api/admin/jobs/2', {
-      method: 'PATCH',
-      cookie: admin,
-      body: { filament: { spool_id: 7, grams: 10, deduct: true } },
-    });
-    expect(noInventory.status).toBe(400);
   });
 
   it('Inventar-Fehler beim Abziehen: 502, Auftrag unverändert', async () => {

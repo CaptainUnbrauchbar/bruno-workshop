@@ -1,4 +1,4 @@
-import { createExecutionContext, waitOnExecutionContext } from 'cloudflare:test';
+import { applyD1Migrations, createExecutionContext, reset, waitOnExecutionContext } from 'cloudflare:test';
 import { env } from 'cloudflare:workers';
 import { expect, vi } from 'vitest';
 import type { Bindings } from '../../src/worker/env';
@@ -10,6 +10,17 @@ export const ORIGIN = 'https://druck.test';
 // Inventar-App über das abgefangene `fetch` (stubOutbound). Einzelne Tests können einen eigenen mitgeben.
 const { INVENTORY: _unbound, ...testEnv } = env;
 const baseEnv: Bindings = testEnv;
+
+/**
+ * Empties the database and the buckets, applies the migrations and loads the seed (db/seed.sql). setup.ts does
+ * this before every test; a test calls it itself to continue in a fresh database.
+ */
+export async function resetDatabase(): Promise<void> {
+  await reset();
+  await applyD1Migrations(env.DB, env.TEST_MIGRATIONS);
+  const statements = env.TEST_SEED.flatMap((m) => m.queries).map((sql) => env.DB.prepare(sql));
+  await env.DB.batch(statements);
+}
 
 /** Seed-Zugänge (db/seed.sql). */
 export const USERS = {

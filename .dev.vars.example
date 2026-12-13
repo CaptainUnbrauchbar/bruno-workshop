@@ -1,7 +1,13 @@
 # Lokale Variablen für `npm run dev` – kopieren nach .dev.vars (wird nicht eingecheckt).
 
-# Inventar-App für die Filamentauswahl (läuft lokal auf Port 5173, diese App auf 5174). Leer = aus.
-INVENTORY_URL=http://localhost:5173
+# Filament for the request form comes from the app's own inventory tables. Only until the switch-over the deployed
+# app still asks the former inventory-app (INVENTORY_URL in wrangler.jsonc, as long as the flag
+# `inventory_migrated` is not set). Locally: leave it empty, so the own tables are used.
+INVENTORY_URL=
 
-# Bearer-Token der Inventar-App (dort API_TOKEN). Lokal meist nicht nötig, wenn dort AUTH_DISABLED=true gilt.
+# Only together with INVENTORY_URL: Bearer token of the former inventory-app.
 INVENTORY_API_TOKEN=
+
+# Base URL printed into the QR labels of the inventory, e.g. the address of this machine in the local network for a
+# test with the phone. Empty = the address of the app.
+PUBLIC_BASE_URL=

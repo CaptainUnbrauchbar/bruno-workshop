@@ -1,4 +1,5 @@
-// HTTP-Routen für Kategorien (Felder im Formular, Standard-Einheit, Chips auf der Card).
+// HTTP-Routen für Kategorien (Felder im Formular, Standard-Einheit, Chips auf der Card). Nur für Admins
+// (/api/admin/*).
 
 import { createRoute } from '@hono/zod-openapi';
 import {
@@ -6,21 +7,36 @@ import {
   CategoryListSchema,
   CategoryPatchSchema,
   CategorySchema,
-} from '../../shared/schemas';
-import { requestLanguage } from '../lib/i18n';
-import { IdParamSchema, createRouter, errorResponses, jsonBody, jsonContent } from '../lib/openapi';
-import { createCategory, deleteCategory, listCategories, updateCategory } from '../services/categories';
+} from '../../../shared/inventory/schemas';
+import { requestLanguage } from '../../lib/language';
+import {
+  IdParamSchema,
+  createRouter,
+  errorResponses,
+  forbiddenResponse,
+  jsonBody,
+  jsonContent,
+} from '../../lib/openapi';
+import {
+  createCategory,
+  deleteCategory,
+  listCategories,
+  updateCategory,
+} from '../../services/inventory/categories';
 
-const tags = ['Kategorien'];
+const tags = ['Inventar: Kategorien'];
 const app = createRouter();
 
 app.openapi(
   createRoute({
     method: 'get',
-    path: '/api/categories',
+    path: '/api/admin/inventory/categories',
     tags,
     summary: 'Alle Kategorien mit Feldern und Anzahl Teile',
-    responses: { 200: jsonContent(CategoryListSchema, 'Alle Kategorien, alphabetisch') },
+    responses: {
+      200: jsonContent(CategoryListSchema, 'Alle Kategorien, alphabetisch'),
+      403: forbiddenResponse,
+    },
   }),
   async (c) => c.json({ categories: await listCategories(c.env.DB) }, 200),
 );
@@ -28,7 +44,7 @@ app.openapi(
 app.openapi(
   createRoute({
     method: 'post',
-    path: '/api/categories',
+    path: '/api/admin/inventory/categories',
     tags,
     summary: 'Kategorie anlegen',
     description: 'Name ohne Beachtung der Groß-/Kleinschreibung eindeutig (sonst 409).',
@@ -36,20 +52,17 @@ app.openapi(
     responses: {
       201: jsonContent(CategorySchema, 'Angelegte Kategorie'),
       400: errorResponses[400],
+      403: forbiddenResponse,
       409: errorResponses[409],
     },
   }),
-  async (c) =>
-    c.json(
-      await createCategory(c.env.DB, c.req.valid('json'), requestLanguage(c.req.header('Accept-Language'))),
-      201,
-    ),
+  async (c) => c.json(await createCategory(c.env.DB, c.req.valid('json'), requestLanguage(c)), 201),
 );
 
 app.openapi(
   createRoute({
     method: 'patch',
-    path: '/api/categories/{id}',
+    path: '/api/admin/inventory/categories/{id}',
     tags,
     summary: 'Kategorie ändern oder umbenennen',
     description:
@@ -59,6 +72,7 @@ app.openapi(
     responses: {
       200: jsonContent(CategorySchema, 'Geänderte Kategorie'),
       400: errorResponses[400],
+      403: forbiddenResponse,
       404: errorResponses[404],
       409: errorResponses[409],
     },
@@ -69,14 +83,19 @@ app.openapi(
 app.openapi(
   createRoute({
     method: 'delete',
-    path: '/api/categories/{id}',
+    path: '/api/admin/inventory/categories/{id}',
     tags,
     summary: 'Kategorie löschen',
     description:
       'Ihre Teile kommen nach „Sonstiges“ (Filament nach „Filament“), die Werte bleiben als Attribute erhalten. ' +
       '„Filament“ und „Sonstiges“ lassen sich nicht löschen (409).',
     request: { params: IdParamSchema },
-    responses: { 204: { description: 'Gelöscht' }, 404: errorResponses[404], 409: errorResponses[409] },
+    responses: {
+      204: { description: 'Gelöscht' },
+      403: forbiddenResponse,
+      404: errorResponses[404],
+      409: errorResponses[409],
+    },
   }),
   async (c) => {
     await deleteCategory(c.env.DB, c.req.valid('param').id);

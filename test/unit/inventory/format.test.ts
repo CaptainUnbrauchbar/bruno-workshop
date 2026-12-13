@@ -7,7 +7,7 @@ import {
   parseNumber,
   toInputString,
   tokenizeSearch,
-} from '../../src/shared/format';
+} from '../../../src/shared/inventory/format';
 
 describe('parseNumber', () => {
   it('akzeptiert Komma und Punkt', () => {

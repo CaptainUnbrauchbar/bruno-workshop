@@ -1,5 +1,5 @@
-// Bindings des Workers. `Env` (D1 `DB`, R2 `FILES`, Variable `INVENTORY_URL`) erzeugt `npm run cf-typegen` aus
-// wrangler.jsonc in worker-configuration.d.ts. Nutzer und PINs stehen in D1.
+// Bindings des Workers. `Env` (D1 `DB`, R2 `FILES` und `IMAGES`, Variablen `INVENTORY_URL` und `PUBLIC_BASE_URL`)
+// erzeugt `npm run cf-typegen` aus wrangler.jsonc in worker-configuration.d.ts. Nutzer und PINs stehen in D1.
 //
 // Optional und deshalb hier von Hand typisiert (kein Pflicht-Secret, die App läuft auch ohne):
 // - INVENTORY_API_TOKEN: Bearer-Token der Inventar-App (`wrangler secret put INVENTORY_API_TOKEN`).

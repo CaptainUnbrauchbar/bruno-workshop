@@ -7,7 +7,7 @@ import {
   quantityFromAttributes,
   roundWeight,
   syncFilament,
-} from '../../src/shared/filament';
+} from '../../../src/shared/inventory/filament';
 
 describe('netWeight', () => {
   it('ist brutto − leer', () => {

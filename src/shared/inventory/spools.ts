@@ -1,7 +1,7 @@
 // Leergewichte von Filament-Spulen je Hersteller (Schätzwerte aus der Liste des Nutzers, 2026-12-11).
 // Nur Vorschläge im Formular: Eine leere Spule zu wiegen ist genauer.
 
-import type { Language } from './i18n/core';
+import type { Language } from '../i18n/core';
 
 export interface SpoolWeight {
   hersteller: string;

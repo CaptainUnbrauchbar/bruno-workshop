@@ -4,6 +4,7 @@
 import { z } from 'zod';
 import type { ValidationKey } from './i18n/api';
 import { LANGUAGES } from './i18n/core';
+import { InventoryExportSchema } from './inventory/schemas';
 import {
   COLOR_MODES,
   FILE_KINDS,
@@ -242,7 +243,7 @@ export const JobSchema = z
     color: z.string().nullable().meta({ description: 'Nur 3D: Wunschfarbe' }),
     color_hex: z.string().nullable().meta({ description: 'Nur 3D: Farbwert der gewählten Spule' }),
     spool_id: IdSchema.nullable().meta({
-      description: 'Nur 3D: gewählte bzw. verbrauchte Spule (Teile-ID in der Inventar-App)',
+      description: 'Nur 3D: gewählte bzw. verbrauchte Spule (Teile-ID im Inventar)',
     }),
     filament_used_g: z.number().nullable().meta({ description: 'Verbrauch beim Fertigmelden in g' }),
     filament_cost_eur: z.number().nullable().meta({ description: 'Filamentkosten beim Fertigmelden in €' }),
@@ -461,7 +462,7 @@ export const ReadMarkSchema = z
   .meta({ id: 'ReadMark', description: 'Bis zu diesem Eintrag gelesen' });
 
 // ---------------------------------------------------------------------------------------------------------
-// Filament (aus der Inventar-App)
+// Filament (aus dem Inventar)
 // ---------------------------------------------------------------------------------------------------------
 
 export const SpoolSchema = z
@@ -487,7 +488,11 @@ export type Spool = z.infer<typeof SpoolSchema>;
 
 export const FilamentOverviewSchema = z
   .object({
-    connected: z.boolean().meta({ description: 'Inventar-App ist eingerichtet und erreichbar' }),
+    connected: z.boolean().meta({
+      description:
+        'Es gibt Filament im Inventar zur Auswahl. `false`: kein Filament im Inventar angelegt (dann bietet die ' +
+        'App ihre Grundauswahl an) oder, bis zur Umstellung, die frühere Inventar-App ist nicht erreichbar',
+    }),
     error: z.string().nullable().meta({ description: 'Warum das Inventar gerade nicht verfügbar ist' }),
     spools: z.array(SpoolSchema).meta({ description: 'Filamentspulen mit Rest > 0' }),
   })
@@ -596,6 +601,7 @@ export const ExportSchema = z
     users: z.array(UserSchema).meta({ description: 'Ohne PIN-Hashes' }),
     jobs: z.array(JobSchema),
     events: z.array(JobEventSchema),
+    inventory: InventoryExportSchema,
   })
   .meta({ id: 'Export', description: 'Alle Daten außer PINs, Sessions, Tokens und den Dateien selbst' });
 export type Export = z.infer<typeof ExportSchema>;

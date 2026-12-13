@@ -1,13 +1,25 @@
-// Teile-Fotos in R2: hochladen, entfernen, ausliefern.
+// Teile-Fotos in R2 (Bucket IMAGES): hochladen, entfernen, ausliefern. Nur für Admins (/api/admin/*).
 
 import { createRoute, z } from '@hono/zod-openapi';
-import { IMAGE_KEY_PATTERN, IMAGE_MAX_BYTES, IMAGE_TYPES, isImageType } from '../../shared/images';
-import { ErrorResponseSchema, ItemSchema } from '../../shared/schemas';
-import { notFound, payloadTooLarge, unsupportedMediaType, validationError } from '../lib/errors';
-import { IdParamSchema, createRouter, errorResponses, jsonContent } from '../lib/openapi';
-import { getItem, setItemImage } from '../services/items';
+import {
+  IMAGE_KEY_PATTERN,
+  IMAGE_MAX_BYTES,
+  IMAGE_TYPES,
+  isImageType,
+} from '../../../shared/inventory/images';
+import { ItemSchema } from '../../../shared/inventory/schemas';
+import { ErrorResponseSchema } from '../../../shared/schemas';
+import { notFound, payloadTooLarge, unsupportedMediaType, validationError } from '../../lib/errors';
+import {
+  IdParamSchema,
+  createRouter,
+  errorResponses,
+  forbiddenResponse,
+  jsonContent,
+} from '../../lib/openapi';
+import { getItem, setItemImage } from '../../services/inventory/items';
 
-const tags = ['Bilder'];
+const tags = ['Inventar: Bilder'];
 const app = createRouter();
 const errorContent = { 'application/json': { schema: ErrorResponseSchema } };
 const binary = z.string().meta({ format: 'binary' });
@@ -33,7 +45,7 @@ async function deleteQuietly(bucket: R2Bucket, key: string | null) {
 app.openapi(
   createRoute({
     method: 'put',
-    path: '/api/items/{id}/image',
+    path: '/api/admin/inventory/items/{id}/image',
     tags,
     summary: 'Foto hochladen oder ersetzen',
     description: `Body: das Bild selbst (\`image/webp\` oder \`image/jpeg\`, höchstens ${maxKb} KB). Die App komprimiert vorher auf 800 px Breite und < 100 KB. Ein vorhandenes Foto wird ersetzt und gelöscht.`,
@@ -47,6 +59,7 @@ app.openapi(
     responses: {
       200: jsonContent(ItemSchema, 'Teil mit neuem `image_key`'),
       400: errorResponses[400],
+      403: forbiddenResponse,
       404: errorResponses[404],
       413: { description: `Größer als ${maxKb} KB`, content: errorContent },
       415: { description: 'Weder WebP noch JPEG', content: errorContent },
@@ -55,17 +68,17 @@ app.openapi(
   async (c) => {
     const { id } = c.req.valid('param');
     const type = (c.req.header('Content-Type') ?? '').split(';')[0]?.trim().toLowerCase() ?? '';
-    if (!isImageType(type)) throw unsupportedMediaType((m) => m.imageTypeExpected);
+    if (!isImageType(type)) throw unsupportedMediaType((m) => m.inventory.imageTypeExpected);
     if (Number(c.req.header('Content-Length') ?? 0) > IMAGE_MAX_BYTES) {
-      throw payloadTooLarge((m) => m.imageTooLarge);
+      throw payloadTooLarge((m) => m.inventory.imageTooLarge);
     }
     await getItem(c.env.DB, id); // 404, bevor etwas in R2 landet
 
     const bytes = new Uint8Array(await c.req.arrayBuffer());
-    if (bytes.byteLength > IMAGE_MAX_BYTES) throw payloadTooLarge((m) => m.imageTooLarge);
-    if (bytes.byteLength === 0) throw validationError((m) => m.imageBodyEmpty);
+    if (bytes.byteLength > IMAGE_MAX_BYTES) throw payloadTooLarge((m) => m.inventory.imageTooLarge);
+    if (bytes.byteLength === 0) throw validationError((m) => m.inventory.imageBodyEmpty);
     if (!matchesType(bytes, type))
-      throw validationError((m) => m.imageInvalid(IMAGE_TYPES[type].toUpperCase()));
+      throw validationError((m) => m.inventory.imageInvalid(IMAGE_TYPES[type].toUpperCase()));
 
     const key = `items/${id}/${crypto.randomUUID()}.${IMAGE_TYPES[type]}`;
     await c.env.IMAGES.put(key, bytes, { httpMetadata: { contentType: type } });
@@ -83,11 +96,15 @@ app.openapi(
 app.openapi(
   createRoute({
     method: 'delete',
-    path: '/api/items/{id}/image',
+    path: '/api/admin/inventory/items/{id}/image',
     tags,
     summary: 'Foto entfernen',
     request: { params: IdParamSchema },
-    responses: { 200: jsonContent(ItemSchema, 'Teil ohne Foto'), 404: errorResponses[404] },
+    responses: {
+      200: jsonContent(ItemSchema, 'Teil ohne Foto'),
+      403: forbiddenResponse,
+      404: errorResponses[404],
+    },
   }),
   async (c) => {
     const { item, previousKey } = await setItemImage(c.env.DB, c.req.valid('param').id, null);
@@ -99,7 +116,7 @@ app.openapi(
 // Der Key enthält Schrägstriche (items/7/….webp), daher eine Hono-Route mit Regex-Parameter.
 app.openAPIRegistry.registerPath({
   method: 'get',
-  path: '/api/images/{key}',
+  path: '/api/admin/inventory/images/{key}',
   tags,
   summary: 'Foto ausliefern',
   description:
@@ -114,15 +131,16 @@ app.openAPIRegistry.registerPath({
       description: 'Das Bild',
       content: { 'image/webp': { schema: binary }, 'image/jpeg': { schema: binary } },
     },
+    403: forbiddenResponse,
     404: errorResponses[404],
   },
 });
 
-app.get('/api/images/:key{.+}', async (c) => {
+app.get('/api/admin/inventory/images/:key{.+}', async (c) => {
   const key = c.req.param('key');
-  if (!IMAGE_KEY_PATTERN.test(key)) throw notFound((m) => m.imageNotFound);
+  if (!IMAGE_KEY_PATTERN.test(key)) throw notFound((m) => m.inventory.imageNotFound);
   const object = await c.env.IMAGES.get(key);
-  if (!object) throw notFound((m) => m.imageNotFound);
+  if (!object) throw notFound((m) => m.inventory.imageNotFound);
   const headers = new Headers();
   object.writeHttpMetadata(headers);
   headers.set('ETag', object.httpEtag);

@@ -1,17 +1,21 @@
-// Einzige Quelle für Validierung, Typen und OpenAPI (über `.meta({ id })`). Nur reines zod, kein Hono.
+// Inventory (admin section): the single source for validation, types and OpenAPI (via `.meta({ id })`). Pure zod,
+// no Hono. Errors, sign-in, tokens and backups use the schemas of the printing queue (../schemas.ts).
 import { z } from 'zod';
+import type { InventoryValidationKey } from '../i18n/api';
 import { MAX_CATEGORY_FIELDS, MAX_SUMMARY_KEYS } from './categories';
-import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from './password';
-import type { ValidationKey } from './i18n/api/en';
-import { LANGUAGES } from './i18n/core';
-import { CATEGORY_NAME_MAX_LENGTH, MAX_ATTRIBUTES, NAME_MAX_LENGTH, TOKEN_NAME_MAX_LENGTH } from './limits';
+import {
+  CATEGORY_NAME_MAX_LENGTH,
+  INVENTORY_VALIDATION_PREFIX,
+  MAX_ATTRIBUTES,
+  NAME_MAX_LENGTH,
+} from './limits';
 import { PRICE_MAX } from './price';
 
 export { MAX_ATTRIBUTES, NAME_MAX_LENGTH } from './limits';
 
-// Eigene Meldungen sind Schlüssel aus dem API-Wörterbuch (i18n/api), übersetzt wird je Anfrage im Worker
-// (zodToAppError). zods eigene Meldungen stellt der Worker auf die Standardsprache ein.
-const msg = (key: ValidationKey) => key;
+// Own messages are keys of the section `inventory.validation` in the API catalog (i18n/api); the worker translates
+// them per request (zodToAppError). zod's built-in messages come in the instance's default language.
+const msg = (key: InventoryValidationKey) => `${INVENTORY_VALIDATION_PREFIX}${key}`;
 
 // ---------------------------------------------------------------------------------------------------------
 // Grundtypen
@@ -23,11 +27,6 @@ export const ItemTypeSchema = z.enum(ITEM_TYPES).meta({
   description: '`part` = Bauteil/Kleinteil, `filament` = 3D-Druck-Filament (Einheit immer g)',
 });
 export type ItemType = z.infer<typeof ItemTypeSchema>;
-
-export const LanguageSchema = z.enum(LANGUAGES).meta({
-  id: 'Language',
-  description: 'Sprache der Oberfläche und der Meldungen: `en` (English), `de` (Deutsch)',
-});
 
 export const StockLevelSchema = z.enum(['low', 'medium', 'high']).meta({
   id: 'StockLevel',
@@ -80,35 +79,6 @@ const priceField = z
   .min(0, { error: msg('not_negative') })
   .max(PRICE_MAX, { error: msg('price_too_high') })
   .nullable();
-
-export const ErrorCodeSchema = z.enum([
-  'not_found',
-  'validation_error',
-  'conflict',
-  'unauthorized',
-  'forbidden',
-  'rate_limited',
-  'not_configured',
-  'internal',
-]);
-export type ErrorCode = z.infer<typeof ErrorCodeSchema>;
-
-export const ErrorResponseSchema = z
-  .object({
-    error: z.object({
-      code: ErrorCodeSchema,
-      message: z.string().meta({
-        description:
-          'Für Menschen lesbare Meldung in der Sprache der Anfrage (`Accept-Language`, sonst Standard der Instanz)',
-      }),
-      details: z
-        .array(z.object({ path: z.string(), message: z.string() }))
-        .optional()
-        .meta({ description: 'Nur bei `validation_error`: betroffene Felder' }),
-    }),
-  })
-  .meta({ id: 'Error' });
-export type ErrorResponse = z.infer<typeof ErrorResponseSchema>;
 
 // ---------------------------------------------------------------------------------------------------------
 // Lagerorte
@@ -409,128 +379,190 @@ export const CategoryListSchema = z
   .meta({ id: 'CategoryList' });
 
 // ---------------------------------------------------------------------------------------------------------
-// Export
+// Export and import (restore from backup), switch-over from the old inventory-app
 // ---------------------------------------------------------------------------------------------------------
 
-export const ExportSchema = z
+export const INVENTORY_TABLES = ['locations', 'categories', 'items'] as const;
+export type InventoryTable = (typeof INVENTORY_TABLES)[number];
+
+/** IDs and counters in a file: far inside the range JavaScript numbers hold exactly, with room for the margin. */
+const MAX_STORED_ID = 1_000_000_000_000;
+const sequenceField = z.number().int().min(0).max(MAX_STORED_ID);
+const storedId = IdSchema.max(MAX_STORED_ID);
+
+export const InventorySequencesSchema = z
+  .object({ locations: sequenceField, categories: sequenceField, items: sequenceField })
+  .meta({
+    id: 'InventorySequences',
+    description:
+      'AUTOINCREMENT-Zähler je Tabelle: die höchste je vergebene ID (auch gelöschter Zeilen). Neue Zeilen ' +
+      'bekommen eine höhere, damit gedruckte QR-Etiketten nie auf ein anderes Teil zeigen.',
+  });
+export type InventorySequences = z.infer<typeof InventorySequencesSchema>;
+
+export const InventoryExportSchema = z
   .object({
-    exported_at: TimestampSchema,
     locations: z.array(LocationSchema),
     categories: z.array(CategorySchema),
     items: z.array(ItemSchema),
-  })
-  .meta({ id: 'Export' });
-export type Export = z.infer<typeof ExportSchema>;
-
-export const BackupSchema = z
-  .object({
-    name: z.string().meta({ example: 'inventar-2026-12-13T03-00-00Z.json' }),
-    size: z.number().int().min(0).meta({ description: 'Größe in Bytes' }),
-    created_at: TimestampSchema,
-  })
-  .meta({ id: 'Backup', description: 'Gespeichertes Backup (Inhalt wie `GET /api/export`) in R2' });
-export type Backup = z.infer<typeof BackupSchema>;
-
-export const BackupListSchema = z
-  .object({ backups: z.array(BackupSchema).meta({ description: 'Neueste zuerst' }) })
-  .meta({ id: 'BackupList' });
-
-// ---------------------------------------------------------------------------------------------------------
-// Anmeldung
-// ---------------------------------------------------------------------------------------------------------
-
-export const LoginSchema = z
-  .object({
-    password: z
-      .string()
-      .min(1, { error: msg('password_required') })
-      .max(PASSWORD_MAX_LENGTH)
-      .meta({ description: 'Das in der App gesetzte Passwort, sonst der Wert von `APP_PASSWORD`' }),
-  })
-  .meta({ id: 'Login', example: { password: '1234' } });
-export type Login = z.infer<typeof LoginSchema>;
-
-export const PasswordChangeSchema = z
-  .object({
-    current_password: z
-      .string()
-      .min(1, { error: msg('current_password_required') })
-      .max(PASSWORD_MAX_LENGTH),
-    new_password: z
-      .string()
-      .min(PASSWORD_MIN_LENGTH, {
-        error: msg('new_password_too_short'),
-      })
-      .max(PASSWORD_MAX_LENGTH, {
-        error: msg('new_password_too_long'),
-      }),
+    sequences: InventorySequencesSchema,
   })
   .meta({
-    id: 'PasswordChange',
-    example: { current_password: '12345678', new_password: 'vier-zufaellige-woerter-reichen' },
+    id: 'InventoryExport',
+    description: 'Alle Lagerorte, Kategorien und Teile. Fotos sind nicht enthalten, sie liegen in R2.',
   });
-export type PasswordChange = z.infer<typeof PasswordChangeSchema>;
+export type InventoryExport = z.infer<typeof InventoryExportSchema>;
 
-export const AuthStatusSchema = z
+// The import reads only what is stored: derived fields of an export (`path`, `depth`, counts, `location_path`,
+// `is_low`) are unknown keys here and dropped. It checks what the tables themselves require and nothing more, so
+// that every row the old database accepted comes over unchanged (no trimming, no length limits). One exception: an
+// item needs a category name, because the import creates the category if the file does not have it.
+/** As the CHECK `length(trim(name)) > 0` of the tables: SQLite's trim() removes spaces only. */
+const nonBlank = (key: InventoryValidationKey) =>
+  z.string().refine((value) => /[^ ]/.test(value), { error: msg(key) });
+const storedTimestamp = z.string();
+const storedAmount = z.number().min(0, { error: msg('not_negative') });
+
+const ImportLocationSchema = z.object({
+  id: storedId,
+  name: nonBlank('name_empty'),
+  parent_id: storedId.nullable(),
+  notes: z.string().nullable(),
+  created_at: storedTimestamp,
+});
+export type ImportLocation = z.infer<typeof ImportLocationSchema>;
+
+const ImportCategorySchema = z
   .object({
-    authenticated: z
-      .boolean()
-      .meta({ description: 'Session-Cookie oder Bearer-Token gültig (oder Anmeldung abgeschaltet)' }),
-    auth_required: z.boolean().meta({ description: '`false` nur lokal mit `AUTH_DISABLED=true`' }),
-    password_configured: z.boolean().meta({
-      description:
-        '`false`: `APP_PASSWORD` oder `SESSION_SECRET` fehlt (oder das Secret ist zu kurz), die API ' +
-        'verweigert den Zugriff',
+    id: storedId,
+    name: nonBlank('name_empty'),
+    item_type: ItemTypeSchema,
+    unit: z.string(),
+    estimate: z.boolean(),
+    fields: z.array(FieldDefSchema),
+    summary: z.array(z.string()),
+    created_at: storedTimestamp,
+    updated_at: storedTimestamp,
+  })
+  .refine((c) => c.item_type !== 'filament' || (c.unit === 'g' && !c.estimate), {
+    error: msg('filament_category'),
+    path: ['unit'],
+  });
+export type ImportCategory = z.infer<typeof ImportCategorySchema>;
+
+const ImportItemSchema = z
+  .object({
+    id: storedId,
+    item_type: ItemTypeSchema,
+    name: nonBlank('name_empty'),
+    category: nonBlank('category_empty'),
+    location_id: storedId.nullable(),
+    quantity: storedAmount,
+    min_quantity: storedAmount.nullable(),
+    stock_level: StockLevelSchema.nullable(),
+    unit: z.string(),
+    price: storedAmount.nullable(),
+    image_key: z.string().nullable(),
+    notes: z.string().nullable(),
+    attributes: z.record(z.string(), AttributeValueSchema),
+    created_at: storedTimestamp,
+    updated_at: storedTimestamp,
+  })
+  .refine((item) => item.item_type !== 'filament' || item.unit === 'g', {
+    error: msg('filament_unit'),
+    path: ['unit'],
+  })
+  .refine((item) => item.item_type === 'part' || item.stock_level === null, {
+    error: msg('filament_not_estimated'),
+    path: ['stock_level'],
+  });
+export type ImportItem = z.infer<typeof ImportItemSchema>;
+
+const ImportDataSchema = z.object({
+  locations: z.array(ImportLocationSchema),
+  categories: z.array(ImportCategorySchema),
+  items: z.array(ImportItemSchema),
+  sequences: InventorySequencesSchema.partial().optional().meta({
+    description:
+      'Optional: Zähler aus dem Export. Gilt je Tabelle, wenn er höher ist als die höchste importierte ID + 1000.',
+  }),
+});
+export type InventoryImportData = z.infer<typeof ImportDataSchema>;
+
+export const InventoryImportSchema = z
+  .object({
+    ...ImportDataSchema.partial().shape,
+    inventory: ImportDataSchema.optional().meta({
+      description: 'Inventar-Teil eines Exports dieser App (`GET /api/admin/export`)',
     }),
+  })
+  .refine(
+    (file) =>
+      file.inventory !== undefined ||
+      (file.locations !== undefined && file.categories !== undefined && file.items !== undefined),
+    { error: msg('import_shape') },
+  )
+  .meta({
+    id: 'InventoryImport',
+    description:
+      'Entweder der Export der früheren Inventar-App (`locations`, `categories`, `items` auf oberster Ebene) oder ' +
+      'ein Export dieser App (`inventory` mit denselben drei Listen). Abgeleitete Felder (`path`, `depth`, ' +
+      '`item_count`, `child_count`, `location_path`, `is_low`) und alles andere in der Datei werden ignoriert.',
+  });
+export type InventoryImport = z.infer<typeof InventoryImportSchema>;
+
+export const InventoryImportQuerySchema = z.object({
+  replace: z.enum(['1', '0', 'true', 'false']).optional().meta({
+    description: '`true` = vorhandene Lagerorte, Kategorien und Teile ausdrücklich ersetzen',
+  }),
+});
+
+const countField = z.number().int().min(0);
+
+export const InventoryCountsSchema = z
+  .object({ locations: countField, categories: countField, items: countField })
+  .meta({ id: 'InventoryCounts' });
+export type InventoryCounts = z.infer<typeof InventoryCountsSchema>;
+
+export const InventoryImportResultSchema = z
+  .object({
+    imported: InventoryCountsSchema.meta({ description: 'Zeilen aus der Datei' }),
+    added_categories: z.array(z.string()).meta({
+      description:
+        'Zusätzlich angelegt: „Filament“ und „Sonstiges“, falls sie fehlten, und Kategorien, die Teile nennen, ' +
+        'die Datei aber nicht enthält',
+    }),
+    replaced: InventoryCountsSchema.meta({ description: 'Zeilen, die vorher da waren und ersetzt wurden' }),
+    sequences: InventorySequencesSchema,
+  })
+  .meta({ id: 'InventoryImportResult' });
+export type InventoryImportResult = z.infer<typeof InventoryImportResultSchema>;
+
+export const InventoryStatusSchema = z
+  .object({
+    source: z.enum(['local', 'remote']).meta({
+      description:
+        'Woher Filamentauswahl, Spulenfotos und Abzug kommen: `local` = eigene Tabellen, `remote` = die frühere ' +
+        'Inventar-App (nur solange `INVENTORY_URL` gesetzt und `migrated` nicht gesetzt ist)',
+    }),
+    migrated: z.boolean().meta({ description: 'Schalter `inventory_migrated`; ein Import setzt ihn' }),
+    migrated_at: TimestampSchema.nullable(),
+    remote_configured: z.boolean().meta({ description: '`INVENTORY_URL` ist gesetzt' }),
+    counts: InventoryCountsSchema,
+    sequences: InventorySequencesSchema,
     public_base_url: z
       .string()
       .nullable()
       .meta({ description: 'Basis-URL für QR-Etiketten (`PUBLIC_BASE_URL`), `null` = Origin der App' }),
-    language: LanguageSchema.nullable().meta({
-      description: 'Im Konto gewählte Sprache; `null` = Standard der Instanz (oder nicht angemeldet)',
-    }),
-    default_language: LanguageSchema.meta({ description: 'Standardsprache der Instanz (app.config.ts)' }),
   })
-  .meta({ id: 'AuthStatus' });
-export type AuthStatus = z.infer<typeof AuthStatusSchema>;
+  .meta({ id: 'InventoryStatus' });
+export type InventoryStatus = z.infer<typeof InventoryStatusSchema>;
 
-export const AccountPatchSchema = z
+export const InventoryStatusPatchSchema = z
   .object({
-    language: LanguageSchema.nullable().meta({
-      description: 'Sprache des Kontos; `null` = zurück zum Standard der Instanz',
+    migrated: z.boolean().meta({
+      description:
+        '`false` = wieder die frühere Inventar-App lesen (Weg zurück), `true` = die eigenen Tabellen nutzen',
     }),
   })
-  .meta({ id: 'AccountPatch', example: { language: 'de' } });
-export type AccountPatch = z.infer<typeof AccountPatchSchema>;
-
-// ---------------------------------------------------------------------------------------------------------
-// API-Tokens für Skripte und KI-Agenten
-// ---------------------------------------------------------------------------------------------------------
-
-export const ApiTokenSchema = z
-  .object({
-    id: IdSchema,
-    name: z.string(),
-    prefix: z.string().meta({ description: 'Anfang des Tokens zum Wiedererkennen', example: 'inv_3fA9x' }),
-    created_at: TimestampSchema,
-    last_used_at: TimestampSchema.nullable().meta({ description: 'Höchstens stündlich aktualisiert' }),
-  })
-  .meta({ id: 'ApiToken' });
-export type ApiToken = z.infer<typeof ApiTokenSchema>;
-
-export const ApiTokenListSchema = z.object({ tokens: z.array(ApiTokenSchema) }).meta({ id: 'ApiTokenList' });
-
-export const ApiTokenCreateSchema = z
-  .object({
-    name: z
-      .string()
-      .trim()
-      .min(1, { error: msg('token_name_required') })
-      .max(TOKEN_NAME_MAX_LENGTH, { error: msg('token_name_too_long') }),
-  })
-  .meta({ id: 'ApiTokenCreate', example: { name: 'Claude' } });
-
-export const ApiTokenCreatedSchema = ApiTokenSchema.extend({
-  token: z.string().meta({ description: 'Nur jetzt sichtbar, danach nicht mehr abrufbar' }),
-}).meta({ id: 'ApiTokenCreated' });
-export type ApiTokenCreated = z.infer<typeof ApiTokenCreatedSchema>;
+  .meta({ id: 'InventoryStatusPatch', example: { migrated: false } });

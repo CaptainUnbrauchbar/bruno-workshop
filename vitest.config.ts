@@ -31,6 +31,11 @@ export default defineConfig({
                 INVENTORY_API_TOKEN: '',
                 TEST_MIGRATIONS: await readD1Migrations(fromRoot('./migrations')),
                 TEST_SEED: await readD1Migrations(fromRoot('./db')),
+                // The nine migrations of the former inventory-app: the reference for the schema test
+                // (test/api/inventory/schema.test.ts), never applied to a real database from here.
+                TEST_INVENTORY_MIGRATIONS: await readD1Migrations(
+                  fromRoot('./test/fixtures/inventory-migrations'),
+                ),
               },
             },
           })),

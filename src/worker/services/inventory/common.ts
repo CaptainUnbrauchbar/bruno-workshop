@@ -1,11 +1,12 @@
-// Gemeinsame SQL-Bausteine und Hilfsfunktionen der Services. Statische SQL-Fragmente, Werte immer per .bind().
+// Gemeinsame SQL-Bausteine und Hilfsfunktionen der Inventar-Services. Statische SQL-Fragmente, Werte immer per
+// .bind(). `nowIso` kommt aus ../common.ts.
 
-import { AttributeValueSchema, type Attributes, type Item, type Location } from '../../shared/schemas';
-
-/** ISO-8601 UTC ohne Millisekunden, z. B. 2026-12-11T14:03:00Z. */
-export function nowIso(date = new Date()): string {
-  return date.toISOString().replace(/\.\d{3}Z$/, 'Z');
-}
+import {
+  AttributeValueSchema,
+  type Attributes,
+  type Item,
+  type Location,
+} from '../../../shared/inventory/schemas';
 
 /**
  * Rekursiver CTE über alle Lagerorte: Pfad ("Regal › Kiste"), Tiefe und Sortierschlüssel.

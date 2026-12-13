@@ -1,11 +1,13 @@
-// Filament: Spulen aus der Inventar-App für die Auswahl im Auftragsformular, dazu ihre Fotos.
+// Filament: Spulen aus dem Inventar für die Auswahl im Auftragsformular, dazu ihre Fotos. Das Inventar sind die
+// eigenen Tabellen; nur bis zur Umstellung noch die frühere Inventar-App (services/inventory/switchover.ts).
 
 import { createRoute, z } from '@hono/zod-openapi';
 import { FilamentOverviewSchema } from '../../shared/schemas';
 import { notFound } from '../lib/errors';
 import { requestMessages } from '../lib/language';
 import { createRouter, errorResponses, jsonContent } from '../lib/openapi';
-import { fetchSpoolImage, filamentOverview, inventoryConfig } from '../services/inventory';
+import { filamentOverview } from '../services/inventory/spools';
+import { spoolSource } from '../services/inventory/switchover';
 
 const tags = ['Filament'];
 const app = createRouter();
@@ -18,14 +20,16 @@ app.openapi(
     tags,
     summary: 'Filamentspulen',
     description:
-      'Spulen mit Rest aus der Inventar-App (Material, Farbe, Rest in g, Preis je kg, Foto). Ohne eingerichtete ' +
-      'oder erreichbare Inventar-App `connected: false`; die Materialbeschreibungen kennt die App selbst.',
+      'Spulen mit Rest aus dem Inventar (Material, Farbe, Rest in g, Preis je kg, Foto). Bis zur Umstellung auf ' +
+      'die eigenen Tabellen kommen sie aus der früheren Inventar-App; ist die nicht erreichbar, ' +
+      '`connected: false` mit Grund. Die Materialbeschreibungen kennt die App selbst.',
     responses: { 200: jsonContent(FilamentOverviewSchema, 'Spulen') },
   }),
-  async (c) => c.json(await filamentOverview(inventoryConfig(c.env), requestMessages(c)), 200),
+  async (c) => c.json(await filamentOverview(await spoolSource(c.env), requestMessages(c)), 200),
 );
 
-// Foto: aus der Inventar-App durchgereicht, die es nur mit Token herausgibt. In OpenAPI nur beschrieben.
+// Foto: aus dem Bucket IMAGES bzw. bis zur Umstellung aus der früheren Inventar-App durchgereicht, die es nur mit
+// Token herausgibt. In OpenAPI nur beschrieben.
 app.openAPIRegistry.registerPath({
   method: 'get',
   path: '/api/filaments/{id}/image/{name}',
@@ -33,7 +37,7 @@ app.openAPIRegistry.registerPath({
   summary: 'Foto einer Spule',
   description:
     'Die URL steht als `image_url` an der Spule; `name` wechselt mit jedem neuen Foto. Veraltete Namen, Spulen ' +
-    'ohne Foto oder ohne eingerichtete Inventar-App → 404. `Cache-Control: private, max-age=31536000, immutable`.',
+    'ohne Foto → 404. `Cache-Control: private, max-age=31536000, immutable`.',
   request: {
     params: z.object({
       id: z.coerce.number().int().positive().meta({ example: 7 }),
@@ -52,9 +56,9 @@ app.openAPIRegistry.registerPath({
 
 app.get('/api/filaments/:id/image/:name', async (c) => {
   const id = Number(c.req.param('id'));
-  const config = inventoryConfig(c.env);
-  if (!config || !Number.isInteger(id) || id <= 0) throw notFound((m) => m.errors.photoNotFound);
-  const image = await fetchSpoolImage(config, id, c.req.param('name'));
+  if (!Number.isInteger(id) || id <= 0) throw notFound((m) => m.errors.photoNotFound);
+  const source = await spoolSource(c.env);
+  const image = await source.fetchImage(id, c.req.param('name'));
   return new Response(image.body, {
     headers: {
       'Content-Type': image.contentType,

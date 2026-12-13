@@ -8,8 +8,8 @@ import {
   FILAMENT_CATEGORY,
   categoryIssues,
   isProtectedCategory,
-} from '../../shared/categories';
-import type { Language } from '../../shared/i18n/core';
+} from '../../../shared/inventory/categories';
+import type { Language } from '../../../shared/i18n/core';
 import {
   FieldDefSchema,
   type Category,
@@ -17,9 +17,9 @@ import {
   type CategoryPatch,
   type FieldDef,
   type ItemType,
-} from '../../shared/schemas';
-import { conflict, notFound, validationError } from '../lib/errors';
-import { nowIso } from './common';
+} from '../../../shared/inventory/schemas';
+import { conflict, notFound, validationError } from '../../lib/errors';
+import { nowIso } from '../common';
 
 interface CategoryRow {
   id: number;
@@ -77,7 +77,7 @@ export async function listCategories(db: D1Database): Promise<Category[]> {
 
 export async function getCategory(db: D1Database, id: number): Promise<Category> {
   const row = await db.prepare(`${CATEGORY_SELECT} WHERE c.id = ?`).bind(id).first<CategoryRow>();
-  if (!row) throw notFound((m) => m.categoryNotFound(id));
+  if (!row) throw notFound((m) => m.inventory.categoryNotFound(id));
   return mapCategory(row);
 }
 
@@ -128,8 +128,8 @@ function assertValid(itemType: ItemType, fields: FieldDef[], summary: string[]):
   const first = issues[0];
   if (first) {
     throw validationError(
-      (m) => m.categoryIssue(first),
-      issues.map((issue) => ({ path: issue.path, message: (m) => m.categoryIssue(issue) })),
+      (m) => m.inventory.categoryIssue(first),
+      issues.map((issue) => ({ path: issue.path, message: (m) => m.inventory.categoryIssue(issue) })),
     );
   }
 }
@@ -143,7 +143,7 @@ async function assertNameFree(db: D1Database, name: string, ownId?: number): Pro
     .prepare('SELECT id, name FROM categories WHERE name = ?')
     .bind(name)
     .first<{ id: number; name: string }>();
-  if (other && other.id !== ownId) throw conflict((m) => m.categoryExists(other.name));
+  if (other && other.id !== ownId) throw conflict((m) => m.inventory.categoryExists(other.name));
 }
 
 export async function createCategory(
@@ -177,7 +177,7 @@ export async function createCategory(
     if (!row) throw new Error('INSERT lieferte keine ID');
     return getCategory(db, row.id);
   } catch (err) {
-    if (isUniqueViolation(err)) throw conflict((m) => m.categoryExists(input.name));
+    if (isUniqueViolation(err)) throw conflict((m) => m.inventory.categoryExists(input.name));
     throw err;
   }
 }
@@ -191,7 +191,7 @@ export async function updateCategory(db: D1Database, id: number, patch: Category
   const renamed = name !== existing.name;
   if (renamed) {
     if (isProtectedCategory(existing.name)) {
-      throw conflict((m) => m.categoryBuiltinRename(existing.name));
+      throw conflict((m) => m.inventory.categoryBuiltinRename(existing.name));
     }
     await assertNameFree(db, name, id);
   }
@@ -230,7 +230,7 @@ export async function updateCategory(db: D1Database, id: number, patch: Category
   try {
     await db.batch(statements);
   } catch (err) {
-    if (isUniqueViolation(err)) throw conflict((m) => m.categoryExists(name));
+    if (isUniqueViolation(err)) throw conflict((m) => m.inventory.categoryExists(name));
     throw err;
   }
   return getCategory(db, id);
@@ -243,7 +243,7 @@ export async function updateCategory(db: D1Database, id: number, patch: Category
 export async function deleteCategory(db: D1Database, id: number): Promise<void> {
   const existing = await getCategory(db, id);
   if (isProtectedCategory(existing.name)) {
-    throw conflict((m) => m.categoryBuiltinDelete(existing.name));
+    throw conflict((m) => m.inventory.categoryBuiltinDelete(existing.name));
   }
   const now = nowIso();
   await db.batch([

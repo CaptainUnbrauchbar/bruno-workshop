@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { STOCK_LEVELS, applyDelta, isLowStock } from '../../src/shared/stock';
+import { STOCK_LEVELS, applyDelta, isLowStock } from '../../../src/shared/inventory/stock';
 
 describe('isLowStock', () => {
   it('gezählt: bald leer, wenn der Mindestbestand erreicht ist', () => {

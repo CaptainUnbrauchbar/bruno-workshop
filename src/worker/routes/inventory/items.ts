@@ -1,4 +1,4 @@
-// HTTP-Routen für Teile: Validierung (zod) → Service → JSON.
+// HTTP-Routen für Teile: Validierung (zod) → Service → JSON. Nur für Admins (/api/admin/*, src/worker/index.ts).
 
 import { createRoute } from '@hono/zod-openapi';
 import {
@@ -9,9 +9,16 @@ import {
   ItemPatchSchema,
   ItemSchema,
   WeighSchema,
-} from '../../shared/schemas';
-import { requestLanguage } from '../lib/i18n';
-import { IdParamSchema, createRouter, errorResponses, jsonBody, jsonContent } from '../lib/openapi';
+} from '../../../shared/inventory/schemas';
+import { requestLanguage } from '../../lib/language';
+import {
+  IdParamSchema,
+  createRouter,
+  errorResponses,
+  forbiddenResponse,
+  jsonBody,
+  jsonContent,
+} from '../../lib/openapi';
 import {
   adjustQuantity,
   createItem,
@@ -20,21 +27,25 @@ import {
   listItems,
   updateItem,
   weighFilament,
-} from '../services/items';
+} from '../../services/inventory/items';
 
-const tags = ['Teile'];
+const tags = ['Inventar: Teile'];
 const app = createRouter();
 
 app.openapi(
   createRoute({
     method: 'get',
-    path: '/api/items',
+    path: '/api/admin/inventory/items',
     tags,
     summary: 'Teile auflisten und suchen',
     description:
       '`q` wird in Wörter zerlegt; jedes Wort muss in Name, Kategorie, Notizen, Ortspfad oder einem Attributwert vorkommen.',
     request: { query: ItemListQuerySchema },
-    responses: { 200: jsonContent(ItemListSchema, 'Gefilterte Liste'), 400: errorResponses[400] },
+    responses: {
+      200: jsonContent(ItemListSchema, 'Gefilterte Liste'),
+      400: errorResponses[400],
+      403: forbiddenResponse,
+    },
   }),
   async (c) => {
     const query = c.req.valid('query');
@@ -52,21 +63,21 @@ app.openapi(
 app.openapi(
   createRoute({
     method: 'post',
-    path: '/api/items',
+    path: '/api/admin/inventory/items',
     tags,
     summary: 'Teil anlegen',
     description:
       'Bei Filament mit `leergewicht_g` und `bruttogewicht_g` berechnet der Server `quantity`. ' +
       'Ohne `name` baut er bei Filament den Namen aus `material`, `zusatz` und `farbe_name`.',
     request: { body: jsonBody(ItemCreateSchema) },
-    responses: { 201: jsonContent(ItemSchema, 'Angelegtes Teil'), 400: errorResponses[400] },
+    responses: {
+      201: jsonContent(ItemSchema, 'Angelegtes Teil'),
+      400: errorResponses[400],
+      403: forbiddenResponse,
+    },
   }),
   async (c) => {
-    const item = await createItem(
-      c.env.DB,
-      c.req.valid('json'),
-      requestLanguage(c.req.header('Accept-Language')),
-    );
+    const item = await createItem(c.env.DB, c.req.valid('json'), requestLanguage(c));
     return c.json(item, 201);
   },
 );
@@ -74,11 +85,11 @@ app.openapi(
 app.openapi(
   createRoute({
     method: 'get',
-    path: '/api/items/{id}',
+    path: '/api/admin/inventory/items/{id}',
     tags,
     summary: 'Teil abrufen',
     request: { params: IdParamSchema },
-    responses: { 200: jsonContent(ItemSchema, 'Das Teil'), 404: errorResponses[404] },
+    responses: { 200: jsonContent(ItemSchema, 'Das Teil'), 403: forbiddenResponse, 404: errorResponses[404] },
   }),
   async (c) => c.json(await getItem(c.env.DB, c.req.valid('param').id), 200),
 );
@@ -86,7 +97,7 @@ app.openapi(
 app.openapi(
   createRoute({
     method: 'patch',
-    path: '/api/items/{id}',
+    path: '/api/admin/inventory/items/{id}',
     tags,
     summary: 'Teil bearbeiten',
     description:
@@ -95,6 +106,7 @@ app.openapi(
     responses: {
       200: jsonContent(ItemSchema, 'Geändertes Teil'),
       400: errorResponses[400],
+      403: forbiddenResponse,
       404: errorResponses[404],
     },
   }),
@@ -107,12 +119,12 @@ app.openapi(
 app.openapi(
   createRoute({
     method: 'delete',
-    path: '/api/items/{id}',
+    path: '/api/admin/inventory/items/{id}',
     tags,
     summary: 'Teil löschen',
     description: 'Löscht auch das zugehörige Bild.',
     request: { params: IdParamSchema },
-    responses: { 204: { description: 'Gelöscht' }, 404: errorResponses[404] },
+    responses: { 204: { description: 'Gelöscht' }, 403: forbiddenResponse, 404: errorResponses[404] },
   }),
   async (c) => {
     const { image_key } = await deleteItem(c.env.DB, c.req.valid('param').id);
@@ -131,7 +143,7 @@ app.openapi(
 app.openapi(
   createRoute({
     method: 'post',
-    path: '/api/items/{id}/adjust',
+    path: '/api/admin/inventory/items/{id}/adjust',
     tags,
     summary: 'Menge ändern (±)',
     description: 'Atomar, die Menge wird nie negativ. Bei Filament wird `bruttogewicht_g` mitgeführt.',
@@ -139,6 +151,7 @@ app.openapi(
     responses: {
       200: jsonContent(ItemSchema, 'Teil mit neuer Menge'),
       400: errorResponses[400],
+      403: forbiddenResponse,
       404: errorResponses[404],
     },
   }),
@@ -151,7 +164,7 @@ app.openapi(
 app.openapi(
   createRoute({
     method: 'post',
-    path: '/api/items/{id}/weigh',
+    path: '/api/admin/inventory/items/{id}/weigh',
     tags,
     summary: 'Filament-Spule wiegen',
     description:
@@ -160,6 +173,7 @@ app.openapi(
     responses: {
       200: jsonContent(ItemSchema, 'Filament mit neuem Restgewicht'),
       400: errorResponses[400],
+      403: forbiddenResponse,
       404: errorResponses[404],
     },
   }),

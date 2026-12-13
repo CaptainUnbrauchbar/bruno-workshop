@@ -1,4 +1,4 @@
-// HTTP-Routen für Lagerorte.
+// HTTP-Routen für Lagerorte. Nur für Admins (/api/admin/*).
 
 import { createRoute, z } from '@hono/zod-openapi';
 import {
@@ -7,26 +7,36 @@ import {
   LocationListSchema,
   LocationPatchSchema,
   LocationSchema,
-} from '../../shared/schemas';
-import { IdParamSchema, createRouter, errorResponses, jsonBody, jsonContent } from '../lib/openapi';
+} from '../../../shared/inventory/schemas';
+import {
+  IdParamSchema,
+  createRouter,
+  errorResponses,
+  forbiddenResponse,
+  jsonBody,
+  jsonContent,
+} from '../../lib/openapi';
 import {
   createLocation,
   deleteLocation,
   getLocationDetail,
   listLocations,
   updateLocation,
-} from '../services/locations';
+} from '../../services/inventory/locations';
 
-const tags = ['Lagerorte'];
+const tags = ['Inventar: Lagerorte'];
 const app = createRouter();
 
 app.openapi(
   createRoute({
     method: 'get',
-    path: '/api/locations',
+    path: '/api/admin/inventory/locations',
     tags,
     summary: 'Alle Lagerorte (flach, in Baumreihenfolge)',
-    responses: { 200: jsonContent(LocationListSchema, 'Alle Orte mit Pfad, Tiefe und Anzahl') },
+    responses: {
+      200: jsonContent(LocationListSchema, 'Alle Orte mit Pfad, Tiefe und Anzahl'),
+      403: forbiddenResponse,
+    },
   }),
   async (c) => c.json({ locations: await listLocations(c.env.DB) }, 200),
 );
@@ -34,11 +44,15 @@ app.openapi(
 app.openapi(
   createRoute({
     method: 'post',
-    path: '/api/locations',
+    path: '/api/admin/inventory/locations',
     tags,
     summary: 'Lagerort anlegen',
     request: { body: jsonBody(LocationCreateSchema) },
-    responses: { 201: jsonContent(LocationSchema, 'Angelegter Ort'), 400: errorResponses[400] },
+    responses: {
+      201: jsonContent(LocationSchema, 'Angelegter Ort'),
+      400: errorResponses[400],
+      403: forbiddenResponse,
+    },
   }),
   async (c) => c.json(await createLocation(c.env.DB, c.req.valid('json')), 201),
 );
@@ -46,7 +60,7 @@ app.openapi(
 app.openapi(
   createRoute({
     method: 'get',
-    path: '/api/locations/{id}',
+    path: '/api/admin/inventory/locations/{id}',
     tags,
     summary: 'Lagerort mit Unterorten und Teilen',
     request: {
@@ -58,7 +72,11 @@ app.openapi(
           .meta({ description: '`1` = auch Teile aus allen Unterorten' }),
       }),
     },
-    responses: { 200: jsonContent(LocationDetailSchema, 'Ort mit Inhalt'), 404: errorResponses[404] },
+    responses: {
+      200: jsonContent(LocationDetailSchema, 'Ort mit Inhalt'),
+      403: forbiddenResponse,
+      404: errorResponses[404],
+    },
   }),
   async (c) => {
     const { recursive } = c.req.valid('query');
@@ -74,7 +92,7 @@ app.openapi(
 app.openapi(
   createRoute({
     method: 'patch',
-    path: '/api/locations/{id}',
+    path: '/api/admin/inventory/locations/{id}',
     tags,
     summary: 'Lagerort umbenennen oder verschieben',
     description: 'Ein Ort kann nicht in sich selbst oder einen seiner Unterorte verschoben werden (409).',
@@ -82,6 +100,7 @@ app.openapi(
     responses: {
       200: jsonContent(LocationSchema, 'Geänderter Ort'),
       400: errorResponses[400],
+      403: forbiddenResponse,
       404: errorResponses[404],
       409: errorResponses[409],
     },
@@ -92,12 +111,17 @@ app.openapi(
 app.openapi(
   createRoute({
     method: 'delete',
-    path: '/api/locations/{id}',
+    path: '/api/admin/inventory/locations/{id}',
     tags,
     summary: 'Lagerort löschen',
     description: 'Nur möglich, wenn der Ort weder Unterorte noch Teile enthält (sonst 409).',
     request: { params: IdParamSchema },
-    responses: { 204: { description: 'Gelöscht' }, 404: errorResponses[404], 409: errorResponses[409] },
+    responses: {
+      204: { description: 'Gelöscht' },
+      403: forbiddenResponse,
+      404: errorResponses[404],
+      409: errorResponses[409],
+    },
   }),
   async (c) => {
     await deleteLocation(c.env.DB, c.req.valid('param').id);

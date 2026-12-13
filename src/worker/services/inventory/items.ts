@@ -1,7 +1,7 @@
 // Teile: Logik und SQL. Kein Hono-Import – nutzbar für HTTP-Routen und später für MCP.
 
-import { defaultUnit } from '../../shared/categories';
-import type { Language } from '../../shared/i18n/core';
+import { defaultUnit } from '../../../shared/inventory/categories';
+import type { Language } from '../../../shared/i18n/core';
 import {
   FILAMENT_UNIT,
   filamentName,
@@ -10,9 +10,9 @@ import {
   quantityFromAttributes,
   roundWeight,
   syncFilament,
-} from '../../shared/filament';
-import { tokenizeSearch } from '../../shared/format';
-import { roundPrice } from '../../shared/price';
+} from '../../../shared/inventory/filament';
+import { tokenizeSearch } from '../../../shared/inventory/format';
+import { roundPrice } from '../../../shared/inventory/price';
 import {
   NAME_MAX_LENGTH,
   type Attributes,
@@ -20,8 +20,10 @@ import {
   type ItemCreate,
   type ItemPatch,
   type ItemType,
-} from '../../shared/schemas';
-import { notFound, validationError, type Msg } from '../lib/errors';
+} from '../../../shared/inventory/schemas';
+import type { Msg } from '../../../shared/i18n/api';
+import { notFound, validationError } from '../../lib/errors';
+import { nowIso } from '../common';
 import { ensureCategoryStatement, lookupCategory } from './categories';
 import {
   IS_LOW_SQL,
@@ -29,7 +31,6 @@ import {
   LOCATION_TREE_CTE,
   escapeLike,
   mapItem,
-  nowIso,
   parseAttributes,
   type ItemRow,
 } from './common';
@@ -112,7 +113,7 @@ export async function findItem(db: D1Database, id: number): Promise<Item | null>
 
 export async function getItem(db: D1Database, id: number): Promise<Item> {
   const item = await findItem(db, id);
-  if (!item) throw notFound((m) => m.itemNotFound(id));
+  if (!item) throw notFound((m) => m.inventory.itemNotFound(id));
   return item;
 }
 
@@ -121,8 +122,8 @@ async function assertLocationExists(db: D1Database, locationId: number | null | 
   const row = await db.prepare('SELECT 1 AS ok FROM locations WHERE id = ?').bind(locationId).first();
   if (!row) {
     throw validationError(
-      (m) => m.locationMissing(locationId),
-      [{ path: 'location_id', message: (m) => m.unknownLocation }],
+      (m) => m.inventory.locationMissing(locationId),
+      [{ path: 'location_id', message: (m) => m.inventory.unknownLocation }],
     );
   }
 }
@@ -151,11 +152,11 @@ function nameForCreate(input: ItemCreate, lang: Language): string {
   const name = input.name ?? (input.item_type === 'filament' ? filamentName(input.attributes, lang) : '');
   if (name === '') {
     const message: Msg = (m) =>
-      input.item_type === 'filament' ? m.nameMissingFilament : m.validation.name_empty;
+      input.item_type === 'filament' ? m.inventory.nameMissingFilament : m.inventory.validation.name_empty;
     throw validationError(message, [{ path: 'name', message }]);
   }
   if (name.length > NAME_MAX_LENGTH) {
-    const message: Msg = (m) => m.validation.name_too_long;
+    const message: Msg = (m) => m.inventory.validation.name_too_long;
     throw validationError(message, [{ path: 'name', message }]);
   }
   return name;
@@ -277,7 +278,7 @@ export async function deleteItem(db: D1Database, id: number): Promise<{ image_ke
     .prepare('DELETE FROM items WHERE id = ? RETURNING image_key')
     .bind(id)
     .first<{ image_key: string | null }>();
-  if (!row) throw notFound((m) => m.itemNotFound(id));
+  if (!row) throw notFound((m) => m.inventory.itemNotFound(id));
   return row;
 }
 
@@ -291,7 +292,7 @@ export async function setItemImage(
     .prepare('SELECT image_key FROM items WHERE id = ?')
     .bind(id)
     .first<{ image_key: string | null }>();
-  if (!row) throw notFound((m) => m.itemNotFound(id));
+  if (!row) throw notFound((m) => m.inventory.itemNotFound(id));
   await db
     .prepare('UPDATE items SET image_key = ?, updated_at = ? WHERE id = ?')
     .bind(imageKey, nowIso(), id)
@@ -314,7 +315,7 @@ export async function adjustQuantity(db: D1Database, id: number, delta: number):
     .first<{ item_type: ItemType; quantity: number; attributes: string }>();
   if (!row) {
     const item = await getItem(db, id); // wirft 404, falls es das Teil nicht gibt
-    throw validationError((m) => m.estimatedStock(item.name));
+    throw validationError((m) => m.inventory.estimatedStock(item.name));
   }
 
   if (row.item_type === 'filament') {
@@ -334,13 +335,13 @@ export async function adjustQuantity(db: D1Database, id: number, delta: number):
 export async function weighFilament(db: D1Database, id: number, bruttogewicht: number): Promise<Item> {
   const item = await getItem(db, id);
   if (item.item_type !== 'filament') {
-    throw validationError((m) => m.weighOnlyFilament);
+    throw validationError((m) => m.inventory.weighOnlyFilament);
   }
   const leer = numberAttribute(item.attributes, 'leergewicht_g');
   if (leer === undefined) {
     throw validationError(
-      (m) => m.tareMissing,
-      [{ path: 'attributes.leergewicht_g', message: (m) => m.tareMissingShort }],
+      (m) => m.inventory.tareMissing,
+      [{ path: 'attributes.leergewicht_g', message: (m) => m.inventory.tareMissingShort }],
     );
   }
   const quantity = netWeight(bruttogewicht, leer);

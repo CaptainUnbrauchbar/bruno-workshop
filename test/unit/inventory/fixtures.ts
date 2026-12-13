@@ -1,7 +1,7 @@
 // Testdaten für Unit-Tests der Client-Logik (ohne API).
 
-import { buildCategoryIndex } from '../../src/shared/categories';
-import type { CategoryTemplate, Item, Location } from '../../src/shared/schemas';
+import { buildCategoryIndex } from '../../../src/shared/inventory/categories';
+import type { CategoryTemplate, Item, Location } from '../../../src/shared/inventory/schemas';
 
 export function makeItem(overrides: Partial<Item> & Pick<Item, 'id' | 'name'>): Item {
   return {

@@ -22,7 +22,8 @@ import {
 import { inBackground, pushContext } from '../lib/background';
 import { IdParamSchema, createRouter, errorResponses, jsonBody, jsonContent } from '../lib/openapi';
 import { deleteObjects } from '../services/files';
-import { inventoryConfig, resolveFilamentUsage } from '../services/inventory';
+import { resolveFilamentUsage } from '../services/inventory/spools';
+import { spoolSource } from '../services/inventory/switchover';
 import {
   adminUpdateJob,
   assertFilamentUsable,
@@ -84,7 +85,7 @@ app.openapi(
     description:
       'Zeitstempel setzt der Server. Zurück auf `queued`: aus dem Druck an die Spitze der Warteschlange, sonst ans ' +
       'Ende. Statuswechsel und Nachricht landen im Verlauf; der Besitzer bekommt eine Push-Benachrichtigung. ' +
-      '`filament.deduct` zieht den Verbrauch über die Inventar-App von der Spule ab (einmal je Auftrag).',
+      '`filament.deduct` zieht den Verbrauch im Inventar von der Spule ab (einmal je Auftrag).',
     request: { params: IdParamSchema, body: jsonBody(AdminJobPatchSchema) },
     responses: {
       200: jsonContent(JobSchema, 'Geänderter Auftrag'),
@@ -104,7 +105,7 @@ app.openapi(
       // Vor dem Abziehen prüfen, damit nichts doppelt vom Inventar abgeht.
       const job = await getJob(c.env.DB, actor.id, id);
       assertFilamentUsable(job, patch.filament);
-      filament = await resolveFilamentUsage(inventoryConfig(c.env), job.material, patch.filament);
+      filament = await resolveFilamentUsage(await spoolSource(c.env), job.material, patch.filament);
     }
     const { job, statusChanged } = await adminUpdateJob(c.env.DB, actor, id, {
       status: patch.status,
@@ -197,7 +198,9 @@ app.openapi(
     path: '/api/admin/export',
     tags: systemTags,
     summary: 'Export (JSON)',
-    description: 'Nutzer ohne PINs, alle Aufträge und der Verlauf. Dateien sind nicht enthalten.',
+    description:
+      'Nutzer ohne PINs, alle Aufträge, der Verlauf und das Inventar (Lagerorte, Kategorien, Teile, Zähler der ' +
+      'IDs). Dateien und Fotos sind nicht enthalten.',
     responses: { 200: jsonContent(ExportSchema, 'Alle Daten'), 403: forbiddenResponse },
   }),
   async (c) => {
@@ -214,7 +217,8 @@ app.openapi(
     path: '/api/admin/backups',
     tags: systemTags,
     summary: 'Backups',
-    description: 'Gespeicherte Backups in R2. Der Cron legt sonntags eins an; die neuesten 5 bleiben.',
+    description:
+      'Gespeicherte Backups in R2 (Aufträge und Inventar). Der Cron legt sonntags eins an; die neuesten 5 bleiben.',
     responses: { 200: jsonContent(BackupListSchema, 'Backups'), 403: forbiddenResponse },
   }),
   async (c) => c.json({ backups: await listBackups(c.env.FILES) }, 200),

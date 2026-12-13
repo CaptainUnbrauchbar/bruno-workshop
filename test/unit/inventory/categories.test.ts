@@ -6,14 +6,14 @@ import {
   defaultUnit,
   isProtectedCategory,
   templateForItem,
-} from '../../src/shared/categories';
+} from '../../../src/shared/inventory/categories';
 import {
   AttributesSchema,
   CategoryCreateSchema,
   FieldDefSchema,
   type CategoryTemplate,
-} from '../../src/shared/schemas';
-import { SPOOL_BRANDS, SPOOL_WEIGHTS, spoolsFor } from '../../src/shared/spools';
+} from '../../../src/shared/inventory/schemas';
+import { SPOOL_BRANDS, SPOOL_WEIGHTS, spoolsFor } from '../../../src/shared/inventory/spools';
 import { CATEGORIES, categoryIndex } from './fixtures';
 
 describe('Startbestand der Kategorien', () => {
@@ -196,7 +196,7 @@ describe('AttributesSchema', () => {
 
   it('meldet ungültige Keys mit Schlüssel der Meldung (übersetzt der Worker je Anfrage) und Pfad', () => {
     const issue = AttributesSchema.safeParse({ 'Länge mm': 10 }).error?.issues[0];
-    expect(issue?.message).toBe('attribute_key');
+    expect(issue?.message).toBe('inventory.attribute_key');
     expect(issue?.path).toEqual(['Länge mm']);
   });
 });

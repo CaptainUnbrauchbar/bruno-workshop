@@ -14,3 +14,10 @@ export type Msg = (m: ApiMessages) => string;
 
 /** Schlüssel der eigenen zod-Meldungen (schemas.ts schreibt sie als `error`, der Worker übersetzt sie). */
 export type ValidationKey = keyof ApiMessages['validation'];
+
+/**
+ * Keys of the inventory's own zod messages (section `inventory.validation`). In an issue they carry the prefix
+ * INVENTORY_VALIDATION_PREFIX (src/shared/inventory/limits.ts), so that they cannot be mistaken for the queue's
+ * keys of the same name (`name_too_long` exists in both).
+ */
+export type InventoryValidationKey = keyof ApiMessages['inventory']['validation'];
