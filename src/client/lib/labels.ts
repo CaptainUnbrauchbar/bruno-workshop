@@ -2,10 +2,9 @@
 
 export type LabelFormatId = 'a4' | 'roll62' | 'mini';
 
+/** Name und Beschreibung stehen im Wörterbuch (`labels.formats`). */
 export interface LabelFormat {
   id: LabelFormatId;
-  name: string;
-  description: string;
   /** Etikett in mm. */
   width: number;
   height: number;
@@ -24,8 +23,6 @@ export interface LabelFormat {
 export const LABEL_FORMATS: readonly LabelFormat[] = [
   {
     id: 'a4',
-    name: 'A4-Bogen 70 × 37 mm',
-    description: '24 Etiketten (3 × 8), z. B. Avery Zweckform 3475',
     width: 70,
     height: 37,
     pageWidth: 210,
@@ -38,8 +35,6 @@ export const LABEL_FORMATS: readonly LabelFormat[] = [
   },
   {
     id: 'roll62',
-    name: 'Etikettendrucker 62 × 29 mm',
-    description: 'Ein Etikett pro Seite, z. B. Brother DK-11209',
     width: 62,
     height: 29,
     pageWidth: 62,
@@ -52,8 +47,6 @@ export const LABEL_FORMATS: readonly LabelFormat[] = [
   },
   {
     id: 'mini',
-    name: 'Mini 30 × 15 mm',
-    description: 'Nur QR-Code und Nummer, ein Etikett pro Seite',
     width: 30,
     height: 15,
     pageWidth: 30,

@@ -1,7 +1,9 @@
 import { CircleAlert } from 'lucide-react';
 import { errorMessage } from '../api/client';
+import { useT } from '../i18n';
 
 export function CardSkeletons({ count = 6 }: { count?: number }) {
+  const t = useT();
   return (
     <>
       {Array.from({ length: count }, (_, i) => (
@@ -16,20 +18,21 @@ export function CardSkeletons({ count = 6 }: { count?: number }) {
           <div className="mt-6 h-12 rounded-xl bg-stone-100 dark:bg-stone-800/60" />
         </div>
       ))}
-      <span className="sr-only">Lade Inventar …</span>
+      <span className="sr-only">{t.query.loadingInventory}</span>
     </>
   );
 }
 
 export function ErrorState({ error, onRetry }: { error: unknown; onRetry?: () => void }) {
+  const t = useT();
   return (
     <div role="alert" className="flex flex-col items-center px-6 py-14 text-center">
       <CircleAlert className="mb-3 size-10 text-red-600 dark:text-red-400" aria-hidden />
-      <h2 className="text-lg font-semibold">Laden fehlgeschlagen</h2>
+      <h2 className="text-lg font-semibold">{t.query.loadFailed}</h2>
       <p className="muted mt-1 max-w-sm text-sm">{errorMessage(error)}</p>
       {onRetry && (
         <button type="button" className="btn btn-secondary mt-5" onClick={onRetry}>
-          Erneut versuchen
+          {t.common.retry}
         </button>
       )}
     </div>

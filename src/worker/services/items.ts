@@ -1,6 +1,7 @@
 // Teile: Logik und SQL. Kein Hono-Import – nutzbar für HTTP-Routen und später für MCP.
 
 import { defaultUnit } from '../../shared/categories';
+import type { Language } from '../../shared/i18n/core';
 import {
   FILAMENT_UNIT,
   filamentName,
@@ -20,7 +21,7 @@ import {
   type ItemPatch,
   type ItemType,
 } from '../../shared/schemas';
-import { notFound, validationError } from '../lib/errors';
+import { notFound, validationError, type Msg } from '../lib/errors';
 import { ensureCategoryStatement, lookupCategory } from './categories';
 import {
   IS_LOW_SQL,
@@ -111,7 +112,7 @@ export async function findItem(db: D1Database, id: number): Promise<Item | null>
 
 export async function getItem(db: D1Database, id: number): Promise<Item> {
   const item = await findItem(db, id);
-  if (!item) throw notFound(`Teil #${id} wurde nicht gefunden.`);
+  if (!item) throw notFound((m) => m.itemNotFound(id));
   return item;
 }
 
@@ -119,9 +120,10 @@ async function assertLocationExists(db: D1Database, locationId: number | null | 
   if (locationId === null || locationId === undefined) return;
   const row = await db.prepare('SELECT 1 AS ok FROM locations WHERE id = ?').bind(locationId).first();
   if (!row) {
-    throw validationError(`Lagerort #${locationId} existiert nicht.`, [
-      { path: 'location_id', message: 'Unbekannter Lagerort' },
-    ]);
+    throw validationError(
+      (m) => m.locationMissing(locationId),
+      [{ path: 'location_id', message: (m) => m.unknownLocation }],
+    );
   }
 }
 
@@ -145,31 +147,30 @@ function applyFilamentRules(
 }
 
 /** Name beim Anlegen: der angegebene, bei Filament sonst aus Material, Zusatz und Farbe. */
-function nameForCreate(input: ItemCreate): string {
-  const name = input.name ?? (input.item_type === 'filament' ? filamentName(input.attributes) : '');
+function nameForCreate(input: ItemCreate, lang: Language): string {
+  const name = input.name ?? (input.item_type === 'filament' ? filamentName(input.attributes, lang) : '');
   if (name === '') {
-    const message =
-      input.item_type === 'filament'
-        ? 'Name fehlt: `name` oder `material`/`farbe_name` angeben'
-        : 'Name darf nicht leer sein';
+    const message: Msg = (m) =>
+      input.item_type === 'filament' ? m.nameMissingFilament : m.validation.name_empty;
     throw validationError(message, [{ path: 'name', message }]);
   }
   if (name.length > NAME_MAX_LENGTH) {
-    const message = `Name ist zu lang (max. ${NAME_MAX_LENGTH} Zeichen)`;
+    const message: Msg = (m) => m.validation.name_too_long;
     throw validationError(message, [{ path: 'name', message }]);
   }
   return name;
 }
 
-export async function createItem(db: D1Database, input: ItemCreate): Promise<Item> {
-  const name = nameForCreate(input);
+/** `lang`: Sprache der Anfrage, für den Filament-Namen und die Standard-Einheit. */
+export async function createItem(db: D1Database, input: ItemCreate, lang: Language): Promise<Item> {
+  const name = nameForCreate(input, lang);
   await assertLocationExists(db, input.location_id);
 
   let { quantity, attributes } = input;
   // Bekannte Kategorie: deren Schreibweise und Einheit; eine unbekannte wird unten ohne Felder angelegt.
   const category = await lookupCategory(db, input.category);
   const categoryName = category?.name ?? input.category;
-  let unit = input.unit ?? defaultUnit(input.item_type, category);
+  let unit = input.unit ?? defaultUnit(input.item_type, category, lang);
   // Filament wird gewogen, nie geschätzt.
   let stockLevel = input.stock_level ?? null;
   if (input.item_type === 'filament') {
@@ -276,7 +277,7 @@ export async function deleteItem(db: D1Database, id: number): Promise<{ image_ke
     .prepare('DELETE FROM items WHERE id = ? RETURNING image_key')
     .bind(id)
     .first<{ image_key: string | null }>();
-  if (!row) throw notFound(`Teil #${id} wurde nicht gefunden.`);
+  if (!row) throw notFound((m) => m.itemNotFound(id));
   return row;
 }
 
@@ -290,7 +291,7 @@ export async function setItemImage(
     .prepare('SELECT image_key FROM items WHERE id = ?')
     .bind(id)
     .first<{ image_key: string | null }>();
-  if (!row) throw notFound(`Teil #${id} wurde nicht gefunden.`);
+  if (!row) throw notFound((m) => m.itemNotFound(id));
   await db
     .prepare('UPDATE items SET image_key = ?, updated_at = ? WHERE id = ?')
     .bind(imageKey, nowIso(), id)
@@ -313,9 +314,7 @@ export async function adjustQuantity(db: D1Database, id: number, delta: number):
     .first<{ item_type: ItemType; quantity: number; attributes: string }>();
   if (!row) {
     const item = await getItem(db, id); // wirft 404, falls es das Teil nicht gibt
-    throw validationError(
-      `„${item.name}“ hat einen geschätzten Bestand (Wenig/Mittel/Viel) statt einer Anzahl. Füllstand per PATCH { "stock_level": "low" | "medium" | "high" } setzen oder mit { "stock_level": null, "quantity": … } aufs Zählen umstellen.`,
-    );
+    throw validationError((m) => m.estimatedStock(item.name));
   }
 
   if (row.item_type === 'filament') {
@@ -335,13 +334,13 @@ export async function adjustQuantity(db: D1Database, id: number, delta: number):
 export async function weighFilament(db: D1Database, id: number, bruttogewicht: number): Promise<Item> {
   const item = await getItem(db, id);
   if (item.item_type !== 'filament') {
-    throw validationError('Nur Filamente können gewogen werden. Für Bauteile die Menge anpassen.');
+    throw validationError((m) => m.weighOnlyFilament);
   }
   const leer = numberAttribute(item.attributes, 'leergewicht_g');
   if (leer === undefined) {
     throw validationError(
-      'Für dieses Filament ist kein Leergewicht der Spule (leergewicht_g) hinterlegt. Bitte zuerst eintragen.',
-      [{ path: 'attributes.leergewicht_g', message: 'Leergewicht fehlt' }],
+      (m) => m.tareMissing,
+      [{ path: 'attributes.leergewicht_g', message: (m) => m.tareMissingShort }],
     );
   }
   const quantity = netWeight(bruttogewicht, leer);

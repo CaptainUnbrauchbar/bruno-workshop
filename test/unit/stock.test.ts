@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { STOCK_LEVELS, STOCK_LEVEL_LABELS, applyDelta, isLowStock } from '../../src/shared/stock';
+import { STOCK_LEVELS, applyDelta, isLowStock } from '../../src/shared/stock';
 
 describe('isLowStock', () => {
   it('gezählt: bald leer, wenn der Mindestbestand erreicht ist', () => {
@@ -37,7 +37,7 @@ describe('applyDelta', () => {
 });
 
 describe('Stufen', () => {
-  it('haben deutsche Beschriftungen in aufsteigender Reihenfolge', () => {
-    expect(STOCK_LEVELS.map((l) => STOCK_LEVEL_LABELS[l])).toEqual(['Wenig', 'Mittel', 'Viel']);
+  it('sind aufsteigend geordnet', () => {
+    expect(STOCK_LEVELS).toEqual(['low', 'medium', 'high']);
   });
 });

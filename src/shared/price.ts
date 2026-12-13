@@ -5,6 +5,7 @@
 //           Preis je kg = price / nenngewicht_g × 1000, Wert des Rests = price × quantity / nenngewicht_g.
 
 import { numberAttribute } from './filament';
+import { LOCALES, type Language } from './i18n/core';
 import type { Attributes, ItemType, StockLevel } from './schemas';
 
 export const PRICE_MAX = 1_000_000;
@@ -20,16 +21,21 @@ export function roundPrice(value: number): number {
   return Math.round(value * factor) / factor;
 }
 
-const priceFormat = new Intl.NumberFormat('de-DE', {
-  style: 'currency',
-  currency: 'EUR',
-  minimumFractionDigits: 2,
-  maximumFractionDigits: PRICE_DECIMALS,
-});
+const priceFormats = new Map<Language, Intl.NumberFormat>();
 
-/** 24.99 → "24,99 €", 0.012 → "0,012 €", 25 → "25,00 €". */
-export function formatPrice(value: number): string {
-  return priceFormat.format(value);
+/** 24.99 → "24,99 €" (de) bzw. "€24.99" (en); 0.012 → "0,012 €"; 25 → "25,00 €". */
+export function formatPrice(value: number, lang: Language): string {
+  let format = priceFormats.get(lang);
+  if (!format) {
+    format = new Intl.NumberFormat(LOCALES[lang], {
+      style: 'currency',
+      currency: 'EUR',
+      minimumFractionDigits: 2,
+      maximumFractionDigits: PRICE_DECIMALS,
+    });
+    priceFormats.set(lang, format);
+  }
+  return format.format(value);
 }
 
 const roundCents = (value: number) => Math.round(value * 100) / 100;

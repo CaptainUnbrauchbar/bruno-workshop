@@ -1,8 +1,10 @@
 // Anzeige von Attributen: Beschriftung, Einheit, formatierter Wert und Chips für die Card.
 
 import { templateForItem, type CategoryIndex } from '../../shared/categories';
-import { formatNumber, parseNumber } from '../../shared/format';
+import { parseNumber } from '../../shared/format';
 import type { AttributeValue, FieldDef, Item } from '../../shared/schemas';
+import { getT } from '../i18n';
+import { formatNumber } from './format';
 
 const UNIT_SUFFIXES: [suffix: string, unit: string][] = [
   ['_mm', 'mm'],
@@ -41,9 +43,9 @@ export function attributeLabel(key: string, field?: FieldDef): string {
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
-/** Wert mit Einheit im deutschen Format: 1.75 → „1,75 mm“, true → „ja“. */
+/** Wert mit Einheit im Format der Sprache: 1.75 → „1.75 mm“ bzw. „1,75 mm“, true → „yes“ bzw. „ja“. */
 export function formatAttributeValue(key: string, value: AttributeValue, field?: FieldDef): string {
-  if (typeof value === 'boolean') return value ? 'ja' : 'nein';
+  if (typeof value === 'boolean') return value ? getT().common.yes : getT().common.no;
   if (typeof value === 'number') {
     const unit = attributeUnit(key, field);
     return unit ? `${formatNumber(value)} ${unit}` : formatNumber(value);

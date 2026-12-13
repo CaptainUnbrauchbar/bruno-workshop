@@ -4,13 +4,6 @@ import type { StockLevel } from './schemas';
 
 export const STOCK_LEVELS = ['low', 'medium', 'high'] as const satisfies readonly StockLevel[];
 
-/** Anzeige der geschätzten Füllstände. */
-export const STOCK_LEVEL_LABELS: Record<StockLevel, string> = {
-  low: 'Wenig',
-  medium: 'Mittel',
-  high: 'Viel',
-};
-
 /**
  * „Bald leer“: Bei geschätztem Bestand ist es die Stufe „Wenig“, bei gezähltem Bestand ein gesetzter und
  * erreichter Mindestbestand.

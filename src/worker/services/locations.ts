@@ -32,7 +32,7 @@ export async function findLocation(db: D1Database, id: number): Promise<Location
 
 export async function getLocation(db: D1Database, id: number): Promise<Location> {
   const location = await findLocation(db, id);
-  if (!location) throw notFound(`Lagerort #${id} wurde nicht gefunden.`);
+  if (!location) throw notFound((m) => m.locationNotFound(id));
   return location;
 }
 
@@ -61,9 +61,10 @@ async function assertParentExists(db: D1Database, parentId: number | null | unde
   if (parentId === null || parentId === undefined) return;
   const row = await db.prepare('SELECT 1 AS ok FROM locations WHERE id = ?').bind(parentId).first();
   if (!row) {
-    throw validationError(`Übergeordneter Ort #${parentId} existiert nicht.`, [
-      { path: 'parent_id', message: 'Unbekannter Lagerort' },
-    ]);
+    throw validationError(
+      (m) => m.parentMissing(parentId),
+      [{ path: 'parent_id', message: (m) => m.unknownLocation }],
+    );
   }
 }
 
@@ -98,7 +99,7 @@ export async function updateLocation(db: D1Database, id: number, patch: Location
   if (patch.parent_id !== undefined && patch.parent_id !== null && patch.parent_id !== existing.parent_id) {
     await assertParentExists(db, patch.parent_id);
     if (await isSelfOrDescendant(db, id, patch.parent_id)) {
-      throw conflict('Ein Ort kann nicht in sich selbst oder in einen seiner Unterorte verschoben werden.');
+      throw conflict((m) => m.locationCycle);
     }
   }
 
@@ -117,23 +118,14 @@ export async function updateLocation(db: D1Database, id: number, patch: Location
 export async function deleteLocation(db: D1Database, id: number): Promise<void> {
   const location = await getLocation(db, id);
   if (location.child_count > 0 || location.item_count > 0) {
-    const parts: string[] = [];
-    if (location.child_count > 0) {
-      parts.push(location.child_count === 1 ? '1 Unterort' : `${location.child_count} Unterorte`);
-    }
-    if (location.item_count > 0) {
-      parts.push(location.item_count === 1 ? '1 Teil' : `${location.item_count} Teile`);
-    }
-    throw conflict(
-      `„${location.name}“ enthält noch ${parts.join(' und ')}. Verschiebe oder lösche sie zuerst.`,
-    );
+    throw conflict((m) => m.locationNotEmpty(location.name, location.child_count, location.item_count));
   }
   try {
     await db.prepare('DELETE FROM locations WHERE id = ?').bind(id).run();
   } catch (err) {
     // Fallback, falls zwischen Prüfung und Löschen etwas hinzukam (ON DELETE RESTRICT greift).
     if (err instanceof Error && /FOREIGN KEY/i.test(err.message)) {
-      throw conflict(`„${location.name}“ ist nicht leer und kann nicht gelöscht werden.`);
+      throw conflict((m) => m.locationNotEmptyShort(location.name));
     }
     throw err;
   }

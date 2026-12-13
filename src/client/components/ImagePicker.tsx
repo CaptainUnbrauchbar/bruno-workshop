@@ -2,6 +2,7 @@
 
 import { Camera, Images } from 'lucide-react';
 import { useRef, type ChangeEvent } from 'react';
+import { useT } from '../i18n';
 import { cn } from '../lib/cn';
 
 interface ImagePickerProps {
@@ -14,6 +15,7 @@ interface ImagePickerProps {
 }
 
 export function ImagePicker({ onPick, disabled, disabledReason, stacked, className }: ImagePickerProps) {
+  const t = useT();
   const cameraRef = useRef<HTMLInputElement>(null);
   const galleryRef = useRef<HTMLInputElement>(null);
 
@@ -33,7 +35,7 @@ export function ImagePicker({ onPick, disabled, disabledReason, stacked, classNa
         title={disabled ? disabledReason : undefined}
       >
         <Camera className="size-5" aria-hidden />
-        Kamera
+        {t.photo.camera}
       </button>
       <button
         type="button"
@@ -43,7 +45,7 @@ export function ImagePicker({ onPick, disabled, disabledReason, stacked, classNa
         title={disabled ? disabledReason : undefined}
       >
         <Images className="size-5" aria-hidden />
-        Galerie
+        {t.photo.gallery}
       </button>
       <input
         ref={cameraRef}
@@ -52,7 +54,7 @@ export function ImagePicker({ onPick, disabled, disabledReason, stacked, classNa
         capture="environment"
         className="hidden"
         onChange={handle}
-        aria-label="Foto aufnehmen"
+        aria-label={t.photo.take}
       />
       <input
         ref={galleryRef}
@@ -60,7 +62,7 @@ export function ImagePicker({ onPick, disabled, disabledReason, stacked, classNa
         accept="image/*"
         className="hidden"
         onChange={handle}
-        aria-label="Foto wählen"
+        aria-label={t.photo.choose}
       />
     </div>
   );

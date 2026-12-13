@@ -1,13 +1,14 @@
 // Fotos im Browser verkleinern: max. 800 px breit, WebP (Fallback JPEG), Qualität absteigend bis < 100 KB.
 
 import { IMAGE_MAX_BYTES, IMAGE_MAX_WIDTH, IMAGE_TARGET_BYTES } from '../../shared/images';
+import { getT } from '../i18n';
 
 const QUALITIES = [0.8, 0.7, 0.6, 0.5, 0.4];
 
 function toBlob(canvas: HTMLCanvasElement, type: string, quality: number): Promise<Blob> {
   return new Promise((resolve, reject) => {
     canvas.toBlob(
-      (blob) => (blob ? resolve(blob) : reject(new Error('Das Foto konnte nicht umgewandelt werden.'))),
+      (blob) => (blob ? resolve(blob) : reject(new Error(getT().photo.convertFailed))),
       type,
       quality,
     );
@@ -20,14 +21,14 @@ export async function compressImage(file: Blob): Promise<Blob> {
     // Dreht Handyfotos anhand der EXIF-Ausrichtung richtig herum.
     bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
   } catch {
-    throw new Error('Dieses Bildformat kann der Browser nicht lesen.');
+    throw new Error(getT().photo.unreadable);
   }
   const scale = Math.min(1, IMAGE_MAX_WIDTH / bitmap.width);
   const canvas = document.createElement('canvas');
   canvas.width = Math.round(bitmap.width * scale);
   canvas.height = Math.round(bitmap.height * scale);
   const context = canvas.getContext('2d');
-  if (!context) throw new Error('Das Foto konnte nicht verarbeitet werden.');
+  if (!context) throw new Error(getT().photo.processFailed);
   context.imageSmoothingQuality = 'high';
   context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
   bitmap.close();
@@ -41,7 +42,7 @@ export async function compressImage(file: Blob): Promise<Blob> {
     if (blob.size <= IMAGE_TARGET_BYTES) break;
     blob = await toBlob(canvas, type, quality);
   }
-  if (blob.size > IMAGE_MAX_BYTES) throw new Error('Das Foto ist auch stark komprimiert noch zu groß.');
+  if (blob.size > IMAGE_MAX_BYTES) throw new Error(getT().photo.tooLarge);
   return blob;
 }
 

@@ -5,7 +5,7 @@ import { useEffect, useId, useState, type FormEvent } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { ApiError, errorMessage } from '../api/client';
 import { useAuthStatus, useLogin } from '../api/queries';
-import { APP_NAME } from '../lib/appConfig';
+import { appName, useT } from '../i18n';
 
 /** Nur interne Pfade als Rücksprungziel zulassen (kein Open Redirect). */
 function safeNext(value: string | null): string {
@@ -15,6 +15,7 @@ function safeNext(value: string | null): string {
 }
 
 export function LoginPage() {
+  const t = useT();
   const [params] = useSearchParams();
   const next = safeNext(params.get('next'));
   const navigate = useNavigate();
@@ -34,7 +35,7 @@ export function LoginPage() {
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (password === '') {
-      setError('Bitte Passwort oder PIN eingeben.');
+      setError(t.login.passwordRequired);
       return;
     }
     setError(null);
@@ -51,28 +52,33 @@ export function LoginPage() {
 
   return (
     <div className="flex min-h-dvh items-center justify-center bg-stone-100 px-4 py-10 dark:bg-stone-950">
-      <title>{`Anmelden · ${APP_NAME}`}</title>
+      <title>{`${t.login.title} · ${appName()}`}</title>
       <div className="w-full max-w-sm">
         <div className="mb-8 flex flex-col items-center gap-3 text-center">
           <span className="flex size-16 items-center justify-center rounded-2xl bg-accent-400 text-stone-950 shadow-sm">
             <Wrench className="size-8" aria-hidden />
           </span>
-          <h1 className="text-2xl font-bold">{APP_NAME}</h1>
+          <h1 className="text-2xl font-bold">{appName()}</h1>
         </div>
 
         {notConfigured ? (
           <div role="alert" className="card space-y-2 p-5">
-            <p className="font-semibold">Server ist noch nicht eingerichtet</p>
+            <p className="font-semibold">{t.login.notConfigured}</p>
             <p className="muted text-sm">
-              Das Secret <code>APP_PASSWORD</code> oder <code>SESSION_SECRET</code> fehlt. Bis beide gesetzt
-              sind, verweigert die API jeden Zugriff. Wie das geht, steht in <code>docs/DEPLOY.md</code>.
+              {t.login.notConfiguredText[0]}
+              <code>APP_PASSWORD</code>
+              {t.login.notConfiguredText[1]}
+              <code>SESSION_SECRET</code>
+              {t.login.notConfiguredText[2]}
+              <code>docs/DEPLOY.md</code>
+              {t.login.notConfiguredText[3]}
             </p>
           </div>
         ) : (
           <form onSubmit={submit} className="card space-y-4 p-5" noValidate>
             <label htmlFor={inputId} className="flex items-center gap-2 font-semibold">
               <Lock className="size-5 text-accent-600 dark:text-accent-400" aria-hidden />
-              Passwort oder PIN
+              {t.login.label}
             </label>
             <div className="relative">
               <input
@@ -94,7 +100,7 @@ export function LoginPage() {
                 type="button"
                 className="btn btn-ghost btn-icon absolute top-1/2 right-1 -translate-y-1/2"
                 onClick={() => setVisible((v) => !v)}
-                aria-label={visible ? 'Passwort verbergen' : 'Passwort anzeigen'}
+                aria-label={visible ? t.login.hide : t.login.show}
                 aria-pressed={visible}
               >
                 {visible ? <EyeOff className="size-5" aria-hidden /> : <Eye className="size-5" aria-hidden />}
@@ -107,7 +113,7 @@ export function LoginPage() {
             )}
             <button type="submit" className="btn btn-primary w-full" disabled={login.isPending}>
               {login.isPending && <LoaderCircle className="size-5 animate-spin" aria-hidden />}
-              {login.isPending ? 'Prüfe …' : 'Anmelden'}
+              {login.isPending ? t.login.checking : t.login.submit}
             </button>
             <button
               type="button"
@@ -115,11 +121,9 @@ export function LoginPage() {
               onClick={() => setNumeric((n) => !n)}
             >
               <Keyboard className="size-4" aria-hidden />
-              {numeric ? 'Tastatur mit Buchstaben' : 'Zahlentastatur'}
+              {numeric ? t.login.letters : t.login.digits}
             </button>
-            <p className="muted text-center text-xs">
-              Dieses Gerät bleibt danach angemeldet, solange du es mindestens alle 180 Tage benutzt.
-            </p>
+            <p className="muted text-center text-xs">{t.login.staySignedIn}</p>
           </form>
         )}
       </div>

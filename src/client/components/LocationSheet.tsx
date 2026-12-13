@@ -5,7 +5,8 @@ import type { Location } from '../../shared/schemas';
 import { ApiError, errorMessage } from '../api/client';
 import { useCreateLocation, useLocations, useUpdateLocation } from '../api/queries';
 import { moveTargets } from '../lib/locations';
-import { OFFLINE_HINT, useOnline } from '../lib/online';
+import { useT } from '../i18n';
+import { useOnline } from '../lib/online';
 import { BottomSheet } from './BottomSheet';
 import { FormField } from './FormField';
 
@@ -18,7 +19,8 @@ type LocationSheetProps = {
 );
 
 export function LocationSheet(props: LocationSheetProps) {
-  const title = props.mode === 'create' ? 'Neuer Lagerort' : 'Lagerort bearbeiten';
+  const t = useT();
+  const title = props.mode === 'create' ? t.locations.createTitle : t.locations.editTitle;
   return (
     <BottomSheet open={props.open} onClose={props.onClose} title={title}>
       <LocationForm {...props} />
@@ -27,6 +29,7 @@ export function LocationSheet(props: LocationSheetProps) {
 }
 
 function LocationForm(props: LocationSheetProps) {
+  const t = useT();
   const { data: locations = [] } = useLocations();
   const create = useCreateLocation();
   const update = useUpdateLocation();
@@ -51,7 +54,7 @@ function LocationForm(props: LocationSheetProps) {
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (name.trim() === '') {
-      setError('Bitte einen Namen eingeben.');
+      setError(t.locations.nameRequired);
       return;
     }
     const body = { name: name.trim(), parent_id: parentId, notes: notes.trim() === '' ? null : notes.trim() };
@@ -67,20 +70,20 @@ function LocationForm(props: LocationSheetProps) {
 
   return (
     <form onSubmit={submit} className="space-y-4">
-      <FormField label="Name" error={error && name.trim() === '' ? error : undefined}>
+      <FormField label={t.locations.name} error={error && name.trim() === '' ? error : undefined}>
         {(field) => (
           <input
             {...field}
             className="input"
             data-autofocus
             autoComplete="off"
-            placeholder="z. B. Kiste Elektronik"
+            placeholder={t.locations.namePlaceholder}
             value={name}
             onChange={(e) => setName(e.target.value)}
           />
         )}
       </FormField>
-      <FormField label="Liegt in" hint="Leer lassen für einen eigenständigen Ort (z. B. Regal oder Raum).">
+      <FormField label={t.locations.parent} hint={t.locations.parentHint}>
         {(field) => (
           <select
             {...field}
@@ -88,7 +91,7 @@ function LocationForm(props: LocationSheetProps) {
             value={parentId ?? ''}
             onChange={(e) => setParentId(e.target.value === '' ? null : Number(e.target.value))}
           >
-            <option value="">– kein übergeordneter Ort –</option>
+            <option value="">{t.locations.noParent}</option>
             {parents.map((l) => (
               <option key={l.id} value={l.id}>
                 {l.path}
@@ -97,13 +100,13 @@ function LocationForm(props: LocationSheetProps) {
           </select>
         )}
       </FormField>
-      <FormField label="Notiz">
+      <FormField label={t.locations.notes}>
         {(field) => (
           <textarea
             {...field}
             className="input min-h-20 py-2.5"
             rows={2}
-            placeholder="z. B. Fächer A1–D6"
+            placeholder={t.locations.notesPlaceholder}
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
           />
@@ -117,9 +120,9 @@ function LocationForm(props: LocationSheetProps) {
           {error}
         </p>
       )}
-      {!online && <p className="muted text-sm">{OFFLINE_HINT}</p>}
+      {!online && <p className="muted text-sm">{t.common.offlineHint}</p>}
       <button type="submit" className="btn btn-primary w-full" disabled={pending || !online}>
-        {pending ? 'Speichere …' : props.mode === 'create' ? 'Anlegen' : 'Speichern'}
+        {pending ? t.common.saving : props.mode === 'create' ? t.locations.createButton : t.common.save}
       </button>
     </form>
   );

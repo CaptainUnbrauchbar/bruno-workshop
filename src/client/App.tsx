@@ -5,6 +5,7 @@ import { lazy, Suspense, type ReactNode } from 'react';
 import { createBrowserRouter, isRouteErrorResponse, Link, useRouteError } from 'react-router';
 import { AppShell } from './components/AppShell';
 import { EmptyState } from './components/EmptyState';
+import { useT } from './i18n';
 import { InventoryPage } from './pages/InventoryPage';
 import { ItemDetailPage } from './pages/ItemDetailPage';
 import { ItemFormPage } from './pages/ItemFormPage';
@@ -25,12 +26,13 @@ const CategoryFormPage = lazy(() =>
 );
 
 function Lazy({ children }: { children: ReactNode }) {
+  const t = useT();
   return (
     <Suspense
       fallback={
         <div className="muted flex min-h-[50dvh] items-center justify-center gap-2" role="status">
           <LoaderCircle className="size-5 animate-spin" aria-hidden />
-          Lade …
+          {t.common.loading}
         </div>
       }
     >
@@ -40,36 +42,38 @@ function Lazy({ children }: { children: ReactNode }) {
 }
 
 function NotFoundPage() {
+  const t = useT();
   return (
     <EmptyState
       icon={MapPinOff}
-      title="Seite nicht gefunden"
+      title={t.app.notFoundTitle}
       action={
         <Link to="/" className="btn btn-primary">
-          Zum Inventar
+          {t.app.toInventory}
         </Link>
       }
     >
-      Diese Adresse gibt es in der App nicht.
+      {t.app.notFoundText}
     </EmptyState>
   );
 }
 
 function RouteErrorPage() {
+  const t = useT();
   const error = useRouteError();
   const message = isRouteErrorResponse(error)
     ? `${error.status} ${error.statusText}`
     : error instanceof Error
       ? error.message
-      : 'Unbekannter Fehler';
+      : t.common.unknownError;
   return (
     <div className="min-h-dvh lg:pl-64">
       <EmptyState
         icon={TriangleExclamationPoint}
-        title="Da ist etwas schiefgegangen"
+        title={t.app.errorTitle}
         action={
           <button type="button" className="btn btn-primary" onClick={() => window.location.assign('/')}>
-            App neu laden
+            {t.app.reload}
           </button>
         }
       >

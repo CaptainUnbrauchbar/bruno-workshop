@@ -1,21 +1,23 @@
 // Farbwahl für Filament: System-Farbwähler, Hex-Feld und Schnellfarben.
 
+import { useT, type Messages } from '../i18n';
 import { isValidHex } from '../lib/attributes';
 import { cn } from '../lib/cn';
 import { ColorSwatch } from './ColorSwatch';
 
-export const QUICK_COLORS: { name: string; hex: string }[] = [
-  { name: 'Schwarz', hex: '#1A1A1A' },
-  { name: 'Weiß', hex: '#F5F5F5' },
-  { name: 'Grau', hex: '#9E9E9E' },
-  { name: 'Natur', hex: '#EFE6D2' },
-  { name: 'Rot', hex: '#D32F2F' },
-  { name: 'Orange', hex: '#F57C00' },
-  { name: 'Gelb', hex: '#FBC02D' },
-  { name: 'Grün', hex: '#388E3C' },
-  { name: 'Blau', hex: '#1976D2' },
-  { name: 'Lila', hex: '#7B1FA2' },
-  { name: 'Braun', hex: '#6D4C41' },
+// Namen in der aktiven Sprache: Eine Schnellfarbe belegt `farbe_name` vor, der dann im Filament-Namen steht.
+const QUICK_COLORS: { name: keyof Messages['colors']['names']; hex: string }[] = [
+  { name: 'black', hex: '#1A1A1A' },
+  { name: 'white', hex: '#F5F5F5' },
+  { name: 'grey', hex: '#9E9E9E' },
+  { name: 'natural', hex: '#EFE6D2' },
+  { name: 'red', hex: '#D32F2F' },
+  { name: 'orange', hex: '#F57C00' },
+  { name: 'yellow', hex: '#FBC02D' },
+  { name: 'green', hex: '#388E3C' },
+  { name: 'blue', hex: '#1976D2' },
+  { name: 'purple', hex: '#7B1FA2' },
+  { name: 'brown', hex: '#6D4C41' },
 ];
 
 interface ColorFieldProps {
@@ -29,6 +31,7 @@ interface ColorFieldProps {
 }
 
 export function ColorField({ id, value, invalid, onChange, onPickNamed, describedBy }: ColorFieldProps) {
+  const t = useT();
   const valid = isValidHex(value);
   return (
     <div>
@@ -40,7 +43,7 @@ export function ColorField({ id, value, invalid, onChange, onPickNamed, describe
             className="absolute inset-0 cursor-pointer opacity-0"
             value={valid ? value.toLowerCase() : '#000000'}
             onChange={(e) => onChange(e.target.value.toUpperCase())}
-            aria-label="Farbe auswählen"
+            aria-label={t.colors.pick}
           />
         </label>
         <input
@@ -59,17 +62,17 @@ export function ColorField({ id, value, invalid, onChange, onPickNamed, describe
           }}
         />
       </div>
-      <div className="mt-2 flex flex-wrap gap-1.5" role="group" aria-label="Schnellfarben">
+      <div className="mt-2 flex flex-wrap gap-1.5" role="group" aria-label={t.colors.quick}>
         {QUICK_COLORS.map((color) => (
           <button
             key={color.hex}
             type="button"
-            title={color.name}
-            aria-label={color.name}
+            title={t.colors.names[color.name]}
+            aria-label={t.colors.names[color.name]}
             aria-pressed={value.toUpperCase() === color.hex}
             onClick={() => {
               onChange(color.hex);
-              onPickNamed?.(color.name);
+              onPickNamed?.(t.colors.names[color.name]);
             }}
             className={cn(
               'flex size-10 items-center justify-center rounded-full',

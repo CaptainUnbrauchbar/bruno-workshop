@@ -1,7 +1,8 @@
 // Geschätzter Bestand: Anzeige (drei Balken + Wort) und Auswahl Wenig/Mittel/Viel.
 
 import type { StockLevel } from '../../shared/schemas';
-import { STOCK_LEVELS, STOCK_LEVEL_LABELS } from '../../shared/stock';
+import { STOCK_LEVELS } from '../../shared/stock';
+import { useT } from '../i18n';
 import { cn } from '../lib/cn';
 
 const FILLED: Record<StockLevel, number> = { low: 1, medium: 2, high: 3 };
@@ -20,10 +21,11 @@ const BAR_CLASSES: Record<StockLevel, string> = {
 
 /** Kompakte Anzeige wie eine Akku-Leiste, z. B. ▮▮▯ „Mittel“. */
 export function StockLevelGauge({ level, size = 'sm' }: { level: StockLevel; size?: 'sm' | 'lg' }) {
+  const t = useT();
   return (
     <span
       className="inline-flex flex-col items-end gap-1"
-      aria-label={`Bestand geschätzt: ${STOCK_LEVEL_LABELS[level]}`}
+      aria-label={t.stock.gaugeLabel(t.stock.levels[level])}
     >
       <span className="flex items-end gap-0.5" aria-hidden>
         {[1, 2, 3].map((n) => (
@@ -39,7 +41,7 @@ export function StockLevelGauge({ level, size = 'sm' }: { level: StockLevel; siz
         ))}
       </span>
       <span className={cn('font-semibold', size === 'lg' ? 'text-2xl' : 'text-sm')} aria-hidden>
-        {STOCK_LEVEL_LABELS[level]}
+        {t.stock.levels[level]}
       </span>
     </span>
   );
@@ -59,11 +61,12 @@ export function StockLevelButtons({
   value,
   onChange,
   large = false,
-  label = 'Bestand schätzen',
+  label,
   disabledReason,
 }: StockLevelButtonsProps) {
+  const t = useT();
   return (
-    <div role="radiogroup" aria-label={label} className="grid grid-cols-3 gap-2">
+    <div role="radiogroup" aria-label={label ?? t.stock.estimate} className="grid grid-cols-3 gap-2">
       {STOCK_LEVELS.map((level) => {
         const active = value === level;
         return (
@@ -81,7 +84,7 @@ export function StockLevelButtons({
               active ? ACTIVE_CLASSES[level] : 'btn-secondary',
             )}
           >
-            {STOCK_LEVEL_LABELS[level]}
+            {t.stock.levels[level]}
           </button>
         );
       })}

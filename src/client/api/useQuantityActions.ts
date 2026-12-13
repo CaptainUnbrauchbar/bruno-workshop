@@ -5,9 +5,10 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback } from 'react';
 import { fillPercent, netWeight, numberAttribute } from '../../shared/filament';
-import { formatNumber, formatQuantity, formatSigned } from '../../shared/format';
 import type { Item, StockLevel } from '../../shared/schemas';
-import { STOCK_LEVEL_LABELS, applyDelta } from '../../shared/stock';
+import { applyDelta } from '../../shared/stock';
+import { getT } from '../i18n';
+import { formatNumber, formatQuantity, formatSigned } from '../lib/format';
 import { dismissToast, isToastVisible, showToast, toast } from '../lib/toast';
 import { getCachedItem, useAdjust, useSetStockLevel, useWeigh } from './queries';
 
@@ -33,7 +34,7 @@ export function useQuantityActions() {
       dismissToast(toastId(item.id));
       mutateAdjust(
         { id: item.id, delta },
-        { onSuccess: (srv) => toast.info(`Rückgängig: ${formatQuantity(srv)}`) },
+        { onSuccess: (srv) => toast.info(getT().quantity.undone(formatQuantity(srv))) },
       );
     },
     [mutateAdjust],
@@ -45,7 +46,7 @@ export function useQuantityActions() {
       const next = applyDelta(current.quantity, delta);
       const applied = Math.round((next - current.quantity) * 10_000) / 10_000;
       if (applied === 0) {
-        toast.info(`${item.name}: Bestand ist schon 0.`);
+        toast.info(getT().quantity.alreadyZero(item.name));
         return;
       }
       vibrate();
@@ -68,7 +69,7 @@ export function useQuantityActions() {
         id,
         tone: 'success',
         message: `${item.name}: ${formatSigned(total)} ${item.unit} → ${formatQuantity({ quantity: next, unit: item.unit })}`,
-        action: { label: 'Rückgängig', onClick: () => undo(item, -total) },
+        action: { label: getT().quantity.undo, onClick: () => undo(item, -total) },
       });
     },
     [qc, mutateAdjust, undo],
@@ -88,7 +89,7 @@ export function useQuantityActions() {
       const current = getCachedItem(qc, item.id) ?? item;
       const leer = numberAttribute(current.attributes, 'leergewicht_g');
       if (leer === undefined) {
-        toast.error('Für dieses Filament fehlt das Leergewicht der Spule.');
+        toast.error(getT().quantity.tareMissing);
         return;
       }
       const diff = netWeight(brutto, leer) - current.quantity;
@@ -99,12 +100,14 @@ export function useQuantityActions() {
         {
           onSuccess: (srv) => {
             const percent = fillPercent(srv.quantity, numberAttribute(srv.attributes, 'nenngewicht_g'));
-            const fill = percent === null ? '' : ` (${formatNumber(Math.round(percent))} %)`;
+            const fill =
+              percent === null ? '' : ` (${getT().fill.percent(formatNumber(Math.round(percent)))})`;
             showToast({
               id: toastId(item.id),
               tone: 'success',
               message: `${item.name}: ${formatQuantity(srv)}${fill}`,
-              action: diff !== 0 ? { label: 'Rückgängig', onClick: () => undo(item, -diff) } : undefined,
+              action:
+                diff !== 0 ? { label: getT().quantity.undo, onClick: () => undo(item, -diff) } : undefined,
             });
           },
         },
@@ -123,17 +126,18 @@ export function useQuantityActions() {
       undoTotals.delete(item.id);
       const id = toastId(item.id);
       mutateLevel({ id: item.id, level }, { onError: () => dismissToast(id) });
+      const t = getT();
       showToast({
         id,
         tone: 'success',
-        message: `${item.name}: ${STOCK_LEVEL_LABELS[level]}${level === 'low' ? ' – bald nachkaufen' : ''}`,
+        message: t.quantity.levelToast(item.name, t.stock.levels[level], level === 'low'),
         action: {
-          label: 'Rückgängig',
+          label: t.quantity.undo,
           onClick: () => {
             dismissToast(id);
             mutateLevel(
               { id: item.id, level: previous },
-              { onSuccess: () => toast.info(`Rückgängig: ${STOCK_LEVEL_LABELS[previous]}`) },
+              { onSuccess: () => toast.info(t.quantity.undone(t.stock.levels[previous])) },
             );
           },
         },

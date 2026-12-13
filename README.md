@@ -9,8 +9,8 @@
 [![KI-unterstützt: Claude Code](https://img.shields.io/badge/KI--unterst%C3%BCtzt-Claude%20Code-d97757?logo=claude&logoColor=white)](#ki-hinweis)
 
 Persönliche, mobile-first Web-App (PWA) für Werkstatt-Kleinteile, Mechanik-Bauteile und 3D-Druck-Filamente:
-Was liegt wo, wie viel ist noch da, was ist bald leer. Gedacht für eine Person, die Oberfläche ist komplett auf
-Deutsch.
+Was liegt wo, wie viel ist noch da, was ist bald leer. Gedacht für eine Person. Die Oberfläche gibt es auf Englisch
+(Standard) und Deutsch, umstellbar im Konto.
 
 Läuft als ein einziger Cloudflare Worker (API + App) mit D1 als Datenbank und R2 für Fotos – im kostenlosen
 Tarif.
@@ -28,6 +28,8 @@ Tarif.
 - **Filament-Spulen wiegen:** Aus dem Bruttogewicht rechnet die App Restgewicht und Füllstand, Leergewichte
   gängiger Hersteller sind hinterlegt. Der Name entsteht aus Material, Zusatz und Farbe („PLA Basic Weiß“)
 - **Lagerorte** als Hierarchie Regal › Kiste › Fach
+- **Zweisprachig:** Englisch und Deutsch. Die Standardsprache legt `app.config.ts` fest, umstellen geht unter
+  Mehr › Konto › Sprache (gilt auf allen Geräten). Auch die API antwortet in der Sprache aus `Accept-Language`
 - **Kosten:** Kaufpreis je Teil bzw. Spule, Preis je kg und Wert des Bestands
 - **Fotos** (im Browser verkleinert), **QR-Etiketten** für Teile und Orte (A4-Bogen, Etikettendrucker, Mini) und
   ein **QR-Scanner** im Browser
@@ -69,14 +71,22 @@ Einstellungen für die eigene Instanz stehen in [`app.config.ts`](app.config.ts)
 
 ```ts
 const config: AppConfig = {
-  appName: 'Werkstatt-Inventar', // Browser-Tab, Kopfzeile, Anmeldung, Installationsdialog
-  shortName: 'Inventar', // Name unter dem App-Icon auf dem Homescreen
-  inventoryTitle: 'Inventar', // Überschrift der Inventarliste (Startseite)
+  language: 'en', // Standardsprache: 'en' (English) oder 'de' (Deutsch)
+  // appName: 'Toms Werkstatt', // Browser-Tab, Kopfzeile, Anmeldung, Installationsdialog
+  // shortName: 'Werkstatt', // Name unter dem App-Icon auf dem Homescreen
+  // inventoryTitle: 'Lager', // Überschrift der Inventarliste (Startseite)
   accentColor: 'amber', // Akzentfarbe
 };
 ```
 
-- **Namen** – frei wählbare Texte; `shortName` am besten höchstens etwa 12 Zeichen, sonst kürzt das Handy ihn.
+- **`language`** – Standardsprache der Instanz: vor der Anmeldung, für das Konto, solange es keine eigene Sprache
+  gewählt hat, im Manifest der installierten App und für Fehlermeldungen an Skripte und KI-Agenten ohne
+  `Accept-Language`. Die Browsersprache spielt keine Rolle. Daten wie Teilenamen, Kategorien und Feldbezeichnungen
+  bleiben, wie sie eingegeben wurden; nur die eingebaute Kategorie „Sonstiges“ heißt auf Englisch „Other“. Die
+  Beispielkategorien einer neuen Datenbank (Schrauben, Muttern …) sind deutsch und lassen sich umbenennen.
+- **Namen** – optional. Ohne eigene Namen heißt die App „Workshop Inventory“ bzw. „Werkstatt-Inventar“, je nach
+  Sprache. Eigene Namen gelten in allen Sprachen; `shortName` am besten höchstens etwa 12 Zeichen, sonst kürzt das
+  Handy ihn.
 - **`accentColor`** – Akzentfarbe für Buttons, Auswahl, Hervorhebungen und das App-Icon. Erlaubt sind die bunten
   Farben der [Tailwind-Palette](https://tailwindcss.com/docs/colors): `red`, `orange`, `amber` (Standard, Gelb),
   `yellow`, `lime`, `green`, `emerald`, `teal`, `cyan`, `sky`, `blue`, `indigo`, `violet`, `purple`, `fuchsia`,
@@ -90,7 +100,7 @@ Icons in `public/` committen.
 neben `app.config.ts`. Sie ist in `.gitignore` eingetragen und überschreibt nur die angegebenen Felder:
 
 ```json
-{ "appName": "Toms Werkstatt", "shortName": "Werkstatt", "inventoryTitle": "Lager" }
+{ "language": "de", "appName": "Toms Werkstatt", "shortName": "Werkstatt", "inventoryTitle": "Lager" }
 ```
 
 Beim Release über GitHub Actions gibt es die Datei nicht; dort übernimmt die GitHub-Variable `APP_CONFIG_JSON` mit
@@ -98,7 +108,7 @@ demselben Inhalt diese Rolle (siehe [docs/DEPLOY.md](docs/DEPLOY.md#releases-aut
 
 Änderungen gelten ab dem nächsten Build bzw. Deploy; `npm run dev` startet bei Änderungen an `app.config.ts` von
 selbst neu, nach Änderungen an `app.config.local.json` einmal neu starten. Ein unbekannter Farbname, ein Tippfehler
-im Feldnamen oder ein leerer Name bricht den Build mit einer Erklärung ab.
+im Feldnamen, eine unbekannte Sprache oder ein leerer Name bricht den Build mit einer Erklärung ab.
 
 Läuft die App unter einer eigenen Domain, gehört deren Adresse als `PUBLIC_BASE_URL` in `wrangler.jsonc`, damit die
 QR-Etiketten darauf zeigen ([docs/DEPLOY.md](docs/DEPLOY.md#adresse-für-die-qr-etiketten-festlegen)).

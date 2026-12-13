@@ -3,7 +3,6 @@
 import { ChevronRight, MapPinOff, MapPinPlus, Pencil, Plus, Printer, Trash } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
-import { formatNumber } from '../../shared/format';
 import { useDeleteLocation, useItems, useLocationIndex, useLocations } from '../api/queries';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { EmptyState } from '../components/EmptyState';
@@ -11,12 +10,14 @@ import { ItemCard } from '../components/ItemCard';
 import { LocationSheet } from '../components/LocationSheet';
 import { PageHeader } from '../components/PageHeader';
 import { ErrorState } from '../components/QueryState';
-import { toast } from '../lib/toast';
-import { OFFLINE_HINT, useOnline } from '../lib/online';
+import { appName, useT } from '../i18n';
+import { formatNumber } from '../lib/format';
+import { useOnline } from '../lib/online';
 import { sortItems } from '../lib/search';
-import { APP_NAME } from '../lib/appConfig';
+import { toast } from '../lib/toast';
 
 export function LocationDetailPage() {
+  const t = useT();
   const id = Number(useParams().id);
   const navigate = useNavigate();
   const { isPending, isError, error, refetch } = useLocations();
@@ -40,24 +41,24 @@ export function LocationDetailPage() {
     );
   }, [items, index, id, recursive]);
 
-  if (isPending) return <PageHeader title="Lagerort" back="/locations" />;
+  if (isPending) return <PageHeader title={t.locationDetail.title} back="/locations" />;
   if (isError)
     return (
       <>
-        <PageHeader title="Lagerort" back="/locations" />
+        <PageHeader title={t.locationDetail.title} back="/locations" />
         <ErrorState error={error} onRetry={() => void refetch()} />
       </>
     );
   if (!location) {
     return (
       <>
-        <PageHeader title="Lagerort" back="/locations" />
+        <PageHeader title={t.locationDetail.title} back="/locations" />
         <EmptyState
           icon={MapPinOff}
-          title={`Ort #${id} nicht gefunden`}
+          title={t.locationDetail.notFound(id)}
           action={
             <Link to="/locations" className="btn btn-secondary">
-              Alle Orte
+              {t.locationDetail.all}
             </Link>
           }
         />
@@ -70,7 +71,7 @@ export function LocationDetailPage() {
 
   return (
     <div className="mx-auto max-w-5xl">
-      <title>{`${location.name} · ${APP_NAME}`}</title>
+      <title>{`${location.name} · ${appName()}`}</title>
       <PageHeader
         title={location.name}
         back="/locations"
@@ -79,7 +80,7 @@ export function LocationDetailPage() {
             type="button"
             className="btn btn-ghost btn-icon"
             onClick={() => setSheet('edit')}
-            aria-label="Ort bearbeiten"
+            aria-label={t.locationDetail.edit}
           >
             <Pencil className="size-5" />
           </button>
@@ -90,7 +91,10 @@ export function LocationDetailPage() {
         {(ancestors.length > 0 || location.notes) && (
           <div className="space-y-1">
             {ancestors.length > 0 && (
-              <nav aria-label="Pfad" className="muted flex flex-wrap items-center gap-1 text-sm">
+              <nav
+                aria-label={t.locationDetail.path}
+                className="muted flex flex-wrap items-center gap-1 text-sm"
+              >
                 {ancestors.map((a) => (
                   <span key={a.id} className="flex items-center gap-1">
                     <Link to={`/location/${a.id}`} className="hover:underline">
@@ -109,25 +113,25 @@ export function LocationDetailPage() {
         <div className="flex flex-wrap gap-2">
           <Link to={`/item/new?location=${location.id}`} className="btn btn-primary">
             <Plus className="size-5" aria-hidden />
-            Teil hier anlegen
+            {t.locationDetail.addItem}
           </Link>
           <button type="button" className="btn btn-secondary" onClick={() => setSheet('child')}>
             <MapPinPlus className="size-5" aria-hidden />
-            Unterort
+            {t.locationDetail.child}
           </button>
           <Link to={`/print-labels?locations=${location.id}`} className="btn btn-secondary">
             <Printer className="size-5" aria-hidden />
-            Etikett
+            {t.common.label}
           </Link>
           <button
             type="button"
             className="btn btn-secondary text-red-700 dark:text-red-400"
             onClick={() => setSheet('delete')}
             disabled={!online}
-            title={online ? undefined : OFFLINE_HINT}
+            title={online ? undefined : t.common.offlineHint}
           >
             <Trash className="size-5" aria-hidden />
-            Löschen
+            {t.common.delete}
           </button>
         </div>
 
@@ -137,7 +141,7 @@ export function LocationDetailPage() {
               id="children-heading"
               className="mb-2 text-sm font-semibold tracking-wide text-stone-500 uppercase dark:text-stone-400"
             >
-              Unterorte
+              {t.locationDetail.children}
             </h2>
             <ul className="card divide-y divide-stone-200 overflow-hidden dark:divide-stone-800">
               {children.map((child) => (
@@ -151,7 +155,7 @@ export function LocationDetailPage() {
                       {child.notes && <span className="muted block truncate text-xs">{child.notes}</span>}
                     </span>
                     <span className="muted text-sm tabular-nums">
-                      {child.item_count === 1 ? '1 Teil' : `${formatNumber(child.item_count)} Teile`}
+                      {t.locations.itemCount(child.item_count)}
                     </span>
                     <ChevronRight className="muted size-5" aria-hidden />
                   </Link>
@@ -167,7 +171,7 @@ export function LocationDetailPage() {
               id="items-heading"
               className="text-sm font-semibold tracking-wide text-stone-500 uppercase dark:text-stone-400"
             >
-              Teile · {formatNumber(shownItems.length)}
+              {t.locationDetail.items(formatNumber(shownItems.length))}
             </h2>
             {children.length > 0 && (
               <label className="flex min-h-12 cursor-pointer items-center gap-2 text-sm font-medium">
@@ -177,15 +181,13 @@ export function LocationDetailPage() {
                   checked={recursive}
                   onChange={(e) => setRecursive(e.target.checked)}
                 />
-                inkl. Unterorte
+                {t.locationDetail.recursive}
               </label>
             )}
           </div>
           {shownItems.length === 0 ? (
             <p className="card muted p-4 text-sm">
-              {recursive || children.length === 0
-                ? 'Hier liegen keine Teile.'
-                : 'Direkt hier liegen keine Teile.'}
+              {recursive || children.length === 0 ? t.locationDetail.noItems : t.locationDetail.noDirectItems}
             </p>
           ) : (
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-[repeat(auto-fill,minmax(20rem,1fr))]">
@@ -202,16 +204,16 @@ export function LocationDetailPage() {
       {deletable ? (
         <ConfirmDialog
           open={sheet === 'delete'}
-          title="Ort löschen?"
-          message={<>„{location.name}“ wird gelöscht.</>}
-          confirmLabel="Löschen"
+          title={t.locationDetail.deleteTitle}
+          message={t.locationDetail.deleteMessage(location.name)}
+          confirmLabel={t.common.delete}
           pending={remove.isPending}
           onClose={close}
           onConfirm={() =>
             remove.mutate(location.id, {
               onSuccess: () => {
                 close();
-                toast.success(`„${location.name}“ gelöscht.`);
+                toast.success(t.common.deleted(location.name));
                 void navigate(location.parent_id ? `/location/${location.parent_id}` : '/locations', {
                   replace: true,
                 });
@@ -222,22 +224,10 @@ export function LocationDetailPage() {
       ) : (
         <ConfirmDialog
           open={sheet === 'delete'}
-          title="Ort ist nicht leer"
+          title={t.locationDetail.notEmptyTitle}
           tone="primary"
-          message={
-            <>
-              „{location.name}“ enthält noch{' '}
-              {[
-                children.length > 0 &&
-                  (children.length === 1 ? '1 Unterort' : `${children.length} Unterorte`),
-                directItems > 0 && (directItems === 1 ? '1 Teil' : `${directItems} Teile`),
-              ]
-                .filter(Boolean)
-                .join(' und ')}
-              . Verschiebe oder lösche sie zuerst.
-            </>
-          }
-          confirmLabel="Verstanden"
+          message={t.api.locationNotEmpty(location.name, children.length, directItems)}
+          confirmLabel={t.locationDetail.understood}
           onClose={close}
           onConfirm={close}
         />

@@ -10,6 +10,7 @@ import {
   ItemSchema,
   WeighSchema,
 } from '../../shared/schemas';
+import { requestLanguage } from '../lib/i18n';
 import { IdParamSchema, createRouter, errorResponses, jsonBody, jsonContent } from '../lib/openapi';
 import {
   adjustQuantity,
@@ -61,7 +62,11 @@ app.openapi(
     responses: { 201: jsonContent(ItemSchema, 'Angelegtes Teil'), 400: errorResponses[400] },
   }),
   async (c) => {
-    const item = await createItem(c.env.DB, c.req.valid('json'));
+    const item = await createItem(
+      c.env.DB,
+      c.req.valid('json'),
+      requestLanguage(c.req.header('Accept-Language')),
+    );
     return c.json(item, 201);
   },
 );

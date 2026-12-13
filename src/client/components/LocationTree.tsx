@@ -2,19 +2,16 @@
 
 import { ChevronRight, MapPin } from 'lucide-react';
 import { Link } from 'react-router';
-import { formatNumber } from '../../shared/format';
 import type { Location } from '../../shared/schemas';
+import { useT } from '../i18n';
 
 interface LocationTreeProps {
   locations: Location[];
   totals: Map<number, number>;
 }
 
-function countLabel(n: number) {
-  return n === 1 ? '1 Teil' : `${formatNumber(n)} Teile`;
-}
-
 export function LocationTree({ locations, totals }: LocationTreeProps) {
+  const t = useT();
   return (
     <ul className="card divide-y divide-stone-200 overflow-hidden dark:divide-stone-800">
       {locations.map((location) => {
@@ -39,7 +36,9 @@ export function LocationTree({ locations, totals }: LocationTreeProps) {
                 {location.notes && <span className="muted block truncate text-xs">{location.notes}</span>}
               </span>
               <span className="muted shrink-0 text-sm tabular-nums">
-                {total === location.item_count ? countLabel(total) : `${countLabel(total)} gesamt`}
+                {total === location.item_count
+                  ? t.locations.itemCount(total)
+                  : t.locations.total(t.locations.itemCount(total))}
               </span>
               <ChevronRight className="muted size-5 shrink-0" aria-hidden />
             </Link>

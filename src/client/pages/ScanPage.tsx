@@ -6,8 +6,8 @@ import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router';
 import { PageHeader } from '../components/PageHeader';
 import { cn } from '../lib/cn';
+import { appName, getT, useT } from '../i18n';
 import { parseScanText, scanTargetPath } from '../lib/scan';
-import { APP_NAME } from '../lib/appConfig';
 
 interface QrDetector {
   detect(source: HTMLVideoElement): Promise<{ rawValue: string }[]>;
@@ -53,6 +53,7 @@ function supportsTorch(track: MediaStreamTrack | undefined): boolean {
 type Status = { state: 'starting' } | { state: 'scanning' } | { state: 'unavailable'; message: string };
 
 export function ScanPage() {
+  const t = useT();
   const navigate = useNavigate();
   const videoRef = useRef<HTMLVideoElement>(null);
   const trackRef = useRef<TorchTrack | null>(null);
@@ -70,8 +71,7 @@ export function ScanPage() {
       if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
         setStatus({
           state: 'unavailable',
-          message:
-            'Die Kamera funktioniert nur über HTTPS (oder localhost). Gib die Nummer unten von Hand ein.',
+          message: getT().scan.httpsOnly,
         });
         return;
       }
@@ -84,9 +84,7 @@ export function ScanPage() {
         const denied = err instanceof DOMException && err.name === 'NotAllowedError';
         setStatus({
           state: 'unavailable',
-          message: denied
-            ? 'Kein Zugriff auf die Kamera. Erlaube ihn in den Website-Einstellungen des Browsers.'
-            : 'Keine Kamera gefunden. Gib die Nummer unten von Hand ein.',
+          message: denied ? getT().scan.denied : getT().scan.noCamera,
         });
         return;
       }
@@ -105,7 +103,7 @@ export function ScanPage() {
       try {
         detector = await createDetector();
       } catch {
-        setStatus({ state: 'unavailable', message: 'Der QR-Erkenner konnte nicht geladen werden.' });
+        setStatus({ state: 'unavailable', message: getT().scan.detectorFailed });
         return;
       }
       if (cancelled) return;
@@ -158,8 +156,8 @@ export function ScanPage() {
 
   return (
     <div className="mx-auto max-w-xl">
-      <title>{`Scannen · ${APP_NAME}`}</title>
-      <PageHeader title="Scannen" />
+      <title>{`${t.scan.title} · ${appName()}`}</title>
+      <PageHeader title={t.scan.title} />
       <div className="space-y-4 px-3 pb-6 lg:px-6">
         <div className="relative aspect-square overflow-hidden rounded-3xl bg-stone-900 sm:aspect-[4/3]">
           <video
@@ -179,7 +177,7 @@ export function ScanPage() {
           {status.state === 'starting' && (
             <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-stone-200">
               <LoaderCircle className="size-8 animate-spin" aria-hidden />
-              Starte Kamera …
+              {t.scan.starting}
             </div>
           )}
           {status.state === 'unavailable' && (
@@ -193,7 +191,7 @@ export function ScanPage() {
               type="button"
               className="btn btn-icon absolute right-3 bottom-3 bg-black/50 text-white backdrop-blur"
               onClick={() => void toggleTorch()}
-              aria-label={torch.on ? 'Taschenlampe aus' : 'Taschenlampe an'}
+              aria-label={torch.on ? t.scan.torchOff : t.scan.torchOn}
               aria-pressed={torch.on}
             >
               {torch.on ? <FlashlightOff className="size-5" /> : <Flashlight className="size-5" />}
@@ -204,13 +202,13 @@ export function ScanPage() {
         {status.state === 'scanning' && !foreign && (
           <p className="muted flex items-center justify-center gap-2 text-sm" role="status">
             <ScanQrCode className="size-4" aria-hidden />
-            Halte den QR-Code eines Etiketts in den Rahmen.
+            {t.scan.hint}
           </p>
         )}
 
         {foreign && (
           <div role="alert" className="card space-y-3 p-4">
-            <p className="font-semibold">Kein Etikett dieser App</p>
+            <p className="font-semibold">{t.scan.foreign}</p>
             <p className="muted text-sm break-all">{foreign}</p>
             <button
               type="button"
@@ -220,7 +218,7 @@ export function ScanPage() {
                 pausedRef.current = false;
               }}
             >
-              Weiter scannen
+              {t.scan.continue}
             </button>
           </div>
         )}
@@ -232,6 +230,7 @@ export function ScanPage() {
 }
 
 function ManualEntry({ onOpen }: { onOpen: (path: string) => void }) {
+  const t = useT();
   const [kind, setKind] = useState<'item' | 'location'>('item');
   const [value, setValue] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -241,7 +240,7 @@ function ManualEntry({ onOpen }: { onOpen: (path: string) => void }) {
     event.preventDefault();
     const id = Number(value.replace(/^#/, '').trim());
     if (!Number.isSafeInteger(id) || id <= 0) {
-      setError('Bitte eine Nummer wie 12 eingeben.');
+      setError(t.scan.numberRequired);
       return;
     }
     onOpen(`/${kind}/${id}`);
@@ -251,11 +250,11 @@ function ManualEntry({ onOpen }: { onOpen: (path: string) => void }) {
     <form onSubmit={submit} className="card space-y-3 p-4" noValidate>
       <label htmlFor={inputId} className="flex items-center gap-2 font-semibold">
         <Hash className="size-5 text-accent-600 dark:text-accent-400" aria-hidden />
-        Nummer eingeben
+        {t.scan.enterNumber}
       </label>
       <div
         role="radiogroup"
-        aria-label="Art"
+        aria-label={t.scan.kind}
         className="grid grid-cols-2 gap-1 rounded-2xl bg-stone-200 p-1 dark:bg-stone-800"
       >
         {(['item', 'location'] as const).map((k) => (
@@ -272,7 +271,7 @@ function ManualEntry({ onOpen }: { onOpen: (path: string) => void }) {
                 : 'text-stone-600 dark:text-stone-400',
             )}
           >
-            {k === 'item' ? 'Teil' : 'Ort'}
+            {k === 'item' ? t.scan.item : t.scan.location}
           </button>
         ))}
       </div>
@@ -281,7 +280,7 @@ function ManualEntry({ onOpen }: { onOpen: (path: string) => void }) {
           id={inputId}
           className={cn('input flex-1', error && 'input-invalid')}
           inputMode="numeric"
-          placeholder="z. B. 12"
+          placeholder={t.scan.numberPlaceholder}
           autoComplete="off"
           value={value}
           onChange={(e) => {
@@ -292,7 +291,7 @@ function ManualEntry({ onOpen }: { onOpen: (path: string) => void }) {
           aria-describedby={error ? `${inputId}-error` : undefined}
         />
         <button type="submit" className="btn btn-primary">
-          Öffnen
+          {t.scan.open}
         </button>
       </div>
       {error && (

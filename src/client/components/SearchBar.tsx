@@ -1,5 +1,6 @@
 import { Search, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { useT } from '../i18n';
 
 interface SearchBarProps {
   value: string;
@@ -12,6 +13,7 @@ function isTypingTarget(target: EventTarget | null): boolean {
 }
 
 export function SearchBar({ value: urlValue, onChange: onUrlChange }: SearchBarProps) {
+  const t = useT();
   const inputRef = useRef<HTMLInputElement>(null);
 
   // Eigener Zustand fürs Eingabefeld: Die URL wird per Router-Navigation (Transition) verzögert aktualisiert;
@@ -54,8 +56,8 @@ export function SearchBar({ value: urlValue, onChange: onUrlChange }: SearchBarP
         ref={inputRef}
         type="search"
         className="input rounded-2xl pr-12 pl-11"
-        placeholder="Suchen, z. B. „m3 messing“"
-        aria-label="Inventar durchsuchen"
+        placeholder={t.search.placeholder}
+        aria-label={t.search.label}
         enterKeyHint="search"
         autoComplete="off"
         autoCorrect="off"
@@ -78,7 +80,7 @@ export function SearchBar({ value: urlValue, onChange: onUrlChange }: SearchBarP
             onChange('');
             inputRef.current?.focus();
           }}
-          aria-label="Suche leeren"
+          aria-label={t.search.clear}
         >
           <X className="size-5" />
         </button>

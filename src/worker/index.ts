@@ -7,6 +7,7 @@ import type { ErrorCode, ErrorResponse } from '../shared/schemas';
 import type { Bindings } from './env';
 import { requireAuth, requireSession } from './lib/auth';
 import { AppError } from './lib/errors';
+import { requestMessages } from './lib/i18n';
 import { createRouter } from './lib/openapi';
 import auth from './routes/auth';
 import backups from './routes/backups';
@@ -22,10 +23,11 @@ const app = createRouter();
 
 // Vor allen Routen registrieren: Hono führt Middleware in Registrierungsreihenfolge aus.
 app.use('/api/*', requireAuth);
-// Nicht per API-Token: Tokens verwalten und Passwort ändern.
+// Nicht per API-Token: Tokens verwalten, Passwort und Sprache des Kontos ändern.
 app.use('/api/tokens', requireSession);
 app.use('/api/tokens/*', requireSession);
 app.use('/api/auth/password', requireSession);
+app.on('PATCH', '/api/auth/me', requireSession);
 
 app.route('/', auth);
 app.route('/', items);
@@ -60,35 +62,28 @@ const HTTP_ERROR_CODES: Partial<Record<number, ErrorCode>> = {
   429: 'rate_limited',
 };
 
-app.notFound((c) =>
-  c.json(errorJson('not_found', `Unbekannter API-Pfad: ${c.req.method} ${c.req.path}`), 404),
-);
+app.notFound((c) => {
+  const m = requestMessages(c.req.header('Accept-Language'));
+  return c.json(errorJson('not_found', m.unknownPath(c.req.method, c.req.path)), 404);
+});
 
 app.onError((err, c) => {
+  const m = requestMessages(c.req.header('Accept-Language'));
   if (err instanceof AppError) {
-    return c.json(err.toBody(), err.status);
+    return c.json(err.toBody(m), err.status);
   }
   if (err instanceof HTTPException) {
-    // Fehler aus Hono selbst (z. B. Validator): auf das einheitliche Format und deutsche Texte abbilden.
+    // Fehler aus Hono selbst (z. B. Validator): auf das einheitliche Format und übersetzte Texte abbilden.
     const status = err.status as ContentfulStatusCode;
-    if (status === 400) {
-      return c.json(errorJson('validation_error', 'Der Request-Body ist kein gültiges JSON.'), 400);
-    }
-    if (status === 415) {
-      return c.json(
-        errorJson('validation_error', 'Nicht unterstützter Content-Type. Erwartet wird application/json.'),
-        415,
-      );
-    }
-    if (status === 403) {
-      // Hono-CSRF-Schutz: schreibende Anfrage mit Cookie von fremder Herkunft.
-      return c.json(errorJson('forbidden', 'Anfrage von fremder Herkunft abgelehnt (CSRF-Schutz).'), 403);
-    }
+    if (status === 400) return c.json(errorJson('validation_error', m.invalidJson), 400);
+    if (status === 415) return c.json(errorJson('validation_error', m.unsupportedContentType), 415);
+    // Hono-CSRF-Schutz: schreibende Anfrage mit Cookie von fremder Herkunft.
+    if (status === 403) return c.json(errorJson('forbidden', m.csrf), 403);
     const code = HTTP_ERROR_CODES[status] ?? 'internal';
-    return c.json(errorJson(code, err.message || 'Fehler bei der Anfrage.'), status);
+    return c.json(errorJson(code, err.message || m.requestFailed), status);
   }
   console.error('Unerwarteter Fehler', err);
-  return c.json(errorJson('internal', 'Interner Fehler. Details stehen im Worker-Log.'), 500);
+  return c.json(errorJson('internal', m.internal), 500);
 });
 
 export default {

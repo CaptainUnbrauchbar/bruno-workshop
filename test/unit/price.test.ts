@@ -23,11 +23,12 @@ const spool = (overrides: Partial<PricedItem> = {}): PricedItem => ({
 const plain = (text: string) => text.replace(/ /g, ' ');
 
 describe('formatPrice', () => {
-  it('Euro im deutschen Format, 2 bis 4 Nachkommastellen', () => {
-    expect(plain(formatPrice(24.99))).toBe('24,99 €');
-    expect(plain(formatPrice(25))).toBe('25,00 €');
-    expect(plain(formatPrice(0.012))).toBe('0,012 €');
-    expect(plain(formatPrice(1234.5))).toBe('1.234,50 €');
+  it('Euro im Format der Sprache, 2 bis 4 Nachkommastellen', () => {
+    expect(plain(formatPrice(24.99, 'de'))).toBe('24,99 €');
+    expect(plain(formatPrice(25, 'de'))).toBe('25,00 €');
+    expect(plain(formatPrice(0.012, 'de'))).toBe('0,012 €');
+    expect(plain(formatPrice(1234.5, 'de'))).toBe('1.234,50 €');
+    expect(formatPrice(1234.5, 'en')).toBe('€1,234.50');
   });
 });
 

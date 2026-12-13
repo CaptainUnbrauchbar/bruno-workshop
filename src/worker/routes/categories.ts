@@ -7,6 +7,7 @@ import {
   CategoryPatchSchema,
   CategorySchema,
 } from '../../shared/schemas';
+import { requestLanguage } from '../lib/i18n';
 import { IdParamSchema, createRouter, errorResponses, jsonBody, jsonContent } from '../lib/openapi';
 import { createCategory, deleteCategory, listCategories, updateCategory } from '../services/categories';
 
@@ -38,7 +39,11 @@ app.openapi(
       409: errorResponses[409],
     },
   }),
-  async (c) => c.json(await createCategory(c.env.DB, c.req.valid('json')), 201),
+  async (c) =>
+    c.json(
+      await createCategory(c.env.DB, c.req.valid('json'), requestLanguage(c.req.header('Accept-Language'))),
+      201,
+    ),
 );
 
 app.openapi(

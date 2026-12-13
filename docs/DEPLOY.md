@@ -132,10 +132,13 @@ zeigt der Reiter **Actions** im Repo (oder `gh run watch`).
    gh secret set CLOUDFLARE_ACCOUNT_ID
    ```
 
-**Eigene Namen oder Farbe** (wie in `app.config.local.json`, siehe README „Anpassen“): Repo → **Settings** →
-**Secrets and variables** → **Actions** → Reiter **Variables** → **New repository variable** `APP_CONFIG_JSON`
-mit dem JSON, z. B. `{"shortName": "Werkstatt"}`. Ohne Variable gelten die Werte aus `app.config.ts`. Oder im
-Projektordner: `gh variable set APP_CONFIG_JSON --body '{"shortName": "Werkstatt"}'`.
+**Eigene Sprache, Namen oder Farbe** (wie in `app.config.local.json`, siehe README „Anpassen“): Repo →
+**Settings** → **Secrets and variables** → **Actions** → Reiter **Variables** → **New repository variable**
+`APP_CONFIG_JSON` mit dem JSON, z. B. `{"language": "de", "shortName": "Werkstatt"}`. Ohne Variable gelten die
+Werte aus `app.config.ts` (Standardsprache Englisch). Oder im Projektordner:
+`gh variable set APP_CONFIG_JSON --body '{"language": "de", "shortName": "Werkstatt"}'`. Wer die Instanz bisher
+auf Deutsch betrieben hat, setzt `"language": "de"` vor dem ersten Release mit Mehrsprachigkeit, sonst ist die
+App danach für Konten ohne eigene Wahl Englisch.
 
 Der Token hat nur die Rechte der Vorlage plus D1, also z. B. keinen Zugriff auf DNS oder Abrechnung. Geht er verloren
 oder wird er nicht mehr gebraucht, im Dashboard unter **API Tokens** löschen (und bei Bedarf neu anlegen).

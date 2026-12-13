@@ -1,6 +1,6 @@
 # Werkstatt-Inventar (PWA)
 
-Persönliche, mobile-first Inventar-App (UI komplett Deutsch) für Werkstatt-Kleinteile, Mechanik-Bauteile,
+Persönliche, mobile-first Inventar-App (UI Englisch und Deutsch, Standard Englisch) für Werkstatt-Kleinteile, Mechanik-Bauteile,
 3D-Druck-Filamente und alles andere für DIY-Projekte. Single-User. Ein Cloudflare Worker liefert API + SPA,
 Daten in D1 (SQLite), Bilder in R2.
 
@@ -12,8 +12,10 @@ Daten in D1 (SQLite), Bilder in R2.
 > `npm run deploy` spielt ausstehende Migrationen seitdem selbst ein. Seit 2026-12-13 öffentlich auf GitHub und
 > **v1.0.0** per Release-Workflow deployt: README mit Screenshots und KI-Hinweis, MIT-Lizenz, CI, Release-Workflow,
 > Dependabot, CODEOWNERS mit Ruleset auf main, Akzentfarbe in `app.config.ts`.
+> Phase 4 (Mehrsprachigkeit, 2026-12-13) ist auf `feat/mehrsprachigkeit` umgesetzt und lokal abgenommen (PR #6, CI grün);
+> Handytest offen. Diese Instanz bleibt per `app.config.local.json` deutsch.
 > Abweichungen vom Plan: [docs/PLAN.md](docs/PLAN.md), Abschnitte „Abweichungen vom Plan“ (Phase 1: A1–A8,
-> Phase 2: B1–B10, Phase 3: C1–C21).
+> Phase 2: B1–B10, Phase 3: C1–C21, Phase 4: D1–D6).
 
 ## Arbeitsweise
 
@@ -85,15 +87,28 @@ Daten in D1 (SQLite), Bilder in R2.
 - **Login-Sperre:** 15-Minuten-Fenster in `login_attempts`: 5 Fehlversuche je Adresse (IPv6 je /64,
   `loginRateKey`) und 20 über alle Adressen (Zeile `*`). Der Versuch wird vor der Passwortprüfung atomar
   reserviert (`reserveLoginAttempt`) und bei Erfolg zurückgegeben. Gilt für Login und Passwortwechsel.
-- **Einstellungen der Instanz:** `app.config.ts` (im Repo, neutrale Standardwerte: `appName`, `shortName`,
-  `inventoryTitle`, `accentColor`), überschrieben von `app.config.local.json` (nicht im Repo, für persönliche Werte) und der
+- **Einstellungen der Instanz:** `app.config.ts` (im Repo, neutrale Standardwerte: `language` (Pflicht, `en`),
+  optional `appName`, `shortName`, `inventoryTitle`, dazu `accentColor`), überschrieben von `app.config.local.json` (nicht im Repo, für persönliche Werte) und der
   Umgebungsvariablen `APP_CONFIG_JSON` (GitHub-Variable im Release-Workflow). Geladen von
   `scripts/load-app-config.ts`, geprüft in `scripts/app-config.ts` (ohne Node-APIs, getestet). Keine persönlichen
   Namen ins Repo schreiben. Das Vite-Plugin `app-config` setzt den Seitentitel in index.html und die Akzentstufen als
-  `--accent-50 … 950` per `<style>`; `@theme inline` in index.css macht daraus die Tailwind-Farbe `accent`. Die Namen
-  kommen per `define` als `__APP_CONFIG__` in den Client (`client/lib/appConfig.ts`: `APP_NAME`, `INVENTORY_TITLE`),
-  auch ins Manifest. `npm run pwa-assets` färbt vorher `public/icon.svg` (`scripts/icons.ts`) und nimmt die Farbe
+  `--accent-50 … 950` per `<style>`; `@theme inline` in index.css macht daraus die Tailwind-Farbe `accent`. Sprache und
+  eigene Namen kommen per `define` als `__APP_CONFIG__` in Client (`client/lib/appConfig.ts`: `APP_CONFIG`,
+  `DEFAULT_LANGUAGE`) und Worker (`worker/lib/i18n.ts`); Manifest, `<html lang>`, Titel und Beschreibung nehmen die
+  Standardsprache (Texte in `src/shared/i18n/appTexts.ts`). `npm run pwa-assets` färbt vorher `public/icon.svg` (`scripts/icons.ts`) und nimmt die Farbe
   auch als Icon-Hintergrund. Gleiche Lösung wie in der Druckwarteschlange.
+- **Sprachen (Phase 4):** Englisch und Deutsch, eigenes Modul ohne Bibliothek. Kern in beiden Apps gleich
+  (`src/shared/i18n/core.ts`, `src/client/i18n/store.ts`, `test/unit/i18n-core.test.ts`): Sprachauswahl,
+  Zahlen, Plural, Datum TT-MM-JJJJ mit 24 h in allen Sprachen, relative Zeit. Wörterbücher als TypeScript-Objekte,
+  `en.ts` ist die Quelle, `de.ts` hat deren Typ (fehlender Schlüssel = Typfehler), Schlüssel je Bereich gruppiert:
+  `src/shared/i18n/api/` (was auch der Worker braucht: Fehler, zod-Meldungen unter `validation`, Kategorie-Prüfung)
+  und `src/client/i18n/{en,de}.ts` (Oberfläche, enthält `api`). Jede Sprache ist ein eigener Chunk; `main.tsx` lädt
+  die aktive vor dem ersten Rendern, ein Wechsel baut den Router neu auf (`key={language}`). Reihenfolge: Sprache
+  des Kontos (`account_settings`, `PATCH /api/auth/me`) > Standard der Instanz; die zuletzt aktive Sprache merkt
+  sich das Gerät in localStorage (Login, Offline-Start). Keine Browsersprache. Der Client schickt
+  `Accept-Language`; der Worker formuliert Fehler je Anfrage (`requestMessages`), ohne Header in der
+  Standardsprache. Services werfen `AppError(code, status, (m) => m.…)`. Daten werden nicht übersetzt, außer die
+  Anzeige der eingebauten Kategorie „Sonstiges“ (`categoryName`/`categoryValue` in `client/i18n`).
 - **PWA:** `vite-plugin-pwa` (`generateSW`, `registerType: 'prompt'`, nur im Build aktiv). App-Shell precached,
   `GET /api/items|locations|categories` NetworkFirst (Cache `api-data`), Bilder CacheFirst (`api-images`),
   zxing-WASM zur Laufzeit. Schreiben braucht Netz: offline sind Schreib-Knöpfe gesperrt (`useOnline`).
@@ -113,8 +128,8 @@ Daten in D1 (SQLite), Bilder in R2.
 ```
 README.md               Überblick für GitHub (Screenshots, Funktionen, lokal starten, Anpassen, KI-Hinweis, Lizenz)
 LICENSE                 MIT
-app.config.ts           Einstellungen der Instanz: Namen, Akzentfarbe (README „Anpassen“); eigene Werte in
-                        app.config.local.json (ignoriert)
+app.config.ts           Einstellungen der Instanz: Sprache, Namen, Akzentfarbe (README „Anpassen“); eigene Werte in
+                        app.config.local.json (ignoriert, hier `{"language": "de"}`)
 .github/                workflows/ci.yml (format:check, typecheck, test, build mit Node 24 und LTS bei Push auf
                         main und PRs), workflows/release.yml (Tag v* → Deploy + GitHub-Release), dependabot.yml,
                         CODEOWNERS (alles @CaptainUnbrauchbar)
@@ -125,7 +140,8 @@ vite.config.ts          React, Tailwind, Cloudflare-Plugin, PWA, Einstellungen (
 vitest.config.ts        Projekte `unit` (Node) und `api` (workerd über @cloudflare/vitest-plugin)
 tsconfig.json           Referenzen auf tsconfig.{shared,app,worker,node}.json und test/tsconfig.json
 migrations/             D1-Migrationen 0001_init, 0002_stock_level, 0003_login_attempts, 0004_categories,
-                        0005_app_password, 0006_item_price, 0007_filament_zusatz, 0008_api_tokens
+                        0005_app_password, 0006_item_price, 0007_filament_zusatz, 0008_api_tokens,
+                        0009_account_settings
                         (nie nachträglich ändern)
 db/seed.sql             Beispieldaten für lokal (3 Orte, 8 Teile, feste IDs 1–3 bzw. 1–8; Preise für 1, 6, 7, 8)
 scripts/                Plattformübergreifende Node-Hilfsskripte: db-reset.mjs, app-config.ts +
@@ -137,14 +153,15 @@ docs/                   PLAN.md (Phasenplan), API.md, DEPLOY.md (Cloudflare, Han
 public/                 icon.svg und daraus erzeugte PWA-Icons (`npm run pwa-assets`, eingecheckt)
 pwa-assets.config.ts    Konfiguration für die Icon-Erzeugung (Hintergrund in der Akzentfarbe)
 src/shared/             schemas.ts, categories.ts, filament.ts, spools.ts, stock.ts, format.ts, images.ts,
-                        password.ts, price.ts
+                        password.ts, price.ts, limits.ts, i18n/ (core.ts, appTexts.ts, api/ mit en, de, index)
 src/worker/             index.ts (Hono-App, Auth-Middleware, onError), env.ts, lib/ (errors, openapi, auth,
-                        session), routes/, services/
+                        session, i18n), routes/, services/
 src/client/             main.tsx, App.tsx (Routen), index.css (Tailwind-Komponentenklassen), api/ (client,
-                        queries, useQuantityActions), lib/ (DOM-freie Logik: search, itemForm, categoryForm,
-                        attributes, locations, scan, labels; dazu theme, toast, image, online), components/, pages/
+                        queries, useQuantityActions), i18n/ (store, index, en, de), lib/ (DOM-freie Logik:
+                        search, itemForm, categoryForm, attributes, locations, scan, labels, format; dazu theme,
+                        toast, image, online), components/, pages/
 test/unit/              Unit-Tests für src/shared/, scripts/accent.ts + app-config.ts und (in client/) für die
-                        DOM-freie Logik aus src/client/lib/
+                        DOM-freie Logik aus src/client/lib/; setup.ts lädt das deutsche Wörterbuch
 test/api/               API-Tests; setup.ts setzt vor jedem Test die DB auf den Seed-Stand zurück
 ```
 
@@ -158,6 +175,8 @@ test/api/               API-Tests; setup.ts setzt vor jedem Test die DB auf den 
 - `api_tokens(id, name, token_hash UNIQUE, prefix, created_at, last_used_at)` – API-Tokens für Skripte und
   KI-Agenten, höchstens 10. Token `inv_` + 43 Zeichen base64url, gespeichert nur als SHA-256, `prefix` = erste 9
   Zeichen, `last_used_at` höchstens stündlich. Nicht im Export und nicht in den Backups.
+- `account_settings(id = 1, language, updated_at)` – Sprache des Kontos (`en`/`de`, `NULL` = Standard der Instanz).
+  Nicht im Export und nicht in den Backups.
 - `categories(id, name UNIQUE NOCASE, item_type, unit, estimate, fields JSON, summary JSON, created_at,
   updated_at)` – Felder im Formular, Standard-Einheit, Chips auf der Card. Teile verweisen über den Namen
   (`items.category`). Ein Teil mit unbekannter Kategorie legt sie ohne Felder an. „Filament“ und „Sonstiges“
@@ -202,7 +221,8 @@ test/api/               API-Tests; setup.ts setzt vor jedem Test die DB auf den 
   `PATCH { "stock_level": null, "quantity": … }`.
 - Fotos: `PUT …/image` mit rohem `image/webp`/`image/jpeg`-Body (≤ 300 KB), R2-Key `items/{id}/{uuid}.webp`.
 - `GET /api/auth/me` (ohne Anmeldung) liefert `authenticated`, `auth_required`, `password_configured`,
-  `public_base_url`.
+  `public_base_url`, `language` (Konto, sonst `null`) und `default_language`.
+- Fehlermeldungen in der Sprache aus `Accept-Language` (`en`/`de`), sonst Standard der Instanz; `code` bleibt gleich.
 
 ```
 GET    /api/items?q=&type=&category=&location_id=&low=1     Liste/Suche
@@ -216,6 +236,7 @@ GET    /api/categories           POST /api/categories        PATCH/DELETE /api/c
 GET    /api/export               (komplettes JSON-Backup inkl. Kategorien)
 GET    /api/backups              POST /api/backups (jetzt sichern)  GET /api/backups/:name
 POST   /api/auth/login | /api/auth/logout                    GET /api/auth/me
+PATCH  /api/auth/me              { "language": "de" | "en" | null }  nur Session
 POST   /api/auth/password        { "current_password": "…", "new_password": "…" }  mind. 8 Zeichen, nur Session
 GET    /api/tokens               POST /api/tokens { "name": "…" }  DELETE /api/tokens/:id   nur Session
 ```
@@ -225,7 +246,10 @@ GET    /api/tokens               POST /api/tokens { "name": "…" }  DELETE /api
 - TypeScript strict, kein `any`. zod-Schemas in `src/shared/schemas.ts` sind die einzige Quelle für
   Validierung, Typen und OpenAPI. Der Client importiert daraus nur Typen (`import type`), damit zod nicht
   im Bundle landet.
-- Bezeichner, Dateinamen, DB-Spalten: Englisch. UI-Texte: Deutsch, Du-Form. Kommentare: Deutsch, sparsam.
+- Bezeichner, Dateinamen, DB-Spalten: Englisch. Kommentare: Deutsch, sparsam.
+- **UI-Texte nur über die Wörterbücher** (`useT()` in Komponenten, `getT()` außerhalb), nie fest im Code: neuer
+  Text erst in `en.ts`, dann in `de.ts` (Du-Form). Meldungen, die auch der Worker braucht, in
+  `src/shared/i18n/api/`. Formatierung über `client/lib/format.ts` (Sprache der App), nicht direkt aus `src/shared`.
 - SQL nur in `src/worker/services/`, immer mit `.bind()`, nie per String-Verkettung.
 - Schemaänderungen nur als neue Datei in `migrations/`. Bereits angewendete Migrationen nicht ändern.
 - `updated_at` setzt der Service bei jeder Änderung.
@@ -235,10 +259,10 @@ GET    /api/tokens               POST /api/tokens { "name": "…" }  DELETE /api
   `BottomSheet` rendert per Portal unter `<body>` und stoppt `submit` – sonst steckt ein Sheet-Formular
   im Seitenformular, und der Browser schickt es nativ ab (Seite lädt neu, nichts wird gespeichert).
   Fokus im Dialog per `data-autofocus` (React schreibt `autoFocus` nicht ins DOM).
-- Zahlen im UI im deutschen Format (`1,75 mm`). Eingabefelder akzeptieren Komma und Punkt.
+- Zahlen im UI im Format der Sprache (`1.75 mm` / `1,75 mm`). Eingabefelder akzeptieren Komma und Punkt.
 - Dark Mode über Tailwind-Variante `dark:` (Klasse auf `<html>`, Einstellung System/Hell/Dunkel).
-- App-Namen nie fest in den Code schreiben, sondern `APP_NAME`/`INVENTORY_TITLE` (Seitentitel:
-  `` `Mehr · ${APP_NAME}` ``).
+- App-Namen nie fest in den Code schreiben, sondern `appName()`/`inventoryTitle()` aus `client/i18n` (Seitentitel:
+  `` `${t.more.title} · ${appName()}` ``).
 - Akzentfarbe nur als `accent-*`, nie `amber-*` direkt. `amber` steht nur für Warnhinweise (Spule ohne Leergewicht,
   QR-Codes auf localhost) und „Mittel“ beim geschätzten Bestand (Ampel mit Rot und Grün).
 - Secrets nie ins Repo: `.dev.vars` ist ignoriert, `.dev.vars.example` ist eingecheckt.
@@ -252,7 +276,8 @@ npm run db:migrate   Migrationen lokal anwenden
 npm run db:seed      Beispieldaten laden (nur in leere DB, sonst ID-Konflikt → db:reset)
 npm run db:reset     Lokale DB und lokale Fotos löschen, migrieren, seeden. Dev-Server vorher beenden (Windows sperrt die Datei)
 npm run typecheck    tsc -b für Shared, Client, Worker, Node-Konfig und Tests
-npm run test         Vitest 5: Unit-Tests (Node) + API-Tests (workerd, lokale D1)
+npm run test         Vitest 5: Unit-Tests (Node) + API-Tests (workerd, lokale D1). Unter Windows aus einem Pfad
+                     mit großem Laufwerksbuchstaben starten (`cd "C:/…"`), sonst bricht vitest.config.ts ab
 npm run build        Produktions-Build nach dist/ (inkl. Service Worker)
 npm run preview      Build + lokal wie in Produktion (Anmeldung aktiv: APP_PASSWORD und SESSION_SECRET
                      in .dev.vars)

@@ -3,18 +3,13 @@
 
 import { normalizeSearch, tokenizeSearch } from '../../shared/format';
 import type { Item } from '../../shared/schemas';
+import { compareText } from './format';
 
 export const QUICK_FILTERS = ['all', 'part', 'filament', 'low'] as const;
 export type QuickFilter = (typeof QUICK_FILTERS)[number];
 
 export const SORT_OPTIONS = ['name', 'updated', 'quantity'] as const;
 export type SortOption = (typeof SORT_OPTIONS)[number];
-
-export const SORT_LABELS: Record<SortOption, string> = {
-  name: 'Name',
-  updated: 'Zuletzt geändert',
-  quantity: 'Bestand (knapp zuerst)',
-};
 
 export interface InventoryQuery {
   q: string;
@@ -56,8 +51,6 @@ function matchesFilter(item: Item, filter: QuickFilter): boolean {
   }
 }
 
-const collator = new Intl.Collator('de', { numeric: true, sensitivity: 'base' });
-
 const LEVEL_RANK = { low: 0, medium: 1, high: 2 } as const;
 
 /** Bestand: „bald leer“ zuerst, dann gezählte Teile nach Menge, dann geschätzte nach Stufe. */
@@ -75,11 +68,11 @@ export function sortItems(items: Item[], sort: SortOption): Item[] {
   const sorted = [...items];
   switch (sort) {
     case 'name':
-      return sorted.sort((a, b) => collator.compare(a.name, b.name) || a.id - b.id);
+      return sorted.sort((a, b) => compareText(a.name, b.name) || a.id - b.id);
     case 'updated':
       return sorted.sort((a, b) => b.updated_at.localeCompare(a.updated_at) || b.id - a.id);
     case 'quantity':
-      return sorted.sort((a, b) => compareStock(a, b) || collator.compare(a.name, b.name));
+      return sorted.sort((a, b) => compareStock(a, b) || compareText(a.name, b.name));
   }
 }
 

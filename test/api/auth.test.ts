@@ -66,7 +66,7 @@ const changePassword = (cookie: string, current_password: string, new_password: 
   call('/api/auth/password', {
     method: 'POST',
     body: { current_password, new_password },
-    headers: { Cookie: cookie, Origin: ORIGIN, 'CF-Connecting-IP': '203.0.113.7' },
+    headers: { Cookie: cookie, Origin: ORIGIN, 'CF-Connecting-IP': '203.0.113.7', 'Accept-Language': 'de' },
   });
 
 const attempts = (key: string) =>
@@ -132,7 +132,9 @@ describe('Zugriffsschutz', () => {
     expect(ok.status).toBe(200);
     const wrong = await call('/api/items', { headers: { Authorization: 'Bearer falsch' } });
     expect(wrong.status).toBe(401);
-    expect((await json<ErrorResponse>(wrong)).error.message).toBe('API-Token ist ungültig oder widerrufen.');
+    expect((await json<ErrorResponse>(wrong)).error.message).toBe(
+      'The API token is invalid or has been revoked.',
+    );
   });
 
   it('Bearer: schreiben ohne Origin und ohne Content-Type (curl) ist erlaubt', async () => {
@@ -221,7 +223,7 @@ describe('Login und Session', () => {
     for (let i = 1; i <= 4; i++) {
       const res = await login('falsch');
       expect(res.status).toBe(401);
-      expect((await json<ErrorResponse>(res)).error.message).toContain(`Noch ${5 - i}`);
+      expect((await json<ErrorResponse>(res)).error.message).toContain(`${5 - i} attempt`);
     }
     const fifth = await login('falsch');
     expect(fifth.status).toBe(429);
@@ -447,6 +449,8 @@ describe('GET /api/auth/me', () => {
       auth_required: true,
       password_configured: true,
       public_base_url: null,
+      language: null,
+      default_language: 'en',
     });
     const cookie = sessionCookie(await login(PASSWORD));
     const me = await json<AuthStatus>(await call('/api/auth/me', { headers: { Cookie: cookie } }));
@@ -467,6 +471,27 @@ describe('GET /api/auth/me', () => {
     expect(await json<AuthStatus>(res)).toMatchObject({ authenticated: false, password_configured: false });
     const disabled = await call('/api/auth/me', {}, { ...protectedEnv, AUTH_DISABLED: 'true' });
     expect(await json<AuthStatus>(disabled)).toMatchObject({ authenticated: true, auth_required: false });
+  });
+
+  it('Sprache des Kontos: setzen und zurücksetzen nur mit Session', async () => {
+    const headers = { Cookie: sessionCookie(await login(PASSWORD)), Origin: ORIGIN };
+    const patch = (language: unknown, h: Record<string, string> = headers) =>
+      call('/api/auth/me', { method: 'PATCH', body: { language }, headers: h });
+
+    const set = await patch('de');
+    expect(set.status).toBe(200);
+    expect(await json<AuthStatus>(set)).toMatchObject({
+      authenticated: true,
+      language: 'de',
+      default_language: 'en',
+    });
+    expect((await json<AuthStatus>(await call('/api/auth/me', { headers }))).language).toBe('de');
+    expect((await json<AuthStatus>(await call('/api/auth/me'))).language).toBeNull(); // ohne Anmeldung
+
+    expect((await json<AuthStatus>(await patch(null))).language).toBeNull();
+    expect((await patch('fr')).status).toBe(400);
+    expect((await patch('de', { Origin: ORIGIN })).status).toBe(401);
+    expect((await patch('de', { Authorization: `Bearer ${TOKEN}` })).status).toBe(403);
   });
 });
 
@@ -519,7 +544,9 @@ describe('API-Tokens aus der App', () => {
     expect(del.status).toBe(204);
     const after = await call('/api/items', { headers: bearer(created.token) });
     expect(after.status).toBe(401);
-    expect((await json<ErrorResponse>(after)).error.message).toBe('API-Token ist ungültig oder widerrufen.');
+    expect((await json<ErrorResponse>(after)).error.message).toBe(
+      'The API token is invalid or has been revoked.',
+    );
     const missing = await call(`/api/tokens/${created.id}`, {
       method: 'DELETE',
       headers: withCookie(cookie),
@@ -568,7 +595,7 @@ describe('API-Tokens aus der App', () => {
       headers: withCookie(cookie),
     });
     expect(eleventh.status).toBe(400);
-    expect((await json<ErrorResponse>(eleventh)).error.message).toContain('Höchstens 10');
+    expect((await json<ErrorResponse>(eleventh)).error.message).toContain('At most 10');
   });
 
   it('ohne gesetztes Secret API_TOKEN gilt nur noch ein App-Token', async () => {

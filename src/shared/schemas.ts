@@ -1,12 +1,17 @@
 // Einzige Quelle für Validierung, Typen und OpenAPI (über `.meta({ id })`). Nur reines zod, kein Hono.
 import { z } from 'zod';
-import de from 'zod/v4/locales/de.js';
 import { MAX_CATEGORY_FIELDS, MAX_SUMMARY_KEYS } from './categories';
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from './password';
+import type { ValidationKey } from './i18n/api/en';
+import { LANGUAGES } from './i18n/core';
+import { CATEGORY_NAME_MAX_LENGTH, MAX_ATTRIBUTES, NAME_MAX_LENGTH, TOKEN_NAME_MAX_LENGTH } from './limits';
 import { PRICE_MAX } from './price';
 
-// Fehlermeldungen von zod auf Deutsch (gilt global für Client und Worker).
-z.config(de());
+export { MAX_ATTRIBUTES, NAME_MAX_LENGTH } from './limits';
+
+// Eigene Meldungen sind Schlüssel aus dem API-Wörterbuch (i18n/api), übersetzt wird je Anfrage im Worker
+// (zodToAppError). zods eigene Meldungen stellt der Worker auf die Standardsprache ein.
+const msg = (key: ValidationKey) => key;
 
 // ---------------------------------------------------------------------------------------------------------
 // Grundtypen
@@ -19,6 +24,11 @@ export const ItemTypeSchema = z.enum(ITEM_TYPES).meta({
 });
 export type ItemType = z.infer<typeof ItemTypeSchema>;
 
+export const LanguageSchema = z.enum(LANGUAGES).meta({
+  id: 'Language',
+  description: 'Sprache der Oberfläche und der Meldungen: `en` (English), `de` (Deutsch)',
+});
+
 export const StockLevelSchema = z.enum(['low', 'medium', 'high']).meta({
   id: 'StockLevel',
   description:
@@ -28,22 +38,18 @@ export const StockLevelSchema = z.enum(['low', 'medium', 'high']).meta({
 export type StockLevel = z.infer<typeof StockLevelSchema>;
 
 export const ATTRIBUTE_KEY_PATTERN = /^[a-z][a-z0-9_]*$/;
-export const MAX_ATTRIBUTES = 50;
 
 export const AttributeValueSchema = z.union([z.string().max(500), z.number(), z.boolean()], {
-  error: 'Attributwerte müssen Text, Zahl oder true/false sein',
+  error: msg('attribute_value'),
 });
 export type AttributeValue = z.infer<typeof AttributeValueSchema>;
 
 export const AttributesSchema = z
   .record(z.string().max(64).regex(ATTRIBUTE_KEY_PATTERN), AttributeValueSchema, {
-    error: (issue) =>
-      issue.code === 'invalid_key'
-        ? `Ungültiger Attribut-Schlüssel „${String(issue.path?.at(-1) ?? '')}“: nur a–z, 0–9 und _, Beginn mit Buchstabe`
-        : undefined,
+    error: (issue) => (issue.code === 'invalid_key' ? msg('attribute_key') : undefined),
   })
   .refine((attrs) => Object.keys(attrs).length <= MAX_ATTRIBUTES, {
-    error: `Höchstens ${MAX_ATTRIBUTES} Attribute pro Teil`,
+    error: msg('too_many_attributes'),
   })
   .meta({
     id: 'Attributes',
@@ -56,21 +62,23 @@ export type Attributes = z.infer<typeof AttributesSchema>;
 const IdSchema = z.number().int().positive();
 const TimestampSchema = z.string().meta({ description: 'ISO-8601 UTC', example: '2026-12-11T14:03:00Z' });
 
-export const NAME_MAX_LENGTH = 200;
 const nameField = z
   .string()
   .trim()
-  .min(1, { error: 'Name darf nicht leer sein' })
-  .max(NAME_MAX_LENGTH, { error: `Name ist zu lang (max. ${NAME_MAX_LENGTH} Zeichen)` });
+  .min(1, { error: msg('name_empty') })
+  .max(NAME_MAX_LENGTH, { error: msg('name_too_long') });
 const notesField = z.string().max(5000).nullable();
-const amountField = z.number().min(0, { error: 'Darf nicht negativ sein' }).max(1e9);
+const amountField = z
+  .number()
+  .min(0, { error: msg('not_negative') })
+  .max(1e9);
 const PRICE_DESCRIPTION =
   'Kaufpreis in Euro. Bauteil: je Einheit (`unit`). Filament: die ganze Spule, Bezug ist `nenngewicht_g`. ' +
   '`null` = unbekannt.';
 const priceField = z
   .number()
-  .min(0, { error: 'Darf nicht negativ sein' })
-  .max(PRICE_MAX, { error: 'Preis ist zu hoch' })
+  .min(0, { error: msg('not_negative') })
+  .max(PRICE_MAX, { error: msg('price_too_high') })
   .nullable();
 
 export const ErrorCodeSchema = z.enum([
@@ -89,7 +97,10 @@ export const ErrorResponseSchema = z
   .object({
     error: z.object({
       code: ErrorCodeSchema,
-      message: z.string().meta({ description: 'Deutsche, für Menschen lesbare Meldung' }),
+      message: z.string().meta({
+        description:
+          'Für Menschen lesbare Meldung in der Sprache der Anfrage (`Accept-Language`, sonst Standard der Instanz)',
+      }),
       details: z
         .array(z.object({ path: z.string(), message: z.string() }))
         .optional()
@@ -175,7 +186,11 @@ export type Item = z.infer<typeof ItemSchema>;
 const itemFields = {
   item_type: ItemTypeSchema,
   name: nameField,
-  category: z.string().trim().min(1, { error: 'Kategorie darf nicht leer sein' }).max(100),
+  category: z
+    .string()
+    .trim()
+    .min(1, { error: msg('category_empty') })
+    .max(100),
   location_id: IdSchema.nullable(),
   quantity: amountField,
   min_quantity: amountField.nullable(),
@@ -245,7 +260,7 @@ export const WeighSchema = z
   .object({
     bruttogewicht_g: z
       .number()
-      .min(0, { error: 'Gewicht darf nicht negativ sein' })
+      .min(0, { error: msg('weight_not_negative') })
       .max(100_000)
       .meta({ description: 'Spule inklusive Filament, in g' }),
   })
@@ -295,9 +310,13 @@ export const FieldDefSchema = z
     key: z
       .string()
       .max(64)
-      .regex(ATTRIBUTE_KEY_PATTERN, { error: 'Schlüssel: nur a–z, 0–9 und _, Beginn mit Buchstabe' })
+      .regex(ATTRIBUTE_KEY_PATTERN, { error: msg('field_key_pattern') })
       .meta({ description: 'Attribut-Key, z. B. `laenge_mm`' }),
-    label: z.string().trim().min(1, { error: 'Bezeichnung darf nicht leer sein' }).max(60),
+    label: z
+      .string()
+      .trim()
+      .min(1, { error: msg('label_empty') })
+      .max(60),
     kind: FieldKindSchema,
     unit: z.string().trim().min(1).max(20).optional().meta({ description: 'Nur bei `number`' }),
     options: z
@@ -341,16 +360,12 @@ const categoryFields = {
   name: z
     .string()
     .trim()
-    .min(1, { error: 'Name darf nicht leer sein' })
-    .max(100, { error: 'Name ist zu lang (max. 100 Zeichen)' }),
+    .min(1, { error: msg('name_empty') })
+    .max(CATEGORY_NAME_MAX_LENGTH, { error: msg('category_name_too_long') }),
   unit: z.string().trim().min(1).max(20),
   estimate: z.boolean(),
-  fields: z
-    .array(FieldDefSchema)
-    .max(MAX_CATEGORY_FIELDS, { error: `Höchstens ${MAX_CATEGORY_FIELDS} Felder pro Kategorie` }),
-  summary: z
-    .array(z.string())
-    .max(MAX_SUMMARY_KEYS, { error: `Höchstens ${MAX_SUMMARY_KEYS} Felder auf der Karte` }),
+  fields: z.array(FieldDefSchema).max(MAX_CATEGORY_FIELDS, { error: msg('too_many_fields') }),
+  summary: z.array(z.string()).max(MAX_SUMMARY_KEYS, { error: msg('too_many_summary') }),
 };
 
 export const CategoryCreateSchema = z
@@ -428,7 +443,7 @@ export const LoginSchema = z
   .object({
     password: z
       .string()
-      .min(1, { error: 'Bitte Passwort oder PIN eingeben' })
+      .min(1, { error: msg('password_required') })
       .max(PASSWORD_MAX_LENGTH)
       .meta({ description: 'Das in der App gesetzte Passwort, sonst der Wert von `APP_PASSWORD`' }),
   })
@@ -439,15 +454,15 @@ export const PasswordChangeSchema = z
   .object({
     current_password: z
       .string()
-      .min(1, { error: 'Bitte das aktuelle Passwort eingeben' })
+      .min(1, { error: msg('current_password_required') })
       .max(PASSWORD_MAX_LENGTH),
     new_password: z
       .string()
       .min(PASSWORD_MIN_LENGTH, {
-        error: `Das neue Passwort braucht mindestens ${PASSWORD_MIN_LENGTH} Zeichen`,
+        error: msg('new_password_too_short'),
       })
       .max(PASSWORD_MAX_LENGTH, {
-        error: `Das neue Passwort ist zu lang (max. ${PASSWORD_MAX_LENGTH} Zeichen)`,
+        error: msg('new_password_too_long'),
       }),
   })
   .meta({
@@ -471,9 +486,22 @@ export const AuthStatusSchema = z
       .string()
       .nullable()
       .meta({ description: 'Basis-URL für QR-Etiketten (`PUBLIC_BASE_URL`), `null` = Origin der App' }),
+    language: LanguageSchema.nullable().meta({
+      description: 'Im Konto gewählte Sprache; `null` = Standard der Instanz (oder nicht angemeldet)',
+    }),
+    default_language: LanguageSchema.meta({ description: 'Standardsprache der Instanz (app.config.ts)' }),
   })
   .meta({ id: 'AuthStatus' });
 export type AuthStatus = z.infer<typeof AuthStatusSchema>;
+
+export const AccountPatchSchema = z
+  .object({
+    language: LanguageSchema.nullable().meta({
+      description: 'Sprache des Kontos; `null` = zurück zum Standard der Instanz',
+    }),
+  })
+  .meta({ id: 'AccountPatch', example: { language: 'de' } });
+export type AccountPatch = z.infer<typeof AccountPatchSchema>;
 
 // ---------------------------------------------------------------------------------------------------------
 // API-Tokens für Skripte und KI-Agenten
@@ -497,8 +525,8 @@ export const ApiTokenCreateSchema = z
     name: z
       .string()
       .trim()
-      .min(1, { error: 'Bitte einen Namen eingeben' })
-      .max(60, { error: 'Name ist zu lang (max. 60 Zeichen)' }),
+      .min(1, { error: msg('token_name_required') })
+      .max(TOKEN_NAME_MAX_LENGTH, { error: msg('token_name_too_long') }),
   })
   .meta({ id: 'ApiTokenCreate', example: { name: 'Claude' } });
 

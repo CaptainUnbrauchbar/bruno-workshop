@@ -1,10 +1,11 @@
 // Füllstand einer Filament-Spule in ihrer Farbe, mit Prozent und Restgewicht.
 
 import { fillPercent, numberAttribute } from '../../shared/filament';
-import { formatNumber } from '../../shared/format';
 import type { Attributes } from '../../shared/schemas';
+import { useT } from '../i18n';
 import { isValidHex } from '../lib/attributes';
 import { cn } from '../lib/cn';
+import { formatNumber } from '../lib/format';
 
 interface FillBarProps {
   quantity: number;
@@ -15,19 +16,19 @@ interface FillBarProps {
 }
 
 export function FillBar({ quantity, attributes, low = false, size = 'sm', className }: FillBarProps) {
+  const t = useT();
   const percent = fillPercent(quantity, numberAttribute(attributes, 'nenngewicht_g'));
   const hex = attributes.farbe_hex;
   const color = typeof hex === 'string' && isValidHex(hex) ? hex : undefined;
-  const label =
-    percent === null
-      ? `${formatNumber(quantity)} g übrig`
-      : `${formatNumber(Math.round(percent))} % (${formatNumber(quantity)} g) übrig`;
+  const grams = formatNumber(quantity);
+  const percentText = percent === null ? null : formatNumber(Math.round(percent));
+  const label = percentText === null ? t.fill.left(grams) : t.fill.leftPercent(percentText, grams);
 
   return (
     <div className={cn('flex min-w-0 items-center gap-2', className)}>
       <div
         role="meter"
-        aria-label="Füllstand"
+        aria-label={t.fill.label}
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={percent === null ? undefined : Math.round(percent)}
@@ -53,7 +54,7 @@ export function FillBar({ quantity, attributes, low = false, size = 'sm', classN
           low ? 'text-red-700 dark:text-red-400' : 'text-stone-700 dark:text-stone-300',
         )}
       >
-        {percent === null ? `${formatNumber(quantity)} g` : `${formatNumber(Math.round(percent))} %`}
+        {percentText === null ? `${grams} g` : t.fill.percent(percentText)}
       </span>
     </div>
   );

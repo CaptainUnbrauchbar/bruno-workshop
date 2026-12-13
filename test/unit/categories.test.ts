@@ -70,7 +70,7 @@ describe('templateForItem', () => {
       fields: [{ key: 'hersteller', label: 'Hersteller', kind: 'text' }],
       summary: [],
     };
-    const index = buildCategoryIndex([resin]);
+    const index = buildCategoryIndex([resin], 'de');
     expect(templateForItem(index, 'filament', 'proben')?.fields.map((f) => f.key)).toEqual([
       'hersteller',
       ...FILAMENT_WEIGHT_KEYS,
@@ -82,12 +82,25 @@ describe('templateForItem', () => {
 });
 
 describe('defaultUnit', () => {
-  it('Filament immer g, sonst die der Kategorie oder Stk', () => {
+  it('Filament immer g, sonst die der Kategorie oder die der Sprache', () => {
     const kabel = { item_type: 'part' as const, unit: 'm' };
-    expect(defaultUnit('filament', kabel)).toBe('g');
-    expect(defaultUnit('part', kabel)).toBe('m');
-    expect(defaultUnit('part', undefined)).toBe('Stk');
-    expect(defaultUnit('part', { item_type: 'filament', unit: 'g' })).toBe('Stk');
+    expect(defaultUnit('filament', kabel, 'de')).toBe('g');
+    expect(defaultUnit('part', kabel, 'en')).toBe('m');
+    expect(defaultUnit('part', undefined, 'de')).toBe('Stk');
+    expect(defaultUnit('part', undefined, 'en')).toBe('pcs');
+    expect(defaultUnit('part', { item_type: 'filament', unit: 'g' }, 'de')).toBe('Stk');
+  });
+});
+
+describe('Gewichtsfelder', () => {
+  it('Beschriftung in der Sprache des Index, Keys fest', () => {
+    const en = buildCategoryIndex([], 'en');
+    expect(templateForItem(en, 'filament', 'Filament')?.fields.map((f) => f.label)).toEqual([
+      'Nominal weight (full spool)',
+      'Empty spool weight',
+      'Gross weight (weighed)',
+    ]);
+    expect(categoryIndex.knownField('leergewicht_g')?.label).toBe('Leergewicht Spule');
   });
 });
 
@@ -181,8 +194,9 @@ describe('AttributesSchema', () => {
     expect(AttributesSchema.safeParse({ wert: null }).success).toBe(false);
   });
 
-  it('meldet ungültige Keys verständlich auf Deutsch', () => {
-    const result = AttributesSchema.safeParse({ 'Länge mm': 10 });
-    expect(result.error?.issues[0]?.message).toContain('Ungültiger Attribut-Schlüssel „Länge mm“');
+  it('meldet ungültige Keys mit Schlüssel der Meldung (übersetzt der Worker je Anfrage) und Pfad', () => {
+    const issue = AttributesSchema.safeParse({ 'Länge mm': 10 }).error?.issues[0];
+    expect(issue?.message).toBe('attribute_key');
+    expect(issue?.path).toEqual(['Länge mm']);
   });
 });

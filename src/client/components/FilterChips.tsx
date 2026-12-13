@@ -2,17 +2,11 @@
 
 import { ArrowUpDown, Check, ChevronDown, Tag, X } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
-import { formatNumber } from '../../shared/format';
+import { categoryName, useT } from '../i18n';
 import { cn } from '../lib/cn';
-import { SORT_LABELS, SORT_OPTIONS, type InventoryQuery, type QuickFilter } from '../lib/search';
+import { formatNumber } from '../lib/format';
+import { QUICK_FILTERS, SORT_OPTIONS, type InventoryQuery } from '../lib/search';
 import { BottomSheet } from './BottomSheet';
-
-const QUICK: { value: QuickFilter; label: string }[] = [
-  { value: 'all', label: 'Alle' },
-  { value: 'part', label: 'Bauteile' },
-  { value: 'filament', label: 'Filamente' },
-  { value: 'low', label: 'Bald leer' },
-];
 
 interface FilterChipsProps {
   query: InventoryQuery;
@@ -48,6 +42,7 @@ function OptionButton({
 }
 
 export function FilterChips({ query, lowCount, categories, onChange }: FilterChipsProps) {
+  const t = useT();
   const [sheet, setSheet] = useState<'category' | 'sort' | null>(null);
   const close = () => setSheet(null);
   const pick = (patch: Partial<InventoryQuery>) => {
@@ -60,9 +55,9 @@ export function FilterChips({ query, lowCount, categories, onChange }: FilterChi
       <div
         className="scrollbar-none -mx-3 flex gap-2 overflow-x-auto px-3 lg:-mx-6 lg:flex-wrap lg:overflow-visible lg:px-6"
         role="toolbar"
-        aria-label="Filter"
+        aria-label={t.filter.label}
       >
-        {QUICK.map(({ value, label }) => (
+        {QUICK_FILTERS.map((value) => (
           <button
             key={value}
             type="button"
@@ -70,7 +65,7 @@ export function FilterChips({ query, lowCount, categories, onChange }: FilterChi
             className={cn('chip', query.filter === value && 'chip-active')}
             onClick={() => onChange({ filter: value })}
           >
-            {label}
+            {t.filter.quick[value]}
             {value === 'low' && lowCount > 0 && (
               <span
                 className={cn(
@@ -93,16 +88,16 @@ export function FilterChips({ query, lowCount, categories, onChange }: FilterChi
             type="button"
             className="chip chip-active"
             onClick={() => onChange({ category: null })}
-            aria-label={`Kategorie ${query.category} entfernen`}
+            aria-label={t.filter.removeCategory(categoryName(query.category))}
           >
             <Tag className="size-4" aria-hidden />
-            {query.category}
+            {categoryName(query.category)}
             <X className="size-4" aria-hidden />
           </button>
         ) : (
           <button type="button" className="chip" onClick={() => setSheet('category')}>
             <Tag className="size-4" aria-hidden />
-            Kategorie
+            {t.filter.category}
             <ChevronDown className="size-4" aria-hidden />
           </button>
         )}
@@ -111,17 +106,17 @@ export function FilterChips({ query, lowCount, categories, onChange }: FilterChi
           type="button"
           className="chip"
           onClick={() => setSheet('sort')}
-          aria-label={`Sortierung: ${SORT_LABELS[query.sort]}`}
+          aria-label={t.filter.sortCurrent(t.filter.sortOptions[query.sort])}
         >
           <ArrowUpDown className="size-4" aria-hidden />
-          {query.sort === 'name' ? 'Sortieren' : SORT_LABELS[query.sort]}
+          {query.sort === 'name' ? t.filter.sort : t.filter.sortOptions[query.sort]}
         </button>
       </div>
 
-      <BottomSheet open={sheet === 'category'} onClose={close} title="Nach Kategorie filtern">
-        <div role="radiogroup" aria-label="Kategorie" className="-mx-2 space-y-0.5">
+      <BottomSheet open={sheet === 'category'} onClose={close} title={t.filter.byCategory}>
+        <div role="radiogroup" aria-label={t.filter.category} className="-mx-2 space-y-0.5">
           <OptionButton selected={query.category === null} onClick={() => pick({ category: null })}>
-            Alle Kategorien
+            {t.filter.allCategories}
           </OptionButton>
           {categories.map((c) => (
             <OptionButton
@@ -129,22 +124,22 @@ export function FilterChips({ query, lowCount, categories, onChange }: FilterChi
               selected={query.category?.toLowerCase() === c.name.toLowerCase()}
               onClick={() => pick({ category: c.name })}
             >
-              {c.name} <span className="muted font-normal">· {formatNumber(c.count)}</span>
+              {categoryName(c.name)} <span className="muted font-normal">· {formatNumber(c.count)}</span>
             </OptionButton>
           ))}
-          {categories.length === 0 && <p className="muted px-3 py-4 text-sm">Noch keine Kategorien.</p>}
+          {categories.length === 0 && <p className="muted px-3 py-4 text-sm">{t.filter.noCategories}</p>}
         </div>
       </BottomSheet>
 
-      <BottomSheet open={sheet === 'sort'} onClose={close} title="Sortieren nach">
-        <div role="radiogroup" aria-label="Sortierung" className="-mx-2 space-y-0.5">
+      <BottomSheet open={sheet === 'sort'} onClose={close} title={t.filter.sortBy}>
+        <div role="radiogroup" aria-label={t.filter.sortOrder} className="-mx-2 space-y-0.5">
           {SORT_OPTIONS.map((option) => (
             <OptionButton
               key={option}
               selected={query.sort === option}
               onClick={() => pick({ sort: option })}
             >
-              {SORT_LABELS[option]}
+              {t.filter.sortOptions[option]}
             </OptionButton>
           ))}
         </div>

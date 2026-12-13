@@ -6,7 +6,9 @@ import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tansta
 import { useCallback, useMemo } from 'react';
 import { buildCategoryIndex, type CategoryIndex } from '../../shared/categories';
 import { netWeight, numberAttribute, syncFilament } from '../../shared/filament';
+import type { Language } from '../../shared/i18n/core';
 import type {
+  AuthStatus,
   Category,
   CategoryCreateInput,
   CategoryPatch,
@@ -21,6 +23,8 @@ import type {
   StockLevel,
 } from '../../shared/schemas';
 import { applyDelta, isLowStock } from '../../shared/stock';
+import { i18n, useLanguage } from '../i18n';
+import { compareText } from '../lib/format';
 import { buildLocationIndex } from '../lib/locations';
 import { api } from './client';
 
@@ -68,16 +72,18 @@ export function useCategoryList() {
 }
 
 // Ein Index je geladener Liste, gemeinsam für alle Komponenten (z. B. jede Card).
-const indexCache = new WeakMap<Category[], CategoryIndex>();
-const EMPTY_INDEX = buildCategoryIndex([]);
+const indexCache = new WeakMap<Category[], CategoryIndex & { language: Language }>();
+
+const EMPTY: Category[] = [];
 
 /** Kategorien nach Name, für Vorlagenfelder, Einheiten und Chips. Leer, solange nichts geladen ist. */
 export function useCategoryIndex(): CategoryIndex {
-  const { data } = useCategoryList();
-  if (!data) return EMPTY_INDEX;
+  const { data = EMPTY } = useCategoryList();
+  // Neu je Sprache (Beschriftung der Filament-Gewichtsfelder); ein Sprachwechsel baut die Seiten ohnehin neu auf.
+  const language = useLanguage();
   let index = indexCache.get(data);
-  if (!index) {
-    index = buildCategoryIndex(data);
+  if (!index || index.language !== language) {
+    index = Object.assign(buildCategoryIndex(data, language), { language });
     indexCache.set(data, index);
   }
   return index;
@@ -120,7 +126,7 @@ export function useCategories() {
       entry.types.add(item.item_type);
       byName.set(key, entry);
     }
-    return [...byName.values()].sort((a, b) => a.name.localeCompare(b.name, 'de'));
+    return [...byName.values()].sort((a, b) => compareText(a.name, b.name));
   }, [items, list.data]);
   return { entries, index, list };
 }
@@ -397,6 +403,18 @@ export function useLogin() {
     mutationFn: (password: string) => api.login(password),
     onSuccess: async () => {
       await qc.invalidateQueries();
+    },
+  });
+}
+
+/** Sprache des Kontos setzen (`null` = Standard der Instanz) und sofort anwenden. */
+export function useSetAccountLanguage() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (language: Language | null) => api.setAccountLanguage(language),
+    onSuccess: async (status) => {
+      qc.setQueryData<AuthStatus>(queryKeys.auth, status);
+      await i18n.setLanguage(status.language ?? status.default_language);
     },
   });
 }

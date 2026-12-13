@@ -5,7 +5,7 @@
 // Synchronisation = sobald leergewicht_g bekannt ist, gilt immer bruttogewicht_g = leergewicht_g + quantity
 // Name            = Material [Zusatz] Farbe, z. B. „PLA Basic Weiß“ (Ausnahmen setzt man von Hand)
 
-import { formatNumber } from './format';
+import { formatNumber, type Language } from './i18n/core';
 import type { AttributeValue, Attributes } from './schemas';
 
 export const FILAMENT_UNIT = 'g';
@@ -17,10 +17,13 @@ export const FILAMENT_NAME_KEYS = ['material', 'zusatz', 'farbe_name'] as const;
  * Name eines Filaments aus Material, Zusatz und Farbe: „PLA Basic Weiß“, „PLA Matte Schwarz“.
  * Leere Angaben fallen weg; ohne jede Angabe `''`. Nimmt Attribute oder Formularwerte (Text).
  */
-export function filamentName(values: Readonly<Record<string, AttributeValue | undefined>>): string {
+export function filamentName(
+  values: Readonly<Record<string, AttributeValue | undefined>>,
+  lang: Language,
+): string {
   const parts = FILAMENT_NAME_KEYS.map((key) => {
     const value = values[key];
-    if (typeof value === 'number') return formatNumber(value);
+    if (typeof value === 'number') return formatNumber(value, lang);
     return typeof value === 'string' ? value.trim().replace(/\s+/g, ' ') : '';
   });
   return parts.filter((part) => part !== '').join(' ');
