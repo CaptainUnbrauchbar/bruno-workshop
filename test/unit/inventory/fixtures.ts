@@ -1,4 +1,5 @@
-// Testdaten für Unit-Tests der Client-Logik (ohne API).
+// Test data of the inventory: for the unit tests of the shared logic here and, once the UI is merged, of the
+// client logic (without the API).
 
 import { buildCategoryIndex } from '../../../src/shared/inventory/categories';
 import type { CategoryTemplate, Item, Location } from '../../../src/shared/inventory/schemas';
@@ -38,8 +39,8 @@ export function makeLocation(overrides: Partial<Location> & Pick<Location, 'id' 
 }
 
 /**
- * Startbestand der Kategorien wie nach migrations/0004_categories.sql und 0007_filament_zusatz.sql
- * (test/api/categories.test.ts prüft den Abgleich).
+ * The starter categories as migrations/0005_inventory.sql creates them (test/api/inventory/categories.test.ts
+ * checks that both agree).
  */
 export const CATEGORIES: CategoryTemplate[] = [
   {

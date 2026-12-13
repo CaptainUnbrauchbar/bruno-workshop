@@ -34,7 +34,8 @@ selbst. Nur für die Anbindung an die Inventar-App kann ein Token dazukommen (si
    npx wrangler d1 migrations apply printqueue --remote
    ```
 
-5. **Ersten Admin anlegen.** Das Skript fragt die PIN verdeckt ab (empfohlen: 6 Ziffern):
+5. **Ersten Admin anlegen.** Das Skript fragt die PIN bzw. das Passwort verdeckt ab (für Admins mindestens
+   8 Zeichen):
 
    ```bash
    npm run user:create -- --name "Dein Name" --admin --remote
