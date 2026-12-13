@@ -4,6 +4,7 @@ import { escapeHtml, resolveAppConfig, type AppConfig } from '../../scripts/app-
 const defaults: AppConfig = {
   appName: 'Werkstatt-Inventar',
   shortName: 'Inventar',
+  inventoryTitle: 'Inventar',
   accentColor: 'amber',
 };
 
@@ -16,11 +17,16 @@ describe('Einstellungen (app.config.ts + Überschreibungen)', () => {
     const config = resolveAppConfig(defaults, [
       {
         source: 'app.config.local.json',
-        json: '{"shortName": "Mein Lager", "appName": "Meine Werkstatt"}',
+        json: '{"shortName": "Mein Lager", "appName": "Meine Werkstatt", "inventoryTitle": "Lager"}',
       },
       { source: 'APP_CONFIG_JSON', json: '{"appName": "Toms Werkstatt", "accentColor": "blue"}' },
     ]);
-    expect(config).toEqual({ appName: 'Toms Werkstatt', shortName: 'Mein Lager', accentColor: 'blue' });
+    expect(config).toEqual({
+      appName: 'Toms Werkstatt',
+      shortName: 'Mein Lager',
+      inventoryTitle: 'Lager',
+      accentColor: 'blue',
+    });
   });
 
   it('meldet Fehler mit Herkunft und Hinweis', () => {
@@ -30,6 +36,7 @@ describe('Einstellungen (app.config.ts + Überschreibungen)', () => {
     expect(resolve('{"shortname": "x"}')).toThrow(/unbekannte Einstellung "shortname".*shortName/);
     expect(resolve('{"appName": ""}')).toThrow('"appName" muss ein nicht leerer Text sein');
     expect(resolve('{"shortName": 3}')).toThrow('"shortName" muss ein nicht leerer Text sein');
+    expect(resolve('{"inventoryTitle": " "}')).toThrow('"inventoryTitle" muss ein nicht leerer Text sein');
     expect(resolve('{"accentColor": "gelb"}')).toThrow('Unbekannte Akzentfarbe "gelb"');
   });
 

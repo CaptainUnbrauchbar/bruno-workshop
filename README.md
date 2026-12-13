@@ -71,6 +71,7 @@ Einstellungen für die eigene Instanz stehen in [`app.config.ts`](app.config.ts)
 const config: AppConfig = {
   appName: 'Werkstatt-Inventar', // Browser-Tab, Kopfzeile, Anmeldung, Installationsdialog
   shortName: 'Inventar', // Name unter dem App-Icon auf dem Homescreen
+  inventoryTitle: 'Inventar', // Überschrift der Inventarliste (Startseite)
   accentColor: 'amber', // Akzentfarbe
 };
 ```
@@ -89,7 +90,7 @@ Icons in `public/` committen.
 neben `app.config.ts`. Sie ist in `.gitignore` eingetragen und überschreibt nur die angegebenen Felder:
 
 ```json
-{ "appName": "Toms Werkstatt", "shortName": "Werkstatt" }
+{ "appName": "Toms Werkstatt", "shortName": "Werkstatt", "inventoryTitle": "Lager" }
 ```
 
 Beim Release über GitHub Actions gibt es die Datei nicht; dort übernimmt die GitHub-Variable `APP_CONFIG_JSON` mit

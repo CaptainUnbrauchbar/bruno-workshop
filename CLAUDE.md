@@ -86,14 +86,14 @@ Daten in D1 (SQLite), Bilder in R2.
   `loginRateKey`) und 20 über alle Adressen (Zeile `*`). Der Versuch wird vor der Passwortprüfung atomar
   reserviert (`reserveLoginAttempt`) und bei Erfolg zurückgegeben. Gilt für Login und Passwortwechsel.
 - **Einstellungen der Instanz:** `app.config.ts` (im Repo, neutrale Standardwerte: `appName`, `shortName`,
-  `accentColor`), überschrieben von `app.config.local.json` (nicht im Repo, für persönliche Werte) und der
+  `inventoryTitle`, `accentColor`), überschrieben von `app.config.local.json` (nicht im Repo, für persönliche Werte) und der
   Umgebungsvariablen `APP_CONFIG_JSON` (GitHub-Variable im Release-Workflow). Geladen von
   `scripts/load-app-config.ts`, geprüft in `scripts/app-config.ts` (ohne Node-APIs, getestet). Keine persönlichen
   Namen ins Repo schreiben. Das Vite-Plugin `app-config` setzt den Seitentitel in index.html und die Akzentstufen als
   `--accent-50 … 950` per `<style>`; `@theme inline` in index.css macht daraus die Tailwind-Farbe `accent`. Die Namen
-  kommen per `define` als `__APP_CONFIG__` in den Client (`client/lib/appConfig.ts`: `APP_NAME`), auch ins Manifest.
-  `npm run pwa-assets` färbt vorher `public/icon.svg` (`scripts/icons.ts`) und nimmt die Farbe auch als
-  Icon-Hintergrund. Gleiche Lösung wie in der Druckwarteschlange.
+  kommen per `define` als `__APP_CONFIG__` in den Client (`client/lib/appConfig.ts`: `APP_NAME`, `INVENTORY_TITLE`),
+  auch ins Manifest. `npm run pwa-assets` färbt vorher `public/icon.svg` (`scripts/icons.ts`) und nimmt die Farbe
+  auch als Icon-Hintergrund. Gleiche Lösung wie in der Druckwarteschlange.
 - **PWA:** `vite-plugin-pwa` (`generateSW`, `registerType: 'prompt'`, nur im Build aktiv). App-Shell precached,
   `GET /api/items|locations|categories` NetworkFirst (Cache `api-data`), Bilder CacheFirst (`api-images`),
   zxing-WASM zur Laufzeit. Schreiben braucht Netz: offline sind Schreib-Knöpfe gesperrt (`useOnline`).
@@ -237,7 +237,8 @@ GET    /api/tokens               POST /api/tokens { "name": "…" }  DELETE /api
   Fokus im Dialog per `data-autofocus` (React schreibt `autoFocus` nicht ins DOM).
 - Zahlen im UI im deutschen Format (`1,75 mm`). Eingabefelder akzeptieren Komma und Punkt.
 - Dark Mode über Tailwind-Variante `dark:` (Klasse auf `<html>`, Einstellung System/Hell/Dunkel).
-- App-Namen nie fest in den Code schreiben, sondern `APP_NAME` (Seitentitel: `` `Mehr · ${APP_NAME}` ``).
+- App-Namen nie fest in den Code schreiben, sondern `APP_NAME`/`INVENTORY_TITLE` (Seitentitel:
+  `` `Mehr · ${APP_NAME}` ``).
 - Akzentfarbe nur als `accent-*`, nie `amber-*` direkt. `amber` steht nur für Warnhinweise (Spule ohne Leergewicht,
   QR-Codes auf localhost) und „Mittel“ beim geschätzten Bestand (Ampel mit Rot und Grün).
 - Secrets nie ins Repo: `.dev.vars` ist ignoriert, `.dev.vars.example` ist eingecheckt.

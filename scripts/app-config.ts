@@ -7,14 +7,16 @@ export interface AppConfig {
   appName: string;
   /** Kurzer Name unter dem App-Icon auf dem Homescreen. */
   shortName: string;
+  /** Überschrift der Inventarliste. */
+  inventoryTitle: string;
   /** Akzentfarbe (Tailwind-Palette), siehe app.config.ts. */
   accentColor: AccentColor;
 }
 
 /** Namen, die die App anzeigt (landen über vite.config.ts als `__APP_CONFIG__` im Client). */
-export type AppNames = Pick<AppConfig, 'appName' | 'shortName'>;
+export type AppNames = Pick<AppConfig, 'appName' | 'shortName' | 'inventoryTitle'>;
 
-const TEXT_KEYS = ['appName', 'shortName'] as const;
+const TEXT_KEYS = ['appName', 'shortName', 'inventoryTitle'] as const;
 
 export interface ConfigOverride {
   /** Herkunft für Fehlermeldungen, z. B. „app.config.local.json“. */

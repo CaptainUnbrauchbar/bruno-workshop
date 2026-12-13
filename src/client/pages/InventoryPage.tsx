@@ -21,7 +21,7 @@ import {
   parseInventoryQuery,
   type InventoryQuery,
 } from '../lib/search';
-import { APP_NAME } from '../lib/appConfig';
+import { APP_NAME, INVENTORY_TITLE } from '../lib/appConfig';
 
 /** Hält `--bottom-panel` auf der Höhe des unteren Suchbereichs, damit Toasts und FAB darüber liegen. */
 function useBottomPanelHeight(ref: RefObject<HTMLElement | null>) {
@@ -129,10 +129,10 @@ export function InventoryPage() {
 
   return (
     <div className="lg:flex lg:items-start">
-      <section className={cn('min-w-0 flex-1', detail && 'hidden lg:block')} aria-label="Inventar">
-        <title>{`Inventar · ${APP_NAME}`}</title>
+      <section className={cn('min-w-0 flex-1', detail && 'hidden lg:block')} aria-label={INVENTORY_TITLE}>
+        <title>{`${INVENTORY_TITLE} · ${APP_NAME}`}</title>
         <div className="lg:sticky lg:top-0 lg:z-20 lg:bg-stone-100/90 lg:pb-3 lg:backdrop-blur-md dark:lg:bg-stone-950/90">
-          <PageHeader title="Inventar" subtitle={subtitle} sticky={false} />
+          <PageHeader title={INVENTORY_TITLE} subtitle={subtitle} sticky={false} />
           <div
             ref={panelRef}
             className={cn(

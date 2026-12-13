@@ -10,6 +10,9 @@ const config: AppConfig = {
   /** Kurzer Name unter dem App-Icon auf dem Homescreen (am besten höchstens ca. 12 Zeichen). */
   shortName: 'Inventar',
 
+  /** Überschrift der Inventarliste (Startseite). */
+  inventoryTitle: 'Inventar',
+
   /**
    * Akzentfarbe für Buttons, Auswahl, Symbole und das App-Icon – ein Farbname aus der Tailwind-Palette
    * (Vorschau: https://tailwindcss.com/docs/colors):

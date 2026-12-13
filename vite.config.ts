@@ -9,7 +9,11 @@ import { loadAppConfig } from './scripts/load-app-config.ts';
 
 // app.config.ts samt app.config.local.json bzw. APP_CONFIG_JSON (siehe README, „Anpassen“).
 const appConfig = loadAppConfig();
-const names: AppNames = { appName: appConfig.appName, shortName: appConfig.shortName };
+const names: AppNames = {
+  appName: appConfig.appName,
+  shortName: appConfig.shortName,
+  inventoryTitle: appConfig.inventoryTitle,
+};
 
 // Hintergrund der App (stone-100).
 const BACKGROUND = '#f5f5f4';
