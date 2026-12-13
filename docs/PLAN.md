@@ -812,9 +812,22 @@ Gleicher Stand wie `printing-queue-app` (dort v1.0.0 per Release-Workflow deploy
   **CLAUDE.md:** Ablauf unter „Arbeitsweise“.
 - **`.vscode/settings.json`:** nur Explorer-Gruppierung (File Nesting) der Konfigurationsdateien.
 - **Version 1.0.0**, Tag `v1.0.0` mit Kurzbeschreibung; der Workflow deployt sie.
-- **`.github/CODEOWNERS`:** alle Dateien bei `@CaptainUnbrauchbar`. Das Ruleset „main push protected“ der
-  Druckwarteschlange (nur per Pull Request, Code-Owner-Review) ist eine Repo-Einstellung, kein Teil des Codes; im
-  privaten Repo erst mit GitHub Pro oder nach dem Veröffentlichen möglich.
+- **`.github/CODEOWNERS`:** alle Dateien bei `@CaptainUnbrauchbar`. Dazu das Ruleset „main branch protected“
+  (Repo-Einstellung, gleiche Regeln wie „main push protected“ in der Druckwarteschlange: nur per Pull Request,
+  Code-Owner-Review, kein Force-Push, kein Löschen), seit das Repo öffentlich ist (2026-12-13).
+- **Abnahme (✔ 2026-12-13):**
+  - CI auf GitHub grün mit Node 24 und LTS. Der erste Lauf startete nicht: Im noch privaten Repo blockierte die
+    GitHub-Abrechnung die Jobs; nach dem Veröffentlichen laufen sie (öffentliche Repos sind frei).
+  - Release `v1.0.0`: Workflow in 43 s grün, Version passt zum Tag, keine Migrationen ausstehend, Worker
+    hochgeladen, GitHub-Release mit der Tag-Nachricht angelegt.
+  - Live: `/api/auth/me` 200, Icon in `#ffb900`, Akzentvariablen in `index.html`. Alle Dateien inhaltlich gleich
+    wie ein lokaler Build desselben Stands. Nur die Hashes des Haupt-Bundles und der vier nachgeladenen Teile
+    (Scanner, Etiketten, Kategorien, Kategorie-Formular) weichen ab, weil der Bundler sie bei gegenseitigen
+    Verweisen auf Linux (CI) anders rechnet als auf Windows. Zum Vergleichen die Hashes normalisieren.
+  - Repo öffentlich, Ruleset aktiv, Secrets `CLOUDFLARE_API_TOKEN` und `CLOUDFLARE_ACCOUNT_ID` gesetzt.
+    Dependabot-PR #1 (Actions auf v7) mit grüner CI, wartet auf die Freigabe des Code Owners.
+  - **Offen** (Repo-Einstellungen, in der Druckwarteschlange aktiv): Secret Scanning mit Push-Schutz,
+    Dependabot-Warnungen und -Sicherheitsupdates, CodeQL-Standard-Setup.
 
 ### Abweichungen vom Plan (Phase 3)
 
