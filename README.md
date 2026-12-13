@@ -10,7 +10,8 @@
 
 Mobile-first Web-App (PWA) für Druckaufträge an einen 3D-Drucker und einen Papierdrucker. Freunde melden sich
 mit Name und PIN an, reichen Aufträge ein und sehen ihren Platz in der Warteschlange; der Admin druckt, meldet
-fertig und verwaltet die Zugänge. Die Oberfläche ist komplett auf Deutsch.
+fertig und verwaltet die Zugänge. Die Oberfläche gibt es auf Englisch und Deutsch; jede Person wählt ihre Sprache
+im Konto, Push-Nachrichten kommen in dieser Sprache.
 
 Läuft als ein einziger Cloudflare Worker (API + App) mit D1 als Datenbank und R2 für Dateien – im kostenlosen
 Tarif.
@@ -28,6 +29,8 @@ Tarif.
   Foto, Kostenschätzung und Abzug des Verbrauchs beim Fertigmelden
 - **Verlauf** je Auftrag mit Nachrichten und Statuswechseln, **Web-Push-Benachrichtigungen** (ohne Bibliothek)
 - **API-Tokens** für Skripte und KI-Agenten; so eingereichte Aufträge sind nachrangig
+- **Zweisprachig** (Englisch, Deutsch): Standardsprache je Instanz, eigene Wahl je Konto, Fehlermeldungen der API
+  nach `Accept-Language`
 - **Admin**: Status, Reihenfolge, Zugänge, Speicherübersicht, Export und wöchentliche Backups
 - **Aufbewahrung**: Dateien abgeschlossener Aufträge werden nach 90 Tagen automatisch gelöscht
 - Login mit Name + PIN, Sessions in D1, gestaffelte Login-Sperre gegen Durchprobieren
@@ -73,14 +76,21 @@ Einstellungen für die eigene Instanz stehen in [`app.config.ts`](app.config.ts)
 
 ```ts
 const config: AppConfig = {
-  appName: 'Druckwarteschlange', // Browser-Tab, Kopfzeile, Anmeldung, Installationsdialog
-  shortName: 'Drucken', // Name unter dem App-Icon auf dem Homescreen
-  queueTitle: 'Warteschlange', // Überschrift der Warteschlange (Admin)
+  language: 'en', // Standardsprache: 'en' (English) oder 'de' (Deutsch)
+  // appName: 'Print Queue', // Browser-Tab, Kopfzeile, Anmeldung, Installationsdialog
+  // shortName: 'Print', // Name unter dem App-Icon auf dem Homescreen
+  // queueTitle: 'Queue', // Überschrift der Warteschlange (Admin)
   accentColor: 'amber', // Akzentfarbe
 };
 ```
 
-- **Namen** – frei wählbare Texte; `shortName` am besten höchstens etwa 12 Zeichen, sonst kürzt das Handy ihn.
+- **`language`** – Standardsprache der Instanz: vor der Anmeldung, für alle, die im Konto (Mehr › Konto › Sprache)
+  nichts anderes wählen, für Push-Nachrichten an sie und für Fehlermeldungen an Skripte ohne `Accept-Language`.
+  Datumsangaben stehen in beiden Sprachen als TT-MM-JJJJ.
+- **Namen** – optional. Weggelassen folgen sie der Sprache („Print Queue“ / „Druckwarteschlange“, „Print“ /
+  „Drucken“, „Queue“ / „Warteschlange“); gesetzt gelten sie fest in jeder Sprache. `shortName` am besten höchstens
+  etwa 12 Zeichen, sonst kürzt das Handy ihn. Titel, Name und Beschreibung im Installationsdialog (Manifest) und in
+  `index.html` kommen aus der Standardsprache.
 - **`accentColor`** – Akzentfarbe für Buttons, Auswahl, Hervorhebungen und das App-Icon. Erlaubt sind die bunten
   Farben der [Tailwind-Palette](https://tailwindcss.com/docs/colors): `red`, `orange`, `amber` (Standard, Gelb),
   `yellow`, `lime`, `green`, `emerald`, `teal`, `cyan`, `sky`, `blue`, `indigo`, `violet`, `purple`, `fuchsia`,
@@ -92,7 +102,7 @@ const config: AppConfig = {
 neben `app.config.ts`. Sie ist in `.gitignore` eingetragen und überschreibt nur die angegebenen Felder:
 
 ```json
-{ "shortName": "Mein Drucker", "queueTitle": "Druckerei bei Tom" }
+{ "language": "de", "shortName": "Mein Drucker", "queueTitle": "Druckerei bei Tom" }
 ```
 
 Beim Release über GitHub Actions gibt es die Datei nicht; dort übernimmt die GitHub-Variable `APP_CONFIG_JSON` mit
@@ -100,7 +110,7 @@ demselben Inhalt diese Rolle (siehe [docs/DEPLOY.md](docs/DEPLOY.md#releases-aut
 
 Änderungen gelten ab dem nächsten Build bzw. Deploy; `npm run dev` startet bei Änderungen an `app.config.ts` von
 selbst neu, nach Änderungen an `app.config.local.json` einmal neu starten. Ein unbekannter Farbname, ein Tippfehler
-im Feldnamen oder ein leerer Name bricht den Build mit einer Erklärung ab.
+im Feldnamen, eine unbekannte Sprache oder ein leerer Name bricht den Build mit einer Erklärung ab.
 
 ## Befehle
 

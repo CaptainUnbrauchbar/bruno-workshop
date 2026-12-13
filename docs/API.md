@@ -28,6 +28,25 @@ H=(-b jar.txt -H "Origin: $BASE")
 curl "${H[@]}" $BASE/api/auth/me
 ```
 
+## Sprache
+
+Fehlermeldungen (`message`) kommen in der Sprache aus `Accept-Language` (`en` oder `de`), ohne passenden Header in
+der Standardsprache der Instanz (`default_language` in `GET /api/auth/me`). Die Codes (`code`) sind in allen Sprachen
+gleich – Skripte sollten auf sie prüfen, nicht auf den Text.
+
+```bash
+curl "${H[@]}" -H "Accept-Language: de" $BASE/api/jobs/99999
+# {"error":{"code":"not_found","message":"Auftrag #99999 wurde nicht gefunden."}}
+```
+
+Die eigene Sprache (gilt auf allen Geräten und für Push-Nachrichten) setzt `PATCH /api/auth/me` – nur mit Session,
+nicht mit API-Token; `null` = Standard der Instanz:
+
+```bash
+curl -b jar.txt -H "Origin: $BASE" -H "Content-Type: application/json" -X PATCH $BASE/api/auth/me \
+  -d '{"language":"de"}'
+```
+
 ## Aufträge
 
 ```bash
@@ -42,6 +61,8 @@ curl "${H[@]}" -H "Content-Type: application/json" $BASE/api/jobs -d '{
   "links": [{ "url": "https://www.printables.com/model/12345", "label": null }],
   "quantity": 2, "material": "PETG", "color": "Schwarz", "needed_by": "2026-12-20"
 }'
+# material/color sind freier Text. Feste Codes, die die App übersetzt anzeigen: material "undecided" (keine Ahnung,
+# der Admin wählt) oder "any" (egal), color "any" (egal).
 
 # Datei anhängen (roher Body; kind = model | image | document). Bei Modellen optional Volumen und Maße
 # (die App rechnet sie im Browser aus) für die Filament-Schätzung.
@@ -113,7 +134,7 @@ curl "${H[@]}" -X POST $BASE/api/admin/backups
 ## Fehler
 
 ```json
-{ "error": { "code": "validation_error", "message": "Ungültige Eingabe – title: …", "details": [{ "path": "title", "message": "…" }] } }
+{ "error": { "code": "validation_error", "message": "Invalid input – title: …", "details": [{ "path": "title", "message": "…" }] } }
 ```
 
 Codes: `not_found` (404, auch für fremde Aufträge und gelöschte Dateien), `validation_error` (400/411/413/415,
