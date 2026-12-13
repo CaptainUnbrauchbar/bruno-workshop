@@ -107,13 +107,13 @@ describe('Verlauf', () => {
     const created = await call('/api/admin/users', {
       method: 'POST',
       cookie: admin,
-      body: { name: 'Vertretung', pin: '4711', role: 'admin' },
+      body: { name: 'Vertretung', pin: '47114711', role: 'admin' },
     });
     expect(created.status).toBe(201);
     const { id } = await json<{ id: number }>(created);
     const login = await call('/api/auth/login', {
       method: 'POST',
-      body: { name: 'Vertretung', pin: '4711' },
+      body: { name: 'Vertretung', pin: '47114711' },
     });
     const cookie = /pq_session=[^;]+/.exec(login.headers.get('Set-Cookie') ?? '')?.[0] ?? '';
     await comment(cookie, 1, 'Düse getauscht, geht gleich los.');

@@ -4,6 +4,7 @@ import { createRoute } from '@hono/zod-openapi';
 import type { Context } from 'hono';
 import type { ApiMessages } from '../../shared/i18n/api';
 import { DEFAULT_LANGUAGE } from '../../shared/i18n/instance';
+import { ADMIN_PIN_MIN } from '../../shared/jobs';
 import {
   AccountPatchSchema,
   AuthStatusSchema,
@@ -202,7 +203,8 @@ app.openapi(
     tags,
     summary: 'Eigene PIN ändern',
     description:
-      'Braucht die angemeldete Session (kein API-Token) und die aktuelle PIN. Alle Sessions der Person werden ' +
+      `Braucht die angemeldete Session (kein API-Token) und die aktuelle PIN. Admins brauchen mindestens ${ADMIN_PIN_MIN} ` +
+      'Zeichen. Alle Sessions der Person werden ' +
       'beendet, dieses Gerät bekommt in der Antwort ein neues Cookie. Die aktuelle PIN zählt wie ein Login: ' +
       LOCKOUT_DESCRIPTION,
     request: { body: jsonBody(PinChangeSchema) },
@@ -243,7 +245,7 @@ app.openapi(
       throw validationError(message, [{ path: 'new_pin', message }]);
     }
     // Neue Session statt der alten: Ein vorher mitgelesenes Cookie gilt danach nicht mehr.
-    setSessionCookie(c, await changeOwnPin(db, user.id, new_pin));
+    setSessionCookie(c, await changeOwnPin(db, user, new_pin));
     return c.body(null, 204);
   },
 );

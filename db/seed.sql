@@ -1,5 +1,6 @@
 -- Beispieldaten für die lokale Entwicklung und die API-Tests (feste IDs). Nicht für Produktion.
 -- Anmeldung: Admin / 1234 (Admin), Max / 1111, Lea / 2222, Tom / 3333 (deaktiviert).
+-- The admin's PIN is from before admins needed 8 characters: signing in still works, a new one must be longer.
 -- Requests and inventory (further down) belong together: job #1 is printed from spool #7.
 -- Hashes erzeugt mit `node scripts/create-user.ts --name … --pin … --print-sql`.
 

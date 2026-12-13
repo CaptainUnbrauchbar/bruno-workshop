@@ -4,6 +4,7 @@
 //   npm run user:create -- --name "Flo" --admin            lokal
 //   npm run user:create -- --name "Flo" --admin --remote   in der Cloudflare-D1
 //
+// Admins brauchen eine PIN oder ein Passwort mit mindestens 8 Zeichen (ADMIN_PIN_MIN), andere mindestens 4.
 // Die PIN wird verdeckt abgefragt (`--pin 1234` geht auch, landet dann aber in der Shell-Historie).
 // Gibt es den Namen schon, werden PIN und Rolle überschrieben, das Konto aktiviert und alle Geräte abgemeldet.
 // `--print-sql` gibt nur das SQL aus (z. B. für db/seed.sql). Läuft direkt mit Node (Type Stripping).
@@ -14,6 +15,7 @@ import { dirname, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import { ADMIN_PIN_MIN } from '../src/shared/jobs.ts';
 import { hashPin } from '../src/worker/lib/pin.ts';
 
 const DATABASE = 'printqueue';
@@ -86,13 +88,21 @@ async function main() {
   const name = (values.name ?? (await ask('Name: '))).trim();
   if (name.length < 1 || name.length > 40) throw new Error('Der Name braucht 1–40 Zeichen.');
 
+  const minLength = values.admin ? ADMIN_PIN_MIN : 4;
   let pin = values.pin;
   if (pin === undefined) {
-    pin = await askHidden('PIN (4–32 Zeichen, empfohlen 6 Ziffern): ');
+    pin = await askHidden(
+      values.admin
+        ? `PIN oder Passwort (${minLength}–32 Zeichen): `
+        : 'PIN (4–32 Zeichen, empfohlen 6 Ziffern): ',
+    );
     const again = await askHidden('PIN wiederholen: ');
     if (pin !== again) throw new Error('Die PINs stimmen nicht überein.');
   }
   if (!/^\S{4,32}$/.test(pin)) throw new Error('Die PIN braucht 4–32 Zeichen ohne Leerzeichen.');
+  if (pin.length < minLength) {
+    throw new Error(`Admins brauchen eine PIN oder ein Passwort mit mindestens ${minLength} Zeichen.`);
+  }
 
   const role = values.admin ? 'admin' : 'user';
   const now = new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');

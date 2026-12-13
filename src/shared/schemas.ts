@@ -6,6 +6,7 @@ import type { ValidationKey } from './i18n/api';
 import { LANGUAGES } from './i18n/core';
 import { InventoryExportSchema } from './inventory/schemas';
 import {
+  ADMIN_PIN_MIN,
   COLOR_MODES,
   FILE_KINDS,
   JOB_STATUSES,
@@ -74,7 +75,11 @@ export const PinSchema = z
   .min(PIN_MIN, msg('pin_too_short'))
   .max(PIN_MAX, msg('pin_too_long'))
   .regex(/^\S+$/, msg('pin_whitespace'))
-  .meta({ description: `${PIN_MIN}–${PIN_MAX} Zeichen ohne Leerzeichen, empfohlen 6 Ziffern` });
+  .meta({
+    description:
+      `${PIN_MIN}–${PIN_MAX} Zeichen ohne Leerzeichen, empfohlen 6 Ziffern. Für Admins mindestens ` +
+      `${ADMIN_PIN_MIN} Zeichen (PIN oder Passwort).`,
+  });
 
 export const SessionUserSchema = z
   .object({ id: IdSchema, name: z.string(), role: RoleSchema })

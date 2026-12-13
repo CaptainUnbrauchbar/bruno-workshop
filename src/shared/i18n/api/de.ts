@@ -5,6 +5,7 @@ import { MAX_CATEGORY_FIELDS, MAX_SUMMARY_KEYS } from '../../inventory/categorie
 import { IMAGE_MAX_BYTES } from '../../inventory/images';
 import { CATEGORY_NAME_MAX_LENGTH, MAX_ATTRIBUTES, NAME_MAX_LENGTH } from '../../inventory/limits';
 import {
+  ADMIN_PIN_MIN,
   MAX_COMMENT_LENGTH,
   MAX_FILES_PER_JOB,
   MAX_LINKS,
@@ -36,6 +37,7 @@ export const de = {
     pin_too_short: `PIN braucht mindestens ${PIN_MIN} Zeichen`,
     pin_too_long: `PIN ist zu lang (max. ${PIN_MAX} Zeichen)`,
     pin_whitespace: 'PIN darf keine Leerzeichen enthalten',
+    admin_pin_too_short: `Admins brauchen eine PIN oder ein Passwort mit mindestens ${ADMIN_PIN_MIN} Zeichen`,
     login_name_required: 'Bitte Namen eingeben',
     login_pin_required: 'Bitte PIN eingeben',
     current_pin_required: 'Bitte aktuelle PIN eingeben',
@@ -78,6 +80,7 @@ export const de = {
     wrongNameOrPin: 'Name oder PIN falsch.',
     currentPinWrong: 'Die aktuelle PIN stimmt nicht.',
     samePin: 'Die neue PIN ist dieselbe wie die aktuelle.',
+    adminPinRequired: `Admins brauchen eine PIN oder ein Passwort mit mindestens ${ADMIN_PIN_MIN} Zeichen. Vergib zusammen mit der Admin-Rolle eine neue.`,
     attemptsLeft: (n: number) => `Noch ${plural(n, 'Versuch', 'Versuche')}.`,
     tooManyAttempts: (wait: string) => `Zu viele Fehlversuche. Versuche es in ${wait} wieder.`,
     wait: (seconds: number) => {

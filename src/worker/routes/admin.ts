@@ -2,6 +2,7 @@
 // `requireAdmin` greift für /api/admin/* (src/worker/index.ts).
 
 import { createRoute, z } from '@hono/zod-openapi';
+import { ADMIN_PIN_MIN } from '../../shared/jobs';
 import {
   AdminJobPatchSchema,
   AdminJobQuerySchema,
@@ -291,7 +292,8 @@ app.openapi(
     tags: userTags,
     summary: 'Nutzer anlegen',
     description:
-      'Name (eindeutig, ohne Groß-/Kleinschreibung) und PIN. Die PIN wird nur gehasht gespeichert.',
+      'Name (eindeutig, ohne Groß-/Kleinschreibung) und PIN. Die PIN wird nur gehasht gespeichert. Admins ' +
+      `brauchen eine PIN bzw. ein Passwort mit mindestens ${ADMIN_PIN_MIN} Zeichen.`,
     request: { body: jsonBody(UserCreateSchema) },
     responses: {
       201: jsonContent(UserSchema, 'Neuer Nutzer'),
@@ -311,7 +313,9 @@ app.openapi(
     summary: 'Nutzer ändern',
     description:
       'Umbenennen, neue PIN, Rolle, (de)aktivieren. Neue PIN, Deaktivieren oder Rollenwechsel meldet alle Geräte ' +
-      'der Person ab. Niemand kann sich selbst die Admin-Rechte entziehen; ein aktiver Admin bleibt immer.',
+      'der Person ab. Niemand kann sich selbst die Admin-Rechte entziehen; ein aktiver Admin bleibt immer. ' +
+      `Wer Admin wird, braucht im selben Aufruf eine neue PIN mit mindestens ${ADMIN_PIN_MIN} Zeichen; auch jede ` +
+      'neue PIN eines Admins muss so lang sein.',
     request: { params: IdParamSchema, body: jsonBody(UserPatchSchema) },
     responses: {
       200: jsonContent(UserSchema, 'Geänderter Nutzer'),

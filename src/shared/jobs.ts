@@ -81,6 +81,8 @@ export const MAX_COMMENT_LENGTH = 2000;
 export const USER_NAME_MAX = 40;
 export const PIN_MIN = 4;
 export const PIN_MAX = 32;
+/** Admins reach the inventory and all requests: their PIN (or password) needs at least this many characters. */
+export const ADMIN_PIN_MIN = 8;
 
 /** Höchstens so viele wartende Aufträge je Person (Schutz vor versehentlichem Spam). */
 export const MAX_QUEUED_PER_USER = 20;
