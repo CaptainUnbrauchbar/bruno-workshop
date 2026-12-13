@@ -93,7 +93,7 @@ function CostBox({
   const forQuantity = quantity > 1 ? ` für ${quantity} Stück` : '';
   return (
     <div className="flex gap-2 rounded-xl bg-stone-100 p-3 text-sm dark:bg-stone-800/70">
-      <Coins className="mt-0.5 size-4 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden />
+      <Coins className="mt-0.5 size-4 shrink-0 text-accent-600 dark:text-accent-400" aria-hidden />
       <div>
         {estimate ? (
           <p>

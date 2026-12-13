@@ -108,7 +108,7 @@ export function TokenSettings() {
   return (
     <div className="card divide-y divide-stone-200 dark:divide-stone-800">
       <div className="flex min-h-16 items-center gap-3 px-4 py-3">
-        <Bot className="size-5 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden />
+        <Bot className="size-5 shrink-0 text-accent-600 dark:text-accent-400" aria-hidden />
         <span className="min-w-0 flex-1">
           <span className="block font-medium">API-Tokens</span>
           <span className="muted block text-xs">

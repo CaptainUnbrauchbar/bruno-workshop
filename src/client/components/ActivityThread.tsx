@@ -34,7 +34,7 @@ function StatusRow({ event }: { event: JobEvent }) {
         </span>
       </p>
       {event.body && (
-        <p className="max-w-[85%] rounded-2xl bg-amber-100 px-3.5 py-2 text-sm break-words whitespace-pre-wrap text-amber-950 dark:bg-amber-950/60 dark:text-amber-100">
+        <p className="max-w-[85%] rounded-2xl bg-accent-100 px-3.5 py-2 text-sm break-words whitespace-pre-wrap text-accent-950 dark:bg-accent-950/60 dark:text-accent-100">
           {event.body}
         </p>
       )}
@@ -60,7 +60,7 @@ function CommentRow({
           className={cn(
             'rounded-2xl px-3.5 py-2 text-sm break-words whitespace-pre-wrap',
             own
-              ? 'rounded-br-md bg-amber-500 text-stone-950'
+              ? 'rounded-br-md bg-accent-500 text-stone-950'
               : 'rounded-bl-md bg-white ring-1 ring-stone-200 dark:bg-stone-800 dark:ring-stone-700',
           )}
         >

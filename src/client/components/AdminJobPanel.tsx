@@ -156,7 +156,7 @@ function StatusSheet({ job, mode, onClose }: { job: Job; mode: SheetMode | null;
                           onClick={() => setSpoolId(spool?.id ?? null)}
                           className={cn(
                             'flex min-h-12 w-full items-center gap-3 rounded-xl px-3 py-2 text-left ring-1 ring-stone-200 dark:ring-stone-700',
-                            active && 'ring-2 ring-amber-400 dark:ring-amber-400',
+                            active && 'ring-2 ring-accent-400 dark:ring-accent-400',
                           )}
                         >
                           {spool ? <Swatch hex={spool.color_hex} /> : <span className="size-6" aria-hidden />}
@@ -222,7 +222,7 @@ function StatusSheet({ job, mode, onClose }: { job: Job; mode: SheetMode | null;
               <label className={cn('flex min-h-12 items-center gap-3', !canDeduct && 'opacity-50')}>
                 <input
                   type="checkbox"
-                  className="size-5 accent-amber-500"
+                  className="size-5 accent-accent-500"
                   checked={deduct && canDeduct}
                   disabled={!canDeduct}
                   onChange={(e) => setDeduct(e.target.checked)}
@@ -297,11 +297,11 @@ export function AdminJobPanel({ job, isFirst, isLast }: { job: Job; isFirst: boo
 
   return (
     <section
-      className="card space-y-4 p-4 ring-amber-300 dark:ring-amber-800"
+      className="card space-y-4 p-4 ring-accent-300 dark:ring-accent-800"
       aria-labelledby="admin-heading"
     >
       <h2 id="admin-heading" className="flex items-center gap-2 font-semibold">
-        <ShieldCheck className="size-5 text-amber-600 dark:text-amber-400" aria-hidden />
+        <ShieldCheck className="size-5 text-accent-600 dark:text-accent-400" aria-hidden />
         Verwaltung
       </h2>
 

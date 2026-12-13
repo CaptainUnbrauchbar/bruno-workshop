@@ -19,7 +19,7 @@ Tarif.
 - **Admin**: Status, Reihenfolge, Zugänge, Speicherübersicht, Export und wöchentliche Backups
 - **Aufbewahrung**: Dateien abgeschlossener Aufträge werden nach 90 Tagen automatisch gelöscht
 - Login mit Name + PIN, Sessions in D1, gestaffelte Login-Sperre gegen Durchprobieren
-- Installierbar als App, Hell/Dunkel, lesend auch offline
+- Installierbar als App, Hell/Dunkel, Akzentfarbe wählbar, lesend auch offline
 
 ## Technik
 
@@ -41,6 +41,26 @@ Zugänge der Beispieldaten: **Admin / 1234**, Max / 1111, Lea / 2222 (Tom / 3333
 
 Optional die Inventar-App anbinden: `.dev.vars.example` nach `.dev.vars` kopieren und ausfüllen.
 
+## Anpassen
+
+Einstellungen für die eigene Instanz stehen in [`app.config.ts`](app.config.ts) im Hauptverzeichnis:
+
+```ts
+const config: AppConfig = {
+  accentColor: 'amber',
+};
+```
+
+- **`accentColor`** – Akzentfarbe für Buttons, Auswahl, Hervorhebungen und das App-Icon. Erlaubt sind die bunten
+  Farben der [Tailwind-Palette](https://tailwindcss.com/docs/colors): `red`, `orange`, `amber` (Standard, Gelb),
+  `yellow`, `lime`, `green`, `emerald`, `teal`, `cyan`, `sky`, `blue`, `indigo`, `violet`, `purple`, `fuchsia`,
+  `pink`, `rose`. Die Statusfarben (im Druck blau, abholbereit grün, abgelehnt rot) und gelbe Warnhinweise bleiben
+  unabhängig davon gleich.
+
+Die Farbe gilt ab dem nächsten Build bzw. `npm run deploy`; `npm run dev` startet bei einer Änderung von selbst neu.
+Für das App-Icon (Homescreen, Favicon) danach einmal `npm run pwa-assets` ausführen und die neuen Icons in `public/`
+committen. Ein unbekannter Farbname bricht den Build mit einer Liste der erlaubten Farben ab.
+
 ## Befehle
 
 | Befehl | |
@@ -52,6 +72,7 @@ Optional die Inventar-App anbinden: `.dev.vars.example` nach `.dev.vars` kopiere
 | `npm run format` / `format:check` | Prettier anwenden bzw. prüfen |
 | `npm run build` / `preview` | Produktions-Build, lokal wie in Produktion (mit Service Worker) |
 | `npm run deploy` | Build + `wrangler deploy` |
+| `npm run pwa-assets` | App-Icons in der Akzentfarbe aus `app.config.ts` neu erzeugen |
 | `npm run user:create -- --name "…" --admin [--remote]` | Admin anlegen oder PIN zurücksetzen |
 
 ## Dokumentation
@@ -68,4 +89,5 @@ src/shared/   zod-Schemas (Validierung, Typen, OpenAPI), Regeln, Materialkatalog
 src/worker/   Hono-API: routes/ (HTTP) → services/ (Logik + SQL) → D1/R2, dazu Cron für Aufräumen und Backups
 src/client/   React-App: pages/, components/, api/ (Queries), lib/ (DOM-freie Logik)
 migrations/   D1-Migrationen        db/   Beispieldaten        test/   Unit- und API-Tests
+app.config.ts Einstellungen der eigenen Instanz (Akzentfarbe)
 ```

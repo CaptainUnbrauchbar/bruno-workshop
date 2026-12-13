@@ -210,7 +210,7 @@ export function FilePicker({
                 ) : (
                   <FileKindIcon
                     kind={file.kind}
-                    className="size-6 shrink-0 text-amber-600 dark:text-amber-400"
+                    className="size-6 shrink-0 text-accent-600 dark:text-accent-400"
                   />
                 )}
                 <span className={cn('min-w-0 flex-1', removed && 'line-through opacity-60')}>
@@ -261,7 +261,7 @@ export function FilePicker({
               ) : (
                 <FileKindIcon
                   kind={file.kind}
-                  className="size-6 shrink-0 text-amber-600 dark:text-amber-400"
+                  className="size-6 shrink-0 text-accent-600 dark:text-accent-400"
                 />
               )}
               <span className="min-w-0 flex-1">

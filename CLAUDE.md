@@ -49,6 +49,10 @@ gleiche Konventionen). Wenn dort etwas verbessert wird, lohnt oft ein Blick, ob 
   Listen neu geladen (Plätze verschieben sich). Filter der Admin-Liste stehen in der URL. Verlauf `['events', id]`
   (30 s). Formular, „Mehr“ und Nutzer sind eigene Chunks (`React.lazy`), three.js ebenso (nur beim Öffnen der
   3D-Vorschau bzw. bei 3MF-Upload).
+- **Akzentfarbe:** `accentColor` in `app.config.ts` (Name einer bunten Tailwind-Palette, geprüft in
+  `scripts/accent.ts`). Das Vite-Plugin `accent-color` schreibt die Stufen als `--accent-50 … 950` per `<style>` in
+  index.html, `@theme inline` in index.css macht daraus die Tailwind-Farbe `accent`. `npm run pwa-assets` färbt
+  vorher `public/icon.svg` (`scripts/icons.ts`) und nimmt die Farbe auch als Icon-Hintergrund.
 - **Auth:** Login mit Name + PIN (`POST /api/auth/login`). PIN-Hash PBKDF2-SHA256, 10 000 Iterationen
   (`src/worker/lib/pin.ts`, bewusst moderat wegen 10 ms CPU im Gratis-Tarif). Session = Zufallstoken im Cookie
   `pq_session` (180 Tage, HttpOnly, Secure, SameSite=Lax, gleitend verlängert); in D1 steht nur dessen SHA-256.
@@ -129,6 +133,7 @@ gleiche Konventionen). Wenn dort etwas verbessert wird, lohnt oft ein Blick, ob 
 
 ```
 README.md               Überblick für GitHub (Funktionen, lokal starten, Befehle, Links zur Doku)
+app.config.ts           Einstellungen der Instanz: Akzentfarbe (in README „Anpassen“ dokumentiert)
 .github/workflows/      ci.yml: format:check, typecheck, test, build bei Push auf main und Pull Requests
 wrangler.jsonc          Worker-, D1-, R2-, Assets-Konfiguration
 worker-configuration.d.ts  Erzeugt von `npm run cf-typegen`
@@ -139,7 +144,7 @@ migrations/             D1-Migrationen 0001_init, 0002_activity_push_tokens_fila
 db/seed.sql             Beispieldaten lokal/Tests: 4 Nutzer, 8 Aufträge, 7 Verlaufseinträge, feste IDs
                         (PINs im Kopf der Datei)
 .dev.vars.example       Lokale Variablen (INVENTORY_URL, INVENTORY_API_TOKEN) – nach .dev.vars kopieren
-scripts/                db-reset.mjs, create-user.ts
+scripts/                db-reset.mjs, create-user.ts, accent.ts (Akzentpalette, nur Build), icons.ts
 docs/                   DEPLOY.md (Cloudflare, Handy, Updates), API.md, AGENT.md (Anleitung zum Weitergeben an
                         KI-Agenten mit API-Token; bei API-Änderungen mitpflegen)
 public/                 icon.svg, PWA-Icons (`npm run pwa-assets`), push-sw.js (Push im Service Worker)
@@ -150,7 +155,8 @@ src/worker/             index.ts, env.ts, lib/ (auth, session, pin, errors, open
 src/client/             main.tsx, App.tsx (Routen), index.css, api/ (client, queries), lib/ (DOM-freie Logik:
                         jobs, jobForm, filament, model; dazu three (lazy), push, image, theme, toast, online, cn),
                         components/, pages/
-test/unit/              Unit-Tests für src/shared/, pin/session und (in client/) die DOM-freie Client-Logik
+test/unit/              Unit-Tests für src/shared/, pin/session, scripts/accent.ts und (in client/) die DOM-freie
+                        Client-Logik
 test/api/               API-Tests; setup.ts setzt vor jedem Test die DB auf den Seed-Stand zurück
 ```
 
@@ -212,6 +218,8 @@ GET    /api/admin/backups   POST /api/admin/backups   GET /api/admin/backups/:na
 - UI mobile-first, Touch-Ziele ≥ 48 px, Card-Layout. Keine `window.confirm/alert`, sondern `BottomSheet` und
   `ConfirmDialog`. Fokus im Dialog per `data-autofocus`.
 - Dark Mode über Tailwind-Variante `dark:` (System/Hell/Dunkel).
+- Akzentfarbe nur als `accent-*`, nie `amber-*` direkt; `amber` steht nur für Warnhinweise (Wunschtermin bald,
+  Rolle nicht mehr vorrätig, Druckerwechsel).
 - Keine Secrets im Repo (`.dev.vars` ist ignoriert; einziges optionales Secret: `INVENTORY_API_TOKEN`).
 - API-Tests rufen den Worker direkt mit `createExecutionContext` auf und warten auf `waitUntil`; ausgehende
   Anfragen (Inventar, Push-Dienste) fangen sie mit `stubOutbound` ab (test/api/helpers.ts).
@@ -227,7 +235,7 @@ npm run test         Vitest: Unit-Tests (Node) + API-Tests (workerd, lokale D1/R
 npm run build        Produktions-Build nach dist/ (inkl. Service Worker)
 npm run preview      Build lokal wie in Produktion (mit Service Worker, z. B. für Push)
 npm run deploy       Build + wrangler deploy (Ersteinrichtung: docs/DEPLOY.md)
-npm run pwa-assets   PWA-Icons aus public/icon.svg erzeugen
+npm run pwa-assets   App-Icons in der Akzentfarbe aus app.config.ts erzeugen (färbt public/icon.svg)
 npm run cf-typegen   worker-configuration.d.ts aus wrangler.jsonc erzeugen
 npm run format       Prettier (Markdown ist ausgenommen); `npm run format:check` prüft nur (CI)
 ```

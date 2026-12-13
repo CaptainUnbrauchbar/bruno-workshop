@@ -73,7 +73,7 @@ export function LoginPage() {
       <title>Anmelden · Druckwarteschlange</title>
       <div className="w-full max-w-sm">
         <div className="mb-8 flex flex-col items-center gap-3 text-center">
-          <span className="flex size-16 items-center justify-center rounded-2xl bg-amber-400 text-stone-950 shadow-sm">
+          <span className="flex size-16 items-center justify-center rounded-2xl bg-accent-400 text-stone-950 shadow-sm">
             <Printer className="size-8" aria-hidden />
           </span>
           <h1 className="text-2xl font-bold">Druckwarteschlange</h1>

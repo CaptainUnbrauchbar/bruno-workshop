@@ -10,5 +10,5 @@
     "allowImportingTsExtensions": true,
     "erasableSyntaxOnly": true
   },
-  "include": ["vite.config.ts", "vitest.config.ts", "pwa-assets.config.ts", "scripts"]
+  "include": ["app.config.ts", "vite.config.ts", "vitest.config.ts", "pwa-assets.config.ts", "scripts"]
 }

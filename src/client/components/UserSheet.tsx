@@ -310,7 +310,7 @@ function UserForm({
           <span
             className={cn(
               'relative h-7 w-12 rounded-full transition',
-              active ? 'bg-amber-400' : 'bg-stone-300 dark:bg-stone-700',
+              active ? 'bg-accent-400' : 'bg-stone-300 dark:bg-stone-700',
             )}
             aria-hidden
           >

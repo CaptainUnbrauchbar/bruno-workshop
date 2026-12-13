@@ -89,7 +89,11 @@ export function PositionBox({ job, className }: { job: Job; className?: string }
   if (job.status === 'queued' && job.queue_position !== null) {
     return (
       <div
-        className={cn(base, 'bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200', className)}
+        className={cn(
+          base,
+          'bg-accent-100 text-accent-900 dark:bg-accent-950 dark:text-accent-200',
+          className,
+        )}
       >
         <span className="text-[0.65rem] leading-none font-semibold tracking-wide uppercase opacity-70">
           Platz

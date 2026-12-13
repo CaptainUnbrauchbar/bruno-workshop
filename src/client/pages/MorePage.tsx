@@ -38,7 +38,7 @@ export function MorePage() {
   const [maintenanceOpen, setMaintenanceOpen] = useState(false);
   const rowClass =
     'flex min-h-14 w-full items-center gap-3 px-4 text-left hover:bg-stone-50 dark:hover:bg-stone-800/40';
-  const iconClass = 'size-5 text-amber-600 dark:text-amber-400';
+  const iconClass = 'size-5 text-accent-600 dark:text-accent-400';
 
   return (
     <div className="mx-auto max-w-2xl">

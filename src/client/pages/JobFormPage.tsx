@@ -207,13 +207,13 @@ function JobForm({ mode, job }: { mode: 'create' | 'edit'; job?: Job }) {
                 className={cn(
                   'card flex min-h-20 flex-col items-start gap-1 p-3 text-left transition',
                   active
-                    ? 'ring-2 ring-amber-400 dark:ring-amber-400'
+                    ? 'ring-2 ring-accent-400 dark:ring-accent-400'
                     : 'hover:bg-stone-50 dark:hover:bg-stone-800/40',
                 )}
               >
                 <span className="flex items-center gap-2 font-semibold">
                   <Icon
-                    className={cn('size-5', active && 'text-amber-600 dark:text-amber-400')}
+                    className={cn('size-5', active && 'text-accent-600 dark:text-accent-400')}
                     aria-hidden
                   />
                   {PRINTER_LABELS[printer]}
@@ -469,7 +469,7 @@ function JobForm({ mode, job }: { mode: 'create' | 'edit'; job?: Job }) {
             </p>
             <div className="h-2 overflow-hidden rounded-full bg-stone-200 dark:bg-stone-800">
               <div
-                className="h-full rounded-full bg-amber-400 transition-[width]"
+                className="h-full rounded-full bg-accent-400 transition-[width]"
                 style={{ width: `${Math.round(progress.fraction * 100)}%` }}
               />
             </div>

@@ -230,7 +230,7 @@ export function JobDetailPage() {
                     rel="noopener noreferrer"
                     className="flex min-h-12 items-center gap-3 px-4 py-2 hover:bg-stone-50 dark:hover:bg-stone-800/40"
                   >
-                    <Link2 className="size-5 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden />
+                    <Link2 className="size-5 shrink-0 text-accent-600 dark:text-accent-400" aria-hidden />
                     <span className="min-w-0 flex-1">
                       <span className="block truncate font-medium">{link.label ?? linkHost(link.url)}</span>
                       <span className="muted block truncate text-xs">{link.url}</span>

@@ -67,7 +67,7 @@ export function FileList({ files, color }: { files: JobFile[]; color?: string | 
               >
                 <FileKindIcon
                   kind={file.kind}
-                  className="size-6 shrink-0 text-amber-600 dark:text-amber-400"
+                  className="size-6 shrink-0 text-accent-600 dark:text-accent-400"
                 />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-medium">{file.filename}</span>
@@ -83,7 +83,7 @@ export function FileList({ files, color }: { files: JobFile[]; color?: string | 
                   aria-label={`3D-Vorschau von ${file.filename}`}
                   title="3D-Vorschau"
                 >
-                  <Box className="size-5 text-amber-600 dark:text-amber-400" />
+                  <Box className="size-5 text-accent-600 dark:text-accent-400" />
                 </button>
               )}
             </li>

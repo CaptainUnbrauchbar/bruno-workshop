@@ -21,7 +21,7 @@ function MaintenanceContent() {
         <h3 className="section-title">Dateien</h3>
         <div className="card space-y-2 p-4">
           <p className="flex items-center gap-2 font-medium">
-            <HardDrive className="size-5 text-amber-600 dark:text-amber-400" aria-hidden />
+            <HardDrive className="size-5 text-accent-600 dark:text-accent-400" aria-hidden />
             {storage
               ? `${plural(storage.files, 'Datei', 'Dateien')} · ${formatBytes(storage.bytes)}`
               : 'Lade …'}

@@ -40,7 +40,7 @@ selbst. Nur für die Anbindung an die Inventar-App kann ein Token dazukommen (si
    npm run user:create -- --name "Dein Name" --admin --remote
    ```
 
-6. **Veröffentlichen:**
+6. **Veröffentlichen.** Eigene Akzentfarbe: siehe [README](../README.md#anpassen).
 
    ```bash
    npm run deploy

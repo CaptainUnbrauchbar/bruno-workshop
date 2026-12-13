@@ -10,6 +10,21 @@
   --spacing-nav: 4rem;
 }
 
+/* Akzentfarbe aus app.config.ts: die Werte --accent-50 … --accent-950 setzt vite.config.ts in index.html. */
+@theme inline {
+  --color-accent-50: var(--accent-50);
+  --color-accent-100: var(--accent-100);
+  --color-accent-200: var(--accent-200);
+  --color-accent-300: var(--accent-300);
+  --color-accent-400: var(--accent-400);
+  --color-accent-500: var(--accent-500);
+  --color-accent-600: var(--accent-600);
+  --color-accent-700: var(--accent-700);
+  --color-accent-800: var(--accent-800);
+  --color-accent-900: var(--accent-900);
+  --color-accent-950: var(--accent-950);
+}
+
 @layer base {
   html {
     -webkit-tap-highlight-color: transparent;
@@ -19,7 +34,7 @@
     @apply bg-stone-100 text-stone-900 antialiased dark:bg-stone-950 dark:text-stone-100;
   }
   :focus-visible {
-    @apply outline-2 outline-offset-2 outline-amber-500;
+    @apply outline-2 outline-offset-2 outline-accent-500;
   }
   input[type='search']::-webkit-search-cancel-button {
     display: none;
@@ -38,7 +53,7 @@
     @apply min-h-10 min-w-10 rounded-lg px-3 text-sm;
   }
   .btn-primary {
-    @apply bg-amber-400 text-stone-950 shadow-sm hover:bg-amber-300;
+    @apply bg-accent-400 text-stone-950 shadow-sm hover:bg-accent-300;
   }
   .btn-secondary {
     @apply bg-stone-200 text-stone-900 hover:bg-stone-300 dark:bg-stone-800 dark:text-stone-100 dark:hover:bg-stone-700;
@@ -55,8 +70,8 @@
 
   .input {
     @apply min-h-12 w-full rounded-xl border border-stone-300 bg-white px-3 text-base text-stone-900
-      placeholder:text-stone-400 focus:border-amber-500 focus:outline-none focus-visible:outline-none
-      focus:ring-2 focus:ring-amber-400/40 disabled:opacity-60 dark:border-stone-700 dark:bg-stone-900
+      placeholder:text-stone-400 focus:border-accent-500 focus:outline-none focus-visible:outline-none
+      focus:ring-2 focus:ring-accent-400/40 disabled:opacity-60 dark:border-stone-700 dark:bg-stone-900
       dark:text-stone-100 dark:placeholder:text-stone-500;
   }
   .input-invalid {
@@ -81,8 +96,8 @@
       dark:bg-stone-900 dark:text-stone-300 dark:hover:bg-stone-800;
   }
   .chip-active {
-    @apply border-amber-400 bg-amber-400 text-stone-950 hover:bg-amber-300 dark:border-amber-400 dark:bg-amber-400
-      dark:text-stone-950 dark:hover:bg-amber-300;
+    @apply border-accent-400 bg-accent-400 text-stone-950 hover:bg-accent-300 dark:border-accent-400 dark:bg-accent-400
+      dark:text-stone-950 dark:hover:bg-accent-300;
   }
 
   .badge-low {

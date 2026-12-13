@@ -101,7 +101,7 @@ export const JobCard = memo(function JobCard({
       className={cn(
         'card flex flex-col overflow-hidden',
         done && 'ring-2 ring-emerald-400/70 dark:ring-emerald-600/70',
-        selected && 'ring-2 ring-amber-400 dark:ring-amber-400',
+        selected && 'ring-2 ring-accent-400 dark:ring-accent-400',
         (job.status === 'picked_up' || job.status === 'rejected') && 'opacity-80',
       )}
       aria-current={selected ? 'true' : undefined}
@@ -129,7 +129,7 @@ export const JobCard = memo(function JobCard({
             )}
             <DueLabel job={job} />
             {job.unread_count > 0 ? (
-              <span className="inline-flex items-center gap-1 rounded-full bg-amber-400 px-2 py-0.5 font-semibold text-stone-950">
+              <span className="inline-flex items-center gap-1 rounded-full bg-accent-400 px-2 py-0.5 font-semibold text-stone-950">
                 <MessageSquare className="size-3.5" aria-hidden />
                 {job.unread_count === 1 ? '1 neue Nachricht' : `${job.unread_count} neue Nachrichten`}
               </span>
