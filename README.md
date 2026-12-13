@@ -1,6 +1,7 @@
 # Druckwarteschlange
 
 [![CI](https://github.com/CaptainUnbrauchbar/printing-queue-app/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/CaptainUnbrauchbar/printing-queue-app/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/CaptainUnbrauchbar/printing-queue-app?label=Release)](https://github.com/CaptainUnbrauchbar/printing-queue-app/releases)
 [![Lizenz: MIT](https://img.shields.io/badge/Lizenz-MIT-blue.svg)](LICENSE)
 [![Node.js ≥ 24](https://img.shields.io/badge/Node.js-%E2%89%A5%2024-5fa04e?logo=nodedotjs&logoColor=white)](https://nodejs.org)
 [![Cloudflare Workers](https://img.shields.io/badge/Cloudflare-Workers-f38020?logo=cloudflare&logoColor=white)](https://developers.cloudflare.com/workers/)
@@ -102,7 +103,8 @@ committen. Ein unbekannter Farbname bricht den Build mit einer Liste der erlaubt
 
 ## Dokumentation
 
-- [docs/DEPLOY.md](docs/DEPLOY.md) – Ersteinrichtung auf Cloudflare, Inventar-Anbindung, Updates, Fehlerhilfe
+- [docs/DEPLOY.md](docs/DEPLOY.md) – Ersteinrichtung auf Cloudflare, Inventar-Anbindung, Releases per Tag, Updates,
+  Fehlerhilfe
 - [docs/API.md](docs/API.md) – API mit curl-Beispielen; vollständig als OpenAPI unter `GET /api/openapi.json`
 - [docs/AGENT.md](docs/AGENT.md) – Anleitung zum Weitergeben an KI-Agenten mit API-Token
 - [CLAUDE.md](CLAUDE.md) – Architektur, Datenmodell und Konventionen im Detail

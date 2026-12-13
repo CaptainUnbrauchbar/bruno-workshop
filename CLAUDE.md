@@ -14,13 +14,20 @@ leer (`submodule.inventory-app.update = none` in `.git/config`, nicht klonen); g
 `npm run inventory:update` setzt den Submodul-Stand ohne Klon auf den neuesten Commit von deren `main` (danach
 committen) – sinnvoll, nachdem dort etwas gepusht wurde, das diese App braucht.
 
-> **Status (2026-12-13):** Version 2 live auf Cloudflare (Verlauf, Web Push, 3D-Vorschau, Filament mit
+> **Status (2026-12-13):** v1.0.0 (intern „Version 2“) live auf Cloudflare (Verlauf, Web Push, 3D-Vorschau, Filament mit
 > Inventar-Anbindung und Spulenfotos, Aufbewahrungsfrist + Backups, API-Tokens, gehärtete Login-Sperre,
 > nachrangige API-Aufträge, Materialauswahl nach Vorrat). Vorbereitet für ein öffentliches Repo: MIT-Lizenz,
-> README mit Screenshots und KI-Hinweis, Akzentfarbe in `app.config.ts`, Inventar-App als Submodul. Git-Repo mit
-> privatem GitHub-Remote, CI in `.github/workflows/ci.yml`. Push-Empfang auf echten Geräten ist noch ungetestet.
+> README mit Screenshots und KI-Hinweis, Akzentfarbe in `app.config.ts`, Inventar-App als Submodul. Öffentliches
+> GitHub-Repo mit CI, Release-Workflow und Dependabot. Push-Empfang auf echten Geräten ist noch ungetestet.
 
 ## Arbeitsweise
+
+- **Releases:** Jeder gepushte Tag `v*` deployt über `.github/workflows/release.yml` (Version in `package.json` muss
+  zum Tag passen, prüft, spielt D1-Migrationen ein, deployt, legt dann das GitHub-Release mit der Tag-Nachricht an).
+  Ablauf: `npm version X.Y.Z --no-git-tag-version`, committen, `git tag -a vX.Y.Z -m "…"`. Pushen nur nach
+  Rückfrage; Migrationen, die Daten löschen, vor dem Tag mit dem Nutzer klären. Secrets bei GitHub:
+  `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` (docs/DEPLOY.md). Im Repo aktiv: Dependabot (Warnungen,
+  Sicherheits-Updates, wöchentliche Updates ohne Major des Vite-Plugins), Secret Scanning mit Push-Schutz, CodeQL.
 
 - Mit dem Nutzer Deutsch sprechen.
 - Entwicklungsrechner: Windows 11. npm-Skripte müssen plattformübergreifend sein: Node-Skripte in
@@ -140,7 +147,9 @@ README.md               Überblick für GitHub (Screenshots, Funktionen, lokal s
 LICENSE                 MIT
 app.config.ts           Einstellungen der Instanz: Akzentfarbe (in README „Anpassen“ dokumentiert)
 .gitmodules             Submodul inventory-app/ (hier lokal leer, siehe oben)
-.github/workflows/      ci.yml: format:check, typecheck, test, build bei Push auf main und Pull Requests
+.github/                workflows/ci.yml (format:check, typecheck, test, build mit Node 24 und LTS bei Push auf
+                        main und PRs), workflows/release.yml (Tag v* → Deploy + GitHub-Release), dependabot.yml
+.vscode/settings.json   Nur Explorer-Gruppierung (File Nesting) der Konfigurationsdateien
 wrangler.jsonc          Worker-, D1-, R2-, Assets-Konfiguration
 worker-configuration.d.ts  Erzeugt von `npm run cf-typegen`
 vite.config.ts          React, Tailwind, PWA, Cloudflare-Plugin
