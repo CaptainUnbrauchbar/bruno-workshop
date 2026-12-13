@@ -55,6 +55,11 @@
   .btn-primary {
     @apply bg-accent-400 text-stone-950 shadow-sm hover:bg-accent-300;
   }
+  /* Dezent in der Akzentfarbe, z. B. Schnellaktionen in der Warteschlange. */
+  .btn-tonal {
+    @apply bg-accent-100 text-accent-900 hover:bg-accent-200 dark:bg-accent-400/15 dark:text-accent-200
+      dark:hover:bg-accent-400/25;
+  }
   .btn-secondary {
     @apply bg-stone-200 text-stone-900 hover:bg-stone-300 dark:bg-stone-800 dark:text-stone-100 dark:hover:bg-stone-700;
   }

@@ -219,7 +219,7 @@ GET    /api/admin/backups   POST /api/admin/backups   GET /api/admin/backups/:na
   `ConfirmDialog`. Fokus im Dialog per `data-autofocus`.
 - Dark Mode über Tailwind-Variante `dark:` (System/Hell/Dunkel).
 - Akzentfarbe nur als `accent-*`, nie `amber-*` direkt; `amber` steht nur für Warnhinweise (Wunschtermin bald,
-  Rolle nicht mehr vorrätig, Druckerwechsel).
+  Rolle nicht mehr vorrätig, Druckerwechsel). Hauptaktion `btn-primary`, Schnellaktionen dezent mit `btn-tonal`.
 - Keine Secrets im Repo (`.dev.vars` ist ignoriert; einziges optionales Secret: `INVENTORY_API_TOKEN`).
 - API-Tests rufen den Worker direkt mit `createExecutionContext` auf und warten auf `waitUntil`; ausgehende
   Anfragen (Inventar, Push-Dienste) fangen sie mit `stubOutbound` ab (test/api/helpers.ts).

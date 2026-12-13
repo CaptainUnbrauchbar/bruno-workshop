@@ -11,7 +11,7 @@ import { cn } from '../lib/cn';
 import { positionText } from '../lib/jobs';
 import { OFFLINE_HINT, useOnline } from '../lib/online';
 import { toast } from '../lib/toast';
-import { ApiLabel, DueLabel, PositionBox, PrinterLabel } from './JobBadges';
+import { ApiLabel, DueLabel, PositionBox, PrinterLabel, STATUS_ICONS } from './JobBadges';
 
 interface JobCardProps {
   job: Job;
@@ -33,15 +33,16 @@ function AdminActions({ job, isFirst, isLast }: { job: Job; isFirst?: boolean; i
   const move = useMoveJob();
   const online = useOnline();
   const next = nextStatus(job.status);
+  const NextIcon = next ? STATUS_ICONS[next] : null;
   const busy = update.isPending || move.isPending;
   const title = online ? undefined : OFFLINE_HINT;
 
   return (
     <div className="flex items-center gap-2 border-t border-stone-200 px-3 py-2 dark:border-stone-800">
-      {next && (
+      {next && NextIcon && (
         <button
           type="button"
-          className="btn btn-sm btn-primary flex-1"
+          className="btn btn-sm btn-tonal"
           disabled={busy || !online}
           title={title}
           onClick={() =>
@@ -51,12 +52,16 @@ function AdminActions({ job, isFirst, isLast }: { job: Job; isFirst?: boolean; i
             )
           }
         >
-          {update.isPending && <LoaderCircle className="size-4 animate-spin" aria-hidden />}
+          {update.isPending ? (
+            <LoaderCircle className="size-4 animate-spin" aria-hidden />
+          ) : (
+            <NextIcon className="size-4" aria-hidden />
+          )}
           {NEXT_STATUS_ACTION[job.status]}
         </button>
       )}
       {job.status === 'queued' && (
-        <>
+        <div className="ml-auto flex gap-2">
           <button
             type="button"
             className="btn btn-sm btn-secondary btn-icon"
@@ -77,7 +82,7 @@ function AdminActions({ job, isFirst, isLast }: { job: Job; isFirst?: boolean; i
           >
             <ArrowDown className="size-4" />
           </button>
-        </>
+        </div>
       )}
     </div>
   );
