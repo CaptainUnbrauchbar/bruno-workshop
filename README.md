@@ -1,5 +1,12 @@
 # Druckwarteschlange
 
+[![CI](https://github.com/CaptainUnbrauchbar/printing-queue-app/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/CaptainUnbrauchbar/printing-queue-app/actions/workflows/ci.yml)
+[![Lizenz: MIT](https://img.shields.io/badge/Lizenz-MIT-blue.svg)](LICENSE)
+[![Node.js ≥ 24](https://img.shields.io/badge/Node.js-%E2%89%A5%2024-5fa04e?logo=nodedotjs&logoColor=white)](https://nodejs.org)
+[![Cloudflare Workers](https://img.shields.io/badge/Cloudflare-Workers-f38020?logo=cloudflare&logoColor=white)](https://developers.cloudflare.com/workers/)
+[![TypeScript strict](https://img.shields.io/badge/TypeScript-strict-3178c6?logo=typescript&logoColor=white)](tsconfig.base.json)
+[![KI-unterstützt: Claude Code](https://img.shields.io/badge/KI--unterst%C3%BCtzt-Claude%20Code-d97757?logo=claude&logoColor=white)](#ki-hinweis)
+
 Mobile-first Web-App (PWA) für Druckaufträge an einen 3D-Drucker und einen Papierdrucker. Freunde melden sich
 mit Name und PIN an, reichen Aufträge ein und sehen ihren Platz in der Warteschlange; der Admin druckt, meldet
 fertig und verwaltet die Zugänge. Die Oberfläche ist komplett auf Deutsch.
