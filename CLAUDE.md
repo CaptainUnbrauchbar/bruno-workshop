@@ -22,9 +22,11 @@ committen) – sinnvoll, nachdem dort etwas gepusht wurde, das diese App braucht
 
 ## Arbeitsweise
 
-- **main ist geschützt** (Ruleset „main push protected“): nur per Pull Request mit Freigabe durch den Code Owner
-  (`.github/CODEOWNERS`), kein Force-Push, kein Löschen. Änderungen deshalb auf einem Branch committen; Push und
-  Pull Request nur nach Rückfrage. Deployt wird erst, was auf main ist (Release-Tag), nicht aus Branches.
+- **main ist geschützt** (Ruleset „main push protected“, wie im Inventar): nur per Pull Request (0 Freigaben
+  nötig), Pflicht-Checks `check (Node 24)` und `check (Node lts/*)` aus der CI, kein Force-Push, kein Löschen;
+  Repository-Admins dürfen umgehen. `.github/CODEOWNERS` fragt den Maintainer nur als Reviewer an. Änderungen
+  deshalb auf einem Branch committen; Push, Pull Request und Merge nur nach Rückfrage. Deployt wird erst, was auf
+  main ist (Release-Tag), nicht aus Branches.
 - **Releases:** Jeder gepushte Tag `v*` deployt über `.github/workflows/release.yml` (Version in `package.json` muss
   zum Tag passen, prüft, spielt D1-Migrationen ein, deployt, legt dann das GitHub-Release mit der Tag-Nachricht an).
   Ablauf: `npm version X.Y.Z --no-git-tag-version`, committen, `git tag -a vX.Y.Z -m "…"`. Pushen nur nach
