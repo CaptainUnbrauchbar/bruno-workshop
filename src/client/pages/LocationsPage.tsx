@@ -8,6 +8,7 @@ import { LocationTree } from '../components/LocationTree';
 import { PageHeader } from '../components/PageHeader';
 import { ErrorState } from '../components/QueryState';
 import { subtreeItemCounts } from '../lib/locations';
+import { APP_NAME } from '../lib/appConfig';
 
 export function LocationsPage() {
   const { data: locations, isPending, isError, error, refetch } = useLocations();
@@ -18,7 +19,7 @@ export function LocationsPage() {
 
   return (
     <div className="mx-auto max-w-3xl">
-      <title>Orte · Werkstatt-Inventar</title>
+      <title>{`Orte · ${APP_NAME}`}</title>
       <PageHeader
         title="Lagerorte"
         subtitle={locations ? `${formatNumber(locations.length)} Orte` : undefined}

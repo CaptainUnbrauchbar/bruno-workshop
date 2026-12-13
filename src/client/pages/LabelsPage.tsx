@@ -23,6 +23,7 @@ import {
   type LabelFormat,
 } from '../lib/labels';
 import { filterItems } from '../lib/search';
+import { APP_NAME } from '../lib/appConfig';
 
 interface LabelData {
   key: string;
@@ -243,7 +244,7 @@ export function LabelsPage() {
 
   return (
     <div className="mx-auto max-w-5xl">
-      <title>Etiketten drucken · Werkstatt-Inventar</title>
+      <title>{`Etiketten drucken · ${APP_NAME}`}</title>
       {/* Seitengröße und Ränder für den Druck passend zum Format. */}
       <style>{`@page { size: ${format.pageWidth}mm ${format.pageHeight}mm; margin: 0; }`}</style>
 

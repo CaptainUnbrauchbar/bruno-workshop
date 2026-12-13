@@ -18,6 +18,7 @@ import { PageHeader } from '../components/PageHeader';
 import { PasswordSheet } from '../components/PasswordSheet';
 import { ThemeToggle } from '../components/ThemeToggle';
 import { TokenSettings } from '../components/TokenSettings';
+import { APP_NAME } from '../lib/appConfig';
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -44,7 +45,7 @@ export function MorePage() {
 
   return (
     <div className="mx-auto max-w-2xl">
-      <title>Mehr · Werkstatt-Inventar</title>
+      <title>{`Mehr · ${APP_NAME}`}</title>
       <PageHeader title="Mehr" />
       <div className="space-y-6 px-3 pb-8 lg:px-6">
         <Section title="Darstellung">
@@ -172,7 +173,7 @@ export function MorePage() {
           </Section>
         )}
 
-        <p className="muted px-1 text-xs">Werkstatt-Inventar</p>
+        <p className="muted px-1 text-xs">{APP_NAME}</p>
       </div>
       <BackupSheet open={backupsOpen} onClose={() => setBackupsOpen(false)} />
       <PasswordSheet open={passwordOpen} onClose={() => setPasswordOpen(false)} />

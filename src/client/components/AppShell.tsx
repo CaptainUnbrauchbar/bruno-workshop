@@ -6,6 +6,7 @@ import { Link, Outlet, ScrollRestoration, useLocation } from 'react-router';
 import { cn } from '../lib/cn';
 import { OfflineBanner, UpdatePrompt } from './AppBanners';
 import { Toaster } from './Toaster';
+import { APP_NAME } from '../lib/appConfig';
 
 // Zuletzt genutzte Such-/Filterparameter der Inventarliste, damit der Tab dorthin zurückführt.
 let lastInventorySearch = '';
@@ -83,7 +84,7 @@ function Sidebar({ pathname }: { pathname: string }) {
         <span className="flex size-9 items-center justify-center rounded-xl bg-accent-400 text-stone-950">
           <Wrench className="size-5" aria-hidden />
         </span>
-        <span className="text-lg leading-tight font-bold">Werkstatt-Inventar</span>
+        <span className="text-lg leading-tight font-bold">{APP_NAME}</span>
       </Link>
       <Link to="/item/new" className="btn btn-primary mb-4 w-full">
         <Plus className="size-5" aria-hidden />
