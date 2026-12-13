@@ -17,6 +17,7 @@ import type {
   Location,
   LocationCreate,
   LocationPatch,
+  PasswordChange,
   StockLevel,
 } from '../../shared/schemas';
 import { applyDelta, isLowStock } from '../../shared/stock';
@@ -372,6 +373,14 @@ export function useLogin() {
     onSuccess: async () => {
       await qc.invalidateQueries();
     },
+  });
+}
+
+/** Passwort ändern. Dieses Gerät bleibt angemeldet (die Antwort setzt ein neues Cookie). */
+export function useChangePassword() {
+  return useMutation({
+    meta: { errorToast: false },
+    mutationFn: (body: PasswordChange) => api.changePassword(body),
   });
 }
 

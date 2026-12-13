@@ -1,18 +1,27 @@
-// Session-Token und Passwortvergleich mit WebCrypto. Ohne Hono, damit auch ein MCP-Endpunkt es nutzen kann.
+// Session-Token, Schlüsselableitung und Geheimnisvergleich mit WebCrypto. Ohne Hono, damit auch ein
+// MCP-Endpunkt es nutzen kann.
 //
-// Token: base64url(JSON { iat, exp }) + "." + base64url(HMAC-SHA256(payload)). Der HMAC-Schlüssel wird per
-// HKDF aus APP_PASSWORD abgeleitet: Ein neues Passwort macht alle bestehenden Sessions ungültig.
+// Token: base64url(JSON { iat, exp, v }) + "." + base64url(HMAC-SHA256(payload)). Der HMAC-Schlüssel wird per
+// HKDF aus SESSION_SECRET abgeleitet, nicht aus dem Passwort: Wer das Passwort rät, kann damit kein Cookie
+// signieren, und ein erbeutetes Cookie verrät das Passwort nicht. `v` ist die Version des gültigen Passworts
+// (services/auth.ts); der Aufrufer vergleicht sie, damit ein neues Passwort alte Sessions ungültig macht.
 
 export const SESSION_COOKIE = 'inv_session';
 export const SESSION_MAX_AGE_SECONDS = 180 * 24 * 60 * 60;
 /** Gleitende Verlängerung: Ist die Session älter, bekommt das Gerät bei der nächsten Anfrage ein neues Cookie. */
 export const SESSION_RENEW_AFTER_SECONDS = 24 * 60 * 60;
+/** Kürzere Secrets lehnt die API ab (503): 32 Zeichen Base64 sind 192 Bit. */
+export const SESSION_SECRET_MIN_LENGTH = 32;
+
+const SESSION_KEY_INFO = 'session-v2';
 
 const encoder = new TextEncoder();
 
 export interface SessionPayload {
   iat: number;
   exp: number;
+  /** Version des Passworts, mit dem die Session entstand. */
+  v: string;
 }
 
 function toBase64Url(bytes: Uint8Array): string {
@@ -34,20 +43,26 @@ function fromBase64Url(text: string): Uint8Array<ArrayBuffer> | null {
   }
 }
 
-// Schlüsselableitung nur einmal je Passwort (Isolate-weit).
-let cachedKey: { password: string; key: Promise<CryptoKey> } | null = null;
+// Schlüsselableitung nur einmal je Secret und Zweck (Isolate-weit). Die Grenze hält den Cache klein, wenn
+// Tests die App mit wechselnden Secrets aufrufen.
+const keyCache = new Map<string, Promise<CryptoKey>>();
+const KEY_CACHE_LIMIT = 16;
 
-function sessionKey(password: string): Promise<CryptoKey> {
-  if (cachedKey?.password !== password) {
-    const key = crypto.subtle
-      .importKey('raw', encoder.encode(password), 'HKDF', false, ['deriveKey'])
+/** HMAC-Schlüssel aus dem Secret; `info` trennt die Verwendungszwecke voneinander. */
+function derivedKey(secret: string, info: string): Promise<CryptoKey> {
+  const cacheKey = `${info}\n${secret}`;
+  let key = keyCache.get(cacheKey);
+  if (!key) {
+    if (keyCache.size >= KEY_CACHE_LIMIT) keyCache.clear();
+    key = crypto.subtle
+      .importKey('raw', encoder.encode(secret), 'HKDF', false, ['deriveKey'])
       .then((material) =>
         crypto.subtle.deriveKey(
           {
             name: 'HKDF',
             hash: 'SHA-256',
             salt: encoder.encode('werkstatt-inventar'),
-            info: encoder.encode('session-v1'),
+            info: encoder.encode(info),
           },
           material,
           { name: 'HMAC', hash: 'SHA-256', length: 256 },
@@ -55,21 +70,42 @@ function sessionKey(password: string): Promise<CryptoKey> {
           ['sign', 'verify'],
         ),
       );
-    cachedKey = { password, key };
+    keyCache.set(cacheKey, key);
   }
-  return cachedKey.key;
+  return key;
 }
 
-export async function createSessionToken(password: string, nowSeconds = Math.floor(Date.now() / 1000)) {
-  const payload: SessionPayload = { iat: nowSeconds, exp: nowSeconds + SESSION_MAX_AGE_SECONDS };
+/** HMAC-SHA256 über `value` mit einem aus `secret` abgeleiteten Schlüssel, als base64url. */
+export async function keyedHash(secret: string, purpose: string, value: string): Promise<string> {
+  const signature = await crypto.subtle.sign(
+    'HMAC',
+    await derivedKey(secret, purpose),
+    encoder.encode(value),
+  );
+  return toBase64Url(new Uint8Array(signature));
+}
+
+/** Zufallswert als base64url, z. B. als Salt. */
+export function randomToken(bytes = 16): string {
+  return toBase64Url(crypto.getRandomValues(new Uint8Array(bytes)));
+}
+
+export async function createSessionToken(
+  secret: string,
+  version: string,
+  nowSeconds = Math.floor(Date.now() / 1000),
+) {
+  const payload: SessionPayload = { iat: nowSeconds, exp: nowSeconds + SESSION_MAX_AGE_SECONDS, v: version };
   const body = toBase64Url(encoder.encode(JSON.stringify(payload)));
-  const signature = await crypto.subtle.sign('HMAC', await sessionKey(password), encoder.encode(body));
-  return `${body}.${toBase64Url(new Uint8Array(signature))}`;
+  return `${body}.${await keyedHash(secret, SESSION_KEY_INFO, body)}`;
 }
 
-/** Prüft Signatur (zeitkonstant über `crypto.subtle.verify`) und Ablauf; liefert die Nutzdaten oder `null`. */
+/**
+ * Prüft Signatur (zeitkonstant über `crypto.subtle.verify`) und Ablauf; liefert die Nutzdaten oder `null`.
+ * Ob `v` noch zum gültigen Passwort passt, prüft der Aufrufer.
+ */
 export async function verifySessionToken(
-  password: string,
+  secret: string,
   token: string,
   nowSeconds = Math.floor(Date.now() / 1000),
 ): Promise<SessionPayload | null> {
@@ -79,7 +115,7 @@ export async function verifySessionToken(
   if (!signatureBytes) return null;
   const valid = await crypto.subtle.verify(
     'HMAC',
-    await sessionKey(password),
+    await derivedKey(secret, SESSION_KEY_INFO),
     signatureBytes,
     encoder.encode(body),
   );
@@ -88,9 +124,14 @@ export async function verifySessionToken(
   if (!payloadBytes) return null;
   try {
     const payload = JSON.parse(new TextDecoder().decode(payloadBytes)) as Partial<SessionPayload>;
-    if (typeof payload.iat !== 'number' || typeof payload.exp !== 'number' || payload.exp <= nowSeconds)
+    if (
+      typeof payload.iat !== 'number' ||
+      typeof payload.exp !== 'number' ||
+      typeof payload.v !== 'string' ||
+      payload.exp <= nowSeconds
+    )
       return null;
-    return { iat: payload.iat, exp: payload.exp };
+    return { iat: payload.iat, exp: payload.exp, v: payload.v };
   } catch {
     return null;
   }

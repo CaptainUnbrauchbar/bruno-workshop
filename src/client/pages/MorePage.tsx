@@ -3,6 +3,7 @@ import {
   ChevronRight,
   DatabaseBackup,
   Download,
+  KeyRound,
   LogOut,
   Printer,
   ScanQrCode,
@@ -14,6 +15,7 @@ import { formatNumber } from '../../shared/format';
 import { useAuthStatus, useItems, useLocations, useLogout } from '../api/queries';
 import { BackupSheet } from '../components/BackupSheet';
 import { PageHeader } from '../components/PageHeader';
+import { PasswordSheet } from '../components/PasswordSheet';
 import { ThemeToggle } from '../components/ThemeToggle';
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
@@ -36,6 +38,7 @@ export function MorePage() {
   const logout = useLogout();
   const navigate = useNavigate();
   const [backupsOpen, setBackupsOpen] = useState(false);
+  const [passwordOpen, setPasswordOpen] = useState(false);
   const rowClass = 'flex min-h-14 items-center gap-3 px-4 hover:bg-stone-50 dark:hover:bg-stone-800/40';
 
   return (
@@ -136,7 +139,19 @@ export function MorePage() {
 
         {auth?.auth_required && (
           <Section title="Konto">
-            <div className="card">
+            <div className="card divide-y divide-stone-200 dark:divide-stone-800">
+              <button
+                type="button"
+                className={`${rowClass} w-full text-left`}
+                onClick={() => setPasswordOpen(true)}
+              >
+                <KeyRound className="size-5 text-amber-600 dark:text-amber-400" aria-hidden />
+                <span className="flex-1">
+                  <span className="block font-medium">Passwort ändern</span>
+                  <span className="muted block text-xs">Neues Passwort setzen, andere Geräte abmelden</span>
+                </span>
+                <ChevronRight className="muted size-5" aria-hidden />
+              </button>
               <button
                 type="button"
                 className={`${rowClass} w-full text-left`}
@@ -160,6 +175,7 @@ export function MorePage() {
         <p className="muted px-1 text-xs">Werkstatt-Inventar</p>
       </div>
       <BackupSheet open={backupsOpen} onClose={() => setBackupsOpen(false)} />
+      <PasswordSheet open={passwordOpen} onClose={() => setPasswordOpen(false)} />
     </div>
   );
 }

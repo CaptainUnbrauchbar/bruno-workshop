@@ -26,6 +26,6 @@
   "vars": { "PUBLIC_BASE_URL": "", "AUTH_DISABLED": "" },
   // Pflicht-Secrets: Typen entstehen aus dieser Liste (nicht aus .dev.vars), `wrangler deploy` prüft, dass sie
   // gesetzt sind. Lokal lädt Wrangler aus .dev.vars nur Secrets, die hier stehen.
-  "secrets": { "required": ["APP_PASSWORD", "API_TOKEN"] },
+  "secrets": { "required": ["APP_PASSWORD", "API_TOKEN", "SESSION_SECRET"] },
   "observability": { "enabled": true },
 }

@@ -5,3 +5,5 @@ AUTH_DISABLED=true
 # Wrangler beim Start, dass sie fehlen):
 APP_PASSWORD=1234-bitte-aendern
 API_TOKEN=lokaler-test-token
+# Mindestens 32 Zeichen. Erzeugen: node -e "console.log(crypto.randomBytes(32).toString('base64url'))"
+SESSION_SECRET=nur-lokal-bitte-durch-zufallswert-ersetzen

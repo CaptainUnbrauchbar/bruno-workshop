@@ -2,6 +2,7 @@
 import { z } from 'zod';
 import de from 'zod/v4/locales/de.js';
 import { MAX_CATEGORY_FIELDS, MAX_SUMMARY_KEYS } from './categories';
+import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from './password';
 
 // Fehlermeldungen von zod auf Deutsch (gilt global für Client und Worker).
 z.config(de());
@@ -407,11 +408,32 @@ export const LoginSchema = z
     password: z
       .string()
       .min(1, { error: 'Bitte Passwort oder PIN eingeben' })
-      .max(200)
-      .meta({ description: 'Wert von `APP_PASSWORD`' }),
+      .max(PASSWORD_MAX_LENGTH)
+      .meta({ description: 'Das in der App gesetzte Passwort, sonst der Wert von `APP_PASSWORD`' }),
   })
   .meta({ id: 'Login', example: { password: '1234' } });
 export type Login = z.infer<typeof LoginSchema>;
+
+export const PasswordChangeSchema = z
+  .object({
+    current_password: z
+      .string()
+      .min(1, { error: 'Bitte das aktuelle Passwort eingeben' })
+      .max(PASSWORD_MAX_LENGTH),
+    new_password: z
+      .string()
+      .min(PASSWORD_MIN_LENGTH, {
+        error: `Das neue Passwort braucht mindestens ${PASSWORD_MIN_LENGTH} Zeichen`,
+      })
+      .max(PASSWORD_MAX_LENGTH, {
+        error: `Das neue Passwort ist zu lang (max. ${PASSWORD_MAX_LENGTH} Zeichen)`,
+      }),
+  })
+  .meta({
+    id: 'PasswordChange',
+    example: { current_password: '12345678', new_password: 'vier-zufaellige-woerter-reichen' },
+  });
+export type PasswordChange = z.infer<typeof PasswordChangeSchema>;
 
 export const AuthStatusSchema = z
   .object({
@@ -419,9 +441,11 @@ export const AuthStatusSchema = z
       .boolean()
       .meta({ description: 'Session-Cookie oder Bearer-Token gültig (oder Anmeldung abgeschaltet)' }),
     auth_required: z.boolean().meta({ description: '`false` nur lokal mit `AUTH_DISABLED=true`' }),
-    password_configured: z
-      .boolean()
-      .meta({ description: '`false`: `APP_PASSWORD` fehlt, die API verweigert den Zugriff' }),
+    password_configured: z.boolean().meta({
+      description:
+        '`false`: `APP_PASSWORD` oder `SESSION_SECRET` fehlt (oder das Secret ist zu kurz), die API ' +
+        'verweigert den Zugriff',
+    }),
     public_base_url: z
       .string()
       .nullable()

@@ -13,6 +13,7 @@ import type {
   Location,
   LocationCreate,
   LocationPatch,
+  PasswordChange,
 } from '../../shared/schemas';
 
 export class ApiError extends Error {
@@ -36,7 +37,7 @@ function isErrorResponse(value: unknown): value is ErrorResponse {
   );
 }
 
-// Wird bei 401 aufgerufen (außer für /api/auth/*): leitet zur Login-Seite um. Gesetzt in main.tsx.
+// Wird bei 401 aufgerufen (außer beim Login selbst): leitet zur Login-Seite um. Gesetzt in main.tsx.
 let unauthorizedHandler: (() => void) | null = null;
 export function setUnauthorizedHandler(handler: () => void) {
   unauthorizedHandler = handler;
@@ -68,7 +69,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     throw new ApiError('Keine Verbindung zum Server. Bist du offline?', 0, 'network');
   }
 
-  if (res.status === 401 && !path.startsWith('/api/auth/')) unauthorizedHandler?.();
+  if (res.status === 401 && path !== '/api/auth/login') unauthorizedHandler?.();
   if (res.status === 204) return undefined as T;
   const data: unknown = await res.json().catch(() => null);
   if (!res.ok) {
@@ -112,6 +113,7 @@ export const api = {
   authStatus: () => request<AuthStatus>('/api/auth/me'),
   login: (password: string) => request<void>('/api/auth/login', { method: 'POST', body: { password } }),
   logout: () => request<void>('/api/auth/logout', { method: 'POST' }),
+  changePassword: (body: PasswordChange) => request<void>('/api/auth/password', { method: 'POST', body }),
 };
 
 export function errorMessage(error: unknown): string {

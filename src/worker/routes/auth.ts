@@ -1,28 +1,61 @@
-// Anmeldung: Login (Session-Cookie), Logout und Status.
+// Anmeldung: Login (Session-Cookie), Logout, Status und Passwort ändern.
 
 import { createRoute } from '@hono/zod-openapi';
+import type { Context } from 'hono';
 import { deleteCookie } from 'hono/cookie';
-import { AuthStatusSchema, ErrorResponseSchema, LoginSchema } from '../../shared/schemas';
 import {
-  NOT_CONFIGURED_MESSAGE,
-  authenticate,
-  isAuthDisabled,
-  passwordConfigured,
-  setSessionCookie,
-} from '../lib/auth';
-import { notConfigured } from '../lib/errors';
+  AuthStatusSchema,
+  ErrorResponseSchema,
+  LoginSchema,
+  PasswordChangeSchema,
+} from '../../shared/schemas';
+import type { AppEnv } from '../env';
+import { authSecrets, authenticate, configProblem, isAuthDisabled, setSessionCookie } from '../lib/auth';
+import { conflict, notConfigured, validationError } from '../lib/errors';
 import { createRouter, errorResponses, jsonBody, jsonContent } from '../lib/openapi';
-import { SESSION_COOKIE, secretsMatch } from '../lib/session';
-import { LOGIN_MAX_FAILURES, clearLoginFailures, loginLockout, recordLoginFailure } from '../services/auth';
+import { SESSION_COOKIE } from '../lib/session';
+import {
+  LOGIN_GLOBAL_MAX_FAILURES,
+  LOGIN_MAX_FAILURES,
+  loginRateKey,
+  releaseLoginAttempt,
+  reserveLoginAttempt,
+  storePassword,
+  verifyPassword,
+  type AuthSecrets,
+} from '../services/auth';
 
 const tags = ['Anmeldung'];
 const app = createRouter();
 const errorContent = { 'application/json': { schema: ErrorResponseSchema } };
 
+const LOCKOUT_DESCRIPTION =
+  `Nach ${LOGIN_MAX_FAILURES} Fehlversuchen in 15 Minuten je Adresse (IPv6: je /64-Netz) oder ` +
+  `${LOGIN_GLOBAL_MAX_FAILURES} über alle Adressen: 429.`;
+
 function minutes(seconds: number): string {
   const m = Math.ceil(seconds / 60);
   return m === 1 ? '1 Minute' : `${m} Minuten`;
 }
+
+function requireSecrets(c: Context<AppEnv>): AuthSecrets {
+  const secrets = authSecrets(c.env);
+  if (!secrets) throw notConfigured(configProblem(c.env) ?? 'Die Anmeldung ist nicht eingerichtet.');
+  return secrets;
+}
+
+const rateKey = (c: Context<AppEnv>) => loginRateKey(c.req.header('CF-Connecting-IP') ?? 'local');
+
+/** 429 mit `Retry-After`. `wrong`: Der letzte erlaubte Versuch war gerade falsch. */
+function tooManyAttempts(c: Context<AppEnv>, retryAfter: number, wrong: string | null) {
+  c.header('Retry-After', String(retryAfter));
+  const message = wrong
+    ? `${wrong} Zu viele Fehlversuche – versuche es in ${minutes(retryAfter)} wieder.`
+    : `Zu viele Fehlversuche. Versuche es in ${minutes(retryAfter)} wieder.`;
+  return c.json({ error: { code: 'rate_limited' as const, message } }, 429);
+}
+
+const attemptsLeft = (left: number) => `Noch ${left} ${left === 1 ? 'Versuch' : 'Versuche'}.`;
 
 app.openapi(
   createRoute({
@@ -31,9 +64,9 @@ app.openapi(
     tags,
     summary: 'Anmelden',
     description:
-      'Prüft `APP_PASSWORD` und setzt das Session-Cookie `inv_session` (180 Tage, HttpOnly, Secure, SameSite=Lax). ' +
+      'Prüft das Passwort und setzt das Session-Cookie `inv_session` (180 Tage, HttpOnly, Secure, SameSite=Lax). ' +
       'Bei Nutzung verlängert es sich gleitend (höchstens einmal am Tag), ein Gerät bleibt also angemeldet. ' +
-      `Nach ${LOGIN_MAX_FAILURES} Fehlversuchen in 15 Minuten je IP: 429.`,
+      LOCKOUT_DESCRIPTION,
     request: { body: jsonBody(LoginSchema) },
     responses: {
       204: { description: 'Angemeldet, Cookie gesetzt' },
@@ -43,58 +76,36 @@ app.openapi(
         description: 'Zu viele Fehlversuche (`rate_limited`), mit `Retry-After`',
         content: errorContent,
       },
-      503: { description: '`APP_PASSWORD` fehlt (`not_configured`)', content: errorContent },
+      503: {
+        description: '`APP_PASSWORD` oder `SESSION_SECRET` fehlt (`not_configured`)',
+        content: errorContent,
+      },
     },
   }),
   async (c) => {
     if (isAuthDisabled(c.env)) return c.body(null, 204);
-    const password = c.env.APP_PASSWORD;
-    if (!password) throw notConfigured(NOT_CONFIGURED_MESSAGE);
+    const secrets = requireSecrets(c);
 
-    const ip = c.req.header('CF-Connecting-IP') ?? 'local';
-    const lockedFor = await loginLockout(c.env.DB, ip);
-    if (lockedFor !== null) {
-      c.header('Retry-After', String(lockedFor));
-      return c.json(
-        {
-          error: {
-            code: 'rate_limited' as const,
-            message: `Zu viele Fehlversuche. Versuche es in ${minutes(lockedFor)} wieder.`,
-          },
-        },
-        429,
-      );
-    }
+    const key = rateKey(c);
+    const attempt = await reserveLoginAttempt(c.env.DB, key);
+    if (!attempt.allowed) return tooManyAttempts(c, attempt.retryAfter, null);
 
-    if (!(await secretsMatch(c.req.valid('json').password, password))) {
-      const failures = await recordLoginFailure(c.env.DB, ip);
-      const left = LOGIN_MAX_FAILURES - failures;
-      if (left <= 0) {
-        const retry = (await loginLockout(c.env.DB, ip)) ?? 15 * 60;
-        c.header('Retry-After', String(retry));
-        return c.json(
-          {
-            error: {
-              code: 'rate_limited' as const,
-              message: `Falsches Passwort. Zu viele Fehlversuche – versuche es in ${minutes(retry)} wieder.`,
-            },
-          },
-          429,
-        );
-      }
+    const version = await verifyPassword(c.env.DB, secrets, c.req.valid('json').password);
+    if (version === null) {
+      if (attempt.remaining <= 0) return tooManyAttempts(c, attempt.retryAfter, 'Falsches Passwort.');
       return c.json(
         {
           error: {
             code: 'unauthorized' as const,
-            message: `Falsches Passwort. Noch ${left} ${left === 1 ? 'Versuch' : 'Versuche'}.`,
+            message: `Falsches Passwort. ${attemptsLeft(attempt.remaining)}`,
           },
         },
         401,
       );
     }
 
-    await clearLoginFailures(c.env.DB, ip);
-    await setSessionCookie(c, password);
+    await releaseLoginAttempt(c.env.DB, key);
+    await setSessionCookie(c, secrets, version);
     return c.body(null, 204);
   },
 );
@@ -129,11 +140,67 @@ app.openapi(
       {
         authenticated: (await authenticate(c)) !== null,
         auth_required: !isAuthDisabled(c.env),
-        password_configured: passwordConfigured(c.env),
+        password_configured: configProblem(c.env) === null,
         public_base_url: baseUrl === '' ? null : baseUrl,
       },
       200,
     );
+  },
+);
+
+app.openapi(
+  createRoute({
+    method: 'post',
+    path: '/api/auth/password',
+    tags,
+    summary: 'Passwort ändern',
+    description:
+      'Braucht eine Anmeldung und das aktuelle Passwort. Das neue gilt sofort und ersetzt `APP_PASSWORD`; ' +
+      'alle anderen Sessions werden ungültig, die Antwort setzt für dieses Gerät ein neues Cookie. ' +
+      'Das aktuelle Passwort zählt wie ein Login: ' +
+      LOCKOUT_DESCRIPTION +
+      ' Zurücksetzen: `APP_PASSWORD` auf einen neuen Wert setzen (docs/DEPLOY.md).',
+    request: { body: jsonBody(PasswordChangeSchema) },
+    responses: {
+      204: { description: 'Geändert, neues Cookie gesetzt' },
+      400: {
+        description:
+          'Ungültige Eingabe oder aktuelles Passwort falsch (`validation_error`, `details` nennt das Feld)',
+        content: errorContent,
+      },
+      409: { description: 'Anmeldung ist abgeschaltet (`conflict`)', content: errorContent },
+      429: {
+        description: 'Zu viele Fehlversuche (`rate_limited`), mit `Retry-After`',
+        content: errorContent,
+      },
+    },
+  }),
+  async (c) => {
+    if (isAuthDisabled(c.env)) {
+      throw conflict('Die Anmeldung ist abgeschaltet (AUTH_DISABLED), es gibt kein Passwort zu ändern.');
+    }
+    const secrets = requireSecrets(c);
+    const { current_password, new_password } = c.req.valid('json');
+
+    const key = rateKey(c);
+    const attempt = await reserveLoginAttempt(c.env.DB, key);
+    if (!attempt.allowed) return tooManyAttempts(c, attempt.retryAfter, null);
+
+    if ((await verifyPassword(c.env.DB, secrets, current_password)) === null) {
+      const wrong = 'Das aktuelle Passwort ist falsch.';
+      if (attempt.remaining <= 0) return tooManyAttempts(c, attempt.retryAfter, wrong);
+      const message = `${wrong} ${attemptsLeft(attempt.remaining)}`;
+      throw validationError(message, [{ path: 'current_password', message }]);
+    }
+    await releaseLoginAttempt(c.env.DB, key);
+
+    if (new_password === current_password) {
+      const message = 'Das neue Passwort ist dasselbe wie das aktuelle.';
+      throw validationError(message, [{ path: 'new_password', message }]);
+    }
+    const version = await storePassword(c.env.DB, secrets, new_password);
+    await setSessionCookie(c, secrets, version);
+    return c.body(null, 204);
   },
 );
 

@@ -63,8 +63,8 @@ export function LoginPage() {
           <div role="alert" className="card space-y-2 p-5">
             <p className="font-semibold">Server ist noch nicht eingerichtet</p>
             <p className="muted text-sm">
-              Das Secret <code>APP_PASSWORD</code> fehlt. Bis es gesetzt ist, verweigert die API jeden
-              Zugriff. Wie das geht, steht in <code>docs/DEPLOY.md</code>.
+              Das Secret <code>APP_PASSWORD</code> oder <code>SESSION_SECRET</code> fehlt. Bis beide gesetzt
+              sind, verweigert die API jeden Zugriff. Wie das geht, steht in <code>docs/DEPLOY.md</code>.
             </p>
           </div>
         ) : (
