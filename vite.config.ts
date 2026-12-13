@@ -3,8 +3,10 @@ import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
+import appConfig from './app.config.ts';
+import { accentCss } from './scripts/accent.ts';
 
-// Hintergrund der App (stone-100) und Bernstein des Logos.
+// Hintergrund der App (stone-100).
 const BACKGROUND = '#f5f5f4';
 
 export default defineConfig({
@@ -13,6 +15,13 @@ export default defineConfig({
     allowedHosts: ['.trycloudflare.com'],
   },
   plugins: [
+    {
+      // Akzentfarbe aus app.config.ts als CSS-Variablen; index.css macht daraus die Tailwind-Farbe `accent`.
+      name: 'accent-color',
+      transformIndexHtml: () => [
+        { tag: 'style', children: accentCss(appConfig.accentColor), injectTo: 'head' },
+      ],
+    },
     react(),
     tailwindcss(),
     VitePWA({

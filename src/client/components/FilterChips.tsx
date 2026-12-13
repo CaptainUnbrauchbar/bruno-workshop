@@ -42,7 +42,7 @@ function OptionButton({
       )}
     >
       <span className="min-w-0 flex-1">{children}</span>
-      {selected && <Check className="size-5 text-amber-600 dark:text-amber-400" aria-hidden />}
+      {selected && <Check className="size-5 text-accent-600 dark:text-accent-400" aria-hidden />}
     </button>
   );
 }

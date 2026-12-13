@@ -58,7 +58,10 @@ export function BackupSheet({ open, onClose }: { open: boolean; onClose: () => v
                   <span className="block font-medium">{formatDateTime(backup.created_at)}</span>
                   <span className="muted block text-xs">{formatKb(backup.size)}</span>
                 </span>
-                <Download className="size-5 text-amber-600 dark:text-amber-400" aria-label="Herunterladen" />
+                <Download
+                  className="size-5 text-accent-600 dark:text-accent-400"
+                  aria-label="Herunterladen"
+                />
               </a>
             </li>
           ))}

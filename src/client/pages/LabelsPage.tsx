@@ -272,7 +272,7 @@ export function LabelsPage() {
                     className={cn(
                       'flex min-h-14 w-full items-center gap-3 rounded-2xl border-2 px-3 py-2 text-left',
                       f.id === format.id
-                        ? 'border-amber-400 bg-amber-50 dark:bg-amber-950/40'
+                        ? 'border-accent-400 bg-accent-50 dark:bg-accent-950/40'
                         : 'border-stone-200 dark:border-stone-700',
                     )}
                   >
@@ -281,7 +281,7 @@ export function LabelsPage() {
                       <span className="muted block text-xs">{f.description}</span>
                     </span>
                     {f.id === format.id && (
-                      <Check className="size-5 text-amber-600 dark:text-amber-400" aria-hidden />
+                      <Check className="size-5 text-accent-600 dark:text-accent-400" aria-hidden />
                     )}
                   </button>
                 ))}
@@ -318,7 +318,7 @@ export function LabelsPage() {
                         i < start
                           ? 'border-stone-200 bg-stone-200 dark:border-stone-700 dark:bg-stone-700'
                           : 'border-stone-300 dark:border-stone-600',
-                        i === Math.min(start, perPage - 1) && 'border-amber-500 bg-amber-400',
+                        i === Math.min(start, perPage - 1) && 'border-accent-500 bg-accent-400',
                       )}
                     />
                   ))}
@@ -458,7 +458,7 @@ function CheckRow({
       <label className="flex min-h-12 cursor-pointer items-center gap-3 rounded-xl px-2 hover:bg-stone-100 dark:hover:bg-stone-800">
         <input
           type="checkbox"
-          className="size-5 shrink-0 accent-amber-500"
+          className="size-5 shrink-0 accent-accent-500"
           checked={checked}
           onChange={onToggle}
         />

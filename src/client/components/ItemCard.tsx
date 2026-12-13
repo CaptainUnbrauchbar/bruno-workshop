@@ -19,7 +19,7 @@ interface ItemCardProps {
 export const ItemCard = memo(function ItemCard({ item, selected = false, search = '' }: ItemCardProps) {
   return (
     <article
-      className={cn('card flex flex-col', selected && 'ring-2 ring-amber-400 dark:ring-amber-400')}
+      className={cn('card flex flex-col', selected && 'ring-2 ring-accent-400 dark:ring-accent-400')}
       aria-current={selected ? 'true' : undefined}
     >
       <Link

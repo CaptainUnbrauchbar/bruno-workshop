@@ -28,7 +28,7 @@ export function LocationTree({ locations, totals }: LocationTreeProps) {
             >
               <MapPin
                 className={
-                  location.depth === 0 ? 'size-5 text-amber-600 dark:text-amber-400' : 'muted size-4'
+                  location.depth === 0 ? 'size-5 text-accent-600 dark:text-accent-400' : 'muted size-4'
                 }
                 aria-hidden
               />

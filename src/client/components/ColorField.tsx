@@ -73,7 +73,7 @@ export function ColorField({ id, value, invalid, onChange, onPickNamed, describe
             }}
             className={cn(
               'flex size-10 items-center justify-center rounded-full',
-              value.toUpperCase() === color.hex && 'ring-2 ring-amber-500',
+              value.toUpperCase() === color.hex && 'ring-2 ring-accent-500',
             )}
           >
             <ColorSwatch color={color.hex} className="size-7" />

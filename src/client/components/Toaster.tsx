@@ -30,7 +30,7 @@ function ToastView({ toast }: { toast: Toast }) {
       {toast.action && (
         <button
           type="button"
-          className="btn btn-sm shrink-0 font-semibold text-amber-300 hover:bg-white/10 dark:text-amber-700 dark:hover:bg-black/5"
+          className="btn btn-sm shrink-0 font-semibold text-accent-300 hover:bg-white/10 dark:text-accent-700 dark:hover:bg-black/5"
           onClick={() => {
             dismissToast(toast.id);
             toast.action?.onClick();

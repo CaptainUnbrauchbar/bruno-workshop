@@ -53,7 +53,7 @@ export function LoginPage() {
       <title>Anmelden · Werkstatt-Inventar</title>
       <div className="w-full max-w-sm">
         <div className="mb-8 flex flex-col items-center gap-3 text-center">
-          <span className="flex size-16 items-center justify-center rounded-2xl bg-amber-400 text-stone-950 shadow-sm">
+          <span className="flex size-16 items-center justify-center rounded-2xl bg-accent-400 text-stone-950 shadow-sm">
             <Wrench className="size-8" aria-hidden />
           </span>
           <h1 className="text-2xl font-bold">Werkstatt-Inventar</h1>
@@ -70,7 +70,7 @@ export function LoginPage() {
         ) : (
           <form onSubmit={submit} className="card space-y-4 p-5" noValidate>
             <label htmlFor={inputId} className="flex items-center gap-2 font-semibold">
-              <Lock className="size-5 text-amber-600 dark:text-amber-400" aria-hidden />
+              <Lock className="size-5 text-accent-600 dark:text-accent-400" aria-hidden />
               Passwort oder PIN
             </label>
             <div className="relative">

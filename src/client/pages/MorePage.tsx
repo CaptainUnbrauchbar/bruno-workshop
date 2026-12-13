@@ -70,7 +70,7 @@ export function MorePage() {
         <Section title="Werkzeuge">
           <div className="card divide-y divide-stone-200 dark:divide-stone-800">
             <Link to="/categories" className={rowClass}>
-              <Tags className="size-5 text-amber-600 dark:text-amber-400" aria-hidden />
+              <Tags className="size-5 text-accent-600 dark:text-accent-400" aria-hidden />
               <span className="flex-1">
                 <span className="block font-medium">Kategorien</span>
                 <span className="muted block text-xs">Felder für neue Teile anlegen und ändern</span>
@@ -78,7 +78,7 @@ export function MorePage() {
               <ChevronRight className="muted size-5" aria-hidden />
             </Link>
             <Link to="/print-labels" className={rowClass}>
-              <Printer className="size-5 text-amber-600 dark:text-amber-400" aria-hidden />
+              <Printer className="size-5 text-accent-600 dark:text-accent-400" aria-hidden />
               <span className="flex-1">
                 <span className="block font-medium">Etiketten drucken</span>
                 <span className="muted block text-xs">
@@ -88,7 +88,7 @@ export function MorePage() {
               <ChevronRight className="muted size-5" aria-hidden />
             </Link>
             <Link to="/scan" className={rowClass}>
-              <ScanQrCode className="size-5 text-amber-600 dark:text-amber-400" aria-hidden />
+              <ScanQrCode className="size-5 text-accent-600 dark:text-accent-400" aria-hidden />
               <span className="flex-1">
                 <span className="block font-medium">QR-Code scannen</span>
                 <span className="muted block text-xs">Etikett scannen und Teil oder Ort öffnen</span>
@@ -105,7 +105,7 @@ export function MorePage() {
               className={`${rowClass} w-full text-left`}
               onClick={() => setBackupsOpen(true)}
             >
-              <DatabaseBackup className="size-5 text-amber-600 dark:text-amber-400" aria-hidden />
+              <DatabaseBackup className="size-5 text-accent-600 dark:text-accent-400" aria-hidden />
               <span className="flex-1">
                 <span className="block font-medium">Backups</span>
                 <span className="muted block text-xs">Jeden Sonntag automatisch, die letzten 5 bleiben</span>
@@ -117,7 +117,7 @@ export function MorePage() {
               download
               className="flex min-h-14 items-center gap-3 px-4 hover:bg-stone-50 dark:hover:bg-stone-800/40"
             >
-              <Download className="size-5 text-amber-600 dark:text-amber-400" aria-hidden />
+              <Download className="size-5 text-accent-600 dark:text-accent-400" aria-hidden />
               <span className="flex-1">
                 <span className="block font-medium">Aktuellen Stand herunterladen</span>
                 <span className="muted block text-xs">Alle Orte, Kategorien und Teile als JSON-Datei</span>
@@ -129,7 +129,7 @@ export function MorePage() {
         <Section title="Für Skripte und KI-Agenten">
           <TokenSettings />
           <a href="/api/openapi.json" target="_blank" rel="noreferrer" className={`card ${rowClass}`}>
-            <Braces className="size-5 text-amber-600 dark:text-amber-400" aria-hidden />
+            <Braces className="size-5 text-accent-600 dark:text-accent-400" aria-hidden />
             <span className="flex-1">
               <span className="block font-medium">API-Beschreibung</span>
               <span className="muted block text-xs">OpenAPI, KI-Agenten können sie direkt lesen</span>
@@ -145,7 +145,7 @@ export function MorePage() {
                 className={`${rowClass} w-full text-left`}
                 onClick={() => setPasswordOpen(true)}
               >
-                <KeyRound className="size-5 text-amber-600 dark:text-amber-400" aria-hidden />
+                <KeyRound className="size-5 text-accent-600 dark:text-accent-400" aria-hidden />
                 <span className="flex-1">
                   <span className="block font-medium">Passwort ändern</span>
                   <span className="muted block text-xs">Neues Passwort setzen, andere Geräte abmelden</span>

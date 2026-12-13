@@ -41,7 +41,7 @@ export function FillBar({ quantity, attributes, low = false, size = 'sm', classN
           <div
             className={cn(
               'h-full rounded-full ring-1 ring-black/15 ring-inset dark:ring-white/30',
-              !color && 'bg-amber-400',
+              !color && 'bg-accent-400',
             )}
             style={{ width: `${Math.max(percent, percent > 0 ? 3 : 0)}%`, backgroundColor: color }}
           />

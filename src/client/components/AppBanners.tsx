@@ -26,7 +26,7 @@ export function UpdatePrompt() {
       <span className="min-w-0 flex-1 text-sm font-medium">Neue Version verfügbar</span>
       <button
         type="button"
-        className="btn btn-sm bg-amber-400 text-stone-950 hover:bg-amber-300"
+        className="btn btn-sm bg-accent-400 text-stone-950 hover:bg-accent-300"
         onClick={() => void updateServiceWorker(true)}
       >
         <RefreshCw className="size-4" aria-hidden />

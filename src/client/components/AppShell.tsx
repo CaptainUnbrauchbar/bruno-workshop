@@ -61,7 +61,7 @@ function BottomNav({ pathname }: { pathname: string }) {
                 <span
                   className={cn(
                     'flex h-8 w-14 items-center justify-center rounded-full transition',
-                    active && 'bg-amber-400 text-stone-950',
+                    active && 'bg-accent-400 text-stone-950',
                   )}
                 >
                   <Icon className="size-5" aria-hidden />
@@ -80,7 +80,7 @@ function Sidebar({ pathname }: { pathname: string }) {
   return (
     <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r border-stone-200 bg-white px-4 py-5 lg:flex print:hidden dark:border-stone-800 dark:bg-stone-900">
       <Link to="/" className="mb-6 flex items-center gap-2.5 px-2">
-        <span className="flex size-9 items-center justify-center rounded-xl bg-amber-400 text-stone-950">
+        <span className="flex size-9 items-center justify-center rounded-xl bg-accent-400 text-stone-950">
           <Wrench className="size-5" aria-hidden />
         </span>
         <span className="text-lg leading-tight font-bold">Werkstatt-Inventar</span>
@@ -106,7 +106,7 @@ function Sidebar({ pathname }: { pathname: string }) {
                   )}
                 >
                   <Icon
-                    className={cn('size-5', active && 'text-amber-600 dark:text-amber-400')}
+                    className={cn('size-5', active && 'text-accent-600 dark:text-accent-400')}
                     aria-hidden
                   />
                   {label}

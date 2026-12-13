@@ -80,7 +80,7 @@ export function LocationPicker({ id, value, onChange }: LocationPickerProps) {
               >
                 <span className="muted flex-1 italic">Kein Lagerort</span>
                 {value === null && (
-                  <Check className="size-5 text-amber-600 dark:text-amber-400" aria-hidden />
+                  <Check className="size-5 text-accent-600 dark:text-accent-400" aria-hidden />
                 )}
               </button>
             </li>
@@ -100,7 +100,7 @@ export function LocationPicker({ id, value, onChange }: LocationPickerProps) {
                   )}
                 </span>
                 {value === l.id && (
-                  <Check className="size-5 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden />
+                  <Check className="size-5 shrink-0 text-accent-600 dark:text-accent-400" aria-hidden />
                 )}
               </button>
             </li>

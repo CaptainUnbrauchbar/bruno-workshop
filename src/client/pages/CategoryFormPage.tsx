@@ -296,7 +296,7 @@ function CategoryForm({ title, initial, category, itemCount }: CategoryFormProps
               <label className="flex min-h-12 cursor-pointer items-start gap-3 py-1">
                 <input
                   type="checkbox"
-                  className="mt-0.5 size-5 shrink-0 accent-amber-500"
+                  className="mt-0.5 size-5 shrink-0 accent-accent-500"
                   checked={state.estimate}
                   onChange={(e) => setState((s) => ({ ...s, estimate: e.target.checked }))}
                 />
@@ -589,7 +589,7 @@ function FieldEditor({
           <label className="flex min-h-12 cursor-pointer items-center gap-3">
             <input
               type="checkbox"
-              className="size-5 shrink-0 accent-amber-500"
+              className="size-5 shrink-0 accent-accent-500"
               checked={inSummary}
               disabled={!inSummary && summaryFull}
               onChange={onToggleSummary}

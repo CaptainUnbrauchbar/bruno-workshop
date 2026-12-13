@@ -172,7 +172,7 @@ export function ScanPage() {
               className="pointer-events-none absolute inset-0 flex items-center justify-center"
               aria-hidden
             >
-              <div className="size-3/5 rounded-3xl border-4 border-amber-400/90 shadow-[0_0_0_100vmax_rgba(0,0,0,0.35)]" />
+              <div className="size-3/5 rounded-3xl border-4 border-accent-400/90 shadow-[0_0_0_100vmax_rgba(0,0,0,0.35)]" />
             </div>
           )}
           {status.state === 'starting' && (
@@ -249,7 +249,7 @@ function ManualEntry({ onOpen }: { onOpen: (path: string) => void }) {
   return (
     <form onSubmit={submit} className="card space-y-3 p-4" noValidate>
       <label htmlFor={inputId} className="flex items-center gap-2 font-semibold">
-        <Hash className="size-5 text-amber-600 dark:text-amber-400" aria-hidden />
+        <Hash className="size-5 text-accent-600 dark:text-accent-400" aria-hidden />
         Nummer eingeben
       </label>
       <div

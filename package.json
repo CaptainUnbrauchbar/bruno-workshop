@@ -17,7 +17,7 @@
     "test": "vitest run",
     "cf-typegen": "wrangler types --strict-vars=false",
     "format": "prettier --write .",
-    "pwa-assets": "pwa-assets-generator"
+    "pwa-assets": "node scripts/icons.ts && pwa-assets-generator"
   },
   "dependencies": {
     "@hono/zod-openapi": "^1.6.4",
