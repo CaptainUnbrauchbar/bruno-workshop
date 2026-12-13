@@ -4,34 +4,46 @@ import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 import { accentCss } from './scripts/accent.ts';
-import { escapeHtml, type AppNames } from './scripts/app-config.ts';
+import { escapeHtml, resolveNames, type ClientConfig } from './scripts/app-config.ts';
 import { loadAppConfig } from './scripts/load-app-config.ts';
+import { APP_TEXTS } from './src/shared/i18n/appTexts.ts';
 
 // app.config.ts samt app.config.local.json bzw. APP_CONFIG_JSON (siehe README, „Anpassen“).
 const appConfig = loadAppConfig();
-const names: AppNames = {
+const clientConfig: ClientConfig = {
+  language: appConfig.language,
   appName: appConfig.appName,
   shortName: appConfig.shortName,
   inventoryTitle: appConfig.inventoryTitle,
 };
+// Manifest und index.html in der Standardsprache; eigene Namen gehen vor.
+const names = resolveNames(appConfig);
+const texts = APP_TEXTS[appConfig.language];
 
 // Hintergrund der App (stone-100).
 const BACKGROUND = '#f5f5f4';
 
 export default defineConfig({
-  // Namen für den Client (src/client/lib/appConfig.ts).
-  define: { __APP_CONFIG__: JSON.stringify(names) },
+  // Sprache und eigene Namen für Client (src/client/lib/appConfig.ts) und Worker (src/worker/lib/i18n.ts).
+  define: { __APP_CONFIG__: JSON.stringify(clientConfig) },
   server: {
     // Handy-Test über einen Cloudflare-Quick-Tunnel (HTTPS, siehe docs/DEPLOY.md).
     allowedHosts: ['.trycloudflare.com'],
   },
   plugins: [
     {
-      // Aus app.config.ts: App-Name als Seitentitel, Akzentfarbe als CSS-Variablen (index.css macht daraus die
-      // Tailwind-Farbe `accent`).
+      // Aus app.config.ts: Sprache, App-Name als Seitentitel, Beschreibung, Akzentfarbe als CSS-Variablen
+      // (index.css macht daraus die Tailwind-Farbe `accent`).
       name: 'app-config',
       transformIndexHtml: (html) => ({
-        html: html.replace(/<title>.*?<\/title>/, `<title>${escapeHtml(appConfig.appName)}</title>`),
+        html: html
+          .replace(/<html lang="[^"]*">/, `<html lang="${appConfig.language}">`)
+          .replace(/<title>.*?<\/title>/, `<title>${escapeHtml(names.appName)}</title>`)
+          .replace(
+            /<meta name="description" content="[^"]*" \/>/,
+            `<meta name="description" content="${escapeHtml(texts.description)}" />`,
+          )
+          .replace(/<noscript>.*?<\/noscript>/, `<noscript>${escapeHtml(texts.noscript)}</noscript>`),
         tags: [{ tag: 'style', children: accentCss(appConfig.accentColor), injectTo: 'head' }],
       }),
     },
@@ -43,10 +55,10 @@ export default defineConfig({
       injectRegister: false,
       includeAssets: ['favicon.ico', 'apple-touch-icon-180x180.png', 'icon.svg'],
       manifest: {
-        name: appConfig.appName,
-        short_name: appConfig.shortName,
-        description: 'Kleinteile, Bauteile und 3D-Druck-Filamente der Werkstatt',
-        lang: 'de',
+        name: names.appName,
+        short_name: names.shortName,
+        description: texts.description,
+        lang: appConfig.language,
         dir: 'ltr',
         start_url: '/',
         scope: '/',
@@ -64,16 +76,16 @@ export default defineConfig({
         ],
         shortcuts: [
           {
-            name: 'Scannen',
-            short_name: 'Scannen',
-            description: 'QR-Etikett scannen',
+            name: texts.shortcutScan.name,
+            short_name: texts.shortcutScan.shortName,
+            description: texts.shortcutScan.description,
             url: '/scan',
             icons: [{ src: 'pwa-192x192.png', sizes: '192x192', type: 'image/png' }],
           },
           {
-            name: 'Neues Teil',
-            short_name: 'Neu',
-            description: 'Teil anlegen',
+            name: texts.shortcutNewItem.name,
+            short_name: texts.shortcutNewItem.shortName,
+            description: texts.shortcutNewItem.description,
             url: '/item/new',
             icons: [{ src: 'pwa-192x192.png', sizes: '192x192', type: 'image/png' }],
           },

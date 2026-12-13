@@ -1,8 +1,11 @@
 import { exports } from 'cloudflare:workers';
 
 /** Request an den Worker unter Test. `body` wird als JSON gesendet. */
-export async function api(path: string, init: { method?: string; body?: unknown } = {}): Promise<Response> {
-  const headers = new Headers();
+export async function api(
+  path: string,
+  init: { method?: string; body?: unknown; headers?: Record<string, string> } = {},
+): Promise<Response> {
+  const headers = new Headers(init.headers);
   let body: string | undefined;
   if (init.body !== undefined) {
     headers.set('Content-Type', 'application/json');

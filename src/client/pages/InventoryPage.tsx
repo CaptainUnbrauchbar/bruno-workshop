@@ -4,7 +4,6 @@
 import { PackageSearch, Plus, SearchX } from 'lucide-react';
 import { useEffect, useMemo, useRef, type ReactNode, type RefObject } from 'react';
 import { Link, Outlet, useLocation, useMatch, useSearchParams } from 'react-router';
-import { formatNumber } from '../../shared/format';
 import { useCategories, useItems } from '../api/queries';
 import { rememberInventorySearch } from '../components/AppShell';
 import { EmptyState } from '../components/EmptyState';
@@ -21,7 +20,8 @@ import {
   parseInventoryQuery,
   type InventoryQuery,
 } from '../lib/search';
-import { APP_NAME, INVENTORY_TITLE } from '../lib/appConfig';
+import { appName, inventoryTitle, useT } from '../i18n';
+import { formatNumber } from '../lib/format';
 
 /** Hält `--bottom-panel` auf der Höhe des unteren Suchbereichs, damit Toasts und FAB darüber liegen. */
 function useBottomPanelHeight(ref: RefObject<HTMLElement | null>) {
@@ -46,6 +46,7 @@ function useBottomPanelHeight(ref: RefObject<HTMLElement | null>) {
 }
 
 export function InventoryPage() {
+  const t = useT();
   const [params, setParams] = useSearchParams();
   const location = useLocation();
   const detail = useMatch('/item/:id');
@@ -72,10 +73,10 @@ export function InventoryPage() {
 
   const total = items?.length ?? 0;
   const subtitle = isPending
-    ? 'Lade …'
+    ? t.common.loading
     : isDefaultQuery(query)
-      ? `${formatNumber(total)} ${total === 1 ? 'Teil' : 'Teile'}`
-      : `${formatNumber(filtered.length)} von ${formatNumber(total)}`;
+      ? t.locations.itemCount(total)
+      : t.inventory.filtered(formatNumber(filtered.length), formatNumber(total));
 
   let content: ReactNode;
   if (isPending) content = <CardSkeletons />;
@@ -85,15 +86,15 @@ export function InventoryPage() {
       <div className="col-span-full">
         <EmptyState
           icon={PackageSearch}
-          title="Noch keine Teile"
+          title={t.inventory.emptyTitle}
           action={
             <Link to="/item/new" className="btn btn-primary">
               <Plus className="size-5" aria-hidden />
-              Erstes Teil anlegen
+              {t.inventory.emptyAction}
             </Link>
           }
         >
-          Lege Schrauben, Filamente und alles andere an, um den Überblick zu behalten.
+          {t.inventory.emptyText}
         </EmptyState>
       </div>
     );
@@ -102,18 +103,18 @@ export function InventoryPage() {
       <div className="col-span-full">
         <EmptyState
           icon={SearchX}
-          title="Nichts gefunden"
+          title={t.inventory.noMatchTitle}
           action={
             <button
               type="button"
               className="btn btn-secondary"
               onClick={() => update({ q: '', filter: 'all', category: null })}
             >
-              Filter zurücksetzen
+              {t.inventory.resetFilters}
             </button>
           }
         >
-          {q ? <>Kein Teil passt zu „{q}“.</> : 'Kein Teil passt zu den gewählten Filtern.'}
+          {q ? t.inventory.noMatchQuery(q) : t.inventory.noMatchFilters}
         </EmptyState>
       </div>
     );
@@ -129,10 +130,10 @@ export function InventoryPage() {
 
   return (
     <div className="lg:flex lg:items-start">
-      <section className={cn('min-w-0 flex-1', detail && 'hidden lg:block')} aria-label={INVENTORY_TITLE}>
-        <title>{`${INVENTORY_TITLE} · ${APP_NAME}`}</title>
+      <section className={cn('min-w-0 flex-1', detail && 'hidden lg:block')} aria-label={inventoryTitle()}>
+        <title>{`${inventoryTitle()} · ${appName()}`}</title>
         <div className="lg:sticky lg:top-0 lg:z-20 lg:bg-stone-100/90 lg:pb-3 lg:backdrop-blur-md dark:lg:bg-stone-950/90">
-          <PageHeader title={INVENTORY_TITLE} subtitle={subtitle} sticky={false} />
+          <PageHeader title={inventoryTitle()} subtitle={subtitle} sticky={false} />
           <div
             ref={panelRef}
             className={cn(
@@ -153,7 +154,7 @@ export function InventoryPage() {
         <Link
           to="/item/new"
           className="btn btn-primary btn-icon fixed right-4 bottom-[calc(var(--spacing-nav)+env(safe-area-inset-bottom)+var(--bottom-panel,0px)+0.75rem)] z-20 size-14 rounded-2xl shadow-lg lg:hidden"
-          aria-label="Neues Teil anlegen"
+          aria-label={t.inventory.newItem}
         >
           <Plus className="size-7" />
         </Link>

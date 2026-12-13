@@ -1,7 +1,7 @@
 // Zustand und Umwandlung des Kategorie-Formulars. Rein funktional, damit es ohne DOM testbar ist.
 
-import { DEFAULT_UNIT, MAX_SUMMARY_KEYS, categoryIssues } from '../../shared/categories';
-import { parseNumber, toInputString } from '../../shared/format';
+import { DEFAULT_UNITS, MAX_SUMMARY_KEYS, categoryIssues } from '../../shared/categories';
+import { parseNumber } from '../../shared/format';
 import type {
   AttributeValue,
   Category,
@@ -10,7 +10,9 @@ import type {
   FieldKind,
   ItemType,
 } from '../../shared/schemas';
+import { getLanguage, getT } from '../i18n';
 import { isValidHex, normalizeAttributeKey } from './attributes';
+import { toInputString } from './format';
 import type { FormErrors } from './itemForm';
 
 export interface FieldDraft {
@@ -36,13 +38,6 @@ export interface CategoryFormState {
   summary: string[];
 }
 
-export const FIELD_KIND_LABELS: Record<FieldKind, string> = {
-  text: 'Text',
-  number: 'Zahl',
-  select: 'Auswahl',
-  color: 'Farbe',
-};
-
 export const FIELD_UNIT_SUGGESTIONS = ['mm', 'cm', 'm', 'g', 'kg', '°C', 'V', 'A', 'W'] as const;
 
 let draftCounter = 0;
@@ -64,7 +59,7 @@ export function emptyCategoryForm(item_type: ItemType = 'part', name = ''): Cate
   return {
     name,
     item_type,
-    unit: item_type === 'filament' ? 'g' : DEFAULT_UNIT,
+    unit: item_type === 'filament' ? 'g' : DEFAULT_UNITS[getLanguage()],
     estimate: false,
     fields: [],
     summary: [],
@@ -168,10 +163,10 @@ function parseDefault(draft: FieldDraft): { value?: AttributeValue; error?: stri
   if (text === '') return {};
   if (draft.kind === 'number') {
     const n = parseNumber(text);
-    return n === null ? { error: 'Bitte eine Zahl eingeben' } : { value: n };
+    return n === null ? { error: getT().itemForm.errors.number } : { value: n };
   }
   if (draft.kind === 'color') {
-    return isValidHex(text) ? { value: text.toUpperCase() } : { error: 'Farbwert wie #1A1A1A' };
+    return isValidHex(text) ? { value: text.toUpperCase() } : { error: getT().itemForm.errors.color };
   }
   return { value: text };
 }
@@ -184,9 +179,10 @@ export function formToCategory(state: CategoryFormState): {
   payload: CategoryCreateInput & { fields: FieldDef[]; summary: string[] };
   errors: FormErrors;
 } {
+  const t = getT();
   const errors: FormErrors = {};
   const name = state.name.trim();
-  if (name === '') errors.name = 'Name darf nicht leer sein';
+  if (name === '') errors.name = t.api.validation.name_empty;
 
   const fields: FieldDef[] = [];
   const draftIds: string[] = [];
@@ -195,11 +191,11 @@ export function formToCategory(state: CategoryFormState): {
     const label = draft.label.trim();
     const key = fieldKey(draft);
     if (label === '') {
-      errors[`field.${draft.id}.label`] = 'Bitte eine Bezeichnung angeben';
+      errors[`field.${draft.id}.label`] = t.categoryForm.errors.labelRequired;
       continue;
     }
     if (!key) {
-      errors[`field.${draft.id}.label`] = 'Die Bezeichnung braucht mindestens einen Buchstaben';
+      errors[`field.${draft.id}.label`] = t.categoryForm.errors.labelLetter;
       continue;
     }
     const def: FieldDef = { key, label, kind: draft.kind };
@@ -221,8 +217,9 @@ export function formToCategory(state: CategoryFormState): {
   for (const issue of categoryIssues(state.item_type, fields, summary)) {
     const [head, index, part] = issue.path.split('.');
     const id = head === 'fields' ? draftIds[Number(index)] : undefined;
-    if (id) errors[`field.${id}.${part === 'default' ? 'default' : 'label'}`] ??= issue.message;
-    else errors.summary ??= issue.message;
+    const message = t.api.categoryIssue(issue);
+    if (id) errors[`field.${id}.${part === 'default' ? 'default' : 'label'}`] ??= message;
+    else errors.summary ??= message;
   }
 
   const filament = state.item_type === 'filament';
@@ -230,7 +227,7 @@ export function formToCategory(state: CategoryFormState): {
     payload: {
       name,
       item_type: state.item_type,
-      unit: filament ? 'g' : state.unit.trim() || DEFAULT_UNIT,
+      unit: filament ? 'g' : state.unit.trim() || DEFAULT_UNITS[getLanguage()],
       estimate: !filament && state.estimate,
       fields,
       summary,

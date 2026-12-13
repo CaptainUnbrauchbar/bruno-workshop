@@ -2,13 +2,14 @@ import './index.css';
 import './lib/theme';
 
 import { MutationCache, QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { StrictMode } from 'react';
+import { StrictMode, useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
 import { RouterProvider } from 'react-router/dom';
 import type { AuthStatus } from '../shared/schemas';
 import { ApiError, errorMessage, setUnauthorizedHandler } from './api/client';
-import { queryKeys } from './api/queries';
+import { queryKeys, useAuthStatus } from './api/queries';
 import { router } from './App';
+import { i18n, useLanguage } from './i18n';
 import { toast } from './lib/toast';
 
 const isUnauthorized = (error: unknown) => error instanceof ApiError && error.status === 401;
@@ -45,13 +46,36 @@ setUnauthorizedHandler(() => {
   void router.navigate(`/login?next=${encodeURIComponent(pathname + search)}`, { replace: true });
 });
 
+/** Übernimmt die Sprache des Kontos (gilt auf allen Geräten). Ohne Anmeldung bleibt die zuletzt aktive. */
+function LanguageSync() {
+  const { data } = useAuthStatus();
+  useEffect(() => {
+    if (data?.authenticated) void i18n.setLanguage(data.language ?? data.default_language);
+  }, [data]);
+  return null;
+}
+
+function Root() {
+  const language = useLanguage();
+  return (
+    <>
+      <LanguageSync />
+      {/* Sprachwechsel baut die Seiten neu auf, damit auch Formatierung und abgeleitete Texte stimmen. */}
+      <RouterProvider key={language} router={router} />
+    </>
+  );
+}
+
 const root = document.getElementById('root');
 if (!root) throw new Error('#root fehlt in index.html');
 
-createRoot(root).render(
-  <StrictMode>
-    <QueryClientProvider client={queryClient}>
-      <RouterProvider router={router} />
-    </QueryClientProvider>
-  </StrictMode>,
+// Erst das Wörterbuch laden (zuletzt aktive Sprache dieses Geräts, sonst der Standard der Instanz), dann rendern.
+void i18n.init().then(() =>
+  createRoot(root).render(
+    <StrictMode>
+      <QueryClientProvider client={queryClient}>
+        <Root />
+      </QueryClientProvider>
+    </StrictMode>,
+  ),
 );

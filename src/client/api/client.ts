@@ -1,6 +1,9 @@
-// fetch-Wrapper für die eigene API: JSON rein/raus, Fehler als ApiError mit deutscher Meldung.
+// fetch-Wrapper für die eigene API: JSON rein/raus, Fehler als ApiError. Schickt die aktive Sprache als
+// Accept-Language, damit der Server seine Meldungen darin formuliert.
 
+import type { Language } from '../../shared/i18n/core';
 import type {
+  AccountPatch,
   ApiToken,
   ApiTokenCreated,
   AuthStatus,
@@ -17,6 +20,7 @@ import type {
   LocationPatch,
   PasswordChange,
 } from '../../shared/schemas';
+import { getLanguage, getT } from '../i18n';
 
 export class ApiError extends Error {
   constructor(
@@ -54,7 +58,7 @@ interface RequestInit {
 }
 
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const headers: Record<string, string> = { Accept: 'application/json' };
+  const headers: Record<string, string> = { Accept: 'application/json', 'Accept-Language': getLanguage() };
   let body: BodyInit | undefined;
   if (init.raw) {
     headers['Content-Type'] = init.raw.type;
@@ -68,7 +72,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   try {
     res = await fetch(path, { method: init.method ?? 'GET', headers, body, credentials: 'same-origin' });
   } catch {
-    throw new ApiError('Keine Verbindung zum Server. Bist du offline?', 0, 'network');
+    throw new ApiError(getT().common.networkError, 0, 'network');
   }
 
   if (res.status === 401 && path !== '/api/auth/login') unauthorizedHandler?.();
@@ -78,7 +82,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     if (isErrorResponse(data)) {
       throw new ApiError(data.error.message, res.status, data.error.code, data.error.details);
     }
-    throw new ApiError(`Unerwartete Antwort vom Server (HTTP ${res.status}).`, res.status, 'internal');
+    throw new ApiError(getT().common.unexpectedResponse(res.status), res.status, 'internal');
   }
   return data as T;
 }
@@ -117,6 +121,8 @@ export const api = {
   deleteToken: (id: number) => request<void>(`/api/tokens/${id}`, { method: 'DELETE' }),
 
   authStatus: () => request<AuthStatus>('/api/auth/me'),
+  setAccountLanguage: (language: Language | null) =>
+    request<AuthStatus>('/api/auth/me', { method: 'PATCH', body: { language } satisfies AccountPatch }),
   login: (password: string) => request<void>('/api/auth/login', { method: 'POST', body: { password } }),
   logout: () => request<void>('/api/auth/logout', { method: 'POST' }),
   changePassword: (body: PasswordChange) => request<void>('/api/auth/password', { method: 'POST', body }),
@@ -124,5 +130,5 @@ export const api = {
 
 export function errorMessage(error: unknown): string {
   if (error instanceof Error) return error.message;
-  return 'Unbekannter Fehler';
+  return getT().common.unknownError;
 }

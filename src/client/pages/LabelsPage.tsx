@@ -23,7 +23,7 @@ import {
   type LabelFormat,
 } from '../lib/labels';
 import { filterItems } from '../lib/search';
-import { APP_NAME } from '../lib/appConfig';
+import { appName, useLanguage, useT } from '../i18n';
 
 interface LabelData {
   key: string;
@@ -61,6 +61,8 @@ function useQrCodes(urls: string[]): Map<string, string> {
 }
 
 function Label({ label, format, qr }: { label: LabelData; format: LabelFormat; qr: string | undefined }) {
+  const t = useT();
+  const language = useLanguage();
   const padding = format.compact ? 1 : 2.5;
   // 24 mm scannen sicher; größer nimmt nur dem Text Platz.
   const qrSize = Math.min(format.height - 2 * padding, format.compact ? Infinity : 24);
@@ -77,7 +79,7 @@ function Label({ label, format, qr }: { label: LabelData; format: LabelFormat; q
     hyphens: 'auto',
   };
   return (
-    <div lang="de" className="flex items-center overflow-hidden" style={style}>
+    <div lang={language} className="flex items-center overflow-hidden" style={style}>
       <div style={{ width: mm(qrSize), height: mm(qrSize) }} className="shrink-0">
         {qr && <img src={qr} alt="" style={{ width: '100%', height: '100%' }} />}
       </div>
@@ -104,7 +106,7 @@ function Label({ label, format, qr }: { label: LabelData; format: LabelFormat; q
             )}
           </div>
           <p style={{ fontSize: '8pt', fontWeight: 700 }}>
-            {label.kind === 'location' ? `Ort #${label.id}` : `#${label.id}`}
+            {label.kind === 'location' ? t.labels.locationNumber(label.id) : `#${label.id}`}
           </p>
         </div>
       )}
@@ -178,6 +180,7 @@ function Preview({ children, format }: { children: ReactNode; format: LabelForma
 }
 
 export function LabelsPage() {
+  const t = useT();
   const [params, setParams] = useSearchParams();
   const { data: items = [] } = useItems();
   const { data: locations = [] } = useLocations();
@@ -244,15 +247,12 @@ export function LabelsPage() {
 
   return (
     <div className="mx-auto max-w-5xl">
-      <title>{`Etiketten drucken · ${APP_NAME}`}</title>
+      <title>{`${t.labels.title} · ${appName()}`}</title>
       {/* Seitengröße und Ränder für den Druck passend zum Format. */}
       <style>{`@page { size: ${format.pageWidth}mm ${format.pageHeight}mm; margin: 0; }`}</style>
 
       <div className="print:hidden">
-        <PageHeader
-          title="Etiketten drucken"
-          subtitle={`${labels.length} Etiketten · ${pages.length} Seiten`}
-        />
+        <PageHeader title={t.labels.title} subtitle={t.labels.summary(labels.length, pages.length)} />
         <div className="grid gap-5 px-3 pb-8 lg:grid-cols-[minmax(0,22rem)_1fr] lg:px-6">
           <div className="space-y-5">
             <section className="card space-y-3 p-4" aria-labelledby="format-heading">
@@ -260,7 +260,7 @@ export function LabelsPage() {
                 id="format-heading"
                 className="text-sm font-semibold tracking-wide text-stone-500 uppercase dark:text-stone-400"
               >
-                Format
+                {t.labels.format}
               </h2>
               <div role="radiogroup" aria-labelledby="format-heading" className="space-y-2">
                 {LABEL_FORMATS.map((f) => (
@@ -278,8 +278,8 @@ export function LabelsPage() {
                     )}
                   >
                     <span className="min-w-0 flex-1">
-                      <span className="block font-semibold">{f.name}</span>
-                      <span className="muted block text-xs">{f.description}</span>
+                      <span className="block font-semibold">{t.labels.formats[f.id].name}</span>
+                      <span className="muted block text-xs">{t.labels.formats[f.id].description}</span>
                     </span>
                     {f.id === format.id && (
                       <Check className="size-5 text-accent-600 dark:text-accent-400" aria-hidden />
@@ -295,11 +295,9 @@ export function LabelsPage() {
                   id="start-heading"
                   className="text-sm font-semibold tracking-wide text-stone-500 uppercase dark:text-stone-400"
                 >
-                  Erstes freies Feld
+                  {t.labels.firstFree}
                 </h2>
-                <p className="muted text-sm">
-                  Für angebrochene Bögen: Tippe auf das Feld, mit dem es losgehen soll.
-                </p>
+                <p className="muted text-sm">{t.labels.firstFreeHint}</p>
                 <div
                   className="mx-auto grid w-40 gap-1"
                   style={{ gridTemplateColumns: `repeat(${format.columns}, minmax(0, 1fr))` }}
@@ -312,7 +310,7 @@ export function LabelsPage() {
                       type="button"
                       role="radio"
                       aria-checked={i === Math.min(start, perPage - 1)}
-                      aria-label={`Zeile ${Math.floor(i / format.columns) + 1}, Spalte ${(i % format.columns) + 1}`}
+                      aria-label={t.labels.slot(Math.floor(i / format.columns) + 1, (i % format.columns) + 1)}
                       onClick={() => update({ start: i === 0 ? null : String(i) })}
                       className={cn(
                         'h-6 rounded border',
@@ -332,10 +330,10 @@ export function LabelsPage() {
                 id="selection-heading"
                 className="text-sm font-semibold tracking-wide text-stone-500 uppercase dark:text-stone-400"
               >
-                Auswahl
+                {t.labels.selection}
               </h2>
               {labels.length === 0 ? (
-                <p className="muted text-sm">Noch nichts ausgewählt.</p>
+                <p className="muted text-sm">{t.labels.nothingSelected}</p>
               ) : (
                 <ul className="space-y-1">
                   {labels.map((label) => (
@@ -351,7 +349,7 @@ export function LabelsPage() {
                       <button
                         type="button"
                         className="btn btn-ghost btn-icon"
-                        aria-label={`${label.title} entfernen`}
+                        aria-label={t.labels.remove(label.title)}
                         onClick={() =>
                           label.kind === 'item'
                             ? setIds(
@@ -373,11 +371,11 @@ export function LabelsPage() {
               <div className="grid grid-cols-2 gap-2">
                 <button type="button" className="btn btn-secondary" onClick={() => setPicker('items')}>
                   <Plus className="size-5" aria-hidden />
-                  Teile
+                  {t.labels.items}
                 </button>
                 <button type="button" className="btn btn-secondary" onClick={() => setPicker('locations')}>
                   <Plus className="size-5" aria-hidden />
-                  Orte
+                  {t.labels.locations}
                 </button>
               </div>
             </section>
@@ -391,8 +389,11 @@ export function LabelsPage() {
               >
                 <TriangleExclamationPoint className="size-5 shrink-0" aria-hidden />
                 <span>
-                  Die QR-Codes zeigen auf <strong>{base}</strong> – das erreicht ein Handy nicht. Drucke von
-                  der veröffentlichten App aus oder setze <code>PUBLIC_BASE_URL</code>.
+                  {t.labels.localWarning[0]}
+                  <strong>{base}</strong>
+                  {t.labels.localWarning[1]}
+                  <code>PUBLIC_BASE_URL</code>
+                  {t.labels.localWarning[2]}
                 </span>
               </p>
             )}
@@ -403,17 +404,15 @@ export function LabelsPage() {
               onClick={() => window.print()}
             >
               <Printer className="size-5" aria-hidden />
-              Drucken / Als PDF speichern
+              {t.labels.print}
             </button>
-            <p className="muted text-xs">
-              Im Druckdialog: Ränder „Keine“, Skalierung 100 % (nicht „An Seite anpassen“).
-            </p>
+            <p className="muted text-xs">{t.labels.printHint}</p>
             {pages.slice(0, 2).map((page, i) => (
               <Preview key={i} format={format}>
                 <Page page={page} format={format} codes={codes} last outline />
               </Preview>
             ))}
-            {pages.length > 2 && <p className="muted text-sm">… und {pages.length - 2} weitere Seiten.</p>}
+            {pages.length > 2 && <p className="muted text-sm">{t.labels.morePages(pages.length - 2)}</p>}
           </div>
         </div>
       </div>
@@ -480,6 +479,7 @@ function ItemPickerSheet(props: {
   selected: number[];
   onChange: (ids: number[]) => void;
 }) {
+  const t = useT();
   const [q, setQ] = useState('');
   const matches = useMemo(
     () => filterItems(props.items, { q, filter: 'all', category: null, sort: 'name' }),
@@ -490,10 +490,10 @@ function ItemPickerSheet(props: {
     <BottomSheet
       open={props.open}
       onClose={props.onClose}
-      title="Teile auswählen"
+      title={t.labels.pickItems}
       footer={
         <button type="button" className="btn btn-primary w-full" onClick={props.onClose}>
-          Fertig ({props.selected.length})
+          {t.labels.done(props.selected.length)}
         </button>
       }
     >
@@ -501,8 +501,8 @@ function ItemPickerSheet(props: {
         <input
           type="search"
           className="input"
-          placeholder="Suchen, z. B. „m3“"
-          aria-label="Teile suchen"
+          placeholder={t.labels.searchPlaceholder}
+          aria-label={t.labels.searchLabel}
           data-autofocus
           value={q}
           onChange={(e) => setQ(e.target.value)}
@@ -518,7 +518,7 @@ function ItemPickerSheet(props: {
             )
           }
         >
-          {allSelected ? 'Treffer abwählen' : `Alle ${matches.length} Treffer auswählen`}
+          {allSelected ? t.labels.deselectMatches : t.labels.selectMatches(matches.length)}
         </button>
       </div>
       <ul className="-mx-2">
@@ -530,7 +530,7 @@ function ItemPickerSheet(props: {
           >
             <span className="block truncate font-medium">{item.name}</span>
             <span className="muted block truncate text-xs">
-              #{item.id} · {item.location_path ?? 'Kein Lagerort'}
+              #{item.id} · {item.location_path ?? t.item.noLocation}
             </span>
           </CheckRow>
         ))}
@@ -548,14 +548,15 @@ function LocationPickerSheet(props: {
   onChange: (ids: number[]) => void;
   onAddItems: (ids: number[]) => void;
 }) {
+  const t = useT();
   return (
     <BottomSheet
       open={props.open}
       onClose={props.onClose}
-      title="Orte auswählen"
+      title={t.labels.pickLocations}
       footer={
         <button type="button" className="btn btn-primary w-full" onClick={props.onClose}>
-          Fertig ({props.selected.length})
+          {t.labels.done(props.selected.length)}
         </button>
       }
     >
@@ -571,7 +572,7 @@ function LocationPickerSheet(props: {
               <span className="flex items-center gap-2">
                 <span className="min-w-0 flex-1" style={{ paddingLeft: `${loc.depth * 0.75}rem` }}>
                   <span className="block truncate font-medium">{loc.name}</span>
-                  <span className="muted block text-xs">Ort #{loc.id}</span>
+                  <span className="muted block text-xs">{t.labels.locationNumber(loc.id)}</span>
                 </span>
                 {here.length > 0 && (
                   <button
@@ -582,7 +583,7 @@ function LocationPickerSheet(props: {
                       props.onAddItems(here);
                     }}
                   >
-                    + {here.length} {here.length === 1 ? 'Teil' : 'Teile'}
+                    + {t.locations.itemCount(here.length)}
                   </button>
                 )}
               </span>

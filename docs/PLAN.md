@@ -997,15 +997,12 @@ Voraussetzung: PR #4 (`appName`, `shortName`, `inventoryTitle` in `app.config.ts
 - Native Hülle (Trusted Web Activity) für den Play Store
 
 ## Risiken und offene Prüfpunkte
-- `npm run test` scheitert sporadisch im Projekt `unit` mit „Cannot read properties of undefined (reading
-  'config')“ (`z.config` in `schemas.ts`, `zod` kommt als `undefined` an); die API-Tests laufen dabei durch.
-  Gesehen am 2026-12-12 in 4 von etwa 16 Läufen, danach 8 Läufe in Folge grün. Ursache offen, Verdacht:
-  Wettlauf beim Laden von `zod` zwischen den Projekten `unit` und `api`. Bis dahin: Lauf wiederholen.
-  Nachtrag 2026-12-12 abends: zweimal über mehrere Läufe hartnäckig, auch bei Dateien ohne `zod` (Fehler dann
-  in `describe`, also in Vitest selbst). Ein Lauf mit `--fsModuleCache=false` war sofort grün, danach auch die
-  normalen Läufe. Neuer Verdacht: der Modul-Cache von Vitest 5 (`node_modules/.vitest-cache`). Abhilfe:
-  `npx vitest --clearCache` oder einmal `npx vitest run --fsModuleCache=false`; dauerhaft ginge
-  `fsModuleCache: false` in `vitest.config.ts`.
+- ~~`npm run test` scheitert sporadisch im Projekt `unit` mit „Cannot read properties of undefined (reading
+  'config')“~~ → geklärt am 2026-12-13: kein Zufall und weder `zod` noch der Modul-Cache. Unter Windows lief Vitest
+  dann aus einem Arbeitsverzeichnis mit kleinem Laufwerksbuchstaben (`c:\…`, so starten manche Editoren und
+  Agenten-Shells). Die Worker laufen dann unter `c:\…`, die Testdateien laden Vitest unter `C:\…`: zwei Instanzen.
+  „Sporadisch“ war nur der wechselnde Pfad der Shell. `vitest.config.ts` bricht in diesem Fall jetzt mit klarer
+  Meldung ab.
 - ~~Versionen und Peer-Abhängigkeiten, besonders Vitest 4 vs. 5 und TypeScript 7~~ → geklärt in Phase 1
   (Vitest 5 + `@cloudflare/vitest-plugin`, TypeScript 7 läuft)
 - Zusammenspiel von `vite-plugin-pwa` und `@cloudflare/vite-plugin` (1.72) beim Build

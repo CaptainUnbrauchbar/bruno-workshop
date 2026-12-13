@@ -1,6 +1,7 @@
 import { ArrowLeft } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router';
+import { useT } from '../i18n';
 import { cn } from '../lib/cn';
 
 interface PageHeaderProps {
@@ -14,13 +15,14 @@ interface PageHeaderProps {
 }
 
 export function BackButton({ fallback, className }: { fallback: string; className?: string }) {
+  const t = useT();
   const navigate = useNavigate();
   const location = useLocation();
   return (
     <button
       type="button"
       className={cn('btn btn-ghost btn-icon', className)}
-      aria-label="Zurück"
+      aria-label={t.common.back}
       onClick={() => {
         // `default` = erster Eintrag dieser App-Sitzung: dann nicht aus der App heraus navigieren.
         if (location.key !== 'default') void navigate(-1);

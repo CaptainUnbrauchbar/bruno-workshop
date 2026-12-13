@@ -1,19 +1,24 @@
-// Anmeldung: Login (Session-Cookie), Logout, Status und Passwort ändern.
+// Anmeldung: Login (Session-Cookie), Logout, Status, Passwort und Sprache des Kontos ändern.
 
 import { createRoute } from '@hono/zod-openapi';
 import type { Context } from 'hono';
 import { deleteCookie } from 'hono/cookie';
+import type { ApiMessages } from '../../shared/i18n/api';
 import {
+  AccountPatchSchema,
   AuthStatusSchema,
   ErrorResponseSchema,
   LoginSchema,
   PasswordChangeSchema,
+  type AuthStatus,
 } from '../../shared/schemas';
 import type { AppEnv } from '../env';
 import { authSecrets, authenticate, configProblem, isAuthDisabled, setSessionCookie } from '../lib/auth';
 import { conflict, notConfigured, validationError } from '../lib/errors';
+import { DEFAULT_LANGUAGE, requestMessages } from '../lib/i18n';
 import { createRouter, errorResponses, jsonBody, jsonContent } from '../lib/openapi';
 import { SESSION_COOKIE } from '../lib/session';
+import { getAccountLanguage, setAccountLanguage } from '../services/accountSettings';
 import {
   LOGIN_GLOBAL_MAX_FAILURES,
   LOGIN_MAX_FAILURES,
@@ -33,29 +38,35 @@ const LOCKOUT_DESCRIPTION =
   `Nach ${LOGIN_MAX_FAILURES} Fehlversuchen in 15 Minuten je Adresse (IPv6: je /64-Netz) oder ` +
   `${LOGIN_GLOBAL_MAX_FAILURES} über alle Adressen: 429.`;
 
-function minutes(seconds: number): string {
-  const m = Math.ceil(seconds / 60);
-  return m === 1 ? '1 Minute' : `${m} Minuten`;
-}
-
 function requireSecrets(c: Context<AppEnv>): AuthSecrets {
   const secrets = authSecrets(c.env);
-  if (!secrets) throw notConfigured(configProblem(c.env) ?? 'Die Anmeldung ist nicht eingerichtet.');
+  if (!secrets) throw notConfigured(configProblem(c.env) ?? ((m) => m.authNotConfigured));
   return secrets;
 }
 
 const rateKey = (c: Context<AppEnv>) => loginRateKey(c.req.header('CF-Connecting-IP') ?? 'local');
+const messages = (c: Context<AppEnv>) => requestMessages(c.req.header('Accept-Language'));
 
 /** 429 mit `Retry-After`. `wrong`: Der letzte erlaubte Versuch war gerade falsch. */
-function tooManyAttempts(c: Context<AppEnv>, retryAfter: number, wrong: string | null) {
+function tooManyAttempts(c: Context<AppEnv>, retryAfter: number, wrong: ((m: ApiMessages) => string) | null) {
   c.header('Retry-After', String(retryAfter));
-  const message = wrong
-    ? `${wrong} Zu viele Fehlversuche – versuche es in ${minutes(retryAfter)} wieder.`
-    : `Zu viele Fehlversuche. Versuche es in ${minutes(retryAfter)} wieder.`;
+  const m = messages(c);
+  const message = [wrong?.(m), m.tooManyAttempts(retryAfter)].filter(Boolean).join(' ');
   return c.json({ error: { code: 'rate_limited' as const, message } }, 429);
 }
 
-const attemptsLeft = (left: number) => `Noch ${left} ${left === 1 ? 'Versuch' : 'Versuche'}.`;
+async function authStatus(c: Context<AppEnv>): Promise<AuthStatus> {
+  const baseUrl = (c.env.PUBLIC_BASE_URL ?? '').trim().replace(/\/+$/, '');
+  const authenticated = (await authenticate(c)) !== null;
+  return {
+    authenticated,
+    auth_required: !isAuthDisabled(c.env),
+    password_configured: configProblem(c.env) === null,
+    public_base_url: baseUrl === '' ? null : baseUrl,
+    language: authenticated ? await getAccountLanguage(c.env.DB) : null,
+    default_language: DEFAULT_LANGUAGE,
+  };
+}
 
 app.openapi(
   createRoute({
@@ -92,12 +103,13 @@ app.openapi(
 
     const version = await verifyPassword(c.env.DB, secrets, c.req.valid('json').password);
     if (version === null) {
-      if (attempt.remaining <= 0) return tooManyAttempts(c, attempt.retryAfter, 'Falsches Passwort.');
+      if (attempt.remaining <= 0) return tooManyAttempts(c, attempt.retryAfter, (m) => m.wrongPassword);
+      const m = messages(c);
       return c.json(
         {
           error: {
             code: 'unauthorized' as const,
-            message: `Falsches Passwort. ${attemptsLeft(attempt.remaining)}`,
+            message: `${m.wrongPassword} ${m.attemptsLeft(attempt.remaining)}`,
           },
         },
         401,
@@ -131,20 +143,33 @@ app.openapi(
     path: '/api/auth/me',
     tags,
     summary: 'Anmeldestatus',
-    description: 'Ohne Anmeldung erreichbar. Liefert außerdem die Basis-URL für QR-Etiketten.',
+    description:
+      'Ohne Anmeldung erreichbar. Liefert außerdem die Basis-URL für QR-Etiketten, die Standardsprache der ' +
+      'Instanz und (angemeldet) die im Konto gewählte Sprache.',
     responses: { 200: jsonContent(AuthStatusSchema, 'Status') },
   }),
+  async (c) => c.json(await authStatus(c), 200),
+);
+
+app.openapi(
+  createRoute({
+    method: 'patch',
+    path: '/api/auth/me',
+    tags,
+    summary: 'Konto ändern (Sprache)',
+    description:
+      'Setzt die Sprache des Kontos für alle Geräte; `null` = Standard der Instanz. Braucht eine Session ' +
+      '(per API-Token 403 `forbidden`). Antwortet mit dem neuen Status.',
+    request: { body: jsonBody(AccountPatchSchema) },
+    responses: {
+      200: jsonContent(AuthStatusSchema, 'Neuer Status'),
+      400: errorResponses[400],
+      403: { description: 'Per API-Token aufgerufen (`forbidden`)', content: errorContent },
+    },
+  }),
   async (c) => {
-    const baseUrl = (c.env.PUBLIC_BASE_URL ?? '').trim().replace(/\/+$/, '');
-    return c.json(
-      {
-        authenticated: (await authenticate(c)) !== null,
-        auth_required: !isAuthDisabled(c.env),
-        password_configured: configProblem(c.env) === null,
-        public_base_url: baseUrl === '' ? null : baseUrl,
-      },
-      200,
-    );
+    await setAccountLanguage(c.env.DB, c.req.valid('json').language);
+    return c.json(await authStatus(c), 200);
   },
 );
 
@@ -178,9 +203,7 @@ app.openapi(
     },
   }),
   async (c) => {
-    if (isAuthDisabled(c.env)) {
-      throw conflict('Die Anmeldung ist abgeschaltet (AUTH_DISABLED), es gibt kein Passwort zu ändern.');
-    }
+    if (isAuthDisabled(c.env)) throw conflict((m) => m.authDisabledNoPassword);
     const secrets = requireSecrets(c);
     const { current_password, new_password } = c.req.valid('json');
 
@@ -189,15 +212,16 @@ app.openapi(
     if (!attempt.allowed) return tooManyAttempts(c, attempt.retryAfter, null);
 
     if ((await verifyPassword(c.env.DB, secrets, current_password)) === null) {
-      const wrong = 'Das aktuelle Passwort ist falsch.';
-      if (attempt.remaining <= 0) return tooManyAttempts(c, attempt.retryAfter, wrong);
-      const message = `${wrong} ${attemptsLeft(attempt.remaining)}`;
+      if (attempt.remaining <= 0) {
+        return tooManyAttempts(c, attempt.retryAfter, (m) => m.wrongCurrentPassword);
+      }
+      const message = (m: ApiMessages) => `${m.wrongCurrentPassword} ${m.attemptsLeft(attempt.remaining)}`;
       throw validationError(message, [{ path: 'current_password', message }]);
     }
     await releaseLoginAttempt(c.env.DB, key);
 
     if (new_password === current_password) {
-      const message = 'Das neue Passwort ist dasselbe wie das aktuelle.';
+      const message = (m: ApiMessages) => m.samePassword;
       throw validationError(message, [{ path: 'new_password', message }]);
     }
     const version = await storePassword(c.env.DB, secrets, new_password);

@@ -400,4 +400,4 @@ export const CATEGORIES: CategoryTemplate[] = [
   },
 ];
 
-export const categoryIndex = buildCategoryIndex(CATEGORIES);
+export const categoryIndex = buildCategoryIndex(CATEGORIES, 'de');

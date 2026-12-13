@@ -1,6 +1,7 @@
 // Felder der Kategorie-Vorlage (z. B. Gewinde, Länge, Material bei Schrauben).
 
 import type { CategoryTemplate, FieldDef } from '../../shared/schemas';
+import { useT } from '../i18n';
 import type { FormErrors } from '../lib/itemForm';
 import { ColorField } from './ColorField';
 import { Combobox } from './Combobox';
@@ -32,6 +33,7 @@ function FieldInput({
   onChange: (value: string) => void;
   onChangeOther: (key: string, value: string) => void;
 }) {
+  const t = useT();
   return (
     <FormField label={field.label} error={error}>
       {(props) =>
@@ -67,7 +69,7 @@ function FieldInput({
             />
             {field.kind === 'select' && field.options && (
               <SuggestionChips
-                label={`Vorschläge ${field.label}`}
+                label={t.form.suggestions(field.label)}
                 options={field.options}
                 value={value}
                 onPick={onChange}

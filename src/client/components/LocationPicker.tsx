@@ -4,6 +4,7 @@ import { Check, ChevronRight, MapPin, Plus, Search } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { tokenizeSearch, normalizeSearch } from '../../shared/format';
 import { useLocations } from '../api/queries';
+import { useT } from '../i18n';
 import { cn } from '../lib/cn';
 import { BottomSheet } from './BottomSheet';
 import { LocationSheet } from './LocationSheet';
@@ -15,6 +16,7 @@ interface LocationPickerProps {
 }
 
 export function LocationPicker({ id, value, onChange }: LocationPickerProps) {
+  const t = useT();
   const { data: locations = [] } = useLocations();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
@@ -47,12 +49,12 @@ export function LocationPicker({ id, value, onChange }: LocationPickerProps) {
       >
         <MapPin className="muted size-5 shrink-0" aria-hidden />
         <span className={cn('min-w-0 flex-1 truncate', !selected && 'muted')}>
-          {selected ? selected.path : 'Kein Lagerort'}
+          {selected ? selected.path : t.item.noLocation}
         </span>
         <ChevronRight className="muted size-5 shrink-0" aria-hidden />
       </button>
 
-      <BottomSheet open={open && !creating} onClose={() => setOpen(false)} title="Lagerort wählen">
+      <BottomSheet open={open && !creating} onClose={() => setOpen(false)} title={t.locations.choose}>
         <div className="sticky top-0 z-10 -mx-5 bg-white px-5 pb-3 dark:bg-stone-900">
           <div className="relative">
             <Search
@@ -62,15 +64,15 @@ export function LocationPicker({ id, value, onChange }: LocationPickerProps) {
             <input
               type="search"
               className="input pl-11"
-              placeholder="Ort suchen"
-              aria-label="Ort suchen"
+              placeholder={t.locations.search}
+              aria-label={t.locations.search}
               autoComplete="off"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
             />
           </div>
         </div>
-        <ul className="-mx-2 space-y-0.5" role="listbox" aria-label="Lagerorte">
+        <ul className="-mx-2 space-y-0.5" role="listbox" aria-label={t.locations.listLabel}>
           {query.trim() === '' && (
             <li role="option" aria-selected={value === null}>
               <button
@@ -78,7 +80,7 @@ export function LocationPicker({ id, value, onChange }: LocationPickerProps) {
                 className="flex min-h-12 w-full items-center gap-3 rounded-xl px-3 text-left hover:bg-stone-100 dark:hover:bg-stone-800"
                 onClick={() => pick(null)}
               >
-                <span className="muted flex-1 italic">Kein Lagerort</span>
+                <span className="muted flex-1 italic">{t.item.noLocation}</span>
                 {value === null && (
                   <Check className="size-5 text-accent-600 dark:text-accent-400" aria-hidden />
                 )}
@@ -105,11 +107,11 @@ export function LocationPicker({ id, value, onChange }: LocationPickerProps) {
               </button>
             </li>
           ))}
-          {filtered.length === 0 && <li className="muted px-3 py-4 text-sm">Kein Ort passt zu „{query}“.</li>}
+          {filtered.length === 0 && <li className="muted px-3 py-4 text-sm">{t.locations.noMatch(query)}</li>}
         </ul>
         <button type="button" className="btn btn-secondary mt-3 w-full" onClick={() => setCreating(true)}>
           <Plus className="size-5" aria-hidden />
-          {query.trim() ? `„${query.trim()}“ als neuen Ort anlegen` : 'Neuen Ort anlegen'}
+          {query.trim() ? t.locations.createNamed(query.trim()) : t.locations.create}
         </button>
       </BottomSheet>
 

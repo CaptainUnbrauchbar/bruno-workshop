@@ -5,8 +5,9 @@ import { useId, useState, type FormEvent } from 'react';
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from '../../shared/password';
 import { ApiError, errorMessage } from '../api/client';
 import { useChangePassword } from '../api/queries';
+import { useT } from '../i18n';
 import { cn } from '../lib/cn';
-import { OFFLINE_HINT, useOnline } from '../lib/online';
+import { useOnline } from '../lib/online';
 import { toast } from '../lib/toast';
 import { BottomSheet } from './BottomSheet';
 
@@ -17,19 +18,16 @@ type FormError = { field: FieldName | null; message: string };
 const API_FIELDS: Record<string, FieldName> = { current_password: 'current', new_password: 'next' };
 
 export function PasswordSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const t = useT();
   return (
-    <BottomSheet
-      open={open}
-      onClose={onClose}
-      title="Passwort ändern"
-      description="Gilt sofort. Alle anderen Geräte werden abgemeldet, dieses bleibt angemeldet."
-    >
+    <BottomSheet open={open} onClose={onClose} title={t.password.title} description={t.password.description}>
       <PasswordForm onClose={onClose} />
     </BottomSheet>
   );
 }
 
 function PasswordForm({ onClose }: { onClose: () => void }) {
+  const t = useT();
   const change = useChangePassword();
   const online = useOnline();
   const [values, setValues] = useState<Record<FieldName, string>>({ current: '', next: '', repeat: '' });
@@ -38,18 +36,15 @@ function PasswordForm({ onClose }: { onClose: () => void }) {
   const id = useId();
 
   function validate(): FormError | null {
-    if (values.current === '') return { field: 'current', message: 'Bitte das aktuelle Passwort eingeben.' };
+    if (values.current === '') return { field: 'current', message: t.password.currentRequired };
     if (values.next.length < PASSWORD_MIN_LENGTH) {
-      return {
-        field: 'next',
-        message: `Das neue Passwort braucht mindestens ${PASSWORD_MIN_LENGTH} Zeichen.`,
-      };
+      return { field: 'next', message: t.password.tooShort(PASSWORD_MIN_LENGTH) };
     }
     if (values.next === values.current) {
-      return { field: 'next', message: 'Das neue Passwort ist dasselbe wie das aktuelle.' };
+      return { field: 'next', message: t.password.same };
     }
     if (values.repeat !== values.next) {
-      return { field: 'repeat', message: 'Die beiden Eingaben stimmen nicht überein.' };
+      return { field: 'repeat', message: t.password.mismatch };
     }
     return null;
   }
@@ -63,7 +58,7 @@ function PasswordForm({ onClose }: { onClose: () => void }) {
       { current_password: values.current, new_password: values.next },
       {
         onSuccess: () => {
-          toast.success('Passwort geändert.');
+          toast.success(t.password.changed);
           onClose();
         },
         onError: (err) => {
@@ -77,14 +72,14 @@ function PasswordForm({ onClose }: { onClose: () => void }) {
   }
 
   const fields: { name: FieldName; label: string; autoComplete: string; hint?: string }[] = [
-    { name: 'current', label: 'Aktuelles Passwort', autoComplete: 'current-password' },
+    { name: 'current', label: t.password.current, autoComplete: 'current-password' },
     {
       name: 'next',
-      label: 'Neues Passwort',
+      label: t.password.next,
       autoComplete: 'new-password',
-      hint: `Mindestens ${PASSWORD_MIN_LENGTH} Zeichen. Länger und mit Buchstaben ist sicherer als eine PIN.`,
+      hint: t.password.nextHint(PASSWORD_MIN_LENGTH),
     },
-    { name: 'repeat', label: 'Neues Passwort wiederholen', autoComplete: 'new-password' },
+    { name: 'repeat', label: t.password.repeat, autoComplete: 'new-password' },
   ];
 
   return (
@@ -135,7 +130,7 @@ function PasswordForm({ onClose }: { onClose: () => void }) {
         aria-pressed={visible}
       >
         {visible ? <EyeOff className="size-4" aria-hidden /> : <Eye className="size-4" aria-hidden />}
-        {visible ? 'Passwörter verbergen' : 'Passwörter anzeigen'}
+        {visible ? t.password.hide : t.password.show}
       </button>
 
       {error && error.field === null && (
@@ -143,11 +138,11 @@ function PasswordForm({ onClose }: { onClose: () => void }) {
           {error.message}
         </p>
       )}
-      {!online && <p className="muted text-sm">{OFFLINE_HINT}</p>}
+      {!online && <p className="muted text-sm">{t.common.offlineHint}</p>}
 
       <button type="submit" className="btn btn-primary w-full" disabled={change.isPending || !online}>
         {change.isPending && <LoaderCircle className="size-5 animate-spin" aria-hidden />}
-        {change.isPending ? 'Speichere …' : 'Passwort ändern'}
+        {change.isPending ? t.common.saving : t.password.title}
       </button>
     </form>
   );

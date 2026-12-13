@@ -5,32 +5,34 @@ import { useState } from 'react';
 import { imageUrl } from '../../shared/images';
 import type { Item } from '../../shared/schemas';
 import { useDeleteImage, useUploadImage } from '../api/queries';
+import { useT } from '../i18n';
 import { compressImage, formatKb } from '../lib/image';
-import { OFFLINE_HINT, useOnline } from '../lib/online';
+import { useOnline } from '../lib/online';
 import { toast } from '../lib/toast';
 import { BottomSheet } from './BottomSheet';
 import { ImagePicker } from './ImagePicker';
 
 export function PhotoSheet({ item, open, onClose }: { item: Item; open: boolean; onClose: () => void }) {
+  const t = useT();
   const upload = useUploadImage();
   const remove = useDeleteImage();
   const online = useOnline();
   const [busy, setBusy] = useState<string | null>(null);
 
   async function pick(file: File) {
-    setBusy('Verkleinere Foto …');
+    setBusy(t.photo.shrinking);
     let image: Blob;
     try {
       image = await compressImage(file);
     } catch (err) {
       setBusy(null);
-      toast.error(err instanceof Error ? err.message : 'Das Foto konnte nicht verarbeitet werden.');
+      toast.error(err instanceof Error ? err.message : t.photo.processFailed);
       return;
     }
-    setBusy(`Lade hoch (${formatKb(image.size)}) …`);
+    setBusy(t.photo.uploading(formatKb(image.size)));
     try {
       await upload.mutateAsync({ id: item.id, image });
-      toast.success(`Foto gespeichert (${formatKb(image.size)}).`);
+      toast.success(t.photo.saved(formatKb(image.size)));
       onClose();
     } catch {
       // Den Fehler zeigt der globale Mutation-Toast.
@@ -40,7 +42,7 @@ export function PhotoSheet({ item, open, onClose }: { item: Item; open: boolean;
   }
 
   return (
-    <BottomSheet open={open} onClose={onClose} title="Foto">
+    <BottomSheet open={open} onClose={onClose} title={t.photo.title}>
       <div className="space-y-4">
         <div className="flex aspect-[4/3] items-center justify-center overflow-hidden rounded-2xl bg-stone-100 dark:bg-stone-800">
           {item.image_key ? (
@@ -48,7 +50,7 @@ export function PhotoSheet({ item, open, onClose }: { item: Item; open: boolean;
           ) : (
             <div className="muted flex flex-col items-center gap-2 text-sm">
               <ImageOff className="size-10" aria-hidden />
-              Noch kein Foto
+              {t.photo.none}
             </div>
           )}
         </div>
@@ -60,27 +62,31 @@ export function PhotoSheet({ item, open, onClose }: { item: Item; open: boolean;
           </p>
         ) : (
           <>
-            <ImagePicker onPick={(f) => void pick(f)} disabled={!online} disabledReason={OFFLINE_HINT} />
+            <ImagePicker
+              onPick={(f) => void pick(f)}
+              disabled={!online}
+              disabledReason={t.common.offlineHint}
+            />
             {item.image_key && (
               <button
                 type="button"
                 className="btn btn-ghost w-full text-red-700 dark:text-red-400"
                 disabled={!online || remove.isPending}
-                title={online ? undefined : OFFLINE_HINT}
+                title={online ? undefined : t.common.offlineHint}
                 onClick={() =>
                   remove.mutate(item.id, {
                     onSuccess: () => {
-                      toast.success('Foto entfernt.');
+                      toast.success(t.photo.removed);
                       onClose();
                     },
                   })
                 }
               >
                 <Trash className="size-5" aria-hidden />
-                Foto entfernen
+                {t.photo.remove}
               </button>
             )}
-            {!online && <p className="muted text-center text-sm">{OFFLINE_HINT}</p>}
+            {!online && <p className="muted text-center text-sm">{t.common.offlineHint}</p>}
           </>
         )}
       </div>

@@ -1,10 +1,12 @@
 // Menge exakt setzen oder um einen Betrag ändern (Zahlenfeld mit Komma oder Punkt).
 
 import { useId, useState, type FormEvent } from 'react';
-import { formatQuantity, formatSigned, parseNumber, toInputString } from '../../shared/format';
+import { parseNumber } from '../../shared/format';
 import type { Item } from '../../shared/schemas';
 import { applyDelta } from '../../shared/stock';
+import { useT } from '../i18n';
 import { cn } from '../lib/cn';
+import { formatQuantity, formatSigned, toInputString } from '../lib/format';
 import { BottomSheet } from './BottomSheet';
 
 type Mode = 'set' | 'delta';
@@ -18,12 +20,13 @@ interface QuantitySheetProps {
 }
 
 export function QuantitySheet({ item, open, onClose, onSet, onAdjust }: QuantitySheetProps) {
+  const t = useT();
   return (
     <BottomSheet
       open={open}
       onClose={onClose}
-      title="Menge ändern"
-      description={`${item.name} · aktuell ${formatQuantity(item)}`}
+      title={t.quantity.change}
+      description={t.quantity.current(item.name, formatQuantity(item))}
     >
       <QuantityForm item={item} onClose={onClose} onSet={onSet} onAdjust={onAdjust} />
     </BottomSheet>
@@ -31,6 +34,7 @@ export function QuantitySheet({ item, open, onClose, onSet, onAdjust }: Quantity
 }
 
 function QuantityForm({ item, onClose, onSet, onAdjust }: Omit<QuantitySheetProps, 'open'>) {
+  const t = useT();
   const [mode, setMode] = useState<Mode>('delta');
   const [input, setInput] = useState('');
   const inputId = useId();
@@ -44,11 +48,13 @@ function QuantityForm({ item, onClose, onSet, onAdjust }: Omit<QuantitySheetProp
       canSubmit = value >= 0 && value !== item.quantity;
       preview =
         value < 0
-          ? 'Die Menge kann nicht negativ sein.'
-          : `Änderung: ${formatSigned(value - item.quantity)} ${item.unit}`;
+          ? t.quantity.negative
+          : t.quantity.changePreview(`${formatSigned(value - item.quantity)} ${item.unit}`);
     } else {
       canSubmit = value !== 0;
-      preview = `Neu: ${formatQuantity({ quantity: applyDelta(item.quantity, value), unit: item.unit })}`;
+      preview = t.quantity.newPreview(
+        formatQuantity({ quantity: applyDelta(item.quantity, value), unit: item.unit }),
+      );
     }
   }
 
@@ -69,13 +75,13 @@ function QuantityForm({ item, onClose, onSet, onAdjust }: Omit<QuantitySheetProp
     <form onSubmit={submit} className="space-y-4">
       <div
         role="radiogroup"
-        aria-label="Art der Änderung"
+        aria-label={t.quantity.modeLabel}
         className="grid grid-cols-2 gap-1 rounded-2xl bg-stone-100 p-1 dark:bg-stone-800"
       >
         {(
           [
-            ['delta', '± ändern'],
-            ['set', 'Menge setzen'],
+            ['delta', t.quantity.modeDelta],
+            ['set', t.quantity.modeSet],
           ] as const
         ).map(([m, label]) => (
           <button
@@ -96,7 +102,7 @@ function QuantityForm({ item, onClose, onSet, onAdjust }: Omit<QuantitySheetProp
 
       <div>
         <label htmlFor={inputId} className="label">
-          {mode === 'set' ? 'Neue Menge' : 'Änderung (negativ = Entnahme)'}
+          {mode === 'set' ? t.quantity.newQuantity : t.quantity.deltaLabel}
         </label>
         <div className="relative">
           <input
@@ -106,7 +112,7 @@ function QuantityForm({ item, onClose, onSet, onAdjust }: Omit<QuantitySheetProp
             enterKeyHint="done"
             autoComplete="off"
             data-autofocus
-            placeholder={mode === 'set' ? '0' : 'z. B. -12 oder 25'}
+            placeholder={mode === 'set' ? '0' : t.quantity.deltaPlaceholder}
             value={input}
             onChange={(e) => setInput(e.target.value)}
             onFocus={(e) => e.target.select()}
@@ -116,7 +122,7 @@ function QuantityForm({ item, onClose, onSet, onAdjust }: Omit<QuantitySheetProp
           </span>
         </div>
         <p className={cn('mt-1.5 min-h-5 text-sm', invalid ? 'text-red-700 dark:text-red-400' : 'muted')}>
-          {invalid ? 'Bitte eine Zahl eingeben, z. B. 12 oder 1,5.' : preview}
+          {invalid ? t.quantity.invalidNumber : preview}
         </p>
       </div>
 
@@ -136,7 +142,7 @@ function QuantityForm({ item, onClose, onSet, onAdjust }: Omit<QuantitySheetProp
       )}
 
       <button type="submit" className="btn btn-primary w-full" disabled={!canSubmit}>
-        Übernehmen
+        {t.quantity.apply}
       </button>
     </form>
   );

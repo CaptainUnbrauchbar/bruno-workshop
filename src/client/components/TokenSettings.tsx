@@ -2,16 +2,19 @@
 
 import { Bot, Check, Copy, KeyRound, LoaderCircle, Plus, Trash2 } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
-import { formatRelative } from '../../shared/format';
+import { TOKEN_NAME_MAX_LENGTH } from '../../shared/limits';
 import type { ApiToken, ApiTokenCreated } from '../../shared/schemas';
 import { errorMessage } from '../api/client';
 import { useCreateToken, useDeleteToken, useTokens } from '../api/queries';
-import { OFFLINE_HINT, useOnline } from '../lib/online';
+import { useT } from '../i18n';
+import { formatRelative } from '../lib/format';
+import { useOnline } from '../lib/online';
 import { toast } from '../lib/toast';
 import { BottomSheet } from './BottomSheet';
 import { ConfirmDialog } from './ConfirmDialog';
 
 function CreateTokenForm({ onCreated }: { onCreated: (token: ApiTokenCreated) => void }) {
+  const t = useT();
   const create = useCreateToken();
   const online = useOnline();
   const [name, setName] = useState('');
@@ -26,37 +29,36 @@ function CreateTokenForm({ onCreated }: { onCreated: (token: ApiTokenCreated) =>
     <form onSubmit={submit} className="space-y-4" noValidate>
       <div>
         <label htmlFor="token-name" className="label">
-          Wofür?
+          {t.tokens.purpose}
         </label>
         <input
           id="token-name"
           className="input"
-          maxLength={60}
+          maxLength={TOKEN_NAME_MAX_LENGTH}
           autoComplete="off"
-          placeholder="z. B. Claude, Druckwarteschlange"
+          placeholder={t.tokens.namePlaceholder}
           value={name}
           onChange={(e) => setName(e.target.value)}
           data-autofocus
         />
-        <p className="muted mt-1 text-xs">
-          Nur zum Wiedererkennen. Das Token darf alles außer Tokens verwalten und das Passwort ändern.
-        </p>
+        <p className="muted mt-1 text-xs">{t.tokens.nameHint}</p>
       </div>
       {create.isError && <p className="field-error">{errorMessage(create.error)}</p>}
-      {!online && <p className="muted text-sm">{OFFLINE_HINT}</p>}
+      {!online && <p className="muted text-sm">{t.common.offlineHint}</p>}
       <button
         type="submit"
         className="btn btn-primary w-full"
         disabled={!name.trim() || create.isPending || !online}
       >
         {create.isPending && <LoaderCircle className="size-5 animate-spin" aria-hidden />}
-        Token anlegen
+        {t.tokens.create}
       </button>
     </form>
   );
 }
 
 function ShowToken({ token }: { token: ApiTokenCreated }) {
+  const t = useT();
   const [copied, setCopied] = useState(false);
   const example = `curl -H "Authorization: Bearer ${token.token}" "${window.location.origin}/api/items?q=m3"`;
 
@@ -64,16 +66,18 @@ function ShowToken({ token }: { token: ApiTokenCreated }) {
     try {
       await navigator.clipboard.writeText(text);
       setCopied(true);
-      toast.success('Kopiert.');
+      toast.success(t.tokens.copied);
     } catch {
-      toast.error('Kopieren ging nicht, bitte von Hand markieren.');
+      toast.error(t.tokens.copyFailed);
     }
   }
 
   return (
     <div className="space-y-3">
       <p className="text-sm">
-        Kopier das Token jetzt. Es wird <strong>nur dieses eine Mal</strong> angezeigt.
+        {t.tokens.showOnce[0]}
+        <strong>{t.tokens.showOnce[1]}</strong>
+        {t.tokens.showOnce[2]}
       </p>
       <div className="flex items-center gap-2 rounded-xl bg-stone-100 p-3 dark:bg-stone-800">
         <code className="min-w-0 flex-1 font-mono text-sm break-all select-all">{token.token}</code>
@@ -81,23 +85,22 @@ function ShowToken({ token }: { token: ApiTokenCreated }) {
           type="button"
           className="btn btn-secondary btn-icon shrink-0"
           onClick={() => void copy(token.token)}
-          aria-label="Token kopieren"
+          aria-label={t.tokens.copy}
         >
           {copied ? <Check className="size-5" /> : <Copy className="size-5" />}
         </button>
       </div>
       <details className="text-sm">
-        <summary className="muted cursor-pointer">Beispiel und API-Beschreibung</summary>
+        <summary className="muted cursor-pointer">{t.tokens.example}</summary>
         <pre className="mt-2 overflow-x-auto rounded-xl bg-stone-100 p-3 text-xs dark:bg-stone-800">
           {example}
         </pre>
         <p className="muted mt-2 text-xs">
-          Alle Endpunkte stehen in der{' '}
+          {t.tokens.docs[0]}
           <a href="/api/openapi.json" target="_blank" rel="noreferrer" className="underline">
-            OpenAPI-Beschreibung
+            {t.tokens.docs[1]}
           </a>
-          , KI-Agenten können sie direkt lesen. Eine Anleitung für Agenten liegt im Projekt unter
-          docs/AGENT.md.
+          {t.tokens.docs[2]}
         </p>
       </details>
     </div>
@@ -105,6 +108,7 @@ function ShowToken({ token }: { token: ApiTokenCreated }) {
 }
 
 export function TokenSettings() {
+  const t = useT();
   const { data: tokens, isPending, isError } = useTokens();
   const remove = useDeleteToken();
   const online = useOnline();
@@ -122,10 +126,8 @@ export function TokenSettings() {
       <div className="flex min-h-16 items-center gap-3 px-4 py-3">
         <Bot className="size-5 shrink-0 text-accent-600 dark:text-accent-400" aria-hidden />
         <span className="min-w-0 flex-1">
-          <span className="block font-medium">API-Tokens</span>
-          <span className="muted block text-xs">
-            Für Skripte und KI-Agenten: Teile suchen, Bestand ändern und Spulen wiegen ohne Passwort.
-          </span>
+          <span className="block font-medium">{t.tokens.title}</span>
+          <span className="muted block text-xs">{t.tokens.description}</span>
         </span>
         <button
           type="button"
@@ -134,11 +136,11 @@ export function TokenSettings() {
           disabled={!online}
         >
           <Plus className="size-4" aria-hidden />
-          Neu
+          {t.tokens.new}
         </button>
       </div>
-      {isPending && <p className="muted px-4 py-3 text-sm">Lade …</p>}
-      {isError && <p className="muted px-4 py-3 text-sm">Tokens konnten nicht geladen werden.</p>}
+      {isPending && <p className="muted px-4 py-3 text-sm">{t.common.loading}</p>}
+      {isError && <p className="muted px-4 py-3 text-sm">{t.tokens.loadFailed}</p>}
       {tokens?.map((token) => (
         <div key={token.id} className="flex min-h-14 items-center gap-3 px-4 py-2">
           <KeyRound className="muted size-5 shrink-0" aria-hidden />
@@ -146,7 +148,9 @@ export function TokenSettings() {
             <span className="block truncate text-sm font-medium">{token.name}</span>
             <span className="muted block truncate text-xs">
               <code>{token.prefix}…</code> ·{' '}
-              {token.last_used_at ? `zuletzt ${formatRelative(token.last_used_at)}` : 'noch nie benutzt'}
+              {token.last_used_at
+                ? t.tokens.lastUsed(formatRelative(token.last_used_at))
+                : t.tokens.neverUsed}
             </span>
           </span>
           <button
@@ -154,22 +158,22 @@ export function TokenSettings() {
             className="btn btn-ghost btn-icon btn-sm"
             onClick={() => setRevoke(token)}
             disabled={!online}
-            aria-label={`Token ${token.name} widerrufen`}
+            aria-label={t.tokens.revokeLabel(token.name)}
           >
             <Trash2 className="size-4" />
           </button>
         </div>
       ))}
 
-      <BottomSheet open={open} onClose={close} title={created ? 'Token angelegt' : 'Neues API-Token'}>
+      <BottomSheet open={open} onClose={close} title={created ? t.tokens.createdTitle : t.tokens.newTitle}>
         {open && (created ? <ShowToken token={created} /> : <CreateTokenForm onCreated={setCreated} />)}
       </BottomSheet>
 
       <ConfirmDialog
         open={revoke !== null}
-        title="Token widerrufen?"
-        message={<>Skripte, die „{revoke?.name}“ nutzen, haben danach keinen Zugriff mehr.</>}
-        confirmLabel="Widerrufen"
+        title={t.tokens.revokeTitle}
+        message={t.tokens.revokeMessage(revoke?.name ?? '')}
+        confirmLabel={t.tokens.revoke}
         pending={remove.isPending}
         onClose={() => setRevoke(null)}
         onConfirm={() => {

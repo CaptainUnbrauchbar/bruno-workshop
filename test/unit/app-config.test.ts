@@ -1,12 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { escapeHtml, resolveAppConfig, type AppConfig } from '../../scripts/app-config.ts';
+import { escapeHtml, resolveAppConfig, resolveNames, type AppConfig } from '../../scripts/app-config.ts';
 
-const defaults: AppConfig = {
-  appName: 'Werkstatt-Inventar',
-  shortName: 'Inventar',
-  inventoryTitle: 'Inventar',
-  accentColor: 'amber',
-};
+const defaults: AppConfig = { language: 'en', accentColor: 'amber' };
 
 describe('Einstellungen (app.config.ts + Überschreibungen)', () => {
   it('nimmt ohne Überschreibung die Standardwerte', () => {
@@ -17,11 +12,12 @@ describe('Einstellungen (app.config.ts + Überschreibungen)', () => {
     const config = resolveAppConfig(defaults, [
       {
         source: 'app.config.local.json',
-        json: '{"shortName": "Mein Lager", "appName": "Meine Werkstatt", "inventoryTitle": "Lager"}',
+        json: '{"language": "de", "shortName": "Mein Lager", "appName": "Meine Werkstatt", "inventoryTitle": "Lager"}',
       },
       { source: 'APP_CONFIG_JSON', json: '{"appName": "Toms Werkstatt", "accentColor": "blue"}' },
     ]);
     expect(config).toEqual({
+      language: 'de',
       appName: 'Toms Werkstatt',
       shortName: 'Mein Lager',
       inventoryTitle: 'Lager',
@@ -34,10 +30,24 @@ describe('Einstellungen (app.config.ts + Überschreibungen)', () => {
     expect(resolve('{shortName: x}')).toThrow('lokal: kein gültiges JSON');
     expect(resolve('["x"]')).toThrow('lokal: erwartet ein Objekt');
     expect(resolve('{"shortname": "x"}')).toThrow(/unbekannte Einstellung "shortname".*shortName/);
+    expect(resolve('{"language": "fr"}')).toThrow('"language" muss eine dieser Sprachen sein: en, de');
     expect(resolve('{"appName": ""}')).toThrow('"appName" muss ein nicht leerer Text sein');
     expect(resolve('{"shortName": 3}')).toThrow('"shortName" muss ein nicht leerer Text sein');
     expect(resolve('{"inventoryTitle": " "}')).toThrow('"inventoryTitle" muss ein nicht leerer Text sein');
     expect(resolve('{"accentColor": "gelb"}')).toThrow('Unbekannte Akzentfarbe "gelb"');
+  });
+
+  it('Namen ohne eigenen Wert folgen der Sprache, eigene gelten fest', () => {
+    expect(resolveNames(defaults)).toEqual({
+      appName: 'Workshop Inventory',
+      shortName: 'Inventory',
+      inventoryTitle: 'Inventory',
+    });
+    expect(resolveNames({ ...defaults, language: 'de', appName: 'Toms Werkstatt' })).toEqual({
+      appName: 'Toms Werkstatt',
+      shortName: 'Inventar',
+      inventoryTitle: 'Inventar',
+    });
   });
 
   it('maskiert Namen für index.html', () => {

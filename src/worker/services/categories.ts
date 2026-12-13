@@ -4,10 +4,12 @@
 import {
   DEFAULT_CATEGORY,
   DEFAULT_UNIT,
+  DEFAULT_UNITS,
   FILAMENT_CATEGORY,
   categoryIssues,
   isProtectedCategory,
 } from '../../shared/categories';
+import type { Language } from '../../shared/i18n/core';
 import {
   FieldDefSchema,
   type Category,
@@ -75,7 +77,7 @@ export async function listCategories(db: D1Database): Promise<Category[]> {
 
 export async function getCategory(db: D1Database, id: number): Promise<Category> {
   const row = await db.prepare(`${CATEGORY_SELECT} WHERE c.id = ?`).bind(id).first<CategoryRow>();
-  if (!row) throw notFound(`Kategorie #${id} wurde nicht gefunden.`);
+  if (!row) throw notFound((m) => m.categoryNotFound(id));
   return mapCategory(row);
 }
 
@@ -124,7 +126,12 @@ function cleanField(field: FieldDef): FieldDef {
 function assertValid(itemType: ItemType, fields: FieldDef[], summary: string[]): void {
   const issues = categoryIssues(itemType, fields, summary);
   const first = issues[0];
-  if (first) throw validationError(first.message, issues);
+  if (first) {
+    throw validationError(
+      (m) => m.categoryIssue(first),
+      issues.map((issue) => ({ path: issue.path, message: (m) => m.categoryIssue(issue) })),
+    );
+  }
 }
 
 function isUniqueViolation(err: unknown): boolean {
@@ -136,10 +143,14 @@ async function assertNameFree(db: D1Database, name: string, ownId?: number): Pro
     .prepare('SELECT id, name FROM categories WHERE name = ?')
     .bind(name)
     .first<{ id: number; name: string }>();
-  if (other && other.id !== ownId) throw conflict(`Die Kategorie „${other.name}“ gibt es schon.`);
+  if (other && other.id !== ownId) throw conflict((m) => m.categoryExists(other.name));
 }
 
-export async function createCategory(db: D1Database, input: CategoryCreate): Promise<Category> {
+export async function createCategory(
+  db: D1Database,
+  input: CategoryCreate,
+  lang: Language,
+): Promise<Category> {
   await assertNameFree(db, input.name);
   const filament = input.item_type === 'filament';
   const fields = input.fields.map(cleanField);
@@ -155,7 +166,7 @@ export async function createCategory(db: D1Database, input: CategoryCreate): Pro
       .bind(
         input.name,
         input.item_type,
-        filament ? 'g' : (input.unit ?? DEFAULT_UNIT),
+        filament ? 'g' : (input.unit ?? DEFAULT_UNITS[lang]),
         !filament && input.estimate ? 1 : 0,
         JSON.stringify(fields),
         JSON.stringify(input.summary),
@@ -166,7 +177,7 @@ export async function createCategory(db: D1Database, input: CategoryCreate): Pro
     if (!row) throw new Error('INSERT lieferte keine ID');
     return getCategory(db, row.id);
   } catch (err) {
-    if (isUniqueViolation(err)) throw conflict(`Die Kategorie „${input.name}“ gibt es schon.`);
+    if (isUniqueViolation(err)) throw conflict((m) => m.categoryExists(input.name));
     throw err;
   }
 }
@@ -180,7 +191,7 @@ export async function updateCategory(db: D1Database, id: number, patch: Category
   const renamed = name !== existing.name;
   if (renamed) {
     if (isProtectedCategory(existing.name)) {
-      throw conflict(`„${existing.name}“ ist eine Standardkategorie und kann nicht umbenannt werden.`);
+      throw conflict((m) => m.categoryBuiltinRename(existing.name));
     }
     await assertNameFree(db, name, id);
   }
@@ -219,7 +230,7 @@ export async function updateCategory(db: D1Database, id: number, patch: Category
   try {
     await db.batch(statements);
   } catch (err) {
-    if (isUniqueViolation(err)) throw conflict(`Die Kategorie „${name}“ gibt es schon.`);
+    if (isUniqueViolation(err)) throw conflict((m) => m.categoryExists(name));
     throw err;
   }
   return getCategory(db, id);
@@ -232,7 +243,7 @@ export async function updateCategory(db: D1Database, id: number, patch: Category
 export async function deleteCategory(db: D1Database, id: number): Promise<void> {
   const existing = await getCategory(db, id);
   if (isProtectedCategory(existing.name)) {
-    throw conflict(`„${existing.name}“ ist eine Standardkategorie und kann nicht gelöscht werden.`);
+    throw conflict((m) => m.categoryBuiltinDelete(existing.name));
   }
   const now = nowIso();
   await db.batch([

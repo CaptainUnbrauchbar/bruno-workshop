@@ -5,10 +5,11 @@
 import type { ApiToken, ApiTokenCreated } from '../../shared/schemas';
 import { notFound, validationError } from '../lib/errors';
 import { randomToken, sha256Base64Url } from '../lib/session';
+import { MAX_API_TOKENS } from '../../shared/limits';
 import { nowIso } from './common';
 
 export const API_TOKEN_PREFIX = 'inv_';
-export const MAX_API_TOKENS = 10;
+export { MAX_API_TOKENS } from '../../shared/limits';
 const PREFIX_LENGTH = API_TOKEN_PREFIX.length + 5;
 const LAST_USED_INTERVAL_MS = 60 * 60 * 1000;
 
@@ -27,7 +28,7 @@ export async function listApiTokens(db: D1Database): Promise<ApiToken[]> {
 export async function createApiToken(db: D1Database, name: string): Promise<ApiTokenCreated> {
   const count = await db.prepare('SELECT count(*) AS n FROM api_tokens').first<{ n: number }>();
   if ((count?.n ?? 0) >= MAX_API_TOKENS) {
-    throw validationError(`Höchstens ${MAX_API_TOKENS} Tokens. Lösch erst ein altes.`);
+    throw validationError((m) => m.tooManyTokens);
   }
   const token = API_TOKEN_PREFIX + randomToken(32);
   const row = await db
@@ -43,7 +44,7 @@ export async function createApiToken(db: D1Database, name: string): Promise<ApiT
 
 export async function deleteApiToken(db: D1Database, id: number): Promise<void> {
   const result = await db.prepare('DELETE FROM api_tokens WHERE id = ?').bind(id).run();
-  if (!result.meta.changes) throw notFound(`Token #${id} wurde nicht gefunden.`);
+  if (!result.meta.changes) throw notFound((m) => m.tokenNotFound(id));
 }
 
 /** Gilt das Bearer-Token? Merkt sich die letzte Nutzung (höchstens stündlich). */

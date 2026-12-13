@@ -4,8 +4,9 @@ import { Pencil, Scale } from 'lucide-react';
 import { useState } from 'react';
 import type { Item } from '../../shared/schemas';
 import { useQuantityActions } from '../api/useQuantityActions';
+import { useT } from '../i18n';
 import { cn } from '../lib/cn';
-import { OFFLINE_HINT, useOnline } from '../lib/online';
+import { useOnline } from '../lib/online';
 import { FillBar } from './FillBar';
 import { QuantitySheet } from './QuantitySheet';
 import { StockLevelButtons } from './StockLevel';
@@ -20,12 +21,13 @@ interface QuantityControlsProps {
 }
 
 export function QuantityControls({ item, large = false }: QuantityControlsProps) {
+  const t = useT();
   const { adjust, setQuantity, weigh, setLevel } = useQuantityActions();
   const [sheet, setSheet] = useState<'quantity' | 'weigh' | null>(null);
   const close = () => setSheet(null);
   // Offline: Tasten sperren (Schreiben braucht Netz), Tooltip erklärt warum.
   const online = useOnline();
-  const offline = online ? {} : { disabled: true, title: OFFLINE_HINT };
+  const offline = online ? {} : { disabled: true, title: t.common.offlineHint };
 
   if (item.stock_level !== null) {
     return (
@@ -33,8 +35,8 @@ export function QuantityControls({ item, large = false }: QuantityControlsProps)
         value={item.stock_level}
         onChange={(level) => setLevel(item, level)}
         large={large}
-        label={`Bestand von ${item.name} schätzen`}
-        disabledReason={online ? undefined : OFFLINE_HINT}
+        label={t.stock.estimateFor(item.name)}
+        disabledReason={online ? undefined : t.common.offlineHint}
       />
     );
   }
@@ -52,13 +54,13 @@ export function QuantityControls({ item, large = false }: QuantityControlsProps)
           />
           <button type="button" className="btn btn-secondary" onClick={() => setSheet('weigh')} {...offline}>
             <Scale className="size-5" aria-hidden />
-            Wiegen
+            {t.quantity.weigh}
           </button>
           <button
             type="button"
             className="btn btn-secondary btn-icon"
             onClick={() => setSheet('quantity')}
-            aria-label="Menge ändern"
+            aria-label={t.quantity.change}
             {...offline}
           >
             <Pencil className="size-5" />
@@ -73,8 +75,8 @@ export function QuantityControls({ item, large = false }: QuantityControlsProps)
               className={cn('btn btn-secondary text-lg font-semibold tabular-nums', large && 'min-h-14')}
               onClick={() => adjust(item, step)}
               disabled={!online || (step < 0 && item.quantity <= 0)}
-              title={online ? undefined : OFFLINE_HINT}
-              aria-label={step < 0 ? `${-step} entnehmen` : `${step} hinzufügen`}
+              title={online ? undefined : t.common.offlineHint}
+              aria-label={step < 0 ? t.quantity.take(-step) : t.quantity.add(step)}
             >
               {step < 0 ? `−${-step}` : `+${step}`}
             </button>
@@ -83,7 +85,7 @@ export function QuantityControls({ item, large = false }: QuantityControlsProps)
             type="button"
             className={cn('btn btn-secondary btn-icon', large && 'min-h-14')}
             onClick={() => setSheet('quantity')}
-            aria-label="Menge eingeben"
+            aria-label={t.quantity.enter}
             {...offline}
           >
             <Pencil className="size-5" />

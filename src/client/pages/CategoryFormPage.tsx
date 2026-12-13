@@ -6,10 +6,11 @@ import { useState, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 import {
   MAX_SUMMARY_KEYS,
-  UNIT_SUGGESTIONS,
   isProtectedCategory,
   sameCategory,
+  unitSuggestions,
 } from '../../shared/categories';
+import { CATEGORY_NAME_MAX_LENGTH } from '../../shared/limits';
 import type { Category, CategoryPatch, FieldKind, ItemType } from '../../shared/schemas';
 import { ApiError, errorMessage } from '../api/client';
 import { useCategories, useCreateCategory, useDeleteCategory, useUpdateCategory } from '../api/queries';
@@ -19,7 +20,6 @@ import { FormField, SuggestionChips } from '../components/FormField';
 import { PageHeader } from '../components/PageHeader';
 import { ErrorState } from '../components/QueryState';
 import {
-  FIELD_KIND_LABELS,
   FIELD_UNIT_SUGGESTIONS,
   categoryToForm,
   emptyCategoryForm,
@@ -35,19 +35,20 @@ import {
 } from '../lib/categoryForm';
 import { cn } from '../lib/cn';
 import { hasErrors, type FormErrors } from '../lib/itemForm';
-import { OFFLINE_HINT, useOnline } from '../lib/online';
+import { appName, categoryName, useLanguage, useT } from '../i18n';
+import { useOnline } from '../lib/online';
 import { toast } from '../lib/toast';
-import { APP_NAME } from '../lib/appConfig';
 
 type Mode = 'create' | 'edit';
 
 export function CategoryFormPage({ mode }: { mode: Mode }) {
+  const t = useT();
   const params = useParams();
   const [search] = useSearchParams();
   const { entries, list } = useCategories();
   const id = mode === 'edit' ? Number(params.id) : null;
   const category = id === null ? undefined : list.data?.find((c) => c.id === id);
-  const title = mode === 'edit' ? 'Kategorie bearbeiten' : 'Neue Kategorie';
+  const title = mode === 'edit' ? t.categoryForm.editTitle : t.categories.new;
 
   if (list.isPending) return <PageHeader title={title} back="/categories" />;
   if (list.isError && !list.data) {
@@ -64,14 +65,14 @@ export function CategoryFormPage({ mode }: { mode: Mode }) {
         <PageHeader title={title} back="/categories" />
         <EmptyState
           icon={Tags}
-          title={`Kategorie #${params.id} nicht gefunden`}
+          title={t.categoryForm.notFound(params.id ?? '')}
           action={
             <Link to="/categories" className="btn btn-secondary">
-              Zu den Kategorien
+              {t.categoryForm.toList}
             </Link>
           }
         >
-          Vielleicht wurde sie gelöscht.
+          {t.categoryForm.maybeDeleted}
         </EmptyState>
       </>
     );
@@ -112,6 +113,8 @@ interface CategoryFormProps {
 }
 
 function CategoryForm({ title, initial, category, itemCount }: CategoryFormProps) {
+  const t = useT();
+  const language = useLanguage();
   const [state, setState] = useState(initial);
   const [errors, setErrors] = useState<FormErrors>({});
   const [serverError, setServerError] = useState<string | null>(null);
@@ -154,7 +157,7 @@ function CategoryForm({ title, initial, category, itemCount }: CategoryFormProps
     const { payload, errors: found } = formToCategory(state);
     setErrors(found);
     if (hasErrors(found)) {
-      setServerError('Bitte prüfe die markierten Felder.');
+      setServerError(t.common.checkFields);
       const broken = state.fields.find((f) => found[`field.${f.id}.label`] || found[`field.${f.id}.default`]);
       if (broken) setOpenId(broken.id);
       return;
@@ -164,7 +167,7 @@ function CategoryForm({ title, initial, category, itemCount }: CategoryFormProps
       setServerError(errorMessage(err));
     };
     const onSuccess = (saved: Category) => {
-      toast.success(`Kategorie „${saved.name}“ gespeichert.`);
+      toast.success(t.categoryForm.saved(categoryName(saved.name)));
       leave();
     };
     if (category) {
@@ -189,8 +192,8 @@ function CategoryForm({ title, initial, category, itemCount }: CategoryFormProps
   }
 
   const typeOptions: { value: ItemType; label: string; icon: typeof Boxes }[] = [
-    { value: 'part', label: 'Bauteil', icon: Boxes },
-    { value: 'filament', label: 'Filament', icon: Cylinder },
+    { value: 'part', label: t.categoryForm.typePart, icon: Boxes },
+    { value: 'filament', label: t.categoryForm.typeFilament, icon: Cylinder },
   ];
 
   return (
@@ -202,21 +205,21 @@ function CategoryForm({ title, initial, category, itemCount }: CategoryFormProps
       noValidate
       className="mx-auto max-w-3xl"
     >
-      <title>{`${title} · ${APP_NAME}`}</title>
-      <PageHeader title={title} subtitle={category?.name} back="/categories" />
+      <title>{`${title} · ${appName()}`}</title>
+      <PageHeader title={title} subtitle={category && categoryName(category.name)} back="/categories" />
 
       <div className="space-y-4 px-3 pb-4 lg:px-6">
-        <Section title="Grunddaten">
+        <Section title={t.categoryForm.basics}>
           <FormField
-            label="Name"
+            label={t.categoryForm.name}
             error={errors.name}
             hint={
               fixedName
-                ? 'Standardkategorie – der Name ist fest.'
+                ? t.categoryForm.fixedName
                 : category && itemCount > 0
                   ? itemCount === 1
-                    ? 'Umbenennen ändert auch die Kategorie des zugehörigen Teils.'
-                    : `Umbenennen ändert auch die Kategorie der ${itemCount} zugehörigen Teile.`
+                    ? t.categoryForm.renameOne
+                    : t.categoryForm.renameMany(itemCount)
                   : undefined
             }
           >
@@ -225,11 +228,11 @@ function CategoryForm({ title, initial, category, itemCount }: CategoryFormProps
                 {...field}
                 className={cn('input', errors.name && 'input-invalid')}
                 autoComplete="off"
-                maxLength={100}
+                maxLength={CATEGORY_NAME_MAX_LENGTH}
                 autoFocus={!category}
                 disabled={fixedName}
-                placeholder="z. B. Kabel"
-                value={state.name}
+                placeholder={t.categoryForm.namePlaceholder}
+                value={fixedName ? categoryName(state.name) : state.name}
                 onChange={(e) => setState((s) => ({ ...s, name: e.target.value }))}
               />
             )}
@@ -237,13 +240,14 @@ function CategoryForm({ title, initial, category, itemCount }: CategoryFormProps
 
           {category ? (
             <p className="text-sm">
-              Art: <strong>{filament ? 'Filament' : 'Bauteil'}</strong>
-              <span className="muted"> · nach dem Anlegen fest</span>
+              {t.categoryForm.typeLabel}{' '}
+              <strong>{filament ? t.categoryForm.typeFilament : t.categoryForm.typePart}</strong>
+              <span className="muted"> {t.categoryForm.typeFixed}</span>
             </p>
           ) : (
             <div
               role="radiogroup"
-              aria-label="Art"
+              aria-label={t.categoryForm.type}
               className="grid grid-cols-2 gap-1 rounded-2xl bg-stone-100 p-1 dark:bg-stone-800"
             >
               {typeOptions.map(({ value, label, icon: Icon }) => (
@@ -268,13 +272,14 @@ function CategoryForm({ title, initial, category, itemCount }: CategoryFormProps
           )}
 
           {filament ? (
-            <p className="muted text-sm">
-              Filament wird in g geführt und gewogen. Nenngewicht, Leergewicht und Bruttogewicht sind immer
-              dabei und stehen deshalb nicht in der Liste unten.
-            </p>
+            <p className="muted text-sm">{t.categoryForm.filamentInfo}</p>
           ) : (
             <>
-              <FormField label="Standard-Einheit" error={errors.unit} hint="Für neue Teile dieser Kategorie.">
+              <FormField
+                label={t.categoryForm.defaultUnit}
+                error={errors.unit}
+                hint={t.categoryForm.defaultUnitHint}
+              >
                 {(field) => (
                   <>
                     <input
@@ -286,8 +291,8 @@ function CategoryForm({ title, initial, category, itemCount }: CategoryFormProps
                       onChange={(e) => setState((s) => ({ ...s, unit: e.target.value }))}
                     />
                     <SuggestionChips
-                      label="Einheiten"
-                      options={[...UNIT_SUGGESTIONS]}
+                      label={t.categoryForm.units}
+                      options={unitSuggestions(language)}
                       value={state.unit}
                       onPick={(unit) => setState((s) => ({ ...s, unit }))}
                     />
@@ -302,21 +307,16 @@ function CategoryForm({ title, initial, category, itemCount }: CategoryFormProps
                   onChange={(e) => setState((s) => ({ ...s, estimate: e.target.checked }))}
                 />
                 <span>
-                  <span className="block font-medium">Neue Teile schätzen statt zählen</span>
-                  <span className="muted block text-sm">
-                    Für Kleinteile, die du nicht zählst (Wenig / Mittel / Viel).
-                  </span>
+                  <span className="block font-medium">{t.categoryForm.estimate}</span>
+                  <span className="muted block text-sm">{t.categoryForm.estimateHint}</span>
                 </span>
               </label>
             </>
           )}
         </Section>
 
-        <Section title={`Felder · ${state.fields.length}`}>
-          <p className="muted -mt-2 text-sm">
-            Erscheinen in dieser Reihenfolge beim Anlegen eines Teils. Entfernst du ein Feld, bleiben
-            vorhandene Werte bei den Teilen als weitere Attribute erhalten.
-          </p>
+        <Section title={t.categoryForm.fields(state.fields.length)}>
+          <p className="muted -mt-2 text-sm">{t.categoryForm.fieldsHint}</p>
           {state.fields.length > 0 && (
             <ul className="space-y-2">
               {state.fields.map((draft, index) => (
@@ -342,7 +342,7 @@ function CategoryForm({ title, initial, category, itemCount }: CategoryFormProps
           {errors.summary && <p className="field-error">{errors.summary}</p>}
           <button type="button" className="btn btn-secondary w-full" onClick={addField}>
             <Plus className="size-5" aria-hidden />
-            Feld hinzufügen
+            {t.categoryForm.addField}
           </button>
         </Section>
 
@@ -354,7 +354,7 @@ function CategoryForm({ title, initial, category, itemCount }: CategoryFormProps
             onClick={() => setConfirmDelete(true)}
           >
             <Trash className="size-5" aria-hidden />
-            Kategorie löschen
+            {t.categoryForm.delete}
           </button>
         )}
       </div>
@@ -365,33 +365,24 @@ function CategoryForm({ title, initial, category, itemCount }: CategoryFormProps
             {serverError}
           </p>
         )}
-        {!online && <p className="muted mb-2 text-sm">{OFFLINE_HINT}</p>}
+        {!online && <p className="muted mb-2 text-sm">{t.common.offlineHint}</p>}
         <button type="submit" className="btn btn-primary w-full" disabled={pending || !online}>
-          {pending ? 'Speichere …' : 'Speichern'}
+          {pending ? t.common.saving : t.common.save}
         </button>
       </div>
 
       {category && (
         <ConfirmDialog
           open={confirmDelete}
-          title={`„${category.name}“ löschen?`}
-          message={
-            itemCount > 0 ? (
-              <>
-                {itemCount === 1 ? 'Das Teil darin kommt' : `Die ${itemCount} Teile darin kommen`} nach
-                „Sonstiges“ (Filament nach „Filament“). Ihre Werte bleiben als weitere Attribute erhalten.
-              </>
-            ) : (
-              'Kein Teil benutzt diese Kategorie.'
-            )
-          }
-          confirmLabel="Löschen"
+          title={t.categoryForm.deleteTitle(category.name)}
+          message={itemCount > 0 ? t.categoryForm.deleteItems(itemCount) : t.categoryForm.unused}
+          confirmLabel={t.common.delete}
           pending={remove.isPending}
           onClose={() => setConfirmDelete(false)}
           onConfirm={() =>
             remove.mutate(category.id, {
               onSuccess: () => {
-                toast.success(`Kategorie „${category.name}“ gelöscht.`);
+                toast.success(t.categoryForm.deleted(category.name));
                 setConfirmDelete(false);
                 void navigate('/categories', { replace: true });
               },
@@ -421,13 +412,6 @@ interface FieldEditorProps {
 
 const KINDS: FieldKind[] = ['text', 'number', 'select', 'color'];
 
-const DEFAULT_PLACEHOLDER: Record<FieldKind, string> = {
-  text: 'optional',
-  number: 'optional, z. B. 1,75',
-  select: 'optional, z. B. einer der Werte',
-  color: 'optional, z. B. #1A1A1A',
-};
-
 function FieldEditor({
   draft,
   index,
@@ -443,13 +427,14 @@ function FieldEditor({
   onRemove,
   onToggleSummary,
 }: FieldEditorProps) {
+  const t = useT();
   const key = fieldKey(draft);
   const labelError = errors[`field.${draft.id}.label`];
   const defaultError = errors[`field.${draft.id}.default`];
   const meta = [
-    FIELD_KIND_LABELS[draft.kind],
+    t.categoryForm.kinds[draft.kind],
     draft.kind === 'number' && draft.unit.trim() ? draft.unit.trim() : null,
-    inSummary ? 'auf der Karte' : null,
+    inSummary ? t.categoryForm.onCard : null,
   ]
     .filter(Boolean)
     .join(' · ');
@@ -464,14 +449,14 @@ function FieldEditor({
       >
         <span className="muted w-5 shrink-0 text-right text-sm tabular-nums">{index + 1}.</span>
         <span className="min-w-0 flex-1">
-          <span className="block truncate font-medium">{draft.label.trim() || 'Neues Feld'}</span>
+          <span className="block truncate font-medium">{draft.label.trim() || t.categoryForm.newField}</span>
           <span
             className={cn(
               'block truncate text-xs',
               labelError || defaultError ? 'text-red-700 dark:text-red-400' : 'muted',
             )}
           >
-            {labelError || defaultError ? 'Bitte prüfen' : meta}
+            {labelError || defaultError ? t.categoryForm.check : meta}
           </span>
         </span>
         <ChevronDown
@@ -482,7 +467,7 @@ function FieldEditor({
 
       {open && (
         <div className="space-y-4 border-t border-stone-200 p-3 dark:border-stone-800">
-          <FormField label="Bezeichnung" error={labelError}>
+          <FormField label={t.categoryForm.label} error={labelError}>
             {(field) => (
               <input
                 {...field}
@@ -490,7 +475,7 @@ function FieldEditor({
                 autoComplete="off"
                 autoFocus={autoFocus}
                 maxLength={60}
-                placeholder="z. B. Länge"
+                placeholder={t.categoryForm.labelPlaceholder}
                 value={draft.label}
                 onChange={(e) => onChange({ label: e.target.value })}
               />
@@ -499,7 +484,7 @@ function FieldEditor({
 
           <div>
             <p className="label" id={`${draft.id}-kind`}>
-              Typ
+              {t.categoryForm.type}
             </p>
             <div
               role="radiogroup"
@@ -520,23 +505,15 @@ function FieldEditor({
                       : 'text-stone-600 dark:text-stone-400',
                   )}
                 >
-                  {FIELD_KIND_LABELS[kind]}
+                  {t.categoryForm.kinds[kind]}
                 </button>
               ))}
             </div>
-            <p className="muted mt-1 text-sm">
-              {draft.kind === 'select'
-                ? 'Werte zum Antippen; freie Eingabe bleibt möglich.'
-                : draft.kind === 'color'
-                  ? 'Farbwähler mit Hex-Wert, z. B. für Filament.'
-                  : draft.kind === 'number'
-                    ? 'Zahl, Komma oder Punkt; optional mit Einheit.'
-                    : 'Beliebiger Text; schon benutzte Werte werden vorgeschlagen.'}
-            </p>
+            <p className="muted mt-1 text-sm">{t.categoryForm.kindHints[draft.kind]}</p>
           </div>
 
           {draft.kind === 'number' && (
-            <FormField label="Einheit" hint="optional">
+            <FormField label={t.categoryForm.unit} hint={t.categoryForm.optional}>
               {(field) => (
                 <>
                   <input
@@ -548,7 +525,7 @@ function FieldEditor({
                     onChange={(e) => onChange({ unit: e.target.value })}
                   />
                   <SuggestionChips
-                    label="Einheiten"
+                    label={t.categoryForm.units}
                     options={[...FIELD_UNIT_SUGGESTIONS]}
                     value={draft.unit}
                     onPick={(unit) => onChange({ unit })}
@@ -559,13 +536,13 @@ function FieldEditor({
           )}
 
           {draft.kind === 'select' && (
-            <FormField label="Auswahlwerte" hint="Einer pro Zeile.">
+            <FormField label={t.categoryForm.options} hint={t.categoryForm.optionsHint}>
               {(field) => (
                 <textarea
                   {...field}
                   className="input min-h-28 py-2.5"
                   rows={4}
-                  placeholder={'z. B.\nEdelstahl A2\nMessing'}
+                  placeholder={t.categoryForm.optionsPlaceholder}
                   value={draft.options}
                   onChange={(e) => onChange({ options: e.target.value })}
                 />
@@ -573,14 +550,14 @@ function FieldEditor({
             </FormField>
           )}
 
-          <FormField label="Vorbelegung" error={defaultError} hint="Wird bei neuen Teilen schon eingetragen.">
+          <FormField label={t.categoryForm.default} error={defaultError} hint={t.categoryForm.defaultHint}>
             {(field) => (
               <input
                 {...field}
                 className={cn('input', defaultError && 'input-invalid')}
                 autoComplete="off"
                 inputMode={draft.kind === 'number' ? 'decimal' : undefined}
-                placeholder={DEFAULT_PLACEHOLDER[draft.kind]}
+                placeholder={t.categoryForm.placeholders[draft.kind]}
                 value={draft.defaultValue}
                 onChange={(e) => onChange({ defaultValue: e.target.value })}
               />
@@ -596,16 +573,16 @@ function FieldEditor({
               onChange={onToggleSummary}
             />
             <span>
-              Auf der Karte zeigen
+              {t.categoryForm.showOnCard}
               {!inSummary && summaryFull && (
-                <span className="muted block text-sm">Schon {MAX_SUMMARY_KEYS} Felder auf der Karte.</span>
+                <span className="muted block text-sm">{t.categoryForm.cardFull(MAX_SUMMARY_KEYS)}</span>
               )}
             </span>
           </label>
 
           <p className="muted text-xs break-all">
-            Schlüssel: <code>{key ?? '–'}</code>
-            {draft.fixedKey && ' · bleibt fest, damit vorhandene Werte zugeordnet bleiben'}
+            {t.categoryForm.key} <code>{key ?? '–'}</code>
+            {draft.fixedKey && t.categoryForm.keyFixed}
           </p>
 
           <div className="grid grid-cols-3 gap-2">
@@ -614,29 +591,29 @@ function FieldEditor({
               className="btn btn-secondary px-2"
               disabled={index === 0}
               onClick={() => onMove(-1)}
-              aria-label="Feld nach oben"
+              aria-label={t.categoryForm.moveUp}
             >
               <ArrowUp className="size-5" aria-hidden />
-              <span className="max-sm:sr-only">Nach oben</span>
+              <span className="max-sm:sr-only">{t.categoryForm.up}</span>
             </button>
             <button
               type="button"
               className="btn btn-secondary px-2"
               disabled={index === total - 1}
               onClick={() => onMove(1)}
-              aria-label="Feld nach unten"
+              aria-label={t.categoryForm.moveDown}
             >
               <ArrowDown className="size-5" aria-hidden />
-              <span className="max-sm:sr-only">Nach unten</span>
+              <span className="max-sm:sr-only">{t.categoryForm.down}</span>
             </button>
             <button
               type="button"
               className="btn btn-ghost px-2 text-red-700 dark:text-red-400"
               onClick={onRemove}
-              aria-label="Feld entfernen"
+              aria-label={t.categoryForm.removeField}
             >
               <Trash className="size-5" aria-hidden />
-              <span className="max-sm:sr-only">Entfernen</span>
+              <span className="max-sm:sr-only">{t.categoryForm.remove}</span>
             </button>
           </div>
         </div>

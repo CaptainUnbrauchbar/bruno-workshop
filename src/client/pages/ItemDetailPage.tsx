@@ -4,8 +4,7 @@ import { Camera, Copy, MapPin, PackageX, Pencil, Printer, Trash, X } from 'lucid
 import { useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { numberAttribute } from '../../shared/filament';
-import { formatDateTime, formatNumber, formatQuantity } from '../../shared/format';
-import { formatPrice, pricePerKg, stockValue } from '../../shared/price';
+import { pricePerKg, stockValue } from '../../shared/price';
 import type { Item } from '../../shared/schemas';
 import { useCategoryIndex, useDeleteItem, useItem } from '../api/queries';
 import { ColorSwatch } from '../components/ColorSwatch';
@@ -18,12 +17,13 @@ import { QuantityControls } from '../components/QuantityControls';
 import { StockLevelGauge } from '../components/StockLevel';
 import { ErrorState } from '../components/QueryState';
 import { attributeRows, isValidHex } from '../lib/attributes';
-import { OFFLINE_HINT, useOnline } from '../lib/online';
+import { appName, categoryName, useT, type Messages } from '../i18n';
+import { formatDateTime, formatNumber, formatPrice, formatQuantity } from '../lib/format';
+import { useOnline } from '../lib/online';
 import { toast } from '../lib/toast';
-import { APP_NAME } from '../lib/appConfig';
 
 /** Zeilen für „Kosten“: Preis, bei Filament Preis je kg, und der Wert des Bestands. */
-function costRows(item: Item): { label: string; value: string }[] {
+function costRows(t: Messages, item: Item): { label: string; value: string }[] {
   if (item.price === null) return [];
   const value = stockValue(item);
   if (item.item_type === 'filament') {
@@ -31,23 +31,24 @@ function costRows(item: Item): { label: string; value: string }[] {
     const perKg = pricePerKg(item.price, nenn);
     return [
       {
-        label: 'Preis der Spule',
+        label: t.itemDetail.spoolPrice,
         value:
           nenn !== undefined
-            ? `${formatPrice(item.price)} für ${formatNumber(nenn)} g`
+            ? t.itemDetail.priceFor(formatPrice(item.price), formatNumber(nenn))
             : formatPrice(item.price),
       },
-      ...(perKg !== null ? [{ label: 'Preis je kg', value: formatPrice(perKg) }] : []),
-      ...(value !== null ? [{ label: 'Wert des Rests', value: `≈ ${formatPrice(value)}` }] : []),
+      ...(perKg !== null ? [{ label: t.itemDetail.perKg, value: formatPrice(perKg) }] : []),
+      ...(value !== null ? [{ label: t.itemDetail.remainingValue, value: `≈ ${formatPrice(value)}` }] : []),
     ];
   }
   return [
-    { label: `Preis pro ${item.unit}`, value: formatPrice(item.price) },
-    ...(value !== null ? [{ label: 'Wert des Bestands', value: formatPrice(value) }] : []),
+    { label: t.itemDetail.perUnit(item.unit), value: formatPrice(item.price) },
+    ...(value !== null ? [{ label: t.itemDetail.stockValue, value: formatPrice(value) }] : []),
   ];
 }
 
 export function ItemDetailPage() {
+  const t = useT();
   const params = useParams();
   const id = Number(params.id);
   const { data: item, isPending, isError, error, refetch } = useItem(id);
@@ -67,14 +68,14 @@ export function ItemDetailPage() {
       <Link
         to={listUrl}
         className="btn btn-ghost btn-icon hidden lg:inline-flex"
-        aria-label="Detail schließen"
+        aria-label={t.itemDetail.close}
       >
         <X className="size-5" />
       </Link>
     </header>
   );
 
-  if (isPending) return header('Lade …');
+  if (isPending) return header(t.common.loading);
   if (isError)
     return (
       <>
@@ -88,26 +89,26 @@ export function ItemDetailPage() {
         {header()}
         <EmptyState
           icon={PackageX}
-          title={`Teil #${params.id} nicht gefunden`}
+          title={t.itemDetail.notFound(params.id ?? '')}
           action={
             <Link to={listUrl} className="btn btn-secondary">
-              Zur Liste
+              {t.itemDetail.toList}
             </Link>
           }
         >
-          Vielleicht wurde es gelöscht.
+          {t.itemDetail.maybeDeleted}
         </EmptyState>
       </>
     );
   }
 
   const rows = attributeRows(categoryIndex, item);
-  const costs = costRows(item);
+  const costs = costRows(t, item);
 
   return (
     <article className="pb-8">
-      <title>{`${item.name} · ${APP_NAME}`}</title>
-      {header(`#${item.id} · ${item.category}`)}
+      <title>{`${item.name} · ${appName()}`}</title>
+      {header(`#${item.id} · ${categoryName(item.category)}`)}
 
       <div className="space-y-5 px-4 pt-2 lg:px-6">
         <div className="flex gap-4">
@@ -115,7 +116,7 @@ export function ItemDetailPage() {
             type="button"
             className="relative shrink-0 self-start rounded-xl"
             onClick={() => setPhotoOpen(true)}
-            aria-label={item.image_key ? 'Foto ansehen oder ändern' : 'Foto hinzufügen'}
+            aria-label={item.image_key ? t.itemDetail.photoChange : t.itemDetail.photoAdd}
           >
             <ItemThumb item={item} className="size-20 sm:size-24" />
             {!item.image_key && (
@@ -139,21 +140,21 @@ export function ItemDetailPage() {
             ) : (
               <p className="muted flex min-h-12 items-center gap-1 text-sm">
                 <MapPin className="size-4 shrink-0" aria-hidden />
-                Kein Lagerort
+                {t.item.noLocation}
               </p>
             )}
           </div>
         </div>
 
-        <section className="card space-y-3 p-4" aria-label="Bestand">
+        <section className="card space-y-3 p-4" aria-label={t.itemDetail.stock}>
           <div className="flex items-end justify-between gap-3">
             <div>
               <p className="muted text-sm">
                 {item.item_type === 'filament'
-                  ? 'Restgewicht'
+                  ? t.weigh.net
                   : item.stock_level
-                    ? 'Bestand (geschätzt)'
-                    : 'Bestand'}
+                    ? t.itemDetail.stockEstimated
+                    : t.itemDetail.stock}
               </p>
               {item.stock_level !== null ? (
                 <div className="mt-1">
@@ -166,10 +167,10 @@ export function ItemDetailPage() {
               )}
             </div>
             <div className="text-right text-sm">
-              {item.is_low && <span className="badge-low mb-1">Bald leer</span>}
+              {item.is_low && <span className="badge-low mb-1">{t.item.lowBadge}</span>}
               {item.stock_level === null && item.min_quantity !== null && (
                 <p className="muted">
-                  Mindestens {formatQuantity({ quantity: item.min_quantity, unit: item.unit })}
+                  {t.itemDetail.min(formatQuantity({ quantity: item.min_quantity, unit: item.unit }))}
                 </p>
               )}
             </div>
@@ -183,7 +184,7 @@ export function ItemDetailPage() {
               id="attr-heading"
               className="mb-2 text-sm font-semibold tracking-wide text-stone-500 uppercase dark:text-stone-400"
             >
-              Eigenschaften
+              {t.item.properties}
             </h2>
             <dl className="card divide-y divide-stone-200 dark:divide-stone-800">
               {rows.map((row) => (
@@ -207,7 +208,7 @@ export function ItemDetailPage() {
               id="cost-heading"
               className="mb-2 text-sm font-semibold tracking-wide text-stone-500 uppercase dark:text-stone-400"
             >
-              Kosten
+              {t.itemDetail.costs}
             </h2>
             <dl className="card divide-y divide-stone-200 dark:divide-stone-800">
               {costs.map((row) => (
@@ -226,7 +227,7 @@ export function ItemDetailPage() {
               id="notes-heading"
               className="mb-2 text-sm font-semibold tracking-wide text-stone-500 uppercase dark:text-stone-400"
             >
-              Notizen
+              {t.itemDetail.notes}
             </h2>
             <p className="card p-4 whitespace-pre-wrap">{item.notes}</p>
           </section>
@@ -235,52 +236,51 @@ export function ItemDetailPage() {
         <div className="grid grid-cols-2 gap-2">
           <Link to={`/item/${item.id}/edit`} className="btn btn-secondary">
             <Pencil className="size-5" aria-hidden />
-            Bearbeiten
+            {t.common.edit}
           </Link>
           <Link to={`/item/new?duplicate=${item.id}`} className="btn btn-secondary">
             <Copy className="size-5" aria-hidden />
-            Duplizieren
+            {t.itemDetail.duplicate}
           </Link>
           <Link to={`/print-labels?items=${item.id}`} className="btn btn-secondary">
             <Printer className="size-5" aria-hidden />
-            Etikett
+            {t.common.label}
           </Link>
           <button
             type="button"
             className="btn btn-secondary text-red-700 dark:text-red-400"
             onClick={() => setConfirmDelete(true)}
             disabled={!online}
-            title={online ? undefined : OFFLINE_HINT}
+            title={online ? undefined : t.common.offlineHint}
           >
             <Trash className="size-5" aria-hidden />
-            Löschen
+            {t.common.delete}
           </button>
         </div>
 
         <p className="muted text-xs">
-          #{item.id} · {item.category} · angelegt {formatDateTime(item.created_at)} · geändert{' '}
-          {formatDateTime(item.updated_at)}
+          {t.itemDetail.meta(
+            item.id,
+            categoryName(item.category),
+            formatDateTime(item.created_at),
+            formatDateTime(item.updated_at),
+          )}
         </p>
       </div>
 
       <PhotoSheet item={item} open={photoOpen} onClose={() => setPhotoOpen(false)} />
       <ConfirmDialog
         open={confirmDelete}
-        title="Teil löschen?"
-        message={
-          <>
-            „{item.name}“ wird endgültig gelöscht. Die Nummer #{item.id} wird nicht neu vergeben, gedruckte
-            Etiketten zeigen dann ins Leere.
-          </>
-        }
-        confirmLabel="Löschen"
+        title={t.itemDetail.deleteTitle}
+        message={t.itemDetail.deleteMessage(item.name, item.id)}
+        confirmLabel={t.common.delete}
         pending={remove.isPending}
         onClose={() => setConfirmDelete(false)}
         onConfirm={() =>
           remove.mutate(item.id, {
             onSuccess: () => {
               setConfirmDelete(false);
-              toast.success(`„${item.name}“ gelöscht.`);
+              toast.success(t.common.deleted(item.name));
               void navigate(listUrl, { replace: true });
             },
           })

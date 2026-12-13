@@ -4,11 +4,16 @@
 import { Boxes, Cylinder, LoaderCircle, PackageX, Trash, WandSparkles } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
-import { FILAMENT_WEIGHT_KEYS, UNIT_SUGGESTIONS, type CategoryIndex } from '../../shared/categories';
+import {
+  DEFAULT_UNITS,
+  FILAMENT_WEIGHT_KEYS,
+  unitSuggestions,
+  type CategoryIndex,
+} from '../../shared/categories';
 import { fillPercent, netWeight, numberAttribute } from '../../shared/filament';
-import { formatNumber, parseNumber } from '../../shared/format';
+import { parseNumber } from '../../shared/format';
 import { imageUrl } from '../../shared/images';
-import { SPOOL_SIZES_G, formatPrice, pricePerKg, stockValue } from '../../shared/price';
+import { SPOOL_SIZES_G, pricePerKg, stockValue } from '../../shared/price';
 import { spoolsFor } from '../../shared/spools';
 import type { Item, ItemType } from '../../shared/schemas';
 import { ApiError, errorMessage } from '../api/client';
@@ -52,13 +57,15 @@ import {
   type FormErrors,
   type ItemFormState,
 } from '../lib/itemForm';
-import { OFFLINE_HINT, useOnline } from '../lib/online';
+import { appName, categoryName, categoryValue, useLanguage, useT } from '../i18n';
+import { compareText, formatNumber, formatPrice } from '../lib/format';
+import { useOnline } from '../lib/online';
 import { toast } from '../lib/toast';
-import { APP_NAME } from '../lib/appConfig';
 
 type Mode = 'create' | 'edit';
 
 export function ItemFormPage({ mode }: { mode: Mode }) {
+  const t = useT();
   const params = useParams();
   const [search] = useSearchParams();
   const { data: items, isPending, isError, error, refetch } = useItems();
@@ -69,7 +76,8 @@ export function ItemFormPage({ mode }: { mode: Mode }) {
   const sourceId = editId ?? duplicateId;
   const source = sourceId === null ? undefined : items?.find((i) => i.id === sourceId);
 
-  const title = mode === 'edit' ? 'Teil bearbeiten' : duplicateId ? 'Teil duplizieren' : 'Neues Teil';
+  const title =
+    mode === 'edit' ? t.itemForm.editTitle : duplicateId ? t.itemForm.duplicateTitle : t.nav.newItem;
   const back = mode === 'edit' && editId ? `/item/${editId}` : '/';
 
   // Ohne Kategorien fehlen Felder und Standardwerte. Schlägt das Laden fehl (offline ohne Cache), geht es ohne.
@@ -87,10 +95,10 @@ export function ItemFormPage({ mode }: { mode: Mode }) {
         <PageHeader title={title} back="/" />
         <EmptyState
           icon={PackageX}
-          title={`Teil #${sourceId} nicht gefunden`}
+          title={t.itemDetail.notFound(String(sourceId))}
           action={
             <Link to="/" className="btn btn-secondary">
-              Zur Liste
+              {t.itemDetail.toList}
             </Link>
           }
         />
@@ -153,6 +161,8 @@ interface ItemFormProps {
 }
 
 function ItemForm({ mode, title, back, initial, original }: ItemFormProps) {
+  const t = useT();
+  const language = useLanguage();
   const [state, setState] = useState(initial);
   const [errors, setErrors] = useState<FormErrors>({});
   const [serverError, setServerError] = useState<string | null>(null);
@@ -187,7 +197,7 @@ function ItemForm({ mode, title, back, initial, original }: ItemFormProps) {
       setPhoto({ blob, url: URL.createObjectURL(blob) });
       setRemovePhoto(false);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Das Foto konnte nicht verarbeitet werden.');
+      toast.error(err instanceof Error ? err.message : t.photo.processFailed);
     } finally {
       setPhotoBusy(false);
     }
@@ -206,9 +216,9 @@ function ItemForm({ mode, title, back, initial, original }: ItemFormProps) {
   const nameHint = !isFilament
     ? undefined
     : state.autoName
-      ? 'Entsteht aus Material, Zusatz und Farbe. Für eine Ausnahme einfach überschreiben.'
+      ? t.itemForm.nameHintAuto
       : offerAutoName
-        ? 'Eigener Name, folgt nicht mehr Material, Zusatz und Farbe.'
+        ? t.itemForm.nameHintCustom
         : undefined;
 
   const set = <K extends keyof ItemFormState>(key: K, value: ItemFormState[K]) =>
@@ -217,12 +227,12 @@ function ItemForm({ mode, title, back, initial, original }: ItemFormProps) {
 
   // Passende Kategorien: meistbenutzte zuerst, dann alphabetisch.
   const categorySuggestions = useMemo(() => {
-    const needle = state.category.trim().toLowerCase();
+    const needle = categoryName(state.category).trim().toLowerCase();
     return entries
       .filter((e) => (e.category ? e.category.item_type === state.item_type : e.types.has(state.item_type)))
-      .filter((e) => needle === '' || e.name.toLowerCase().includes(needle))
-      .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, 'de'))
-      .map((e) => e.name)
+      .filter((e) => needle === '' || categoryName(e.name).toLowerCase().includes(needle))
+      .sort((a, b) => b.count - a.count || compareText(a.name, b.name))
+      .map((e) => categoryName(e.name))
       .slice(0, 14);
   }, [entries, state.item_type, state.category]);
 
@@ -263,7 +273,7 @@ function ItemForm({ mode, title, back, initial, original }: ItemFormProps) {
           unit="€"
           inputMode="decimal"
           autoComplete="off"
-          placeholder="optional"
+          placeholder={t.categoryForm.optional}
           invalid={Boolean(errors.price)}
           value={state.price}
           onChange={(e) => set('price', e.target.value)}
@@ -290,7 +300,7 @@ function ItemForm({ mode, title, back, initial, original }: ItemFormProps) {
 
   function afterSave(item: Item, next: boolean) {
     if (next) {
-      toast.success(`„${item.name}“ gespeichert. Weiter mit dem nächsten Teil.`);
+      toast.success(t.itemForm.savedNext(item.name));
       // Gleiche Kategorie, gleicher Ort, gleiche Einheit und Bestandsart – nur Name und Werte leeren.
       setState((s) => ({
         ...emptyForm(index, { item_type: s.item_type, category: s.category, location_id: s.location_id }),
@@ -313,7 +323,7 @@ function ItemForm({ mode, title, back, initial, original }: ItemFormProps) {
     const { payload, errors: found } = formToPayload(index, state, original);
     setErrors(found);
     if (hasErrors(found)) {
-      setServerError('Bitte prüfe die markierten Felder.');
+      setServerError(t.common.checkFields);
       return;
     }
     const onError = (err: unknown) => {
@@ -331,7 +341,7 @@ function ItemForm({ mode, title, back, initial, original }: ItemFormProps) {
   }
 
   const properties = template && template.fields.some((f) => !FILAMENT_WEIGHT_KEYS.includes(f.key)) && (
-    <Section title={`Eigenschaften · ${template.name}`}>
+    <Section title={t.itemForm.properties(categoryName(template.name))}>
       <CategoryFields
         template={template}
         values={state.fields}
@@ -344,8 +354,8 @@ function ItemForm({ mode, title, back, initial, original }: ItemFormProps) {
   );
 
   const typeOptions: { value: ItemType; label: string; icon: typeof Boxes }[] = [
-    { value: 'part', label: 'Bauteil', icon: Boxes },
-    { value: 'filament', label: 'Filament', icon: Cylinder },
+    { value: 'part', label: t.categoryForm.typePart, icon: Boxes },
+    { value: 'filament', label: t.categoryForm.typeFilament, icon: Cylinder },
   ];
 
   return (
@@ -357,13 +367,13 @@ function ItemForm({ mode, title, back, initial, original }: ItemFormProps) {
       noValidate
       className="mx-auto max-w-3xl"
     >
-      <title>{`${title} · ${APP_NAME}`}</title>
+      <title>{`${title} · ${appName()}`}</title>
       <PageHeader title={title} back={back} />
 
       <div className="space-y-4 px-3 pb-4 lg:px-6">
         <div
           role="radiogroup"
-          aria-label="Art"
+          aria-label={t.categoryForm.type}
           className="grid grid-cols-2 gap-1 rounded-2xl bg-stone-200 p-1 dark:bg-stone-800"
         >
           {typeOptions.map(({ value, label, icon: Icon }) => (
@@ -386,8 +396,8 @@ function ItemForm({ mode, title, back, initial, original }: ItemFormProps) {
           ))}
         </div>
 
-        <Section title="Grunddaten">
-          <FormField label="Name" error={errors.name} hint={nameHint}>
+        <Section title={t.categoryForm.basics}>
+          <FormField label={t.categoryForm.name} error={errors.name} hint={nameHint}>
             {(field) => (
               <>
                 <input
@@ -396,11 +406,7 @@ function ItemForm({ mode, title, back, initial, original }: ItemFormProps) {
                   className={cn('input', errors.name && 'input-invalid')}
                   autoFocus={mode === 'create' && !original && !isFilament}
                   autoComplete="off"
-                  placeholder={
-                    isFilament
-                      ? 'Entsteht aus Material, Zusatz und Farbe'
-                      : 'z. B. Zylinderkopfschraube M3×10'
-                  }
+                  placeholder={isFilament ? t.itemForm.namePlaceholderFilament : t.itemForm.namePlaceholder}
                   value={effectiveName(state)}
                   onChange={(e) => setState((s) => changeName(s, e.target.value))}
                 />
@@ -411,7 +417,7 @@ function ItemForm({ mode, title, back, initial, original }: ItemFormProps) {
                     onClick={() => setState(resetAutoName)}
                   >
                     <WandSparkles className="size-4 shrink-0" aria-hidden />
-                    <span className="truncate">Automatisch: {builtName}</span>
+                    <span className="truncate">{t.itemForm.auto(builtName)}</span>
                   </button>
                 )}
               </>
@@ -419,13 +425,9 @@ function ItemForm({ mode, title, back, initial, original }: ItemFormProps) {
           </FormField>
 
           <FormField
-            label="Kategorie"
+            label={t.filter.category}
             error={errors.category}
-            hint={
-              isNewCategory
-                ? 'Neue Kategorie – wird beim Speichern angelegt. Felder dafür legst du unter Mehr › Kategorien fest.'
-                : undefined
-            }
+            hint={isNewCategory ? t.itemForm.categoryNewHint : undefined}
           >
             {(field) => (
               <>
@@ -433,21 +435,21 @@ function ItemForm({ mode, title, back, initial, original }: ItemFormProps) {
                   {...field}
                   className="input"
                   autoComplete="off"
-                  placeholder="z. B. Schrauben"
-                  value={state.category}
-                  onChange={(e) => setState((s) => changeCategory(index, s, e.target.value))}
+                  placeholder={t.itemForm.categoryPlaceholder}
+                  value={categoryName(state.category)}
+                  onChange={(e) => setState((s) => changeCategory(index, s, categoryValue(e.target.value)))}
                 />
                 <SuggestionChips
-                  label="Kategorie-Vorschläge"
+                  label={t.itemForm.categorySuggestions}
                   options={categorySuggestions}
-                  value={state.category}
-                  onPick={(name) => setState((s) => changeCategory(index, s, name))}
+                  value={categoryName(state.category)}
+                  onPick={(name) => setState((s) => changeCategory(index, s, categoryValue(name)))}
                 />
               </>
             )}
           </FormField>
 
-          <FormField label="Lagerort">
+          <FormField label={t.itemForm.location}>
             {(field) => (
               <LocationPicker
                 id={field.id}
@@ -458,15 +460,15 @@ function ItemForm({ mode, title, back, initial, original }: ItemFormProps) {
           </FormField>
         </Section>
 
-        <Section title="Foto">
+        <Section title={t.photo.title}>
           <div className="flex items-center gap-4">
             <div className="flex size-24 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-stone-100 dark:bg-stone-800">
               {photoBusy ? (
-                <LoaderCircle className="muted size-6 animate-spin" aria-label="Verkleinere Foto …" />
+                <LoaderCircle className="muted size-6 animate-spin" aria-label={t.photo.shrinking} />
               ) : photoPreview ? (
-                <img src={photoPreview} alt="Vorschau" className="size-full object-cover" />
+                <img src={photoPreview} alt={t.itemForm.preview} className="size-full object-cover" />
               ) : (
-                <span className="muted px-2 text-center text-xs">Kein Foto</span>
+                <span className="muted px-2 text-center text-xs">{t.itemForm.noPhoto}</span>
               )}
             </div>
             <div className="min-w-0 flex-1 space-y-2">
@@ -481,27 +483,25 @@ function ItemForm({ mode, title, back, initial, original }: ItemFormProps) {
                   }}
                 >
                   <Trash className="size-4" aria-hidden />
-                  Foto entfernen
+                  {t.photo.remove}
                 </button>
               )}
             </div>
           </div>
-          {photo && (
-            <p className="muted text-xs">Wird beim Speichern hochgeladen ({formatKb(photo.blob.size)}).</p>
-          )}
+          {photo && <p className="muted text-xs">{t.itemForm.uploadOnSave(formatKb(photo.blob.size))}</p>}
         </Section>
 
         {isFilament && properties}
 
         {isFilament && (
-          <Section title="Kauf">
+          <Section title={t.itemForm.purchase}>
             <div className="grid items-start gap-4 sm:grid-cols-2">
-              {priceInput('Preis der Spule', 'Was die ganze Spule gekostet hat.')}
+              {priceInput(t.itemDetail.spoolPrice, t.itemForm.spoolPriceHint)}
               {nennField && (
                 <FormField
                   label={nennField.label}
                   error={errors['fields.nenngewicht_g']}
-                  hint="Filament laut Packung, ohne Spule."
+                  hint={t.itemForm.nominalHint}
                 >
                   {(field) => (
                     <>
@@ -517,7 +517,7 @@ function ItemForm({ mode, title, back, initial, original }: ItemFormProps) {
                       <div
                         className="mt-2 flex flex-wrap gap-2"
                         role="group"
-                        aria-label="Übliche Spulengrößen"
+                        aria-label={t.itemForm.spoolSizes}
                       >
                         {SPOOL_SIZES_G.map((grams) => {
                           const active = parseNumber(state.fields.nenngewicht_g ?? '') === grams;
@@ -541,11 +541,12 @@ function ItemForm({ mode, title, back, initial, original }: ItemFormProps) {
             </div>
             {perKg !== null && (
               <p className="rounded-2xl bg-stone-100 p-3 text-sm dark:bg-stone-800">
-                <strong className="tabular-nums">{formatPrice(perKg)}</strong> pro kg
+                <strong className="tabular-nums">{formatPrice(perKg)}</strong> {t.itemForm.perKg}
                 {liveValue !== null && (
                   <>
                     {' '}
-                    · Rest der Spule ≈ <strong className="tabular-nums">{formatPrice(liveValue)}</strong>
+                    · {t.itemForm.restValue}{' '}
+                    <strong className="tabular-nums">{formatPrice(liveValue)}</strong>
                   </>
                 )}
               </p>
@@ -554,7 +555,7 @@ function ItemForm({ mode, title, back, initial, original }: ItemFormProps) {
         )}
 
         {isFilament ? (
-          <Section title="Gewicht">
+          <Section title={t.itemForm.weight}>
             <div className="grid items-start gap-4 sm:grid-cols-2">
               {weightFields?.map((f) => (
                 <FormField key={f.key} label={f.label} error={errors[`fields.${f.key}`]}>
@@ -584,19 +585,15 @@ function ItemForm({ mode, title, back, initial, original }: ItemFormProps) {
             {computedNet !== undefined ? (
               <div className="rounded-2xl bg-stone-100 p-3 dark:bg-stone-800">
                 <p className="text-sm">
-                  Restgewicht <strong className="tabular-nums">{formatNumber(computedNet)} g</strong>
+                  {t.weigh.net} <strong className="tabular-nums">{formatNumber(computedNet)} g</strong>
                   {fillPercent(computedNet, nenn) !== null && (
-                    <> · {formatNumber(Math.round(fillPercent(computedNet, nenn) ?? 0))} %</>
+                    <> · {t.fill.percent(formatNumber(Math.round(fillPercent(computedNet, nenn) ?? 0)))}</>
                   )}
                 </p>
                 <FillBar quantity={computedNet} attributes={liveAttributes} className="mt-2" />
               </div>
             ) : (
-              <FormField
-                label="Restgewicht"
-                error={errors.quantity}
-                hint="Oder Leer- und Bruttogewicht eintragen, dann wird es berechnet."
-              >
+              <FormField label={t.weigh.net} error={errors.quantity} hint={t.itemForm.remainingHint}>
                 {(field) => (
                   <UnitInput
                     {...field}
@@ -611,9 +608,9 @@ function ItemForm({ mode, title, back, initial, original }: ItemFormProps) {
               </FormField>
             )}
             <FormField
-              label="Mindestbestand"
+              label={t.itemForm.minStock}
               error={errors.min_quantity}
-              hint="Darunter gilt die Spule als „bald leer“."
+              hint={t.itemForm.minStockFilamentHint}
             >
               {(field) => (
                 <UnitInput
@@ -629,16 +626,16 @@ function ItemForm({ mode, title, back, initial, original }: ItemFormProps) {
             </FormField>
           </Section>
         ) : (
-          <Section title="Bestand">
+          <Section title={t.itemDetail.stock}>
             <div
               role="radiogroup"
-              aria-label="Bestand erfassen"
+              aria-label={t.itemForm.stockMode}
               className="grid grid-cols-2 gap-1 rounded-2xl bg-stone-100 p-1 dark:bg-stone-800"
             >
               {(
                 [
-                  ['count', 'Zählen'],
-                  ['estimate', 'Schätzen'],
+                  ['count', t.itemForm.count],
+                  ['estimate', t.itemForm.estimate],
                 ] as const
               ).map(([mode, label]) => {
                 const active = (mode === 'estimate') === (state.stock_level !== null);
@@ -664,16 +661,14 @@ function ItemForm({ mode, title, back, initial, original }: ItemFormProps) {
                 <StockLevelButtons
                   value={state.stock_level}
                   onChange={(level) => setState((s) => ({ ...s, stock_level: level, autoStockMode: false }))}
-                  label="Geschätzter Bestand"
+                  label={t.itemForm.estimatedStock}
                 />
-                <p className="muted text-sm">
-                  Für Teile, die du nicht zählen willst. Bei „Wenig“ erscheint das Teil unter „Bald leer“.
-                </p>
+                <p className="muted text-sm">{t.itemForm.estimateHint}</p>
               </div>
             ) : (
               <>
                 <div className="grid grid-cols-2 gap-4">
-                  <FormField label="Menge" error={errors.quantity}>
+                  <FormField label={t.itemForm.quantity} error={errors.quantity}>
                     {(field) => (
                       <UnitInput
                         {...field}
@@ -687,14 +682,14 @@ function ItemForm({ mode, title, back, initial, original }: ItemFormProps) {
                       />
                     )}
                   </FormField>
-                  <FormField label="Mindestbestand" error={errors.min_quantity}>
+                  <FormField label={t.itemForm.minStock} error={errors.min_quantity}>
                     {(field) => (
                       <UnitInput
                         {...field}
                         unit={state.unit}
                         inputMode="decimal"
                         autoComplete="off"
-                        placeholder="optional"
+                        placeholder={t.categoryForm.optional}
                         invalid={Boolean(errors.min_quantity)}
                         value={state.min_quantity}
                         onChange={(e) => set('min_quantity', e.target.value)}
@@ -702,7 +697,7 @@ function ItemForm({ mode, title, back, initial, original }: ItemFormProps) {
                     )}
                   </FormField>
                 </div>
-                <FormField label="Einheit" error={errors.unit}>
+                <FormField label={t.categoryForm.unit} error={errors.unit}>
                   {(field) => (
                     <>
                       <input
@@ -714,8 +709,8 @@ function ItemForm({ mode, title, back, initial, original }: ItemFormProps) {
                         onChange={(e) => set('unit', e.target.value)}
                       />
                       <SuggestionChips
-                        label="Einheiten"
-                        options={[...UNIT_SUGGESTIONS]}
+                        label={t.categoryForm.units}
+                        options={unitSuggestions(language)}
                         value={state.unit}
                         onPick={(u) => set('unit', u)}
                       />
@@ -730,33 +725,31 @@ function ItemForm({ mode, title, back, initial, original }: ItemFormProps) {
         {!isFilament && properties}
 
         {!isFilament && (
-          <Section title="Kosten">
+          <Section title={t.itemDetail.costs}>
             {priceInput(
-              `Preis pro ${state.unit.trim() || 'Stk'}`,
+              t.itemDetail.perUnit(state.unit.trim() || DEFAULT_UNITS[language]),
               liveValue !== null ? (
                 <>
-                  Bestand ≈ <strong className="tabular-nums">{formatPrice(liveValue)}</strong>
+                  {t.itemForm.stockValue} <strong className="tabular-nums">{formatPrice(liveValue)}</strong>
                 </>
               ) : (
-                'Optional. Bei Packungen: Preis ÷ Anzahl, z. B. 12 € für 100 Stk = 0,12.'
+                t.itemForm.priceHint
               ),
             )}
           </Section>
         )}
 
-        <Section title="Weitere Attribute">
-          <p className="muted -mt-2 text-sm">
-            Alles, was die Vorlage nicht abdeckt, z. B. „Farbe“ oder „Länge (mm)“.
-          </p>
+        <Section title={t.itemForm.extras}>
+          <p className="muted -mt-2 text-sm">{t.itemForm.extrasHint}</p>
           <AttributeEditor rows={state.extras} errors={errors} onChange={(rows) => set('extras', rows)} />
         </Section>
 
-        <Section title="Notizen">
+        <Section title={t.itemDetail.notes}>
           <textarea
             className="input min-h-24 py-2.5"
-            aria-label="Notizen"
+            aria-label={t.itemDetail.notes}
             rows={3}
-            placeholder="z. B. Bezugsquelle, Verwendung"
+            placeholder={t.itemForm.notesPlaceholder}
             value={state.notes}
             onChange={(e) => set('notes', e.target.value)}
           />
@@ -769,7 +762,7 @@ function ItemForm({ mode, title, back, initial, original }: ItemFormProps) {
             {serverError}
           </p>
         )}
-        {!online && <p className="muted mb-2 text-sm">{OFFLINE_HINT}</p>}
+        {!online && <p className="muted mb-2 text-sm">{t.common.offlineHint}</p>}
         <div className="flex gap-2">
           {mode === 'create' && (
             <button
@@ -778,11 +771,11 @@ function ItemForm({ mode, title, back, initial, original }: ItemFormProps) {
               disabled={pending || !online}
               onClick={() => save(true)}
             >
-              Speichern & nächstes
+              {t.itemForm.saveNext}
             </button>
           )}
           <button type="submit" className="btn btn-primary flex-1" disabled={pending || !online}>
-            {pending ? 'Speichere …' : 'Speichern'}
+            {pending ? t.common.saving : t.common.save}
           </button>
         </div>
       </div>
@@ -800,41 +793,35 @@ function SpoolSuggestions({
   value: string;
   onPick: (grams: number) => void;
 }) {
+  const t = useT();
+  const language = useLanguage();
   const name = hersteller.trim();
   if (name === '') {
-    return (
-      <p className="muted mt-2 text-sm">
-        Wähle oben den Hersteller, dann wird das Leergewicht der Spule vorgeschlagen.
-      </p>
-    );
+    return <p className="muted mt-2 text-sm">{t.itemForm.spoolChooseBrand}</p>;
   }
   const spools = spoolsFor(name);
   if (spools.length === 0) {
-    return (
-      <p className="muted mt-2 text-sm">
-        Für „{name}“ ist kein Leergewicht hinterlegt. Am genauesten: eine leere Spule wiegen.
-      </p>
-    );
+    return <p className="muted mt-2 text-sm">{t.itemForm.spoolUnknown(name)}</p>;
   }
   const current = parseNumber(value);
   return (
     <div className="mt-2 space-y-2">
       <p className="muted text-sm">
-        {spools.length > 1 ? 'Welche Spule? ' : ''}Leergewicht laut Liste, geschätzt. Am genauesten: eine
-        leere Spule wiegen.
+        {spools.length > 1 ? t.itemForm.spoolWhich : ''}
+        {t.itemForm.spoolListHint}
       </p>
-      <div className="flex flex-wrap gap-2" role="group" aria-label="Leergewicht laut Spulenliste">
+      <div className="flex flex-wrap gap-2" role="group" aria-label={t.itemForm.spoolListLabel}>
         {spools.map((spool) => {
           const active = current === spool.leergewicht_g;
           return (
             <button
-              key={`${spool.hersteller}-${spool.spule ?? ''}`}
+              key={`${spool.hersteller}-${spool.leergewicht_g}`}
               type="button"
               aria-pressed={active}
               className={cn('chip px-3 py-1 text-left', active && 'chip-active')}
               onClick={() => onPick(spool.leergewicht_g)}
             >
-              {spool.spule ?? spool.hersteller} · {formatNumber(spool.leergewicht_g)} g
+              {spool.spule?.[language] ?? spool.hersteller} · {formatNumber(spool.leergewicht_g)} g
             </button>
           );
         })}

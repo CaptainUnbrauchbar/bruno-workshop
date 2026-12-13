@@ -1,11 +1,7 @@
-// Zahlen- und Textformatierung für UI und Suche (deutsches Format).
+// Zahlen- und Textformatierung für UI und Suche. Was von der Sprache abhängt, bekommt sie als Parameter (der Client
+// setzt sie in client/lib/format.ts ein); Zahlen, Datum und relative Zeit liegen im gemeinsamen Kern i18n/core.
 
-const numberFormat = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 2 });
-
-/** 1234.5 → "1.234,5" (höchstens 2 Nachkommastellen). */
-export function formatNumber(value: number): string {
-  return numberFormat.format(value);
-}
+import { formatNumber, type Language } from './i18n/core';
 
 /**
  * Liest eine Zahl aus Benutzereingaben. Akzeptiert Komma und Punkt als Dezimaltrennzeichen sowie
@@ -24,46 +20,23 @@ export function parseNumber(input: string): number | null {
 }
 
 /**
- * Zahl für ein Eingabefeld: Dezimalkomma, aber ohne Tausenderpunkte ("1000", "1,75"), damit
- * `parseNumber` den Wert unverändert zurückliest.
+ * Zahl für ein Eingabefeld, ohne Tausendertrenner, damit `parseNumber` sie unverändert zurückliest: Deutsch mit
+ * Dezimalkomma ("1,75"), Englisch mit Punkt ("1.75").
  */
-export function toInputString(value: number): string {
-  return String(value).replace('.', ',');
+export function toInputString(value: number, lang: Language): string {
+  return lang === 'de' ? String(value).replace('.', ',') : String(value);
 }
 
 /** Mit Vorzeichen, z. B. "+10", "−5" (typografisches Minus). */
-export function formatSigned(value: number): string {
-  if (value > 0) return `+${formatNumber(value)}`;
-  if (value < 0) return `−${formatNumber(Math.abs(value))}`;
-  return formatNumber(0);
+export function formatSigned(value: number, lang: Language): string {
+  if (value > 0) return `+${formatNumber(value, lang)}`;
+  if (value < 0) return `−${formatNumber(Math.abs(value), lang)}`;
+  return formatNumber(0, lang);
 }
 
-/** "180 Stk", "930 g", "1,5 m". */
-export function formatQuantity(item: { quantity: number; unit: string }): string {
-  return `${formatNumber(item.quantity)} ${item.unit}`;
-}
-
-const dateTimeFormat = new Intl.DateTimeFormat('de-DE', { dateStyle: 'medium', timeStyle: 'short' });
-
-/** ISO-Zeitstempel → "11.12.2026, 15:03" in lokaler Zeit. */
-export function formatDateTime(iso: string): string {
-  const date = new Date(iso);
-  return Number.isNaN(date.getTime()) ? iso : dateTimeFormat.format(date);
-}
-
-const relativeFormat = new Intl.RelativeTimeFormat('de-DE', { numeric: 'auto' });
-
-/** "gerade eben", "vor 5 Minuten", "gestern", ab 30 Tagen das Datum. */
-export function formatRelative(iso: string, now = new Date()): string {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return iso;
-  const seconds = Math.round((date.getTime() - now.getTime()) / 1000);
-  const abs = Math.abs(seconds);
-  if (abs < 60) return 'gerade eben';
-  if (abs < 3600) return relativeFormat.format(Math.round(seconds / 60), 'minute');
-  if (abs < 86400) return relativeFormat.format(Math.round(seconds / 3600), 'hour');
-  if (abs < 30 * 86400) return relativeFormat.format(Math.round(seconds / 86400), 'day');
-  return formatDateTime(iso);
+/** "180 Stk", "930 g", "1,5 m" (Einheit ist Text aus den Daten). */
+export function formatQuantity(item: { quantity: number; unit: string }, lang: Language): string {
+  return `${formatNumber(item.quantity, lang)} ${item.unit}`;
 }
 
 /**

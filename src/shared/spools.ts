@@ -1,12 +1,18 @@
 // Leergewichte von Filament-Spulen je Hersteller (Schätzwerte aus der Liste des Nutzers, 2026-12-11).
 // Nur Vorschläge im Formular: Eine leere Spule zu wiegen ist genauer.
 
+import type { Language } from './i18n/core';
+
 export interface SpoolWeight {
   hersteller: string;
-  /** Spulenart, wenn ein Hersteller mehrere hat (z. B. Karton/Kunststoff). */
-  spule?: string;
+  /** Spulenart je Sprache, wenn ein Hersteller mehrere hat (z. B. Karton/Kunststoff). */
+  spule?: Record<Language, string>;
   leergewicht_g: number;
 }
+
+const CARDBOARD = { en: 'Cardboard', de: 'Karton' };
+const PLASTIC = { en: 'Plastic', de: 'Kunststoff' };
+const named = (name: string) => ({ en: name, de: name });
 
 export const SPOOL_WEIGHTS: readonly SpoolWeight[] = [
   { hersteller: 'Bambu Lab', leergewicht_g: 256 },
@@ -18,19 +24,27 @@ export const SPOOL_WEIGHTS: readonly SpoolWeight[] = [
   { hersteller: 'Colorfabb', leergewicht_g: 236 },
   { hersteller: 'Creality', leergewicht_g: 140 },
   { hersteller: 'eSun', leergewicht_g: 224 },
-  { hersteller: 'Jessie (Printed Solid)', spule: 'Karton', leergewicht_g: 276 },
-  { hersteller: 'Jessie (Printed Solid)', spule: 'Kunststoff', leergewicht_g: 297 },
-  { hersteller: 'Inland', spule: 'Kunststoff schwarz (läuft aus)', leergewicht_g: 225 },
-  { hersteller: 'Inland', spule: 'Kunststoff transparent (Rainbow)', leergewicht_g: 215 },
-  { hersteller: 'Inland', spule: 'Karton', leergewicht_g: 142 },
+  { hersteller: 'Jessie (Printed Solid)', spule: CARDBOARD, leergewicht_g: 276 },
+  { hersteller: 'Jessie (Printed Solid)', spule: PLASTIC, leergewicht_g: 297 },
+  {
+    hersteller: 'Inland',
+    spule: { en: 'Black plastic (discontinued)', de: 'Kunststoff schwarz (läuft aus)' },
+    leergewicht_g: 225,
+  },
+  {
+    hersteller: 'Inland',
+    spule: { en: 'Clear plastic (Rainbow)', de: 'Kunststoff transparent (Rainbow)' },
+    leergewicht_g: 215,
+  },
+  { hersteller: 'Inland', spule: CARDBOARD, leergewicht_g: 142 },
   { hersteller: 'Eryone', leergewicht_g: 267 },
   { hersteller: 'Fillamentum', leergewicht_g: 230 },
   { hersteller: 'Hatchbox', leergewicht_g: 225 },
-  { hersteller: 'Matter Hackers', spule: 'Build Series', leergewicht_g: 215 },
-  { hersteller: 'Matter Hackers', spule: 'Quantum', leergewicht_g: 217 },
+  { hersteller: 'Matter Hackers', spule: named('Build Series'), leergewicht_g: 215 },
+  { hersteller: 'Matter Hackers', spule: named('Quantum'), leergewicht_g: 217 },
   { hersteller: 'Overture', leergewicht_g: 237 },
-  { hersteller: 'Polymaker', spule: 'Karton', leergewicht_g: 145 },
-  { hersteller: 'Printerior', spule: 'Karton', leergewicht_g: 113 },
+  { hersteller: 'Polymaker', spule: CARDBOARD, leergewicht_g: 145 },
+  { hersteller: 'Printerior', spule: CARDBOARD, leergewicht_g: 113 },
   { hersteller: 'Prusament', leergewicht_g: 201 },
   { hersteller: 'Raise3D', leergewicht_g: 246 },
   { hersteller: 'StrongHero 3D', leergewicht_g: 151 },

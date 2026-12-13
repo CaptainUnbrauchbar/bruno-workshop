@@ -2,7 +2,7 @@
 
 import {
   DEFAULT_CATEGORY,
-  DEFAULT_UNIT,
+  DEFAULT_UNITS,
   FILAMENT_CATEGORY,
   defaultUnit,
   sameCategory,
@@ -10,7 +10,7 @@ import {
   type CategoryIndex,
 } from '../../shared/categories';
 import { filamentName, numberAttribute } from '../../shared/filament';
-import { parseNumber, toInputString } from '../../shared/format';
+import { parseNumber } from '../../shared/format';
 import { PRICE_MAX } from '../../shared/price';
 import { SPOOL_BRANDS, spoolsFor } from '../../shared/spools';
 import type {
@@ -24,7 +24,9 @@ import type {
   ItemType,
   StockLevel,
 } from '../../shared/schemas';
+import { getLanguage, getT } from '../i18n';
 import { coerceAttributeValue, isValidHex, normalizeAttributeKey } from './attributes';
+import { compareText, toInputString } from './format';
 
 export interface ExtraAttribute {
   /** Stabile ID für React-Keys, unabhängig vom (editierbaren) Attribut-Key. */
@@ -80,9 +82,9 @@ export function templateFor(
   return templateForItem(index, state.item_type, state.category);
 }
 
-/** Standard-Einheit für Art und Kategorie (Filament g, sonst die der Kategorie oder Stk). */
+/** Standard-Einheit für Art und Kategorie (Filament g, sonst die der Kategorie oder die der Sprache). */
 function unitFor(index: CategoryIndex, item_type: ItemType, category: string): string {
-  return defaultUnit(item_type, templateForItem(index, item_type, category));
+  return defaultUnit(item_type, templateForItem(index, item_type, category), getLanguage());
 }
 
 /** Vorlagenfelder samt Standardwerten (z. B. Durchmesser 1,75 und Nenngewicht 1000 bei Filament). */
@@ -116,7 +118,7 @@ export function emptyForm(
     min_quantity: '',
     stock_level: defaultStockLevel(item_type, template),
     autoStockMode: true,
-    unit: defaultUnit(item_type, template),
+    unit: defaultUnit(item_type, template, getLanguage()),
     price: '',
     notes: '',
     fields: defaultFieldValues(template),
@@ -140,7 +142,7 @@ export function itemToForm(index: CategoryIndex, item: Item): ItemFormState {
     item_type: item.item_type,
     name: item.name,
     // Entspricht der Name der Regel, folgt er weiter (z. B. beim Duplizieren mit anderer Farbe).
-    autoName: item.item_type === 'filament' && item.name === filamentName(item.attributes),
+    autoName: item.item_type === 'filament' && item.name === filamentName(item.attributes, getLanguage()),
     category: item.category,
     location_id: item.location_id,
     quantity: toInputString(item.quantity),
@@ -226,7 +228,7 @@ export function changeItemType(
     ...next,
     // Ein Bauteil baut keinen Namen: den bisher angezeigten behalten.
     name: effectiveName(state),
-    unit: next.unit === 'g' ? DEFAULT_UNIT : next.unit,
+    unit: next.unit === 'g' ? DEFAULT_UNITS[getLanguage()] : next.unit,
     autoSpoolWeight: null,
   };
 }
@@ -242,7 +244,7 @@ export function generatedName(state: Pick<ItemFormState, 'item_type' | 'fields' 
     const key = normalizeAttributeKey(extra.key);
     if (key) values[key] = extra.value;
   }
-  return filamentName({ ...values, ...state.fields });
+  return filamentName({ ...values, ...state.fields }, getLanguage());
 }
 
 /** Angezeigter und gespeicherter Name: bei Filament im Automatik-Modus der gebaute, sonst der getippte. */
@@ -290,10 +292,10 @@ function parseFieldValue(field: FieldDef, raw: string): { value?: AttributeValue
   switch (field.kind) {
     case 'number': {
       const n = parseNumber(text);
-      return n === null ? { error: 'Bitte eine Zahl eingeben' } : { value: n };
+      return n === null ? { error: getT().itemForm.errors.number } : { value: n };
     }
     case 'color':
-      return isValidHex(text) ? { value: text.toUpperCase() } : { error: 'Farbwert wie #1A1A1A' };
+      return isValidHex(text) ? { value: text.toUpperCase() } : { error: getT().itemForm.errors.color };
     default:
       return { value: text };
   }
@@ -319,11 +321,11 @@ export function collectAttributes(
     if (extra.key.trim() === '' && !hasValue) continue;
     const key = normalizeAttributeKey(extra.key);
     if (!key) {
-      errors[`extras.${extra.id}`] = 'Bitte einen Namen angeben';
+      errors[`extras.${extra.id}`] = getT().itemForm.errors.attributeName;
       continue;
     }
     if (key in attributes) {
-      errors[`extras.${extra.id}`] = `„${key}“ gibt es schon`;
+      errors[`extras.${extra.id}`] = getT().itemForm.errors.attributeExists(key);
       continue;
     }
     if (hasValue) attributes[key] = coerceAttributeValue(extra.value);
@@ -334,8 +336,8 @@ export function collectAttributes(
 function parseAmount(raw: string, required: boolean): { value: number | null; error?: string } {
   if (raw.trim() === '') return required ? { value: 0 } : { value: null };
   const n = parseNumber(raw);
-  if (n === null) return { value: null, error: 'Bitte eine Zahl eingeben' };
-  if (n < 0) return { value: null, error: 'Darf nicht negativ sein' };
+  if (n === null) return { value: null, error: getT().itemForm.errors.number };
+  if (n < 0) return { value: null, error: getT().api.validation.not_negative };
   return { value: n };
 }
 
@@ -364,8 +366,8 @@ export function formToPayload(index: CategoryIndex, state: ItemFormState, origin
   if (name === '') {
     errors.name =
       state.item_type === 'filament' && state.autoName
-        ? 'Material oder Farbe eintragen, daraus entsteht der Name'
-        : 'Name darf nicht leer sein';
+        ? getT().itemForm.errors.nameFromFilament
+        : getT().api.validation.name_empty;
   }
 
   const estimated = state.item_type === 'part' && state.stock_level !== null;
@@ -377,7 +379,8 @@ export function formToPayload(index: CategoryIndex, state: ItemFormState, origin
 
   const price = parseAmount(state.price, false);
   if (price.error) errors.price = price.error;
-  else if (price.value !== null && price.value > PRICE_MAX) errors.price = 'Preis ist zu hoch';
+  else if (price.value !== null && price.value > PRICE_MAX)
+    errors.price = getT().api.validation.price_too_high;
 
   const { attributes, errors: attributeErrors } = collectAttributes(index, state);
   Object.assign(errors, attributeErrors);
@@ -436,7 +439,7 @@ export function fieldSuggestions(
       const key = value.trim().toLowerCase();
       if (!values.has(key)) values.set(key, value.trim());
     }
-    if (values.size > 0) result[field.key] = [...values.values()].sort((a, b) => a.localeCompare(b, 'de'));
+    if (values.size > 0) result[field.key] = [...values.values()].sort(compareText);
   }
   return result;
 }

@@ -1,15 +1,17 @@
 // Gespeicherte Backups (R2) anzeigen, herunterladen und sofort sichern.
 
 import { Download, LoaderCircle, Save } from 'lucide-react';
-import { formatDateTime } from '../../shared/format';
 import { useBackups, useCreateBackup } from '../api/queries';
+import { useT } from '../i18n';
+import { formatDateTime } from '../lib/format';
 import { formatKb } from '../lib/image';
-import { OFFLINE_HINT, useOnline } from '../lib/online';
+import { useOnline } from '../lib/online';
 import { toast } from '../lib/toast';
 import { BottomSheet } from './BottomSheet';
 import { ErrorState } from './QueryState';
 
 export function BackupSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const t = useT();
   const { data: backups, isPending, isError, error, refetch } = useBackups(open);
   const create = useCreateBackup();
   const online = useOnline();
@@ -18,33 +20,31 @@ export function BackupSheet({ open, onClose }: { open: boolean; onClose: () => v
     <BottomSheet
       open={open}
       onClose={onClose}
-      title="Backups"
-      description="Automatisch jeden Sonntag in der Nacht; die letzten 5 bleiben. Fotos sind nicht enthalten, sie liegen ohnehin im Speicher."
+      title={t.backups.title}
+      description={t.backups.description}
       footer={
         <button
           type="button"
           className="btn btn-primary flex-1"
           disabled={create.isPending || !online}
-          onClick={() => create.mutate(undefined, { onSuccess: () => toast.success('Backup gespeichert.') })}
+          onClick={() => create.mutate(undefined, { onSuccess: () => toast.success(t.backups.saved) })}
         >
           {create.isPending ? (
             <LoaderCircle className="size-5 animate-spin" aria-hidden />
           ) : (
             <Save className="size-5" aria-hidden />
           )}
-          Jetzt sichern
+          {t.backups.now}
         </button>
       }
     >
-      {!online && <p className="muted mb-2 text-sm">{OFFLINE_HINT}</p>}
+      {!online && <p className="muted mb-2 text-sm">{t.common.offlineHint}</p>}
       {isPending ? (
-        <div className="card h-32 animate-pulse" aria-label="Lade Backups …" />
+        <div className="card h-32 animate-pulse" aria-label={t.backups.loading} />
       ) : isError ? (
         <ErrorState error={error} onRetry={() => void refetch()} />
       ) : backups.length === 0 ? (
-        <p className="muted py-4 text-sm">
-          Noch keine Backups. Das erste entsteht am Sonntag oder mit „Jetzt sichern“.
-        </p>
+        <p className="muted py-4 text-sm">{t.backups.empty}</p>
       ) : (
         <ul className="card divide-y divide-stone-200 dark:divide-stone-800">
           {backups.map((backup) => (
@@ -60,7 +60,7 @@ export function BackupSheet({ open, onClose }: { open: boolean; onClose: () => v
                 </span>
                 <Download
                   className="size-5 text-accent-600 dark:text-accent-400"
-                  aria-label="Herunterladen"
+                  aria-label={t.backups.download}
                 />
               </a>
             </li>

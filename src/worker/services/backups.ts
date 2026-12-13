@@ -75,6 +75,6 @@ export async function createBackup(
 /** Ein Backup zum Herunterladen. Ungültige oder unbekannte Namen → 404. */
 export async function getBackup(bucket: R2Bucket, name: string): Promise<R2ObjectBody> {
   const object = BACKUP_NAME_PATTERN.test(name) ? await bucket.get(BACKUP_PREFIX + name) : null;
-  if (!object) throw notFound(`Backup „${name}“ wurde nicht gefunden.`);
+  if (!object) throw notFound((m) => m.backupNotFound(name));
   return object;
 }

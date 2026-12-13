@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { useT } from '../i18n';
 import { BottomSheet } from './BottomSheet';
 
 interface ConfirmDialogProps {
@@ -22,6 +23,7 @@ export function ConfirmDialog({
   onConfirm,
   onClose,
 }: ConfirmDialogProps) {
+  const t = useT();
   return (
     <BottomSheet
       open={open}
@@ -30,7 +32,7 @@ export function ConfirmDialog({
       footer={
         <>
           <button type="button" className="btn btn-secondary flex-1" onClick={onClose}>
-            Abbrechen
+            {t.common.cancel}
           </button>
           <button
             type="button"
@@ -38,7 +40,7 @@ export function ConfirmDialog({
             onClick={onConfirm}
             disabled={pending}
           >
-            {pending ? 'Bitte warten …' : confirmLabel}
+            {pending ? t.common.pleaseWait : confirmLabel}
           </button>
         </>
       }

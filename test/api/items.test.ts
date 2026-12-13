@@ -125,8 +125,12 @@ describe('CRUD /api/items', () => {
     expect(item.category).toBe('Sonstiges');
   });
 
-  it('lehnt ungültige Eingaben mit deutscher Meldung ab', async () => {
-    const res = await api('/api/items', { method: 'POST', body: { name: '', quantity: -1 } });
+  it('lehnt ungültige Eingaben ab, Meldung in der Sprache der Anfrage', async () => {
+    const res = await api('/api/items', {
+      method: 'POST',
+      body: { name: '', quantity: -1 },
+      headers: { 'Accept-Language': 'de-DE,de;q=0.9,en;q=0.5' },
+    });
     expect(res.status).toBe(400);
     const { error } = await json<ErrorResponse>(res);
     expect(error.code).toBe('validation_error');
@@ -137,14 +141,28 @@ describe('CRUD /api/items', () => {
   it('lehnt unbekannte Lagerorte ab', async () => {
     const res = await api('/api/items', { method: 'POST', body: { name: 'X', location_id: 99 } });
     expect(res.status).toBe(400);
-    expect((await json<ErrorResponse>(res)).error.message).toContain('Lagerort #99');
+    expect((await json<ErrorResponse>(res)).error.message).toContain('Location #99');
+  });
+
+  it('antwortet in der Sprache aus Accept-Language, sonst im Standard der Instanz', async () => {
+    const message = async (lang?: string) =>
+      (
+        await json<ErrorResponse>(
+          await api('/api/items/999', lang ? { headers: { 'Accept-Language': lang } } : {}),
+        )
+      ).error.message;
+    expect(await message()).toBe('Item #999 not found.');
+    expect(await message('de')).toBe('Teil #999 wurde nicht gefunden.');
+    expect(await message('de-AT,en;q=0.5')).toBe('Teil #999 wurde nicht gefunden.');
+    expect(await message('fr-FR,fr;q=0.9')).toBe('Item #999 not found.');
+    expect(await message('fr,de;q=0.8,en;q=0.5')).toBe('Teil #999 wurde nicht gefunden.');
   });
 
   it('meldet 404 als einheitlichen Fehler', async () => {
     const res = await api('/api/items/999');
     expect(res.status).toBe(404);
     expect(await res.json()).toEqual({
-      error: { code: 'not_found', message: 'Teil #999 wurde nicht gefunden.' },
+      error: { code: 'not_found', message: 'Item #999 not found.' },
     });
   });
 });
@@ -198,7 +216,7 @@ describe('Preis', () => {
     expect(negative.status).toBe(400);
     expect((await json<ErrorResponse>(negative)).error.details?.[0]).toMatchObject({
       path: 'price',
-      message: 'Darf nicht negativ sein',
+      message: 'Must not be negative',
     });
     const huge = await api('/api/items/2', { method: 'PATCH', body: { price: 5_000_000 } });
     expect(huge.status).toBe(400);
@@ -265,7 +283,7 @@ describe('POST /api/items/:id/weigh', () => {
     await api('/api/items/8', { method: 'PATCH', body: { attributes: { material: 'PLA' } } });
     const res = await api('/api/items/8/weigh', { method: 'POST', body: { bruttogewicht_g: 500 } });
     expect(res.status).toBe(400);
-    expect((await json<ErrorResponse>(res)).error.message).toContain('Leergewicht');
+    expect((await json<ErrorResponse>(res)).error.message).toContain('empty spool weight');
   });
 });
 
@@ -389,7 +407,7 @@ describe('Geschätzter Bestand (stock_level)', () => {
     const { id } = await json<Item>(await api('/api/items', { method: 'POST', body: schraube }));
     const res = await api(`/api/items/${id}/adjust`, { method: 'POST', body: { delta: -1 } });
     expect(res.status).toBe(400);
-    expect((await json<ErrorResponse>(res)).error.message).toContain('geschätzten Bestand');
+    expect((await json<ErrorResponse>(res)).error.message).toContain('estimated stock');
     expect((await api('/api/items/999/adjust', { method: 'POST', body: { delta: -1 } })).status).toBe(404);
   });
 

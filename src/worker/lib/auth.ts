@@ -12,7 +12,7 @@ import { createMiddleware } from 'hono/factory';
 import type { AppEnv, Bindings } from '../env';
 import { verifyApiToken } from '../services/apiTokens';
 import { passwordVersion, type AuthSecrets } from '../services/auth';
-import { forbidden, notConfigured, unauthorized } from './errors';
+import { forbidden, notConfigured, unauthorized, type Msg } from './errors';
 import {
   SESSION_COOKIE,
   SESSION_MAX_AGE_SECONDS,
@@ -23,8 +23,10 @@ import {
   verifySessionToken,
 } from './session';
 
-/** Ohne Anmeldung erreichbar: Login-Seite braucht Status, Login und Logout. */
-const PUBLIC_PATHS = new Set(['/api/auth/login', '/api/auth/logout', '/api/auth/me']);
+/** Ohne Anmeldung erreichbar: Login-Seite braucht Status, Login und Logout. `PATCH /api/auth/me` nicht. */
+const PUBLIC_ROUTES = new Set(['POST /api/auth/login', 'POST /api/auth/logout', 'GET /api/auth/me']);
+const isPublic = (method: string, path: string) =>
+  PUBLIC_ROUTES.has(`${method === 'HEAD' ? 'GET' : method} ${path}`);
 
 // Prüft bei schreibenden Anfragen mit Formular-/Text-Body Origin bzw. Sec-Fetch-Site. JSON-Requests von
 // fremden Seiten scheitern ohnehin am CORS-Preflight; SameSite=Lax hält das Cookie zusätzlich fern.
@@ -42,15 +44,12 @@ export interface AuthResult {
 
 export const isAuthDisabled = (env: Bindings) => env.AUTH_DISABLED === 'true';
 
-/** Warum die Anmeldung nicht eingerichtet ist (deutsche Meldung), `null` wenn alles gesetzt ist. */
-export function configProblem(env: Bindings): string | null {
-  const hint = 'Die API ist gesperrt, bis das eingerichtet ist (siehe docs/DEPLOY.md).';
+/** Warum die Anmeldung nicht eingerichtet ist (Meldung in der Anfragesprache), `null` wenn alles gesetzt ist. */
+export function configProblem(env: Bindings): Msg | null {
   const missing = (['APP_PASSWORD', 'SESSION_SECRET'] as const).filter((name) => (env[name] ?? '') === '');
-  if (missing.length > 0) {
-    return `${missing.join(' und ')} ${missing.length === 1 ? 'ist' : 'sind'} nicht gesetzt. ${hint}`;
-  }
+  if (missing.length > 0) return (m) => m.secretsMissing(missing);
   if (env.SESSION_SECRET.length < SESSION_SECRET_MIN_LENGTH) {
-    return `SESSION_SECRET ist zu kurz (mindestens ${SESSION_SECRET_MIN_LENGTH} Zeichen). ${hint}`;
+    return (m) => m.secretTooShort(SESSION_SECRET_MIN_LENGTH);
   }
   return null;
 }
@@ -107,7 +106,7 @@ export const requireAuth = createMiddleware<AppEnv>(async (c, next) => {
     c.set('authMethod', 'disabled');
     return next();
   }
-  if (PUBLIC_PATHS.has(c.req.path)) return next();
+  if (isPublic(c.req.method, c.req.path)) return next();
   const problem = configProblem(c.env);
   if (problem) throw notConfigured(problem);
 
@@ -121,16 +120,14 @@ export const requireAuth = createMiddleware<AppEnv>(async (c, next) => {
     return csrfCheck(c, next);
   }
   if (auth) return next();
-  throw unauthorized(
-    c.req.header('Authorization') ? 'API-Token ist ungültig oder widerrufen.' : 'Bitte anmelden.',
-  );
+  throw unauthorized(c.req.header('Authorization') ? (m) => m.tokenInvalid : (m) => m.signInRequired);
 });
 
 /** Nur angemeldet in der App (oder lokal ohne Anmeldung), nicht per API-Token: Tokens verwalten, Passwort ändern. */
 export const requireSession = createMiddleware<AppEnv>(async (c, next) => {
   const method = c.get('authMethod');
   if (method !== 'session' && method !== 'disabled') {
-    throw forbidden('Das geht nur angemeldet in der App, nicht mit einem API-Token.');
+    throw forbidden((m) => m.sessionOnly);
   }
   return next();
 });

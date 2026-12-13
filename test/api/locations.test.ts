@@ -86,7 +86,7 @@ describe('POST/PATCH/DELETE /api/locations', () => {
     expect(res.status).toBe(409);
     const { error } = await json<ErrorResponse>(res);
     expect(error.code).toBe('conflict');
-    expect(error.message).toContain('1 Unterort und 3 Teile');
+    expect(error.message).toContain('1 sub-location and 3 items');
     expect((await api('/api/locations/1')).status).toBe(200);
   });
 

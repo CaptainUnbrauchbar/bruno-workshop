@@ -3,6 +3,7 @@
 
 import { ChevronDown } from 'lucide-react';
 import { useId, useMemo, useState, type KeyboardEvent } from 'react';
+import { useT } from '../i18n';
 import { cn } from '../lib/cn';
 
 interface ComboboxProps {
@@ -34,6 +35,7 @@ export function Combobox({
   placeholder,
   describedBy,
 }: ComboboxProps) {
+  const t = useT();
   const listId = useId();
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
@@ -94,7 +96,7 @@ export function Combobox({
       <button
         type="button"
         tabIndex={-1}
-        aria-label={`${label}: Liste ${expanded ? 'schließen' : 'öffnen'}`}
+        aria-label={t.form.toggleList(label, expanded)}
         className="muted absolute inset-y-0 right-0 flex w-12 items-center justify-center"
         // Fokus im Eingabefeld lassen, sonst schließt onBlur die Liste sofort wieder.
         onMouseDown={(e) => e.preventDefault()}

@@ -78,7 +78,7 @@ describe('POST /api/categories', () => {
     const duplicate = await create({ name: 'schrauben' });
     expect(duplicate.status).toBe(409);
     expect((await json<ErrorResponse>(duplicate)).error.message).toBe(
-      'Die Kategorie „Schrauben“ gibt es schon.',
+      'The category “Schrauben” already exists.',
     );
 
     const invalid = await create({

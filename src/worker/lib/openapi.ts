@@ -1,18 +1,26 @@
 // Hilfen für @hono/zod-openapi: Router mit einheitlicher Validierungsfehler-Antwort und Response-Bausteine.
 
 import { OpenAPIHono, z } from '@hono/zod-openapi';
+import { isValidationKey, type ApiMessages } from '../../shared/i18n/api';
 import { ErrorResponseSchema } from '../../shared/schemas';
 import type { AppEnv } from '../env';
-import { validationError } from './errors';
+import { validationError, type ErrorDetail } from './errors';
 
-/** Wandelt zod-Fehler in einen `validation_error` mit deutscher Meldung und Feldliste um. */
+/** Meldung eines zod-Problems: eigener Schlüssel aus schemas.ts übersetzt, sonst zods Text (Standardsprache). */
+function issueMessage(message: string) {
+  return (m: ApiMessages) => (isValidationKey(message) ? m.validation[message] : message);
+}
+
+/** Wandelt zod-Fehler in einen `validation_error` mit Meldung in der Anfragesprache und Feldliste um. */
 export function zodToAppError(error: z.ZodError) {
-  const details = error.issues.map((issue) => ({
+  const details: ErrorDetail[] = error.issues.map((issue) => ({
     path: issue.path.map(String).join('.') || '(body)',
-    message: issue.message,
+    message: issueMessage(issue.message),
   }));
-  const summary = details.map((d) => `${d.path}: ${d.message}`).join('; ');
-  return validationError(`Ungültige Eingabe – ${summary}`, details);
+  return validationError(
+    (m) => m.invalidInput(details.map((d) => `${d.path}: ${d.message(m)}`).join('; ')),
+    details,
+  );
 }
 
 export function createRouter() {

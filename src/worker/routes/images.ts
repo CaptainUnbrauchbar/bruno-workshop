@@ -55,18 +55,17 @@ app.openapi(
   async (c) => {
     const { id } = c.req.valid('param');
     const type = (c.req.header('Content-Type') ?? '').split(';')[0]?.trim().toLowerCase() ?? '';
-    if (!isImageType(type))
-      throw unsupportedMediaType('Erwartet wird ein Bild als image/webp oder image/jpeg.');
+    if (!isImageType(type)) throw unsupportedMediaType((m) => m.imageTypeExpected);
     if (Number(c.req.header('Content-Length') ?? 0) > IMAGE_MAX_BYTES) {
-      throw payloadTooLarge(`Das Bild ist größer als ${maxKb} KB.`);
+      throw payloadTooLarge((m) => m.imageTooLarge);
     }
     await getItem(c.env.DB, id); // 404, bevor etwas in R2 landet
 
     const bytes = new Uint8Array(await c.req.arrayBuffer());
-    if (bytes.byteLength > IMAGE_MAX_BYTES) throw payloadTooLarge(`Das Bild ist größer als ${maxKb} KB.`);
-    if (bytes.byteLength === 0) throw validationError('Der Body ist leer – erwartet wird das Bild.');
+    if (bytes.byteLength > IMAGE_MAX_BYTES) throw payloadTooLarge((m) => m.imageTooLarge);
+    if (bytes.byteLength === 0) throw validationError((m) => m.imageBodyEmpty);
     if (!matchesType(bytes, type))
-      throw validationError(`Die Datei ist kein gültiges ${IMAGE_TYPES[type].toUpperCase()}-Bild.`);
+      throw validationError((m) => m.imageInvalid(IMAGE_TYPES[type].toUpperCase()));
 
     const key = `items/${id}/${crypto.randomUUID()}.${IMAGE_TYPES[type]}`;
     await c.env.IMAGES.put(key, bytes, { httpMetadata: { contentType: type } });
@@ -121,9 +120,9 @@ app.openAPIRegistry.registerPath({
 
 app.get('/api/images/:key{.+}', async (c) => {
   const key = c.req.param('key');
-  if (!IMAGE_KEY_PATTERN.test(key)) throw notFound('Bild wurde nicht gefunden.');
+  if (!IMAGE_KEY_PATTERN.test(key)) throw notFound((m) => m.imageNotFound);
   const object = await c.env.IMAGES.get(key);
-  if (!object) throw notFound('Bild wurde nicht gefunden.');
+  if (!object) throw notFound((m) => m.imageNotFound);
   const headers = new Headers();
   object.writeHttpMetadata(headers);
   headers.set('ETag', object.httpEtag);

@@ -1,9 +1,10 @@
 import { MapPin } from 'lucide-react';
 import { memo } from 'react';
 import { Link } from 'react-router';
-import { formatNumber } from '../../shared/format';
 import type { Item } from '../../shared/schemas';
+import { useT } from '../i18n';
 import { cn } from '../lib/cn';
+import { formatNumber } from '../lib/format';
 import { AttributeChips } from './AttributeChips';
 import { ItemThumb } from './ItemThumb';
 import { QuantityControls } from './QuantityControls';
@@ -17,6 +18,7 @@ interface ItemCardProps {
 }
 
 export const ItemCard = memo(function ItemCard({ item, selected = false, search = '' }: ItemCardProps) {
+  const t = useT();
   return (
     <article
       className={cn('card flex flex-col', selected && 'ring-2 ring-accent-400 dark:ring-accent-400')}
@@ -32,7 +34,7 @@ export const ItemCard = memo(function ItemCard({ item, selected = false, search 
           <AttributeChips item={item} />
           <p className="muted mt-1 flex items-center gap-1 text-xs">
             <MapPin className="size-3.5 shrink-0" aria-hidden />
-            <span className="truncate">{item.location_path ?? 'Kein Lagerort'}</span>
+            <span className="truncate">{item.location_path ?? t.item.noLocation}</span>
           </p>
         </div>
         <div className="flex shrink-0 flex-col items-end">
@@ -46,7 +48,7 @@ export const ItemCard = memo(function ItemCard({ item, selected = false, search 
               <span className="muted text-xs">{item.unit}</span>
             </>
           )}
-          {item.is_low && <span className="badge-low mt-1">Bald leer</span>}
+          {item.is_low && <span className="badge-low mt-1">{t.item.lowBadge}</span>}
         </div>
       </Link>
       <div className="px-3 pb-3">
