@@ -76,6 +76,9 @@ Offline zeigt die App den zuletzt geladenen Stand (Liste, Details, Fotos). Ände
 
 ## Updates
 
+Am einfachsten über ein Release (siehe unten): Tag pushen, GitHub Actions spielt die Migrationen ein und deployt.
+Von Hand geht es so:
+
 ```bash
 npm run deploy
 ```
@@ -102,6 +105,51 @@ es gesetzt ist. Die Druckwarteschlange liest damit die Filamente (`INVENTORY_API
 2. Im Ordner der Druckwarteschlange `npx wrangler secret put INVENTORY_API_TOKEN` mit diesem Token. Dort ist
    kein neuer Deploy nötig, Secrets gelten sofort.
 3. Prüfen, dass die Filamentauswahl dort noch funktioniert, dann hier `npx wrangler secret delete API_TOKEN`.
+
+## Releases (automatisch per Tag)
+
+Jeder Tag `v*`, der nach GitHub gepusht wird, startet `.github/workflows/release.yml`: Version prüfen, Formatierung
+und Tests, D1-Migrationen einspielen, bauen und auf Cloudflare deployen, danach ein GitHub-Release mit der
+Tag-Nachricht anlegen. Schlägt ein Schritt fehl, wird nicht deployt und es entsteht kein Release. Den Fortschritt
+zeigt der Reiter **Actions** im Repo (oder `gh run watch`).
+
+### Einmalig: Cloudflare-Zugang als GitHub-Secret
+
+1. **API-Token erstellen:** Cloudflare-Dashboard → oben rechts Profil → **API Tokens** → **Create Token** →
+   Vorlage **„Edit Cloudflare Workers“** → **Use template**. Unter *Permissions* mit **+ Add more** die Zeile
+   **Account · D1 · Edit** ergänzen (für die Migrationen). Bei *Account Resources* dein Konto wählen, bei
+   *Zone Resources* „All zones“. **Continue to summary** → **Create Token** und den Token kopieren – Cloudflare
+   zeigt ihn nur einmal. Derselbe Token kann auch die Druckwarteschlange deployen, wenn beide im selben Konto
+   liegen.
+2. **Account-ID nachsehen:** `npx wrangler whoami` (Spalte „Account ID“) oder im Dashboard unter
+   **Workers & Pages** rechts.
+3. **Bei GitHub hinterlegen:** Repo → **Settings** → **Secrets and variables** → **Actions** →
+   **New repository secret**, zweimal: `CLOUDFLARE_API_TOKEN` (der Token) und `CLOUDFLARE_ACCOUNT_ID` (die ID).
+   Alternativ im Projektordner – `gh` fragt den Wert verdeckt ab:
+
+   ```bash
+   gh secret set CLOUDFLARE_API_TOKEN
+   gh secret set CLOUDFLARE_ACCOUNT_ID
+   ```
+
+Der Token hat nur die Rechte der Vorlage plus D1, also z. B. keinen Zugriff auf DNS oder Abrechnung. Geht er verloren
+oder wird er nicht mehr gebraucht, im Dashboard unter **API Tokens** löschen (und bei Bedarf neu anlegen).
+Forks bekommen die Secrets nicht – deren Tags deployen nirgendwohin. Die Worker-Secrets (`APP_PASSWORD`,
+`SESSION_SECRET`) bleiben bei Cloudflare; der Workflow braucht sie nicht, `wrangler deploy` prüft nur, dass sie
+gesetzt sind.
+
+### Release erstellen
+
+Die Version in `package.json` muss zum Tag passen, sonst bricht der Workflow ab:
+
+```bash
+npm version 1.1.0 --no-git-tag-version          # package.json + package-lock.json
+git commit -am "chore: Version 1.1.0"
+git tag -a v1.1.0 -m "Kurze Beschreibung der Änderungen"
+git push origin main v1.1.0
+```
+
+Neue Migrationen spielt der Workflow vor dem Deploy ein; Migrationen, die Daten löschen, vorher prüfen.
 
 ## Passwort ändern und zurücksetzen
 

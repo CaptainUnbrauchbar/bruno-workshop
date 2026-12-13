@@ -10,12 +10,18 @@ Daten in D1 (SQLite), Bilder in R2.
 > Gehärtete Anmeldung und Passwortwechsel in der App, Kosten je Teil/Spule, automatische Filament-Namen und
 > API-Tokens in der App (2026-12-12) sind lokal abgenommen und deployt (2026-12-12, Migrationen 0005–0008 remote).
 > `npm run deploy` spielt ausstehende Migrationen seitdem selbst ein. Für GitHub vorbereitet (2026-12-13): README mit
-> Screenshots und KI-Hinweis, MIT-Lizenz, CI, Akzentfarbe in `app.config.ts`.
+> Screenshots und KI-Hinweis, MIT-Lizenz, CI, Release-Workflow und Dependabot, Akzentfarbe in `app.config.ts`.
 > Abweichungen vom Plan: [docs/PLAN.md](docs/PLAN.md), Abschnitte „Abweichungen vom Plan“ (Phase 1: A1–A8,
 > Phase 2: B1–B10, Phase 3: C1–C21).
 
 ## Arbeitsweise
 
+- **Releases:** Jeder gepushte Tag `v*` deployt über `.github/workflows/release.yml` (Version in `package.json` muss
+  zum Tag passen, prüft, spielt D1-Migrationen ein, deployt, legt dann das GitHub-Release mit der Tag-Nachricht an).
+  Ablauf: `npm version X.Y.Z --no-git-tag-version`, committen, `git tag -a vX.Y.Z -m "…"`. Pushen nur nach
+  Rückfrage; Migrationen, die Daten löschen, vor dem Tag mit dem Nutzer klären. Secrets bei GitHub:
+  `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` (docs/DEPLOY.md). Dependabot schlägt wöchentlich Updates vor
+  (ohne Major des Vite-Plugins). Gleicher Aufbau wie in der Druckwarteschlange (`printing-queue-app`).
 - Gebaut wird in Phasen (1 Fundament → 2 Kern-UI → 3 PWA & Extras). Aufgaben, Detailentscheidungen und
   Abnahmekriterien stehen in [docs/PLAN.md](docs/PLAN.md). **Vor jeder Phase das „Go“ des Nutzers abwarten.**
 - Am Ende einer Phase:
@@ -98,7 +104,9 @@ Daten in D1 (SQLite), Bilder in R2.
 README.md               Überblick für GitHub (Screenshots, Funktionen, lokal starten, Anpassen, KI-Hinweis, Lizenz)
 LICENSE                 MIT
 app.config.ts           Einstellungen der Instanz: Akzentfarbe (in README „Anpassen“ dokumentiert)
-.github/workflows/ci.yml  CI bei Push auf main und Pull Requests: format:check, typecheck, test, build
+.github/                workflows/ci.yml (format:check, typecheck, test, build mit Node 24 und LTS bei Push auf
+                        main und PRs), workflows/release.yml (Tag v* → Deploy + GitHub-Release), dependabot.yml
+.vscode/settings.json   Nur Explorer-Gruppierung (File Nesting) der Konfigurationsdateien
 wrangler.jsonc          Worker-, D1-, R2-, Assets-Konfiguration
 worker-configuration.d.ts  Erzeugt von `npm run cf-typegen` (Env + Runtime-Typen), eingecheckt
 vite.config.ts          React, Tailwind, Cloudflare-Plugin, PWA, Akzentfarbe (Plugin `accent-color`)

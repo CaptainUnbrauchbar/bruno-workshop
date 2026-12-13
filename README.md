@@ -1,6 +1,7 @@
 # Werkstatt-Inventar
 
 [![CI](https://github.com/CaptainUnbrauchbar/inventory-app/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/CaptainUnbrauchbar/inventory-app/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/CaptainUnbrauchbar/inventory-app?label=Release)](https://github.com/CaptainUnbrauchbar/inventory-app/releases)
 [![Lizenz: MIT](https://img.shields.io/badge/Lizenz-MIT-blue.svg)](LICENSE)
 [![Node.js ≥ 24](https://img.shields.io/badge/Node.js-%E2%89%A5%2024-5fa04e?logo=nodedotjs&logoColor=white)](https://nodejs.org)
 [![Cloudflare Workers](https://img.shields.io/badge/Cloudflare-Workers-f38020?logo=cloudflare&logoColor=white)](https://developers.cloudflare.com/workers/)
@@ -95,12 +96,13 @@ QR-Etiketten darauf zeigen ([docs/DEPLOY.md](docs/DEPLOY.md#adresse-für-die-qr-
 | `npm run test` | Unit-Tests (Node) und API-Tests (workerd mit lokaler D1/R2) |
 | `npm run format` / `format:check` | Prettier anwenden bzw. prüfen |
 | `npm run build` / `preview` | Produktions-Build, lokal wie in Produktion (mit Service Worker und Anmeldung) |
-| `npm run deploy` | Build, ausstehende Migrationen remote einspielen, `wrangler deploy` |
+| `npm run deploy` | Build, ausstehende Migrationen remote einspielen, `wrangler deploy` (sonst per Tag `v*`, siehe [Releases](docs/DEPLOY.md#releases-automatisch-per-tag)) |
 | `npm run pwa-assets` | App-Icons in der Akzentfarbe aus `app.config.ts` neu erzeugen |
 
 ## Dokumentation
 
-- [docs/DEPLOY.md](docs/DEPLOY.md) – Ersteinrichtung auf Cloudflare, Handy, Updates, Backups, Fehlersuche
+- [docs/DEPLOY.md](docs/DEPLOY.md) – Ersteinrichtung auf Cloudflare, Handy, Releases per Tag, Updates, Backups,
+  Fehlersuche
 - [docs/API.md](docs/API.md) – API mit curl-Beispielen; vollständig als OpenAPI unter `GET /api/openapi.json`
 - [docs/AGENT.md](docs/AGENT.md) – Anleitung zum Weitergeben an KI-Agenten mit API-Token
 - [docs/PLAN.md](docs/PLAN.md) – Phasenplan mit Entscheidungen, Abnahmen und Abweichungen

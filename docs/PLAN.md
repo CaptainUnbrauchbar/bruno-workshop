@@ -795,6 +795,24 @@ Das Repository soll öffentlich taugen, nach dem Vorbild der Druckwarteschlange 
   - Scan aller Dateien im Repo: keine lokalen Pfade, E-Mail-Adressen, Tokens oder Schlüssel, nur die
     Platzhalter in `.dev.vars.example`.
 
+### Ergänzung: CI/CD und Releases wie in der Druckwarteschlange (Wunsch vom 2026-12-13)
+
+Gleicher Stand wie `printing-queue-app` (dort v1.0.0 per Release-Workflow deployt):
+
+- **CI** mit Node 24 (Mindestversion laut README) und aktueller LTS als Matrix.
+- **Dependabot** (`.github/dependabot.yml`): wöchentliche Update-PRs für npm (Minor/Patch gebündelt, Major von
+  `@cloudflare/vite-plugin` ausgenommen, siehe CLAUDE.md) und GitHub Actions.
+- **Release-Workflow** (`.github/workflows/release.yml`): Jeder Tag `v*` prüft, ob die Version in
+  `package.json` zum Tag passt, dann Formatierung und Tests, spielt die D1-Migrationen ein, deployt mit
+  `npm run deploy` (Build mit Typecheck) und legt danach das GitHub-Release mit der Tag-Nachricht an. Umgebung
+  `production`, Secrets `CLOUDFLARE_API_TOKEN` und `CLOUDFLARE_ACCOUNT_ID` als Repository-Secrets. Weil
+  `npm run deploy` hier selbst migriert, ist der zweite Migrationsaufruf ein No-op; der eigene Schritt bleibt für
+  ein klares Log und den Gleichlauf mit der Druckwarteschlange.
+- **README:** Release-Badge; **docs/DEPLOY.md:** Abschnitt „Releases (automatisch per Tag)“ mit Token-Anleitung;
+  **CLAUDE.md:** Ablauf unter „Arbeitsweise“.
+- **`.vscode/settings.json`:** nur Explorer-Gruppierung (File Nesting) der Konfigurationsdateien.
+- **Version 1.0.0**, Tag `v1.0.0` mit Kurzbeschreibung; der Workflow deployt sie.
+
 ### Abweichungen vom Plan (Phase 3)
 
 | # | Abweichung | Grund |
