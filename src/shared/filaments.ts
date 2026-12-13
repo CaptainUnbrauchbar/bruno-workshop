@@ -1,18 +1,34 @@
-// Filament-Katalog für die Auswahl im Auftragsformular: Eigenschaften, Dichte, typischer Preis.
+// Filament-Katalog für die Auswahl im Auftragsformular: Dichte, typischer Preis. Die Texte (Name, Beschreibung,
+// Vor- und Nachteile) stehen je Sprache im UI-Wörterbuch unter `materials`.
 // Preise aus der Inventar-App haben Vorrang; die typischen Preise sind nur der Ersatz.
 // Nur ES-Standardbibliothek.
 
+import { LOCALES, type Language } from './i18n/core';
+
+/** Schlüssel der Katalogmaterialien; Name, Beschreibung, Vor- und Nachteile stehen im UI-Wörterbuch. */
+export type MaterialKey =
+  | 'PLA'
+  | 'PLA-CF'
+  | 'PETG'
+  | 'PETG-CF'
+  | 'PCTG'
+  | 'TPU'
+  | 'ASA'
+  | 'ASA-CF'
+  | 'ABS'
+  | 'PC'
+  | 'PC-ABS'
+  | 'PA'
+  | 'PA-CF'
+  | 'PPA-CF';
+
 export interface MaterialInfo {
   /** Wie in der Inventar-App (`attributes.material`). */
-  key: string;
-  name: string;
+  key: MaterialKey;
   /** Weitere Schreibweisen desselben Materials, z. B. „PAHT-CF“ für PA-CF. */
   aliases?: string[];
   /** Gehört zur Grundauswahl, die das Formular ohne Inventar-App zeigt. */
   basic: boolean;
-  summary: string;
-  pros: string[];
-  cons: string[];
   /** g/cm³ */
   density: number;
   /** Ersatzpreis in €/kg, wenn das Inventar keinen Preis kennt. */
@@ -23,155 +39,86 @@ export interface MaterialInfo {
 export const MATERIALS: MaterialInfo[] = [
   {
     key: 'PLA',
-    name: 'PLA',
     basic: true,
-    summary: 'Der Standard für Deko, Prototypen und Teile für drinnen.',
-    pros: ['Einfach und präzise zu drucken', 'Viele Farben, günstig', 'Riecht kaum'],
-    cons: ['Wird ab ca. 55 °C weich (Auto, Sonne)', 'Eher spröde', 'Nicht für draußen'],
     density: 1.24,
     typicalEurPerKg: 20,
   },
   {
     key: 'PLA-CF',
-    name: 'PLA-CF',
     basic: false,
-    summary: 'PLA mit Carbonfasern – steif, maßhaltig und mit edler matter Oberfläche.',
-    pros: ['Sehr steif und formstabil', 'Matte, technische Optik', 'Druckt fast so einfach wie PLA'],
-    cons: ['Spröder als normales PLA', 'Wird wie PLA ab ca. 55 °C weich', 'Braucht eine gehärtete Düse'],
     density: 1.22,
     typicalEurPerKg: 35,
   },
   {
     key: 'PETG',
-    name: 'PETG',
     basic: true,
-    summary: 'Zäh und robust – gut für Funktionsteile und Halterungen.',
-    pros: ['Schlagfest, biegt statt zu brechen', 'Hält bis ca. 75 °C', 'Wasser- und chemikalienbeständig'],
-    cons: ['Zieht leicht Fäden', 'Oberfläche weniger fein als PLA'],
     density: 1.27,
     typicalEurPerKg: 22,
   },
   {
     key: 'PETG-CF',
-    name: 'PETG-CF',
     basic: false,
-    summary: 'PETG mit Carbonfasern – steife Funktionsteile mit matter Oberfläche.',
-    pros: ['Steifer als PETG, kaum Fäden', 'Hält bis ca. 75 °C', 'Matte, technische Optik'],
-    cons: ['Weniger zäh als normales PETG', 'Braucht eine gehärtete Düse', 'Teurer'],
     density: 1.25,
     typicalEurPerKg: 38,
   },
   {
     key: 'PCTG',
-    name: 'PCTG',
     basic: false,
-    summary: 'Verwandt mit PETG (kein PC), aber zäher – für robuste und auch klare, transparente Teile.',
-    pros: [
-      'Schlagzäher als PETG',
-      'Glänzend, transparente Farben sehr klar',
-      'Wenig Verzug, einfach zu drucken',
-    ],
-    cons: ['Hält nur bis ca. 70 °C', 'Zieht leicht Fäden', 'Teurer als PETG'],
     density: 1.23,
     typicalEurPerKg: 30,
   },
   {
     key: 'TPU',
-    name: 'TPU (flexibel)',
     basic: true,
-    summary: 'Gummiartig – für Puffer, Dichtungen, Griffe und Hüllen.',
-    pros: ['Flexibel und dämpfend', 'Sehr abriebfest', 'Rutschfest'],
-    cons: ['Druckt langsam', 'Feine Details schwierig', 'Teurer'],
     density: 1.21,
     typicalEurPerKg: 30,
   },
   {
     key: 'ASA',
-    name: 'ASA',
     basic: true,
-    summary: 'Wetterfest – die Wahl für Teile, die draußen bleiben.',
-    pros: ['UV- und wetterbeständig', 'Hält bis ca. 95 °C', 'Matte, schöne Oberfläche'],
-    cons: ['Verzieht sich bei großen Teilen', 'Dämpfe beim Drucken', 'Teurer'],
     density: 1.07,
     typicalEurPerKg: 28,
   },
   {
     key: 'ASA-CF',
-    name: 'ASA-CF',
     basic: false,
-    summary: 'ASA mit Carbonfasern – wetterfest und besonders steif, für Teile im Freien.',
-    pros: ['UV- und wetterbeständig', 'Sehr steif, verzieht weniger als ASA', 'Matte, technische Optik'],
-    cons: ['Braucht eine gehärtete Düse', 'Dämpfe beim Drucken', 'Teuer'],
     density: 1.12,
     typicalEurPerKg: 45,
   },
   {
     key: 'ABS',
-    name: 'ABS',
     basic: true,
-    summary: 'Hitzebeständig und gut nachzubearbeiten.',
-    pros: ['Hält bis ca. 95 °C', 'Lässt sich schleifen und kleben', 'Zäh'],
-    cons: ['Verzieht sich leicht', 'Riecht beim Drucken', 'Nicht UV-beständig'],
     density: 1.04,
     typicalEurPerKg: 22,
   },
   {
     key: 'PC',
-    name: 'PC',
     basic: true,
-    summary: 'Sehr fest und hitzebeständig – für technische Teile.',
-    pros: ['Hält bis ca. 110 °C', 'Sehr schlagzäh', 'Formstabil'],
-    cons: ['Braucht hohe Temperaturen', 'Verzieht stark', 'Teuer'],
     density: 1.2,
     typicalEurPerKg: 40,
   },
   {
     key: 'PC-ABS',
-    name: 'PC-ABS',
     basic: false,
-    summary: 'Mischung aus PC und ABS – zäh und hitzebeständig, leichter zu drucken als reines PC.',
-    pros: ['Hält bis ca. 100 °C', 'Sehr schlagzäh', 'Weniger Verzug als PC'],
-    cons: ['Braucht hohe Temperaturen', 'Riecht beim Drucken', 'Nicht UV-beständig'],
     density: 1.12,
     typicalEurPerKg: 35,
   },
   {
     key: 'PA',
-    name: 'PA (Nylon)',
     basic: true,
-    summary: 'Für stark beanspruchte Teile wie Zahnräder und Scharniere.',
-    pros: ['Sehr zäh und verschleißfest', 'Gleitet gut', 'Hält hohe Last aus'],
-    cons: ['Zieht Feuchtigkeit, muss trocken sein', 'Schwierig zu drucken', 'Teuer'],
     density: 1.14,
     typicalEurPerKg: 50,
   },
   {
     key: 'PA-CF',
-    name: 'PA-CF (Nylon mit Carbon)',
     aliases: ['PAHT-CF', 'PA6-CF', 'PA12-CF'],
     basic: false,
-    summary: 'Nylon mit Carbonfasern – für hoch belastete, steife Teile, auch bei Wärme.',
-    pros: ['Sehr fest und steif', 'Hält deutlich mehr Hitze aus als PETG oder ABS', 'Verschleißfest'],
-    cons: ['Muss trocken gelagert und gedruckt werden', 'Braucht eine gehärtete Düse', 'Teuer'],
     density: 1.15,
     typicalEurPerKg: 70,
   },
   {
     key: 'PPA-CF',
-    name: 'PPA-CF',
     basic: false,
-    summary:
-      'Hochleistungs-Nylon mit Carbonfasern – für Teile, die Hitze und Last zugleich aushalten müssen.',
-    pros: [
-      'Hält sehr hohe Temperaturen aus',
-      'Extrem steif und fest',
-      'Nimmt weniger Feuchtigkeit auf als Nylon',
-    ],
-    cons: [
-      'Nur mit gehärteter Düse und beheiztem Bauraum',
-      'Muss vor dem Druck getrocknet werden',
-      'Sehr teuer',
-    ],
     density: 1.25,
     typicalEurPerKg: 90,
   },
@@ -210,18 +157,20 @@ export function isBaseName(name: string, info: MaterialInfo): boolean {
   return [info.key, ...(info.aliases ?? [])].some((n) => materialKey(n) === key);
 }
 
-// Zusätzliche Vorteile einer Variante, erkannt am Namenszusatz hinter dem Grundmaterial.
-const VARIANT_PROS: { pattern: RegExp; pro: string }[] = [
-  { pattern: /\bmatte?\b/i, pro: 'Matte Farbe, glänzt nicht' },
-  { pattern: /\bsilk\b/i, pro: 'Seidig glänzende Farbe' },
-  { pattern: /\bhf\b|high[\s-]?flow/i, pro: 'Für schnelles Drucken optimiert' },
+export type VariantKey = 'matte' | 'silk' | 'highFlow';
+
+// Zusätzliche Vorteile einer Variante, erkannt am Namenszusatz hinter dem Grundmaterial (Text im Wörterbuch).
+const VARIANT_PROS: { pattern: RegExp; key: VariantKey }[] = [
+  { pattern: /\bmatte?\b/i, key: 'matte' },
+  { pattern: /\bsilk\b/i, key: 'silk' },
+  { pattern: /\bhf\b|high[\s-]?flow/i, key: 'highFlow' },
 ];
 
-/** Vorteile, die eine Variante zusätzlich zum Grundmaterial hat: „PETG Matte“ → matte Farbe. */
-export function variantPros(name: string, info: MaterialInfo): string[] {
+/** Vorteile, die eine Variante zusätzlich zum Grundmaterial hat: „PETG Matte“ → `matte`. */
+export function variantPros(name: string, info: MaterialInfo): VariantKey[] {
   if (isBaseName(name, info)) return [];
   const suffix = name.trim().slice(info.key.length);
-  return VARIANT_PROS.filter((v) => v.pattern.test(suffix)).map((v) => v.pro);
+  return VARIANT_PROS.filter((v) => v.pattern.test(suffix)).map((v) => v.key);
 }
 
 /** Dichte für Materialien außerhalb des Katalogs (z. B. PEEK); die meisten Filamente liegen bei 1,0–1,3 g/cm³. */
@@ -264,18 +213,38 @@ export function spoolPricePerKg(price: number | null, nenngewichtG: number | nul
   return Math.round((price / nenngewichtG) * 1000 * 100) / 100;
 }
 
-const euro = new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' });
-
-/** 2.3 → "2,30 €". */
-export function formatEuro(value: number): string {
-  return euro.format(value);
+const euroFormats = new Map<Language, Intl.NumberFormat>();
+function euro(lang: Language): Intl.NumberFormat {
+  let format = euroFormats.get(lang);
+  if (!format) {
+    format = new Intl.NumberFormat(LOCALES[lang], { style: 'currency', currency: 'EUR' });
+    euroFormats.set(lang, format);
+  }
+  return format;
 }
 
-/** Spanne in €: "0,28–0,55 €" bzw. "0,40 €", wenn beide gleich gerundet sind. */
-export function formatEuroRange(range: Range): string {
-  const min = euro.format(range.min);
-  const max = euro.format(range.max);
-  return min === max ? min : `${min.replace(/\s*€$/, '')}–${max}`;
+/** 2.3 → "2,30 €" (de) bzw. "€2.30" (en). */
+export function formatEuro(value: number, lang: Language): string {
+  return euro(lang).format(value);
+}
+
+/** Betrag ohne Währungszeichen: 0.28 → "0,28". */
+function amount(format: Intl.NumberFormat, value: number): string {
+  return format
+    .formatToParts(value)
+    .filter((part) => part.type !== 'currency' && part.type !== 'literal')
+    .map((part) => part.value)
+    .join('');
+}
+
+/** Spanne in €: "0,28–0,55 €" (de) bzw. "€0.28–0.55" (en), ein Betrag, wenn beide gleich gerundet sind. */
+export function formatEuroRange(range: Range, lang: Language): string {
+  const format = euro(lang);
+  const min = format.format(range.min);
+  const max = format.format(range.max);
+  if (min === max) return min;
+  const currencyFirst = format.formatToParts(0)[0]?.type === 'currency';
+  return currencyFirst ? `${min}–${amount(format, range.max)}` : `${amount(format, range.min)}–${max}`;
 }
 
 /** Spanne in g: "12–24 g". */

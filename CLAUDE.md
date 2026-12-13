@@ -1,6 +1,6 @@
 # Druckwarteschlange (PWA)
 
-Mobile-first Web-App (UI komplett Deutsch) für Druckaufträge an einen 3D-Drucker und einen normalen
+Mobile-first Web-App (UI auf Englisch und Deutsch) für Druckaufträge an einen 3D-Drucker und einen normalen
 (Papier-)Drucker. Freunde melden sich mit Name + PIN an, reichen Aufträge ein (Beschreibung, optional Links,
 STL/3MF/OBJ/STEP mit 3D-Vorschau, Fotos, PDFs, Filament aus der Inventar-App) und sehen ihren Platz in der
 Warteschlange. Je Auftrag ein Verlauf mit Nachrichten, Push-Benachrichtigungen, API-Tokens für Skripte/Agenten.
@@ -18,7 +18,8 @@ committen) – sinnvoll, nachdem dort etwas gepusht wurde, das diese App braucht
 > Inventar-Anbindung und Spulenfotos, Aufbewahrungsfrist + Backups, API-Tokens, gehärtete Login-Sperre,
 > nachrangige API-Aufträge, Materialauswahl nach Vorrat). Vorbereitet für ein öffentliches Repo: MIT-Lizenz,
 > README mit Screenshots und KI-Hinweis, Akzentfarbe in `app.config.ts`, Inventar-App als Submodul. Öffentliches
-> GitHub-Repo mit CI, Release-Workflow und Dependabot. Push-Empfang auf echten Geräten ist noch ungetestet.
+> GitHub-Repo mit CI, Release-Workflow und Dependabot. Push-Empfang auf echten Geräten ist noch ungetestet. Mehrsprachigkeit (Englisch
+> als öffentlicher Standard, Deutsch; Sprache je Konto) auf Branch `feat/mehrsprachigkeit`, noch nicht released.
 
 ## Arbeitsweise
 
@@ -65,15 +66,41 @@ committen) – sinnvoll, nachdem dort etwas gepusht wurde, das diese App braucht
   Listen neu geladen (Plätze verschieben sich). Filter der Admin-Liste stehen in der URL. Verlauf `['events', id]`
   (30 s). Formular, „Mehr“ und Nutzer sind eigene Chunks (`React.lazy`), three.js ebenso (nur beim Öffnen der
   3D-Vorschau bzw. bei 3MF-Upload).
-- **Einstellungen der Instanz:** `app.config.ts` (im Repo, neutrale Standardwerte: `appName`, `shortName`,
-  `queueTitle`, `accentColor`), überschrieben von `app.config.local.json` (nicht im Repo; lokal stehen dort die
-  persönlichen Namen des Maintainers) und der Umgebungsvariablen `APP_CONFIG_JSON` (GitHub-Variable im
-  Release-Workflow). Geladen von `scripts/load-app-config.ts`, geprüft in `scripts/app-config.ts` (ohne Node-APIs,
-  getestet). Keine persönlichen Namen ins Repo schreiben. Das Vite-Plugin `app-config` setzt den Seitentitel in
-  index.html und die Akzentstufen als `--accent-50 … 950` per `<style>`; `@theme inline` in index.css macht daraus
-  die Tailwind-Farbe `accent`. Die Namen kommen per `define` als `__APP_CONFIG__` in den Client
-  (`client/lib/appConfig.ts`: `APP_NAME`, `QUEUE_TITLE`), auch ins Manifest. `npm run pwa-assets` färbt vorher
-  `public/icon.svg` (`scripts/icons.ts`) und nimmt die Farbe auch als Icon-Hintergrund.
+- **Einstellungen der Instanz:** `app.config.ts` (im Repo: `language: 'en'`, `accentColor`, Namen nur als
+  auskommentiertes Beispiel), überschrieben von `app.config.local.json` (nicht im Repo; lokal stehen dort
+  `"language": "de"` und die persönlichen Namen des Maintainers) und der Umgebungsvariablen `APP_CONFIG_JSON`
+  (GitHub-Variable im Release-Workflow). Geladen von `scripts/load-app-config.ts`, geprüft in
+  `scripts/app-config.ts` (ohne Node-APIs, getestet; feste Schlüsselliste, weil die Namen optional sind). Keine
+  persönlichen Namen ins Repo schreiben. Namen (`appName`, `shortName`, `queueTitle`) sind optional: weggelassen
+  folgen sie der Sprache (`DEFAULT_APP_NAMES` in `src/shared/i18n/appNames.ts`), gesetzt gelten sie fest. Das
+  Vite-Plugin `app-config` setzt `<html lang>`, Titel, Beschreibung und `<noscript>` in index.html (Standardsprache)
+  und die Akzentstufen als `--accent-50 … 950` per `<style>`; `@theme inline` in index.css macht daraus die
+  Tailwind-Farbe `accent`. Sprache und Namen kommen per `define` als `__APP_CONFIG__` (`InstanceConfig`) in Client
+  und Worker (`src/shared/i18n/instance.ts`: `INSTANCE`, `DEFAULT_LANGUAGE`; `client/lib/appConfig.ts`:
+  `appName()`, `queueTitle()` in der aktiven Sprache), Manifest in der Standardsprache. `vitest.config.ts` definiert
+  `__APP_CONFIG__` für beide Testprojekte mit `en`. `npm run pwa-assets` färbt vorher `public/icon.svg`
+  (`scripts/icons.ts`) und nimmt die Farbe auch als Icon-Hintergrund.
+- **Sprachen (i18n):** Englisch und Deutsch, eigenes Modul ohne Bibliothek. Gemeinsamer Kern mit der Inventar-App,
+  dort identisch zu halten (Änderungen zuerst dort abstimmen): `src/shared/i18n/core.ts` (Sprachen,
+  `pickLanguage`, Zahlen, Plural, Datum TT-MM-JJJJ in beiden Sprachen, relative Zeit), `src/client/i18n/store.ts`,
+  `test/unit/i18n-core.test.ts`. Wörterbücher: `src/shared/i18n/api/{en,de}.ts` (Status, Drucker, Datei-Arten,
+  Fehler, Schlüssel der zod-Meldungen, Push; für Worker und Client) und `src/client/i18n/{en,de}.ts` (UI, je
+  Bereich ein Abschnitt wie `jobs`, `form`, `filament`, `materials`, `adminJob`). `en.ts` ist die Quelle, `de.ts`
+  hat per `satisfies` dieselbe Form. Komponenten nehmen `useT()`, Code außerhalb `getT()`; API-Texte stehen im
+  Client unter `t.api`. Formatierung in der aktiven Sprache über `client/lib/format.ts` (`formatBytes`,
+  `formatEuro`, `formatSize` …); DOM-freie Logik bekommt `t` bzw. `lang` als Parameter. Sprache: Standard der
+  Instanz (`language`), je Konto `users.language` (`PATCH /api/auth/me`, `null` = Standard), im Browser
+  `localStorage.language`; keine Erkennung der Browsersprache. Nach Login bzw. `GET /api/auth/me` übernimmt der
+  Client `language ?? default_language` (`applyLanguage` in `api/queries.ts`); `RouterProvider key={language}`
+  baut beim Wechsel neu auf; Umschalten unter Mehr › Konto › Sprache (`LanguageSheet`, wie im Inventar). Der
+  Client schickt `Accept-Language`; der Worker antwortet in dieser Sprache, sonst in der Standardsprache
+  (`lib/language.ts`). Services werfen `AppError` mit einer Funktion `(m) => m.errors.…`, `toBody(m)` baut den
+  Text erst je Anfrage. zod-Schemas tragen eigene Meldungen als Schlüssel (`msg('title_empty')`), übersetzt in
+  `zodToAppError`; eingebaute zod-Meldungen in der Standardsprache (`z.config` im Worker). Push geht je Empfänger
+  in dessen Sprache (Payload mit `lang`). Feste Auswahlwerte werden als Code gespeichert und übersetzt angezeigt:
+  `material` `undecided` (keine Ahnung) und `any` (egal), `color` `any` (`MATERIAL_UNDECIDED`, `MATERIAL_ANY`,
+  `COLOR_ANY` in `shared/jobs.ts`, Anzeige über `displayMaterial`/`displayColor` in `client/lib/jobs.ts`).
+  OpenAPI-Beschreibungen, Kommentare und Doku bleiben deutsch.
 - **Auth:** Login mit Name + PIN (`POST /api/auth/login`). PIN-Hash PBKDF2-SHA256, 10 000 Iterationen
   (`src/worker/lib/pin.ts`, bewusst moderat wegen 10 ms CPU im Gratis-Tarif). Session = Zufallstoken im Cookie
   `pq_session` (180 Tage, HttpOnly, Secure, SameSite=Lax, gleitend verlängert); in D1 steht nur dessen SHA-256.
@@ -124,18 +151,20 @@ committen) – sinnvoll, nachdem dort etwas gepusht wurde, das diese App braucht
   (60 s Cache je Isolate) und zieht beim Fertigmelden über `POST /api/items/:id/adjust` ab (einmal je Auftrag,
   `filament_deducted`). Preis je kg aus Spulenpreis und `nenngewicht_g`, sonst typischer Preis aus `filaments.ts`.
   Auftragsformular: Dateien direkt unter der Anzahl, darunter die Filamentauswahl (sie schätzt aus den Modellen).
-  `FilamentSelector`: Material-Chips „Keine Ahnung“ (speichert genau diesen Text: Der Admin wählt), dann mit
+  `FilamentSelector`: Material-Chips „Keine Ahnung“ (speichert den Code `undecided`: Der Admin wählt), dann mit
   Inventar-App je vorrätigem Materialwert ein Chip (`stockMaterials`: „PETG“ und „PETG Matte“ getrennt, Katalog-
-  reihenfolge, Grundmaterial vor Varianten, danach Unbekannte; Beschreibung, Dichte und Ersatzpreis vom
-  Grundmaterial per `findMaterial`, dazu vorn die Vorteile des Zusatzes per `variantPros`, z. B. „Matte Farbe,
-  glänzt nicht“), ohne Inventar nur die Grundauswahl (`basic`); „Egal“, „Anderes“ und zuletzt
+  reihenfolge, Grundmaterial vor Varianten, danach Unbekannte; Dichte und Ersatzpreis vom Grundmaterial per
+  `findMaterial`, Name, Beschreibung, Vor- und Nachteile aus dem Wörterbuch `materials[key]`, dazu vorn die
+  Vorteile des Zusatzes per `variantPros` → `filament.variant`, z. B. „Matte Farbe, glänzt nicht“; Beschriftung
+  per `materialLabel`), ohne Inventar nur die Grundauswahl (`basic`); „Egal“ (Code `any`), „Anderes“ und zuletzt
   „Vorhandene Filamentrolle wählen“. Nur dieser Chip zeigt die Auswahlliste aller Spulen; eine gewählte Spule setzt
   Material, Farbe und Farbwert, blendet die Farbe aus und zeigt ihr Foto. Farb-Chips = vorrätige Farben genau des
-  gewählten Materials (`stockColors`, mit Farbtupfer) + „egal“, ohne Inventar `COLOR_SUGGESTIONS`. Materialnamen
+  gewählten Materials (`stockColors`, mit Farbtupfer) + „egal“ (Code `any`), ohne Inventar die Vorschläge aus
+  `filament.colorSuggestions`. Materialnamen
   kommen unverändert aus dem Inventar (nur Leerraum bereinigt), verglichen über `materialKey`. Ein nicht mehr
   vorrätiges Material eines bestehenden Auftrags erscheint als „Anderes“.
   Schätzung mit Katalogdichte, sonst `DEFAULT_DENSITY`; Gramm brauchen keinen Preis.
-  Materialkatalog (`MATERIALS`): Grundauswahl PLA, PETG, TPU, ASA, ABS, PC, PA plus eigenständige Materialien
+  Materialkatalog (`MATERIALS`, nur Schlüssel, Dichte und Preis; Texte im UI-Wörterbuch): Grundauswahl PLA, PETG, TPU, ASA, ABS, PC, PA plus eigenständige Materialien
   (PLA-CF, PETG-CF, PCTG, ASA-CF, PC-ABS, PA-CF mit Aliassen wie PAHT-CF, PPA-CF). `findMaterial` vergleicht über
   `materialKey` („PC ABS“ = „PC-ABS“): genauer Name/Alias oder Variante, d. h. Katalogname als Anfang und danach
   kein Buchstabe („PETG Matte“ → PETG, aber „PCTG“ ≠ PC). Neue eigenständige Materialien in den Katalog aufnehmen,
@@ -166,8 +195,8 @@ wrangler.jsonc          Worker-, D1-, R2-, Assets-Konfiguration
 worker-configuration.d.ts  Erzeugt von `npm run cf-typegen`
 vite.config.ts          React, Tailwind, PWA, Cloudflare-Plugin
 vitest.config.ts        Projekte `unit` (Node) und `api` (workerd über @cloudflare/vitest-plugin)
-migrations/             D1-Migrationen 0001_init, 0002_activity_push_tokens_filament, 0003_api_queue
-                        (nie nachträglich ändern)
+migrations/             D1-Migrationen 0001_init, 0002_activity_push_tokens_filament, 0003_api_queue,
+                        0004_language (nie nachträglich ändern)
 db/seed.sql             Beispieldaten lokal/Tests: 4 Nutzer, 8 Aufträge, 7 Verlaufseinträge, feste IDs
                         (PINs im Kopf der Datei)
 .dev.vars.example       Lokale Variablen (INVENTORY_URL, INVENTORY_API_TOKEN) – nach .dev.vars kopieren
@@ -178,28 +207,32 @@ docs/                   DEPLOY.md (Cloudflare, Handy, Updates), API.md, AGENT.md
                         KI-Agenten mit API-Token; bei API-Änderungen mitpflegen), screenshots/ (README-Bilder,
                         Handy 390 × 844 in doppelter Auflösung, Seed-Daten)
 public/                 icon.svg, PWA-Icons (`npm run pwa-assets`), push-sw.js (Push im Service Worker)
-src/shared/             schemas.ts, jobs.ts, filaments.ts, format.ts
-src/worker/             index.ts, env.ts, lib/ (auth, session, pin, errors, openapi, webpush, background),
+src/shared/             schemas.ts, jobs.ts, filaments.ts, format.ts, i18n/ (core, appNames, instance,
+                        api/ – Wörterbuch des Workers)
+src/worker/             index.ts, env.ts, lib/ (auth, session, pin, errors, openapi, webpush, background,
+                        language),
                         routes/ (auth, jobs, files, admin, push, tokens, filaments), services/ (users, sessions,
                         loginAttempts, jobs, events, files, push, inventory, apiTokens, maintenance, common)
-src/client/             main.tsx, App.tsx (Routen), index.css, api/ (client, queries), lib/ (DOM-freie Logik:
-                        jobs, jobForm, filament, model; dazu three (lazy), push, image, theme, toast, online, cn),
-                        components/, pages/
-test/unit/              Unit-Tests für src/shared/, pin/session, scripts/accent.ts + app-config.ts und (in client/)
-                        die DOM-freie Client-Logik
+src/client/             main.tsx, App.tsx (Routen), index.css, api/ (client, queries), i18n/ (store, en, de),
+                        lib/ (DOM-freie Logik: jobs, jobForm, filament, model; dazu format, three (lazy), push,
+                        image, theme, toast, online, cn), components/, pages/
+test/unit/              Unit-Tests für src/shared/ (auch i18n-core), pin/session, scripts/accent.ts +
+                        app-config.ts und (in client/) die DOM-freie Client-Logik (Wörterbücher aus messages.ts)
 test/api/               API-Tests; setup.ts setzt vor jedem Test die DB auf den Seed-Stand zurück
 ```
 
 ## Datenmodell (D1)
 
-- `users(id, name UNIQUE NOCASE, pin_hash, role 'admin'|'user', active, created_at, updated_at, last_login_at)`
+- `users(id, name UNIQUE NOCASE, pin_hash, role 'admin'|'user', active, language 'en'|'de'|NULL, created_at,
+  updated_at, last_login_at)` – `language` NULL = Standardsprache der Instanz.
 - `sessions(token_hash PK, user_id → users, created_at, renewed_at, expires_at)`
 - `login_attempts(key PK, failures, window_start)` – Schlüssel `name:`, `day:`, `ip:` (Adresse bzw. IPv6-/64) und `*`.
 - `jobs(id, user_id → users, printer '3d'|'paper', status, title, description, links JSON, quantity, material,
   color, color_hex, spool_id, filament_used_g, filament_cost_eur, filament_deducted, paper_size,
   color_mode 'bw'|'color', duplex, needed_by, queue_pos, via_api, created_at, updated_at, status_changed_at, started_at,
   finished_at)`. Felder des jeweils anderen Druckers setzt der Service auf NULL. `spool_id` = Teile-ID in der
-  Inventar-App.
+  Inventar-App. `material`/`color` sind freier Text; Codes `undecided`/`any` (Material) und `any` (Farbe) zeigt
+  die App übersetzt an (Migration 0004 hat „Keine Ahnung“ und „egal“ umgestellt).
 - `job_files(id, job_id → jobs, kind 'model'|'image'|'document', r2_key UNIQUE, filename, content_type, size,
   volume_cm3, size_x_mm, size_y_mm, size_z_mm, deleted_at, created_at)` – `deleted_at` = Datei aus R2 gelöscht.
 - `job_events(id, job_id → jobs CASCADE, user_id → users SET NULL, kind 'comment'|'status', status, body,
@@ -215,11 +248,13 @@ test/api/               API-Tests; setup.ts setzt vor jedem Test die DB auf den 
 
 ## API (Kurzreferenz, Details in docs/API.md und `GET /api/openapi.json`)
 
-- JSON in snake_case. Fehler: `{ "error": { "code", "message", "details"? } }`, Services werfen `AppError`.
+- JSON in snake_case. Fehler: `{ "error": { "code", "message", "details"? } }`, Services werfen `AppError`;
+  `message` in der Sprache aus `Accept-Language`, sonst Standardsprache.
 - Listen: `{ "jobs": [...], "queues": { "3d": { waiting, printing }, "paper": {...} } }`, `{ "users": [...] }`.
 
 ```
 POST   /api/auth/login { name, pin }    POST /api/auth/logout    GET /api/auth/me    POST /api/auth/pin
+PATCH  /api/auth/me { language: 'en'|'de'|null }   (nur Session)
 GET    /api/jobs                        POST /api/jobs            GET/PATCH/DELETE /api/jobs/:id
 PUT    /api/jobs/:id/files?kind=&name=  DELETE /api/jobs/:id/files/:fileId    GET /api/files/:fileId/:name
 GET    /api/jobs/:id/events             POST /api/jobs/:id/comments { body }   DELETE /api/jobs/:id/comments/:eventId
@@ -239,11 +274,15 @@ GET    /api/admin/backups   POST /api/admin/backups   GET /api/admin/backups/:na
 - TypeScript strict, kein `any`. zod-Schemas in `src/shared/schemas.ts` sind die einzige Quelle für
   Validierung, Typen und OpenAPI. Der Client importiert daraus **nur Typen** (`import type`), damit zod nicht im
   Bundle landet; Konstanten, die der Client braucht, gehören nach `src/shared/jobs.ts`.
-- Bezeichner, Dateinamen, DB-Spalten: Englisch. UI-Texte: Deutsch, Du-Form. Kommentare: Deutsch, sparsam.
-- App-Namen nie fest in den Code schreiben, sondern `APP_NAME`/`QUEUE_TITLE` (Seitentitel: `` `Mehr · ${APP_NAME}` ``).
-- Daten in der UI als TT-MM-JJJJ („20-12-2026“, mit Wochentag „So., 20-12-2026“, mit Uhrzeit
-  „20-12-2026, 15:03“) – nur über `formatDate`/`formatShortDate`/`formatDateTime` aus `shared/format.ts`, nie
-  `toLocaleDateString`. API und DB bleiben bei ISO (`JJJJ-MM-TT`).
+- Bezeichner, Dateinamen, DB-Spalten: Englisch. Kommentare: Deutsch, sparsam.
+- UI-Texte nur über die Wörterbücher (`src/client/i18n/en.ts` + `de.ts`, Meldungen des Workers in
+  `src/shared/i18n/api/`), nie fest im Code; neue Schlüssel immer in beiden Sprachen. Deutsch in Du-Form.
+  Gespeicherte Werte mit fester Bedeutung als sprachneutraler Code, nicht als Text.
+- App-Namen nie fest in den Code schreiben, sondern `appName()`/`queueTitle()` (Seitentitel:
+  `` `${t.more.title} · ${appName()}` ``).
+- Daten in der UI als TT-MM-JJJJ in beiden Sprachen („20-12-2026“, mit Wochentag „So., 20-12-2026“ bzw.
+  „Sun, 20-12-2026“, mit Uhrzeit „20-12-2026, 15:03“) – im Client nur über `client/lib/format.ts`, sonst über
+  `shared/format.ts` mit Sprache, nie `toLocaleDateString`. API und DB bleiben bei ISO (`JJJJ-MM-TT`).
 - SQL nur in `src/worker/services/`, immer mit `.bind()`, nie per String-Verkettung.
 - Schemaänderungen nur als neue Datei in `migrations/`.
 - UI mobile-first, Touch-Ziele ≥ 48 px, Card-Layout. Keine `window.confirm/alert`, sondern `BottomSheet` und

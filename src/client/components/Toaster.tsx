@@ -2,6 +2,7 @@
 
 import { CircleAlert, CircleCheck, Info, X } from 'lucide-react';
 import { useSyncExternalStore } from 'react';
+import { useT } from '../i18n';
 import { cn } from '../lib/cn';
 import {
   dismissToast,
@@ -15,6 +16,7 @@ import {
 const icons = { info: Info, success: CircleCheck, error: CircleAlert } as const;
 
 function ToastView({ toast }: { toast: Toast }) {
+  const t = useT();
   const Icon = icons[toast.tone];
   return (
     <div
@@ -43,7 +45,7 @@ function ToastView({ toast }: { toast: Toast }) {
         type="button"
         className="btn btn-sm btn-icon shrink-0 opacity-70 hover:opacity-100"
         onClick={() => dismissToast(toast.id)}
-        aria-label="Meldung schließen"
+        aria-label={t.common.dismissMessage}
       >
         <X className="size-4" />
       </button>

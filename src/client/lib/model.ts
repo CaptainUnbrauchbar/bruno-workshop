@@ -1,6 +1,8 @@
 // 3D-Modelle ohne three.js auswerten: STL (binär/ASCII) und OBJ zu Dreiecken, daraus Volumen und Maße.
 // Dient der Filament-Schätzung beim Hochladen. DOM-frei (testbar in Node). 3MF braucht three.js (lib/three.ts).
 
+import { LOCALES, type Language } from '../../shared/i18n/core';
+
 export interface MeshStats {
   /** Volumen des geschlossenen Körpers in cm³ (massiv). */
   volumeCm3: number;
@@ -127,17 +129,23 @@ export function analyzeSimpleModel(name: string, buffer: ArrayBuffer): MeshStats
   return null;
 }
 
-const mm = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 1 });
-
-/** [42, 18, 12.5] → "42 × 18 × 12,5 mm". */
-export function formatSize(size: readonly [number, number, number]): string {
-  return `${size.map((v) => mm.format(v)).join(' × ')} mm`;
+const formats = new Map<string, Intl.NumberFormat>();
+function decimals(lang: Language, digits: number): Intl.NumberFormat {
+  const key = `${lang}:${digits}`;
+  let format = formats.get(key);
+  if (!format) {
+    format = new Intl.NumberFormat(LOCALES[lang], { maximumFractionDigits: digits });
+    formats.set(key, format);
+  }
+  return format;
 }
 
-const cm3 = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 1 });
-const cm3Small = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 2 });
+/** [42, 18, 12.5] → "42 × 18 × 12,5 mm" (de) bzw. "42 × 18 × 12.5 mm" (en). */
+export function formatSize(size: readonly [number, number, number], lang: Language): string {
+  return `${size.map((v) => decimals(lang, 1).format(v)).join(' × ')} mm`;
+}
 
-/** 6 → "6 cm³", 12.34 → "12,3 cm³", 0.034 → "0,03 cm³". */
-export function formatVolume(volumeCm3: number): string {
-  return `${(volumeCm3 < 1 ? cm3Small : cm3).format(volumeCm3)} cm³`;
+/** 6 → "6 cm³", 12.34 → "12,3 cm³", 0.034 → "0,03 cm³" (de). */
+export function formatVolume(volumeCm3: number, lang: Language): string {
+  return `${decimals(lang, volumeCm3 < 1 ? 2 : 1).format(volumeCm3)} cm³`;
 }

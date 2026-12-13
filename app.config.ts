@@ -1,17 +1,28 @@
 // Einstellungen für deine eigene Instanz der Druckwarteschlange (siehe README, Abschnitt „Anpassen“).
 // Nach einer Änderung neu bauen bzw. deployen; `npm run dev` startet von selbst neu.
-// Eigene Werte, die nicht ins Repo sollen, gehören in app.config.local.json (z. B. {"shortName": "Mein Drucker"}).
+// Eigene Werte, die nicht ins Repo sollen, gehören in app.config.local.json (z. B. {"language": "de"}).
 import type { AppConfig } from './scripts/app-config.ts';
 
 const config: AppConfig = {
-  /** Name der App: Browser-Tab, Kopfzeile, Anmeldung, Installationsdialog. */
-  appName: 'Druckwarteschlange',
+  /**
+   * Standardsprache: vor der Anmeldung, für alle, die im Konto nichts anderes wählen, und für Meldungen an
+   * Skripte und Agenten. Jede Person kann unter Mehr › Konto › Sprache umstellen.
+   *
+   *   'en' (English, Standard) oder 'de' (Deutsch)
+   */
+  language: 'en',
 
-  /** Kurzer Name unter dem App-Icon auf dem Homescreen (am besten höchstens ca. 12 Zeichen). */
-  shortName: 'Drucken',
-
-  /** Überschrift der Warteschlange, die der Admin sieht. */
-  queueTitle: 'Warteschlange',
+  // Namen: weggelassen folgen sie der Sprache („Print Queue“ bzw. „Druckwarteschlange“). Gesetzt gelten sie fest,
+  // in jeder Sprache gleich.
+  //
+  // /** Name der App: Browser-Tab, Kopfzeile, Anmeldung, Installationsdialog. */
+  // appName: 'Print Queue',
+  //
+  // /** Kurzer Name unter dem App-Icon auf dem Homescreen (am besten höchstens ca. 12 Zeichen). */
+  // shortName: 'Print',
+  //
+  // /** Überschrift der Warteschlange, die der Admin sieht. */
+  // queueTitle: 'Queue',
 
   /**
    * Akzentfarbe für Buttons, Auswahl, Symbole und das App-Icon – ein Farbname aus der Tailwind-Palette

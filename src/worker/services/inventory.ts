@@ -5,6 +5,7 @@
 // `fetch` auf eine workers.dev-Adresse nicht (Fehler 1042), dort ist der Service Binding nötig.
 
 import { filamentCost, findMaterial, spoolPricePerKg } from '../../shared/filaments';
+import type { ApiMessages, Msg } from '../../shared/i18n/api';
 import type { FilamentOverview, FilamentUsage, Spool } from '../../shared/schemas';
 import { AppError, notFound, validationError } from '../lib/errors';
 import type { Bindings } from '../env';
@@ -43,15 +44,14 @@ async function inventoryFetch(
   return config.fetcher ? config.fetcher.fetch(request) : fetch(request);
 }
 
-function unavailable(message: string): AppError {
-  return new AppError('inventory_unavailable', 502, message);
+function unavailable(text: Msg): AppError {
+  return new AppError('inventory_unavailable', 502, text);
 }
 
-function describeStatus(status: number): string {
-  if (status === 401 || status === 403)
-    return 'Die Inventar-App lehnt den Zugriff ab (INVENTORY_API_TOKEN prüfen).';
-  if (status === 404) return 'Teil in der Inventar-App nicht gefunden.';
-  return `Die Inventar-App antwortet mit HTTP ${status}.`;
+function describeStatus(status: number): Msg {
+  if (status === 401 || status === 403) return (m) => m.errors.inventoryDenied;
+  if (status === 404) return (m) => m.errors.inventoryPartNotFound;
+  return (m) => m.errors.inventoryHttp(status);
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -134,7 +134,7 @@ export async function listSpools(config: InventoryConfig): Promise<InventorySpoo
     res = await inventoryFetch(config, '/api/items?type=filament');
   } catch (err) {
     console.warn('Inventar nicht erreichbar', err);
-    throw unavailable('Die Inventar-App ist gerade nicht erreichbar.');
+    throw unavailable((m) => m.errors.inventoryUnreachable);
   }
   if (!res.ok) throw unavailable(describeStatus(res.status));
   const body = (await res.json().catch(() => null)) as { items?: unknown } | null;
@@ -152,8 +152,11 @@ export async function listSpools(config: InventoryConfig): Promise<InventorySpoo
   return spools;
 }
 
-/** Übersicht für das Formular: verbunden ja/nein, Fehlertext, Spulen. Wirft nie. */
-export async function filamentOverview(config: InventoryConfig | null): Promise<FilamentOverview> {
+/** Übersicht für das Formular: verbunden ja/nein, Fehlertext (in der Sprache von `m`), Spulen. Wirft nie. */
+export async function filamentOverview(
+  config: InventoryConfig | null,
+  m: ApiMessages,
+): Promise<FilamentOverview> {
   if (!config) return { connected: false, error: null, spools: [] };
   try {
     const spools = (await listSpools(config)).map(({ image_key: _key, ...spool }): Spool => spool);
@@ -161,7 +164,7 @@ export async function filamentOverview(config: InventoryConfig | null): Promise<
   } catch (err) {
     return {
       connected: false,
-      error: err instanceof AppError ? err.message : 'Inventar nicht verfügbar.',
+      error: err instanceof AppError ? err.text(m) : m.errors.inventoryUnavailable,
       spools: [],
     };
   }
@@ -186,19 +189,19 @@ export async function fetchSpoolImage(
   name: string,
 ): Promise<SpoolImage> {
   const spool = await findSpool(config, spoolId);
-  if (!spool?.image_key || imageName(spool.image_key) !== name) throw notFound('Foto wurde nicht gefunden.');
+  if (!spool?.image_key || imageName(spool.image_key) !== name) throw notFound((m) => m.errors.photoNotFound);
   let res: Response;
   try {
     res = await inventoryFetch(config, `/api/images/${spool.image_key}`, { headers: { Accept: 'image/*' } });
   } catch (err) {
     console.warn('Inventar nicht erreichbar', err);
-    throw unavailable('Die Inventar-App ist gerade nicht erreichbar.');
+    throw unavailable((m) => m.errors.inventoryUnreachable);
   }
   const contentType = (res.headers.get('Content-Type') ?? '').split(';')[0]?.trim().toLowerCase() ?? '';
   if (res.ok && IMAGE_TYPES.has(contentType)) return { body: res.body, contentType };
   await res.body?.cancel();
-  if (res.status === 404) throw notFound('Foto wurde nicht gefunden.');
-  throw unavailable(res.ok ? 'Die Inventar-App liefert kein Bild.' : describeStatus(res.status));
+  if (res.status === 404) throw notFound((m) => m.errors.photoNotFound);
+  throw unavailable(res.ok ? (m) => m.errors.inventoryNoImage : describeStatus(res.status));
 }
 
 /** Zieht Filament von einer Spule ab (`POST /api/items/:id/adjust` der Inventar-App). */
@@ -212,9 +215,12 @@ export async function deductFilament(config: InventoryConfig, spoolId: number, g
     });
   } catch (err) {
     console.warn('Inventar nicht erreichbar', err);
-    throw unavailable('Die Inventar-App ist gerade nicht erreichbar. Der Verbrauch wurde nicht abgezogen.');
+    throw unavailable((m) => `${m.errors.inventoryUnreachable} ${m.errors.notDeducted}`);
   }
-  if (!res.ok) throw unavailable(`${describeStatus(res.status)} Der Verbrauch wurde nicht abgezogen.`);
+  if (!res.ok) {
+    const reason = describeStatus(res.status);
+    throw unavailable((m) => `${reason(m)} ${m.errors.notDeducted}`);
+  }
   await res.body?.cancel();
   clearInventoryCache();
 }
@@ -239,9 +245,8 @@ export async function resolveFilamentUsage(
   material: string | null,
   usage: FilamentUsage,
 ): Promise<ResolvedUsage> {
-  if (usage.deduct && usage.spool_id === null) throw validationError('Zum Abziehen bitte eine Spule wählen.');
-  if (usage.deduct && !config)
-    throw validationError('Die Inventar-App ist nicht eingerichtet (INVENTORY_URL).');
+  if (usage.deduct && usage.spool_id === null) throw validationError((m) => m.errors.chooseSpool);
+  if (usage.deduct && !config) throw validationError((m) => m.errors.inventoryNotConfigured);
 
   let spool: Spool | null = null;
   if (config && usage.spool_id !== null) {
@@ -250,7 +255,7 @@ export async function resolveFilamentUsage(
     } catch (err) {
       if (usage.deduct) throw err;
     }
-    if (usage.deduct && !spool) throw validationError('Die Spule gibt es im Inventar nicht (mehr).');
+    if (usage.deduct && !spool) throw validationError((m) => m.errors.spoolGone);
   }
   const pricePerKg =
     spool?.price_per_kg ?? findMaterial(spool?.material ?? material)?.typicalEurPerKg ?? null;

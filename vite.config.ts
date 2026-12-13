@@ -4,23 +4,23 @@ import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 import { accentCss } from './scripts/accent.ts';
-import { escapeHtml, type AppNames } from './scripts/app-config.ts';
+import { escapeHtml, instanceConfig } from './scripts/app-config.ts';
 import { loadAppConfig } from './scripts/load-app-config.ts';
+import { INSTALL_TEXTS, appNamesFor } from './src/shared/i18n/appNames.ts';
 
 // app.config.ts samt app.config.local.json bzw. APP_CONFIG_JSON (siehe README, „Anpassen“).
 const appConfig = loadAppConfig();
-const names: AppNames = {
-  appName: appConfig.appName,
-  shortName: appConfig.shortName,
-  queueTitle: appConfig.queueTitle,
-};
+const instance = instanceConfig(appConfig);
+// Manifest und index.html in der Standardsprache der Instanz (die App selbst folgt der Wahl im Konto).
+const names = appNamesFor(instance, instance.language);
+const install = INSTALL_TEXTS[instance.language];
 
 // Hintergrund der App (stone-100).
 const BACKGROUND = '#f5f5f4';
 
 export default defineConfig({
-  // Namen für den Client (src/client/lib/appConfig.ts).
-  define: { __APP_CONFIG__: JSON.stringify(names) },
+  // Sprache und Namen für Client und Worker (src/shared/i18n/instance.ts).
+  define: { __APP_CONFIG__: JSON.stringify(instance) },
   server: {
     // 5173 belegt die Inventar-App; beide sollen gleichzeitig laufen können (Filamentauswahl).
     port: 5174,
@@ -32,11 +32,18 @@ export default defineConfig({
   preview: { port: 5174 },
   plugins: [
     {
-      // Aus app.config.ts: App-Name als Seitentitel, Akzentfarbe als CSS-Variablen (index.css macht daraus die
-      // Tailwind-Farbe `accent`).
+      // Aus app.config.ts: Sprache, App-Name als Seitentitel, Beschreibung, Akzentfarbe als CSS-Variablen
+      // (index.css macht daraus die Tailwind-Farbe `accent`).
       name: 'app-config',
       transformIndexHtml: (html) => ({
-        html: html.replace(/<title>.*?<\/title>/, `<title>${escapeHtml(appConfig.appName)}</title>`),
+        html: html
+          .replace(/<html lang="[^"]*">/, `<html lang="${instance.language}">`)
+          .replace(/<title>.*?<\/title>/, `<title>${escapeHtml(names.appName)}</title>`)
+          .replace(
+            /<meta name="description" content="[^"]*" \/>/,
+            `<meta name="description" content="${escapeHtml(install.description)}" />`,
+          )
+          .replace(/<noscript>.*?<\/noscript>/, `<noscript>${escapeHtml(install.noscript)}</noscript>`),
         tags: [{ tag: 'style', children: accentCss(appConfig.accentColor), injectTo: 'head' }],
       }),
     },
@@ -48,10 +55,10 @@ export default defineConfig({
       injectRegister: false,
       includeAssets: ['favicon.ico', 'apple-touch-icon-180x180.png', 'icon.svg'],
       manifest: {
-        name: appConfig.appName,
-        short_name: appConfig.shortName,
-        description: 'Druckaufträge für 3D- und Papierdrucker einreichen und verfolgen',
-        lang: 'de',
+        name: names.appName,
+        short_name: names.shortName,
+        description: install.description,
+        lang: instance.language,
         dir: 'ltr',
         start_url: '/',
         scope: '/',
@@ -69,9 +76,9 @@ export default defineConfig({
         ],
         shortcuts: [
           {
-            name: 'Neuer Auftrag',
-            short_name: 'Neu',
-            description: 'Druckauftrag einreichen',
+            name: install.newJob,
+            short_name: install.newJobShort,
+            description: install.newJobDescription,
             url: '/job/new',
             icons: [{ src: 'pwa-192x192.png', sizes: '192x192', type: 'image/png' }],
           },

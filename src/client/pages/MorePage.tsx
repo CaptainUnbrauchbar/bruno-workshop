@@ -1,26 +1,29 @@
-import { Braces, ChevronRight, HardDrive, KeyRound, LogOut, ShieldCheck, Users } from 'lucide-react';
+import {
+  Braces,
+  ChevronRight,
+  HardDrive,
+  KeyRound,
+  Languages,
+  LogOut,
+  ShieldCheck,
+  Users,
+} from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router';
-import { JOB_STATUSES, STATUS_LABELS, type JobStatus } from '../../shared/jobs';
-import { useCurrentUser, useLogout } from '../api/queries';
+import { LANGUAGE_NAMES } from '../../shared/i18n/core';
+import { JOB_STATUSES } from '../../shared/jobs';
+import { useAuthStatus, useLogout } from '../api/queries';
 import { STATUS_ICONS } from '../components/JobBadges';
+import { LanguageSheet } from '../components/LanguageSheet';
 import { MaintenanceSheet } from '../components/MaintenanceSheet';
 import { PinSheet } from '../components/PinSheet';
 import { PageHeader } from '../components/PageHeader';
 import { PushSettings } from '../components/PushSettings';
 import { TokenSettings } from '../components/TokenSettings';
 import { ThemeToggle } from '../components/ThemeToggle';
+import { useT } from '../i18n';
+import { appName } from '../lib/appConfig';
 import { cn } from '../lib/cn';
-import { APP_NAME } from '../lib/appConfig';
-
-const STATUS_HELP: Record<JobStatus, string> = {
-  queued: 'Dein Auftrag steht in der Schlange. Solange kannst du ihn noch ändern oder zurückziehen.',
-  printing: 'Läuft gerade auf dem Drucker.',
-  done: 'Fertig gedruckt – bitte abholen.',
-  picked_up:
-    'Erledigt. Der Auftrag bleibt in deinem Archiv, angehängte Dateien werden nach 90 Tagen gelöscht.',
-  rejected: 'Geht so nicht. Der Verlauf sagt, warum – antworte dort, wenn du Fragen hast.',
-};
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -32,10 +35,13 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 }
 
 export function MorePage() {
-  const user = useCurrentUser();
+  const t = useT();
+  const { data: auth } = useAuthStatus();
+  const user = auth?.user ?? null;
   const logout = useLogout();
   const navigate = useNavigate();
   const [pinOpen, setPinOpen] = useState(false);
+  const [languageOpen, setLanguageOpen] = useState(false);
   const [maintenanceOpen, setMaintenanceOpen] = useState(false);
   const rowClass =
     'flex min-h-14 w-full items-center gap-3 px-4 text-left hover:bg-stone-50 dark:hover:bg-stone-800/40';
@@ -43,10 +49,10 @@ export function MorePage() {
 
   return (
     <div className="mx-auto max-w-2xl">
-      <title>{`Mehr · ${APP_NAME}`}</title>
-      <PageHeader title="Mehr" />
+      <title>{`${t.more.title} · ${appName()}`}</title>
+      <PageHeader title={t.more.title} />
       <div className="space-y-6 px-3 pb-8 lg:px-6">
-        <Section title="Konto">
+        <Section title={t.more.account}>
           <div className="card divide-y divide-stone-200 dark:divide-stone-800">
             <div className="flex min-h-16 items-center gap-3 px-4">
               <span className="flex size-10 items-center justify-center rounded-full bg-stone-200 font-bold dark:bg-stone-800">
@@ -56,15 +62,28 @@ export function MorePage() {
                 <span className="block font-semibold">{user?.name}</span>
                 <span className="muted flex items-center gap-1 text-xs">
                   {user?.role === 'admin' && <ShieldCheck className="size-3.5" aria-hidden />}
-                  {user?.role === 'admin' ? 'Admin' : 'Nutzer'}
+                  {user?.role === 'admin' ? t.common.admin : t.more.user}
                 </span>
               </span>
             </div>
             <button type="button" className={rowClass} onClick={() => setPinOpen(true)}>
               <KeyRound className={iconClass} aria-hidden />
               <span className="flex-1">
-                <span className="block font-medium">PIN ändern</span>
-                <span className="muted block text-xs">Andere Geräte werden dabei abgemeldet</span>
+                <span className="block font-medium">{t.more.changePin}</span>
+                <span className="muted block text-xs">{t.more.changePinHint}</span>
+              </span>
+              <ChevronRight className="muted size-5" aria-hidden />
+            </button>
+            <button type="button" className={rowClass} onClick={() => setLanguageOpen(true)}>
+              <Languages className={iconClass} aria-hidden />
+              <span className="flex-1">
+                <span className="block font-medium">{t.more.language}</span>
+                <span className="muted block text-xs">
+                  {auth &&
+                    (auth.language
+                      ? LANGUAGE_NAMES[auth.language]
+                      : t.more.languageDefault(LANGUAGE_NAMES[auth.default_language]))}
+                </span>
               </span>
               <ChevronRight className="muted size-5" aria-hidden />
             </button>
@@ -78,58 +97,56 @@ export function MorePage() {
             >
               <LogOut className="size-5 text-red-600 dark:text-red-400" aria-hidden />
               <span className="flex-1">
-                <span className="block font-medium">Abmelden</span>
-                <span className="muted block text-xs">
-                  Dieses Gerät abmelden und den Offline-Speicher leeren
-                </span>
+                <span className="block font-medium">{t.more.logout}</span>
+                <span className="muted block text-xs">{t.more.logoutHint}</span>
               </span>
             </button>
           </div>
         </Section>
 
-        <Section title="Benachrichtigungen">
+        <Section title={t.more.notifications}>
           <PushSettings isAdmin={user?.role === 'admin'} />
         </Section>
 
-        <Section title="Für Skripte und KI-Agenten">
+        <Section title={t.more.scripts}>
           <TokenSettings />
         </Section>
 
         {user?.role === 'admin' && (
-          <Section title="Verwaltung">
+          <Section title={t.more.admin}>
             <div className="card divide-y divide-stone-200 dark:divide-stone-800">
               <Link to="/admin/users" className={rowClass}>
                 <Users className={iconClass} aria-hidden />
                 <span className="flex-1">
-                  <span className="block font-medium">Nutzer verwalten</span>
-                  <span className="muted block text-xs">Zugänge anlegen, PIN zurücksetzen, sperren</span>
+                  <span className="block font-medium">{t.more.manageUsers}</span>
+                  <span className="muted block text-xs">{t.more.manageUsersHint}</span>
                 </span>
                 <ChevronRight className="muted size-5" aria-hidden />
               </Link>
               <button type="button" className={rowClass} onClick={() => setMaintenanceOpen(true)}>
                 <HardDrive className={iconClass} aria-hidden />
                 <span className="flex-1">
-                  <span className="block font-medium">Speicher & Backups</span>
-                  <span className="muted block text-xs">Dateien aufräumen, Backups herunterladen</span>
+                  <span className="block font-medium">{t.more.storage}</span>
+                  <span className="muted block text-xs">{t.more.storageHint}</span>
                 </span>
                 <ChevronRight className="muted size-5" aria-hidden />
               </button>
               <a href="/api/openapi.json" target="_blank" rel="noreferrer" className={rowClass}>
                 <Braces className={iconClass} aria-hidden />
                 <span className="flex-1">
-                  <span className="block font-medium">API-Beschreibung</span>
-                  <span className="muted block text-xs">OpenAPI für Skripte und KI-Agenten</span>
+                  <span className="block font-medium">{t.more.apiDocs}</span>
+                  <span className="muted block text-xs">{t.more.apiDocsHint}</span>
                 </span>
               </a>
             </div>
           </Section>
         )}
 
-        <Section title="Darstellung">
+        <Section title={t.more.appearance}>
           <ThemeToggle />
         </Section>
 
-        <Section title="So läuft’s">
+        <Section title={t.more.howItWorks}>
           <ol className="card divide-y divide-stone-200 dark:divide-stone-800">
             {JOB_STATUSES.map((status) => {
               const Icon = STATUS_ICONS[status];
@@ -139,8 +156,8 @@ export function MorePage() {
                     <Icon className="size-4" aria-hidden />
                   </span>
                   <span>
-                    <span className="block font-medium">{STATUS_LABELS[status]}</span>
-                    <span className="muted block text-sm">{STATUS_HELP[status]}</span>
+                    <span className="block font-medium">{t.api.status[status]}</span>
+                    <span className="muted block text-sm">{t.more.statusHelp[status]}</span>
                   </span>
                 </li>
               );
@@ -148,9 +165,10 @@ export function MorePage() {
           </ol>
         </Section>
 
-        <p className="muted px-1 text-xs">{APP_NAME}</p>
+        <p className="muted px-1 text-xs">{appName()}</p>
       </div>
       <PinSheet open={pinOpen} onClose={() => setPinOpen(false)} />
+      <LanguageSheet open={languageOpen} onClose={() => setLanguageOpen(false)} />
       <MaintenanceSheet open={maintenanceOpen} onClose={() => setMaintenanceOpen(false)} />
     </div>
   );

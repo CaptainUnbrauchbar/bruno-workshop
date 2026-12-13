@@ -3,16 +3,7 @@
 import { Archive, ExternalLink, FileQuestion, Link2, Pencil, Trash, User, X } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
-import { formatEuro } from '../../shared/filaments';
-import { describeDue, formatDate, formatDateTime, linkHost } from '../../shared/format';
-import {
-  CLOSED_STATUSES,
-  COLOR_MODE_LABELS,
-  PRINTER_LABELS,
-  canDeleteJob,
-  canEditJob,
-  filePurgeDate,
-} from '../../shared/jobs';
+import { CLOSED_STATUSES, canDeleteJob, canEditJob, filePurgeDate } from '../../shared/jobs';
 import type { Job } from '../../shared/schemas';
 import { ApiError } from '../api/client';
 import { useAllJobs, useCurrentUser, useDeleteJob, useJob, useMyJobs } from '../api/queries';
@@ -25,11 +16,13 @@ import { FileList } from '../components/FileList';
 import { ApiLabel, DueLabel, PositionBox, PrinterLabel, StatusBadge } from '../components/JobBadges';
 import { BackButton } from '../components/PageHeader';
 import { ErrorState } from '../components/QueryState';
+import { useT, type Messages } from '../i18n';
+import { appName } from '../lib/appConfig';
 import { cn } from '../lib/cn';
-import { positionSentence } from '../lib/jobs';
-import { OFFLINE_HINT, useOnline } from '../lib/online';
+import { formatDate, formatDateTime, formatEuro, linkHost } from '../lib/format';
+import { describeDue, displayColor, displayMaterial, positionSentence } from '../lib/jobs';
+import { useOnline } from '../lib/online';
 import { toast } from '../lib/toast';
-import { APP_NAME } from '../lib/appConfig';
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -40,40 +33,41 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-function detailRows(job: Job): { label: string; value: ReactNode }[] {
+function detailRows(job: Job, t: Messages): { label: string; value: ReactNode }[] {
   const rows: { label: string; value: ReactNode }[] = [
-    { label: 'Drucker', value: PRINTER_LABELS[job.printer] },
-    { label: job.printer === 'paper' ? 'Kopien' : 'Anzahl', value: job.quantity },
+    { label: t.detail.printer, value: t.api.printer[job.printer] },
+    { label: job.printer === 'paper' ? t.detail.copies : t.detail.quantity, value: job.quantity },
   ];
   if (job.printer === '3d') {
-    if (job.material) rows.push({ label: 'Material', value: job.material });
+    if (job.material) rows.push({ label: t.detail.material, value: displayMaterial(job.material, t) });
     if (job.color) {
       rows.push({
-        label: 'Farbe',
+        label: t.detail.color,
         value: (
           <span className="inline-flex items-center gap-2">
             {job.color_hex && <Swatch hex={job.color_hex} className="size-5" />}
-            {job.color}
+            {displayColor(job.color, t)}
           </span>
         ),
       });
     }
     if (job.filament_used_g !== null) {
-      const cost = job.filament_cost_eur !== null ? ` · ca. ${formatEuro(job.filament_cost_eur)}` : '';
-      rows.push({ label: 'Verbrauch', value: `${job.filament_used_g} g${cost}` });
+      const cost = job.filament_cost_eur !== null ? formatEuro(job.filament_cost_eur) : null;
+      rows.push({ label: t.detail.usage, value: t.detail.usageValue(job.filament_used_g, cost) });
     }
   } else {
-    if (job.paper_size) rows.push({ label: 'Format', value: job.paper_size });
-    if (job.color_mode) rows.push({ label: 'Druck', value: COLOR_MODE_LABELS[job.color_mode] });
-    if (job.duplex !== null) rows.push({ label: 'Beidseitig', value: job.duplex ? 'Ja' : 'Nein' });
+    if (job.paper_size) rows.push({ label: t.detail.paperSize, value: job.paper_size });
+    if (job.color_mode) rows.push({ label: t.detail.colorMode, value: t.api.colorMode[job.color_mode] });
+    if (job.duplex !== null)
+      rows.push({ label: t.detail.duplex, value: job.duplex ? t.detail.yes : t.detail.no });
   }
   if (job.needed_by) {
     rows.push({
-      label: 'Wunschtermin',
+      label: t.detail.neededBy,
       value: (
         <span className="flex flex-col items-end">
           <span>{formatDate(job.needed_by)}</span>
-          <span className="muted text-xs font-normal">{describeDue(job.needed_by)}</span>
+          <span className="muted text-xs font-normal">{describeDue(job.needed_by, t)}</span>
         </span>
       ),
     });
@@ -82,13 +76,14 @@ function detailRows(job: Job): { label: string; value: ReactNode }[] {
 }
 
 /** Zeitpunkte, die der Verlauf nicht zeigt (Statuswechsel und Nachrichten stehen dort). */
-function timeline(job: Job): string[] {
+function timeline(job: Job, t: Messages): string[] {
   const entries: string[] = [];
-  if (job.updated_at !== job.created_at) entries.push(`Zuletzt geändert ${formatDateTime(job.updated_at)}`);
+  if (job.updated_at !== job.created_at) entries.push(t.detail.lastChanged(formatDateTime(job.updated_at)));
   return entries;
 }
 
 export function JobDetailPage() {
+  const t = useT();
   const params = useParams();
   const id = Number(params.id);
   const user = useCurrentUser();
@@ -109,17 +104,13 @@ export function JobDetailPage() {
     <header className="sticky top-0 z-10 flex min-h-14 items-center gap-1 bg-stone-100/90 px-2 backdrop-blur-md lg:bg-white/90 dark:bg-stone-950/90 dark:lg:bg-stone-900/90">
       <BackButton fallback={listUrl} className="lg:hidden" />
       <p className="muted min-w-0 flex-1 truncate pl-1 text-sm">{title}</p>
-      <Link
-        to={listUrl}
-        className="btn btn-ghost btn-icon hidden lg:inline-flex"
-        aria-label="Detail schließen"
-      >
+      <Link to={listUrl} className="btn btn-ghost btn-icon hidden lg:inline-flex" aria-label={t.detail.close}>
         <X className="size-5" />
       </Link>
     </header>
   );
 
-  if (isPending) return header('Lade …');
+  if (isPending) return header(t.common.loading);
   if (isError && !job) {
     return (
       <>
@@ -127,14 +118,14 @@ export function JobDetailPage() {
         {error instanceof ApiError && error.status === 404 ? (
           <EmptyState
             icon={FileQuestion}
-            title={`Auftrag #${params.id} nicht gefunden`}
+            title={t.detail.notFound(params.id)}
             action={
               <Link to={listUrl} className="btn btn-secondary">
-                Zur Liste
+                {t.detail.toList}
               </Link>
             }
           >
-            Vielleicht wurde er zurückgezogen oder gelöscht.
+            {t.detail.notFoundText}
           </EmptyState>
         ) : (
           <ErrorState error={error} onRetry={() => void refetch()} />
@@ -151,14 +142,15 @@ export function JobDetailPage() {
     .filter((j) => j.status === 'queued' && j.printer === job.printer)
     .map((j) => j.queue_position ?? 0);
   const lastPosition = queuedSamePrinter.length > 0 ? Math.max(...queuedSamePrinter) : job.queue_position;
-  const deleteLabel = isOwner && job.status === 'queued' ? 'Zurückziehen' : 'Löschen';
+  const withdraw = isOwner && job.status === 'queued';
+  const deleteLabel = withdraw ? t.detail.withdraw : t.common.delete;
   const archived = CLOSED_STATUSES.includes(job.status);
   const purgeDate = filePurgeDate(job);
 
   return (
     <article className="pb-8">
-      <title>{`${job.title} · ${APP_NAME}`}</title>
-      {header(`#${job.id} · ${PRINTER_LABELS[job.printer]}`)}
+      <title>{`${job.title} · ${appName()}`}</title>
+      {header(`#${job.id} · ${t.api.printer[job.printer]}`)}
 
       <div className="space-y-5 px-4 pt-2 lg:px-6">
         <div>
@@ -182,7 +174,8 @@ export function JobDetailPage() {
           {!isOwner && (
             <p className="muted mt-1 flex items-center gap-1 text-sm">
               <User className="size-4" aria-hidden />
-              von <span className="font-semibold text-stone-700 dark:text-stone-300">{job.user_name}</span>
+              {t.detail.by}{' '}
+              <span className="font-semibold text-stone-700 dark:text-stone-300">{job.user_name}</span>
             </p>
           )}
         </div>
@@ -194,7 +187,7 @@ export function JobDetailPage() {
           )}
         >
           <PositionBox job={job} className="size-14" />
-          <p className="font-medium">{positionSentence(job, queues, isOwner)}</p>
+          <p className="font-medium">{positionSentence(job, queues, t, isOwner)}</p>
         </div>
 
         {isAdmin && (
@@ -205,13 +198,13 @@ export function JobDetailPage() {
           />
         )}
 
-        <Section title="Beschreibung">
+        <Section title={t.detail.description}>
           <p className="card p-4 break-words whitespace-pre-wrap">{job.description}</p>
         </Section>
 
-        <Section title="Details">
+        <Section title={t.detail.details}>
           <dl className="card divide-y divide-stone-200 dark:divide-stone-800">
-            {detailRows(job).map((row) => (
+            {detailRows(job, t).map((row) => (
               <div key={row.label} className="flex min-h-11 items-center justify-between gap-4 px-4 py-2">
                 <dt className="muted text-sm">{row.label}</dt>
                 <dd className="text-right font-medium">{row.value}</dd>
@@ -221,7 +214,7 @@ export function JobDetailPage() {
         </Section>
 
         {job.links.length > 0 && (
-          <Section title="Links">
+          <Section title={t.detail.links}>
             <ul className="card divide-y divide-stone-200 dark:divide-stone-800">
               {job.links.map((link) => (
                 <li key={link.url}>
@@ -244,17 +237,16 @@ export function JobDetailPage() {
           </Section>
         )}
 
-        <Section title={`Dateien${job.files.length > 0 ? ` (${job.files.length})` : ''}`}>
+        <Section title={t.detail.files(job.files.length)}>
           {job.files.length > 0 ? (
             <FileList files={job.files} color={job.color_hex} />
           ) : (
-            <p className="muted card p-4 text-sm">Keine Dateien angehängt.</p>
+            <p className="muted card p-4 text-sm">{t.detail.noFiles}</p>
           )}
           {purgeDate && job.files.some((f) => !f.deleted_at) && (
             <p className="muted flex items-center gap-1.5 text-xs">
               <Archive className="size-3.5 shrink-0" aria-hidden />
-              Die Dateien werden am {formatDate(purgeDate.toISOString().slice(0, 10))} gelöscht, der Auftrag
-              bleibt im Archiv.
+              {t.detail.purgeNote(formatDate(purgeDate.toISOString().slice(0, 10)))}
             </p>
           )}
         </Section>
@@ -269,7 +261,7 @@ export function JobDetailPage() {
                 className={cn('btn btn-secondary', !deletable && 'col-span-2')}
               >
                 <Pencil className="size-5" aria-hidden />
-                Bearbeiten
+                {t.detail.edit}
               </Link>
             )}
             {deletable && (
@@ -278,7 +270,7 @@ export function JobDetailPage() {
                 className={cn('btn btn-secondary text-red-700 dark:text-red-400', !editable && 'col-span-2')}
                 onClick={() => setConfirmDelete(true)}
                 disabled={!online}
-                title={online ? undefined : OFFLINE_HINT}
+                title={online ? undefined : t.common.offlineHint}
               >
                 <Trash className="size-5" aria-hidden />
                 {deleteLabel}
@@ -287,14 +279,11 @@ export function JobDetailPage() {
           </div>
         )}
         {isOwner && !editable && job.status !== 'picked_up' && job.status !== 'rejected' && (
-          <p className="muted text-sm">
-            Der Auftrag wartet nicht mehr und lässt sich deshalb nicht mehr ändern. Wenn sich etwas ändern
-            soll, schreib dem Admin im Verlauf.
-          </p>
+          <p className="muted text-sm">{t.detail.lockedHint}</p>
         )}
 
         <ul className="muted space-y-0.5 text-xs">
-          {timeline(job).map((entry) => (
+          {timeline(job, t).map((entry) => (
             <li key={entry}>{entry}</li>
           ))}
         </ul>
@@ -302,21 +291,8 @@ export function JobDetailPage() {
 
       <ConfirmDialog
         open={confirmDelete}
-        title={deleteLabel === 'Zurückziehen' ? 'Auftrag zurückziehen?' : 'Auftrag löschen?'}
-        message={
-          <>
-            „{job.title}“ wird{deleteLabel === 'Zurückziehen' ? ' aus der Warteschlange genommen und' : ''}{' '}
-            endgültig gelöscht
-            {job.files.length === 1
-              ? ', samt der angehängten Datei'
-              : job.files.length > 1
-                ? ', samt aller Dateien'
-                : ''}{' '}
-            und Verlauf.
-            {archived &&
-              ' Er verschwindet auch aus dem Archiv. Um nur Speicher freizugeben, lösch besser die Dateien.'}
-          </>
-        }
+        title={withdraw ? t.detail.withdrawTitle : t.detail.deleteTitle}
+        message={t.detail.deleteText({ title: job.title, withdraw, files: job.files.length, archived })}
         confirmLabel={deleteLabel}
         pending={remove.isPending}
         onClose={() => setConfirmDelete(false)}
@@ -324,9 +300,7 @@ export function JobDetailPage() {
           remove.mutate(job.id, {
             onSuccess: () => {
               setConfirmDelete(false);
-              toast.success(
-                `„${job.title}“ ${deleteLabel === 'Zurückziehen' ? 'zurückgezogen' : 'gelöscht'}.`,
-              );
+              toast.success(withdraw ? t.detail.withdrawn(job.title) : t.detail.deleted(job.title));
               void navigate(listUrl, { replace: true });
             },
           })

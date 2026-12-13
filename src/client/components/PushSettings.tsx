@@ -3,22 +3,13 @@
 import { Bell, BellOff, BellRing, LoaderCircle, Send, Share, X } from 'lucide-react';
 import { useState } from 'react';
 import { api, errorMessage } from '../api/client';
+import { useT } from '../i18n';
 import { cn } from '../lib/cn';
-import { usePush, type PushState } from '../lib/push';
+import { usePush } from '../lib/push';
 import { toast } from '../lib/toast';
 
-const STATE_TEXT: Record<PushState, string> = {
-  unsupported: 'Dieser Browser kann keine Benachrichtigungen empfangen.',
-  'ios-install':
-    'Auf dem iPhone gehen Benachrichtigungen nur in der installierten App: Teilen → „Zum Home-Bildschirm“, dann von dort öffnen.',
-  'no-worker':
-    'Die App ist noch nicht vollständig geladen. Lade die Seite neu und versuch es dann noch einmal.',
-  denied: 'Benachrichtigungen sind für diese Seite blockiert. Erlaube sie in den Browser-Einstellungen.',
-  off: 'Erfahre sofort, wenn dein Auftrag gedruckt wird, fertig ist oder jemand schreibt.',
-  on: 'An auf diesem Gerät. Du bekommst Bescheid bei Statuswechseln und neuen Nachrichten.',
-};
-
 export function PushSettings({ isAdmin }: { isAdmin: boolean }) {
+  const t = useT();
   const { state, busy, enable, disable } = usePush();
   const [testing, setTesting] = useState(false);
 
@@ -26,8 +17,8 @@ export function PushSettings({ isAdmin }: { isAdmin: boolean }) {
     setTesting(true);
     try {
       const result = await api.pushTest();
-      if (result.sent > 0) toast.success('Testnachricht verschickt.');
-      else toast.error('Keine Nachricht zugestellt. Schalte die Benachrichtigungen aus und wieder ein.');
+      if (result.sent > 0) toast.success(t.push.testSent);
+      else toast.error(t.push.testFailed);
     } catch (err) {
       toast.error(errorMessage(err));
     } finally {
@@ -40,7 +31,7 @@ export function PushSettings({ isAdmin }: { isAdmin: boolean }) {
       if (state === 'on') await disable();
       else await enable();
     } catch (err) {
-      toast.error(`Benachrichtigungen: ${errorMessage(err)}`);
+      toast.error(t.push.failed(errorMessage(err)));
     }
   }
 
@@ -56,10 +47,10 @@ export function PushSettings({ isAdmin }: { isAdmin: boolean }) {
           aria-hidden
         />
         <span className="min-w-0 flex-1">
-          <span className="block font-medium">Benachrichtigungen</span>
+          <span className="block font-medium">{t.push.title}</span>
           <span className="muted block text-xs">
-            {state ? STATE_TEXT[state] : 'Prüfe …'}
-            {state === 'on' && isAdmin ? ' Als Admin auch bei neuen Aufträgen.' : ''}
+            {state ? t.push.state[state] : t.push.checking}
+            {state === 'on' && isAdmin ? t.push.adminToo : ''}
           </span>
         </span>
         {actionable && (
@@ -67,7 +58,7 @@ export function PushSettings({ isAdmin }: { isAdmin: boolean }) {
             type="button"
             role="switch"
             aria-checked={on}
-            aria-label="Benachrichtigungen auf diesem Gerät"
+            aria-label={t.push.switchLabel}
             disabled={busy}
             onClick={() => void toggle()}
             className={cn(
@@ -98,7 +89,7 @@ export function PushSettings({ isAdmin }: { isAdmin: boolean }) {
           ) : (
             <Send className="muted size-5" aria-hidden />
           )}
-          Testnachricht schicken
+          {t.push.sendTest}
         </button>
       )}
     </div>
@@ -109,6 +100,7 @@ const DISMISS_KEY = 'pq-push-banner-dismissed';
 
 /** Einmaliger Hinweis auf „Meine Aufträge“, solange Benachrichtigungen aus, aber möglich sind. */
 export function PushBanner() {
+  const t = useT();
   const { state, busy, enable } = usePush();
   const [dismissed, setDismissed] = useState(() => localStorage.getItem(DISMISS_KEY) === '1');
   if (dismissed || (state !== 'off' && state !== 'ios-install')) return null;
@@ -127,15 +119,9 @@ export function PushBanner() {
       )}
       <div className="min-w-0 flex-1">
         <p className="text-sm font-medium">
-          {state === 'ios-install'
-            ? 'Benachrichtigungen aufs iPhone?'
-            : 'Bescheid bekommen, wenn’s fertig ist?'}
+          {state === 'ios-install' ? t.push.bannerIosTitle : t.push.bannerTitle}
         </p>
-        <p className="muted text-xs">
-          {state === 'ios-install'
-            ? 'Installier die App: Teilen → „Zum Home-Bildschirm“. Dann unter „Mehr“ einschalten.'
-            : 'Eine Benachrichtigung, wenn dein Auftrag gedruckt wird, fertig ist oder jemand schreibt.'}
-        </p>
+        <p className="muted text-xs">{state === 'ios-install' ? t.push.bannerIosText : t.push.bannerText}</p>
         {state === 'off' && (
           <button
             type="button"
@@ -144,11 +130,11 @@ export function PushBanner() {
             onClick={() =>
               void enable()
                 .then(() => dismiss())
-                .catch((err: unknown) => toast.error(`Benachrichtigungen: ${errorMessage(err)}`))
+                .catch((err: unknown) => toast.error(t.push.failed(errorMessage(err))))
             }
           >
             {busy && <LoaderCircle className="size-4 animate-spin" aria-hidden />}
-            Einschalten
+            {t.push.enable}
           </button>
         )}
       </div>
@@ -156,7 +142,7 @@ export function PushBanner() {
         type="button"
         className="btn btn-ghost btn-icon btn-sm -mt-1 -mr-1"
         onClick={dismiss}
-        aria-label="Hinweis ausblenden"
+        aria-label={t.push.hideHint}
       >
         <X className="size-4" />
       </button>

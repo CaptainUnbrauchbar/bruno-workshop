@@ -70,7 +70,7 @@ export async function purgeJobFiles(
 ): Promise<PurgeResult> {
   const job = await getJob(db, actor.id, jobId);
   if (job.status === 'queued' || job.status === 'printing') {
-    throw validationError('Dateien offener Aufträge werden noch gebraucht. Erst fertigmelden oder ablehnen.');
+    throw validationError((m) => m.errors.openJobFiles);
   }
   const { results } = await db
     .prepare('SELECT id, r2_key, size FROM job_files WHERE job_id = ? AND deleted_at IS NULL')
@@ -163,7 +163,7 @@ export async function createBackup(
 
 export async function getBackup(bucket: R2Bucket, name: string): Promise<R2ObjectBody> {
   const object = BACKUP_NAME_PATTERN.test(name) ? await bucket.get(BACKUP_PREFIX + name) : null;
-  if (!object) throw notFound(`Backup „${name}“ wurde nicht gefunden.`);
+  if (!object) throw notFound((m) => m.errors.backupNotFound(name));
   return object;
 }
 

@@ -1,7 +1,6 @@
 // Dateien in R2: speichern (mit Prüfung des Inhalts), löschen. Kein Hono-Import.
 
 import { FILE_RULES, type FileKind } from '../../shared/jobs';
-import { formatBytes } from '../../shared/format';
 import { payloadTooLarge, validationError } from '../lib/errors';
 
 /** Prüft die ersten Bytes: JPEG beginnt mit FF D8 FF, WebP mit „RIFF….WEBP“, PDF mit „%PDF-“. */
@@ -39,23 +38,23 @@ export async function storeUpload(bucket: R2Bucket, key: string, input: UploadIn
   const httpMetadata = { contentType: input.contentType };
 
   if (input.kind === 'model') {
-    if (!input.body) throw validationError('Der Body ist leer – erwartet wird die Datei.');
+    if (!input.body) throw validationError((m) => m.errors.bodyEmpty);
     const object = await bucket.put(key, input.body, { httpMetadata });
     if (object.size > rule.maxBytes) {
       await bucket.delete(key);
-      throw payloadTooLarge(`Die Datei ist größer als ${formatBytes(rule.maxBytes)}.`);
+      throw payloadTooLarge((m) => m.errors.fileTooLarge(rule.maxBytes));
     }
     return object;
   }
 
   if (!input.bytes) throw new Error('storeUpload: bytes fehlt');
   const bytes = new Uint8Array(await input.bytes());
-  if (bytes.byteLength === 0) throw validationError('Die Datei ist leer.');
+  if (bytes.byteLength === 0) throw validationError((m) => m.errors.fileEmpty);
   if (bytes.byteLength > rule.maxBytes) {
-    throw payloadTooLarge(`Die Datei ist größer als ${formatBytes(rule.maxBytes)}.`);
+    throw payloadTooLarge((m) => m.errors.fileTooLarge(rule.maxBytes));
   }
   if (!matchesMagic(bytes, input.ext)) {
-    throw validationError(`Die Datei ist kein gültiges ${input.ext.toUpperCase()}.`);
+    throw validationError((m) => m.errors.fileInvalid(input.ext.toUpperCase()));
   }
   return bucket.put(key, bytes, { httpMetadata });
 }

@@ -72,12 +72,12 @@ app.openapi(
     responses: { 200: jsonContent(PushTestResultSchema, 'Ergebnis') },
   }),
   async (c) => {
-    const result = await notifyUsers(pushContext(c), [c.get('user').id], {
-      title: 'Benachrichtigungen funktionieren',
-      body: 'So erfährst du, wenn sich bei deinen Druckaufträgen etwas tut.',
+    const result = await notifyUsers(pushContext(c), [c.get('user').id], (m) => ({
+      title: m.push.testTitle,
+      body: m.push.testBody,
       url: '/more',
       tag: 'test',
-    });
+    }));
     return c.json(result, 200);
   },
 );

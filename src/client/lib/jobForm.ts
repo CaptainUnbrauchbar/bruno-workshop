@@ -2,6 +2,7 @@
 
 import { MAX_LINKS, MAX_QUANTITY, type ColorMode, type Printer } from '../../shared/jobs';
 import type { Job, JobCreateInput } from '../../shared/schemas';
+import type { Messages } from '../i18n';
 
 export interface JobFormValues {
   printer: Printer;
@@ -78,26 +79,29 @@ export function isHttpUrl(value: string): boolean {
 export type FormErrors = Partial<Record<string, string>>;
 
 /** Prüft das Formular und baut den API-Body. Fehler-Keys: Feldname bzw. `links.<index>`. */
-export function buildJobBody(values: JobFormValues): { body: JobCreateInput | null; errors: FormErrors } {
+export function buildJobBody(
+  values: JobFormValues,
+  t: Messages,
+): { body: JobCreateInput | null; errors: FormErrors } {
   const errors: FormErrors = {};
   const title = values.title.trim();
   const description = values.description.trim();
-  if (!title) errors.title = 'Gib dem Auftrag einen kurzen Titel.';
-  if (!description) errors.description = 'Beschreibe, was gedruckt werden soll.';
+  if (!title) errors.title = t.form.titleRequired;
+  if (!description) errors.description = t.form.descriptionRequired;
 
   const quantity = Number(values.quantity.trim());
   if (!Number.isInteger(quantity) || quantity < 1 || quantity > MAX_QUANTITY) {
-    errors.quantity = `Ganze Zahl von 1 bis ${MAX_QUANTITY}.`;
+    errors.quantity = t.form.quantityInvalid(MAX_QUANTITY);
   }
 
   const links: { url: string; label: null }[] = [];
   values.links.forEach((raw, index) => {
     const url = normalizeUrl(raw);
     if (url === '') return;
-    if (!isHttpUrl(url)) errors[`links.${index}`] = 'Das ist kein gültiger Link.';
+    if (!isHttpUrl(url)) errors[`links.${index}`] = t.form.linkInvalid;
     else links.push({ url, label: null });
   });
-  if (links.length > MAX_LINKS) errors.links = `Höchstens ${MAX_LINKS} Links.`;
+  if (links.length > MAX_LINKS) errors.links = t.form.tooManyLinks(MAX_LINKS);
 
   if (Object.keys(errors).length > 0) return { body: null, errors };
 

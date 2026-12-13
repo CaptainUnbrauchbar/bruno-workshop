@@ -3,6 +3,7 @@
 
 import { X } from 'lucide-react';
 import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { useT } from '../i18n';
 
 interface BottomSheetProps {
   open: boolean;
@@ -14,6 +15,7 @@ interface BottomSheetProps {
 }
 
 export function BottomSheet({ open, onClose, title, description, children, footer }: BottomSheetProps) {
+  const t = useT();
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
 
@@ -53,7 +55,7 @@ export function BottomSheet({ open, onClose, title, description, children, foote
               type="button"
               onClick={onClose}
               className="btn btn-ghost btn-icon -mt-1 -mr-3"
-              aria-label="Schließen"
+              aria-label={t.common.close}
             >
               <X className="size-5" />
             </button>

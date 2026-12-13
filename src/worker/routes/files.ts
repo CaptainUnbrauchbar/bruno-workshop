@@ -2,8 +2,10 @@
 
 import { createRoute, z } from '@hono/zod-openapi';
 import { formatBytes } from '../../shared/format';
+import { API_MESSAGES } from '../../shared/i18n/api';
 import {
   CONTENT_TYPES,
+  FILE_KINDS,
   FILE_RULES,
   MAX_FILES_PER_JOB,
   fileExtension,
@@ -33,9 +35,12 @@ const app = createRouter();
 const errorContent = { 'application/json': { schema: ErrorResponseSchema } };
 const binary = z.string().meta({ format: 'binary' });
 
-const limits = Object.values(FILE_RULES)
-  .map((r) => `${r.label}: ${r.extensions.map((e) => `.${e}`).join(', ')} bis ${formatBytes(r.maxBytes)}`)
-  .join('; ');
+// Für die (deutsche) OpenAPI-Beschreibung.
+const limits = FILE_KINDS.map((kind) => {
+  const rule = FILE_RULES[kind];
+  const extensions = rule.extensions.map((e) => `.${e}`).join(', ');
+  return `${API_MESSAGES.de.fileKind[kind]}: ${extensions} bis ${formatBytes(rule.maxBytes, 'de')}`;
+}).join('; ');
 
 app.openapi(
   createRoute({
@@ -78,25 +83,24 @@ app.openapi(
     const job = await getVisibleJob(c.env.DB, user, id);
     assertCanEdit(user, job);
     if (job.files.filter((f) => !f.deleted_at).length >= MAX_FILES_PER_JOB) {
-      throw validationError(`Höchstens ${MAX_FILES_PER_JOB} Dateien je Auftrag.`);
+      throw validationError((m) => m.errors.tooManyFiles);
     }
 
     const filename = sanitizeFilename(name);
     const ext = fileExtension(filename);
     const rule = FILE_RULES[kind];
     if (!rule.extensions.includes(ext)) {
-      throw unsupportedMediaType(
-        `Erlaubt für ${rule.label}: ${rule.extensions.map((e) => `.${e}`).join(', ')}.`,
+      throw unsupportedMediaType((m) =>
+        m.errors.fileTypeNotAllowed(m.fileKind[kind], rule.extensions.map((e) => `.${e}`).join(', ')),
       );
     }
     const lengthHeader = c.req.header('Content-Length');
     const length = Number(lengthHeader);
     if (!lengthHeader || !Number.isInteger(length) || length < 0) {
-      throw lengthRequired('Content-Length fehlt – die Dateigröße muss vorab bekannt sein.');
+      throw lengthRequired((m) => m.errors.contentLengthMissing);
     }
-    if (length > rule.maxBytes)
-      throw payloadTooLarge(`Die Datei ist größer als ${formatBytes(rule.maxBytes)}.`);
-    if (length === 0) throw validationError('Die Datei ist leer.');
+    if (length > rule.maxBytes) throw payloadTooLarge((m) => m.errors.fileTooLarge(rule.maxBytes));
+    if (length === 0) throw validationError((m) => m.errors.fileEmpty);
 
     const key = `jobs/${id}/${crypto.randomUUID()}.${ext}`;
     const contentType = CONTENT_TYPES[ext] ?? 'application/octet-stream';
@@ -185,10 +189,10 @@ app.openAPIRegistry.registerPath({
 
 app.get('/api/files/:fileId/:name', async (c) => {
   const fileId = Number(c.req.param('fileId'));
-  if (!Number.isInteger(fileId) || fileId <= 0) throw notFound('Datei wurde nicht gefunden.');
+  if (!Number.isInteger(fileId) || fileId <= 0) throw notFound((m) => m.errors.fileNotFound);
   const file = await getVisibleFile(c.env.DB, c.get('user'), fileId);
   const object = await c.env.FILES.get(file.r2_key);
-  if (!object) throw notFound('Datei wurde nicht gefunden.');
+  if (!object) throw notFound((m) => m.errors.fileNotFound);
   const headers = new Headers({
     'Content-Type': file.content_type,
     'Content-Length': String(object.size),

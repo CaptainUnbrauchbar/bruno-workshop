@@ -1,5 +1,6 @@
 // Nutzerverwaltung: Logik und SQL. Kein Hono-Import.
 
+import type { Language } from '../../shared/i18n/core';
 import type { Role, SessionUser, User, UserCreate, UserPatch } from '../../shared/schemas';
 import { conflict, forbidden, notFound, validationError } from '../lib/errors';
 import { hashPin } from '../lib/pin';
@@ -39,7 +40,7 @@ export async function getUser(db: D1Database, id: number): Promise<User> {
     .prepare(`SELECT ${USER_COLUMNS} FROM users u WHERE u.id = ?`)
     .bind(id)
     .first<UserRow>();
-  if (!row) throw notFound(`Nutzer #${id} wurde nicht gefunden.`);
+  if (!row) throw notFound((m) => m.errors.userNotFound(id));
   return mapUser(row);
 }
 
@@ -70,8 +71,21 @@ export async function getPinHash(db: D1Database, id: number): Promise<string> {
     .prepare('SELECT pin_hash FROM users WHERE id = ?')
     .bind(id)
     .first<{ pin_hash: string }>();
-  if (!row) throw notFound(`Nutzer #${id} wurde nicht gefunden.`);
+  if (!row) throw notFound((m) => m.errors.userNotFound(id));
   return row.pin_hash;
+}
+
+/** Im Konto gewählte Sprache; `null` = Standard der Instanz. */
+export async function getUserLanguage(db: D1Database, id: number): Promise<Language | null> {
+  const row = await db
+    .prepare('SELECT language FROM users WHERE id = ?')
+    .bind(id)
+    .first<{ language: Language | null }>();
+  return row?.language ?? null;
+}
+
+export async function setUserLanguage(db: D1Database, id: number, language: Language | null): Promise<void> {
+  await db.prepare('UPDATE users SET language = ? WHERE id = ?').bind(language, id).run();
 }
 
 export async function touchLastLogin(db: D1Database, id: number): Promise<void> {
@@ -84,7 +98,7 @@ async function assertNameFree(db: D1Database, name: string, exceptId?: number): 
     .bind(name)
     .first<{ id: number }>();
   if (row && row.id !== exceptId) {
-    throw conflict(`Den Namen „${name}“ gibt es schon.`);
+    throw conflict((m) => m.errors.nameTaken(name));
   }
 }
 
@@ -129,13 +143,13 @@ export async function updateUser(
     existing.active &&
     ((patch.role !== undefined && patch.role !== 'admin') || patch.active === false);
   if (losesAdmin) {
-    if (actor.id === id) throw forbidden('Du kannst dir die Admin-Rechte nicht selbst entziehen.');
+    if (actor.id === id) throw forbidden((m) => m.errors.cannotRemoveOwnAdmin);
     if ((await otherActiveAdmins(db, id)) === 0) {
-      throw validationError('Es muss mindestens einen aktiven Admin geben.');
+      throw validationError((m) => m.errors.needOneAdmin);
     }
   }
   if (patch.active === false && actor.id === id) {
-    throw forbidden('Du kannst dich nicht selbst deaktivieren.');
+    throw forbidden((m) => m.errors.cannotDeactivateSelf);
   }
   if (patch.name !== undefined && patch.name.toLowerCase() !== existing.name.toLowerCase()) {
     await assertNameFree(db, patch.name, id);
@@ -192,9 +206,9 @@ export async function changeOwnPin(db: D1Database, id: number, newPin: string): 
  */
 export async function deleteUser(db: D1Database, actor: SessionUser, id: number): Promise<string[]> {
   const existing = await getUser(db, id);
-  if (actor.id === id) throw forbidden('Du kannst dich nicht selbst löschen.');
+  if (actor.id === id) throw forbidden((m) => m.errors.cannotDeleteSelf);
   if (existing.role === 'admin' && existing.active && (await otherActiveAdmins(db, id)) === 0) {
-    throw validationError('Es muss mindestens einen aktiven Admin geben.');
+    throw validationError((m) => m.errors.needOneAdmin);
   }
   const { results } = await db
     .prepare('SELECT f.r2_key FROM job_files f JOIN jobs j ON j.id = f.job_id WHERE j.user_id = ?')

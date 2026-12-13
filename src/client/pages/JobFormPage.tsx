@@ -5,17 +5,7 @@
 import { FileQuestion, LoaderCircle, Minus, Plus, Send, X } from 'lucide-react';
 import { useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
-import {
-  COLOR_MODES,
-  COLOR_MODE_LABELS,
-  MAX_LINKS,
-  MAX_QUANTITY,
-  PAPER_SIZES,
-  PRINTERS,
-  PRINTER_LABELS,
-  canEditJob,
-  type Printer,
-} from '../../shared/jobs';
+import { COLOR_MODES, MAX_LINKS, MAX_QUANTITY, PRINTERS, canEditJob, type Printer } from '../../shared/jobs';
 import type { Job } from '../../shared/schemas';
 import { ApiError, api, errorMessage, uploadFile } from '../api/client';
 import { useCreateJob, useCurrentUser, useJob, useRefreshJob, useUpdateJob } from '../api/queries';
@@ -27,6 +17,8 @@ import { FormField, SuggestionChips } from '../components/FormField';
 import { PRINTER_ICONS } from '../components/JobBadges';
 import { PageHeader } from '../components/PageHeader';
 import { ErrorState } from '../components/QueryState';
+import { useT } from '../i18n';
+import { appName } from '../lib/appConfig';
 import { cn } from '../lib/cn';
 import { totalVolume, volumesOfFiles } from '../lib/filament';
 import {
@@ -38,14 +30,8 @@ import {
   type JobFormValues,
 } from '../lib/jobForm';
 import { positionText } from '../lib/jobs';
-import { OFFLINE_HINT, useOnline } from '../lib/online';
+import { useOnline } from '../lib/online';
 import { toast } from '../lib/toast';
-import { APP_NAME } from '../lib/appConfig';
-
-const PRINTER_HINTS: Record<Printer, string> = {
-  '3d': 'Teile, Halter, Ersatzteile …',
-  paper: 'Dokumente, Fotos, Tickets …',
-};
 
 function todayIso(): string {
   const now = new Date();
@@ -70,6 +56,7 @@ interface Progress {
 }
 
 function JobForm({ mode, job }: { mode: 'create' | 'edit'; job?: Job }) {
+  const t = useT();
   const [params] = useSearchParams();
   const navigate = useNavigate();
   const location = useLocation();
@@ -120,7 +107,7 @@ function JobForm({ mode, job }: { mode: 'create' | 'edit'; job?: Job }) {
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const { body, errors: found } = buildJobBody(values);
+    const { body, errors: found } = buildJobBody(values, t);
     if (!body) {
       setErrors(found);
       focusFirstError();
@@ -164,7 +151,7 @@ function JobForm({ mode, job }: { mode: 'create' | 'edit'; job?: Job }) {
           file.stats,
         );
       } catch (err) {
-        failures.push(`„${file.name}“: ${errorMessage(err)}`);
+        failures.push(t.form.fileFailed(file.name, errorMessage(err)));
       }
     }
     setProgress(null);
@@ -172,11 +159,11 @@ function JobForm({ mode, job }: { mode: 'create' | 'edit'; job?: Job }) {
     setSaving(false);
 
     if (failures.length > 0) {
-      toast.error(`Gespeichert, aber nicht alle Dateien: ${failures.join(' · ')}`);
+      toast.error(t.form.partialSave(failures.join(' · ')));
     } else if (mode === 'create') {
-      toast.success(`Auftrag eingereicht – ${positionText(saved, undefined)}.`);
+      toast.success(t.form.submitted(positionText(saved, undefined, t)));
     } else {
-      toast.success('Änderungen gespeichert.');
+      toast.success(t.form.changesSaved);
     }
 
     if (mode === 'create') void navigate(`/job/${saved.id}`, { replace: true });
@@ -193,8 +180,8 @@ function JobForm({ mode, job }: { mode: 'create' | 'edit'; job?: Job }) {
 
   return (
     <form ref={formRef} onSubmit={(e) => void submit(e)} noValidate className="space-y-6 px-4 pb-6 lg:px-6">
-      <Section title="Drucker">
-        <div role="radiogroup" aria-label="Drucker" className="grid grid-cols-2 gap-3">
+      <Section title={t.form.printer}>
+        <div role="radiogroup" aria-label={t.form.printer} className="grid grid-cols-2 gap-3">
           {PRINTERS.map((printer) => {
             const Icon = PRINTER_ICONS[printer];
             const active = values.printer === printer;
@@ -217,28 +204,26 @@ function JobForm({ mode, job }: { mode: 'create' | 'edit'; job?: Job }) {
                     className={cn('size-5', active && 'text-accent-600 dark:text-accent-400')}
                     aria-hidden
                   />
-                  {PRINTER_LABELS[printer]}
+                  {t.api.printer[printer]}
                 </span>
-                <span className="muted text-xs">{PRINTER_HINTS[printer]}</span>
+                <span className="muted text-xs">{t.form.printerHints[printer]}</span>
               </button>
             );
           })}
         </div>
         {mode === 'edit' && job && job.printer !== values.printer && job.status === 'queued' && (
-          <p className="text-sm text-amber-700 dark:text-amber-400">
-            Beim Wechsel des Druckers kommt der Auftrag ans Ende der anderen Warteschlange.
-          </p>
+          <p className="text-sm text-amber-700 dark:text-amber-400">{t.form.printerSwitch}</p>
         )}
       </Section>
 
-      <Section title="Was soll gedruckt werden?">
-        <FormField label="Titel" error={errors.title}>
+      <Section title={t.form.what}>
+        <FormField label={t.form.title} error={errors.title}>
           {(props) => (
             <input
               {...props}
               className={cn('input', errors.title && 'input-invalid')}
               maxLength={120}
-              placeholder={is3d ? 'z. B. Halterung für Fahrradlicht' : 'z. B. Bewerbungsunterlagen'}
+              placeholder={is3d ? t.form.titlePlaceholder3d : t.form.titlePlaceholderPaper}
               value={values.title}
               onChange={(e) => set('title', e.target.value)}
               enterKeyHint="next"
@@ -246,13 +231,9 @@ function JobForm({ mode, job }: { mode: 'create' | 'edit'; job?: Job }) {
           )}
         </FormField>
         <FormField
-          label="Beschreibung"
+          label={t.form.description}
           error={errors.description}
-          hint={
-            is3d
-              ? 'Wofür ist das Teil, welche Maße, worauf kommt es an? Je genauer, desto weniger Rückfragen.'
-              : 'Welche Seiten, wie viele Exemplare, besondere Wünsche?'
-          }
+          hint={is3d ? t.form.descriptionHint3d : t.form.descriptionHintPaper}
         >
           {(props) => (
             <textarea
@@ -267,14 +248,14 @@ function JobForm({ mode, job }: { mode: 'create' | 'edit'; job?: Job }) {
         </FormField>
       </Section>
 
-      <Section title="Details">
-        <FormField label={is3d ? 'Anzahl' : 'Kopien'} error={errors.quantity}>
+      <Section title={t.form.details}>
+        <FormField label={is3d ? t.form.quantity : t.form.copies} error={errors.quantity}>
           {(props) => (
             <div className="flex items-center gap-2">
               <button
                 type="button"
                 className="btn btn-secondary btn-icon"
-                aria-label="Eins weniger"
+                aria-label={t.form.less}
                 disabled={Number(values.quantity) <= 1}
                 onClick={() => set('quantity', String(Math.max(1, (Number(values.quantity) || 1) - 1)))}
               >
@@ -290,7 +271,7 @@ function JobForm({ mode, job }: { mode: 'create' | 'edit'; job?: Job }) {
               <button
                 type="button"
                 className="btn btn-secondary btn-icon"
-                aria-label="Eins mehr"
+                aria-label={t.form.more}
                 disabled={Number(values.quantity) >= MAX_QUANTITY}
                 onClick={() =>
                   set('quantity', String(Math.min(MAX_QUANTITY, (Number(values.quantity) || 0) + 1)))
@@ -304,7 +285,7 @@ function JobForm({ mode, job }: { mode: 'create' | 'edit'; job?: Job }) {
 
         {/* Vor der Filamentauswahl: Aus den Modellen schätzt sie Gewicht und Kosten. */}
         <div>
-          <p className="label">Dateien (optional)</p>
+          <p className="label">{t.form.files}</p>
           <FilePicker
             printer={values.printer}
             pending={pending}
@@ -334,7 +315,7 @@ function JobForm({ mode, job }: { mode: 'create' | 'edit'; job?: Job }) {
           />
         ) : (
           <>
-            <FormField label="Format" error={errors.paper_size}>
+            <FormField label={t.form.paperSize} error={errors.paper_size}>
               {(props) => (
                 <>
                   <input
@@ -345,16 +326,16 @@ function JobForm({ mode, job }: { mode: 'create' | 'edit'; job?: Job }) {
                     onChange={(e) => set('paper_size', e.target.value)}
                   />
                   <SuggestionChips
-                    options={PAPER_SIZES}
+                    options={t.form.paperSizes}
                     value={values.paper_size}
                     onPick={(v) => set('paper_size', v)}
-                    label="Formate"
+                    label={t.form.paperSizesLabel}
                   />
                 </>
               )}
             </FormField>
             <div className="flex flex-wrap gap-2">
-              <div role="radiogroup" aria-label="Farbe" className="flex gap-2">
+              <div role="radiogroup" aria-label={t.form.colorMode} className="flex gap-2">
                 {COLOR_MODES.map((mode) => (
                   <button
                     key={mode}
@@ -364,7 +345,7 @@ function JobForm({ mode, job }: { mode: 'create' | 'edit'; job?: Job }) {
                     className={cn('chip', values.color_mode === mode && 'chip-active')}
                     onClick={() => set('color_mode', mode)}
                   >
-                    {COLOR_MODE_LABELS[mode]}
+                    {t.api.colorMode[mode]}
                   </button>
                 ))}
               </div>
@@ -374,17 +355,13 @@ function JobForm({ mode, job }: { mode: 'create' | 'edit'; job?: Job }) {
                 className={cn('chip', values.duplex && 'chip-active')}
                 onClick={() => set('duplex', !values.duplex)}
               >
-                Beidseitig
+                {t.form.duplex}
               </button>
             </div>
           </>
         )}
 
-        <FormField
-          label="Wunschtermin (optional)"
-          error={errors.needed_by}
-          hint="Bis wann brauchst du es spätestens?"
-        >
+        <FormField label={t.form.neededBy} error={errors.needed_by} hint={t.form.neededByHint}>
           {(props) => (
             <div className="flex gap-2">
               <input
@@ -399,7 +376,7 @@ function JobForm({ mode, job }: { mode: 'create' | 'edit'; job?: Job }) {
                 <button
                   type="button"
                   className="btn btn-ghost btn-icon"
-                  aria-label="Wunschtermin entfernen"
+                  aria-label={t.form.removeNeededBy}
                   onClick={() => set('needed_by', '')}
                 >
                   <X className="size-5" />
@@ -410,13 +387,13 @@ function JobForm({ mode, job }: { mode: 'create' | 'edit'; job?: Job }) {
         </FormField>
       </Section>
 
-      <Section title="Links (optional)">
-        <p className="muted -mt-1 text-sm">z. B. zum Modell auf Printables, MakerWorld oder Thingiverse.</p>
+      <Section title={t.form.links}>
+        <p className="muted -mt-1 text-sm">{t.form.linksHint}</p>
         <div className="space-y-2">
           {values.links.map((link, index) => (
             <FormField
               key={index}
-              label={<span className="sr-only">Link {index + 1}</span>}
+              label={<span className="sr-only">{t.form.link(index + 1)}</span>}
               error={errors[`links.${index}`]}
             >
               {(props) => (
@@ -437,7 +414,7 @@ function JobForm({ mode, job }: { mode: 'create' | 'edit'; job?: Job }) {
                     <button
                       type="button"
                       className="btn btn-ghost btn-icon"
-                      aria-label={`Link ${index + 1} entfernen`}
+                      aria-label={t.form.removeLink(index + 1)}
                       onClick={() => removeLink(index)}
                     >
                       <X className="size-5" />
@@ -455,7 +432,7 @@ function JobForm({ mode, job }: { mode: 'create' | 'edit'; job?: Job }) {
               onClick={() => setValues((v) => ({ ...v, links: [...v.links, ''] }))}
             >
               <Plus className="size-4" aria-hidden />
-              Weiteren Link
+              {t.form.addLink}
             </button>
           )}
         </div>
@@ -465,8 +442,12 @@ function JobForm({ mode, job }: { mode: 'create' | 'edit'; job?: Job }) {
         {progress && (
           <div className="mb-2" role="status">
             <p className="mb-1 truncate text-sm font-medium">
-              Lade Datei {progress.index} von {progress.total} hoch: {progress.name} –{' '}
-              {Math.round(progress.fraction * 100)} %
+              {t.form.uploading(
+                progress.index,
+                progress.total,
+                progress.name,
+                Math.round(progress.fraction * 100),
+              )}
             </p>
             <div className="h-2 overflow-hidden rounded-full bg-stone-200 dark:bg-stone-800">
               <div
@@ -480,14 +461,14 @@ function JobForm({ mode, job }: { mode: 'create' | 'edit'; job?: Job }) {
           type="submit"
           className="btn btn-primary w-full"
           disabled={busy || !online}
-          title={online ? undefined : OFFLINE_HINT}
+          title={online ? undefined : t.common.offlineHint}
         >
           {busy ? (
             <LoaderCircle className="size-5 animate-spin" aria-hidden />
           ) : (
             <Send className="size-5" aria-hidden />
           )}
-          {busy ? 'Speichere …' : mode === 'create' ? 'Auftrag einreichen' : 'Änderungen speichern'}
+          {busy ? t.form.saving : mode === 'create' ? t.form.submit : t.form.saveChanges}
         </button>
       </div>
     </form>
@@ -495,38 +476,39 @@ function JobForm({ mode, job }: { mode: 'create' | 'edit'; job?: Job }) {
 }
 
 export function JobFormPage({ mode }: { mode: 'create' | 'edit' }) {
+  const t = useT();
   const params = useParams();
   const id = mode === 'edit' ? Number(params.id) : 0;
   const user = useCurrentUser();
   const { data: job, isPending, isError, error, refetch } = useJob(id);
   const back = mode === 'edit' ? `/job/${params.id}` : '/';
-  const title = mode === 'create' ? 'Neuer Auftrag' : 'Auftrag bearbeiten';
+  const title = mode === 'create' ? t.form.newTitle : t.form.editTitle;
 
   let content: ReactNode;
   if (mode === 'create') content = <JobForm mode="create" />;
-  else if (isPending) content = <div className="card mx-3 h-64 animate-pulse lg:mx-6" aria-label="Lade …" />;
+  else if (isPending)
+    content = <div className="card mx-3 h-64 animate-pulse lg:mx-6" aria-label={t.common.loading} />;
   else if (isError && !job) content = <ErrorState error={error} onRetry={() => void refetch()} />;
   else if (!job || !user) content = null;
   else if (!canEditJob(user, job))
     content = (
       <EmptyState
         icon={FileQuestion}
-        title="Nicht mehr änderbar"
+        title={t.form.lockedTitle}
         action={
           <Link to={`/job/${job.id}`} className="btn btn-secondary">
-            Zum Auftrag
+            {t.form.toJob}
           </Link>
         }
       >
-        Der Auftrag wartet nicht mehr in der Schlange. Wenn sich etwas ändern soll, schreib dem Admin im
-        Verlauf des Auftrags.
+        {t.form.lockedText}
       </EmptyState>
     );
   else content = <JobForm key={job.id} mode="edit" job={job} />;
 
   return (
     <div className="mx-auto max-w-2xl">
-      <title>{`${title} · ${APP_NAME}`}</title>
+      <title>{`${title} · ${appName()}`}</title>
       <PageHeader title={title} subtitle={job && mode === 'edit' ? job.title : undefined} back={back} />
       {content}
     </div>

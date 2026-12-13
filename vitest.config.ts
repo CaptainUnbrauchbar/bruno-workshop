@@ -4,15 +4,22 @@ import { defineConfig } from 'vitest/config';
 
 const fromRoot = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 
+// Tests laufen mit festen Einstellungen (Standard des Repos), unabhängig von app.config.local.json.
+const define = {
+  __APP_CONFIG__: JSON.stringify({ language: 'en', appName: null, shortName: null, queueTitle: null }),
+};
+
 export default defineConfig({
   test: {
     projects: [
       {
         // Reine Logik aus src/shared/ und DOM-freie Client-Logik – schnell in Node.
+        define,
         test: { name: 'unit', include: ['test/unit/**/*.test.ts'], environment: 'node' },
       },
       {
         // API-Integrationstests im Workers-Runtime (workerd) mit lokaler D1/R2.
+        define,
         plugins: [
           cloudflareTest(async () => ({
             wrangler: { configPath: fromRoot('./wrangler.jsonc') },

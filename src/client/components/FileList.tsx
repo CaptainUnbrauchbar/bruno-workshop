@@ -3,9 +3,10 @@
 
 import { Box, Download, FileBox, FileText, ImageOff, Trash2 } from 'lucide-react';
 import { useState } from 'react';
-import { formatBytes, formatDate } from '../../shared/format';
 import type { JobFile } from '../../shared/schemas';
-import { formatSize, formatVolume, previewExtension } from '../lib/model';
+import { getT, useT } from '../i18n';
+import { formatBytes, formatDate, formatSize, formatVolume } from '../lib/format';
+import { previewExtension } from '../lib/model';
 import { BottomSheet } from './BottomSheet';
 import { ModelPreviewSheet } from './ModelPreview';
 
@@ -15,16 +16,14 @@ export function FileKindIcon({ kind, className }: { kind: JobFile['kind']; class
 }
 
 function fileDetails(file: JobFile): string {
-  const parts = [
-    file.kind === 'model' ? '3D-Modell' : file.kind === 'image' ? 'Foto' : 'PDF',
-    formatBytes(file.size),
-  ];
+  const parts = [getT().api.fileKind[file.kind], formatBytes(file.size)];
   if (file.size_mm) parts.push(formatSize(file.size_mm));
   if (file.volume_cm3 !== null) parts.push(formatVolume(file.volume_cm3));
   return parts.join(' · ');
 }
 
 export function FileList({ files, color }: { files: JobFile[]; color?: string | null }) {
+  const t = useT();
   const [viewing, setViewing] = useState<JobFile | null>(null);
   const [model, setModel] = useState<JobFile | null>(null);
   const live = files.filter((f) => !f.deleted_at);
@@ -42,7 +41,7 @@ export function FileList({ files, color }: { files: JobFile[]; color?: string | 
                 type="button"
                 className="block aspect-square w-full overflow-hidden rounded-xl bg-stone-200 dark:bg-stone-800"
                 onClick={() => setViewing(file)}
-                aria-label={`Foto ${file.filename} groß anzeigen`}
+                aria-label={t.files.showPhoto(file.filename)}
               >
                 <img
                   src={file.url}
@@ -73,15 +72,15 @@ export function FileList({ files, color }: { files: JobFile[]; color?: string | 
                   <span className="block truncate font-medium">{file.filename}</span>
                   <span className="muted block text-xs">{fileDetails(file)}</span>
                 </span>
-                <Download className="muted size-5 shrink-0" aria-label="Herunterladen" />
+                <Download className="muted size-5 shrink-0" aria-label={t.files.download} />
               </a>
               {file.kind === 'model' && previewExtension(file.filename) && (
                 <button
                   type="button"
                   className="btn btn-ghost btn-icon mr-1 shrink-0"
                   onClick={() => setModel(file)}
-                  aria-label={`3D-Vorschau von ${file.filename}`}
-                  title="3D-Vorschau"
+                  aria-label={t.files.previewOf(file.filename)}
+                  title={t.files.preview}
                 >
                   <Box className="size-5 text-accent-600 dark:text-accent-400" />
                 </button>
@@ -98,7 +97,7 @@ export function FileList({ files, color }: { files: JobFile[]; color?: string | 
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-sm line-through">{file.filename}</span>
                 <span className="muted block text-xs">
-                  {fileDetails(file)} · gelöscht am {formatDate((file.deleted_at ?? '').slice(0, 10))}
+                  {fileDetails(file)} · {t.files.deletedOn(formatDate((file.deleted_at ?? '').slice(0, 10)))}
                 </span>
               </span>
             </li>
@@ -121,7 +120,7 @@ export function FileList({ files, color }: { files: JobFile[]; color?: string | 
           model && (
             <a href={model.url} download={model.filename} className="btn btn-secondary flex-1">
               <Download className="size-5" aria-hidden />
-              Herunterladen ({formatBytes(model.size)})
+              {t.files.downloadSize(formatBytes(model.size))}
             </a>
           )
         }
@@ -130,12 +129,12 @@ export function FileList({ files, color }: { files: JobFile[]; color?: string | 
       <BottomSheet
         open={viewing !== null}
         onClose={() => setViewing(null)}
-        title={viewing?.filename ?? 'Foto'}
+        title={viewing?.filename ?? t.files.photo}
         footer={
           viewing && (
             <a href={viewing.url} download={viewing.filename} className="btn btn-secondary flex-1">
               <Download className="size-5" aria-hidden />
-              Herunterladen ({formatBytes(viewing.size)})
+              {t.files.downloadSize(formatBytes(viewing.size))}
             </a>
           )
         }

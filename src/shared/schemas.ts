@@ -1,6 +1,9 @@
 // Einzige Quelle für Validierung, Typen und OpenAPI (über `.meta({ id })`). Nur reines zod, kein Hono.
+// Eigene Meldungen stehen als Schlüssel (`msg('title_empty')`); der Worker übersetzt sie in die Sprache der Anfrage
+// (src/shared/i18n/api/). Die eingebauten Meldungen von zod kommen in der Standardsprache (z.config im Worker).
 import { z } from 'zod';
-import de from 'zod/v4/locales/de.js';
+import type { ValidationKey } from './i18n/api';
+import { LANGUAGES } from './i18n/core';
 import {
   COLOR_MODES,
   FILE_KINDS,
@@ -14,8 +17,8 @@ import {
   USER_NAME_MAX,
 } from './jobs';
 
-// Fehlermeldungen von zod auf Deutsch (gilt global für Client und Worker).
-z.config(de());
+/** Eigene Fehlermeldung als Schlüssel des Wörterbuchs. */
+const msg = (key: ValidationKey) => ({ error: key });
 
 // ---------------------------------------------------------------------------------------------------------
 // Grundtypen
@@ -40,7 +43,10 @@ export const ErrorResponseSchema = z
   .object({
     error: z.object({
       code: ErrorCodeSchema,
-      message: z.string().meta({ description: 'Deutsche, für Menschen lesbare Meldung' }),
+      message: z.string().meta({
+        description:
+          'Für Menschen lesbare Meldung in der Sprache aus `Accept-Language`, sonst der Standardsprache',
+      }),
       details: z
         .array(z.object({ path: z.string(), message: z.string() }))
         .optional()
@@ -60,17 +66,13 @@ export const RoleSchema = z.enum(['admin', 'user']).meta({
 });
 export type Role = z.infer<typeof RoleSchema>;
 
-const userNameField = z
-  .string()
-  .trim()
-  .min(1, { error: 'Name darf nicht leer sein' })
-  .max(USER_NAME_MAX, { error: `Name ist zu lang (max. ${USER_NAME_MAX} Zeichen)` });
+const userNameField = z.string().trim().min(1, msg('name_empty')).max(USER_NAME_MAX, msg('name_too_long'));
 
 export const PinSchema = z
   .string()
-  .min(PIN_MIN, { error: `PIN braucht mindestens ${PIN_MIN} Zeichen` })
-  .max(PIN_MAX, { error: `PIN ist zu lang (max. ${PIN_MAX} Zeichen)` })
-  .regex(/^\S+$/, { error: 'PIN darf keine Leerzeichen enthalten' })
+  .min(PIN_MIN, msg('pin_too_short'))
+  .max(PIN_MAX, msg('pin_too_long'))
+  .regex(/^\S+$/, msg('pin_whitespace'))
   .meta({ description: `${PIN_MIN}–${PIN_MAX} Zeichen ohne Leerzeichen, empfohlen 6 Ziffern` });
 
 export const SessionUserSchema = z
@@ -114,19 +116,24 @@ export type UserPatch = z.infer<typeof UserPatchSchema>;
 
 export const LoginSchema = z
   .object({
-    name: z.string().trim().min(1, { error: 'Bitte Namen eingeben' }).max(100),
-    pin: z.string().min(1, { error: 'Bitte PIN eingeben' }).max(100),
+    name: z.string().trim().min(1, msg('login_name_required')).max(100),
+    pin: z.string().min(1, msg('login_pin_required')).max(100),
   })
   .meta({ id: 'Login', example: { name: 'Max', pin: '482913' } });
 export type Login = z.infer<typeof LoginSchema>;
 
 export const PinChangeSchema = z
   .object({
-    current_pin: z.string().min(1, { error: 'Bitte aktuelle PIN eingeben' }).max(100),
+    current_pin: z.string().min(1, msg('current_pin_required')).max(100),
     new_pin: PinSchema,
   })
   .meta({ id: 'PinChange', example: { current_pin: '482913', new_pin: '161803' } });
 export type PinChange = z.infer<typeof PinChangeSchema>;
+
+export const LanguageSchema = z.enum(LANGUAGES, msg('language_invalid')).meta({
+  id: 'Language',
+  description: '`en` = English, `de` = Deutsch',
+});
 
 export const AuthStatusSchema = z
   .object({
@@ -135,9 +142,22 @@ export const AuthStatusSchema = z
     setup_required: z.boolean().meta({
       description: '`true`: Es gibt noch keinen Nutzer (Ersteinrichtung per `npm run user:create`)',
     }),
+    language: LanguageSchema.nullable().meta({
+      description: 'Im Konto gewählte Sprache; `null` = Standard der Instanz (auch ohne Anmeldung)',
+    }),
+    default_language: LanguageSchema.meta({ description: 'Standardsprache der Instanz (app.config.ts)' }),
   })
   .meta({ id: 'AuthStatus' });
 export type AuthStatus = z.infer<typeof AuthStatusSchema>;
+
+export const AccountPatchSchema = z
+  .object({
+    language: LanguageSchema.nullable().meta({
+      description: '`null` = wieder den Standard der Instanz nutzen',
+    }),
+  })
+  .meta({ id: 'AccountPatch', example: { language: 'de' } });
+export type AccountPatch = z.infer<typeof AccountPatchSchema>;
 
 // ---------------------------------------------------------------------------------------------------------
 // Aufträge
@@ -164,9 +184,7 @@ export const ColorModeSchema = z.enum(COLOR_MODES).meta({ id: 'ColorMode' });
 
 export const LinkSchema = z
   .object({
-    url: z
-      .url({ protocol: /^https?$/, error: 'Nur Links mit http:// oder https://' })
-      .max(2000, { error: 'Link ist zu lang' }),
+    url: z.url({ protocol: /^https?$/, ...msg('link_protocol') }).max(2000, msg('link_too_long')),
     label: z.string().trim().max(100).nullable(),
   })
   .meta({ id: 'Link', example: { url: 'https://www.printables.com/model/12345', label: 'Vorlage' } });
@@ -200,13 +218,13 @@ export type JobFile = z.infer<typeof JobFileSchema>;
 
 const DateOnlySchema = z
   .string()
-  .regex(/^\d{4}-\d{2}-\d{2}$/, { error: 'Datum im Format JJJJ-MM-TT' })
-  .refine((value) => !Number.isNaN(Date.parse(value)), { error: 'Ungültiges Datum' })
+  .regex(/^\d{4}-\d{2}-\d{2}$/, msg('date_format'))
+  .refine((value) => !Number.isNaN(Date.parse(value)), msg('date_invalid'))
   .meta({ example: '2026-12-20' });
 
 const HexColorSchema = z
   .string()
-  .regex(/^#[0-9a-fA-F]{6}$/, { error: 'Farbwert im Format #RRGGBB' })
+  .regex(/^#[0-9a-fA-F]{6}$/, msg('color_hex_format'))
   .meta({ example: '#1A1A1A' });
 
 export const JobSchema = z
@@ -281,22 +299,14 @@ const shortText = (max: number) => z.string().trim().max(max).nullable();
 // Basis ohne Defaults: `.partial()` würde in zod 4 sonst Defaults in PATCH-Requests einsetzen.
 const jobFields = {
   printer: PrinterSchema,
-  title: z
-    .string()
-    .trim()
-    .min(1, { error: 'Titel darf nicht leer sein' })
-    .max(120, { error: 'Titel ist zu lang (max. 120 Zeichen)' }),
-  description: z
-    .string()
-    .trim()
-    .min(1, { error: 'Bitte beschreiben, was gedruckt werden soll' })
-    .max(5000, { error: 'Beschreibung ist zu lang (max. 5000 Zeichen)' }),
-  links: z.array(LinkSchema).max(MAX_LINKS, { error: `Höchstens ${MAX_LINKS} Links` }),
+  title: z.string().trim().min(1, msg('title_empty')).max(120, msg('title_too_long')),
+  description: z.string().trim().min(1, msg('description_empty')).max(5000, msg('description_too_long')),
+  links: z.array(LinkSchema).max(MAX_LINKS, msg('links_too_many')),
   quantity: z
     .number()
-    .int({ error: 'Anzahl muss eine ganze Zahl sein' })
-    .min(1, { error: 'Mindestens 1' })
-    .max(MAX_QUANTITY, { error: `Höchstens ${MAX_QUANTITY}` }),
+    .int(msg('quantity_integer'))
+    .min(1, msg('quantity_too_small'))
+    .max(MAX_QUANTITY, msg('quantity_too_large')),
   material: shortText(50),
   color: shortText(50),
   color_hex: HexColorSchema.nullable(),
@@ -352,16 +362,13 @@ export type JobPatch = z.infer<typeof JobPatchSchema>;
 const commentBody = z
   .string()
   .trim()
-  .min(1, { error: 'Nachricht darf nicht leer sein' })
-  .max(MAX_COMMENT_LENGTH, { error: `Nachricht ist zu lang (max. ${MAX_COMMENT_LENGTH} Zeichen)` });
+  .min(1, msg('comment_empty'))
+  .max(MAX_COMMENT_LENGTH, msg('comment_too_long'));
 
 export const FilamentUsageSchema = z
   .object({
     spool_id: IdSchema.nullable().meta({ description: 'Spule in der Inventar-App' }),
-    grams: z
-      .number()
-      .min(0, { error: 'Darf nicht negativ sein' })
-      .max(10_000, { error: 'Mehr als 10 kg? Bitte prüfen.' }),
+    grams: z.number().min(0, msg('grams_negative')).max(10_000, msg('grams_too_large')),
     deduct: z.boolean().meta({ description: 'Verbrauch vom Inventar abziehen (braucht `spool_id`)' }),
   })
   .meta({ id: 'FilamentUsage' });
@@ -537,11 +544,7 @@ export const ApiTokenListSchema = z.object({ tokens: z.array(ApiTokenSchema) }).
 
 export const ApiTokenCreateSchema = z
   .object({
-    name: z
-      .string()
-      .trim()
-      .min(1, { error: 'Bitte einen Namen eingeben' })
-      .max(60, { error: 'Name ist zu lang (max. 60 Zeichen)' }),
+    name: z.string().trim().min(1, msg('token_name_empty')).max(60, msg('token_name_too_long')),
   })
   .meta({ id: 'ApiTokenCreate', example: { name: 'Claude' } });
 

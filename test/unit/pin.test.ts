@@ -67,9 +67,11 @@ describe('loginRateKey', () => {
   });
 
   it('Wartezeit lesbar', async () => {
-    const { waitText } = await import('../../src/worker/services/loginAttempts');
-    expect(waitText(30)).toBe('1 Minute');
-    expect(waitText(15 * 60)).toBe('15 Minuten');
-    expect(waitText(24 * 3600)).toBe('24 Stunden');
+    const { API_MESSAGES } = await import('../../src/shared/i18n/api');
+    const { wait } = API_MESSAGES.de.errors;
+    expect(wait(30)).toBe('1 Minute');
+    expect(wait(15 * 60)).toBe('15 Minuten');
+    expect(wait(24 * 3600)).toBe('24 Stunden');
+    expect(API_MESSAGES.en.errors.wait(15 * 60)).toBe('15 minutes');
   });
 });

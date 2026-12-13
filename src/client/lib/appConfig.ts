@@ -1,8 +1,10 @@
-// Namen aus app.config.ts (bzw. app.config.local.json / APP_CONFIG_JSON), beim Bauen von vite.config.ts eingesetzt
-// (Typ dort: AppNames in scripts/app-config.ts).
-declare const __APP_CONFIG__: { appName: string; shortName: string; queueTitle: string };
+// Namen der App: fest aus app.config.ts, sonst die Standardnamen der aktiven Sprache (src/shared/i18n/appNames.ts).
 
-/** Name der App, z. B. für Seitentitel: `Mehr · ${APP_NAME}`. */
-export const APP_NAME = __APP_CONFIG__.appName;
+import { appNamesFor } from '../../shared/i18n/appNames';
+import { INSTANCE } from '../../shared/i18n/instance';
+import { getLanguage } from '../i18n';
+
+/** Name der App, z. B. für Seitentitel: `${t.more.title} · ${appName()}`. */
+export const appName = () => appNamesFor(INSTANCE, getLanguage()).appName;
 /** Überschrift der Warteschlange (Admin). */
-export const QUEUE_TITLE = __APP_CONFIG__.queueTitle;
+export const queueTitle = () => appNamesFor(INSTANCE, getLanguage()).queueTitle;

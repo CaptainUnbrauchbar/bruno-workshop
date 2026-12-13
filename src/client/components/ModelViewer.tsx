@@ -17,6 +17,7 @@ import {
   WebGLRenderer,
 } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { getT } from '../i18n';
 import type { MeshStats, PreviewExtension } from '../lib/model';
 import { loadModel, statsFromObject } from '../lib/three';
 
@@ -46,7 +47,7 @@ export default function ModelViewer({ buffer, ext, color, onStats }: ModelViewer
       object = loadModel(ext, buffer);
     } catch (err) {
       console.warn('Modell nicht lesbar', err);
-      setError('Das Modell lässt sich nicht anzeigen. Herunterladen geht trotzdem.');
+      setError(getT().files.modelUnreadable);
       onStatsRef.current?.(null);
       return;
     }
@@ -56,7 +57,7 @@ export default function ModelViewer({ buffer, ext, color, onStats }: ModelViewer
     try {
       renderer = new WebGLRenderer({ antialias: true, alpha: true });
     } catch {
-      setError('Dein Browser kann keine 3D-Grafik (WebGL) anzeigen.');
+      setError(getT().files.noWebgl);
       return;
     }
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -154,7 +155,7 @@ export default function ModelViewer({ buffer, ext, color, onStats }: ModelViewer
       ref={containerRef}
       className="aspect-square w-full overflow-hidden rounded-2xl bg-stone-100 sm:aspect-[4/3] dark:bg-stone-800"
       role="img"
-      aria-label="3D-Ansicht des Modells. Mit einem Finger drehen, mit zwei zoomen."
+      aria-label={getT().files.viewerLabel}
     />
   );
 }

@@ -174,13 +174,3 @@ export function clearNameLockStatements(db: D1Database, ...names: string[]): D1P
   const statement = db.prepare('DELETE FROM login_attempts WHERE key = ? OR key = ?');
   return [...new Set(names.map(normalizeName))].map((n) => statement.bind(`name:${n}`, `day:${n}`));
 }
-
-/** „15 Minuten“, „1 Minute“, ab 90 Minuten in Stunden. */
-export function waitText(seconds: number): string {
-  const m = Math.ceil(seconds / 60);
-  if (m >= 90) {
-    const h = Math.round(m / 60);
-    return h === 1 ? '1 Stunde' : `${h} Stunden`;
-  }
-  return m === 1 ? '1 Minute' : `${m} Minuten`;
-}

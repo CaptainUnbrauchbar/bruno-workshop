@@ -6,8 +6,9 @@ import { useId, useState, type FormEvent } from 'react';
 import { PIN_MAX, PIN_MIN } from '../../shared/jobs';
 import { ApiError, errorMessage } from '../api/client';
 import { useChangePin } from '../api/queries';
+import { useT } from '../i18n';
 import { cn } from '../lib/cn';
-import { OFFLINE_HINT, useOnline } from '../lib/online';
+import { useOnline } from '../lib/online';
 import { toast } from '../lib/toast';
 import { BottomSheet } from './BottomSheet';
 
@@ -18,19 +19,16 @@ type FormError = { field: FieldName | null; message: string };
 const API_FIELDS: Record<string, FieldName> = { current_pin: 'current', new_pin: 'next' };
 
 export function PinSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const t = useT();
   return (
-    <BottomSheet
-      open={open}
-      onClose={onClose}
-      title="PIN ändern"
-      description="Gilt sofort. Alle anderen Geräte werden abgemeldet, dieses bleibt angemeldet."
-    >
+    <BottomSheet open={open} onClose={onClose} title={t.pin.title} description={t.pin.description}>
       {open && <PinForm onClose={onClose} />}
     </BottomSheet>
   );
 }
 
 function PinForm({ onClose }: { onClose: () => void }) {
+  const t = useT();
   const change = useChangePin();
   const online = useOnline();
   const [values, setValues] = useState<Record<FieldName, string>>({ current: '', next: '', repeat: '' });
@@ -39,19 +37,12 @@ function PinForm({ onClose }: { onClose: () => void }) {
   const id = useId();
 
   function validate(): FormError | null {
-    if (values.current === '') return { field: 'current', message: 'Bitte die aktuelle PIN eingeben.' };
+    if (values.current === '') return { field: 'current', message: t.pin.currentRequired };
     if (values.next.length < PIN_MIN || values.next.length > PIN_MAX || /\s/.test(values.next)) {
-      return {
-        field: 'next',
-        message: `Die neue PIN braucht ${PIN_MIN}–${PIN_MAX} Zeichen ohne Leerzeichen.`,
-      };
+      return { field: 'next', message: t.pin.nextInvalid };
     }
-    if (values.next === values.current) {
-      return { field: 'next', message: 'Die neue PIN ist dieselbe wie die aktuelle.' };
-    }
-    if (values.repeat !== values.next) {
-      return { field: 'repeat', message: 'Die beiden Eingaben stimmen nicht überein.' };
-    }
+    if (values.next === values.current) return { field: 'next', message: t.pin.same };
+    if (values.repeat !== values.next) return { field: 'repeat', message: t.pin.mismatch };
     return null;
   }
 
@@ -64,7 +55,7 @@ function PinForm({ onClose }: { onClose: () => void }) {
       { current_pin: values.current, new_pin: values.next },
       {
         onSuccess: () => {
-          toast.success('PIN geändert. Andere Geräte sind jetzt abgemeldet.');
+          toast.success(t.pin.changed);
           onClose();
         },
         onError: (err) => {
@@ -78,14 +69,9 @@ function PinForm({ onClose }: { onClose: () => void }) {
   }
 
   const fields: { name: FieldName; label: string; autoComplete: string; hint?: string }[] = [
-    { name: 'current', label: 'Aktuelle PIN', autoComplete: 'current-password' },
-    {
-      name: 'next',
-      label: 'Neue PIN',
-      autoComplete: 'new-password',
-      hint: `${PIN_MIN}–${PIN_MAX} Zeichen. 6 Ziffern sind deutlich sicherer als 4 – und kein Geburtsdatum.`,
-    },
-    { name: 'repeat', label: 'Neue PIN wiederholen', autoComplete: 'new-password' },
+    { name: 'current', label: t.pin.current, autoComplete: 'current-password' },
+    { name: 'next', label: t.pin.next, autoComplete: 'new-password', hint: t.pin.nextHint },
+    { name: 'repeat', label: t.pin.repeat, autoComplete: 'new-password' },
   ];
 
   return (
@@ -134,7 +120,7 @@ function PinForm({ onClose }: { onClose: () => void }) {
         aria-pressed={visible}
       >
         {visible ? <EyeOff className="size-4" aria-hidden /> : <Eye className="size-4" aria-hidden />}
-        {visible ? 'PINs verbergen' : 'PINs anzeigen'}
+        {visible ? t.pin.hide : t.pin.show}
       </button>
 
       {error && error.field === null && (
@@ -142,11 +128,11 @@ function PinForm({ onClose }: { onClose: () => void }) {
           {error.message}
         </p>
       )}
-      {!online && <p className="muted text-sm">{OFFLINE_HINT}</p>}
+      {!online && <p className="muted text-sm">{t.common.offlineHint}</p>}
 
       <button type="submit" className="btn btn-primary w-full" disabled={change.isPending || !online}>
         {change.isPending && <LoaderCircle className="size-5 animate-spin" aria-hidden />}
-        {change.isPending ? 'Speichere …' : 'PIN ändern'}
+        {change.isPending ? t.pin.saving : t.pin.submit}
       </button>
     </form>
   );

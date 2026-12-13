@@ -10,6 +10,7 @@ import {
   isBaseName,
   materialKey,
   type MaterialInfo,
+  type MaterialKey,
   type Range,
 } from '../../shared/filaments';
 import type { JobFile, Spool } from '../../shared/schemas';
@@ -61,7 +62,6 @@ export function priceOf(
 export interface MaterialOption {
   /** Wert für `material` im Auftrag, genau wie im Inventar: „PETG“, „PETG Matte“, „PPA-CF“. */
   value: string;
-  label: string;
   /**
    * Katalogeintrag des Grundmaterials (Beschreibung, Dichte, typischer Preis), bei „PETG Matte“ also PETG;
    * `null` bei Materialien außerhalb des Katalogs.
@@ -72,9 +72,18 @@ export interface MaterialOption {
 /** Grundauswahl ohne Inventar-App: nur die gängigen Materialien, keine Faserverstärkten und Mischungen. */
 export const CATALOG_OPTIONS: MaterialOption[] = MATERIALS.filter((m) => m.basic).map((m) => ({
   value: m.key,
-  label: m.name,
   info: m,
 }));
+
+/**
+ * Beschriftung eines Material-Buttons: genau ein Katalogmaterial mit seinem Namen aus dem Wörterbuch („TPU
+ * (flexibel)“), Aliasse, Varianten und Unbekannte so wie im Inventar.
+ */
+export function materialLabel(option: MaterialOption, names: Record<MaterialKey, { name: string }>): string {
+  return option.info && materialKey(option.value) === materialKey(option.info.key)
+    ? names[option.info.key].name
+    : option.value;
+}
 
 /** Eine Variante wie „PETG Matte“ (eigener Button, Eigenschaften vom Grundmaterial)? */
 export const isVariant = (option: MaterialOption): boolean =>
@@ -100,14 +109,14 @@ export function stockMaterials(spools: Spool[]): MaterialOption[] {
       const info = findMaterial(name) ?? null;
       // Genau der Katalogname: dessen Schreibweise und Bezeichnung; Aliasse und Varianten wie im Inventar.
       const exact = info !== null && materialKey(name) === materialKey(info.key);
-      return exact ? { value: info.key, label: info.name, info } : { value: name, label: name, info };
+      return exact ? { value: info.key, info } : { value: name, info };
     })
     .sort((a, b) => {
       const rank = (o: MaterialOption) => (o.info ? MATERIALS.indexOf(o.info) : MATERIALS.length);
       return (
         rank(a) - rank(b) ||
         Number(isVariant(a)) - Number(isVariant(b)) ||
-        a.label.localeCompare(b.label, 'de')
+        a.value.localeCompare(b.value, 'de')
       );
     });
 }
@@ -154,11 +163,10 @@ export const densityForOption = (option: MaterialOption): number => option.info?
 // ---------------------------------------------------------------------------------------------------------
 
 export interface SpoolGroup {
-  material: string;
+  /** `null` = Spulen ohne Material. */
+  material: string | null;
   spools: Spool[];
 }
-
-const NO_MATERIAL = 'Ohne Material';
 
 /**
  * Spulen nach Material gruppiert, Reihenfolge wie geliefert (der Server sortiert nach Material und Farbe).
@@ -166,16 +174,14 @@ const NO_MATERIAL = 'Ohne Material';
  */
 export function groupSpools(spools: Spool[]): SpoolGroup[] {
   // Gleiche Materialien in einer Gruppe (`materialKey`), angezeigt wird die erste Schreibweise.
-  const groups = new Map<string, SpoolGroup>();
+  const groups = new Map<string | null, SpoolGroup>();
   for (const spool of spools) {
-    const material = spool.material ?? NO_MATERIAL;
-    const group = groups.get(materialKey(material));
+    const key = spool.material === null ? null : materialKey(spool.material);
+    const group = groups.get(key);
     if (group) group.spools.push(spool);
-    else groups.set(materialKey(material), { material, spools: [spool] });
+    else groups.set(key, { material: spool.material, spools: [spool] });
   }
-  return [...groups.values()].sort(
-    (a, b) => Number(a.material === NO_MATERIAL) - Number(b.material === NO_MATERIAL),
-  );
+  return [...groups.values()].sort((a, b) => Number(a.material === null) - Number(b.material === null));
 }
 
 /** Summe der Volumen aller Modelle (cm³); `null`, wenn kein Modell ein Volumen hat. */

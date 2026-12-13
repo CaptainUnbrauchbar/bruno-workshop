@@ -2,13 +2,15 @@
 
 import { DatabaseBackup, Download, HardDrive, LoaderCircle, Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
-import { formatBytes, formatDateTime, plural } from '../../shared/format';
 import { useBackups, useCreateBackup, usePurgeExpired, useStorage } from '../api/queries';
+import { useT } from '../i18n';
+import { formatBytes, formatDateTime } from '../lib/format';
 import { toast } from '../lib/toast';
 import { BottomSheet } from './BottomSheet';
 import { ConfirmDialog } from './ConfirmDialog';
 
 function MaintenanceContent() {
+  const t = useT();
   const { data: storage } = useStorage();
   const { data: backups, isPending: backupsPending } = useBackups();
   const purge = usePurgeExpired();
@@ -18,18 +20,15 @@ function MaintenanceContent() {
   return (
     <div className="space-y-5">
       <section className="space-y-2">
-        <h3 className="section-title">Dateien</h3>
+        <h3 className="section-title">{t.maintenance.files}</h3>
         <div className="card space-y-2 p-4">
           <p className="flex items-center gap-2 font-medium">
             <HardDrive className="size-5 text-accent-600 dark:text-accent-400" aria-hidden />
             {storage
-              ? `${plural(storage.files, 'Datei', 'Dateien')} · ${formatBytes(storage.bytes)}`
-              : 'Lade …'}
+              ? `${t.maintenance.fileCount(storage.files)} · ${formatBytes(storage.bytes)}`
+              : t.common.loading}
           </p>
-          <p className="muted text-sm">
-            Dateien abgeholter und abgelehnter Aufträge werden nach {storage?.retention_days ?? 90} Tagen
-            automatisch gelöscht (jede Nacht). Die Aufträge bleiben im Archiv.
-          </p>
+          <p className="muted text-sm">{t.maintenance.retention(storage?.retention_days ?? 90)}</p>
           {storage && storage.purgeable_files > 0 && (
             <button
               type="button"
@@ -38,8 +37,10 @@ function MaintenanceContent() {
               disabled={purge.isPending}
             >
               <Trash2 className="size-5" aria-hidden />
-              {plural(storage.purgeable_files, 'abgelaufene Datei', 'abgelaufene Dateien')} jetzt löschen (
-              {formatBytes(storage.purgeable_bytes)})
+              {t.maintenance.purgeButton(
+                t.maintenance.expiredFiles(storage.purgeable_files),
+                formatBytes(storage.purgeable_bytes),
+              )}
             </button>
           )}
         </div>
@@ -47,28 +48,27 @@ function MaintenanceContent() {
 
       <section className="space-y-2">
         <div className="flex items-center justify-between gap-2">
-          <h3 className="section-title">Backups</h3>
+          <h3 className="section-title">{t.maintenance.backups}</h3>
           <button
             type="button"
             className="btn btn-secondary btn-sm"
             disabled={backup.isPending}
-            onClick={() => backup.mutate(undefined, { onSuccess: () => toast.success('Backup angelegt.') })}
+            onClick={() =>
+              backup.mutate(undefined, { onSuccess: () => toast.success(t.maintenance.backupCreated) })
+            }
           >
             {backup.isPending ? (
               <LoaderCircle className="size-4 animate-spin" aria-hidden />
             ) : (
               <Plus className="size-4" aria-hidden />
             )}
-            Jetzt sichern
+            {t.maintenance.backupNow}
           </button>
         </div>
-        <p className="muted text-sm">
-          Jeden Sonntag automatisch, die letzten 5 bleiben. Enthalten: Nutzer (ohne PINs), Aufträge und
-          Verlauf – keine Dateien.
-        </p>
+        <p className="muted text-sm">{t.maintenance.backupInfo}</p>
         <ul className="card divide-y divide-stone-200 dark:divide-stone-800">
-          {backupsPending && <li className="muted px-4 py-3 text-sm">Lade …</li>}
-          {backups?.length === 0 && <li className="muted px-4 py-3 text-sm">Noch keine Backups.</li>}
+          {backupsPending && <li className="muted px-4 py-3 text-sm">{t.common.loading}</li>}
+          {backups?.length === 0 && <li className="muted px-4 py-3 text-sm">{t.maintenance.noBackups}</li>}
           {backups?.map((b) => (
             <li key={b.name}>
               <a
@@ -81,22 +81,22 @@ function MaintenanceContent() {
                   <span className="block text-sm font-medium">{formatDateTime(b.created_at)}</span>
                   <span className="muted block text-xs">{formatBytes(b.size)}</span>
                 </span>
-                <Download className="muted size-5 shrink-0" aria-label="Herunterladen" />
+                <Download className="muted size-5 shrink-0" aria-label={t.maintenance.download} />
               </a>
             </li>
           ))}
         </ul>
         <a href="/api/admin/export" download className="btn btn-ghost btn-sm">
           <Download className="size-4" aria-hidden />
-          Aktuellen Stand als JSON herunterladen
+          {t.maintenance.exportJson}
         </a>
       </section>
 
       <ConfirmDialog
         open={confirmPurge}
-        title="Abgelaufene Dateien löschen?"
-        message="Die Dateien werden endgültig gelöscht; die Aufträge bleiben im Archiv."
-        confirmLabel="Löschen"
+        title={t.maintenance.purgeTitle}
+        message={t.maintenance.purgeText}
+        confirmLabel={t.common.delete}
         pending={purge.isPending}
         onClose={() => setConfirmPurge(false)}
         onConfirm={() =>
@@ -104,7 +104,7 @@ function MaintenanceContent() {
             onSuccess: (result) => {
               setConfirmPurge(false);
               toast.success(
-                `${plural(result.files, 'Datei', 'Dateien')} gelöscht, ${formatBytes(result.bytes)} frei.`,
+                t.maintenance.purged(t.maintenance.fileCount(result.files), formatBytes(result.bytes)),
               );
             },
           })
@@ -115,8 +115,9 @@ function MaintenanceContent() {
 }
 
 export function MaintenanceSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const t = useT();
   return (
-    <BottomSheet open={open} onClose={onClose} title="Speicher & Backups">
+    <BottomSheet open={open} onClose={onClose} title={t.maintenance.title}>
       {open && <MaintenanceContent />}
     </BottomSheet>
   );

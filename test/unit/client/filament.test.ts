@@ -8,6 +8,7 @@ import {
   groupSpools,
   isVariant,
   matchOption,
+  materialLabel,
   priceFor,
   priceForOption,
   priceOf,
@@ -18,6 +19,8 @@ import {
   totalVolume,
   volumesOfFiles,
 } from '../../../src/client/lib/filament';
+import { de } from '../../../src/client/i18n/de';
+import { en } from '../../../src/client/i18n/en';
 
 const spool = (overrides: Partial<Spool>): Spool => ({
   id: 1,
@@ -58,7 +61,9 @@ describe('Material und Farbe aus dem Vorrat', () => {
   it('je Materialwert ein Button: Katalogreihenfolge, Grundmaterial vor Varianten, andere danach', () => {
     const options = stockMaterials(stock);
     expect(options.map((o) => o.value)).toEqual(['PLA', 'PLA Matte', 'PETG', 'PETG Matte', 'TPU', 'PEEK']);
-    expect(options.map((o) => o.label)).toContain('TPU (flexibel)');
+    expect(options.map((o) => materialLabel(o, de.materials))).toContain('TPU (flexibel)');
+    expect(options.map((o) => materialLabel(o, en.materials))).toContain('TPU (flexible)');
+    expect(materialLabel(byValue('PETG Matte'), de.materials)).toBe('PETG Matte');
     expect(byValue('PETG Matte').info).toBe(PETG);
     expect(byValue('PEEK').info).toBeNull();
     expect(options.filter(isVariant).map((o) => o.value)).toEqual(['PLA Matte', 'PETG Matte']);
@@ -170,7 +175,7 @@ describe('Auswahlliste', () => {
       ['PETG', [1]],
       ['PLA', [2, 3]],
       ['PPA-CF', [4]],
-      ['Ohne Material', [5]],
+      [null, [5]],
     ]);
   });
 

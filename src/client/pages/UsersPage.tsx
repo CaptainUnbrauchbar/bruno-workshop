@@ -2,17 +2,19 @@
 
 import { ChevronRight, ShieldCheck, UserPlus, Users } from 'lucide-react';
 import { useState } from 'react';
-import { formatRelative } from '../../shared/format';
 import type { User } from '../../shared/schemas';
 import { useCurrentUser, useUsers } from '../api/queries';
 import { EmptyState } from '../components/EmptyState';
 import { PageHeader } from '../components/PageHeader';
 import { ErrorState } from '../components/QueryState';
 import { UserSheet } from '../components/UserSheet';
+import { useT } from '../i18n';
+import { appName } from '../lib/appConfig';
 import { cn } from '../lib/cn';
-import { APP_NAME } from '../lib/appConfig';
+import { formatRelative } from '../lib/format';
 
 function UserRow({ user, isSelf, onOpen }: { user: User; isSelf: boolean; onOpen: () => void }) {
+  const t = useT();
   return (
     <li>
       <button
@@ -29,20 +31,20 @@ function UserRow({ user, isSelf, onOpen }: { user: User; isSelf: boolean; onOpen
         <span className="min-w-0 flex-1">
           <span className="flex flex-wrap items-center gap-2">
             <span className="truncate font-semibold">{user.name}</span>
-            {isSelf && <span className="muted text-xs">(du)</span>}
+            {isSelf && <span className="muted text-xs">{t.users.you}</span>}
             {user.role === 'admin' && (
               <span className="badge bg-accent-100 text-accent-900 dark:bg-accent-950 dark:text-accent-200">
                 <ShieldCheck className="size-3.5" aria-hidden />
-                Admin
+                {t.common.admin}
               </span>
             )}
-            {!user.active && <span className="badge badge-rejected">Deaktiviert</span>}
+            {!user.active && <span className="badge badge-rejected">{t.users.deactivated}</span>}
           </span>
           <span className="muted block text-xs">
-            {user.open_job_count} offen · {user.job_count} gesamt ·{' '}
+            {t.users.summary(user.open_job_count, user.job_count)} ·{' '}
             {user.last_login_at
-              ? `zuletzt angemeldet ${formatRelative(user.last_login_at)}`
-              : 'noch nie angemeldet'}
+              ? t.users.lastLogin(formatRelative(user.last_login_at))
+              : t.users.neverLoggedIn}
           </span>
         </span>
         <ChevronRight className="muted size-5 shrink-0" aria-hidden />
@@ -52,30 +54,31 @@ function UserRow({ user, isSelf, onOpen }: { user: User; isSelf: boolean; onOpen
 }
 
 export function UsersPage() {
+  const t = useT();
   const me = useCurrentUser();
   const { data: users, isPending, isError, error, refetch } = useUsers();
   const [sheet, setSheet] = useState<{ user: User | null } | null>(null);
 
   return (
     <div className="mx-auto max-w-2xl">
-      <title>{`Nutzer · ${APP_NAME}`}</title>
+      <title>{`${t.users.title} · ${appName()}`}</title>
       <PageHeader
-        title="Nutzer"
-        subtitle={users ? `${users.filter((u) => u.active).length} aktiv` : undefined}
+        title={t.users.title}
+        subtitle={users ? t.users.activeCount(users.filter((u) => u.active).length) : undefined}
         actions={
           <button type="button" className="btn btn-primary btn-sm" onClick={() => setSheet({ user: null })}>
             <UserPlus className="size-4" aria-hidden />
-            Neu
+            {t.users.new}
           </button>
         }
       />
       <div className="space-y-3 px-3 pb-8 lg:px-6">
         {isPending ? (
-          <div className="card h-48 animate-pulse" aria-label="Lade Nutzer …" />
+          <div className="card h-48 animate-pulse" aria-label={t.users.loading} />
         ) : isError ? (
           <ErrorState error={error} onRetry={() => void refetch()} />
         ) : users.length === 0 ? (
-          <EmptyState icon={Users} title="Noch keine Nutzer" />
+          <EmptyState icon={Users} title={t.users.empty} />
         ) : (
           <ul className="card divide-y divide-stone-200 overflow-hidden dark:divide-stone-800">
             {users.map((user) => (
@@ -88,10 +91,7 @@ export function UsersPage() {
             ))}
           </ul>
         )}
-        <p className="muted px-1 text-sm">
-          Leg für jede Person einen Zugang mit Name und PIN an und gib ihn weiter. Jede Person sieht nur ihre
-          eigenen Aufträge; Admins sehen alles.
-        </p>
+        <p className="muted px-1 text-sm">{t.users.intro}</p>
       </div>
       <UserSheet
         open={sheet !== null}

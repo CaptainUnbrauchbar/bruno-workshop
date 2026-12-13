@@ -11,13 +11,15 @@ import { PageHeader } from '../components/PageHeader';
 import { PushBanner } from '../components/PushSettings';
 import { CardSkeletons, ErrorState } from '../components/QueryState';
 import { QueueSummaryCards } from '../components/QueueSummaryCards';
+import { useT } from '../i18n';
+import { appName } from '../lib/appConfig';
 import { cn } from '../lib/cn';
 import { groupMyJobs } from '../lib/jobs';
-import { APP_NAME } from '../lib/appConfig';
 
 const CLOSED_PREVIEW = 5;
 
 export function MyJobsPage() {
+  const t = useT();
   const user = useCurrentUser();
   const detail = useMatch('/job/:id');
   const selectedId = detail?.params.id;
@@ -33,16 +35,15 @@ export function MyJobsPage() {
     content = (
       <EmptyState
         icon={Inbox}
-        title="Noch keine Aufträge"
+        title={t.myJobs.emptyTitle}
         action={
           <Link to="/job/new" className="btn btn-primary">
             <Plus className="size-5" aria-hidden />
-            Ersten Auftrag einreichen
+            {t.myJobs.emptyAction}
           </Link>
         }
       >
-        Beschreibe, was gedruckt werden soll, und häng Links, STL-Dateien oder Fotos an. Hier siehst du dann,
-        wann du dran bist.
+        {t.myJobs.emptyText}
       </EmptyState>
     );
   else
@@ -54,18 +55,15 @@ export function MyJobsPage() {
             className="flex items-center gap-3 rounded-2xl bg-emerald-100 p-3 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200"
           >
             <PackageCheck className="size-6 shrink-0" aria-hidden />
-            <p className="text-sm font-medium">
-              {readyCount === 1 ? 'Ein Auftrag ist fertig' : `${readyCount} Aufträge sind fertig`} und kann
-              abgeholt werden.
-            </p>
+            <p className="text-sm font-medium">{t.myJobs.ready(readyCount)}</p>
           </div>
         )}
         <section className="space-y-2" aria-labelledby="open-heading">
           <h2 id="open-heading" className="section-title">
-            Offen
+            {t.myJobs.open}
           </h2>
           {open.length === 0 ? (
-            <p className="muted card p-4 text-sm">Gerade nichts offen.</p>
+            <p className="muted card p-4 text-sm">{t.myJobs.nothingOpen}</p>
           ) : (
             <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
               {open.map((job) => (
@@ -83,7 +81,7 @@ export function MyJobsPage() {
         {closed.length > 0 && (
           <section className="space-y-2" aria-labelledby="closed-heading">
             <h2 id="closed-heading" className="section-title">
-              Archiv
+              {t.myJobs.archive}
             </h2>
             <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
               {(showAllClosed ? closed : closed.slice(0, CLOSED_PREVIEW)).map((job) => (
@@ -98,7 +96,7 @@ export function MyJobsPage() {
             </div>
             {!showAllClosed && closed.length > CLOSED_PREVIEW && (
               <button type="button" className="btn btn-ghost w-full" onClick={() => setShowAllClosed(true)}>
-                Alle {closed.length} im Archiv anzeigen
+                {t.myJobs.showAllArchive(closed.length)}
               </button>
             )}
           </section>
@@ -108,17 +106,15 @@ export function MyJobsPage() {
 
   return (
     <div className="lg:flex lg:items-start">
-      <section className={cn('min-w-0 flex-1', detail && 'hidden lg:block')} aria-label="Meine Aufträge">
-        <title>{`Meine Aufträge · ${APP_NAME}`}</title>
+      <section className={cn('min-w-0 flex-1', detail && 'hidden lg:block')} aria-label={t.myJobs.title}>
+        <title>{`${t.myJobs.title} · ${appName()}`}</title>
         <PageHeader
-          title="Meine Aufträge"
-          subtitle={
-            user ? `Hallo ${user.name}${open.length > 0 ? ` · ${open.length} offen` : ''}` : undefined
-          }
+          title={t.myJobs.title}
+          subtitle={user ? t.myJobs.greeting(user.name, open.length) : undefined}
           actions={
             <Link to="/job/new" className="btn btn-primary btn-sm hidden sm:inline-flex lg:hidden">
               <Plus className="size-4" aria-hidden />
-              Neu
+              {t.nav.new}
             </Link>
           }
         />
@@ -130,7 +126,7 @@ export function MyJobsPage() {
         <Link
           to="/job/new"
           className="btn btn-primary btn-icon fixed right-4 bottom-[calc(var(--spacing-nav)+env(safe-area-inset-bottom)+0.75rem)] z-20 size-14 rounded-2xl shadow-lg sm:hidden"
-          aria-label="Neuen Auftrag einreichen"
+          aria-label={t.myJobs.newJob}
         >
           <Plus className="size-7" />
         </Link>

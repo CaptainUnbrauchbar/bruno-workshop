@@ -1,8 +1,16 @@
 // DOM-freie Logik für die Auftragslisten: Gruppieren, Sortieren, Filtern, Texte zum Warteschlangenplatz.
 
 import { daysUntil, tokenizeSearch } from '../../shared/format';
-import { CLOSED_STATUSES, PRINTER_LABELS, type JobStatus, type Printer } from '../../shared/jobs';
+import {
+  CLOSED_STATUSES,
+  COLOR_ANY,
+  MATERIAL_ANY,
+  MATERIAL_UNDECIDED,
+  type JobStatus,
+  type Printer,
+} from '../../shared/jobs';
 import type { Job, QueueSummary } from '../../shared/schemas';
+import type { Messages } from '../i18n';
 
 const OPEN_ORDER: Record<JobStatus, number> = { done: 0, printing: 1, queued: 2, picked_up: 3, rejected: 3 };
 
@@ -43,14 +51,6 @@ export function sortForQueue(jobs: Job[]): Job[] {
 
 export const ADMIN_STATUS_FILTERS = ['open', 'queued', 'printing', 'done', 'closed'] as const;
 export type AdminStatusFilter = (typeof ADMIN_STATUS_FILTERS)[number];
-
-export const ADMIN_STATUS_FILTER_LABELS: Record<AdminStatusFilter, string> = {
-  open: 'Offen',
-  queued: 'Wartet',
-  printing: 'Im Druck',
-  done: 'Abholbereit',
-  closed: 'Archiv',
-};
 
 export function matchesStatusFilter(status: JobStatus, filter: AdminStatusFilter): boolean {
   switch (filter) {
@@ -113,48 +113,49 @@ export function countByStatusFilter(
   return counts;
 }
 
-/** Kurzer Text zum Stand: „Platz 2 von 5“, „Wird gedruckt“ … */
-export function positionText(job: Job, queues: QueueSummary | undefined): string {
+/** Kurzer Text zum Stand: „Platz 2 von 5“, „Wird gerade gedruckt“ … */
+export function positionText(job: Job, queues: QueueSummary | undefined, t: Messages): string {
   switch (job.status) {
     case 'queued': {
       const total = queues?.[job.printer].waiting;
       return job.queue_position === null
-        ? 'Wartet'
+        ? t.api.status.queued
         : total
-          ? `Platz ${job.queue_position} von ${total}`
-          : `Platz ${job.queue_position}`;
+          ? t.jobs.placeOf(job.queue_position, total)
+          : t.jobs.place(job.queue_position);
     }
     case 'printing':
-      return 'Wird gerade gedruckt';
+      return t.jobs.printingNow;
     case 'done':
-      return 'Fertig – bereit zum Abholen';
+      return t.jobs.readyNow;
     case 'picked_up':
-      return 'Abgeholt';
     case 'rejected':
-      return 'Abgelehnt';
+      return t.api.status[job.status];
   }
 }
 
 /** Ausführlicher Satz für die Detailseite (`own`: aus Sicht der Person, der der Auftrag gehört). */
-export function positionSentence(job: Job, queues: QueueSummary | undefined, own = true): string {
-  if (job.status !== 'queued' || job.queue_position === null) return positionText(job, queues);
-  const printer = PRINTER_LABELS[job.printer];
-  const printing = queues?.[job.printer].printing ?? 0;
-  const ahead = job.queue_position - 1;
-  const aheadText =
-    ahead === 0
-      ? own
-        ? 'Du bist als Nächstes dran'
-        : 'Als Nächstes dran'
-      : `${ahead} ${ahead === 1 ? 'Auftrag ist' : 'Aufträge sind'} ${own ? 'vor dir' : 'davor'}`;
-  const printingText =
-    printing === 1
-      ? ', einer wird gerade gedruckt'
-      : printing > 1
-        ? `, ${printing} werden gerade gedruckt`
-        : '';
-  const apiText = job.via_api ? ' Über die API eingereicht: Neue Aufträge aus der App haben Vorrang.' : '';
-  return `${positionText(job, queues)} beim ${printer}. ${aheadText}${printingText}.${apiText}`;
+export function positionSentence(
+  job: Job,
+  queues: QueueSummary | undefined,
+  t: Messages,
+  own = true,
+): string {
+  if (job.status !== 'queued' || job.queue_position === null) return positionText(job, queues, t);
+  return t.jobs.sentence({
+    position: positionText(job, queues, t),
+    printer: t.api.printer[job.printer],
+    ahead: job.queue_position - 1,
+    own,
+    printing: queues?.[job.printer].printing ?? 0,
+    viaApi: job.via_api,
+  });
+}
+
+/** Text zum Wunschtermin: „heute“, „morgen“, „in 5 Tagen“, „seit 2 Tagen überfällig“. */
+export function describeDue(value: string, t: Messages, now = new Date()): string {
+  const days = daysUntil(value, now);
+  return days === null ? value : t.jobs.due(days);
 }
 
 export type DueTone = 'overdue' | 'soon' | 'normal';
@@ -167,4 +168,15 @@ export function dueTone(job: Pick<Job, 'needed_by' | 'status'>, now = new Date()
   if (days < 0) return 'overdue';
   if (days <= 2) return 'soon';
   return 'normal';
+}
+
+/** Material eines Auftrags zum Anzeigen: Codes („undecided“, „any“) übersetzt, sonst wie eingegeben. */
+export function displayMaterial(value: string, t: Messages): string {
+  const key = value.trim().toLowerCase();
+  return key === MATERIAL_UNDECIDED ? t.filament.undecided : key === MATERIAL_ANY ? t.filament.any : value;
+}
+
+/** Farbe eines Auftrags zum Anzeigen: Code „any“ übersetzt. */
+export function displayColor(value: string, t: Messages): string {
+  return value.trim().toLowerCase() === COLOR_ANY ? t.filament.anyColor : value;
 }

@@ -131,7 +131,7 @@ describe('POST /api/jobs', () => {
     }
     const res = await call('/api/jobs', { method: 'POST', cookie, body: newJob });
     expect(res.status).toBe(400);
-    expect((await json<ErrorResponse>(res)).error.message).toContain(`${MAX_QUEUED_PER_USER} wartende`);
+    expect((await json<ErrorResponse>(res)).error.message).toContain(`${MAX_QUEUED_PER_USER} waiting`);
   });
 });
 
@@ -197,10 +197,10 @@ describe('DELETE /api/jobs/:id', () => {
     expect((await call('/api/jobs/3', { method: 'DELETE', cookie })).status).toBe(204);
     const printing = await call('/api/jobs/1', { method: 'DELETE', cookie });
     expect(printing.status).toBe(403);
-    expect((await json<ErrorResponse>(printing)).error.message).toContain('gedruckt');
+    expect((await json<ErrorResponse>(printing)).error.message).toContain('printed');
     const rejected = await call('/api/jobs/8', { method: 'DELETE', cookie });
     expect(rejected.status).toBe(403);
-    expect((await json<ErrorResponse>(rejected)).error.message).toContain('Archiv');
+    expect((await json<ErrorResponse>(rejected)).error.message).toContain('archive');
     expect((await call('/api/jobs/6', { method: 'DELETE', cookie })).status).toBe(403);
     expect((await call('/api/jobs/2', { method: 'DELETE', cookie })).status).toBe(404);
 

@@ -15,9 +15,10 @@ import {
 } from 'lucide-react';
 import { useId, useState, type ReactNode } from 'react';
 import { densityOf, formatEuro, formatEuroRange, formatGramRange, variantPros } from '../../shared/filaments';
-import { COLOR_SUGGESTIONS } from '../../shared/jobs';
+import { COLOR_ANY, MATERIAL_ANY, MATERIAL_UNDECIDED } from '../../shared/jobs';
 import type { Spool } from '../../shared/schemas';
 import { useFilaments } from '../api/queries';
+import { getLanguage, useT } from '../i18n';
 import { cn } from '../lib/cn';
 import {
   CATALOG_OPTIONS,
@@ -25,6 +26,7 @@ import {
   estimateJob,
   groupSpools,
   matchOption,
+  materialLabel,
   priceForOption,
   priceOf,
   spoolLabel,
@@ -52,12 +54,10 @@ interface FilamentSelectorProps {
   quantity: number;
 }
 
-const ANY = 'egal';
-// Wer sich nicht auskennt, überlässt die Wahl dem Admin; steht so als Material im Auftrag.
-const UNDECIDED = 'Keine Ahnung';
 // Wie die Eingabefelder (jobFields in schemas.ts)
 const MAX_TEXT = 50;
-const ANY_COLOR: ColorOption = { name: 'egal', hex: null };
+// „Egal“ als Farbe; gespeichert als Code, angezeigt übersetzt.
+const ANY_COLOR: ColorOption = { name: COLOR_ANY, hex: null };
 
 export function Swatch({ hex, className }: { hex: string | null; className?: string }) {
   return (
@@ -73,12 +73,6 @@ export function Swatch({ hex, className }: { hex: string | null; className?: str
   );
 }
 
-const PRICE_SOURCE: Record<PriceInfo['source'], string> = {
-  spool: 'Preis der gewählten Spule',
-  inventory: 'Preis aus dem Inventar',
-  typical: 'typischer Marktpreis',
-};
-
 /** Kostenschätzung: aus dem Modellvolumen, sonst Preis je 10 g. */
 function CostBox({
   price,
@@ -89,8 +83,10 @@ function CostBox({
   estimate: JobEstimate | null;
   quantity: number;
 }) {
+  const t = useT();
   if (!price && !estimate) return null;
-  const forQuantity = quantity > 1 ? ` für ${quantity} Stück` : '';
+  const lang = getLanguage();
+  const forQuantity = quantity > 1 ? t.filament.forQuantity(quantity) : '';
   return (
     <div className="flex gap-2 rounded-xl bg-stone-100 p-3 text-sm dark:bg-stone-800/70">
       <Coins className="mt-0.5 size-4 shrink-0 text-accent-600 dark:text-accent-400" aria-hidden />
@@ -98,26 +94,28 @@ function CostBox({
         {estimate ? (
           <p>
             <span className="font-semibold">
-              ca. {formatGramRange(estimate.grams)}
-              {estimate.cost && ` · ${formatEuroRange(estimate.cost)}`}
+              {t.filament.approx(
+                formatGramRange(estimate.grams) +
+                  (estimate.cost ? ` · ${formatEuroRange(estimate.cost, lang)}` : ''),
+              )}
             </span>
             {forQuantity}
           </p>
         ) : (
           price && (
             <p>
-              <span className="font-semibold">ca. {formatEuro(price.eurPerKg / 100)} je 10 g</span> – ein
-              kleines Teil wiegt 5–30 g.
+              <span className="font-semibold">
+                {t.filament.per10g(formatEuro(price.eurPerKg / 100, lang))}
+              </span>
+              {t.filament.smallPart}
             </p>
           )
         )}
         <p className="muted text-xs">
           {price
-            ? `${formatEuro(price.eurPerKg)}/kg (${PRICE_SOURCE[price.source]}). `
-            : 'Kein Preis im Inventar hinterlegt. '}
-          {estimate
-            ? 'Geschätzt aus dem Modellvolumen mit üblicher Füllung.'
-            : 'Mit einem STL-, 3MF- oder OBJ-Modell wird die Schätzung genauer.'}
+            ? t.filament.perKg(formatEuro(price.eurPerKg, lang), t.filament.priceSource[price.source])
+            : t.filament.noPrice}
+          {estimate ? t.filament.estimated : t.filament.betterEstimate}
         </p>
       </div>
     </div>
@@ -125,6 +123,7 @@ function CostBox({
 }
 
 export function FilamentSelector({ value, onChange, volumeCm3, quantity }: FilamentSelectorProps) {
+  const t = useT();
   const { data: overview } = useFilaments();
   const loaded = overview !== undefined;
   const inStock = overview?.connected === true;
@@ -145,8 +144,8 @@ export function FilamentSelector({ value, onChange, volumeCm3, quantity }: Filam
   const pickingSpool = spoolMode || picking;
 
   const materialKey = value.material.trim().toLowerCase();
-  const isAny = materialKey === ANY;
-  const isUndecided = materialKey === UNDECIDED.toLowerCase();
+  const isAny = materialKey === MATERIAL_ANY;
+  const isUndecided = materialKey === MATERIAL_UNDECIDED;
   const option = pickingSpool ? null : matchOption(options, value.material);
   const custom = loaded && !pickingSpool && materialKey !== '' && !option && !isAny && !isUndecided;
   const otherActive = !pickingSpool && (editing || custom);
@@ -204,22 +203,26 @@ export function FilamentSelector({ value, onChange, volumeCm3, quantity }: Filam
     ? []
     : inStock
       ? [...stockColors(spools, option && !editing ? option : null), ANY_COLOR]
-      : COLOR_SUGGESTIONS;
+      : [...t.filament.colorSuggestions, ANY_COLOR];
+  // Codes wie „any“ übersetzt anzeigen; wer das übersetzte Wort tippt, speichert wieder den Code.
+  const shownColor = value.color === COLOR_ANY ? t.filament.anyColor : value.color;
+  const toColor = (text: string) =>
+    text.trim().toLowerCase() === t.filament.anyColor.toLowerCase() ? COLOR_ANY : text;
 
   return (
     <div className="space-y-4">
       <div>
-        <p className="label">Material (optional)</p>
-        <div role="radiogroup" aria-label="Material" className="flex flex-wrap gap-2">
+        <p className="label">{t.filament.materialLabel}</p>
+        <div role="radiogroup" aria-label={t.filament.material} className="flex flex-wrap gap-2">
           <button
             type="button"
             role="radio"
             aria-checked={isUndecided && !editing && !pickingSpool}
             className={cn('chip', isUndecided && !editing && !pickingSpool && 'chip-active')}
-            onClick={() => pickMaterial(UNDECIDED)}
+            onClick={() => pickMaterial(MATERIAL_UNDECIDED)}
           >
             <CircleHelp className="size-3.5" aria-hidden />
-            Keine Ahnung
+            {t.filament.undecided}
           </button>
           {options.map((o) => (
             <button
@@ -230,7 +233,7 @@ export function FilamentSelector({ value, onChange, volumeCm3, quantity }: Filam
               className={cn('chip', optionActive(o) && 'chip-active')}
               onClick={() => pickMaterial(o.value)}
             >
-              {o.label}
+              {materialLabel(o, t.materials)}
             </button>
           ))}
           <button
@@ -238,9 +241,9 @@ export function FilamentSelector({ value, onChange, volumeCm3, quantity }: Filam
             role="radio"
             aria-checked={isAny && !editing && !pickingSpool}
             className={cn('chip', isAny && !editing && !pickingSpool && 'chip-active')}
-            onClick={() => pickMaterial(ANY)}
+            onClick={() => pickMaterial(MATERIAL_ANY)}
           >
-            Egal
+            {t.filament.any}
           </button>
           <button
             type="button"
@@ -255,7 +258,7 @@ export function FilamentSelector({ value, onChange, volumeCm3, quantity }: Filam
             }}
           >
             <Pencil className="size-3.5" aria-hidden />
-            Anderes
+            {t.filament.other}
           </button>
           {(spools.length > 0 || spoolMode) && (
             <button
@@ -266,7 +269,7 @@ export function FilamentSelector({ value, onChange, volumeCm3, quantity }: Filam
               onClick={startPicking}
             >
               <Disc3 className="size-3.5" aria-hidden />
-              Vorhandene Filamentrolle wählen
+              {t.filament.pickSpool}
             </button>
           )}
         </div>
@@ -274,27 +277,24 @@ export function FilamentSelector({ value, onChange, volumeCm3, quantity }: Filam
           <input
             className="input mt-2"
             maxLength={MAX_TEXT}
-            placeholder="z. B. PLA Silk, Holz-PLA, Carbon-PETG"
-            aria-label="Anderes Material"
+            placeholder={t.filament.otherPlaceholder}
+            aria-label={t.filament.otherLabel}
             value={value.material}
             onChange={(e) => onChange({ material: e.target.value, spool_id: null, color_hex: '' })}
           />
         )}
         {isUndecided && !editing && !pickingSpool && (
           <p className="muted mt-2 text-sm" aria-live="polite">
-            Kein Problem – der Admin sucht ein passendes Material aus.
+            {t.filament.undecidedHint}
           </p>
         )}
         {missing && !picking && (
-          <p className="mt-2 text-xs text-amber-700 dark:text-amber-400">
-            Die bisher gewählte Filamentrolle ist nicht mehr vorrätig – Material und Farbe bleiben als Wunsch
-            stehen.
-          </p>
+          <p className="mt-2 text-xs text-amber-700 dark:text-amber-400">{t.filament.missing}</p>
         )}
         {overview && !overview.connected && overview.error && (
           <p className="muted mt-2 flex items-center gap-1.5 text-xs">
             <CircleAlert className="size-3.5 shrink-0" aria-hidden />
-            Vorrat gerade nicht abrufbar: {overview.error}
+            {t.filament.stockUnavailable(overview.error)}
           </p>
         )}
       </div>
@@ -304,7 +304,7 @@ export function FilamentSelector({ value, onChange, volumeCm3, quantity }: Filam
           {spools.length > 0 && (
             <div>
               <label htmlFor={selectId} className="label">
-                Filamentrolle
+                {t.filament.spool}
               </label>
               <div className="relative">
                 <select
@@ -314,10 +314,10 @@ export function FilamentSelector({ value, onChange, volumeCm3, quantity }: Filam
                   onChange={(e) => pickSpool(e.target.value)}
                 >
                   <option value="" disabled>
-                    Rolle auswählen …
+                    {t.filament.chooseSpool}
                   </option>
                   {groupSpools(spools).map((group) => (
-                    <optgroup key={group.material} label={group.material}>
+                    <optgroup key={group.material ?? ''} label={group.material ?? t.filament.noMaterial}>
                       {group.spools.map((spool) => (
                         <option key={spool.id} value={spool.id}>
                           {spoolOptionLabel(spool)}
@@ -351,15 +351,15 @@ export function FilamentSelector({ value, onChange, volumeCm3, quantity }: Filam
 
           <div>
             <label className="label" htmlFor={colorId}>
-              Farbe (optional)
+              {t.filament.colorLabel}
             </label>
             <input
               id={colorId}
               className="input"
               maxLength={MAX_TEXT}
-              placeholder="z. B. Schwarz"
-              value={value.color}
-              onChange={(e) => onChange({ color: e.target.value, spool_id: null, color_hex: '' })}
+              placeholder={t.filament.colorPlaceholder}
+              value={shownColor}
+              onChange={(e) => onChange({ color: toColor(e.target.value), spool_id: null, color_hex: '' })}
             />
             <ColorChips
               options={colors}
@@ -375,15 +375,19 @@ export function FilamentSelector({ value, onChange, volumeCm3, quantity }: Filam
 
 /** Beschreibung des gewählten Materials mit Vor- und Nachteilen; Materialien außerhalb des Katalogs nur kurz. */
 function MaterialCard({ option, children }: { option: MaterialOption; children: ReactNode }) {
-  const { info } = option;
+  const t = useT();
+  const texts = option.info ? t.materials[option.info.key] : null;
   // Varianten wie „PETG Matte“: Eigenschaften des Grundmaterials, dazu was der Zusatz bringt (vorne).
-  const pros = info ? [...variantPros(option.value, info), ...info.pros] : [];
+  const pros =
+    option.info && texts
+      ? [...variantPros(option.value, option.info).map((key) => t.filament.variant[key]), ...texts.pros]
+      : [];
   return (
     <div className="card space-y-3 p-4" aria-live="polite">
-      <p className="font-medium">{info ? info.summary : `${option.label} ist im Vorrat.`}</p>
-      {info && (
+      <p className="font-medium">{texts ? texts.summary : t.filament.inStock(option.value)}</p>
+      {texts && (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <ul className="space-y-1 text-sm" aria-label="Vorteile">
+          <ul className="space-y-1 text-sm" aria-label={t.filament.pros}>
             {pros.map((pro) => (
               <li key={pro} className="flex gap-2">
                 <ThumbsUp
@@ -394,8 +398,8 @@ function MaterialCard({ option, children }: { option: MaterialOption; children: 
               </li>
             ))}
           </ul>
-          <ul className="space-y-1 text-sm" aria-label="Nachteile">
-            {info.cons.map((con) => (
+          <ul className="space-y-1 text-sm" aria-label={t.filament.cons}>
+            {texts.cons.map((con) => (
               <li key={con} className="flex gap-2">
                 <ThumbsDown className="mt-0.5 size-4 shrink-0 text-red-600 dark:text-red-400" aria-hidden />
                 {con}
@@ -419,13 +423,14 @@ function ColorChips({
   value: string;
   onPick: (color: string) => void;
 }) {
+  const t = useT();
   if (options.length === 0) return null;
   const current = value.trim().toLowerCase();
   return (
     <div
       className="scrollbar-none mt-2 -mr-4 flex gap-2 overflow-x-auto py-1 pr-4 lg:mr-0 lg:flex-wrap lg:overflow-visible lg:pr-0"
       role="group"
-      aria-label="Farb-Vorschläge"
+      aria-label={t.filament.colorSuggestionsLabel}
     >
       {options.map((o) => {
         const { name, hex } = typeof o === 'string' ? { name: o, hex: null } : o;
@@ -439,7 +444,7 @@ function ColorChips({
             className={cn('chip shrink-0 px-3', active && 'chip-active')}
           >
             {hex && <Swatch hex={hex} className="size-4" />}
-            {name}
+            {name === COLOR_ANY ? t.filament.anyColor : name}
           </button>
         );
       })}
@@ -457,23 +462,24 @@ function SpoolSummary({
   spool: Spool | null;
   cost: ReactNode;
 }) {
+  const t = useT();
   const details = [
     value.material || null,
     spool?.manufacturer ?? null,
-    spool ? `${spool.remaining_g} g übrig` : null,
+    spool ? t.filament.remaining(spool.remaining_g) : null,
   ].filter(Boolean);
   return (
     <div className="card space-y-3 p-4" aria-live="polite">
       <div className="flex items-center gap-3">
         <Swatch hex={value.color_hex || null} className="size-10" />
         <div className="min-w-0 flex-1">
-          <p className="truncate font-medium">{value.color || spool?.name || 'Spule aus dem Inventar'}</p>
+          <p className="truncate font-medium">{value.color || spool?.name || t.filament.spoolFallback}</p>
           {details.length > 0 && <p className="muted truncate text-sm">{details.join(' · ')}</p>}
         </div>
       </div>
       {cost}
       {spool?.image_url && (
-        <SpoolPhoto key={spool.image_url} src={spool.image_url} alt={`Foto: ${spool.name}`} />
+        <SpoolPhoto key={spool.image_url} src={spool.image_url} alt={t.filament.spoolPhoto(spool.name)} />
       )}
     </div>
   );
