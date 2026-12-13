@@ -1,8 +1,12 @@
 // Bottom-Sheet auf dem Handy, zentrierter Dialog am Desktop. Basiert auf <dialog> (Fokusfalle, Esc,
 // Hintergrund) – keine window.confirm/alert.
+//
+// Per Portal direkt unter <body>: Sheets mit eigenem <form> stehen oft in einem Formular (z. B. „Neuen Ort
+// anlegen“ im Teile-Formular). Verschachtelte Formulare schickt der Browser nativ ab und lädt die Seite neu.
 
 import { X } from 'lucide-react';
 import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 
 interface BottomSheetProps {
   open: boolean;
@@ -28,11 +32,13 @@ export function BottomSheet({ open, onClose, title, description, children, foote
     } else if (!open && dialog.open) dialog.close();
   }, [open]);
 
-  return (
+  return createPortal(
     <dialog
       ref={ref}
       aria-labelledby={titleId}
       onClose={onClose}
+      // React-Ereignisse laufen trotz Portal durch den Komponentenbaum: Submit nicht ans äußere Formular geben.
+      onSubmit={(event) => event.stopPropagation()}
       onClick={(event) => {
         // Klick auf den abgedunkelten Hintergrund schließt.
         if (event.target === event.currentTarget) onClose();
@@ -66,6 +72,7 @@ export function BottomSheet({ open, onClose, title, description, children, foote
           )}
         </div>
       )}
-    </dialog>
+    </dialog>,
+    document.body,
   );
 }
