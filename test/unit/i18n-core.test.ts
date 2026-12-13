@@ -7,6 +7,7 @@ import {
   isLanguage,
   pickLanguage,
   plural,
+  weekdayDayMonthYear,
 } from '../../src/shared/i18n/core';
 
 describe('Sprache wählen', () => {
@@ -51,6 +52,13 @@ describe('Formatierung je Sprache', () => {
     const iso = new Date(2026, 11, 11, 15, 3).toISOString();
     expect(formatDateTime(iso)).toBe('11-12-2026, 15:03');
     expect(formatDateTime('kein Datum')).toBe('kein Datum');
+  });
+
+  it('stellt dem Datum den Wochentag der Sprache voran', () => {
+    const sunday = new Date(2026, 11, 20);
+    expect(weekdayDayMonthYear(sunday, 'en')).toBe('Sun, 20-12-2026');
+    expect(weekdayDayMonthYear(sunday, 'de')).toBe('So., 20-12-2026');
+    expect(weekdayDayMonthYear(new Date(2026, 11, 14), 'de')).toBe('Mo., 14-12-2026');
   });
 
   it('formatiert relative Zeiten', () => {

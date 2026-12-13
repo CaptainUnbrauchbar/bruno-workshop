@@ -69,6 +69,17 @@ export function dayMonthYear(date: Date): string {
   return `${pad2(date.getDate())}-${pad2(date.getMonth() + 1)}-${date.getFullYear()}`;
 }
 
+// Wochentagskürzel fest von Hand: Intl liefert sie je nach Laufzeit verschieden („So“/„So.“).
+const WEEKDAYS: Record<Language, readonly string[]> = {
+  en: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'],
+  de: ['So.', 'Mo.', 'Di.', 'Mi.', 'Do.', 'Fr.', 'Sa.'],
+};
+
+/** Date → "Sun, 20-12-2026" bzw. "So., 20-12-2026". */
+export function weekdayDayMonthYear(date: Date, lang: Language): string {
+  return `${WEEKDAYS[lang][date.getDay()]}, ${dayMonthYear(date)}`;
+}
+
 /** ISO-Zeitstempel → "11-12-2026, 15:03" in lokaler Zeit, in jeder Sprache gleich. */
 export function formatDateTime(iso: string): string {
   const date = new Date(iso);
