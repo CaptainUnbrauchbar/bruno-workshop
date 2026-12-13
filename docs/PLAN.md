@@ -1,6 +1,6 @@
 # Implementierungsplan – Werkstatt-Inventar
 
-Arbeitsplan für die Phasen 1–3. Architektur und Konventionen stehen in [../CLAUDE.md](../CLAUDE.md);
+Arbeitsplan für die Phasen 1–4. Architektur und Konventionen stehen in [../CLAUDE.md](../CLAUDE.md);
 dieses Dokument enthält die konkreten Aufgaben, Detailentscheidungen und Abnahmekriterien.
 
 ## Status
@@ -11,6 +11,7 @@ dieses Dokument enthält die konkreten Aufgaben, Detailentscheidungen und Abnahm
 | 1 | Fundament: Setup, Wrangler, D1-Migrationen, Seed, API, Tests | ✅ abgeschlossen 2026-12-11 |
 | 2 | Kern-UI: Mobile + Desktop, Suche, Quick-Actions, Formular, Filament | ✅ abgeschlossen 2026-12-11 |
 | 3 | PWA & Extras: Bilder/R2, QR-Scanner, Etiketten, Login, Offline-Cache | 🔧 Code fertig, lokal abgenommen und deployt (2026-12-11, inkl. Ergänzung Kategorien/Spulen und Migration 0004 remote); Handy-, Druck- und Installationstest offen. Ergänzungen vom 2026-12-12 (Anmeldung, Preise, Filament-Namen, API-Tokens) deployt, Migrationen 0005–0008 remote. Veröffentlichung auf GitHub und Akzentfarbe (2026-12-13) siehe unten |
+| 4 | Mehrsprachigkeit: Englisch als Standard, Deutsch, Sprache je Konto | 📝 Entwurf 2026-12-13, wartet auf Go |
 
 ## Arbeitsweise
 
@@ -876,6 +877,114 @@ braucht, ist mit **offen** markiert und folgt nach dem Deploy (siehe docs/DEPLOY
   - lokal ✔: Manifest + Service Worker, Precache 16 Einträge ohne WASM; bei gestopptem Server und offline: Liste (9 Teile), Details und Foto aus dem Cache, Offline-Banner, Schreib-Knöpfe gesperrt; geänderter `sw.js` → „Neue Version verfügbar“ → „Neu laden“ aktiviert ihn; Abmelden leert Cookie und API-Caches
   - **offen:** Installation auf dem Android-Handy (braucht HTTPS-Deploy)
 - [x] `npm run typecheck`, `npm run test`, `npm run build` grün
+
+---
+
+## Phase 4 – Mehrsprachigkeit (Entwurf 2026-12-13, wartet auf Go)
+
+Wunsch vom 2026-12-13: Die App wird mehrsprachig, zuerst Englisch. Die Standardsprache der Instanz steht in
+`app.config.ts`, jedes Konto kann sie in seinen Einstellungen umstellen. **Standard ist ab jetzt Englisch.** Beide
+Apps (Inventar und Druckwarteschlange) lösen das gleich; abgestimmt zwischen den Claude-Sitzungen beider Repos.
+Voraussetzung: PR #4 (`appName`, `shortName`, `inventoryTitle` in `app.config.ts`) ist gemergt.
+
+### Entscheidungen (abgestimmt mit der Druckwarteschlange)
+
+- **Keine Bibliothek.** Eigenes kleines Modul `src/shared/i18n/`. Der Kern ist in beiden Repos identisch: `t`,
+  `useT`, `getT`, Plural, Sprach-Store, Auflösung der Sprache aus Konto, `Accept-Language` und Config sowie die
+  Formatfunktionen. Das Inventar baut ihn zuerst, die Druckwarteschlange übernimmt ihn unverändert. Die
+  Wörterbücher sind je App verschieden; gleich bleiben ihre Struktur und gemeinsame Schlüssel wie „Konto ›
+  Sprache“. Wörterbücher sind TypeScript-Objekte: `en.ts` ist die
+  Quelle, `de.ts` ist `satisfies Messages` (gleiche Form; Werte sind Texte oder Funktionen mit typisierten
+  Parametern, z. B. `count: (n: number) => string`). Ein fehlender oder überzähliger Schlüssel ist ein Typfehler. Kein
+  ICU-Parser, keine Laufzeitkosten. Gegen i18next (rund 40 KB) und Lingui (Makros, Compile-Schritt): für zwei
+  Sprachen und rund 500 Texte zu schwer.
+- **Aufteilung `ui` / `api`.** `ui` braucht nur der Client. `api` enthält Fehlermeldungen, zod-Meldungen und die
+  Namen eingebauter Werte, die auch der Worker braucht. Der Worker bündelt `api` aller Sprachen. Der Client lädt
+  `ui` + `api` nur der aktiven Sprache per dynamischem Import; der Service Worker precached beide Sprach-Chunks, also
+  geht auch der Sprachwechsel offline.
+- **Client:** `const t = useT(); t.inventory.empty`, außerhalb von React `getT()`. Die Sprache liegt in einem
+  kleinen Store wie das Theme (`client/lib/language.ts`), setzt `<html lang>` und merkt sich die zuletzt aktive
+  Sprache in localStorage, damit Login-Seite und Offline-Start sofort stimmen. `main.tsx` lädt das Wörterbuch vor
+  dem ersten Rendern.
+- **Formatierung:** Zahlen und Preise über `Intl.NumberFormat(locale)` (Englisch `1.75 mm`, Deutsch `1,75 mm`).
+  Eingabefelder akzeptieren weiter Komma und Punkt. Plural über `Intl.PluralRules`, Sortierung über
+  `Intl.Collator(locale)`. Die Funktionen in `src/shared/format.ts` und `price.ts` bekommen `locale` als Parameter.
+- **`app.config.ts`:** neues Feld `language: 'en' | 'de'` (Standard `'en'`), geprüft in `scripts/app-config.ts`,
+  über `app.config.local.json` und `APP_CONFIG_JSON` überschreibbar. Es bestimmt die Sprache vor dem Login und für
+  Konten ohne eigene Wahl, das Manifest (`lang`, `description`), `<html lang>` in index.html und die Sprache der
+  Server-Meldungen an Skripte und Agenten. Der Worker bekommt den Wert beim Build (wie `__APP_CONFIG__`).
+- **Kontoeinstellung „Sprache“** unter Mehr › Konto, in beiden Apps an derselben Stelle mit denselben Texten:
+  „App-Standard (English)“, „English“, „Deutsch“. Gespeichert auf dem Server, damit sie auf allen Geräten gilt. Im
+  Inventar (ein Konto) in der neuen Tabelle `account_settings(id = 1, language TEXT NULL)`, `NULL` = Standard der
+  Instanz. Der Abschnitt „Konto“ erscheint dann immer, die Zeile „Passwort ändern“ weiter nur mit Anmeldung. In
+  der Druckwarteschlange je Benutzer `users.language`.
+- **API, in beiden Apps gleich:** `GET /api/auth/me` liefert zusätzlich `language` (gewählt oder `null`) und
+  `default_language`. Ändern per `PATCH /api/auth/me { "language": "de" | "en" | null }`, nur mit Session (Tokens
+  bekommen 403, wie beim Passwort).
+- **Server-Meldungen:** Der Fehler behält seinen `code`; `message` entsteht erst im Error-Handler aus dem
+  Wörterbuch. Services werfen `AppError(code, params)` statt fertiger Texte (heute 9 Stellen) und wissen weiter
+  nichts von Hono. Die Sprache kommt aus `Accept-Language`, den der Client mit der aktiven Sprache schickt; ohne
+  Header (Skripte, Agenten) gilt die Standardsprache der Instanz. zod-Meldungen je Anfrage über
+  `ParseContext.error` bzw. im `defaultHook` mit der passenden zod-Locale. Das globale `z.config(de())` entfällt,
+  weil sich gleichzeitige Anfragen ein Isolate teilen. `details` bleibt maschinenlesbar (`path`, `message`).
+- **Daten bleiben unübersetzt:** Teilenamen, Notizen, Kategorienamen und Feldbezeichnungen in D1, ebenso
+  vorhandene Einheiten (`Stk`). Ausnahme: Die eingebaute Kategorie „Sonstiges“ lässt sich nicht umbenennen und ist
+  damit eine System-Bezeichnung. Sie bleibt als Wert in D1 und in der API (Agenten schicken ihn so mit), nur die
+  Anzeige wird übersetzt („Other“). „Filament“ heißt in beiden Sprachen gleich. Der Standard für die Einheit neuer
+  Teile kommt aus der Sprache (`Stk` / `pcs`). Deshalb hier keine Datenmigration (anders als in der
+  Druckwarteschlange, wo „Keine Ahnung“/„egal“ als Auswahlwerte auf Codes umgestellt werden).
+- **Bekannte Grenze:** Die Beispielkategorien aus Migration 0004 (Schrauben, Muttern, Lager …) sind Daten. Auch
+  eine neue englische Instanz bekommt sie zunächst auf Deutsch; umbenennen lassen sie sich in der App.
+- **Bleibt deutsch:** Kommentare, CLAUDE.md, PLAN.md, README, docs/ und die OpenAPI-Beschreibungen. Gesprochen
+  wird mit dem Nutzer weiter Deutsch.
+
+### Offene Entscheidungen (in beiden Sitzungen gleich vorgelegt)
+
+- **A – Datumsformat:** TT-MM-JJJJ mit 24 h in beiden Sprachen und beiden Apps, wie in der Druckwarteschlange
+  festgelegt (Empfehlung; das Inventar zeigt heute „11.12.2026, 15:03“). Übersetzt würden nur relative Angaben
+  („vor 5 Minuten“ / „5 minutes ago“). Alternative: Format je Sprache.
+- **B – Browsersprache:** nicht automatisch übernehmen; es gilt `app.config.ts`, bis jemand im Konto umstellt
+  (Empfehlung). Alternative: Browsersprache, falls unterstützt, vor dem Standard der Instanz.
+- **C – Namen:** `appName`, `shortName`, `inventoryTitle` werden optional. Weggelassen folgen sie der Sprache
+  („Workshop Inventory“ / „Werkstatt-Inventar“), gesetzt gelten sie fest (Empfehlung). Im Repo stehen sie dann als
+  auskommentiertes Beispiel; das Manifest nimmt die Standardsprache. Alternative: Pflicht und immer fest.
+- **D – Wächterwerte:** Inventar übersetzt „Sonstiges“ nur in der Anzeige, ohne Migration (siehe oben). Die
+  Druckwarteschlange fragt ihre Datenmigration getrennt ab.
+
+### Aufgaben
+
+1. **Kern** `src/shared/i18n/`: Typen, `en.ts`, `de.ts`, Sprachauswahl (`resolveLanguage` für Konto, Header und
+   Standard), Plural- und Formathilfen. Unit-Tests dafür.
+2. **Einstellungen der Instanz:** `language` in `app.config.ts`, `scripts/app-config.ts` (Prüfung und Tests),
+   `vite.config.ts` (`__APP_CONFIG__` für Client und Worker, Manifest, `<html lang>`), je nach Entscheidung C
+   optionale Namen mit übersetzten Standards.
+3. **Konto:** Migration `0009_account_settings.sql`, `services/accountSettings.ts`, `GET`/`PATCH /api/auth/me`,
+   Abschnitt „Konto“ mit Auswahl „Sprache“ (`BottomSheet`), Sprach-Store im Client, `Accept-Language` in
+   `api/client.ts`.
+4. **Server:** `AppError(code, params)`, Texte im `onError`, zod-Meldungen je Anfrage, `requireSession` für
+   `PATCH /api/auth/me`.
+5. **UI-Texte:** alle Seiten und Komponenten auf `t.…` umstellen (rund 60 Dateien), Formatierung mit Locale,
+   „Sonstiges“ in der Anzeige übersetzen, Standard-Einheit je Sprache, `OFFLINE_HINT` und Toasts.
+6. **Tests:** API-Tests prüfen Codes statt deutscher Texte und laufen mit fester Sprache; neue Tests für
+   `Accept-Language` (de/en/ohne), `PATCH /api/auth/me` (Session ja, Token 403, ungültige Sprache 400) und die
+   Formatierung in beiden Sprachen.
+7. **Doku:** CLAUDE.md (UI zweisprachig, Konvention „Texte nur über das Wörterbuch“, Deutsch in Du-Form), README
+   „Anpassen“ (`language`), docs/API.md und docs/AGENT.md (`Accept-Language`, `language` in `/api/auth/me`),
+   docs/DEPLOY.md (`language` in `APP_CONFIG_JSON`).
+8. **Live-Instanz:** Vor dem nächsten Release `"language": "de"` in `app.config.local.json` und in der
+   GitHub-Variable `APP_CONFIG_JSON` (nach Rückfrage), sonst ist die Live-App danach Englisch.
+
+### Abnahme Phase 4
+
+- Build mit Standardeinstellung: Login-Seite und alle Seiten englisch, Manifest `lang: en`, `<html lang="en">`.
+- Mehr › Konto › Sprache auf Deutsch: sofort deutsch, auch nach Neuladen und auf einem zweiten Gerät; „App-Standard“
+  setzt zurück. Offline-Start zeigt die zuletzt aktive Sprache.
+- API: Fehler mit `Accept-Language: de` deutsch, ohne Header in der Standardsprache; mit `"language": "de"` in der
+  Config ohne Header deutsch. `PATCH /api/auth/me` mit Token → 403.
+- Ein absichtlich entfernter Schlüssel in `de.ts` bricht `npm run typecheck`.
+- Browserprüfung der Hauptabläufe in beiden Sprachen (Suche, Teil anlegen, Menge, Wiegen, Kategorien, Etiketten,
+  Backups, Konto).
+- `npm run typecheck`, `npm run test`, `npm run build` grün, CI grün.
 
 ---
 
