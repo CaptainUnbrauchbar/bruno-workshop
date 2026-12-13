@@ -22,6 +22,9 @@ committen) – sinnvoll, nachdem dort etwas gepusht wurde, das diese App braucht
 
 ## Arbeitsweise
 
+- **main ist geschützt** (Ruleset „main push protected“): nur per Pull Request mit Freigabe durch den Code Owner
+  (`.github/CODEOWNERS`), kein Force-Push, kein Löschen. Änderungen deshalb auf einem Branch committen; Push und
+  Pull Request nur nach Rückfrage. Deployt wird erst, was auf main ist (Release-Tag), nicht aus Branches.
 - **Releases:** Jeder gepushte Tag `v*` deployt über `.github/workflows/release.yml` (Version in `package.json` muss
   zum Tag passen, prüft, spielt D1-Migrationen ein, deployt, legt dann das GitHub-Release mit der Tag-Nachricht an).
   Ablauf: `npm version X.Y.Z --no-git-tag-version`, committen, `git tag -a vX.Y.Z -m "…"`. Pushen nur nach
@@ -148,7 +151,8 @@ LICENSE                 MIT
 app.config.ts           Einstellungen der Instanz: Akzentfarbe (in README „Anpassen“ dokumentiert)
 .gitmodules             Submodul inventory-app/ (hier lokal leer, siehe oben)
 .github/                workflows/ci.yml (format:check, typecheck, test, build mit Node 24 und LTS bei Push auf
-                        main und PRs), workflows/release.yml (Tag v* → Deploy + GitHub-Release), dependabot.yml
+                        main und PRs), workflows/release.yml (Tag v* → Deploy + GitHub-Release), dependabot.yml,
+                        CODEOWNERS (alles @CaptainUnbrauchbar)
 .vscode/settings.json   Nur Explorer-Gruppierung (File Nesting) der Konfigurationsdateien
 wrangler.jsonc          Worker-, D1-, R2-, Assets-Konfiguration
 worker-configuration.d.ts  Erzeugt von `npm run cf-typegen`
