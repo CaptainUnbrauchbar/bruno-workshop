@@ -22,6 +22,7 @@ import {
   type AdminJobQuery,
   type AdminStatusFilter,
 } from '../lib/jobs';
+import { APP_NAME, QUEUE_TITLE } from '../lib/appConfig';
 
 function parseQuery(params: URLSearchParams): AdminJobQuery {
   const printer = params.get('printer');
@@ -153,8 +154,8 @@ export function AdminQueuePage() {
   return (
     <div className="lg:flex lg:items-start">
       <section className={cn('min-w-0 flex-1', detail && 'hidden lg:block')} aria-label="Warteschlange">
-        <title>Warteschlange · Druckwarteschlange</title>
-        <PageHeader title="Flori 3D-Druck Warteschlange" subtitle={subtitle} />
+        <title>{`${QUEUE_TITLE} · ${APP_NAME}`}</title>
+        <PageHeader title={QUEUE_TITLE} subtitle={subtitle} />
         <div className="space-y-3 px-3 pb-3 lg:px-6">
           <div
             role="radiogroup"

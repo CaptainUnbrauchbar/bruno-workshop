@@ -11,6 +11,9 @@ coverage
 *.log
 .secrets
 
+# Eigene Einstellungen der Instanz (überschreiben app.config.ts, siehe README „Anpassen“)
+app.config.local.json
+
 # Persönliche Claude-Code-Einstellungen
 .claude/settings.local.json
 

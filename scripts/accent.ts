@@ -25,10 +25,6 @@ export const ACCENT_COLORS = [
 
 export type AccentColor = (typeof ACCENT_COLORS)[number];
 
-export interface AppConfig {
-  accentColor: AccentColor;
-}
-
 const SHADES = ['50', '100', '200', '300', '400', '500', '600', '700', '800', '900', '950'] as const;
 type Palette = Record<(typeof SHADES)[number], string>;
 

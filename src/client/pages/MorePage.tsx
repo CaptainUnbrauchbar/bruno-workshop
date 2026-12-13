@@ -11,6 +11,7 @@ import { PushSettings } from '../components/PushSettings';
 import { TokenSettings } from '../components/TokenSettings';
 import { ThemeToggle } from '../components/ThemeToggle';
 import { cn } from '../lib/cn';
+import { APP_NAME } from '../lib/appConfig';
 
 const STATUS_HELP: Record<JobStatus, string> = {
   queued: 'Dein Auftrag steht in der Schlange. Solange kannst du ihn noch ändern oder zurückziehen.',
@@ -42,7 +43,7 @@ export function MorePage() {
 
   return (
     <div className="mx-auto max-w-2xl">
-      <title>Mehr · Druckwarteschlange</title>
+      <title>{`Mehr · ${APP_NAME}`}</title>
       <PageHeader title="Mehr" />
       <div className="space-y-6 px-3 pb-8 lg:px-6">
         <Section title="Konto">
@@ -147,7 +148,7 @@ export function MorePage() {
           </ol>
         </Section>
 
-        <p className="muted px-1 text-xs">Druckwarteschlange</p>
+        <p className="muted px-1 text-xs">{APP_NAME}</p>
       </div>
       <PinSheet open={pinOpen} onClose={() => setPinOpen(false)} />
       <MaintenanceSheet open={maintenanceOpen} onClose={() => setMaintenanceOpen(false)} />

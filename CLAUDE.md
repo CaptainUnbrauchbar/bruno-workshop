@@ -65,10 +65,15 @@ committen) – sinnvoll, nachdem dort etwas gepusht wurde, das diese App braucht
   Listen neu geladen (Plätze verschieben sich). Filter der Admin-Liste stehen in der URL. Verlauf `['events', id]`
   (30 s). Formular, „Mehr“ und Nutzer sind eigene Chunks (`React.lazy`), three.js ebenso (nur beim Öffnen der
   3D-Vorschau bzw. bei 3MF-Upload).
-- **Akzentfarbe:** `accentColor` in `app.config.ts` (Name einer bunten Tailwind-Palette, geprüft in
-  `scripts/accent.ts`). Das Vite-Plugin `accent-color` schreibt die Stufen als `--accent-50 … 950` per `<style>` in
-  index.html, `@theme inline` in index.css macht daraus die Tailwind-Farbe `accent`. `npm run pwa-assets` färbt
-  vorher `public/icon.svg` (`scripts/icons.ts`) und nimmt die Farbe auch als Icon-Hintergrund.
+- **Einstellungen der Instanz:** `app.config.ts` (im Repo, neutrale Standardwerte: `appName`, `shortName`,
+  `queueTitle`, `accentColor`), überschrieben von `app.config.local.json` (nicht im Repo; lokal stehen dort die
+  persönlichen Namen des Maintainers) und der Umgebungsvariablen `APP_CONFIG_JSON` (GitHub-Variable im
+  Release-Workflow). Geladen von `scripts/load-app-config.ts`, geprüft in `scripts/app-config.ts` (ohne Node-APIs,
+  getestet). Keine persönlichen Namen ins Repo schreiben. Das Vite-Plugin `app-config` setzt den Seitentitel in
+  index.html und die Akzentstufen als `--accent-50 … 950` per `<style>`; `@theme inline` in index.css macht daraus
+  die Tailwind-Farbe `accent`. Die Namen kommen per `define` als `__APP_CONFIG__` in den Client
+  (`client/lib/appConfig.ts`: `APP_NAME`, `QUEUE_TITLE`), auch ins Manifest. `npm run pwa-assets` färbt vorher
+  `public/icon.svg` (`scripts/icons.ts`) und nimmt die Farbe auch als Icon-Hintergrund.
 - **Auth:** Login mit Name + PIN (`POST /api/auth/login`). PIN-Hash PBKDF2-SHA256, 10 000 Iterationen
   (`src/worker/lib/pin.ts`, bewusst moderat wegen 10 ms CPU im Gratis-Tarif). Session = Zufallstoken im Cookie
   `pq_session` (180 Tage, HttpOnly, Secure, SameSite=Lax, gleitend verlängert); in D1 steht nur dessen SHA-256.
@@ -150,7 +155,8 @@ committen) – sinnvoll, nachdem dort etwas gepusht wurde, das diese App braucht
 ```
 README.md               Überblick für GitHub (Screenshots, Funktionen, lokal starten, Anpassen, KI-Hinweis, Lizenz)
 LICENSE                 MIT
-app.config.ts           Einstellungen der Instanz: Akzentfarbe (in README „Anpassen“ dokumentiert)
+app.config.ts           Einstellungen der Instanz: Namen, Akzentfarbe (README „Anpassen“); eigene Werte in
+                        app.config.local.json (ignoriert)
 .gitmodules             Submodul inventory-app/ (hier lokal leer, siehe oben)
 .github/                workflows/ci.yml (format:check, typecheck, test, build mit Node 24 und LTS bei Push auf
                         main und PRs), workflows/release.yml (Tag v* → Deploy + GitHub-Release), dependabot.yml,
@@ -165,7 +171,8 @@ migrations/             D1-Migrationen 0001_init, 0002_activity_push_tokens_fila
 db/seed.sql             Beispieldaten lokal/Tests: 4 Nutzer, 8 Aufträge, 7 Verlaufseinträge, feste IDs
                         (PINs im Kopf der Datei)
 .dev.vars.example       Lokale Variablen (INVENTORY_URL, INVENTORY_API_TOKEN) – nach .dev.vars kopieren
-scripts/                db-reset.mjs, create-user.ts, accent.ts (Akzentpalette, nur Build), icons.ts,
+scripts/                db-reset.mjs, create-user.ts, app-config.ts + load-app-config.ts (Einstellungen),
+                        accent.ts (Akzentpalette, nur Build), icons.ts,
                         inventory-submodule.mjs
 docs/                   DEPLOY.md (Cloudflare, Handy, Updates), API.md, AGENT.md (Anleitung zum Weitergeben an
                         KI-Agenten mit API-Token; bei API-Änderungen mitpflegen), screenshots/ (README-Bilder,
@@ -178,8 +185,8 @@ src/worker/             index.ts, env.ts, lib/ (auth, session, pin, errors, open
 src/client/             main.tsx, App.tsx (Routen), index.css, api/ (client, queries), lib/ (DOM-freie Logik:
                         jobs, jobForm, filament, model; dazu three (lazy), push, image, theme, toast, online, cn),
                         components/, pages/
-test/unit/              Unit-Tests für src/shared/, pin/session, scripts/accent.ts und (in client/) die DOM-freie
-                        Client-Logik
+test/unit/              Unit-Tests für src/shared/, pin/session, scripts/accent.ts + app-config.ts und (in client/)
+                        die DOM-freie Client-Logik
 test/api/               API-Tests; setup.ts setzt vor jedem Test die DB auf den Seed-Stand zurück
 ```
 
@@ -233,6 +240,7 @@ GET    /api/admin/backups   POST /api/admin/backups   GET /api/admin/backups/:na
   Validierung, Typen und OpenAPI. Der Client importiert daraus **nur Typen** (`import type`), damit zod nicht im
   Bundle landet; Konstanten, die der Client braucht, gehören nach `src/shared/jobs.ts`.
 - Bezeichner, Dateinamen, DB-Spalten: Englisch. UI-Texte: Deutsch, Du-Form. Kommentare: Deutsch, sparsam.
+- App-Namen nie fest in den Code schreiben, sondern `APP_NAME`/`QUEUE_TITLE` (Seitentitel: `` `Mehr · ${APP_NAME}` ``).
 - Daten in der UI als TT-MM-JJJJ („20-12-2026“, mit Wochentag „So., 20-12-2026“, mit Uhrzeit
   „20-12-2026, 15:03“) – nur über `formatDate`/`formatShortDate`/`formatDateTime` aus `shared/format.ts`, nie
   `toLocaleDateString`. API und DB bleiben bei ISO (`JJJJ-MM-TT`).

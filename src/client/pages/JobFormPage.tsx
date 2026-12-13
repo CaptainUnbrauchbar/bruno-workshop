@@ -40,6 +40,7 @@ import {
 import { positionText } from '../lib/jobs';
 import { OFFLINE_HINT, useOnline } from '../lib/online';
 import { toast } from '../lib/toast';
+import { APP_NAME } from '../lib/appConfig';
 
 const PRINTER_HINTS: Record<Printer, string> = {
   '3d': 'Teile, Halter, Ersatzteile …',
@@ -525,7 +526,7 @@ export function JobFormPage({ mode }: { mode: 'create' | 'edit' }) {
 
   return (
     <div className="mx-auto max-w-2xl">
-      <title>{`${title} · Druckwarteschlange`}</title>
+      <title>{`${title} · ${APP_NAME}`}</title>
       <PageHeader title={title} subtitle={job && mode === 'edit' ? job.title : undefined} back={back} />
       {content}
     </div>

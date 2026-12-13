@@ -20,6 +20,7 @@ import { cn } from '../lib/cn';
 import { syncPush } from '../lib/push';
 import { OfflineBanner, UpdatePrompt } from './AppBanners';
 import { Toaster } from './Toaster';
+import { APP_NAME } from '../lib/appConfig';
 
 interface NavItem {
   to: string;
@@ -124,7 +125,7 @@ function Sidebar({ items, pathname, user }: { items: NavItem[]; pathname: string
         <span className="flex size-9 items-center justify-center rounded-xl bg-accent-400 text-stone-950">
           <Printer className="size-5" aria-hidden />
         </span>
-        <span className="text-lg leading-tight font-bold">Druckwarteschlange</span>
+        <span className="text-lg leading-tight font-bold">{APP_NAME}</span>
       </Link>
       <Link to="/job/new" className="btn btn-primary mb-4 w-full">
         <Plus className="size-5" aria-hidden />
