@@ -1,0 +1,27 @@
+# Wöchentliche Update-Pull-Requests; jeder läuft durch die CI. Kleine Updates kommen gebündelt.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      npm-minor-patch:
+        update-types: [minor, patch]
+    ignore:
+      # Bewusst auf 1.x: Ab 2.x liest das Plugin nur noch cloudflare.config.ts (siehe CLAUDE.md).
+      - dependency-name: '@cloudflare/vite-plugin'
+        update-types: ['version-update:semver-major']
+    commit-message:
+      prefix: 'chore(deps)'
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ['*']
+    commit-message:
+      prefix: 'chore(ci)'
