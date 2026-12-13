@@ -6,9 +6,12 @@ Daten in D1 (SQLite), Bilder in R2.
 
 > **Status:** Phase 1 (Fundament) und Phase 2 (Kern-UI) abgeschlossen am 2026-12-11. Phase 3 (Fotos, QR-Scanner,
 > Etiketten, Login, PWA/Offline) ist umgesetzt, lokal abgenommen und deployt, ergänzt um verwaltbare Kategorien und
-> Spulen-Leergewichte. Offen sind Handy-, Druck- und Installationstest ([docs/DEPLOY.md](docs/DEPLOY.md)).
+> Spulen-Leergewichte und wöchentliche Backups. Offen sind Handy-, Druck- und Installationstest ([docs/DEPLOY.md](docs/DEPLOY.md)).
+> Gehärtete Anmeldung und Passwortwechsel in der App, Kosten je Teil/Spule, automatische Filament-Namen und
+> API-Tokens in der App (2026-12-12) sind lokal abgenommen und deployt (2026-12-12, Migrationen 0005–0008 remote).
+> `npm run deploy` spielt ausstehende Migrationen seitdem selbst ein.
 > Abweichungen vom Plan: [docs/PLAN.md](docs/PLAN.md), Abschnitte „Abweichungen vom Plan“ (Phase 1: A1–A8,
-> Phase 2: B1–B10, Phase 3: C1–C17).
+> Phase 2: B1–B10, Phase 3: C1–C21).
 
 ## Arbeitsweise
 
@@ -33,13 +36,14 @@ Daten in D1 (SQLite), Bilder in R2.
   Das Plugin ist auf `~1.72` festgelegt, weil 2.x nur noch `cloudflare.config.ts` liest. Deshalb darf
   `compatibility_date` nicht neuer sein als dessen workerd (aktuell `2026-12-01`).
 - **Env-Typen:** `worker-configuration.d.ts` wird mit `npm run cf-typegen` erzeugt (nach jeder Änderung an
-  `wrangler.jsonc`). `APP_PASSWORD` und `API_TOKEN` stehen in `secrets.required`, `AUTH_DISABLED` und
+  `wrangler.jsonc`). `APP_PASSWORD` und `SESSION_SECRET` stehen in `secrets.required`, `AUTH_DISABLED` und
   `PUBLIC_BASE_URL` sind `vars` mit leerem Standard. Wichtig: Wrangler lädt aus `.dev.vars` nur Namen, die
-  dort deklariert sind – neue lokale Variablen also erst in `wrangler.jsonc` eintragen.
+  dort deklariert sind – neue lokale Variablen also erst in `wrangler.jsonc` eintragen. Das frühere Secret
+  `API_TOKEN` ist nicht mehr deklariert und deshalb in `src/worker/env.ts` von Hand typisiert (optional).
 - **Schichten im Worker:** `routes/` (HTTP, Validierung mit zod) → `services/` (Logik + SQL) → D1/R2.
   Services importieren nichts aus Hono, damit sie für einen späteren MCP-Server wiederverwendbar sind.
-- **Geteilter Code:** `src/shared/` enthält zod-Schemas, Typen, Kategorie-Logik, Spulen-Leergewichte und die
-  Filament-Logik.
+- **Geteilter Code:** `src/shared/` enthält zod-Schemas, Typen, Kategorie-Logik, Spulen-Leergewichte, die
+  Filament-Logik (samt Namensregel) und die Preis-Logik.
   Darf weder DOM- noch Workers-APIs nutzen.
 - **Frontend:** React + React Router (Library-Modus) + TanStack Query (Server-State, optimistische Updates)
   + Tailwind 4 + lucide-react. Die gecachte Gesamtliste (`['items']`) ist die einzige Quelle für Teile: Suche,
@@ -50,12 +54,24 @@ Daten in D1 (SQLite), Bilder in R2.
   Das Suchfeld hat lokalen Zustand und führt die URL nach, weil Router-Navigationen als Transition laufen.
 - **Bilder:** Werden im Browser auf max. 800 px Breite als WebP (< 100 KB) komprimiert, dann per
   `PUT /api/items/:id/image` nach R2 (`items/{id}/{uuid}.webp`). Ausgeliefert nur über den Worker.
-- **Auth:** Middleware `requireAuth` (`src/worker/lib/auth.ts`) für `/api/*` außer `/api/auth/*`. `APP_PASSWORD` →
-  Login setzt Session-Cookie `inv_session` (HMAC-SHA256, Schlüssel per HKDF aus dem Passwort, 180 Tage, HttpOnly,
-  Secure, SameSite=Lax), gleitend verlängert: eigene Geräte bleiben angemeldet. CSRF-Prüfung (Hono `csrf()`) nur
-  für Cookie-Anfragen. `API_TOKEN` → `Authorization: Bearer …` für Agenten/Skripte. `AUTH_DISABLED=true` nur
-  lokal. Fehlt `APP_PASSWORD`, antwortet die API mit 503 (fail closed). Login-Sperre: 5 Fehlversuche je IP in
-  15 Minuten (`login_attempts`). Bei 401 leitet der Client auf `/login?next=…` um.
+- **Auth:** Middleware `requireAuth` (`src/worker/lib/auth.ts`) für `/api/*` außer Login, Logout und `/api/auth/me`.
+  Login setzt Session-Cookie `inv_session` (HMAC-SHA256, Schlüssel per HKDF aus `SESSION_SECRET`, 180 Tage,
+  HttpOnly, Secure, SameSite=Lax), gleitend verlängert: eigene Geräte bleiben angemeldet. Der Schlüssel darf nie
+  wieder vom Passwort abhängen, sonst lassen sich Cookies durch Raten fälschen. Das Cookie trägt die Version des
+  Passworts (`v`); die Middleware vergleicht sie je Anfrage mit D1, ein neues Passwort meldet andere Geräte ab.
+  CSRF-Prüfung (Hono `csrf()`) nur für Cookie-Anfragen. Agenten/Skripte: `Authorization: Bearer inv_…`, ein
+  API-Token aus der App (Tabelle `api_tokens`, nur SHA-256 gespeichert, `services/apiTokens.ts`); übergangsweise
+  auch das Secret `API_TOKEN`, solange es gesetzt ist (Druckwarteschlange). `requireSession` sperrt
+  `/api/tokens` und `POST /api/auth/password` für Tokens (403). `requireAuth` setzt `c.get('authMethod')`.
+  `AUTH_DISABLED=true` nur lokal. Fehlt `APP_PASSWORD` oder `SESSION_SECRET` (mind. 32 Zeichen),
+  antwortet die API mit 503 (fail closed). Bei 401 leitet der Client auf `/login?next=…` um.
+- **Passwort:** Es gilt das in der App gesetzte (Mehr › Konto, `POST /api/auth/password`, Tabelle `app_password`),
+  sonst `APP_PASSWORD`. Gespeichert als HMAC mit einem Schlüssel aus `SESSION_SECRET`; bewusst kein langsamer
+  Hash (10 ms CPU im Gratis-Tarif). Ein neues `APP_PASSWORD` oder `SESSION_SECRET` verwirft die Zeile
+  (`env_fingerprint`) – das ist der Rücksetzweg. Logik in `services/auth.ts`.
+- **Login-Sperre:** 15-Minuten-Fenster in `login_attempts`: 5 Fehlversuche je Adresse (IPv6 je /64,
+  `loginRateKey`) und 20 über alle Adressen (Zeile `*`). Der Versuch wird vor der Passwortprüfung atomar
+  reserviert (`reserveLoginAttempt`) und bei Erfolg zurückgegeben. Gilt für Login und Passwortwechsel.
 - **PWA:** `vite-plugin-pwa` (`generateSW`, `registerType: 'prompt'`, nur im Build aktiv). App-Shell precached,
   `GET /api/items|locations|categories` NetworkFirst (Cache `api-data`), Bilder CacheFirst (`api-images`),
   zxing-WASM zur Laufzeit. Schreiben braucht Netz: offline sind Schreib-Knöpfe gesperrt (`useOnline`).
@@ -64,6 +80,11 @@ Daten in D1 (SQLite), Bilder in R2.
   (`/scan`, BarcodeDetector oder zxing-wasm von der eigenen Origin) wertet nur den Pfad aus. Etiketten unter
   `/print-labels` (A4 3×8, 62×29 mm, 30×15 mm) mit `@page`-CSS und `window.print()`. Scanner und Etiketten
   sind eigene Chunks (`React.lazy`).
+- **Backups:** Cron-Trigger `0 3 * * SUN` (UTC, `triggers.crons` in `wrangler.jsonc`) ruft `scheduled` in
+  `src/worker/index.ts` auf. Der legt den Inhalt von `/api/export` als `backups/inventar-<Zeitpunkt>.json`
+  im R2-Bucket ab und behält die neuesten 5 (`services/backups.ts`). Unter Mehr › Backups: Liste, Download,
+  „Jetzt sichern“. Lokal auslösen: `POST /cdn-cgi/local/explorer/api/local/scheduled?worker=inventory-app`
+  mit Body `{"cron":"0 3 * * SUN"}`. Zusätzlich D1 Time Travel (7 Tage, gratis).
 
 ## Ordnerstruktur
 
@@ -73,14 +94,17 @@ worker-configuration.d.ts  Erzeugt von `npm run cf-typegen` (Env + Runtime-Typen
 vite.config.ts          React, Tailwind, Cloudflare-Plugin (ab Phase 3 zusätzlich PWA)
 vitest.config.ts        Projekte `unit` (Node) und `api` (workerd über @cloudflare/vitest-plugin)
 tsconfig.json           Referenzen auf tsconfig.{shared,app,worker,node}.json und test/tsconfig.json
-migrations/             D1-Migrationen 0001_init, 0002_stock_level, 0003_login_attempts, 0004_categories
+migrations/             D1-Migrationen 0001_init, 0002_stock_level, 0003_login_attempts, 0004_categories,
+                        0005_app_password, 0006_item_price, 0007_filament_zusatz, 0008_api_tokens
                         (nie nachträglich ändern)
-db/seed.sql             Beispieldaten für lokal (3 Orte, 8 Teile, feste IDs 1–3 bzw. 1–8)
+db/seed.sql             Beispieldaten für lokal (3 Orte, 8 Teile, feste IDs 1–3 bzw. 1–8; Preise für 1, 6, 7, 8)
 scripts/                Plattformübergreifende Node-Hilfsskripte (db-reset.mjs)
-docs/                   PLAN.md (Phasenplan), API.md, DEPLOY.md (Cloudflare, Handy, Updates)
+docs/                   PLAN.md (Phasenplan), API.md, DEPLOY.md (Cloudflare, Handy, Updates), AGENT.md
+                        (Anleitung für KI-Agenten, die die API benutzen)
 public/                 icon.svg und daraus erzeugte PWA-Icons (`npm run pwa-assets`, eingecheckt)
 pwa-assets.config.ts    Konfiguration für die Icon-Erzeugung
-src/shared/             schemas.ts, categories.ts, filament.ts, spools.ts, stock.ts, format.ts, images.ts
+src/shared/             schemas.ts, categories.ts, filament.ts, spools.ts, stock.ts, format.ts, images.ts,
+                        password.ts, price.ts
 src/worker/             index.ts (Hono-App, Auth-Middleware, onError), env.ts, lib/ (errors, openapi, auth,
                         session), routes/, services/
 src/client/             main.tsx, App.tsx (Routen), index.css (Tailwind-Komponentenklassen), api/ (client,
@@ -93,14 +117,24 @@ test/api/               API-Tests; setup.ts setzt vor jedem Test die DB auf den 
 ## Datenmodell (D1)
 
 - `locations(id, name, parent_id → locations, notes, created_at)` – Hierarchie Regal › Kiste › Fach.
-- `login_attempts(ip, failures, window_start)` – Login-Sperre je IP.
+- `login_attempts(ip, failures, window_start)` – Login-Sperre. `ip` ist eine IPv4-Adresse, ein IPv6-/64-Netz
+  oder `*` (alle zusammen).
+- `app_password(id = 1, password_hash, salt, version, env_fingerprint, updated_at)` – in der App gesetztes
+  Passwort, höchstens eine Zeile. Nicht im Export und nicht in den Backups.
+- `api_tokens(id, name, token_hash UNIQUE, prefix, created_at, last_used_at)` – API-Tokens für Skripte und
+  KI-Agenten, höchstens 10. Token `inv_` + 43 Zeichen base64url, gespeichert nur als SHA-256, `prefix` = erste 9
+  Zeichen, `last_used_at` höchstens stündlich. Nicht im Export und nicht in den Backups.
 - `categories(id, name UNIQUE NOCASE, item_type, unit, estimate, fields JSON, summary JSON, created_at,
   updated_at)` – Felder im Formular, Standard-Einheit, Chips auf der Card. Teile verweisen über den Namen
   (`items.category`). Ein Teil mit unbekannter Kategorie legt sie ohne Felder an. „Filament“ und „Sonstiges“
   sind nicht umbenenn- oder löschbar. Filament-Kategorien haben immer `nenngewicht_g`, `leergewicht_g`,
   `bruttogewicht_g` (`FILAMENT_WEIGHT_FIELDS`, nicht in der DB).
 - `items(id, item_type 'part'|'filament', name, category, location_id → locations, quantity REAL,
-  min_quantity, stock_level, unit, image_key, notes, attributes JSON, created_at, updated_at)`
+  min_quantity, stock_level, unit, price, image_key, notes, attributes JSON, created_at, updated_at)`
+- **Preis:** `price` in Euro, `NULL` = unbekannt. Bauteil: je Einheit (`unit`). Filament: die ganze Spule, Bezug
+  `nenngewicht_g` (Spulen gibt es auch mit 750/800 g). Preis je kg und Wert des Bestands (gezählt
+  `price × quantity`, Filament `price × quantity / nenngewicht_g`, geschätzt keiner) nur in
+  `src/shared/price.ts`.
 - IDs: `INTEGER PRIMARY KEY AUTOINCREMENT` – werden nie wiederverwendet, damit gedruckte QR-Etiketten
   nicht auf ein anderes Teil zeigen.
 - Zeitstempel: ISO-8601 UTC als TEXT (`2026-12-11T14:03:00Z`).
@@ -114,6 +148,10 @@ test/api/               API-Tests; setup.ts setzt vor jedem Test die DB auf den 
   löschen keine Werte (sie erscheinen dann als freie Attribute).
 - **Filament:** `quantity` = Netto-Restgewicht in g = `max(0, bruttogewicht_g − leergewicht_g)`.
   Füllstand = `quantity / nenngewicht_g`. Berechnung nur in `src/shared/filament.ts` (Client + Server).
+- **Filament-Name:** `Material [Zusatz] Farbe` aus `material`, `zusatz`, `farbe_name` (`filamentName`), z. B.
+  „PLA Basic Weiß“. „Matte“ gehört ins Material („PLA Matte“), Produktlinien wie Basic oder Texture in `zusatz`.
+  Das Formular folgt der Regel, bis man den Namen selbst ändert (`autoName`, Knopf „Automatisch“); beim
+  Bearbeiten nur, wenn der Name ihr entspricht. Abweichende Namen sind gewollte Ausnahmen.
 
 ## API (Kurzreferenz, Details in docs/API.md und `GET /api/openapi.json`)
 
@@ -123,6 +161,8 @@ test/api/               API-Tests; setup.ts setzt vor jedem Test die DB auf den 
   formatiert. Body ohne `Content-Type: application/json` → 415.
 - Listen haben die Form `{ "items": [...] }`, `{ "locations": [...] }` bzw. `{ "categories": [...] }`.
 - `attributes` ist in der API ein Objekt, kein String. `PATCH` ersetzt `attributes` komplett.
+- `POST /api/items` ohne `name`: bei Filament gebaut aus Material, Zusatz und Farbe, sonst 400. `PATCH` benennt
+  nie selbst um.
 - Items enthalten zusätzlich `location_path` und `is_low`.
 - `stock_level` per `PATCH` setzen; `adjust` auf ein geschätztes Teil → 400. Zurück zum Zählen:
   `PATCH { "stock_level": null, "quantity": … }`.
@@ -140,7 +180,10 @@ GET    /api/images/:key
 GET    /api/locations            POST /api/locations         GET/PATCH/DELETE /api/locations/:id
 GET    /api/categories           POST /api/categories        PATCH/DELETE /api/categories/:id
 GET    /api/export               (komplettes JSON-Backup inkl. Kategorien)
+GET    /api/backups              POST /api/backups (jetzt sichern)  GET /api/backups/:name
 POST   /api/auth/login | /api/auth/logout                    GET /api/auth/me
+POST   /api/auth/password        { "current_password": "…", "new_password": "…" }  mind. 8 Zeichen, nur Session
+GET    /api/tokens               POST /api/tokens { "name": "…" }  DELETE /api/tokens/:id   nur Session
 ```
 
 ## Konventionen
@@ -155,6 +198,8 @@ POST   /api/auth/login | /api/auth/logout                    GET /api/auth/me
 - Mengenänderungen über `adjust`/`weigh` statt `PATCH quantity`, damit Rechenlogik und Atomarität greifen.
 - UI mobile-first: Basis-Styles für Handy, `lg:` für Desktop. Touch-Ziele ≥ 48 px. Card-Layout statt
   Tabellen. Keine `window.confirm/alert`, sondern eigene Dialoge (`BottomSheet`, `ConfirmDialog`).
+  `BottomSheet` rendert per Portal unter `<body>` und stoppt `submit` – sonst steckt ein Sheet-Formular
+  im Seitenformular, und der Browser schickt es nativ ab (Seite lädt neu, nichts wird gespeichert).
   Fokus im Dialog per `data-autofocus` (React schreibt `autoFocus` nicht ins DOM).
 - Zahlen im UI im deutschen Format (`1,75 mm`). Eingabefelder akzeptieren Komma und Punkt.
 - Dark Mode über Tailwind-Variante `dark:` (Klasse auf `<html>`, Einstellung System/Hell/Dunkel).
@@ -171,8 +216,10 @@ npm run db:reset     Lokale DB und lokale Fotos löschen, migrieren, seeden. Dev
 npm run typecheck    tsc -b für Shared, Client, Worker, Node-Konfig und Tests
 npm run test         Vitest 5: Unit-Tests (Node) + API-Tests (workerd, lokale D1)
 npm run build        Produktions-Build nach dist/ (inkl. Service Worker)
-npm run preview      Build + lokal wie in Produktion (Anmeldung aktiv: APP_PASSWORD/API_TOKEN in .dev.vars)
-npm run deploy       Build + wrangler deploy (Ersteinrichtung: docs/DEPLOY.md)
+npm run preview      Build + lokal wie in Produktion (Anmeldung aktiv: APP_PASSWORD und SESSION_SECRET
+                     in .dev.vars)
+npm run deploy       Build, ausstehende Migrationen remote, wrangler deploy (Ersteinrichtung: docs/DEPLOY.md)
+npm run db:migrate:remote  Nur die Migrationen remote einspielen (Wrangler fragt bei ausstehenden nach)
 npm run pwa-assets   PWA-Icons aus public/icon.svg erzeugen (nur nach Änderung am Icon)
 npm run cf-typegen   worker-configuration.d.ts aus wrangler.jsonc erzeugen
 npm run format       Prettier (Markdown ist ausgenommen)
@@ -186,9 +233,12 @@ npm run format       Prettier (Markdown ist ausgenommen)
 ## Zugriff für KI-Agenten
 
 - **Lesen lokal:** `npx wrangler d1 execute inventory --local --command "SELECT id, name, quantity FROM items"`
-- **Remote:** jede Anfrage mit `-H "Authorization: Bearer $API_TOKEN"`; ohne Token 401.
+- **Anleitung:** [docs/AGENT.md](docs/AGENT.md) beschreibt die API für Agenten (Token als `INV_TOKEN`). Bei
+  Änderungen an der API dort mitpflegen.
+- **Remote:** jede Anfrage mit `-H "Authorization: Bearer $INV_TOKEN"` (Token aus Mehr › Für Skripte und
+  KI-Agenten); ohne Token 401.
 - **Schreiben:** bevorzugt über die API, weil dort Filament-Rechnung, Validierung und `updated_at` greifen.
   Lokal mit `AUTH_DISABLED=true` ohne Token: `curl -X POST localhost:5173/api/items/3/adjust -d '{"delta":-2}'`
-  (mit `-H "Content-Type: application/json"`). Remote mit `-H "Authorization: Bearer $API_TOKEN"`.
+  (mit `-H "Content-Type: application/json"`). Remote mit `-H "Authorization: Bearer $INV_TOKEN"`.
 - **Geplant:** MCP-Endpunkt `/mcp` im selben Worker (Tools wie `search_items`, `adjust_quantity`,
   `weigh_filament`), der die Services direkt nutzt.

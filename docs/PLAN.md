@@ -10,7 +10,7 @@ dieses Dokument enthält die konkreten Aufgaben, Detailentscheidungen und Abnahm
 | 0 | Planung, CLAUDE.md, dieser Plan | ✅ abgeschlossen 2026-12-11 |
 | 1 | Fundament: Setup, Wrangler, D1-Migrationen, Seed, API, Tests | ✅ abgeschlossen 2026-12-11 |
 | 2 | Kern-UI: Mobile + Desktop, Suche, Quick-Actions, Formular, Filament | ✅ abgeschlossen 2026-12-11 |
-| 3 | PWA & Extras: Bilder/R2, QR-Scanner, Etiketten, Login, Offline-Cache | 🔧 Code fertig, lokal abgenommen und deployt (2026-12-11, inkl. Ergänzung Kategorien/Spulen und Migration 0004 remote); Handy-, Druck- und Installationstest offen |
+| 3 | PWA & Extras: Bilder/R2, QR-Scanner, Etiketten, Login, Offline-Cache | 🔧 Code fertig, lokal abgenommen und deployt (2026-12-11, inkl. Ergänzung Kategorien/Spulen und Migration 0004 remote); Handy-, Druck- und Installationstest offen. Ergänzung „Anmeldung härten, Passwort ändern“ (2026-12-12) lokal abgenommen, **noch nicht deployt** (braucht `SESSION_SECRET` und Migration 0005 remote) |
 
 ## Arbeitsweise
 
@@ -35,7 +35,7 @@ dieses Dokument enthält die konkreten Aufgaben, Detailentscheidungen und Abnahm
 | 7 | IDs `INTEGER AUTOINCREMENT`, nie wiederverwendet | Kurze QR-Inhalte, gedruckte Etiketten zeigen nie auf ein anderes Teil |
 | 8 | Suche im Client über die gecachte Gesamtliste, zusätzlich `?q=` serverseitig | Sofort und offline in der App; Server-Suche für Agenten |
 | 9 | Login-Sperre über D1-Tabelle `login_attempts` | Schutz gegen PIN-Raten, funktioniert lokal und remote identisch |
-| 10 | Session-Schlüssel aus `APP_PASSWORD` abgeleitet | Nur ein Secret nötig; Passwortwechsel meldet alle Geräte ab |
+| 10 | ~~Session-Schlüssel aus `APP_PASSWORD` abgeleitet~~ → seit 2026-12-12 eigenes Secret `SESSION_SECRET` (C19) | Ursprünglich: nur ein Secret nötig; Passwortwechsel meldet alle Geräte ab |
 
 ## Stack (Versionen Stand 2026-12-11)
 
@@ -112,14 +112,20 @@ docs/API.md
 "dev":        "npm run db:migrate && vite"
 "build":      "tsc -b && vite build"
 "preview":    "npm run build && vite preview"
-"deploy":     "npm run build && wrangler deploy"
+"deploy":     "npm run build && npm run db:migrate:remote && wrangler deploy"   (seit 2026-12-12, siehe unten)
 "db:migrate": "wrangler d1 migrations apply inventory --local"
+"db:migrate:remote": "wrangler d1 migrations apply inventory --remote"
 "db:seed":    "wrangler d1 execute inventory --local --file=db/seed.sql"
 "db:reset":   "node scripts/db-reset.mjs"   (löscht .wrangler/state/v3/d1, dann migrate + seed)
 "typecheck":  "tsc -b --noEmit"
 "test":       "vitest run"
 "cf-typegen": "wrangler types"
 ```
+
+`deploy` spielt seit 2026-12-12 ausstehende Migrationen remote ein, bevor der neue Code live geht: Nach einem
+Deploy ohne Migration 0008 scheiterte das Anlegen von API-Tokens mit 500. Reihenfolge: erst bauen (ein kaputter
+Build ändert nichts an der Datenbank), dann migrieren, dann deployen. Bei ausstehenden Migrationen fragt Wrangler
+im Terminal einmal nach; ohne ausstehende läuft es durch.
 
 ### `wrangler.jsonc` (Gerüst)
 
@@ -437,6 +443,8 @@ Kleinteile wie Schrauben werden oft nicht gezählt; wichtig ist nur, rechtzeitig
 - **QR-Inhalt:** `${PUBLIC_BASE_URL || location.origin}/item/:id` (bzw. `/location/:id`). Hinweis anzeigen, wenn die Basis `localhost` ist.
 
 ### Login & Zugriffsschutz
+- Stand 2026-12-12: Session-Schlüssel, Login-Sperre und Passwort sind überarbeitet, siehe „Ergänzung: Anmeldung
+  härten, Passwort in der App ändern“ und C19–C21. Die folgenden Punkte beschreiben den ursprünglichen Plan.
 - `migrations/0002_login_attempts.sql`: `login_attempts(ip TEXT PRIMARY KEY, failures INTEGER, window_start TEXT)`.
 - **Middleware für `/api/*`** (außer `/api/auth/login` und `/api/auth/me`):
   1. `AUTH_DISABLED=true` → durchlassen (nur lokal).
@@ -535,6 +543,212 @@ vorgeschlagen werden.
     48-px-Fläche), Konsole ohne Fehler.
   - `npm run typecheck`, `npm run test` (240 Tests), `npm run build` und `prettier --check` grün.
 
+### Ergänzung: Wöchentliche Backups (Wunsch vom 2026-12-11)
+
+Backup alle 7 Tage, die letzten 5 bleiben, kostenlos.
+
+- **Cron-Trigger** `0 3 * * SUN` (UTC; Cloudflare zählt 1 = Sonntag, daher Namen). Im Gratis-Tarif sind
+  5 Cron-Trigger pro Konto und 10 ms CPU je Lauf erlaubt; das Backup braucht vor allem Wartezeit auf D1/R2.
+- **`scheduled`** in `src/worker/index.ts` → `createBackup` (`services/backups.ts`): Inhalt wie
+  `/api/export` als `backups/inventar-<Zeitpunkt>.json` in den vorhandenen R2-Bucket, danach alle bis auf
+  die neuesten 5 löschen. Die Bild-Route liefert nur Keys unter `items/`, Backups also nur über die eigene
+  Route.
+- **API:** `GET /api/backups`, `POST /api/backups` (jetzt sichern), `GET /api/backups/:name` (Download).
+- **UI:** Mehr › Backups (Liste mit Download, „Jetzt sichern“).
+- **Ergänzend:** D1 Time Travel (7 Tage, automatisch). Fotos sind nicht im Backup. Einspielen eines
+  JSON-Backups gibt es noch nicht (siehe „Nach dem MVP“: Import).
+- **Abnahme (lokal ✔ 2026-12-11):**
+  - API-Tests: Sichern, Liste, Download, nur die neuesten 5, Cron-Handler, 404 für fremde Namen und über die
+    Bild-Route.
+  - Dev-Server: Cron über den Local Explorer ausgelöst → Backup in R2 und Logzeile.
+  - Mehr › Backups zeigt Liste und Downloads, „Jetzt sichern“ ergänzt die Liste. Konsole ohne Fehler.
+
+### Ergänzung: Anmeldung härten, Passwort in der App ändern (Wunsch vom 2026-12-12)
+
+Anlass: Die Login-Sperre ließ sich umgehen (selbst signierte Cookies, IPv6-Adresswechsel), und eine
+8-stellige PIN hält dem nicht stand.
+
+- **Eigenes Secret `SESSION_SECRET`** (Pflicht, mindestens 32 Zeichen, sonst 503): signiert die
+  Session-Cookies (HKDF → HMAC-SHA256). Der Schlüssel hängt nicht mehr am Passwort, Cookies lassen sich also
+  nicht mehr durch PIN-Raten fälschen, und ein erbeutetes Cookie verrät die PIN nicht.
+- **Session-Payload `{ iat, exp, v }`:** `v` ist die Version des gültigen Passworts. Erst wird die Signatur
+  geprüft (ohne DB), dann `v` gegen die aktuelle Version (eine D1-Abfrage). Ein neues Passwort meldet damit
+  weiter alle anderen Geräte ab.
+- **Login-Sperre:**
+  - IPv6 zählt je /64-Netz, IPv4 je Adresse (`loginRateKey`).
+  - Ein Versuch wird atomar reserviert, bevor das Passwort geprüft wird. Parallele Anfragen kommen nicht
+    mehr über 5 Versuche.
+  - Zusätzlich global: 20 Fehlversuche in 15 Minuten über alle Adressen (Zeile `*` in `login_attempts`),
+    dann 429 für alle neuen Anmeldungen. Angemeldete Geräte arbeiten weiter.
+- **Passwort ändern:** `POST /api/auth/password { current_password, new_password }` (mindestens 8 Zeichen),
+  UI unter Mehr › Konto über „Abmelden“.
+  - Migration `0005_app_password.sql`: Tabelle `app_password` mit höchstens einer Zeile (`password_hash`,
+    `salt`, `version`, `env_fingerprint`, `updated_at`). Ohne Zeile gilt `APP_PASSWORD`.
+  - Hash: HMAC-SHA256 mit einem aus `SESSION_SECRET` abgeleiteten Schlüssel über Salt + Passwort. Ohne das
+    Secret ist der Hash aus der DB nicht zu knacken; ein langsamer Hash (PBKDF2 mit 100 000 Runden) würde
+    das CPU-Limit des Gratis-Tarifs (10 ms) sprengen.
+  - Das aktuelle Passwort wird über dieselbe Sperre geprüft wie der Login.
+  - Zurücksetzen (Passwort vergessen): `APP_PASSWORD` per `wrangler secret put` auf einen **neuen** Wert
+    setzen. Die Zeile merkt sich einen Fingerabdruck des Secrets und gilt nur, solange er passt. Das greift
+    auch nach einem Wechsel von `SESSION_SECRET`.
+  - Nicht im Export und nicht in den Backups.
+- **Client:**
+  - `PasswordSheet` (Mehr › Konto): aktuelles Passwort, neues zweimal, Fehler direkt am Feld, offline gesperrt.
+  - Bei 401 leitet der Client jetzt überall außer beim Login selbst zur Anmeldung um (vorher: nie für
+    `/api/auth/*`). Ein falsches aktuelles Passwort kommt deshalb als 400 mit Feldangabe, nicht als 401.
+  - Die Login-Seite nennt beide Secrets, wenn der Server nicht eingerichtet ist.
+- **Geänderte und neue Dateien:**
+
+  | Datei | Änderung |
+  |---|---|
+  | `migrations/0005_app_password.sql` | neu: Tabelle `app_password` |
+  | `wrangler.jsonc`, `worker-configuration.d.ts`, `.dev.vars.example` | `SESSION_SECRET` als Pflicht-Secret |
+  | `src/shared/password.ts` | neu: Mindest- und Höchstlänge (ohne zod, auch für den Client) |
+  | `src/shared/schemas.ts` | `PasswordChangeSchema`; Beschreibungen von `Login` und `AuthStatus` |
+  | `src/worker/lib/session.ts` | Schlüssel aus `SESSION_SECRET`, Payload mit `v`, `keyedHash`, `randomToken` |
+  | `src/worker/lib/auth.ts` | `configProblem`, `authSecrets`; Middleware prüft die Passwort-Version |
+  | `src/worker/services/auth.ts` | `loginRateKey`, `reserveLoginAttempt`, `releaseLoginAttempt`; `passwordVersion`, `verifyPassword`, `storePassword` |
+  | `src/worker/routes/auth.ts` | Login über die neue Sperre; neu `POST /api/auth/password` |
+  | `src/client/components/PasswordSheet.tsx` | neu |
+  | `src/client/pages/MorePage.tsx`, `LoginPage.tsx`, `src/client/api/client.ts`, `queries.ts` | Knopf, Hinweistext, `changePassword`, `useChangePassword`, 401-Regel |
+  | `test/api/auth.test.ts` | 16 neue Tests, bestehende auf `SESSION_SECRET` umgestellt |
+  | `docs/API.md`, `docs/DEPLOY.md`, `CLAUDE.md` | nachgezogen |
+
+- **Bewusst in Kauf genommen:**
+  - Die globale Grenze lässt einen Angreifer neue Anmeldungen jeweils 15 Minuten blockieren.
+  - Eine zusätzliche D1-Abfrage je Anfrage mit Cookie (Passwort-Version).
+  - Wer Datenbank **und** `SESSION_SECRET` hat, kann ein kurzes Passwort schnell durchprobieren. Beides
+    zusammen bedeutet Zugriff auf das Cloudflare-Konto.
+  - `API_TOKEN` hat keine Sperre; es muss ein langer Zufallswert sein.
+- **Abnahme (lokal ✔ 2026-12-12):**
+  - API-Tests: mit dem Passwort signiertes Cookie abgelehnt; 503 ohne oder mit zu kurzem `SESSION_SECRET`;
+    IPv6 je /64; 12 parallele Fehlversuche zählen genau 5; globale Sperre nach 20, Sessions laufen weiter;
+    Passwortwechsel meldet andere Geräte ab; Rücksetzen über neues `APP_PASSWORD`; kein Passwort im Export.
+  - Produktions-Build lokal (`vite preview` mit Anmeldung): Mehr › Konto › Passwort ändern. Falsches
+    aktuelles Passwort zeigt „Noch 4 Versuche“ am Feld; nach dem Wechsel bleibt das Gerät angemeldet, das
+    alte Passwort liefert 401, das neue 204. Konsole ohne Fehler.
+  - `npm run typecheck`, `npm run test` (260 Tests), `npm run build` und `prettier --check` grün.
+  - **Offen:** Deploy (`wrangler secret put SESSION_SECRET`, Migration 0005 remote, `npm run deploy`);
+    danach melden sich alle Geräte einmal neu an. Der Dialog ist nur in Desktop-Breite geprüft, die
+    Handy-Ansicht noch nicht. Die Annahme zum CPU-Limit (PBKDF2) ist nicht gemessen.
+
+### Ergänzung: Kosten je Teil und Spule (Wunsch vom 2026-12-12)
+
+Was ein Teil gekostet hat: bei Bauteilen je Einheit, bei Filament die ganze Spule. Weil Spulen auch mit 750
+oder 800 g verkauft werden, steht der Preis im Formular direkt neben der Filamentmenge laut Kauf.
+
+- **Spalte `items.price`** (Migration `0006_item_price.sql`, `REAL`, `NULL` = unbekannt, nie negativ). Währung
+  immer Euro. Bedeutung je Art:
+  - `part`: Preis je Einheit (`unit`), z. B. je Stk oder je m. Gilt auch bei geschätztem Bestand.
+  - `filament`: Preis der ganzen Spule. Bezug ist `nenngewicht_g` (Filament laut Kauf, Standard 1000 g).
+- **API:** `price` in `Item`, `ItemCreate` (optional) und `ItemPatch`; `null` löscht den Preis. Bis 4
+  Nachkommastellen (Kleinteile aus Großpackungen kosten oft unter einem Cent), der Service rundet darauf.
+  Steht automatisch im Export und in den Backups.
+- **Rechnung** nur in `src/shared/price.ts` (Client und Server):
+  - Preis je kg = `price / nenngewicht_g × 1000`, auf Cent gerundet.
+  - Wert des Bestands: Bauteil gezählt `price × quantity`; geschätzt kein Wert. Filament
+    `price × quantity / nenngewicht_g` (Rest der Spule).
+- **Formular:**
+  - Bauteil: Abschnitt „Kosten“ nach „Bestand“ mit „Preis pro <Einheit>“.
+  - Filament: Abschnitt „Kauf“ vor „Gewicht“ mit „Preis der Spule“ und dem Nenngewicht (aus „Gewicht“
+    hierher verschoben), dazu Schnellwahl 250/500/750/800/1000 g. Darunter live Preis je kg und Wert des Rests.
+- **Detailseite:** Abschnitt „Kosten“ mit Preis, bei Filament Preis je kg, und dem Wert des Bestands.
+- **Zusätzlich geändert:** `db/seed.sql` (Preise für Teile 1, 6, 7, 8), `test/unit/fixtures.ts`
+  (`price: null`), `services/common.ts` und `services/items.ts` (Spalte lesen und schreiben).
+- **Abnahme (lokal ✔ 2026-12-12):**
+  - Unit-Tests `test/unit/price.test.ts` und „Preis“ in `itemForm.test.ts`; API-Tests „Preis“ in
+    `items.test.ts` (Seed, Anlegen, PATCH ohne/mit `price`, `null`, Wiegen und Anpassen behalten den Preis,
+    Rundung, 400 bei negativ/zu hoch, Export).
+  - Dev-Server im Browser: Filament mit 750 g für 19,99 € und 375 g Rest → „26,65 € pro kg · Rest der Spule
+    ≈ 9,99 €“ im Formular und auf der Detailseite. Kugellager 12 Stk × 0,45 € → „Bestand ≈ 5,40 €“. Konsole
+    ohne Fehler. Testdaten danach entfernt.
+  - `npm run typecheck`, `npm run test` (277 Tests), `npm run build`, `prettier --check` grün.
+  - **Offen:** Deploy mit Migration 0006 remote; Handy-Ansicht nicht geprüft (nur Desktop-Breite).
+
+### Ergänzung: Filament-Namen automatisch (Wunsch vom 2026-12-12)
+
+Filamente heißen einheitlich `Material [Zusatz] Farbe`, z. B. „PLA Basic Weiß“, „PLA Matte Schwarz“, „PLA
+Texture Marble White“. „Matte“ gehört zum Material (druckt anders), „Basic“ oder „Texture“ sind nur die
+Produktlinie. Die 20 bestehenden Filamente dieser Art wurden am 2026-12-12 remote per SQL umbenannt.
+
+- **Feld „Zusatz“** (`zusatz`, Text, optional) in der Kategorie „Filament“ direkt hinter Material. Migration
+  `0007_filament_zusatz.sql` fügt es ein, falls es fehlt, und ergänzt die Material-Vorschläge um „PLA Matte“ und
+  „PETG Matte“ (hinter PLA bzw. PETG). Nur Daten, kein neues Schema: läuft auch mit der bereits deployten
+  Version. Als Textfeld bekommt der Zusatz automatisch die schon benutzten Werte als Auswahl.
+- **Namensregel** nur in `src/shared/filament.ts` (`filamentName`): `material`, `zusatz`, `farbe_name`, jeweils
+  getrimmt, leere fallen weg, mit Leerzeichen verbunden.
+- **Formular:** Der Name folgt Material, Zusatz und Farbe, solange man ihn nicht selbst ändert (`autoName` im
+  Formularzustand; der angezeigte Name wird abgeleitet, nicht bei jeder Änderung nachgeführt).
+  - Selbst tippen macht den Namen zur Ausnahme, die bleibt. Der Knopf „Automatisch: …“ holt den gebauten
+    Namen zurück.
+  - Bearbeiten und Duplizieren: automatisch, wenn der gespeicherte Name der Regel entspricht. Wer „PLA Basic
+    Weiß“ dupliziert und die Farbe ändert, bekommt sofort „PLA Basic Schwarz“.
+  - Neues Filament: kein Autofokus auf dem Namen, es geht bei den Eigenschaften los.
+- **API:** `POST /api/items` braucht bei Filament keinen Namen, der Service baut ihn dann (für Skripte und den
+  späteren MCP-Server). Ergibt sich keiner, oder fehlt er bei einem Bauteil → 400 mit `path: "name"`. `PATCH`
+  benennt nie selbst um, weil der Server nicht weiß, ob ein Name eine gewollte Ausnahme ist.
+- **Bestand:** `zusatz` remote nachtragen: „Basic“ bei den 10 Basic-Spulen, „Texture“ bei der Texture-Spule.
+  Damit entsprechen alle 20 umbenannten Filamente der Regel. Die übrigen (PCTG, TPU …) bleiben vorerst
+  Ausnahmen.
+- **Zusätzlich geändert:** `NAME_MAX_LENGTH` in `schemas.ts` (auch für gebaute Namen), `test/unit/fixtures.ts`
+  (Filament-Kategorie wie nach 0007), Doku in `docs/API.md` und `CLAUDE.md`.
+- **Abnahme (lokal ✔ 2026-12-12):**
+  - Unit-Tests „filamentName“ in `filament.test.ts` und „Automatischer Filament-Name“ in `itemForm.test.ts`;
+    API-Tests „Name beim Anlegen“ in `items.test.ts`. Der Kategorie-Abgleich in `categories.test.ts` prüft das
+    Ergebnis der Migration samt Reihenfolge.
+  - Migration 0007 vorab remote als reines SELECT gerechnet: gleiches Ergebnis wie lokal.
+  - Dev-Server im Browser: PLA + „Basic“ + „Weiß“ → Name „PLA Basic Weiß“; von Hand überschrieben bleibt der
+    Name, „Automatisch: …“ holt ihn zurück; Duplikat mit Farbe Schwarz → „PLA Basic Schwarz“; leeres Filament →
+    „Material oder Farbe eintragen, daraus entsteht der Name“. Konsole ohne Fehler, Testteil danach gelöscht.
+  - `npm run typecheck`, `npm run test` (290 Tests) grün.
+  - Remote: Migration 0007 eingespielt, Zusatz bei 11 Spulen nachgetragen; 20 von 32 Filamenten folgen der
+    Regel. Deployt am 2026-12-12.
+
+### Ergänzung: API-Tokens für Skripte und KI-Agenten (Wunsch vom 2026-12-12)
+
+Tokens werden in der App angelegt und widerrufen, genau wie in der Druckwarteschlange (`printing-queue-app`):
+Mehr › „Für Skripte und KI-Agenten“ › API-Tokens. Dazu eine Anleitung für Agenten in `docs/AGENT.md`.
+
+- **Tabelle `api_tokens`** (Migration `0008_api_tokens.sql`): `id`, `name`, `token_hash` (UNIQUE), `prefix`,
+  `created_at`, `last_used_at`. Ohne `user_id`, die App hat nur einen Nutzer. Nicht im Export und nicht in den
+  Backups.
+- **Token:** `inv_` + 32 Zufallsbytes als base64url (43 Zeichen). Gespeichert wird nur der SHA-256, das Token
+  selbst sieht man genau einmal beim Anlegen. Bei 256 Bit Zufall reicht ein einfacher Hash (wie in der
+  Referenz). `prefix` = die ersten 9 Zeichen (`inv_` + 5) zum Wiedererkennen. Höchstens 10 Tokens.
+  `last_used_at` wird höchstens stündlich geschrieben.
+- **API:** `GET /api/tokens` → `{ tokens: [...] }` (neueste zuerst, ohne das Token), `POST /api/tokens`
+  `{ "name": "…" }` (1–60 Zeichen) → 201 mit `token`, `DELETE /api/tokens/:id` → 204. Nur mit Session (oder
+  lokal mit `AUTH_DISABLED`): per Token 403 `forbidden` (`requireSession`). Das gilt neu auch für
+  `POST /api/auth/password`, wie in der Referenz.
+- **Anmeldung:** `requireAuth` prüft `Authorization: Bearer inv_…` gegen `api_tokens`. Ein Token darf alles,
+  was die App darf, außer Tokens verwalten und das Passwort ändern.
+- **`API_TOKEN` (Secret) gilt übergangsweise weiter**, ist aber nicht mehr Pflicht (raus aus
+  `secrets.required`, typisiert in `env.ts`). Grund: Die Druckwarteschlange liest damit live die Filamente
+  (`INVENTORY_API_TOKEN`). Umstieg: in der App ein Token „Druckwarteschlange“ anlegen, dort als
+  `INVENTORY_API_TOKEN` setzen, danach `wrangler secret delete API_TOKEN`. Lokal lädt Wrangler `API_TOKEN` nicht
+  mehr aus `.dev.vars`, weil es nicht mehr deklariert ist.
+- **UI** wie in der Referenz: Karte „API-Tokens“ mit Knopf „Neu“, Liste mit Name, `prefix…` und „zuletzt vor …“
+  bzw. „noch nie benutzt“, Papierkorb mit Rückfrage (`ConfirmDialog`). Anlegen im `BottomSheet`, danach das
+  Token einmal mit Kopierknopf und curl-Beispiel. Offline sind „Neu“ und Widerrufen gesperrt. Der Link zur
+  OpenAPI-Beschreibung wandert aus „Daten“ in den neuen Abschnitt. Neu in `src/shared/format.ts`:
+  `formatRelative`.
+- **`docs/AGENT.md`:** Anleitung für KI-Agenten: Zugang, Token-Umgang, Regeln, Datenmodell in Kürze, Rezepte
+  (suchen, entnehmen, wiegen, anlegen, „bald leer“), Fehler.
+- **Zusätzlich geändert:** `forbidden` in `lib/errors.ts`, `sha256Base64Url` in `lib/session.ts`, `AppEnv` mit
+  `Variables.authMethod`, `.dev.vars.example` ohne `API_TOKEN`, `docs/API.md`, `docs/DEPLOY.md` (Umstieg der
+  Druckwarteschlange), `CLAUDE.md`. Die Druckwarteschlange selbst ist unverändert.
+- **Abnahme (lokal ✔ 2026-12-12):**
+  - API-Tests „API-Tokens aus der App“ in `auth.test.ts`: Format und Hash, Bearer ohne Cookie/Origin/
+    Content-Type, `last_used_at`, Widerrufen → 401, 404, 403 für Tokens und Passwort (App-Token und altes
+    Secret), `AUTH_DISABLED`, Name und Höchstzahl, ohne Secret nur App-Tokens, nicht im Export. Unit-Test
+    `formatRelative`.
+  - Dev-Server im Browser: Mehr › Für Skripte und KI-Agenten › Neu › „Claude“ → Token einmal sichtbar, Liste
+    „inv_…· noch nie benutzt“, Widerrufen mit Rückfrage entfernt es. Konsole ohne Fehler.
+  - `npm run typecheck`, `npm run test` (300 Tests), `npm run build`, `prettier --check` grün.
+  - Deployt am 2026-12-12. Zuerst ohne Migration 0008: Token anlegen gab 500, danach Migration remote
+    eingespielt (seitdem macht `npm run deploy` das selbst). **Offen:** Umstieg der Druckwarteschlange auf ein
+    App-Token (docs/DEPLOY.md, „Updates“).
+
 ### Abweichungen vom Plan (Phase 3)
 
 | # | Abweichung | Grund |
@@ -546,7 +760,7 @@ vorgeschlagen werden.
 | C5 | `GET /api/auth/me` liefert zusätzlich `password_configured` und `public_base_url` | Die Login-Seite kann „Server nicht eingerichtet“ anzeigen, und die Etiketten brauchen die Worker-Variable `PUBLIC_BASE_URL` ohne extra Request |
 | C6 | Bilder: `image/webp` oder `image/jpeg`, Dateiendung passend; `PUT`/`DELETE …/image` antworten mit dem Teil | Der JPEG-Fallback der Komprimierung braucht die Gegenstelle; der Client aktualisiert so direkt seinen Cache |
 | C7 | `cloudflared` nicht als devDependency installiert | Sein Install-Skript lädt ein Binary nach, und ein Quick-Tunnel macht den Dev-Server (lokal ohne Login) öffentlich erreichbar. Nur nach ausdrücklicher Zustimmung des Nutzers starten |
-| C8 | Gleitende Session: älter als 1 Tag → neues Cookie mit vollen 180 Tagen | Wunsch des Nutzers (2026-12-11): auf eigenem PC und Android-Handy nicht ständig anmelden. Jedes eigene Gerät meldet sich einmal an und bleibt angemeldet, solange es mindestens alle 180 Tage benutzt wird; fremde Geräte brauchen das Passwort. Geräteerkennung per IP wäre unzuverlässig (Mobilfunk, wechselnde Adressen). Alle Geräte abmelden: `APP_PASSWORD` ändern |
+| C8 | Gleitende Session: älter als 1 Tag → neues Cookie mit vollen 180 Tagen | Wunsch des Nutzers (2026-12-11): auf eigenem PC und Android-Handy nicht ständig anmelden. Jedes eigene Gerät meldet sich einmal an und bleibt angemeldet, solange es mindestens alle 180 Tage benutzt wird; fremde Geräte brauchen das Passwort. Geräteerkennung per IP wäre unzuverlässig (Mobilfunk, wechselnde Adressen). Alle Geräte abmelden: Passwort in der App ändern (seit C21; vorher `APP_PASSWORD` ändern) |
 | C9 | `wrangler.jsonc`: `secrets.required = ["APP_PASSWORD", "API_TOKEN"]`, `AUTH_DISABLED` als Variable (Standard leer) | Korrigiert A4: Mit `secrets` in der Konfiguration lädt Wrangler aus `.dev.vars` nur dort deklarierte Namen – bei leerer Liste kam `AUTH_DISABLED=true` nie im Worker an. Jetzt entstehen die Typen reproduzierbar aus der Konfiguration, `.dev.vars` überschreibt `AUTH_DISABLED` lokal, und `wrangler deploy` prüft, dass beide Secrets gesetzt sind. `src/worker/env.ts` typisiert nichts mehr von Hand |
 | C10 | Foto auch im Formular: wird beim Auswählen verkleinert und nach dem Speichern hochgeladen | Beim Anlegen am Handy ist das der natürliche Moment fürs Foto; ein neues Teil hat vor dem Speichern noch keine ID. Auf der Detailseite (Tipp aufs Vorschaubild) wird sofort hochgeladen |
 | C11 | Icons einmalig mit `npm run pwa-assets` erzeugt und eingecheckt, nicht bei jedem Build | Der Build braucht so kein `sharp`; die Icons ändern sich selten |
@@ -556,6 +770,10 @@ vorgeschlagen werden.
 | C15 | Kategorien in D1 (Tabelle `categories`, Migration 0004) statt als Vorlagen in `src/shared/categories.ts`; `GET /api/categories` liefert `{ categories: [...] }` statt `{ templates, categories }` | Wunsch des Nutzers: Kategorien samt Feldern selbst anlegen und ändern. `categories.ts` enthält nur noch Konstanten und die Logik (Index, Vorlage für ein Teil, Prüfung). Der Client lädt die Kategorien als eigene Abfrage (offline aus dem Cache `api-data`); B3 gilt weiter für die Anzahl Teile je Kategorie |
 | C16 | Filament-Gewichtsfelder fest im Code, „Filament“ und „Sonstiges“ nicht umbenenn- oder löschbar | Filament-Rechnung, Standardwerte und die Kategorie neuer bzw. verwaister Teile hängen an diesen Namen und Keys |
 | C17 | Spulen-Leergewichte je Hersteller, Herstellerfeld als Auswahlliste mit Freitext, im Filament-Formular „Eigenschaften“ vor „Gewicht“ | Wunsch des Nutzers: erst Hersteller wählen, dann ist das Leergewicht vorbelegt. Neue Komponente `Combobox` statt `<datalist>` (hakelt am Handy) |
+| C18 | Wöchentliches Backup per Cron-Trigger nach R2 (neueste 5), `GET/POST /api/backups`, `GET /api/backups/:name` | Wunsch des Nutzers. Kostenlos im Gratis-Tarif; ergänzt D1 Time Travel (7 Tage) um gut einen Monat Rückblick |
+| C19 | Session-Schlüssel aus eigenem Secret `SESSION_SECRET` statt aus `APP_PASSWORD`; Payload zusätzlich `v` (Passwort-Version) | Ersetzt Entscheidung 10. Mit dem alten Schlüssel konnte ein Angreifer für jede PIN selbst ein Cookie signieren und an der Login-Sperre vorbei prüfen lassen. Kostet eine D1-Abfrage je Anfrage mit Cookie |
+| C20 | Login-Sperre: IPv6 je /64, Versuch wird vor der Prüfung atomar reserviert, zusätzlich globale Grenze (20 in 15 Minuten) | Ergänzt Entscheidung 9. Je voller IPv6-Adresse gezählt gab es praktisch unbegrenzt viele Versuche. Die globale Grenze erlaubt es einem Angreifer, neue Anmeldungen zeitweise zu blockieren; angemeldete Geräte sind nicht betroffen |
+| C21 | Passwort in der App änderbar (`POST /api/auth/password`, Tabelle `app_password`, Migration 0005); `APP_PASSWORD` ist nur noch Startwert und Rücksetzweg | Wunsch des Nutzers. Ein Worker kann sein eigenes Secret nicht ändern, deshalb liegt das geänderte Passwort als Hash in D1 |
 
 ### Abnahme Phase 3 (Stand 2026-12-11)
 
@@ -581,12 +799,21 @@ braucht, ist mit **offen** markiert und folgt nach dem Deploy (siehe docs/DEPLOY
 ## Nach dem MVP (Ideen, nicht eingeplant)
 - MCP-Endpunkt `/mcp` im Worker (Bearer-Token) mit Tools wie `search_items`, `get_item`, `adjust_quantity`, `weigh_filament`, `create_item`, `list_locations`. Die Tools rufen die Services direkt auf.
 - Bewegungshistorie pro Teil (Tabelle `stock_movements`)
-- CSV-/JSON-Import (Gegenstück zu `/api/export`)
+- CSV-/JSON-Import (Gegenstück zu `/api/export`, damit auch die wöchentlichen Backups einspielbar sind)
 - Projekte und Stücklisten: „Was fehlt mir für Projekt X?“
 - Bilder auch für Lagerorte
 - Native Hülle (Trusted Web Activity) für den Play Store
 
 ## Risiken und offene Prüfpunkte
+- `npm run test` scheitert sporadisch im Projekt `unit` mit „Cannot read properties of undefined (reading
+  'config')“ (`z.config` in `schemas.ts`, `zod` kommt als `undefined` an); die API-Tests laufen dabei durch.
+  Gesehen am 2026-12-12 in 4 von etwa 16 Läufen, danach 8 Läufe in Folge grün. Ursache offen, Verdacht:
+  Wettlauf beim Laden von `zod` zwischen den Projekten `unit` und `api`. Bis dahin: Lauf wiederholen.
+  Nachtrag 2026-12-12 abends: zweimal über mehrere Läufe hartnäckig, auch bei Dateien ohne `zod` (Fehler dann
+  in `describe`, also in Vitest selbst). Ein Lauf mit `--fsModuleCache=false` war sofort grün, danach auch die
+  normalen Läufe. Neuer Verdacht: der Modul-Cache von Vitest 5 (`node_modules/.vitest-cache`). Abhilfe:
+  `npx vitest --clearCache` oder einmal `npx vitest run --fsModuleCache=false`; dauerhaft ginge
+  `fsModuleCache: false` in `vitest.config.ts`.
 - ~~Versionen und Peer-Abhängigkeiten, besonders Vitest 4 vs. 5 und TypeScript 7~~ → geklärt in Phase 1
   (Vitest 5 + `@cloudflare/vitest-plugin`, TypeScript 7 läuft)
 - Zusammenspiel von `vite-plugin-pwa` und `@cloudflare/vite-plugin` (1.72) beim Build
