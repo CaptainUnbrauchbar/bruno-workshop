@@ -39,7 +39,21 @@ npm run dev        # http://localhost:5174
 
 Zugänge der Beispieldaten: **Admin / 1234**, Max / 1111, Lea / 2222 (Tom / 3333 ist deaktiviert).
 
-Optional die Inventar-App anbinden: `.dev.vars.example` nach `.dev.vars` kopieren und ausfüllen.
+### Inventar-App (optional)
+
+Die Filamentauswahl kann vorrätige Spulen, Preise und Fotos aus der
+[Inventar-App](https://github.com/CaptainUnbrauchbar/inventory-app) lesen und beim Fertigmelden den Verbrauch
+abziehen. Sie ist als Git-Submodul unter `inventory-app/` eingebunden und wird nur auf Wunsch mitgeladen:
+
+```bash
+git clone --recurse-submodules https://github.com/CaptainUnbrauchbar/printing-queue-app.git
+# oder in einem bestehenden Klon:
+git submodule update --init
+```
+
+Die Inventar-App nach ihrer eigenen Anleitung starten (läuft auf Port 5173), dann hier `.dev.vars.example` nach
+`.dev.vars` kopieren und ausfüllen. Ohne Inventar-App funktioniert alles mit den üblichen Materialien und typischen
+Preisen. Anbindung im Deploy: [docs/DEPLOY.md](docs/DEPLOY.md#inventar-app-anbinden).
 
 ## Anpassen
 
@@ -90,4 +104,5 @@ src/worker/   Hono-API: routes/ (HTTP) → services/ (Logik + SQL) → D1/R2, da
 src/client/   React-App: pages/, components/, api/ (Queries), lib/ (DOM-freie Logik)
 migrations/   D1-Migrationen        db/   Beispieldaten        test/   Unit- und API-Tests
 app.config.ts Einstellungen der eigenen Instanz (Akzentfarbe)
+inventory-app/  Inventar-App als Git-Submodul (optional)
 ```

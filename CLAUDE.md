@@ -9,6 +9,10 @@ Der Admin legt Zugänge an und verwaltet alle Aufträge. Ein Cloudflare Worker l
 
 Aufgebaut nach dem Schema der Inventar-App im Nachbarordner `../inventory-app` (gleicher Stack, gleiches Design,
 gleiche Konventionen). Wenn dort etwas verbessert wird, lohnt oft ein Blick, ob es hier auch passt.
+Für andere ist sie als Git-Submodul `inventory-app/` eingebunden. In dieser Arbeitskopie bleibt der Ordner bewusst
+leer (`submodule.inventory-app.update = none` in `.git/config`, nicht klonen); gearbeitet wird im Nachbarordner.
+`npm run inventory:update` setzt den Submodul-Stand ohne Klon auf den neuesten Commit von deren `main` (danach
+committen) – sinnvoll, nachdem dort etwas gepusht wurde, das diese App braucht.
 
 > **Status (2026-12-12):** Version 2 live auf Cloudflare (Verlauf, Web Push, 3D-Vorschau, Filament mit
 > Inventar-Anbindung und Spulenfotos, Aufbewahrungsfrist + Backups, API-Tokens, gehärtete Login-Sperre).
@@ -134,6 +138,7 @@ gleiche Konventionen). Wenn dort etwas verbessert wird, lohnt oft ein Blick, ob 
 ```
 README.md               Überblick für GitHub (Funktionen, lokal starten, Befehle, Links zur Doku)
 app.config.ts           Einstellungen der Instanz: Akzentfarbe (in README „Anpassen“ dokumentiert)
+.gitmodules             Submodul inventory-app/ (hier lokal leer, siehe oben)
 .github/workflows/      ci.yml: format:check, typecheck, test, build bei Push auf main und Pull Requests
 wrangler.jsonc          Worker-, D1-, R2-, Assets-Konfiguration
 worker-configuration.d.ts  Erzeugt von `npm run cf-typegen`
@@ -144,7 +149,8 @@ migrations/             D1-Migrationen 0001_init, 0002_activity_push_tokens_fila
 db/seed.sql             Beispieldaten lokal/Tests: 4 Nutzer, 8 Aufträge, 7 Verlaufseinträge, feste IDs
                         (PINs im Kopf der Datei)
 .dev.vars.example       Lokale Variablen (INVENTORY_URL, INVENTORY_API_TOKEN) – nach .dev.vars kopieren
-scripts/                db-reset.mjs, create-user.ts, accent.ts (Akzentpalette, nur Build), icons.ts
+scripts/                db-reset.mjs, create-user.ts, accent.ts (Akzentpalette, nur Build), icons.ts,
+                        inventory-submodule.mjs
 docs/                   DEPLOY.md (Cloudflare, Handy, Updates), API.md, AGENT.md (Anleitung zum Weitergeben an
                         KI-Agenten mit API-Token; bei API-Änderungen mitpflegen)
 public/                 icon.svg, PWA-Icons (`npm run pwa-assets`), push-sw.js (Push im Service Worker)
@@ -236,6 +242,7 @@ npm run build        Produktions-Build nach dist/ (inkl. Service Worker)
 npm run preview      Build lokal wie in Produktion (mit Service Worker, z. B. für Push)
 npm run deploy       Build + wrangler deploy (Ersteinrichtung: docs/DEPLOY.md)
 npm run pwa-assets   App-Icons in der Akzentfarbe aus app.config.ts erzeugen (färbt public/icon.svg)
+npm run inventory:update  Submodul inventory-app ohne Klon auf den neuesten Stand von deren main setzen
 npm run cf-typegen   worker-configuration.d.ts aus wrangler.jsonc erzeugen
 npm run format       Prettier (Markdown ist ausgenommen); `npm run format:check` prüft nur (CI)
 ```

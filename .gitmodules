@@ -1,0 +1,4 @@
+[submodule "inventory-app"]
+	path = inventory-app
+	url = https://github.com/CaptainUnbrauchbar/inventory-app.git
+	branch = main

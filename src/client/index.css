@@ -1,4 +1,6 @@
 @import 'tailwindcss';
+/* Submodul mit der Inventar-App (eigenes Projekt) nicht nach Klassen durchsuchen. */
+@source not '../../inventory-app';
 
 /* Dark Mode über die Klasse `dark` auf <html> (gesetzt in index.html und lib/theme.ts). */
 @custom-variant dark (&:where(.dark, .dark *));

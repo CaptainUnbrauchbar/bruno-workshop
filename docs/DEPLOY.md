@@ -40,7 +40,9 @@ selbst. Nur für die Anbindung an die Inventar-App kann ein Token dazukommen (si
    npm run user:create -- --name "Dein Name" --admin --remote
    ```
 
-6. **Veröffentlichen.** Eigene Akzentfarbe: siehe [README](../README.md#anpassen).
+6. **Veröffentlichen.** Ohne Inventar-App vorher in `wrangler.jsonc` den Block `services` löschen und
+   `INVENTORY_URL` leeren – sonst sucht Wrangler den Worker `inventory-app` im Konto und bricht ab. Eigene
+   Akzentfarbe: siehe [README](../README.md#anpassen).
 
    ```bash
    npm run deploy
@@ -60,6 +62,9 @@ Eigene Domain: Cloudflare-Dashboard → Workers → `printing-queue-app` → Ein
 
 Die Filamentauswahl zeigt dann die vorrätigen Spulen mit Farbe, Rest und Preis je kg, und beim Fertigmelden lässt
 sich der Verbrauch direkt von der Spule abziehen. Ohne Anbindung funktioniert alles mit typischen Preisen.
+
+Den Code der Inventar-App gibt es als Git-Submodul unter `inventory-app/` (`git submodule update --init`); wie sie
+eingerichtet und deployt wird, steht dort in `docs/DEPLOY.md`.
 
 Der Service Binding `INVENTORY` auf den Worker `inventory-app` steht schon in `wrangler.jsonc` (zwei Worker im
 selben Konto erreichen sich über `workers.dev` nicht per normalem Abruf, Fehler 1042). Heißt der Inventar-Worker
