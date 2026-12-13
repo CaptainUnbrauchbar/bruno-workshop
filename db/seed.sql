@@ -23,3 +23,7 @@ INSERT INTO items (id, item_type, name, category, location_id, quantity, min_qua
    '{"material":"PETG","hersteller":"eSUN","farbe_name":"Schwarz","farbe_hex":"#1A1A1A","durchmesser_mm":1.75,"nenngewicht_g":1000,"leergewicht_g":250,"bruttogewicht_g":1180,"temp_duese":240,"temp_bett":80}'),
   (8, 'filament', 'PLA Orange', 'Filament', 3, 165, 200, 'g', 'Fast leer – nachbestellen',
    '{"material":"PLA","hersteller":"Polymaker","farbe_name":"Orange","farbe_hex":"#F57C00","durchmesser_mm":1.75,"nenngewicht_g":1000,"leergewicht_g":230,"bruttogewicht_g":395,"temp_duese":210,"temp_bett":60}');
+
+-- Kaufpreise in Euro: Bauteile je Stk, Filament je Spule (Bezug nenngewicht_g). Die übrigen Teile ohne Preis.
+UPDATE items SET price = CASE id WHEN 1 THEN 0.08 WHEN 6 THEN 0.45 WHEN 7 THEN 22.99 WHEN 8 THEN 24.99 END
+WHERE id IN (1, 6, 7, 8);

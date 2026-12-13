@@ -12,6 +12,7 @@ export function makeItem(overrides: Partial<Item> & Pick<Item, 'id' | 'name'>): 
     min_quantity: null,
     stock_level: null,
     unit: 'Stk',
+    price: null,
     image_key: null,
     notes: null,
     attributes: {},

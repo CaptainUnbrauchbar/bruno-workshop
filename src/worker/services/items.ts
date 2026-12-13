@@ -10,6 +10,7 @@ import {
   syncFilament,
 } from '../../shared/filament';
 import { tokenizeSearch } from '../../shared/format';
+import { roundPrice } from '../../shared/price';
 import type { Attributes, Item, ItemCreate, ItemPatch, ItemType } from '../../shared/schemas';
 import { notFound, validationError } from '../lib/errors';
 import { ensureCategoryStatement, lookupCategory } from './categories';
@@ -116,6 +117,10 @@ async function assertLocationExists(db: D1Database, locationId: number | null | 
   }
 }
 
+/** Preis aus der Eingabe: auf 4 Nachkommastellen gerundet, fehlend = `null` (unbekannt). */
+const priceOrNull = (price: number | null | undefined) =>
+  price === null || price === undefined ? null : roundPrice(price);
+
 /**
  * Filament-Regeln beim Anlegen/Bearbeiten:
  * - Sind Leer- und Bruttogewicht bekannt und `preferWeight` gesetzt, wird `quantity` daraus berechnet.
@@ -151,8 +156,8 @@ export async function createItem(db: D1Database, input: ItemCreate): Promise<Ite
   const insert = db
     .prepare(
       `INSERT INTO items (item_type, name, category, location_id, quantity, min_quantity, stock_level, unit,
-                          notes, attributes, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                          price, notes, attributes, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        RETURNING id`,
     )
     .bind(
@@ -164,6 +169,7 @@ export async function createItem(db: D1Database, input: ItemCreate): Promise<Ite
       input.min_quantity ?? null,
       stockLevel,
       unit,
+      priceOrNull(input.price),
       input.notes ?? null,
       JSON.stringify(attributes),
       now,
@@ -216,7 +222,7 @@ export async function updateItem(db: D1Database, id: number, patch: ItemPatch): 
   const update = db
     .prepare(
       `UPDATE items SET item_type = ?, name = ?, category = ?, location_id = ?, quantity = ?, min_quantity = ?,
-                        stock_level = ?, unit = ?, notes = ?, attributes = ?, updated_at = ?
+                        stock_level = ?, unit = ?, price = ?, notes = ?, attributes = ?, updated_at = ?
        WHERE id = ?`,
     )
     .bind(
@@ -228,6 +234,7 @@ export async function updateItem(db: D1Database, id: number, patch: ItemPatch): 
       patch.min_quantity !== undefined ? patch.min_quantity : existing.min_quantity,
       stockLevel,
       unit,
+      patch.price !== undefined ? priceOrNull(patch.price) : existing.price,
       patch.notes !== undefined ? patch.notes : existing.notes,
       JSON.stringify(attributes),
       nowIso(),

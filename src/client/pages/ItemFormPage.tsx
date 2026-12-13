@@ -8,6 +8,7 @@ import { FILAMENT_WEIGHT_KEYS, UNIT_SUGGESTIONS, type CategoryIndex } from '../.
 import { fillPercent, netWeight, numberAttribute } from '../../shared/filament';
 import { formatNumber, parseNumber } from '../../shared/format';
 import { imageUrl } from '../../shared/images';
+import { SPOOL_SIZES_G, formatPrice, pricePerKg, stockValue } from '../../shared/price';
 import { spoolsFor } from '../../shared/spools';
 import type { Item, ItemType } from '../../shared/schemas';
 import { ApiError, errorMessage } from '../api/client';
@@ -132,7 +133,7 @@ function mapServerErrors(index: CategoryIndex, error: ApiError, state: ItemFormS
   for (const detail of error.details) {
     const [head, key] = detail.path.split('.');
     if (head === 'attributes' && key && templateKeys.has(key)) errors[`fields.${key}`] = detail.message;
-    else if (head && ['name', 'quantity', 'min_quantity', 'unit', 'category'].includes(head))
+    else if (head && ['name', 'quantity', 'min_quantity', 'unit', 'category', 'price'].includes(head))
       errors[head] = detail.message;
   }
   return errors;
@@ -222,6 +223,39 @@ function ItemForm({ mode, title, back, initial, original }: ItemFormProps) {
   const nenn = numberAttribute(liveAttributes, 'nenngewicht_g');
   const computedNet =
     isFilament && leer !== undefined && brutto !== undefined ? netWeight(brutto, leer) : undefined;
+
+  // Kosten live: Preis je kg (Filament) und Wert des Bestands.
+  const livePrice = parseNumber(state.price);
+  const priceValid = livePrice !== null && livePrice >= 0 ? livePrice : null;
+  const perKg = isFilament ? pricePerKg(priceValid, nenn) : null;
+  const liveValue = stockValue({
+    item_type: state.item_type,
+    price: priceValid,
+    quantity: computedNet ?? parseNumber(state.quantity) ?? 0,
+    stock_level: isFilament ? null : state.stock_level,
+    attributes: liveAttributes,
+  });
+  const nennField = template?.fields.find((f) => f.key === 'nenngewicht_g');
+  const weightFields = template?.fields.filter(
+    (f) => FILAMENT_WEIGHT_KEYS.includes(f.key) && f.key !== 'nenngewicht_g',
+  );
+
+  const priceInput = (label: string, hint: ReactNode) => (
+    <FormField label={label} error={errors.price} hint={hint}>
+      {(field) => (
+        <UnitInput
+          {...field}
+          unit="€"
+          inputMode="decimal"
+          autoComplete="off"
+          placeholder="optional"
+          invalid={Boolean(errors.price)}
+          value={state.price}
+          onChange={(e) => set('price', e.target.value)}
+        />
+      )}
+    </FormField>
+  );
 
   /** Nach dem Speichern: Foto hochladen bzw. entfernen. Fehler dabei zeigt der Mutation-Toast. */
   async function finishSave(item: Item, next: boolean) {
@@ -427,35 +461,93 @@ function ItemForm({ mode, title, back, initial, original }: ItemFormProps) {
 
         {isFilament && properties}
 
+        {isFilament && (
+          <Section title="Kauf">
+            <div className="grid items-start gap-4 sm:grid-cols-2">
+              {priceInput('Preis der Spule', 'Was die ganze Spule gekostet hat.')}
+              {nennField && (
+                <FormField
+                  label={nennField.label}
+                  error={errors['fields.nenngewicht_g']}
+                  hint="Filament laut Packung, ohne Spule."
+                >
+                  {(field) => (
+                    <>
+                      <UnitInput
+                        {...field}
+                        unit="g"
+                        inputMode="decimal"
+                        autoComplete="off"
+                        invalid={Boolean(errors['fields.nenngewicht_g'])}
+                        value={state.fields.nenngewicht_g ?? ''}
+                        onChange={(e) => setField('nenngewicht_g', e.target.value)}
+                      />
+                      <div
+                        className="mt-2 flex flex-wrap gap-2"
+                        role="group"
+                        aria-label="Übliche Spulengrößen"
+                      >
+                        {SPOOL_SIZES_G.map((grams) => {
+                          const active = parseNumber(state.fields.nenngewicht_g ?? '') === grams;
+                          return (
+                            <button
+                              key={grams}
+                              type="button"
+                              aria-pressed={active}
+                              className={cn('chip px-3', active && 'chip-active')}
+                              onClick={() => setField('nenngewicht_g', String(grams))}
+                            >
+                              {formatNumber(grams)} g
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </>
+                  )}
+                </FormField>
+              )}
+            </div>
+            {perKg !== null && (
+              <p className="rounded-2xl bg-stone-100 p-3 text-sm dark:bg-stone-800">
+                <strong className="tabular-nums">{formatPrice(perKg)}</strong> pro kg
+                {liveValue !== null && (
+                  <>
+                    {' '}
+                    · Rest der Spule ≈ <strong className="tabular-nums">{formatPrice(liveValue)}</strong>
+                  </>
+                )}
+              </p>
+            )}
+          </Section>
+        )}
+
         {isFilament ? (
           <Section title="Gewicht">
-            <div className="grid items-start gap-4 sm:grid-cols-3">
-              {template?.fields
-                .filter((f) => FILAMENT_WEIGHT_KEYS.includes(f.key))
-                .map((f) => (
-                  <FormField key={f.key} label={f.label} error={errors[`fields.${f.key}`]}>
-                    {(field) => (
-                      <>
-                        <UnitInput
-                          {...field}
-                          unit="g"
-                          inputMode="decimal"
-                          autoComplete="off"
-                          invalid={Boolean(errors[`fields.${f.key}`])}
-                          value={state.fields[f.key] ?? ''}
-                          onChange={(e) => setField(f.key, e.target.value)}
+            <div className="grid items-start gap-4 sm:grid-cols-2">
+              {weightFields?.map((f) => (
+                <FormField key={f.key} label={f.label} error={errors[`fields.${f.key}`]}>
+                  {(field) => (
+                    <>
+                      <UnitInput
+                        {...field}
+                        unit="g"
+                        inputMode="decimal"
+                        autoComplete="off"
+                        invalid={Boolean(errors[`fields.${f.key}`])}
+                        value={state.fields[f.key] ?? ''}
+                        onChange={(e) => setField(f.key, e.target.value)}
+                      />
+                      {f.key === 'leergewicht_g' && hasManufacturer && (
+                        <SpoolSuggestions
+                          hersteller={state.fields.hersteller ?? ''}
+                          value={state.fields.leergewicht_g ?? ''}
+                          onPick={(grams) => setState((s) => pickSpoolWeight(s, grams))}
                         />
-                        {f.key === 'leergewicht_g' && hasManufacturer && (
-                          <SpoolSuggestions
-                            hersteller={state.fields.hersteller ?? ''}
-                            value={state.fields.leergewicht_g ?? ''}
-                            onPick={(grams) => setState((s) => pickSpoolWeight(s, grams))}
-                          />
-                        )}
-                      </>
-                    )}
-                  </FormField>
-                ))}
+                      )}
+                    </>
+                  )}
+                </FormField>
+              ))}
             </div>
             {computedNet !== undefined ? (
               <div className="rounded-2xl bg-stone-100 p-3 dark:bg-stone-800">
@@ -604,6 +696,21 @@ function ItemForm({ mode, title, back, initial, original }: ItemFormProps) {
         )}
 
         {!isFilament && properties}
+
+        {!isFilament && (
+          <Section title="Kosten">
+            {priceInput(
+              `Preis pro ${state.unit.trim() || 'Stk'}`,
+              liveValue !== null ? (
+                <>
+                  Bestand ≈ <strong className="tabular-nums">{formatPrice(liveValue)}</strong>
+                </>
+              ) : (
+                'Optional. Bei Packungen: Preis ÷ Anzahl, z. B. 12 € für 100 Stk = 0,12.'
+              ),
+            )}
+          </Section>
+        )}
 
         <Section title="Weitere Attribute">
           <p className="muted -mt-2 text-sm">

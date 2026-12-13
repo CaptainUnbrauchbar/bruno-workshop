@@ -3,6 +3,7 @@ import { z } from 'zod';
 import de from 'zod/v4/locales/de.js';
 import { MAX_CATEGORY_FIELDS, MAX_SUMMARY_KEYS } from './categories';
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from './password';
+import { PRICE_MAX } from './price';
 
 // Fehlermeldungen von zod auf Deutsch (gilt global für Client und Worker).
 z.config(de());
@@ -62,6 +63,14 @@ const nameField = z
   .max(200, { error: 'Name ist zu lang (max. 200 Zeichen)' });
 const notesField = z.string().max(5000).nullable();
 const amountField = z.number().min(0, { error: 'Darf nicht negativ sein' }).max(1e9);
+const PRICE_DESCRIPTION =
+  'Kaufpreis in Euro. Bauteil: je Einheit (`unit`). Filament: die ganze Spule, Bezug ist `nenngewicht_g`. ' +
+  '`null` = unbekannt.';
+const priceField = z
+  .number()
+  .min(0, { error: 'Darf nicht negativ sein' })
+  .max(PRICE_MAX, { error: 'Preis ist zu hoch' })
+  .nullable();
 
 export const ErrorCodeSchema = z.enum([
   'not_found',
@@ -146,6 +155,7 @@ export const ItemSchema = z
     min_quantity: z.number().nullable(),
     stock_level: StockLevelSchema.nullable(),
     unit: z.string(),
+    price: z.number().nullable().meta({ description: PRICE_DESCRIPTION, example: 0.12 }),
     image_key: z.string().nullable(),
     notes: z.string().nullable(),
     attributes: AttributesSchema,
@@ -170,6 +180,9 @@ const itemFields = {
   min_quantity: amountField.nullable(),
   stock_level: StockLevelSchema.nullable(),
   unit: z.string().trim().min(1).max(20),
+  price: priceField.meta({
+    description: `${PRICE_DESCRIPTION} Bis 4 Nachkommastellen, wird darauf gerundet.`,
+  }),
   notes: notesField,
   attributes: AttributesSchema,
 };
@@ -186,6 +199,7 @@ export const ItemCreateSchema = z
     unit: itemFields.unit.optional().meta({
       description: 'Standard: Einheit der Kategorie bzw. `Stk`. Bei Filament immer `g`.',
     }),
+    price: itemFields.price.optional(),
     notes: itemFields.notes.optional(),
     attributes: itemFields.attributes.default({}),
   })
@@ -197,6 +211,7 @@ export const ItemCreateSchema = z
       location_id: 2,
       quantity: 100,
       min_quantity: 20,
+      price: 0.04,
       attributes: { gewinde: 'M3', form: 'Sechskant', material: 'Edelstahl A2' },
     },
   });

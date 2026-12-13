@@ -177,6 +177,35 @@ describe('itemToForm', () => {
   });
 });
 
+describe('Preis', () => {
+  it('leer = null, Komma-Zahl wird gelesen', () => {
+    expect(formToPayload(index, form()).payload.price).toBeNull();
+    expect(formToPayload(index, form({ price: '0,12' })).payload.price).toBe(0.12);
+    expect(formToPayload(index, form({ price: ' 24.99 ' })).payload.price).toBe(24.99);
+  });
+
+  it('ungültig, negativ oder zu hoch: Fehler am Feld', () => {
+    expect(formToPayload(index, form({ price: 'teuer' })).errors.price).toBe('Bitte eine Zahl eingeben');
+    expect(formToPayload(index, form({ price: '-1' })).errors.price).toBe('Darf nicht negativ sein');
+    expect(formToPayload(index, form({ price: '2000000' })).errors.price).toBe('Preis ist zu hoch');
+  });
+
+  it('gilt auch bei geschätztem Bestand und bei Filament', () => {
+    const estimated = setStockMode(form({ category: 'Schrauben', price: '0,05' }), 'estimate');
+    expect(formToPayload(index, estimated).payload.price).toBe(0.05);
+    const filament = { ...emptyForm(index, { item_type: 'filament' }), name: 'PLA', price: '19,99' };
+    expect(formToPayload(index, filament).payload).toMatchObject({ price: 19.99, unit: 'g' });
+  });
+
+  it('Bearbeiten: vorhandener Preis kommt ins Formular und unverändert zurück', () => {
+    const item = makeItem({ id: 3, name: 'Lager', price: 0.45 });
+    const state = itemToForm(index, item);
+    expect(state.price).toBe('0,45');
+    expect(formToPayload(index, state, item).payload.price).toBe(0.45);
+    expect(itemToForm(index, makeItem({ id: 4, name: 'Ohne' })).price).toBe('');
+  });
+});
+
 describe('formToPayload', () => {
   it('prüft Name und Mengen', () => {
     const { errors } = formToPayload(index, form({ name: '  ', quantity: 'viel', min_quantity: '-1' }));

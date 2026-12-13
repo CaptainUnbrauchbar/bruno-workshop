@@ -11,6 +11,7 @@ import {
 } from '../../shared/categories';
 import { numberAttribute } from '../../shared/filament';
 import { parseNumber, toInputString } from '../../shared/format';
+import { PRICE_MAX } from '../../shared/price';
 import { SPOOL_BRANDS, spoolsFor } from '../../shared/spools';
 import type {
   AttributeValue,
@@ -44,6 +45,8 @@ export interface ItemFormState {
   /** Zählen/Schätzen folgt noch der Vorlage (bis man selbst umschaltet oder ein Teil bearbeitet). */
   autoStockMode: boolean;
   unit: string;
+  /** Kaufpreis in Euro als Eingabetext: Bauteil je Einheit, Filament je Spule. Leer = unbekannt. */
+  price: string;
   notes: string;
   /** Werte der Vorlagenfelder (als Text, wie im Eingabefeld). */
   fields: Record<string, string>;
@@ -110,6 +113,7 @@ export function emptyForm(
     stock_level: defaultStockLevel(item_type, template),
     autoStockMode: true,
     unit: defaultUnit(item_type, template),
+    price: '',
     notes: '',
     fields: defaultFieldValues(template),
     extras: [],
@@ -138,6 +142,7 @@ export function itemToForm(index: CategoryIndex, item: Item): ItemFormState {
     stock_level: item.stock_level,
     autoStockMode: false,
     unit: item.unit,
+    price: item.price === null ? '' : toInputString(item.price),
     notes: item.notes ?? '',
     fields,
     extras,
@@ -324,6 +329,10 @@ export function formToPayload(index: CategoryIndex, state: ItemFormState, origin
   const minQuantity = parseAmount(state.min_quantity, false);
   if (minQuantity.error && !estimated) errors.min_quantity = minQuantity.error;
 
+  const price = parseAmount(state.price, false);
+  if (price.error) errors.price = price.error;
+  else if (price.value !== null && price.value > PRICE_MAX) errors.price = 'Preis ist zu hoch';
+
   const { attributes, errors: attributeErrors } = collectAttributes(index, state);
   Object.assign(errors, attributeErrors);
 
@@ -338,6 +347,7 @@ export function formToPayload(index: CategoryIndex, state: ItemFormState, origin
     min_quantity: minQuantity.error ? (original?.min_quantity ?? null) : minQuantity.value,
     stock_level: estimated ? state.stock_level : null,
     unit,
+    price: price.value,
     notes: state.notes.trim() === '' ? null : state.notes.trim(),
     attributes,
   };

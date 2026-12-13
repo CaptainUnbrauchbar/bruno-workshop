@@ -149,6 +149,67 @@ describe('CRUD /api/items', () => {
   });
 });
 
+describe('Preis', () => {
+  it('Seed: Preise je Stk und je Spule, sonst null', async () => {
+    const { items } = await json<{ items: Item[] }>(await api('/api/items'));
+    const price = (id: number) => items.find((i) => i.id === id)?.price;
+    expect(price(1)).toBe(0.08);
+    expect(price(7)).toBe(22.99);
+    expect(price(2)).toBeNull();
+  });
+
+  it('anlegen, ändern, per null löschen; PATCH ohne price lässt ihn stehen', async () => {
+    const created = await json<Item>(
+      await api('/api/items', { method: 'POST', body: { name: 'Mutter M4', price: 0.04 } }),
+    );
+    expect(created.price).toBe(0.04);
+    expect(
+      (await json<Item>(await api('/api/items', { method: 'POST', body: { name: 'X' } }))).price,
+    ).toBeNull();
+
+    const renamed = await json<Item>(
+      await api(`/api/items/${created.id}`, { method: 'PATCH', body: { name: 'Mutter M4 A2' } }),
+    );
+    expect(renamed.price).toBe(0.04);
+    const changed = await json<Item>(
+      await api(`/api/items/${created.id}`, { method: 'PATCH', body: { price: 0.05 } }),
+    );
+    expect(changed.price).toBe(0.05);
+    const cleared = await json<Item>(
+      await api(`/api/items/${created.id}`, { method: 'PATCH', body: { price: null } }),
+    );
+    expect(cleared.price).toBeNull();
+  });
+
+  it('Filament: Preis der Spule bleibt beim Wiegen und Anpassen erhalten', async () => {
+    await api('/api/items/7/weigh', { method: 'POST', body: { bruttogewicht_g: 800 } });
+    await api('/api/items/7/adjust', { method: 'POST', body: { delta: -50 } });
+    const item = await json<Item>(await api('/api/items/7'));
+    expect(item).toMatchObject({ price: 22.99, quantity: 500 });
+  });
+
+  it('rundet auf 4 Nachkommastellen, negativ oder zu hoch → 400', async () => {
+    const rounded = await json<Item>(
+      await api('/api/items/2', { method: 'PATCH', body: { price: 0.123456 } }),
+    );
+    expect(rounded.price).toBe(0.1235);
+
+    const negative = await api('/api/items', { method: 'POST', body: { name: 'X', price: -1 } });
+    expect(negative.status).toBe(400);
+    expect((await json<ErrorResponse>(negative)).error.details?.[0]).toMatchObject({
+      path: 'price',
+      message: 'Darf nicht negativ sein',
+    });
+    const huge = await api('/api/items/2', { method: 'PATCH', body: { price: 5_000_000 } });
+    expect(huge.status).toBe(400);
+  });
+
+  it('steht im Export', async () => {
+    const exported = await json<{ items: Item[] }>(await api('/api/export'));
+    expect(exported.items.find((i) => i.id === 8)?.price).toBe(24.99);
+  });
+});
+
 describe('POST /api/items/:id/adjust', () => {
   it('ändert die Menge um delta', async () => {
     const item = await json<Item>(await api('/api/items/1/adjust', { method: 'POST', body: { delta: -5 } }));

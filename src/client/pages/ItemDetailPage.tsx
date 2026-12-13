@@ -3,7 +3,10 @@
 import { Camera, Copy, MapPin, PackageX, Pencil, Printer, Trash, X } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
+import { numberAttribute } from '../../shared/filament';
 import { formatDateTime, formatNumber, formatQuantity } from '../../shared/format';
+import { formatPrice, pricePerKg, stockValue } from '../../shared/price';
+import type { Item } from '../../shared/schemas';
 import { useCategoryIndex, useDeleteItem, useItem } from '../api/queries';
 import { ColorSwatch } from '../components/ColorSwatch';
 import { ConfirmDialog } from '../components/ConfirmDialog';
@@ -17,6 +20,31 @@ import { ErrorState } from '../components/QueryState';
 import { attributeRows, isValidHex } from '../lib/attributes';
 import { OFFLINE_HINT, useOnline } from '../lib/online';
 import { toast } from '../lib/toast';
+
+/** Zeilen für „Kosten“: Preis, bei Filament Preis je kg, und der Wert des Bestands. */
+function costRows(item: Item): { label: string; value: string }[] {
+  if (item.price === null) return [];
+  const value = stockValue(item);
+  if (item.item_type === 'filament') {
+    const nenn = numberAttribute(item.attributes, 'nenngewicht_g');
+    const perKg = pricePerKg(item.price, nenn);
+    return [
+      {
+        label: 'Preis der Spule',
+        value:
+          nenn !== undefined
+            ? `${formatPrice(item.price)} für ${formatNumber(nenn)} g`
+            : formatPrice(item.price),
+      },
+      ...(perKg !== null ? [{ label: 'Preis je kg', value: formatPrice(perKg) }] : []),
+      ...(value !== null ? [{ label: 'Wert des Rests', value: `≈ ${formatPrice(value)}` }] : []),
+    ];
+  }
+  return [
+    { label: `Preis pro ${item.unit}`, value: formatPrice(item.price) },
+    ...(value !== null ? [{ label: 'Wert des Bestands', value: formatPrice(value) }] : []),
+  ];
+}
 
 export function ItemDetailPage() {
   const params = useParams();
@@ -73,6 +101,7 @@ export function ItemDetailPage() {
   }
 
   const rows = attributeRows(categoryIndex, item);
+  const costs = costRows(item);
 
   return (
     <article className="pb-8">
@@ -165,6 +194,25 @@ export function ItemDetailPage() {
                     )}
                     <span className={row.key === 'farbe_hex' ? 'font-mono' : undefined}>{row.value}</span>
                   </dd>
+                </div>
+              ))}
+            </dl>
+          </section>
+        )}
+
+        {costs.length > 0 && (
+          <section aria-labelledby="cost-heading">
+            <h2
+              id="cost-heading"
+              className="mb-2 text-sm font-semibold tracking-wide text-stone-500 uppercase dark:text-stone-400"
+            >
+              Kosten
+            </h2>
+            <dl className="card divide-y divide-stone-200 dark:divide-stone-800">
+              {costs.map((row) => (
+                <div key={row.label} className="flex min-h-11 items-center justify-between gap-4 px-4 py-2">
+                  <dt className="muted text-sm">{row.label}</dt>
+                  <dd className="text-right font-medium tabular-nums">{row.value}</dd>
                 </div>
               ))}
             </dl>

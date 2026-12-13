@@ -27,7 +27,7 @@ export const IS_LOW_SQL = `(CASE WHEN i.stock_level IS NOT NULL THEN i.stock_lev
   ELSE i.min_quantity IS NOT NULL AND i.quantity <= i.min_quantity END)`;
 
 export const ITEM_COLUMNS = `i.id, i.item_type, i.name, i.category, i.location_id, i.quantity, i.min_quantity,
-  i.stock_level, i.unit, i.image_key, i.notes, i.attributes, i.created_at, i.updated_at,
+  i.stock_level, i.unit, i.price, i.image_key, i.notes, i.attributes, i.created_at, i.updated_at,
   t.path AS location_path,
   ${IS_LOW_SQL} AS is_low`;
 
@@ -66,6 +66,7 @@ export function mapItem(row: ItemRow): Item {
     min_quantity: row.min_quantity,
     stock_level: row.stock_level,
     unit: row.unit,
+    price: row.price,
     image_key: row.image_key,
     notes: row.notes,
     attributes: parseAttributes(row.attributes),
