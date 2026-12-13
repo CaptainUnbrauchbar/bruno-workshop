@@ -15,12 +15,26 @@ import { listLocations } from './locations';
  * that never had a row has no entry there and counts as 0.
  */
 export async function readSequences(db: D1Database): Promise<InventorySequences> {
-  const { results } = await db
-    .prepare('SELECT name, seq FROM sqlite_sequence WHERE name IN (?, ?, ?)')
-    .bind(...INVENTORY_TABLES)
-    .all<{ name: string; seq: number }>();
-  const seq = (table: string) => results.find((row) => row.name === table)?.seq ?? 0;
-  return { locations: seq('locations'), categories: seq('categories'), items: seq('items') };
+  try {
+    const { results } = await db
+      .prepare('SELECT name, seq FROM sqlite_sequence WHERE name IN (?, ?, ?)')
+      .bind(...INVENTORY_TABLES)
+      .all<{ name: string; seq: number }>();
+    const seq = (table: string) => results.find((row) => row.name === table)?.seq ?? 0;
+    return { locations: seq('locations'), categories: seq('categories'), items: seq('items') };
+  } catch {
+    // Reading the internal table is only proven in the local runtime. Should a database refuse it, the export and
+    // the weekly backup must not fail with it: the highest existing ID is a lower bound, and the import adds its
+    // own safety margin on top (import.ts).
+    const row = await db
+      .prepare(
+        `SELECT (SELECT coalesce(max(id), 0) FROM locations) AS locations,
+                (SELECT coalesce(max(id), 0) FROM categories) AS categories,
+                (SELECT coalesce(max(id), 0) FROM items) AS items`,
+      )
+      .first<InventorySequences>();
+    return row ?? { locations: 0, categories: 0, items: 0 };
+  }
 }
 
 /** Alle Orte, Kategorien und Teile in einem Objekt. */
