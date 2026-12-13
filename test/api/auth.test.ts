@@ -56,6 +56,8 @@ describe('Login und Session', () => {
       authenticated: true,
       user: { id: 2, name: 'Max', role: 'user' },
       setup_required: false,
+      language: null,
+      default_language: 'en',
     });
     const header = res.headers.get('Set-Cookie') ?? '';
     expect(header).toMatch(/HttpOnly/);
@@ -80,6 +82,8 @@ describe('Login und Session', () => {
       authenticated: false,
       user: null,
       setup_required: false,
+      language: null,
+      default_language: 'en',
     });
   });
 
@@ -93,10 +97,8 @@ describe('Login und Session', () => {
     const unknown = await loginRequest('Niemand', '9999', '198.51.100.20');
     expect(wrongPin.status).toBe(401);
     expect(unknown.status).toBe(401);
-    expect((await json<ErrorResponse>(wrongPin)).error.message).toBe(
-      'Name oder PIN falsch. Noch 4 Versuche.',
-    );
-    expect((await json<ErrorResponse>(unknown)).error.message).toBe('Name oder PIN falsch. Noch 4 Versuche.');
+    expect((await json<ErrorResponse>(wrongPin)).error.message).toBe('Wrong name or PIN. 4 attempts left.');
+    expect((await json<ErrorResponse>(unknown)).error.message).toBe('Wrong name or PIN. 4 attempts left.');
   });
 
   it('nach 5 Fehlversuchen je Name gesperrt – auch von anderen IPs, andere Namen nicht', async () => {
@@ -130,7 +132,7 @@ describe('Login und Session', () => {
   it('deaktivierter Nutzer: mit richtiger PIN 403, mit falscher 401', async () => {
     const ok = await loginRequest('Tom', '3333');
     expect(ok.status).toBe(403);
-    expect((await json<ErrorResponse>(ok)).error.message).toContain('deaktiviert');
+    expect((await json<ErrorResponse>(ok)).error.message).toContain('deactivated');
     expect(ok.headers.get('Set-Cookie')).toBeNull();
     expect((await loginRequest('Tom', '0000')).status).toBe(401);
   });
@@ -187,7 +189,7 @@ describe('Eigene PIN ändern', () => {
     const wrong = await changePin(cookie, '0000', '424242');
     expect(wrong.status).toBe(400);
     const error = (await json<ErrorResponse>(wrong)).error;
-    expect(error.message).toBe('Die aktuelle PIN stimmt nicht. Noch 4 Versuche.');
+    expect(error.message).toBe('The current PIN is wrong. 4 attempts left.');
     expect(error.details).toEqual([{ path: 'current_pin', message: error.message }]);
 
     expect((await changePin(cookie, '1111', '12')).status).toBe(400);
@@ -268,7 +270,7 @@ describe('Login-Sperre (gehärtet)', () => {
     const res = await loginRequest('Max', '1111', '192.0.2.1');
     expect(res.status).toBe(429);
     expect(Number(res.headers.get('Retry-After'))).toBeGreaterThan(23 * 3600);
-    expect((await json<ErrorResponse>(res)).error.message).toContain('Stunden');
+    expect((await json<ErrorResponse>(res)).error.message).toContain('hours');
   });
 
   it('neue PIN vom Admin hebt die Sperre des Namens auf', async () => {

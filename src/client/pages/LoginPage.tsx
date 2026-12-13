@@ -5,7 +5,8 @@ import { useEffect, useId, useState, type FormEvent } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { errorMessage } from '../api/client';
 import { useAuthStatus, useLogin } from '../api/queries';
-import { APP_NAME } from '../lib/appConfig';
+import { useT } from '../i18n';
+import { appName } from '../lib/appConfig';
 
 /** Nur interne Pfade als Rücksprungziel zulassen (kein Open Redirect). */
 function safeNext(value: string | null): string | null {
@@ -25,6 +26,7 @@ function readLastName(): string {
 }
 
 export function LoginPage() {
+  const t = useT();
   const [params] = useSearchParams();
   const next = safeNext(params.get('next'));
   const navigate = useNavigate();
@@ -47,7 +49,7 @@ export function LoginPage() {
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (name.trim() === '' || pin === '') {
-      setError('Bitte Name und PIN eingeben.');
+      setError(t.login.missing);
       return;
     }
     setError(null);
@@ -71,32 +73,32 @@ export function LoginPage() {
 
   return (
     <div className="flex min-h-dvh items-center justify-center bg-stone-100 px-4 py-10 dark:bg-stone-950">
-      <title>{`Anmelden · ${APP_NAME}`}</title>
+      <title>{`${t.login.title} · ${appName()}`}</title>
       <div className="w-full max-w-sm">
         <div className="mb-8 flex flex-col items-center gap-3 text-center">
           <span className="flex size-16 items-center justify-center rounded-2xl bg-accent-400 text-stone-950 shadow-sm">
             <Printer className="size-8" aria-hidden />
           </span>
-          <h1 className="text-2xl font-bold">{APP_NAME}</h1>
-          <p className="muted text-sm">3D- und Papierdruck einreichen und verfolgen</p>
+          <h1 className="text-2xl font-bold">{appName()}</h1>
+          <p className="muted text-sm">{t.login.tagline}</p>
         </div>
 
         {status.data?.setup_required ? (
           <div role="alert" className="card space-y-2 p-5">
-            <p className="font-semibold">Noch kein Zugang angelegt</p>
+            <p className="font-semibold">{t.login.setupTitle}</p>
             <p className="muted text-sm">
-              Lege den ersten Admin im Projektordner an:{' '}
+              {t.login.setupBefore}{' '}
               <code className="text-stone-800 dark:text-stone-200">
-                npm run user:create -- --name &quot;Dein Name&quot; --admin --remote
+                npm run user:create -- --name &quot;{t.login.setupNamePlaceholder}&quot; --admin --remote
               </code>
-              . Details stehen in <code>docs/DEPLOY.md</code>.
+              . {t.login.setupAfter} <code>docs/DEPLOY.md</code>.
             </p>
           </div>
         ) : (
           <form onSubmit={submit} className="card space-y-4 p-5" noValidate>
             <div>
               <label htmlFor={nameId} className="label">
-                Name
+                {t.login.name}
               </label>
               <input
                 id={nameId}
@@ -112,7 +114,7 @@ export function LoginPage() {
             </div>
             <div>
               <label htmlFor={pinId} className="label">
-                PIN
+                {t.login.pin}
               </label>
               <div className="relative">
                 <input
@@ -134,7 +136,7 @@ export function LoginPage() {
                   type="button"
                   className="btn btn-ghost btn-icon absolute top-1/2 right-1 -translate-y-1/2"
                   onClick={() => setVisible((v) => !v)}
-                  aria-label={visible ? 'PIN verbergen' : 'PIN anzeigen'}
+                  aria-label={visible ? t.login.hidePin : t.login.showPin}
                   aria-pressed={visible}
                 >
                   {visible ? (
@@ -152,7 +154,7 @@ export function LoginPage() {
             )}
             <button type="submit" className="btn btn-primary w-full" disabled={login.isPending}>
               {login.isPending && <LoaderCircle className="size-5 animate-spin" aria-hidden />}
-              {login.isPending ? 'Prüfe …' : 'Anmelden'}
+              {login.isPending ? t.login.checking : t.login.submit}
             </button>
             <button
               type="button"
@@ -160,12 +162,9 @@ export function LoginPage() {
               onClick={() => setNumeric((n) => !n)}
             >
               <Keyboard className="size-4" aria-hidden />
-              {numeric ? 'Tastatur mit Buchstaben' : 'Zahlentastatur'}
+              {numeric ? t.login.letterKeyboard : t.login.numberKeyboard}
             </button>
-            <p className="muted text-center text-xs">
-              Noch keinen Zugang? Frag den Admin. Dieses Gerät bleibt angemeldet, solange du es mindestens
-              alle 180 Tage benutzt.
-            </p>
+            <p className="muted text-center text-xs">{t.login.footer}</p>
           </form>
         )}
       </div>

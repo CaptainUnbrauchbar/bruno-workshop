@@ -5,7 +5,6 @@
 
 import { Box, Camera, FileBox, FileText, LoaderCircle, Undo2, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
-import { formatBytes } from '../../shared/format';
 import {
   FILE_RULES,
   MAX_FILES_PER_JOB,
@@ -16,9 +15,11 @@ import {
   type Printer,
 } from '../../shared/jobs';
 import type { JobFile } from '../../shared/schemas';
+import { useT } from '../i18n';
 import { cn } from '../lib/cn';
+import { formatBytes, formatSize } from '../lib/format';
 import { compressImage } from '../lib/image';
-import { analyzeSimpleModel, formatSize, previewExtension, type MeshStats } from '../lib/model';
+import { analyzeSimpleModel, previewExtension, type MeshStats } from '../lib/model';
 import { toast } from '../lib/toast';
 import { FileKindIcon } from './FileList';
 import { ModelPreviewSheet, type ModelSource } from './ModelPreview';
@@ -79,6 +80,7 @@ export function FilePicker({
   color,
   disabled,
 }: FilePickerProps) {
+  const t = useT();
   const [preview, setPreview] = useState<{
     name: string;
     source: ModelSource;
@@ -96,7 +98,7 @@ export function FilePicker({
     event.target.value = ''; // dieselbe Datei erneut wählbar
     if (files.length === 0) return;
     if (files.length > free) {
-      toast.error(`Höchstens ${MAX_FILES_PER_JOB} Dateien je Auftrag – noch ${Math.max(0, free)} frei.`);
+      toast.error(t.files.tooMany(MAX_FILES_PER_JOB, Math.max(0, free)));
       files.splice(Math.max(0, free));
     }
     const added: PendingFile[] = [];
@@ -105,34 +107,34 @@ export function FilePicker({
       try {
         if (kind === 'image') {
           setBusy(
-            files.length > 1 ? `Verkleinere Foto ${index + 1} von ${files.length} …` : 'Verkleinere Foto …',
+            files.length > 1 ? t.files.shrinkingPhotoOf(index + 1, files.length) : t.files.shrinkingPhoto,
           );
           const { blob, ext } = await compressImage(file);
           added.push({ key: nextKey(), kind, blob, name: replaceExtension(name, ext) });
           continue;
         }
         if (fileKindForName(name) !== kind) {
-          toast.error(
-            `„${name}“: erlaubt sind ${FILE_RULES[kind].extensions.map((e) => `.${e}`).join(', ')}.`,
-          );
+          toast.error(t.files.allowed(name, FILE_RULES[kind].extensions.map((e) => `.${e}`).join(', ')));
           continue;
         }
         if (file.size > FILE_RULES[kind].maxBytes) {
-          toast.error(`„${name}“ ist größer als ${formatBytes(FILE_RULES[kind].maxBytes)}.`);
+          toast.error(t.files.tooLarge(name, formatBytes(FILE_RULES[kind].maxBytes)));
           continue;
         }
         if (file.size === 0) {
-          toast.error(`„${name}“ ist leer.`);
+          toast.error(t.files.empty(name));
           continue;
         }
         if (kind === 'model' && previewExtension(name)) {
-          setBusy(files.length > 1 ? `Prüfe Modell ${index + 1} von ${files.length} …` : 'Prüfe Modell …');
+          setBusy(
+            files.length > 1 ? t.files.checkingModelOf(index + 1, files.length) : t.files.checkingModel,
+          );
           added.push({ key: nextKey(), kind, blob: file, name, stats: await modelStats(file, name) });
           continue;
         }
         added.push({ key: nextKey(), kind, blob: file, name });
       } catch (err) {
-        toast.error(`„${name}“: ${err instanceof Error ? err.message : 'konnte nicht verarbeitet werden.'}`);
+        toast.error(t.files.failed(name, err instanceof Error ? err.message : null));
       }
     }
     setBusy(null);
@@ -146,9 +148,21 @@ export function FilePicker({
     ref: typeof modelRef;
     accept: string;
   }[] = [
-    { kind: 'model', label: '3D-Modell', icon: FileBox, ref: modelRef, accept: '.stl,.3mf,.obj,.step,.stp' },
-    { kind: 'image', label: 'Foto', icon: Camera, ref: photoRef, accept: 'image/*' },
-    { kind: 'document', label: 'PDF', icon: FileText, ref: pdfRef, accept: 'application/pdf,.pdf' },
+    {
+      kind: 'model',
+      label: t.api.fileKind.model,
+      icon: FileBox,
+      ref: modelRef,
+      accept: '.stl,.3mf,.obj,.step,.stp',
+    },
+    { kind: 'image', label: t.api.fileKind.image, icon: Camera, ref: photoRef, accept: 'image/*' },
+    {
+      kind: 'document',
+      label: t.api.fileKind.document,
+      icon: FileText,
+      ref: pdfRef,
+      accept: 'application/pdf,.pdf',
+    },
   ];
   // Passende Datei-Art zuerst: beim 3D-Druck das Modell, beim Papierdruck das PDF.
   const ordered = printer === '3d' ? buttons : [buttons[2], buttons[1], buttons[0]];
@@ -179,13 +193,12 @@ export function FilePicker({
             accept={b.accept}
             className="hidden"
             onChange={(e) => void handle(e, b.kind)}
-            aria-label={`${b.label} auswählen`}
+            aria-label={t.files.choose(b.label)}
           />
         ))}
       </div>
       <p className="muted text-xs">
-        3D-Modelle (STL, 3MF, OBJ, STEP) bis {formatBytes(FILE_RULES.model.maxBytes)}, PDFs bis{' '}
-        {formatBytes(FILE_RULES.document.maxBytes)}. Fotos werden automatisch verkleinert.
+        {t.files.limits(formatBytes(FILE_RULES.model.maxBytes), formatBytes(FILE_RULES.document.maxBytes))}
       </p>
 
       {busy && (
@@ -217,7 +230,7 @@ export function FilePicker({
                   <span className="block truncate text-sm font-medium">{file.filename}</span>
                   <span className="muted block text-xs">
                     {removed
-                      ? 'wird beim Speichern entfernt'
+                      ? t.files.removedOnSave
                       : [formatBytes(file.size), file.size_mm && formatSize(file.size_mm)]
                           .filter(Boolean)
                           .join(' · ')}
@@ -237,7 +250,7 @@ export function FilePicker({
                             : null,
                       })
                     }
-                    aria-label={`3D-Vorschau von ${file.filename}`}
+                    aria-label={t.files.previewOf(file.filename)}
                   >
                     <Box className="size-4" />
                   </button>
@@ -247,7 +260,7 @@ export function FilePicker({
                   className="btn btn-ghost btn-icon btn-sm"
                   onClick={() => onToggleExisting?.(file.id)}
                   disabled={disabled}
-                  aria-label={removed ? `${file.filename} behalten` : `${file.filename} entfernen`}
+                  aria-label={removed ? t.files.keep(file.filename) : t.files.remove(file.filename)}
                 >
                   {removed ? <Undo2 className="size-4" /> : <X className="size-4" />}
                 </button>
@@ -267,7 +280,7 @@ export function FilePicker({
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-sm font-medium">{file.name}</span>
                 <span className="muted block text-xs">
-                  {['neu', formatBytes(file.blob.size), file.stats && formatSize(file.stats.sizeMm)]
+                  {[t.files.newFile, formatBytes(file.blob.size), file.stats && formatSize(file.stats.sizeMm)]
                     .filter(Boolean)
                     .join(' · ')}
                 </span>
@@ -279,7 +292,7 @@ export function FilePicker({
                   onClick={() =>
                     setPreview({ name: file.name, source: { blob: file.blob }, stats: file.stats ?? null })
                   }
-                  aria-label={`3D-Vorschau von ${file.name}`}
+                  aria-label={t.files.previewOf(file.name)}
                 >
                   <Box className="size-4" />
                 </button>
@@ -289,7 +302,7 @@ export function FilePicker({
                 className="btn btn-ghost btn-icon btn-sm"
                 onClick={() => onRemove(file.key)}
                 disabled={disabled}
-                aria-label={`${file.name} entfernen`}
+                aria-label={t.files.remove(file.name)}
               >
                 <X className="size-4" />
               </button>

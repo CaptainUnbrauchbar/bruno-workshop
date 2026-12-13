@@ -1,23 +1,25 @@
 import { Monitor, Moon, Sun } from 'lucide-react';
 import { useSyncExternalStore } from 'react';
+import { useT } from '../i18n';
 import { cn } from '../lib/cn';
 import { getThemePreference, setThemePreference, subscribeTheme, type ThemePreference } from '../lib/theme';
 
-const options: { value: ThemePreference; label: string; icon: typeof Sun }[] = [
-  { value: 'system', label: 'System', icon: Monitor },
-  { value: 'light', label: 'Hell', icon: Sun },
-  { value: 'dark', label: 'Dunkel', icon: Moon },
+const options: { value: ThemePreference; icon: typeof Sun }[] = [
+  { value: 'system', icon: Monitor },
+  { value: 'light', icon: Sun },
+  { value: 'dark', icon: Moon },
 ];
 
 export function ThemeToggle() {
+  const t = useT();
   const current = useSyncExternalStore(subscribeTheme, getThemePreference);
   return (
     <div
       role="radiogroup"
-      aria-label="Darstellung"
+      aria-label={t.theme.label}
       className="grid grid-cols-3 gap-1 rounded-2xl bg-stone-200 p-1 dark:bg-stone-800"
     >
-      {options.map(({ value, label, icon: Icon }) => (
+      {options.map(({ value, icon: Icon }) => (
         <button
           key={value}
           type="button"
@@ -32,7 +34,7 @@ export function ThemeToggle() {
           )}
         >
           <Icon className="size-4" aria-hidden />
-          {label}
+          {t.theme[value]}
         </button>
       ))}
     </div>

@@ -3,13 +3,14 @@
 import { ArrowDown, ArrowUp, ChevronRight, LoaderCircle, MessageSquare, Paperclip, User } from 'lucide-react';
 import { memo } from 'react';
 import { Link } from 'react-router';
-import { formatRelative } from '../../shared/format';
-import { NEXT_STATUS_ACTION, STATUS_LABELS, fileUrl, nextStatus } from '../../shared/jobs';
+import { fileUrl, nextStatus } from '../../shared/jobs';
 import type { Job, QueueSummary } from '../../shared/schemas';
 import { useAdminUpdateJob, useMoveJob } from '../api/queries';
+import { useT } from '../i18n';
 import { cn } from '../lib/cn';
+import { formatRelative } from '../lib/format';
 import { positionText } from '../lib/jobs';
-import { OFFLINE_HINT, useOnline } from '../lib/online';
+import { useOnline } from '../lib/online';
 import { toast } from '../lib/toast';
 import { ApiLabel, DueLabel, PositionBox, PrinterLabel, STATUS_ICONS } from './JobBadges';
 
@@ -29,13 +30,14 @@ interface JobCardProps {
 }
 
 function AdminActions({ job, isFirst, isLast }: { job: Job; isFirst?: boolean; isLast?: boolean }) {
+  const t = useT();
   const update = useAdminUpdateJob();
   const move = useMoveJob();
   const online = useOnline();
   const next = nextStatus(job.status);
   const NextIcon = next ? STATUS_ICONS[next] : null;
   const busy = update.isPending || move.isPending;
-  const title = online ? undefined : OFFLINE_HINT;
+  const title = online ? undefined : t.common.offlineHint;
 
   return (
     <div className="flex items-center gap-2 border-t border-stone-200 px-3 py-2 dark:border-stone-800">
@@ -48,7 +50,7 @@ function AdminActions({ job, isFirst, isLast }: { job: Job; isFirst?: boolean; i
           onClick={() =>
             update.mutate(
               { id: job.id, patch: { status: next } },
-              { onSuccess: () => toast.success(`„${job.title}“: ${STATUS_LABELS[next]}`) },
+              { onSuccess: () => toast.success(t.jobs.statusToast(job.title, t.api.status[next])) },
             )
           }
         >
@@ -57,7 +59,7 @@ function AdminActions({ job, isFirst, isLast }: { job: Job; isFirst?: boolean; i
           ) : (
             <NextIcon className="size-4" aria-hidden />
           )}
-          {NEXT_STATUS_ACTION[job.status]}
+          {t.jobs.nextAction[job.status]}
         </button>
       )}
       {job.status === 'queued' && (
@@ -65,7 +67,7 @@ function AdminActions({ job, isFirst, isLast }: { job: Job; isFirst?: boolean; i
           <button
             type="button"
             className="btn btn-sm btn-secondary btn-icon"
-            aria-label="Einen Platz nach vorn"
+            aria-label={t.jobs.moveUp}
             disabled={busy || !online || isFirst}
             title={title}
             onClick={() => move.mutate({ id: job.id, direction: 'up' })}
@@ -75,7 +77,7 @@ function AdminActions({ job, isFirst, isLast }: { job: Job; isFirst?: boolean; i
           <button
             type="button"
             className="btn btn-sm btn-secondary btn-icon"
-            aria-label="Einen Platz nach hinten"
+            aria-label={t.jobs.moveDown}
             disabled={busy || !online || isLast}
             title={title}
             onClick={() => move.mutate({ id: job.id, direction: 'down' })}
@@ -98,6 +100,7 @@ export const JobCard = memo(function JobCard({
   isFirst,
   isLast,
 }: JobCardProps) {
+  const t = useT();
   const thumb = job.files.find((f) => f.kind === 'image' && !f.deleted_at);
   const liveFiles = job.files.filter((f) => !f.deleted_at).length;
   const done = job.status === 'done';
@@ -115,7 +118,7 @@ export const JobCard = memo(function JobCard({
         <PositionBox job={job} className="size-14" />
         <div className="min-w-0 flex-1">
           <h3 className="line-clamp-2 leading-snug font-semibold break-words hyphens-auto">{job.title}</h3>
-          <p className="muted mt-0.5 text-sm">{positionText(job, queues)}</p>
+          <p className="muted mt-0.5 text-sm">{positionText(job, queues, t)}</p>
           <div className="muted mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
             {showOwner && (
               <span className="inline-flex items-center gap-1 font-semibold text-stone-700 dark:text-stone-300">
@@ -136,7 +139,7 @@ export const JobCard = memo(function JobCard({
             {job.unread_count > 0 ? (
               <span className="inline-flex items-center gap-1 rounded-full bg-accent-400 px-2 py-0.5 font-semibold text-stone-950">
                 <MessageSquare className="size-3.5" aria-hidden />
-                {job.unread_count === 1 ? '1 neue Nachricht' : `${job.unread_count} neue Nachrichten`}
+                {t.jobs.newMessages(job.unread_count)}
               </span>
             ) : (
               job.comment_count > 0 && (

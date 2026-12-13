@@ -108,9 +108,11 @@ describe('STL und OBJ', () => {
 
 describe('Formatierung', () => {
   it('Maße und Volumen auf Deutsch', () => {
-    expect(formatSize([42, 18, 12.54])).toBe('42 × 18 × 12,5 mm');
-    expect(formatVolume(6)).toBe('6 cm³');
-    expect(formatVolume(12.34)).toBe('12,3 cm³');
-    expect(formatVolume(0.034)).toBe('0,03 cm³');
+    expect(formatSize([42, 18, 12.54], 'de')).toBe('42 × 18 × 12,5 mm');
+    expect(formatSize([42, 18, 12.54], 'en')).toBe('42 × 18 × 12.5 mm');
+    expect(formatVolume(6, 'de')).toBe('6 cm³');
+    expect(formatVolume(12.34, 'de')).toBe('12,3 cm³');
+    expect(formatVolume(0.034, 'de')).toBe('0,03 cm³');
+    expect(formatVolume(1234.5, 'en')).toBe('1,234.5 cm³');
   });
 });

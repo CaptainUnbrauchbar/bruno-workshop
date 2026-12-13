@@ -35,7 +35,7 @@ export async function createApiToken(
     .bind(actor.id)
     .first<{ n: number }>();
   if ((count?.n ?? 0) >= MAX_TOKENS_PER_USER) {
-    throw validationError(`Höchstens ${MAX_TOKENS_PER_USER} Tokens. Lösch erst ein altes.`);
+    throw validationError((m) => m.errors.tooManyTokens(MAX_TOKENS_PER_USER));
   }
   const token = API_TOKEN_PREFIX + newSessionToken();
   const prefix = token.slice(0, PREFIX_LENGTH);
@@ -55,7 +55,7 @@ export async function deleteApiToken(db: D1Database, actor: SessionUser, id: num
     .prepare('DELETE FROM api_tokens WHERE id = ? AND user_id = ?')
     .bind(id, actor.id)
     .run();
-  if (!result.meta.changes) throw notFound(`Token #${id} wurde nicht gefunden.`);
+  if (!result.meta.changes) throw notFound((m) => m.errors.tokenNotFound(id));
 }
 
 /** Person zu einem Bearer-Token (nur aktive Zugänge) oder `null`. Merkt sich die letzte Nutzung (höchstens stündlich). */

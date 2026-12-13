@@ -14,8 +14,11 @@ import { findSession, renewSession, type SessionInfo } from '../services/session
 import { forbidden, unauthorized } from './errors';
 import { SESSION_COOKIE, SESSION_MAX_AGE_SECONDS, SESSION_RENEW_AFTER_SECONDS } from './session';
 
-/** Ohne Anmeldung erreichbar: Login-Seite braucht Status, Login und Logout. */
-const PUBLIC_PATHS = new Set(['/api/auth/login', '/api/auth/logout', '/api/auth/me']);
+/** Ohne Anmeldung erreichbar: Login-Seite braucht Status (nur lesen), Login und Logout. */
+function isPublic(method: string, path: string): boolean {
+  if (path === '/api/auth/me') return method === 'GET';
+  return path === '/api/auth/login' || path === '/api/auth/logout';
+}
 
 // Prüft bei schreibenden Anfragen mit Formular-/Text-Body (oder ganz ohne Content-Type) Origin bzw.
 // Sec-Fetch-Site. JSON- und Datei-Uploads von fremden Seiten scheitern ohnehin am CORS-Preflight; SameSite=Lax
@@ -45,13 +48,13 @@ export async function authenticate(c: Context<AppEnv>): Promise<(SessionInfo & {
 }
 
 export const requireAuth = createMiddleware<AppEnv>(async (c, next) => {
-  if (PUBLIC_PATHS.has(c.req.path)) return next();
+  if (isPublic(c.req.method, c.req.path)) return next();
 
   const header = c.req.header('Authorization');
   if (header !== undefined) {
     const match = /^Bearer\s+(\S+)$/i.exec(header.trim());
     const user = match?.[1] ? await findApiTokenUser(c.env.DB, match[1]) : null;
-    if (!user) throw unauthorized('Ungültiges oder widerrufenes API-Token.');
+    if (!user) throw unauthorized((m) => m.errors.invalidToken);
     // Kein Cookie im Spiel → keine CSRF-Gefahr.
     c.set('user', user);
     c.set('sessionTokenHash', '');
@@ -60,7 +63,7 @@ export const requireAuth = createMiddleware<AppEnv>(async (c, next) => {
   }
 
   const session = await authenticate(c);
-  if (!session) throw unauthorized('Bitte anmelden.');
+  if (!session) throw unauthorized();
 
   c.set('user', session.user);
   c.set('sessionTokenHash', session.tokenHash);
@@ -73,15 +76,13 @@ export const requireAuth = createMiddleware<AppEnv>(async (c, next) => {
   return csrfCheck(c, next);
 });
 
-/** Nur mit Session (im Browser), nicht per API-Token: PIN ändern, Tokens verwalten. */
+/** Nur mit Session (im Browser), nicht per API-Token: PIN und Sprache ändern, Tokens verwalten. */
 export const requireSession = createMiddleware<AppEnv>(async (c, next) => {
-  if (c.get('authMethod') !== 'session') {
-    throw forbidden('Das geht nur angemeldet in der App, nicht mit einem API-Token.');
-  }
+  if (c.get('authMethod') !== 'session') throw forbidden((m) => m.errors.sessionOnly);
   return next();
 });
 
 export const requireAdmin = createMiddleware<AppEnv>(async (c, next) => {
-  if (c.get('user').role !== 'admin') throw forbidden('Dieser Bereich ist nur für Admins.');
+  if (c.get('user').role !== 'admin') throw forbidden((m) => m.errors.adminOnly);
   return next();
 });

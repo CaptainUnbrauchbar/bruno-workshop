@@ -1,0 +1,726 @@
+// UI-Texte, Deutsch in Du-Form (Form von en.ts; ein fehlender oder überzähliger Schlüssel ist ein Typfehler).
+
+import type { UiMessages } from './en';
+import { formatNumber } from '../../shared/i18n/core';
+import { FILE_RETENTION_DAYS, PIN_MAX, PIN_MIN } from '../../shared/jobs';
+
+const common = {
+  loading: 'Lade …',
+  cancel: 'Abbrechen',
+  close: 'Schließen',
+  back: 'Zurück',
+  save: 'Speichern',
+  delete: 'Löschen',
+  pleaseWait: 'Bitte warten …',
+  later: 'Später',
+  retry: 'Erneut versuchen',
+  loadFailed: 'Laden fehlgeschlagen',
+  unknownError: 'Unbekannter Fehler',
+  dismissMessage: 'Meldung schließen',
+  admin: 'Admin',
+  signedIn: 'Angemeldet',
+  search: 'Suchen …',
+  clearSearch: 'Suche leeren',
+  offlineHint: 'Offline – Änderungen brauchen eine Verbindung.',
+  networkError: 'Keine Verbindung zum Server. Bist du offline?',
+  unexpectedResponse: (status: number) => `Unerwartete Antwort vom Server (HTTP ${status}).`,
+} satisfies UiMessages['common'];
+
+const nav = {
+  main: 'Hauptnavigation',
+  myJobs: 'Meine Aufträge',
+  mine: 'Meine',
+  new: 'Neu',
+  newJob: 'Neuer Auftrag',
+  queue: 'Warteschlange',
+  users: 'Nutzer',
+  more: 'Mehr',
+} satisfies UiMessages['nav'];
+
+const app = {
+  notFoundTitle: 'Seite nicht gefunden',
+  notFoundText: 'Diese Adresse gibt es in der App nicht.',
+  toMyJobs: 'Zu meinen Aufträgen',
+  adminOnlyTitle: 'Nur für Admins',
+  adminOnlyText: 'Dieser Bereich ist für die Verwaltung der Warteschlange.',
+  errorTitle: 'Da ist etwas schiefgegangen',
+  reload: 'App neu laden',
+  updateAvailable: 'Neue Version verfügbar',
+  updateReload: 'Neu laden',
+  offlineBanner: 'Offline – du siehst den zuletzt geladenen Stand. Ändern geht erst wieder mit Verbindung.',
+  loadingJobs: 'Lade Aufträge …',
+  searchJobs: 'Aufträge durchsuchen',
+} satisfies UiMessages['app'];
+
+const theme = {
+  label: 'Darstellung',
+  system: 'System',
+  light: 'Hell',
+  dark: 'Dunkel',
+} satisfies UiMessages['theme'];
+
+const activity = {
+  title: 'Verlauf',
+  deleteMessage: 'Nachricht löschen',
+  you: 'Du',
+  deletedPerson: 'Gelöschte Person',
+  submitted: 'Eingereicht',
+  submittedBy: (name: string | null) => `Eingereicht von ${name}`,
+  loading: 'Lade Verlauf',
+  loadFailed: 'Verlauf nicht geladen.',
+  admin: 'dem Admin',
+  messageTo: (partner: string | null) => `Nachricht an ${partner}`,
+  notifiesAdmin: 'Der Admin bekommt eine Benachrichtigung.',
+  notifiesUser: (name: string | null) => `${name} bekommt eine Benachrichtigung.`,
+  send: 'Senden',
+  deleteTitle: 'Nachricht löschen?',
+  deleteText: (body: string) => `„${body}“ wird für alle entfernt.`,
+} satisfies UiMessages['activity'];
+
+const jobs = {
+  nextAction: { queued: 'Druck starten', printing: 'Fertig', done: 'Abgeholt' },
+  filter: { open: 'Offen', queued: 'Wartet', printing: 'Im Druck', done: 'Abholbereit', closed: 'Archiv' },
+  place: (position: number) => `Platz ${position}`,
+  placeOf: (position: number, total: number) => `Platz ${position} von ${total}`,
+  placeShort: 'Platz',
+  printingNow: 'Wird gerade gedruckt',
+  readyNow: 'Fertig – bereit zum Abholen',
+  sentence: (p: {
+    position: string;
+    printer: string;
+    ahead: number;
+    own: boolean;
+    printing: number;
+    viaApi: boolean;
+  }) => {
+    const ahead =
+      p.ahead === 0
+        ? p.own
+          ? 'Du bist als Nächstes dran'
+          : 'Als Nächstes dran'
+        : `${p.ahead} ${p.ahead === 1 ? 'Auftrag ist' : 'Aufträge sind'} ${p.own ? 'vor dir' : 'davor'}`;
+    const printing =
+      p.printing === 1
+        ? ', einer wird gerade gedruckt'
+        : p.printing > 1
+          ? `, ${p.printing} werden gerade gedruckt`
+          : '';
+    const api = p.viaApi ? ' Über die API eingereicht: Neue Aufträge aus der App haben Vorrang.' : '';
+    return `${p.position} beim ${p.printer}. ${ahead}${printing}.${api}`;
+  },
+  due: (days: number) =>
+    days === 0
+      ? 'heute'
+      : days === 1
+        ? 'morgen'
+        : days > 1
+          ? `in ${days} Tagen`
+          : days === -1
+            ? 'seit gestern überfällig'
+            : `seit ${-days} Tagen überfällig`,
+  dueBy: (date: string) => `bis ${date}`,
+  viaApi: 'per API',
+  viaApiTitle: 'Über die API eingereicht – Aufträge aus der App haben Vorrang',
+  newMessages: (n: number) => (n === 1 ? '1 neue Nachricht' : `${n} neue Nachrichten`),
+  statusToast: (title: string, status: string) => `„${title}“: ${status}`,
+  moveUp: 'Einen Platz nach vorn',
+  moveDown: 'Einen Platz nach hinten',
+} satisfies UiMessages['jobs'];
+
+const login = {
+  title: 'Anmelden',
+  tagline: '3D- und Papierdruck einreichen und verfolgen',
+  setupTitle: 'Noch kein Zugang angelegt',
+  setupBefore: 'Lege den ersten Admin im Projektordner an:',
+  setupNamePlaceholder: 'Dein Name',
+  setupAfter: 'Details stehen in',
+  name: 'Name',
+  pin: 'PIN',
+  hidePin: 'PIN verbergen',
+  showPin: 'PIN anzeigen',
+  missing: 'Bitte Name und PIN eingeben.',
+  checking: 'Prüfe …',
+  submit: 'Anmelden',
+  letterKeyboard: 'Tastatur mit Buchstaben',
+  numberKeyboard: 'Zahlentastatur',
+  footer:
+    'Noch keinen Zugang? Frag den Admin. Dieses Gerät bleibt angemeldet, solange du es mindestens alle 180 Tage benutzt.',
+} satisfies UiMessages['login'];
+
+const myJobs = {
+  title: 'Meine Aufträge',
+  emptyTitle: 'Noch keine Aufträge',
+  emptyAction: 'Ersten Auftrag einreichen',
+  emptyText:
+    'Beschreibe, was gedruckt werden soll, und häng Links, STL-Dateien oder Fotos an. Hier siehst du dann, wann du dran bist.',
+  ready: (n: number) =>
+    n === 1
+      ? 'Ein Auftrag ist fertig und kann abgeholt werden.'
+      : `${n} Aufträge sind fertig und können abgeholt werden.`,
+  open: 'Offen',
+  nothingOpen: 'Gerade nichts offen.',
+  archive: 'Archiv',
+  showAllArchive: (n: number) => `Alle ${n} im Archiv anzeigen`,
+  greeting: (name: string, open: number) => `Hallo ${name}${open > 0 ? ` · ${open} offen` : ''}`,
+  newJob: 'Neuen Auftrag einreichen',
+} satisfies UiMessages['myJobs'];
+
+const more = {
+  title: 'Mehr',
+  account: 'Konto',
+  user: 'Nutzer',
+  changePin: 'PIN ändern',
+  changePinHint: 'Andere Geräte werden dabei abgemeldet',
+  language: 'Sprache',
+  languageDefault: (name: string) => `App-Standard (${name})`,
+  languageHint: 'Gilt auf allen deinen Geräten.',
+  languageSaved: (name: string) => `Sprache: ${name}`,
+  logout: 'Abmelden',
+  logoutHint: 'Dieses Gerät abmelden und den Offline-Speicher leeren',
+  notifications: 'Benachrichtigungen',
+  scripts: 'Für Skripte und KI-Agenten',
+  admin: 'Verwaltung',
+  manageUsers: 'Nutzer verwalten',
+  manageUsersHint: 'Zugänge anlegen, PIN zurücksetzen, sperren',
+  storage: 'Speicher & Backups',
+  storageHint: 'Dateien aufräumen, Backups herunterladen',
+  apiDocs: 'API-Beschreibung',
+  apiDocsHint: 'OpenAPI für Skripte und KI-Agenten',
+  appearance: 'Darstellung',
+  howItWorks: 'So läuft’s',
+  statusHelp: {
+    queued: 'Dein Auftrag steht in der Schlange. Solange kannst du ihn noch ändern oder zurückziehen.',
+    printing: 'Läuft gerade auf dem Drucker.',
+    done: 'Fertig gedruckt – bitte abholen.',
+    picked_up: `Erledigt. Der Auftrag bleibt in deinem Archiv, angehängte Dateien werden nach ${FILE_RETENTION_DAYS} Tagen gelöscht.`,
+    rejected: 'Geht so nicht. Der Verlauf sagt, warum – antworte dort, wenn du Fragen hast.',
+  },
+} satisfies UiMessages['more'];
+
+const pin = {
+  title: 'PIN ändern',
+  description: 'Gilt sofort. Alle anderen Geräte werden abgemeldet, dieses bleibt angemeldet.',
+  currentRequired: 'Bitte die aktuelle PIN eingeben.',
+  nextInvalid: `Die neue PIN braucht ${PIN_MIN}–${PIN_MAX} Zeichen ohne Leerzeichen.`,
+  same: 'Die neue PIN ist dieselbe wie die aktuelle.',
+  mismatch: 'Die beiden Eingaben stimmen nicht überein.',
+  changed: 'PIN geändert. Andere Geräte sind jetzt abgemeldet.',
+  current: 'Aktuelle PIN',
+  next: 'Neue PIN',
+  nextHint: `${PIN_MIN}–${PIN_MAX} Zeichen. 6 Ziffern sind deutlich sicherer als 4 – und kein Geburtsdatum.`,
+  repeat: 'Neue PIN wiederholen',
+  hide: 'PINs verbergen',
+  show: 'PINs anzeigen',
+  saving: 'Speichere …',
+  submit: 'PIN ändern',
+} satisfies UiMessages['pin'];
+
+const push = {
+  title: 'Benachrichtigungen',
+  state: {
+    unsupported: 'Dieser Browser kann keine Benachrichtigungen empfangen.',
+    'ios-install':
+      'Auf dem iPhone gehen Benachrichtigungen nur in der installierten App: Teilen → „Zum Home-Bildschirm“, dann von dort öffnen.',
+    'no-worker':
+      'Die App ist noch nicht vollständig geladen. Lade die Seite neu und versuch es dann noch einmal.',
+    denied: 'Benachrichtigungen sind für diese Seite blockiert. Erlaube sie in den Browser-Einstellungen.',
+    off: 'Erfahre sofort, wenn dein Auftrag gedruckt wird, fertig ist oder jemand schreibt.',
+    on: 'An auf diesem Gerät. Du bekommst Bescheid bei Statuswechseln und neuen Nachrichten.',
+  },
+  checking: 'Prüfe …',
+  adminToo: ' Als Admin auch bei neuen Aufträgen.',
+  switchLabel: 'Benachrichtigungen auf diesem Gerät',
+  testSent: 'Testnachricht verschickt.',
+  testFailed: 'Keine Nachricht zugestellt. Schalte die Benachrichtigungen aus und wieder ein.',
+  failed: (message: string) => `Benachrichtigungen: ${message}`,
+  sendTest: 'Testnachricht schicken',
+  bannerIosTitle: 'Benachrichtigungen aufs iPhone?',
+  bannerTitle: 'Bescheid bekommen, wenn’s fertig ist?',
+  bannerIosText: 'Installier die App: Teilen → „Zum Home-Bildschirm“. Dann unter „Mehr“ einschalten.',
+  bannerText: 'Eine Benachrichtigung, wenn dein Auftrag gedruckt wird, fertig ist oder jemand schreibt.',
+  enable: 'Einschalten',
+  hideHint: 'Hinweis ausblenden',
+} satisfies UiMessages['push'];
+
+const tokens = {
+  title: 'API-Tokens',
+  intro:
+    'Für Skripte und KI-Agenten: Aufträge einreichen und abfragen ohne PIN. So eingereichte Aufträge sind nachrangig – Aufträge aus der App kommen vorher dran.',
+  new: 'Neu',
+  lastUsed: (relative: string) => `zuletzt ${relative}`,
+  neverUsed: 'noch nie benutzt',
+  revokeLabel: (name: string) => `Token ${name} widerrufen`,
+  createdTitle: 'Token angelegt',
+  newTitle: 'Neues API-Token',
+  revokeTitle: 'Token widerrufen?',
+  revokeText: (name: string) => `Skripte, die „${name}“ nutzen, haben danach keinen Zugriff mehr.`,
+  revoke: 'Widerrufen',
+  purpose: 'Wofür?',
+  purposePlaceholder: 'z. B. Claude, Slicer-Skript',
+  purposeHint: 'Nur zum Wiedererkennen. Das Token darf alles, was du darfst.',
+  create: 'Token anlegen',
+  copied: 'Kopiert.',
+  copyFailed: 'Kopieren ging nicht – bitte von Hand markieren.',
+  showOnceBefore: 'Kopier das Token jetzt. Es wird ',
+  showOnceStrong: 'nur dieses eine Mal',
+  showOnceAfter: ' angezeigt.',
+  copy: 'Token kopieren',
+  example: 'Beispiel und API-Beschreibung',
+  docsBefore: 'Alle Endpunkte stehen in der',
+  docsLink: 'OpenAPI-Beschreibung',
+  docsAfter: '. KI-Agenten können sie direkt lesen.',
+} satisfies UiMessages['tokens'];
+
+const maintenance = {
+  title: 'Speicher & Backups',
+  files: 'Dateien',
+  fileCount: (n: number) => `${formatNumber(n, 'de')} ${n === 1 ? 'Datei' : 'Dateien'}`,
+  expiredFiles: (n: number) =>
+    `${formatNumber(n, 'de')} ${n === 1 ? 'abgelaufene Datei' : 'abgelaufene Dateien'}`,
+  retention: (days: number) =>
+    `Dateien abgeholter und abgelehnter Aufträge werden nach ${days} Tagen automatisch gelöscht (jede Nacht). Die Aufträge bleiben im Archiv.`,
+  purgeButton: (files: string, size: string) => `${files} jetzt löschen (${size})`,
+  backups: 'Backups',
+  backupNow: 'Jetzt sichern',
+  backupCreated: 'Backup angelegt.',
+  backupInfo:
+    'Jeden Sonntag automatisch, die letzten 5 bleiben. Enthalten: Nutzer (ohne PINs), Aufträge und Verlauf – keine Dateien.',
+  noBackups: 'Noch keine Backups.',
+  download: 'Herunterladen',
+  exportJson: 'Aktuellen Stand als JSON herunterladen',
+  purgeTitle: 'Abgelaufene Dateien löschen?',
+  purgeText: 'Die Dateien werden endgültig gelöscht; die Aufträge bleiben im Archiv.',
+  purged: (files: string, size: string) => `${files} gelöscht, ${size} frei.`,
+} satisfies UiMessages['maintenance'];
+
+const users = {
+  title: 'Nutzer',
+  activeCount: (n: number) => `${n} aktiv`,
+  new: 'Neu',
+  loading: 'Lade Nutzer …',
+  empty: 'Noch keine Nutzer',
+  intro:
+    'Leg für jede Person einen Zugang mit Name und PIN an und gib ihn weiter. Jede Person sieht nur ihre eigenen Aufträge; Admins sehen alles.',
+  you: '(du)',
+  deactivated: 'Deaktiviert',
+  summary: (open: number, total: number) => `${open} offen · ${total} gesamt`,
+  lastLogin: (relative: string) => `zuletzt angemeldet ${relative}`,
+  neverLoggedIn: 'noch nie angemeldet',
+  newUser: 'Neuer Nutzer',
+  createdText: 'Der Zugang ist angelegt.',
+  pinSavedText: 'Die neue PIN ist gespeichert.',
+  passOnBefore: ' Gib diese Daten an ',
+  passOnAfter: ' weiter – die PIN wird nur jetzt angezeigt.',
+  address: 'Adresse',
+  name: 'Name',
+  pin: 'PIN',
+  credentialsText: (app: string, address: string, name: string, pin: string) =>
+    `${app}: ${address}\nName: ${name}\nPIN: ${pin}`,
+  credentialsCopied: 'Zugangsdaten kopiert.',
+  copyFailed: 'Kopieren hat nicht geklappt – bitte abschreiben.',
+  copyCredentials: 'Zugangsdaten kopieren',
+  hidePin: 'PIN verbergen',
+  showPin: 'PIN anzeigen',
+  random: 'Zufall',
+  role: 'Rolle',
+  roleUser: 'Nutzer',
+  roleAdmin: 'Admin',
+  done: 'Fertig',
+  nameRequired: 'Bitte einen Namen eingeben.',
+  pinLength: `Die PIN braucht ${PIN_MIN}–${PIN_MAX} Zeichen.`,
+  saved: (name: string) => `„${name}“ gespeichert.`,
+  nameHint: 'Damit meldet sich die Person an. Groß-/Kleinschreibung egal.',
+  newPin: 'Neue PIN (leer = unverändert)',
+  newPinHint: 'Eine neue PIN meldet alle Geräte der Person ab.',
+  pinHint: '6 Ziffern sind ein guter Kompromiss.',
+  ownRole: 'Deine eigene Rolle kannst du nicht ändern.',
+  adminRoleHint: 'Sieht und verwaltet alle Aufträge und Nutzer.',
+  userRoleHint: 'Sieht nur die eigenen Aufträge.',
+  active: 'Aktiv',
+  activeHint: 'Kann sich anmelden. Antippen zum Sperren.',
+  deactivatedHint: 'Kann sich nicht anmelden; Aufträge bleiben.',
+  create: 'Zugang anlegen',
+  deleteUser: 'Nutzer löschen',
+  deleteTitle: (name: string) => `${name} löschen?`,
+  deleteBefore: 'Löscht den Zugang',
+  deleteJobs: (n: number) => `alle ${n} ${n === 1 ? 'Auftrag' : 'Aufträge'} samt Dateien`,
+  deleteAnd: 'und',
+  deleteAfter: ' endgültig. Zum vorübergehenden Sperren besser „Deaktiviert“ wählen.',
+  deleteConfirm: 'Endgültig löschen',
+  deleted: (name: string) => `„${name}“ gelöscht.`,
+} satisfies UiMessages['users'];
+
+const queue = {
+  subtitle: (waiting: number, printing: number) => `${waiting} warten · ${printing} im Druck`,
+  nothingFound: 'Nichts gefunden',
+  noJobs: 'Keine Aufträge',
+  resetFilters: 'Filter zurücksetzen',
+  noMatch: (q: string) => `Kein Auftrag passt zu „${q}“.`,
+  nothingToDo: 'In dieser Ansicht gibt es gerade nichts zu tun.',
+  printer: 'Drucker',
+  all: 'Alle',
+  search: 'Suchen: Titel, Name, Datei …',
+  status: 'Status',
+} satisfies UiMessages['queue'];
+
+const files = {
+  download: 'Herunterladen',
+  downloadSize: (size: string) => `Herunterladen (${size})`,
+  photo: 'Foto',
+  showPhoto: (name: string) => `Foto ${name} groß anzeigen`,
+  preview: '3D-Vorschau',
+  previewOf: (name: string) => `3D-Vorschau von ${name}`,
+  deletedOn: (date: string) => `gelöscht am ${date}`,
+  solid: 'massiv',
+  rotateHint: 'Mit einem Finger drehen, mit zwei zoomen',
+  noPreview: 'Für dieses Format gibt es keine Vorschau.',
+  loadingModel: 'Lade Modell …',
+  loadingViewer: 'Lade 3D-Ansicht …',
+  modelLoadFailed: 'Das Modell ließ sich nicht laden.',
+  modelUnreadable: 'Das Modell lässt sich nicht anzeigen. Herunterladen geht trotzdem.',
+  noWebgl: 'Dein Browser kann keine 3D-Grafik (WebGL) anzeigen.',
+  viewerLabel: '3D-Ansicht des Modells. Mit einem Finger drehen, mit zwei zoomen.',
+  tooMany: (max: number, free: number) => `Höchstens ${max} Dateien je Auftrag – noch ${free} frei.`,
+  shrinkingPhoto: 'Verkleinere Foto …',
+  shrinkingPhotoOf: (i: number, n: number) => `Verkleinere Foto ${i} von ${n} …`,
+  checkingModel: 'Prüfe Modell …',
+  checkingModelOf: (i: number, n: number) => `Prüfe Modell ${i} von ${n} …`,
+  allowed: (name: string, extensions: string) => `„${name}“: erlaubt sind ${extensions}.`,
+  tooLarge: (name: string, max: string) => `„${name}“ ist größer als ${max}.`,
+  empty: (name: string) => `„${name}“ ist leer.`,
+  failed: (name: string, reason: string | null) =>
+    `„${name}“: ${reason ?? 'konnte nicht verarbeitet werden.'}`,
+  choose: (kind: string) => `${kind} auswählen`,
+  limits: (model: string, pdf: string) =>
+    `3D-Modelle (STL, 3MF, OBJ, STEP) bis ${model}, PDFs bis ${pdf}. Fotos werden automatisch verkleinert.`,
+  removedOnSave: 'wird beim Speichern entfernt',
+  keep: (name: string) => `${name} behalten`,
+  remove: (name: string) => `${name} entfernen`,
+  newFile: 'neu',
+  photoConvertFailed: 'Das Foto konnte nicht umgewandelt werden.',
+  photoFormatUnsupported: 'Dieses Bildformat kann der Browser nicht lesen.',
+  photoProcessFailed: 'Das Foto konnte nicht verarbeitet werden.',
+  photoTooLarge: 'Das Foto ist auch stark verkleinert noch zu groß.',
+} satisfies UiMessages['files'];
+
+const queueCards = {
+  waiting: (n: number) => (n === 1 ? 'wartet' : 'warten'),
+  printing: (n: number) => `${n} im Druck`,
+  idle: 'Drucker frei',
+} satisfies UiMessages['queueCards'];
+
+const materials = {
+  PLA: {
+    name: 'PLA',
+    summary: 'Der Standard für Deko, Prototypen und Teile für drinnen.',
+    pros: ['Einfach und präzise zu drucken', 'Viele Farben, günstig', 'Riecht kaum'],
+    cons: ['Wird ab ca. 55 °C weich (Auto, Sonne)', 'Eher spröde', 'Nicht für draußen'],
+  },
+  'PLA-CF': {
+    name: 'PLA-CF',
+    summary: 'PLA mit Carbonfasern – steif, maßhaltig und mit edler matter Oberfläche.',
+    pros: ['Sehr steif und formstabil', 'Matte, technische Optik', 'Druckt fast so einfach wie PLA'],
+    cons: ['Spröder als normales PLA', 'Wird wie PLA ab ca. 55 °C weich', 'Braucht eine gehärtete Düse'],
+  },
+  PETG: {
+    name: 'PETG',
+    summary: 'Zäh und robust – gut für Funktionsteile und Halterungen.',
+    pros: ['Schlagfest, biegt statt zu brechen', 'Hält bis ca. 75 °C', 'Wasser- und chemikalienbeständig'],
+    cons: ['Zieht leicht Fäden', 'Oberfläche weniger fein als PLA'],
+  },
+  'PETG-CF': {
+    name: 'PETG-CF',
+    summary: 'PETG mit Carbonfasern – steife Funktionsteile mit matter Oberfläche.',
+    pros: ['Steifer als PETG, kaum Fäden', 'Hält bis ca. 75 °C', 'Matte, technische Optik'],
+    cons: ['Weniger zäh als normales PETG', 'Braucht eine gehärtete Düse', 'Teurer'],
+  },
+  PCTG: {
+    name: 'PCTG',
+    summary: 'Verwandt mit PETG (kein PC), aber zäher – für robuste und auch klare, transparente Teile.',
+    pros: [
+      'Schlagzäher als PETG',
+      'Glänzend, transparente Farben sehr klar',
+      'Wenig Verzug, einfach zu drucken',
+    ],
+    cons: ['Hält nur bis ca. 70 °C', 'Zieht leicht Fäden', 'Teurer als PETG'],
+  },
+  TPU: {
+    name: 'TPU (flexibel)',
+    summary: 'Gummiartig – für Puffer, Dichtungen, Griffe und Hüllen.',
+    pros: ['Flexibel und dämpfend', 'Sehr abriebfest', 'Rutschfest'],
+    cons: ['Druckt langsam', 'Feine Details schwierig', 'Teurer'],
+  },
+  ASA: {
+    name: 'ASA',
+    summary: 'Wetterfest – die Wahl für Teile, die draußen bleiben.',
+    pros: ['UV- und wetterbeständig', 'Hält bis ca. 95 °C', 'Matte, schöne Oberfläche'],
+    cons: ['Verzieht sich bei großen Teilen', 'Dämpfe beim Drucken', 'Teurer'],
+  },
+  'ASA-CF': {
+    name: 'ASA-CF',
+    summary: 'ASA mit Carbonfasern – wetterfest und besonders steif, für Teile im Freien.',
+    pros: ['UV- und wetterbeständig', 'Sehr steif, verzieht weniger als ASA', 'Matte, technische Optik'],
+    cons: ['Braucht eine gehärtete Düse', 'Dämpfe beim Drucken', 'Teuer'],
+  },
+  ABS: {
+    name: 'ABS',
+    summary: 'Hitzebeständig und gut nachzubearbeiten.',
+    pros: ['Hält bis ca. 95 °C', 'Lässt sich schleifen und kleben', 'Zäh'],
+    cons: ['Verzieht sich leicht', 'Riecht beim Drucken', 'Nicht UV-beständig'],
+  },
+  PC: {
+    name: 'PC',
+    summary: 'Sehr fest und hitzebeständig – für technische Teile.',
+    pros: ['Hält bis ca. 110 °C', 'Sehr schlagzäh', 'Formstabil'],
+    cons: ['Braucht hohe Temperaturen', 'Verzieht stark', 'Teuer'],
+  },
+  'PC-ABS': {
+    name: 'PC-ABS',
+    summary: 'Mischung aus PC und ABS – zäh und hitzebeständig, leichter zu drucken als reines PC.',
+    pros: ['Hält bis ca. 100 °C', 'Sehr schlagzäh', 'Weniger Verzug als PC'],
+    cons: ['Braucht hohe Temperaturen', 'Riecht beim Drucken', 'Nicht UV-beständig'],
+  },
+  PA: {
+    name: 'PA (Nylon)',
+    summary: 'Für stark beanspruchte Teile wie Zahnräder und Scharniere.',
+    pros: ['Sehr zäh und verschleißfest', 'Gleitet gut', 'Hält hohe Last aus'],
+    cons: ['Zieht Feuchtigkeit, muss trocken sein', 'Schwierig zu drucken', 'Teuer'],
+  },
+  'PA-CF': {
+    name: 'PA-CF (Nylon mit Carbon)',
+    summary: 'Nylon mit Carbonfasern – für hoch belastete, steife Teile, auch bei Wärme.',
+    pros: ['Sehr fest und steif', 'Hält deutlich mehr Hitze aus als PETG oder ABS', 'Verschleißfest'],
+    cons: ['Muss trocken gelagert und gedruckt werden', 'Braucht eine gehärtete Düse', 'Teuer'],
+  },
+  'PPA-CF': {
+    name: 'PPA-CF',
+    summary:
+      'Hochleistungs-Nylon mit Carbonfasern – für Teile, die Hitze und Last zugleich aushalten müssen.',
+    pros: [
+      'Hält sehr hohe Temperaturen aus',
+      'Extrem steif und fest',
+      'Nimmt weniger Feuchtigkeit auf als Nylon',
+    ],
+    cons: [
+      'Nur mit gehärteter Düse und beheiztem Bauraum',
+      'Muss vor dem Druck getrocknet werden',
+      'Sehr teuer',
+    ],
+  },
+} satisfies UiMessages['materials'];
+
+const filament = {
+  materialLabel: 'Material (optional)',
+  material: 'Material',
+  undecided: 'Keine Ahnung',
+  undecidedHint: 'Kein Problem – der Admin sucht ein passendes Material aus.',
+  any: 'Egal',
+  anyColor: 'egal',
+  other: 'Anderes',
+  otherLabel: 'Anderes Material',
+  otherPlaceholder: 'z. B. PLA Silk, Holz-PLA, Carbon-PETG',
+  pickSpool: 'Vorhandene Filamentrolle wählen',
+  missing:
+    'Die bisher gewählte Filamentrolle ist nicht mehr vorrätig – Material und Farbe bleiben als Wunsch stehen.',
+  stockUnavailable: (error: string) => `Vorrat gerade nicht abrufbar: ${error}`,
+  spool: 'Filamentrolle',
+  chooseSpool: 'Rolle auswählen …',
+  noMaterial: 'Ohne Material',
+  colorLabel: 'Farbe (optional)',
+  colorPlaceholder: 'z. B. Schwarz',
+  colorSuggestionsLabel: 'Farb-Vorschläge',
+  colorSuggestions: ['Schwarz', 'Weiß', 'Grau', 'Rot', 'Blau'],
+  inStock: (name: string) => `${name} ist im Vorrat.`,
+  pros: 'Vorteile',
+  cons: 'Nachteile',
+  variant: {
+    matte: 'Matte Farbe, glänzt nicht',
+    silk: 'Seidig glänzende Farbe',
+    highFlow: 'Für schnelles Drucken optimiert',
+  },
+  remaining: (grams: number) => `${grams} g übrig`,
+  spoolFallback: 'Spule aus dem Inventar',
+  spoolPhoto: (name: string) => `Foto: ${name}`,
+  priceSource: {
+    spool: 'Preis der gewählten Spule',
+    inventory: 'Preis aus dem Inventar',
+    typical: 'typischer Marktpreis',
+  },
+  approx: (text: string) => `ca. ${text}`,
+  forQuantity: (n: number) => ` für ${n} Stück`,
+  per10g: (price: string) => `ca. ${price} je 10 g`,
+  smallPart: ' – ein kleines Teil wiegt 5–30 g.',
+  perKg: (price: string, source: string) => `${price}/kg (${source}). `,
+  noPrice: 'Kein Preis im Inventar hinterlegt. ',
+  estimated: 'Geschätzt aus dem Modellvolumen mit üblicher Füllung.',
+  betterEstimate: 'Mit einem STL-, 3MF- oder OBJ-Modell wird die Schätzung genauer.',
+} satisfies UiMessages['filament'];
+
+const detail = {
+  printer: 'Drucker',
+  copies: 'Kopien',
+  quantity: 'Anzahl',
+  material: 'Material',
+  color: 'Farbe',
+  usage: 'Verbrauch',
+  usageValue: (grams: number, cost: string | null) => `${grams} g${cost ? ` · ca. ${cost}` : ''}`,
+  paperSize: 'Format',
+  colorMode: 'Druck',
+  duplex: 'Beidseitig',
+  yes: 'Ja',
+  no: 'Nein',
+  neededBy: 'Wunschtermin',
+  lastChanged: (date: string) => `Zuletzt geändert ${date}`,
+  close: 'Detail schließen',
+  notFound: (id: string | undefined) => `Auftrag #${id} nicht gefunden`,
+  notFoundText: 'Vielleicht wurde er zurückgezogen oder gelöscht.',
+  toList: 'Zur Liste',
+  by: 'von',
+  description: 'Beschreibung',
+  details: 'Details',
+  links: 'Links',
+  files: (n: number) => (n > 0 ? `Dateien (${n})` : 'Dateien'),
+  noFiles: 'Keine Dateien angehängt.',
+  purgeNote: (date: string) => `Die Dateien werden am ${date} gelöscht, der Auftrag bleibt im Archiv.`,
+  edit: 'Bearbeiten',
+  withdraw: 'Zurückziehen',
+  lockedHint:
+    'Der Auftrag wartet nicht mehr und lässt sich deshalb nicht mehr ändern. Wenn sich etwas ändern soll, schreib dem Admin im Verlauf.',
+  withdrawTitle: 'Auftrag zurückziehen?',
+  deleteTitle: 'Auftrag löschen?',
+  deleteText: (p: { title: string; withdraw: boolean; files: number; archived: boolean }) =>
+    `„${p.title}“ wird${p.withdraw ? ' aus der Warteschlange genommen und' : ''} endgültig gelöscht, samt ${
+      p.files === 1 ? 'der angehängten Datei und ' : p.files > 1 ? 'aller Dateien und ' : ''
+    }Verlauf.${p.archived ? ' Er verschwindet auch aus dem Archiv. Um nur Speicher freizugeben, lösch besser die Dateien.' : ''}`,
+  withdrawn: (title: string) => `„${title}“ zurückgezogen.`,
+  deleted: (title: string) => `„${title}“ gelöscht.`,
+} satisfies UiMessages['detail'];
+
+const adminJob = {
+  title: 'Verwaltung',
+  status: 'Status',
+  statusToast: (status: string, deducted: boolean) =>
+    `Status: ${status}${deducted ? ' – Filament abgezogen' : ''}`,
+  usageSaved: 'Verbrauch gespeichert.',
+  reject: 'Auftrag ablehnen',
+  recordUsage: 'Verbrauch erfassen',
+  correctUsage: 'Verbrauch korrigieren',
+  markDone: 'Fertigmelden',
+  rejectButton: 'Ablehnen',
+  doneButton: 'Fertig',
+  spool: 'Spule',
+  remaining: (grams: number) => `${grams} g übrig`,
+  perKg: (price: string) => ` · ${price}/kg`,
+  wanted: ' · gewünscht',
+  noSpool: 'Keine Spule aus dem Inventar',
+  inventoryMissing: 'Inventar-App nicht eingerichtet.',
+  loadingSpools: 'Lade Spulen …',
+  grams: 'Verbrauch in g',
+  gramsPlaceholder: 'z. B. 25',
+  estimatedHint: (grams: number) =>
+    `Geschätzt aus dem Modell: ca. ${grams} g. Genauer: Angabe aus dem Slicer.`,
+  slicerHint: 'Angabe aus dem Slicer. Leer lassen, wenn du es nicht erfassen willst.',
+  alreadyDeducted: 'Der Verbrauch wurde schon vom Inventar abgezogen.',
+  deduct: 'Vom Inventar abziehen',
+  deductSpool: (spool: string, grams: number) => ` (${spool}, noch ${grams} g)`,
+  deductPickFirst: ' – erst Spule wählen',
+  rejectReason: (name: string | null) => `Begründung für ${name}`,
+  messageTo: (name: string | null) => `Nachricht an ${name} (optional)`,
+  rejectPlaceholder: 'z. B. zu groß für den Drucker – kannst du es geteilt hochladen?',
+  messagePlaceholder: 'z. B. liegt im Regal neben der Tür',
+  order: (position: number | null) => `Reihenfolge (Platz ${position})`,
+  moves: {
+    top: 'Ganz nach vorn',
+    up: 'Einen Platz vor',
+    down: 'Einen Platz zurück',
+    bottom: 'Ganz nach hinten',
+  },
+  purgeButton: (size: string) => `Dateien jetzt löschen (${size})`,
+  purgeAuto: (date: string) => `Sonst automatisch am ${date}.`,
+  purgeTitle: 'Dateien jetzt löschen?',
+  purgeText: (count: number, title: string) =>
+    `${count === 1 ? 'Die Datei' : `Alle ${count} Dateien`} von „${title}“ werden endgültig gelöscht. Der Auftrag bleibt mit Verlauf im Archiv.`,
+  purgeConfirm: 'Dateien löschen',
+  purged: (files: number, size: string) =>
+    `${files} ${files === 1 ? 'Datei' : 'Dateien'} gelöscht, ${size} frei.`,
+} satisfies UiMessages['adminJob'];
+
+const form = {
+  newTitle: 'Neuer Auftrag',
+  editTitle: 'Auftrag bearbeiten',
+  printer: 'Drucker',
+  printerHints: { '3d': 'Teile, Halter, Ersatzteile …', paper: 'Dokumente, Fotos, Tickets …' },
+  printerSwitch: 'Beim Wechsel des Druckers kommt der Auftrag ans Ende der anderen Warteschlange.',
+  what: 'Was soll gedruckt werden?',
+  title: 'Titel',
+  titlePlaceholder3d: 'z. B. Halterung für Fahrradlicht',
+  titlePlaceholderPaper: 'z. B. Bewerbungsunterlagen',
+  description: 'Beschreibung',
+  descriptionHint3d:
+    'Wofür ist das Teil, welche Maße, worauf kommt es an? Je genauer, desto weniger Rückfragen.',
+  descriptionHintPaper: 'Welche Seiten, wie viele Exemplare, besondere Wünsche?',
+  details: 'Details',
+  quantity: 'Anzahl',
+  copies: 'Kopien',
+  less: 'Eins weniger',
+  more: 'Eins mehr',
+  files: 'Dateien (optional)',
+  paperSize: 'Format',
+  paperSizes: ['A4', 'A3', 'A5', 'Foto 10×15'],
+  paperSizesLabel: 'Formate',
+  colorMode: 'Farbe',
+  duplex: 'Beidseitig',
+  neededBy: 'Wunschtermin (optional)',
+  neededByHint: 'Bis wann brauchst du es spätestens?',
+  removeNeededBy: 'Wunschtermin entfernen',
+  links: 'Links (optional)',
+  linksHint: 'z. B. zum Modell auf Printables, MakerWorld oder Thingiverse.',
+  link: (n: number) => `Link ${n}`,
+  removeLink: (n: number) => `Link ${n} entfernen`,
+  addLink: 'Weiteren Link',
+  uploading: (index: number, total: number, name: string, percent: number) =>
+    `Lade Datei ${index} von ${total} hoch: ${name} – ${percent} %`,
+  saving: 'Speichere …',
+  submit: 'Auftrag einreichen',
+  saveChanges: 'Änderungen speichern',
+  fileFailed: (name: string, error: string) => `„${name}“: ${error}`,
+  partialSave: (failures: string) => `Gespeichert, aber nicht alle Dateien: ${failures}`,
+  submitted: (position: string) => `Auftrag eingereicht – ${position}.`,
+  changesSaved: 'Änderungen gespeichert.',
+  lockedTitle: 'Nicht mehr änderbar',
+  toJob: 'Zum Auftrag',
+  lockedText:
+    'Der Auftrag wartet nicht mehr in der Schlange. Wenn sich etwas ändern soll, schreib dem Admin im Verlauf des Auftrags.',
+  titleRequired: 'Gib dem Auftrag einen kurzen Titel.',
+  descriptionRequired: 'Beschreibe, was gedruckt werden soll.',
+  quantityInvalid: (max: number) => `Ganze Zahl von 1 bis ${max}.`,
+  linkInvalid: 'Das ist kein gültiger Link.',
+  tooManyLinks: (max: number) => `Höchstens ${max} Links.`,
+} satisfies UiMessages['form'];
+
+// --- Ende der Abschnitte ---
+
+export const de = {
+  common,
+  nav,
+  app,
+  theme,
+  activity,
+  jobs,
+  login,
+  myJobs,
+  more,
+  pin,
+  push,
+  tokens,
+  maintenance,
+  users,
+  queue,
+  files,
+  queueCards,
+  materials,
+  filament,
+  detail,
+  adminJob,
+  form,
+} satisfies UiMessages;

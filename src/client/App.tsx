@@ -5,6 +5,8 @@ import { LoaderCircle, MapPinOff, ShieldCheck, TriangleExclamationPoint } from '
 import { Suspense, lazy, type ReactNode } from 'react';
 import { createBrowserRouter, isRouteErrorResponse, Link, useRouteError } from 'react-router';
 import { useCurrentUser } from './api/queries';
+import { useT } from './i18n';
+import { appName } from './lib/appConfig';
 import { AppShell } from './components/AppShell';
 import { EmptyState } from './components/EmptyState';
 import { AdminQueuePage } from './pages/AdminQueuePage';
@@ -17,12 +19,13 @@ const MorePage = lazy(() => import('./pages/MorePage').then((m) => ({ default: m
 const UsersPage = lazy(() => import('./pages/UsersPage').then((m) => ({ default: m.UsersPage })));
 
 function Lazy({ children }: { children: ReactNode }) {
+  const t = useT();
   return (
     <Suspense
       fallback={
         <div className="muted flex min-h-60 items-center justify-center gap-2" role="status">
           <LoaderCircle className="size-5 animate-spin" aria-hidden />
-          Lade …
+          {t.common.loading}
         </div>
       }
     >
@@ -32,55 +35,61 @@ function Lazy({ children }: { children: ReactNode }) {
 }
 
 function NotFoundPage() {
+  const t = useT();
   return (
-    <EmptyState
-      icon={MapPinOff}
-      title="Seite nicht gefunden"
-      action={
-        <Link to="/" className="btn btn-primary">
-          Zu meinen Aufträgen
-        </Link>
-      }
-    >
-      Diese Adresse gibt es in der App nicht.
-    </EmptyState>
+    <>
+      <title>{`${t.app.notFoundTitle} · ${appName()}`}</title>
+      <EmptyState
+        icon={MapPinOff}
+        title={t.app.notFoundTitle}
+        action={
+          <Link to="/" className="btn btn-primary">
+            {t.app.toMyJobs}
+          </Link>
+        }
+      >
+        {t.app.notFoundText}
+      </EmptyState>
+    </>
   );
 }
 
 /** Admin-Seiten: Die API prüft ohnehin; hier nur eine verständliche Meldung statt leerer Listen. */
 function AdminOnly({ children }: { children: ReactNode }) {
+  const t = useT();
   const user = useCurrentUser();
   if (user?.role === 'admin') return children;
   return (
     <EmptyState
       icon={ShieldCheck}
-      title="Nur für Admins"
+      title={t.app.adminOnlyTitle}
       action={
         <Link to="/" className="btn btn-primary">
-          Zu meinen Aufträgen
+          {t.app.toMyJobs}
         </Link>
       }
     >
-      Dieser Bereich ist für die Verwaltung der Warteschlange.
+      {t.app.adminOnlyText}
     </EmptyState>
   );
 }
 
 function RouteErrorPage() {
+  const t = useT();
   const error = useRouteError();
   const message = isRouteErrorResponse(error)
     ? `${error.status} ${error.statusText}`
     : error instanceof Error
       ? error.message
-      : 'Unbekannter Fehler';
+      : t.common.unknownError;
   return (
     <div className="min-h-dvh lg:pl-64">
       <EmptyState
         icon={TriangleExclamationPoint}
-        title="Da ist etwas schiefgegangen"
+        title={t.app.errorTitle}
         action={
           <button type="button" className="btn btn-primary" onClick={() => window.location.assign('/')}>
-            App neu laden
+            {t.app.reload}
           </button>
         }
       >

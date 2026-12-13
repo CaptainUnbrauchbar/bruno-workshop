@@ -5,6 +5,7 @@ import { MutationCache, QueryClient, QueryClientProvider } from '@tanstack/react
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { RouterProvider } from 'react-router/dom';
+import { i18n, useLanguage } from './i18n';
 import type { AuthStatus } from '../shared/schemas';
 import { ApiError, errorMessage, setUnauthorizedHandler } from './api/client';
 import { queryKeys } from './api/queries';
@@ -44,13 +45,22 @@ setUnauthorizedHandler(() => {
   void router.navigate(`/login?next=${encodeURIComponent(pathname + search)}`, { replace: true });
 });
 
+/** Bei einem Sprachwechsel alles neu aufbauen (auch Texte, die nicht über useT kommen). */
+function Root() {
+  const language = useLanguage();
+  return <RouterProvider key={language} router={router} />;
+}
+
 const root = document.getElementById('root');
 if (!root) throw new Error('#root fehlt in index.html');
 
-createRoot(root).render(
-  <StrictMode>
-    <QueryClientProvider client={queryClient}>
-      <RouterProvider router={router} />
-    </QueryClientProvider>
-  </StrictMode>,
+// Wörterbuch der zuletzt aktiven bzw. der Standardsprache vor dem ersten Rendern laden.
+void i18n.init().then(() =>
+  createRoot(root).render(
+    <StrictMode>
+      <QueryClientProvider client={queryClient}>
+        <Root />
+      </QueryClientProvider>
+    </StrictMode>,
+  ),
 );

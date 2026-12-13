@@ -1,8 +1,9 @@
-// fetch-Wrapper für die eigene API: JSON rein/raus, Fehler als ApiError mit deutscher Meldung.
-// Dateien gehen per XMLHttpRequest hoch, weil fetch keinen Upload-Fortschritt meldet.
+// fetch-Wrapper für die eigene API: JSON rein/raus, Fehler als ApiError mit Meldung in der aktiven Sprache
+// (`Accept-Language`). Dateien gehen per XMLHttpRequest hoch, weil fetch keinen Upload-Fortschritt meldet.
 
 import type { FileKind } from '../../shared/jobs';
 import type {
+  AccountPatch,
   AdminJobPatch,
   ApiToken,
   ApiTokenCreated,
@@ -26,6 +27,7 @@ import type {
   UserCreateInput,
   UserPatch,
 } from '../../shared/schemas';
+import { getLanguage, getT } from '../i18n';
 
 export class ApiError extends Error {
   readonly status: number;
@@ -59,10 +61,10 @@ function toApiError(status: number, data: unknown): ApiError {
   if (isErrorResponse(data)) {
     return new ApiError(data.error.message, status, data.error.code, data.error.details);
   }
-  return new ApiError(`Unerwartete Antwort vom Server (HTTP ${status}).`, status, 'internal');
+  return new ApiError(getT().common.unexpectedResponse(status), status, 'internal');
 }
 
-const networkError = () => new ApiError('Keine Verbindung zum Server. Bist du offline?', 0, 'network');
+const networkError = () => new ApiError(getT().common.networkError, 0, 'network');
 
 // Wird bei 401 aufgerufen (außer für /api/auth/*): leitet zur Login-Seite um. Gesetzt in main.tsx.
 let unauthorizedHandler: (() => void) | null = null;
@@ -71,7 +73,7 @@ export function setUnauthorizedHandler(handler: () => void) {
 }
 
 async function request<T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
-  const headers: Record<string, string> = { Accept: 'application/json' };
+  const headers: Record<string, string> = { Accept: 'application/json', 'Accept-Language': getLanguage() };
   let body: string | undefined;
   if (init.body !== undefined) {
     headers['Content-Type'] = 'application/json';
@@ -125,6 +127,7 @@ export function uploadFile(
     const xhr = new XMLHttpRequest();
     xhr.open('PUT', `/api/jobs/${jobId}/files?${query.toString()}`);
     xhr.setRequestHeader('Accept', 'application/json');
+    xhr.setRequestHeader('Accept-Language', getLanguage());
     xhr.setRequestHeader('Content-Type', uploadContentType(kind, file));
     xhr.upload.onprogress = (event) => {
       if (event.lengthComputable) onProgress?.(event.loaded / event.total);
@@ -151,6 +154,7 @@ export const api = {
     request<AuthStatus>('/api/auth/login', { method: 'POST', body: { name, pin } }),
   logout: () => request<void>('/api/auth/logout', { method: 'POST' }),
   changePin: (body: PinChange) => request<void>('/api/auth/pin', { method: 'POST', body }),
+  updateAccount: (body: AccountPatch) => request<AuthStatus>('/api/auth/me', { method: 'PATCH', body }),
 
   myJobs: () => request<JobList>('/api/jobs'),
   getJob: (id: number) => request<Job>(`/api/jobs/${id}`),
@@ -202,5 +206,5 @@ export const api = {
 
 export function errorMessage(error: unknown): string {
   if (error instanceof Error) return error.message;
-  return 'Unbekannter Fehler';
+  return getT().common.unknownError;
 }

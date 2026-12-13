@@ -3,8 +3,10 @@
 // Nach jeder Änderung werden beide Listen neu geladen (Plätze in der Warteschlange verschieben sich).
 
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import type { Language } from '../../shared/i18n/core';
 import type {
   AdminJobPatch,
+  AuthStatus,
   Job,
   JobCreateInput,
   JobEvent,
@@ -15,6 +17,7 @@ import type {
   UserCreateInput,
   UserPatch,
 } from '../../shared/schemas';
+import { i18n } from '../i18n';
 import { forgetPushDevice } from '../lib/push';
 import { api } from './client';
 
@@ -46,8 +49,21 @@ const LIST_REFRESH_MS = 30_000;
 
 // --- Anmeldung --------------------------------------------------------------------------------------------
 
+/**
+ * Sprache des Kontos übernehmen (gewählt oder Standard der Instanz). Ohne Anmeldung bleibt die zuletzt aktive
+ * Sprache dieses Geräts.
+ */
+async function applyLanguage(status: AuthStatus): Promise<AuthStatus> {
+  if (status.authenticated) await i18n.setLanguage(status.language ?? status.default_language);
+  return status;
+}
+
 export function useAuthStatus() {
-  return useQuery({ queryKey: queryKeys.auth, queryFn: api.authStatus, staleTime: 5 * 60_000 });
+  return useQuery({
+    queryKey: queryKeys.auth,
+    queryFn: () => api.authStatus().then(applyLanguage),
+    staleTime: 5 * 60_000,
+  });
 }
 
 /** Angemeldeter Nutzer (oder `null`, solange unbekannt). */
@@ -59,7 +75,7 @@ export function useLogin() {
   const qc = useQueryClient();
   return useMutation({
     meta: { errorToast: false },
-    mutationFn: ({ name, pin }: { name: string; pin: string }) => api.login(name, pin),
+    mutationFn: ({ name, pin }: { name: string; pin: string }) => api.login(name, pin).then(applyLanguage),
     onSuccess: (status) => {
       // Daten einer vorher angemeldeten Person verwerfen.
       qc.removeQueries({ predicate: (q) => q.queryKey[0] !== 'auth' });
@@ -84,6 +100,15 @@ export function useLogout() {
         await Promise.all(names.filter((n) => n.startsWith('api-')).map((n) => caches.delete(n)));
       }
     },
+  });
+}
+
+/** Sprache im Konto ändern (`null` = Standard der Instanz); gilt sofort und auf allen Geräten. */
+export function useSetLanguage() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (language: Language | null) => api.updateAccount({ language }).then(applyLanguage),
+    onSuccess: (status) => qc.setQueryData(queryKeys.auth, status),
   });
 }
 

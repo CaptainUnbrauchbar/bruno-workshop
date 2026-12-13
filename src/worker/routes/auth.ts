@@ -1,11 +1,20 @@
-// Anmeldung: Login (Name + PIN → Session-Cookie), Logout, Status und eigene PIN ändern.
+// Anmeldung: Login (Name + PIN → Session-Cookie), Logout, Status, Sprache und eigene PIN ändern.
 
 import { createRoute } from '@hono/zod-openapi';
 import type { Context } from 'hono';
-import { AuthStatusSchema, ErrorResponseSchema, LoginSchema, PinChangeSchema } from '../../shared/schemas';
+import type { ApiMessages } from '../../shared/i18n/api';
+import { DEFAULT_LANGUAGE } from '../../shared/i18n/instance';
+import {
+  AccountPatchSchema,
+  AuthStatusSchema,
+  ErrorResponseSchema,
+  LoginSchema,
+  PinChangeSchema,
+} from '../../shared/schemas';
 import type { AppEnv } from '../env';
 import { authenticate, clearSessionCookie, sessionToken, setSessionCookie } from '../lib/auth';
 import { forbidden, validationError } from '../lib/errors';
+import { requestMessages } from '../lib/language';
 import { createRouter, errorResponses, jsonBody, jsonContent } from '../lib/openapi';
 import { burnPinCheck, verifyPin } from '../lib/pin';
 import { findApiTokenUser } from '../services/apiTokens';
@@ -18,10 +27,17 @@ import {
   attemptKeys,
   releaseLoginAttempt,
   reserveLoginAttempt,
-  waitText,
 } from '../services/loginAttempts';
 import { createSession, deleteSession } from '../services/sessions';
-import { changeOwnPin, countUsers, findLoginCandidate, getPinHash, touchLastLogin } from '../services/users';
+import {
+  changeOwnPin,
+  countUsers,
+  findLoginCandidate,
+  getPinHash,
+  getUserLanguage,
+  setUserLanguage,
+  touchLastLogin,
+} from '../services/users';
 
 const tags = ['Anmeldung'];
 const app = createRouter();
@@ -36,15 +52,13 @@ const rateKeys = (c: Context<AppEnv>, name: string) =>
   attemptKeys(c.req.header('CF-Connecting-IP') ?? 'local', name);
 
 /** 429 mit `Retry-After`. `wrong`: Der letzte erlaubte Versuch war gerade falsch. */
-function tooManyAttempts(c: Context<AppEnv>, retryAfter: number, wrong: string | null) {
+function tooManyAttempts(c: Context<AppEnv>, retryAfter: number, wrong: ((m: ApiMessages) => string) | null) {
+  const m = requestMessages(c);
   c.header('Retry-After', String(retryAfter));
-  const message = wrong
-    ? `${wrong} Zu viele Fehlversuche – versuche es in ${waitText(retryAfter)} wieder.`
-    : `Zu viele Fehlversuche. Versuche es in ${waitText(retryAfter)} wieder.`;
+  const tooMany = m.errors.tooManyAttempts(m.errors.wait(retryAfter));
+  const message = wrong ? `${wrong(m)} ${tooMany}` : tooMany;
   return c.json({ error: { code: 'rate_limited' as const, message } }, 429);
 }
-
-const attemptsLeft = (left: number) => `Noch ${left} ${left === 1 ? 'Versuch' : 'Versuche'}.`;
 
 app.openapi(
   createRoute({
@@ -80,20 +94,16 @@ app.openapi(
     else await burnPinCheck(pin);
 
     if (!candidate || !valid) {
-      if (attempt.remaining <= 0) return tooManyAttempts(c, attempt.retryAfter, 'Name oder PIN falsch.');
-      return c.json(
-        {
-          error: {
-            code: 'unauthorized' as const,
-            message: `Name oder PIN falsch. ${attemptsLeft(attempt.remaining)}`,
-          },
-        },
-        401,
-      );
+      if (attempt.remaining <= 0) {
+        return tooManyAttempts(c, attempt.retryAfter, (m) => m.errors.wrongNameOrPin);
+      }
+      const m = requestMessages(c);
+      const message = `${m.errors.wrongNameOrPin} ${m.errors.attemptsLeft(attempt.remaining)}`;
+      return c.json({ error: { code: 'unauthorized' as const, message } }, 401);
     }
     if (!candidate.active) {
       // Erst nach richtiger PIN verraten, dass das Konto deaktiviert ist.
-      throw forbidden('Dein Zugang ist deaktiviert. Wende dich an den Admin.');
+      throw forbidden((m) => m.errors.accountDisabled);
     }
 
     await releaseLoginAttempt(db, keys);
@@ -105,6 +115,8 @@ app.openapi(
         authenticated: true,
         user: { id: candidate.id, name: candidate.name, role: candidate.role },
         setup_required: false,
+        language: await getUserLanguage(db, candidate.id),
+        default_language: DEFAULT_LANGUAGE,
       },
       200,
     );
@@ -134,18 +146,50 @@ app.openapi(
     path: '/api/auth/me',
     tags,
     summary: 'Anmeldestatus',
-    description: 'Ohne Anmeldung erreichbar. Mit `Authorization: Bearer …` die Person des API-Tokens.',
+    description:
+      'Ohne Anmeldung erreichbar. Mit `Authorization: Bearer …` die Person des API-Tokens. Dazu die im Konto ' +
+      'gewählte Sprache (`null` = Standard) und die Standardsprache der Instanz.',
     responses: { 200: jsonContent(AuthStatusSchema, 'Status') },
   }),
   async (c) => {
+    const db = c.env.DB;
     const bearer = /^Bearer\s+(\S+)$/i.exec(c.req.header('Authorization')?.trim() ?? '')?.[1];
-    const user = bearer ? await findApiTokenUser(c.env.DB, bearer) : ((await authenticate(c))?.user ?? null);
+    const user = bearer ? await findApiTokenUser(db, bearer) : ((await authenticate(c))?.user ?? null);
     return c.json(
       {
         authenticated: user !== null,
         user,
-        setup_required: user === null && (await countUsers(c.env.DB)) === 0,
+        setup_required: user === null && (await countUsers(db)) === 0,
+        language: user ? await getUserLanguage(db, user.id) : null,
+        default_language: DEFAULT_LANGUAGE,
       },
+      200,
+    );
+  },
+);
+
+app.openapi(
+  createRoute({
+    method: 'patch',
+    path: '/api/auth/me',
+    tags,
+    summary: 'Eigene Einstellungen ändern',
+    description:
+      'Sprache des Kontos (`null` = Standard der Instanz). Gilt auf allen Geräten, auch für Push-Nachrichten. ' +
+      'Braucht die angemeldete Session (kein API-Token).',
+    request: { body: jsonBody(AccountPatchSchema) },
+    responses: {
+      200: jsonContent(AuthStatusSchema, 'Neuer Status'),
+      400: errorResponses[400],
+      403: { description: 'Mit API-Token aufgerufen (`forbidden`)', content: errorContent },
+    },
+  }),
+  async (c) => {
+    const user = c.get('user');
+    const { language } = c.req.valid('json');
+    await setUserLanguage(c.env.DB, user.id, language);
+    return c.json(
+      { authenticated: true, user, setup_required: false, language, default_language: DEFAULT_LANGUAGE },
       200,
     );
   },
@@ -185,15 +229,17 @@ app.openapi(
     const attempt = await reserveLoginAttempt(db, keys);
     if (!attempt.allowed) return tooManyAttempts(c, attempt.retryAfter, null);
     if (!(await verifyPin(current_pin, await getPinHash(db, user.id)))) {
-      const wrong = 'Die aktuelle PIN stimmt nicht.';
-      if (attempt.remaining <= 0) return tooManyAttempts(c, attempt.retryAfter, wrong);
-      const message = `${wrong} ${attemptsLeft(attempt.remaining)}`;
+      if (attempt.remaining <= 0) {
+        return tooManyAttempts(c, attempt.retryAfter, (m) => m.errors.currentPinWrong);
+      }
+      const { remaining } = attempt;
+      const message = (m: ApiMessages) => `${m.errors.currentPinWrong} ${m.errors.attemptsLeft(remaining)}`;
       throw validationError(message, [{ path: 'current_pin', message }]);
     }
     await releaseLoginAttempt(db, keys);
 
     if (new_pin === current_pin) {
-      const message = 'Die neue PIN ist dieselbe wie die aktuelle.';
+      const message = (m: ApiMessages) => m.errors.samePin;
       throw validationError(message, [{ path: 'new_pin', message }]);
     }
     // Neue Session statt der alten: Ein vorher mitgelesenes Cookie gilt danach nicht mehr.

@@ -20,7 +20,7 @@ INSERT INTO jobs (id, user_id, printer, status, title, description, links, quant
    '[]', 2, 'PLA', 'Weiß', NULL, NULL, NULL, '2026-12-20', 2, '2026-12-10T18:30:00Z', '2026-12-10T18:30:00Z',
    '2026-12-10T18:30:00Z', NULL, NULL),
   (3, 2, '3d', 'queued', 'Kabelhalter für den Schreibtisch', 'Fünf Stück, zum Ankleben an die Tischkante.',
-   '[{"url":"https://www.thingiverse.com/thing:200000","label":null}]', 5, 'PLA', 'egal', NULL, NULL, NULL, NULL, 3,
+   '[{"url":"https://www.thingiverse.com/thing:200000","label":null}]', 5, 'PLA', 'any', NULL, NULL, NULL, NULL, 3,
    '2026-12-11T12:00:00Z', '2026-12-11T12:00:00Z', '2026-12-11T12:00:00Z', NULL, NULL),
   (4, 1, '3d', 'queued', 'Kalibrierwürfel', 'Testdruck nach dem Düsenwechsel.', '[]', 1, 'PLA', 'Grau', NULL, NULL, NULL,
    NULL, 4, '2026-12-12T07:00:00Z', '2026-12-12T07:00:00Z', '2026-12-12T07:00:00Z', NULL, NULL),

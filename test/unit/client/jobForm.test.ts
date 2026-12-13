@@ -8,6 +8,7 @@ import {
   normalizeUrl,
 } from '../../../src/client/lib/jobForm';
 import { makeJob } from '../fixtures';
+import { DE } from './messages';
 
 describe('Links', () => {
   it('normalizeUrl ergänzt https://', () => {
@@ -37,7 +38,7 @@ describe('buildJobBody', () => {
       links: ['', 'printables.com/model/1', '  '],
       needed_by: '2026-12-20',
     };
-    const { body, errors } = buildJobBody(values);
+    const { body, errors } = buildJobBody(values, DE);
     expect(errors).toEqual({});
     expect(body).toEqual({
       printer: '3d',
@@ -58,29 +59,32 @@ describe('buildJobBody', () => {
 
   it('3D: Spule und Farbwert gehen mit, ungültiger Farbwert nicht; Papier verwirft beides', () => {
     const base = { ...emptyForm('3d'), title: 'x', description: 'y', color: 'Schwarz', spool_id: 7 };
-    expect(buildJobBody({ ...base, color_hex: '#1A1A1A' }).body).toMatchObject({
+    expect(buildJobBody({ ...base, color_hex: '#1A1A1A' }, DE).body).toMatchObject({
       spool_id: 7,
       color_hex: '#1A1A1A',
     });
-    expect(buildJobBody({ ...base, color_hex: 'schwarz' }).body).toMatchObject({
+    expect(buildJobBody({ ...base, color_hex: 'schwarz' }, DE).body).toMatchObject({
       spool_id: 7,
       color_hex: null,
     });
-    expect(buildJobBody({ ...base, printer: 'paper', color_hex: '#1A1A1A' }).body).toMatchObject({
+    expect(buildJobBody({ ...base, printer: 'paper', color_hex: '#1A1A1A' }, DE).body).toMatchObject({
       spool_id: null,
       color_hex: null,
     });
   });
 
   it('Papier: Format, Farbe, beidseitig', () => {
-    const { body } = buildJobBody({
-      ...emptyForm('paper'),
-      title: 'Rezept',
-      description: 'Eine Seite',
-      material: 'PLA',
-      color_mode: 'color',
-      duplex: true,
-    });
+    const { body } = buildJobBody(
+      {
+        ...emptyForm('paper'),
+        title: 'Rezept',
+        description: 'Eine Seite',
+        material: 'PLA',
+        color_mode: 'color',
+        duplex: true,
+      },
+      DE,
+    );
     expect(body).toMatchObject({
       material: null,
       paper_size: 'A4',
@@ -91,12 +95,15 @@ describe('buildJobBody', () => {
   });
 
   it('meldet Fehler je Feld und Link-Zeile', () => {
-    const { body, errors } = buildJobBody({
-      ...emptyForm(),
-      title: ' ',
-      quantity: '0',
-      links: ['https://ok.de', 'kein link'],
-    });
+    const { body, errors } = buildJobBody(
+      {
+        ...emptyForm(),
+        title: ' ',
+        quantity: '0',
+        links: ['https://ok.de', 'kein link'],
+      },
+      DE,
+    );
     expect(body).toBeNull();
     expect(Object.keys(errors).sort()).toEqual(['description', 'links.1', 'quantity', 'title']);
   });

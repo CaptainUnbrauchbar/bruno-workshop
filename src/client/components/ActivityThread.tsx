@@ -3,13 +3,14 @@
 
 import { LoaderCircle, MessageCircle, Send, Trash2, Upload } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
-import { formatDateTime, formatRelative } from '../../shared/format';
-import { MAX_COMMENT_LENGTH, STATUS_LABELS } from '../../shared/jobs';
+import { MAX_COMMENT_LENGTH } from '../../shared/jobs';
 import type { Job, JobEvent, SessionUser } from '../../shared/schemas';
 import { errorMessage } from '../api/client';
 import { useAddComment, useDeleteComment, useJobEvents, useMarkRead } from '../api/queries';
+import { useT } from '../i18n';
 import { cn } from '../lib/cn';
-import { OFFLINE_HINT, useOnline } from '../lib/online';
+import { formatDateTime, formatRelative } from '../lib/format';
+import { useOnline } from '../lib/online';
 import { ConfirmDialog } from './ConfirmDialog';
 import { STATUS_ICONS } from './JobBadges';
 
@@ -22,6 +23,7 @@ function Time({ iso }: { iso: string }) {
 }
 
 function StatusRow({ event }: { event: JobEvent }) {
+  const t = useT();
   const status = event.status ?? 'queued';
   const Icon = STATUS_ICONS[status];
   return (
@@ -29,7 +31,7 @@ function StatusRow({ event }: { event: JobEvent }) {
       <p className="muted flex items-center gap-1.5 text-center text-xs">
         <Icon className="size-3.5" aria-hidden />
         <span>
-          <span className="font-semibold text-stone-700 dark:text-stone-300">{STATUS_LABELS[status]}</span>
+          <span className="font-semibold text-stone-700 dark:text-stone-300">{t.api.status[status]}</span>
           {event.user_name ? ` · ${event.user_name}` : ''} · <Time iso={event.created_at} />
         </span>
       </p>
@@ -53,6 +55,7 @@ function CommentRow({
   canDelete: boolean;
   onDelete: () => void;
 }) {
+  const t = useT();
   return (
     <li className={cn('flex flex-col gap-1', own ? 'items-end' : 'items-start')}>
       <div className={cn('flex max-w-[85%] items-end gap-1', own && 'flex-row-reverse')}>
@@ -71,15 +74,17 @@ function CommentRow({
             type="button"
             className="btn btn-ghost btn-icon btn-sm muted shrink-0"
             onClick={onDelete}
-            aria-label="Nachricht löschen"
-            title="Nachricht löschen"
+            aria-label={t.activity.deleteMessage}
+            title={t.activity.deleteMessage}
           >
             <Trash2 className="size-4" />
           </button>
         )}
       </div>
       <p className="px-1 text-xs">
-        <span className="muted font-semibold">{own ? 'Du' : (event.user_name ?? 'Gelöschte Person')}</span>
+        <span className="muted font-semibold">
+          {own ? t.activity.you : (event.user_name ?? t.activity.deletedPerson)}
+        </span>
         <span className="muted"> · </span>
         <Time iso={event.created_at} />
       </p>
@@ -88,6 +93,7 @@ function CommentRow({
 }
 
 export function ActivityThread({ job, user }: { job: Job; user: SessionUser }) {
+  const t = useT();
   const { data: events, isPending, isError } = useJobEvents(job.id);
   const add = useAddComment(job.id);
   const remove = useDeleteComment(job.id);
@@ -110,7 +116,7 @@ export function ActivityThread({ job, user }: { job: Job; user: SessionUser }) {
 
   const trimmed = text.trim();
   const isOwner = job.user_id === user.id;
-  const partner = isOwner ? 'dem Admin' : job.user_name;
+  const partner = isOwner ? t.activity.admin : job.user_name;
 
   function send() {
     if (!trimmed) return;
@@ -121,21 +127,22 @@ export function ActivityThread({ job, user }: { job: Job; user: SessionUser }) {
     <section className="space-y-3" aria-labelledby={`${inputId}-title`}>
       <h2 id={`${inputId}-title`} className="section-title flex items-center gap-1.5">
         <MessageCircle className="size-4" aria-hidden />
-        Verlauf
+        {t.activity.title}
       </h2>
 
       <ol className="space-y-3" aria-live="polite">
         <li className="muted flex items-center justify-center gap-1.5 text-xs">
           <Upload className="size-3.5" aria-hidden />
-          Eingereicht{isOwner ? '' : ` von ${job.user_name}`} · <Time iso={job.created_at} />
+          {isOwner ? t.activity.submitted : t.activity.submittedBy(job.user_name)} ·{' '}
+          <Time iso={job.created_at} />
         </li>
         {isPending && (
           <li className="muted flex justify-center">
-            <LoaderCircle className="size-5 animate-spin" aria-label="Lade Verlauf" />
+            <LoaderCircle className="size-5 animate-spin" aria-label={t.activity.loading} />
           </li>
         )}
         {isError && (
-          <li className="text-center text-sm text-red-700 dark:text-red-400">Verlauf nicht geladen.</li>
+          <li className="text-center text-sm text-red-700 dark:text-red-400">{t.activity.loadFailed}</li>
         )}
         {events?.map((event) =>
           event.kind === 'status' ? (
@@ -160,14 +167,14 @@ export function ActivityThread({ job, user }: { job: Job; user: SessionUser }) {
         }}
       >
         <label htmlFor={inputId} className="sr-only">
-          Nachricht an {partner}
+          {t.activity.messageTo(partner)}
         </label>
         <textarea
           id={inputId}
           className="input min-h-20 py-2.5"
           rows={2}
           maxLength={MAX_COMMENT_LENGTH}
-          placeholder={`Nachricht an ${partner} …`}
+          placeholder={`${t.activity.messageTo(partner)} …`}
           value={text}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
@@ -182,31 +189,29 @@ export function ActivityThread({ job, user }: { job: Job; user: SessionUser }) {
         {add.isError && <p className="text-sm text-red-700 dark:text-red-400">{errorMessage(add.error)}</p>}
         <div className="flex items-center justify-between gap-2">
           <p className="muted text-xs">
-            {isOwner
-              ? 'Der Admin bekommt eine Benachrichtigung.'
-              : `${job.user_name} bekommt eine Benachrichtigung.`}
+            {isOwner ? t.activity.notifiesAdmin : t.activity.notifiesUser(job.user_name)}
           </p>
           <button
             type="submit"
             className="btn btn-primary shrink-0"
             disabled={!trimmed || add.isPending || !online}
-            title={online ? undefined : OFFLINE_HINT}
+            title={online ? undefined : t.common.offlineHint}
           >
             {add.isPending ? (
               <LoaderCircle className="size-5 animate-spin" aria-hidden />
             ) : (
               <Send className="size-5" aria-hidden />
             )}
-            Senden
+            {t.activity.send}
           </button>
         </div>
       </form>
 
       <ConfirmDialog
         open={confirm !== null}
-        title="Nachricht löschen?"
-        message={<>„{confirm?.body}“ wird für alle entfernt.</>}
-        confirmLabel="Löschen"
+        title={t.activity.deleteTitle}
+        message={t.activity.deleteText(confirm?.body ?? '')}
+        confirmLabel={t.common.delete}
         pending={remove.isPending}
         onClose={() => setConfirm(null)}
         onConfirm={() => {

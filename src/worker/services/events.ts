@@ -18,7 +18,7 @@ export async function listEvents(db: D1Database, jobId: number): Promise<JobEven
 
 export async function getEvent(db: D1Database, id: number): Promise<JobEvent> {
   const event = await db.prepare(`${EVENT_SELECT} WHERE e.id = ?`).bind(id).first<JobEvent>();
-  if (!event) throw notFound(`Eintrag #${id} wurde nicht gefunden.`);
+  if (!event) throw notFound((m) => m.errors.eventNotFound(id));
   return event;
 }
 
@@ -103,9 +103,9 @@ export async function deleteComment(
     .prepare('SELECT id, user_id, kind FROM job_events WHERE id = ? AND job_id = ?')
     .bind(eventId, jobId)
     .first<{ id: number; user_id: number | null; kind: 'comment' | 'status' }>();
-  if (!event || event.kind !== 'comment') throw notFound(`Nachricht #${eventId} wurde nicht gefunden.`);
+  if (!event || event.kind !== 'comment') throw notFound((m) => m.errors.commentNotFound(eventId));
   if (actor.role !== 'admin' && event.user_id !== actor.id) {
-    throw forbidden('Nur eigene Nachrichten lassen sich löschen.');
+    throw forbidden((m) => m.errors.ownCommentsOnly);
   }
   await db.prepare('DELETE FROM job_events WHERE id = ?').bind(eventId).run();
 }

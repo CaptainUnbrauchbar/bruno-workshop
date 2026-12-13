@@ -4,7 +4,7 @@
 import { Layers, SearchX } from 'lucide-react';
 import { useMemo, type ReactNode } from 'react';
 import { Outlet, useLocation, useMatch, useSearchParams } from 'react-router';
-import { PRINTERS, PRINTER_LABELS, type Printer } from '../../shared/jobs';
+import { PRINTERS, type Printer } from '../../shared/jobs';
 import type { Job, QueueSummary } from '../../shared/schemas';
 import { useAllJobs } from '../api/queries';
 import { EmptyState } from '../components/EmptyState';
@@ -13,16 +13,16 @@ import { JobCard } from '../components/JobCard';
 import { PageHeader } from '../components/PageHeader';
 import { CardSkeletons, ErrorState } from '../components/QueryState';
 import { SearchBar } from '../components/SearchBar';
+import { useT } from '../i18n';
+import { appName, queueTitle } from '../lib/appConfig';
 import { cn } from '../lib/cn';
 import {
   ADMIN_STATUS_FILTERS,
-  ADMIN_STATUS_FILTER_LABELS,
   countByStatusFilter,
   filterAdminJobs,
   type AdminJobQuery,
   type AdminStatusFilter,
 } from '../lib/jobs';
-import { APP_NAME, QUEUE_TITLE } from '../lib/appConfig';
 
 function parseQuery(params: URLSearchParams): AdminJobQuery {
   const printer = params.get('printer');
@@ -80,6 +80,7 @@ function JobGroup({
 }
 
 export function AdminQueuePage() {
+  const t = useT();
   const [params, setParams] = useSearchParams();
   const location = useLocation();
   const detail = useMatch('/admin/job/:id');
@@ -99,7 +100,7 @@ export function AdminQueuePage() {
   const queues = data?.queues;
   const waiting = queues ? queues['3d'].waiting + queues.paper.waiting : 0;
   const printing = queues ? queues['3d'].printing + queues.paper.printing : 0;
-  const subtitle = isPending ? 'Lade …' : `${waiting} warten · ${printing} im Druck`;
+  const subtitle = isPending ? t.common.loading : t.queue.subtitle(waiting, printing);
 
   let content: ReactNode;
   if (isPending) content = <CardSkeletons />;
@@ -108,7 +109,7 @@ export function AdminQueuePage() {
     content = (
       <EmptyState
         icon={q ? SearchX : Layers}
-        title={q ? 'Nichts gefunden' : 'Keine Aufträge'}
+        title={q ? t.queue.nothingFound : t.queue.noJobs}
         action={
           (q || status !== 'open' || printer !== 'all') && (
             <button
@@ -116,12 +117,12 @@ export function AdminQueuePage() {
               className="btn btn-secondary"
               onClick={() => update({ q: '', status: 'open', printer: 'all' })}
             >
-              Filter zurücksetzen
+              {t.queue.resetFilters}
             </button>
           )
         }
       >
-        {q ? <>Kein Auftrag passt zu „{q}“.</> : 'In dieser Ansicht gibt es gerade nichts zu tun.'}
+        {q ? t.queue.noMatch(q) : t.queue.nothingToDo}
       </EmptyState>
     );
   else if (printer === 'all' && (status === 'open' || status === 'queued'))
@@ -136,7 +137,7 @@ export function AdminQueuePage() {
           title={
             <>
               <Icon className="size-4" aria-hidden />
-              {PRINTER_LABELS[p]}
+              {t.api.printer[p]}
             </>
           }
           jobs={jobs}
@@ -153,13 +154,13 @@ export function AdminQueuePage() {
 
   return (
     <div className="lg:flex lg:items-start">
-      <section className={cn('min-w-0 flex-1', detail && 'hidden lg:block')} aria-label="Warteschlange">
-        <title>{`${QUEUE_TITLE} · ${APP_NAME}`}</title>
-        <PageHeader title={QUEUE_TITLE} subtitle={subtitle} />
+      <section className={cn('min-w-0 flex-1', detail && 'hidden lg:block')} aria-label={queueTitle()}>
+        <title>{`${queueTitle()} · ${appName()}`}</title>
+        <PageHeader title={queueTitle()} subtitle={subtitle} />
         <div className="space-y-3 px-3 pb-3 lg:px-6">
           <div
             role="radiogroup"
-            aria-label="Drucker"
+            aria-label={t.queue.printer}
             className="grid grid-cols-3 gap-1 rounded-2xl bg-stone-200 p-1 dark:bg-stone-800"
           >
             {(['all', ...PRINTERS] as const).map((value) => {
@@ -179,21 +180,17 @@ export function AdminQueuePage() {
                       : 'text-stone-600 hover:bg-white/50 dark:text-stone-400 dark:hover:bg-stone-900/50',
                   )}
                 >
-                  <span className="truncate">{value === 'all' ? 'Alle' : PRINTER_LABELS[value]}</span>
+                  <span className="truncate">{value === 'all' ? t.queue.all : t.api.printer[value]}</span>
                   {count > 0 && <span className="muted text-xs tabular-nums">{count}</span>}
                 </button>
               );
             })}
           </div>
-          <SearchBar
-            value={q}
-            onChange={(value) => update({ q: value })}
-            placeholder="Suchen: Titel, Name, Datei …"
-          />
+          <SearchBar value={q} onChange={(value) => update({ q: value })} placeholder={t.queue.search} />
           <div
             className="scrollbar-none -mx-3 flex gap-2 overflow-x-auto px-3 lg:-mx-6 lg:flex-wrap lg:overflow-visible lg:px-6"
             role="toolbar"
-            aria-label="Status"
+            aria-label={t.queue.status}
           >
             {ADMIN_STATUS_FILTERS.map((value) => (
               <button
@@ -203,7 +200,7 @@ export function AdminQueuePage() {
                 className={cn('chip', status === value && 'chip-active')}
                 onClick={() => update({ status: value })}
               >
-                {ADMIN_STATUS_FILTER_LABELS[value]}
+                {t.jobs.filter[value]}
                 <span className="text-xs tabular-nums opacity-70">{counts[value]}</span>
               </button>
             ))}

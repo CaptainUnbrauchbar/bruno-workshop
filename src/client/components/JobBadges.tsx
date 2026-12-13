@@ -11,16 +11,12 @@ import {
   Printer,
   type LucideIcon,
 } from 'lucide-react';
-import { describeDue, formatShortDate } from '../../shared/format';
-import {
-  PRINTER_LABELS,
-  STATUS_LABELS,
-  type JobStatus,
-  type Printer as PrinterType,
-} from '../../shared/jobs';
+import type { JobStatus, Printer as PrinterType } from '../../shared/jobs';
 import type { Job } from '../../shared/schemas';
+import { useT } from '../i18n';
 import { cn } from '../lib/cn';
-import { dueTone } from '../lib/jobs';
+import { formatShortDate } from '../lib/format';
+import { describeDue, dueTone } from '../lib/jobs';
 
 export const STATUS_ICONS: Record<JobStatus, LucideIcon> = {
   queued: Hourglass,
@@ -33,39 +29,40 @@ export const STATUS_ICONS: Record<JobStatus, LucideIcon> = {
 export const PRINTER_ICONS: Record<PrinterType, LucideIcon> = { '3d': Box, paper: Printer };
 
 export function StatusBadge({ status, className }: { status: JobStatus; className?: string }) {
+  const t = useT();
   const Icon = STATUS_ICONS[status];
   return (
     <span className={cn('badge', `badge-${status}`, className)}>
       <Icon className={cn('size-3.5', status === 'printing' && 'animate-pulse')} aria-hidden />
-      {STATUS_LABELS[status]}
+      {t.api.status[status]}
     </span>
   );
 }
 
 export function PrinterLabel({ printer, className }: { printer: PrinterType; className?: string }) {
+  const t = useT();
   const Icon = PRINTER_ICONS[printer];
   return (
     <span className={cn('inline-flex items-center gap-1', className)}>
       <Icon className="size-3.5 shrink-0" aria-hidden />
-      {PRINTER_LABELS[printer]}
+      {t.api.printer[printer]}
     </span>
   );
 }
 
 /** Über ein API-Token eingereicht (nachrangig in der Warteschlange). */
 export function ApiLabel({ className }: { className?: string }) {
+  const t = useT();
   return (
-    <span
-      className={cn('inline-flex items-center gap-1', className)}
-      title="Über die API eingereicht – Aufträge aus der App haben Vorrang"
-    >
+    <span className={cn('inline-flex items-center gap-1', className)} title={t.jobs.viaApiTitle}>
       <Bot className="size-3.5 shrink-0" aria-hidden />
-      per API
+      {t.jobs.viaApi}
     </span>
   );
 }
 
 export function DueLabel({ job, long = false }: { job: Pick<Job, 'needed_by' | 'status'>; long?: boolean }) {
+  const t = useT();
   if (!job.needed_by) return null;
   const tone = dueTone(job);
   return (
@@ -77,14 +74,15 @@ export function DueLabel({ job, long = false }: { job: Pick<Job, 'needed_by' | '
       )}
     >
       <CalendarClock className="size-3.5 shrink-0" aria-hidden />
-      bis {formatShortDate(job.needed_by)}
-      {long && tone && <span className="font-normal">({describeDue(job.needed_by)})</span>}
+      {t.jobs.dueBy(formatShortDate(job.needed_by))}
+      {long && tone && <span className="font-normal">({describeDue(job.needed_by, t)})</span>}
     </span>
   );
 }
 
 /** Großes Kästchen links in der Card: Platz in der Schlange oder Status-Symbol. */
 export function PositionBox({ job, className }: { job: Job; className?: string }) {
+  const t = useT();
   const base = 'flex shrink-0 flex-col items-center justify-center rounded-xl text-center';
   if (job.status === 'queued' && job.queue_position !== null) {
     return (
@@ -96,7 +94,7 @@ export function PositionBox({ job, className }: { job: Job; className?: string }
         )}
       >
         <span className="text-[0.65rem] leading-none font-semibold tracking-wide uppercase opacity-70">
-          Platz
+          {t.jobs.placeShort}
         </span>
         <span className="text-2xl leading-tight font-bold tabular-nums">{job.queue_position}</span>
       </div>

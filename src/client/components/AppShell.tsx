@@ -19,12 +19,15 @@ import { useAllJobs, useAuthStatus, useMyJobs } from '../api/queries';
 import { cn } from '../lib/cn';
 import { syncPush } from '../lib/push';
 import { OfflineBanner, UpdatePrompt } from './AppBanners';
+import { useT } from '../i18n';
+import { appName } from '../lib/appConfig';
 import { Toaster } from './Toaster';
-import { APP_NAME } from '../lib/appConfig';
 
 interface NavItem {
   to: string;
   label: string;
+  /** Längere Beschriftung für die Seitenleiste (Desktop). */
+  longLabel?: string;
   icon: LucideIcon;
   match: (pathname: string) => boolean;
   /** Zahl am Symbol (z. B. wartende Aufträge). */
@@ -34,6 +37,7 @@ interface NavItem {
 const isMine = (p: string) => p === '/' || (p.startsWith('/job/') && !p.startsWith('/job/new'));
 
 function useNavItems(user: SessionUser): NavItem[] {
+  const t = useT();
   const isAdmin = user.role === 'admin';
   const { data: mine } = useMyJobs();
   const { data: all } = useAllJobs(isAdmin);
@@ -41,24 +45,36 @@ function useNavItems(user: SessionUser): NavItem[] {
   const readyForPickup = mine?.jobs.filter((j) => j.status === 'done' || j.unread_count > 0).length ?? 0;
   const waiting = all ? all.queues['3d'].waiting + all.queues.paper.waiting : 0;
 
-  const more: NavItem = { to: '/more', label: 'Mehr', icon: Ellipsis, match: (p) => p.startsWith('/more') };
+  const more: NavItem = {
+    to: '/more',
+    label: t.nav.more,
+    icon: Ellipsis,
+    match: (p) => p.startsWith('/more'),
+  };
   if (!isAdmin) {
     return [
-      { to: '/', label: 'Meine Aufträge', icon: Inbox, match: isMine, badge: readyForPickup },
-      { to: '/job/new', label: 'Neu', icon: Plus, match: (p) => p.startsWith('/job/new') },
+      { to: '/', label: t.nav.myJobs, icon: Inbox, match: isMine, badge: readyForPickup },
+      { to: '/job/new', label: t.nav.new, icon: Plus, match: (p) => p.startsWith('/job/new') },
       more,
     ];
   }
   return [
     {
       to: '/admin',
-      label: 'Warteschlange',
+      label: t.nav.queue,
       icon: Layers,
       match: (p) => p === '/admin' || p.startsWith('/admin/job'),
       badge: waiting,
     },
-    { to: '/', label: 'Meine', icon: Inbox, match: isMine, badge: readyForPickup },
-    { to: '/admin/users', label: 'Nutzer', icon: Users, match: (p) => p.startsWith('/admin/users') },
+    {
+      to: '/',
+      label: t.nav.mine,
+      longLabel: t.nav.myJobs,
+      icon: Inbox,
+      match: isMine,
+      badge: readyForPickup,
+    },
+    { to: '/admin/users', label: t.nav.users, icon: Users, match: (p) => p.startsWith('/admin/users') },
     more,
   ];
 }
@@ -78,9 +94,10 @@ function CountBadge({ count, className }: { count: number | undefined; className
 }
 
 function BottomNav({ items, pathname }: { items: NavItem[]; pathname: string }) {
+  const t = useT();
   return (
     <nav
-      aria-label="Hauptnavigation"
+      aria-label={t.nav.main}
       className="pb-safe fixed inset-x-0 bottom-0 z-30 border-t border-stone-200 bg-white/95 backdrop-blur-md lg:hidden print:hidden dark:border-stone-800 dark:bg-stone-900/95"
     >
       <ul
@@ -90,7 +107,7 @@ function BottomNav({ items, pathname }: { items: NavItem[]; pathname: string }) 
         {items.map(({ to, label, icon: Icon, match, badge }) => {
           const active = match(pathname);
           return (
-            <li key={label}>
+            <li key={to}>
               <Link
                 to={to}
                 aria-current={active ? 'page' : undefined}
@@ -119,26 +136,27 @@ function BottomNav({ items, pathname }: { items: NavItem[]; pathname: string }) 
 }
 
 function Sidebar({ items, pathname, user }: { items: NavItem[]; pathname: string; user: SessionUser }) {
+  const t = useT();
   return (
     <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r border-stone-200 bg-white px-4 py-5 lg:flex print:hidden dark:border-stone-800 dark:bg-stone-900">
       <Link to={user.role === 'admin' ? '/admin' : '/'} className="mb-6 flex items-center gap-2.5 px-2">
         <span className="flex size-9 items-center justify-center rounded-xl bg-accent-400 text-stone-950">
           <Printer className="size-5" aria-hidden />
         </span>
-        <span className="text-lg leading-tight font-bold">{APP_NAME}</span>
+        <span className="text-lg leading-tight font-bold">{appName()}</span>
       </Link>
       <Link to="/job/new" className="btn btn-primary mb-4 w-full">
         <Plus className="size-5" aria-hidden />
-        Neuer Auftrag
+        {t.nav.newJob}
       </Link>
-      <nav aria-label="Hauptnavigation">
+      <nav aria-label={t.nav.main}>
         <ul className="space-y-1">
           {items
             .filter((item) => item.to !== '/job/new')
-            .map(({ to, label, icon: Icon, match, badge }) => {
+            .map(({ to, label, longLabel, icon: Icon, match, badge }) => {
               const active = match(pathname);
               return (
-                <li key={label}>
+                <li key={to}>
                   <Link
                     to={to}
                     aria-current={active ? 'page' : undefined}
@@ -153,7 +171,7 @@ function Sidebar({ items, pathname, user }: { items: NavItem[]; pathname: string
                       className={cn('size-5', active && 'text-accent-600 dark:text-accent-400')}
                       aria-hidden
                     />
-                    <span className="flex-1">{label === 'Meine' ? 'Meine Aufträge' : label}</span>
+                    <span className="flex-1">{longLabel ?? label}</span>
                     <CountBadge count={badge} />
                   </Link>
                 </li>
@@ -172,7 +190,7 @@ function Sidebar({ items, pathname, user }: { items: NavItem[]; pathname: string
           <span className="block truncate font-medium">{user.name}</span>
           <span className="muted flex items-center gap-1 text-xs">
             {user.role === 'admin' && <ShieldCheck className="size-3.5" aria-hidden />}
-            {user.role === 'admin' ? 'Admin' : 'Angemeldet'}
+            {user.role === 'admin' ? t.common.admin : t.common.signedIn}
           </span>
         </span>
       </Link>
@@ -205,6 +223,7 @@ function SignedInShell({ user }: { user: SessionUser }) {
 }
 
 export function AppShell() {
+  const t = useT();
   const { data: auth, isPending, isError } = useAuthStatus();
   const { pathname, search } = useLocation();
 
@@ -212,7 +231,7 @@ export function AppShell() {
     return (
       <div className="muted flex min-h-dvh items-center justify-center gap-2" role="status">
         <LoaderCircle className="size-5 animate-spin" aria-hidden />
-        Lade …
+        {t.common.loading}
       </div>
     );
   }

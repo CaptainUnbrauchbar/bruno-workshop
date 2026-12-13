@@ -182,22 +182,20 @@ export async function findJob(db: D1Database, viewerId: number, id: number): Pro
 
 export async function getJob(db: D1Database, viewerId: number, id: number): Promise<Job> {
   const job = await findJob(db, viewerId, id);
-  if (!job) throw notFound(`Auftrag #${id} wurde nicht gefunden.`);
+  if (!job) throw notFound((m) => m.errors.jobNotFound(id));
   return job;
 }
 
 /** Wie getJob, aber fremde Aufträge sind für Nicht-Admins „nicht gefunden“ (verrät nicht, dass es sie gibt). */
 export async function getVisibleJob(db: D1Database, actor: SessionUser, id: number): Promise<Job> {
   const job = await findJob(db, actor.id, id);
-  if (!job || !canViewJob(actor, job)) throw notFound(`Auftrag #${id} wurde nicht gefunden.`);
+  if (!job || !canViewJob(actor, job)) throw notFound((m) => m.errors.jobNotFound(id));
   return job;
 }
 
 export function assertCanEdit(actor: SessionUser, job: Job): void {
   if (!canEditJob(actor, job)) {
-    throw forbidden(
-      'Der Auftrag wartet nicht mehr und lässt sich deshalb nicht mehr ändern. Schreib dem Admin, wenn sich etwas ändern soll.',
-    );
+    throw forbidden((m) => m.errors.jobNotEditable);
   }
 }
 
@@ -312,9 +310,7 @@ export async function createJob(
     .bind(actor.id)
     .first<{ n: number }>();
   if ((queued?.n ?? 0) >= MAX_QUEUED_PER_USER) {
-    throw validationError(
-      `Du hast schon ${MAX_QUEUED_PER_USER} wartende Aufträge. Warte, bis einige gedruckt sind, oder ziehe welche zurück.`,
-    );
+    throw validationError((m) => m.errors.tooManyQueued);
   }
 
   const content = normalizeContent({
@@ -436,11 +432,7 @@ export async function updateJob(
 export async function deleteJob(db: D1Database, actor: SessionUser, id: number): Promise<string[]> {
   const job = await getVisibleJob(db, actor, id);
   if (!canDeleteJob(actor, job)) {
-    throw forbidden(
-      job.status === 'printing'
-        ? 'Der Auftrag wird gerade gedruckt und lässt sich nicht mehr zurückziehen.'
-        : 'Der Auftrag ist schon bearbeitet und bleibt im Archiv. Nur wartende Aufträge lassen sich zurückziehen.',
-    );
+    throw forbidden((m) => (job.status === 'printing' ? m.errors.jobPrinting : m.errors.jobArchived));
   }
   const { results } = await db
     .prepare('SELECT r2_key FROM job_files WHERE job_id = ?')
@@ -474,11 +466,9 @@ export interface AdminUpdate {
 /** Wurde für diesen Auftrag schon Filament vom Inventar abgezogen? Dann nicht noch einmal. */
 export function assertFilamentUsable(job: Job, usage: { deduct: boolean } | undefined): void {
   if (!usage) return;
-  if (job.printer !== '3d') throw validationError('Filamentverbrauch gibt es nur bei 3D-Aufträgen.');
+  if (job.printer !== '3d') throw validationError((m) => m.errors.filamentOnly3d);
   if (usage.deduct && job.filament_deducted) {
-    throw conflict(
-      'Der Verbrauch wurde schon vom Inventar abgezogen. Korrigiere ihn bei Bedarf in der Inventar-App.',
-    );
+    throw conflict((m) => m.errors.filamentAlreadyDeducted);
   }
 }
 
@@ -576,7 +566,7 @@ export async function moveJob(
   direction: MoveDirection,
 ): Promise<Job> {
   const job = await getJob(db, actor.id, id);
-  if (job.status !== 'queued') throw validationError('Nur wartende Aufträge lassen sich verschieben.');
+  if (job.status !== 'queued') throw validationError((m) => m.errors.moveQueuedOnly);
 
   const { results } = await db
     .prepare("SELECT id FROM jobs WHERE printer = ? AND status = 'queued' ORDER BY queue_pos, id")
@@ -663,7 +653,7 @@ export async function deleteFile(db: D1Database, jobId: number, fileId: number):
     .prepare('DELETE FROM job_files WHERE id = ? AND job_id = ? RETURNING r2_key')
     .bind(fileId, jobId)
     .first<{ r2_key: string }>();
-  if (!row) throw notFound(`Datei #${fileId} gehört nicht zu Auftrag #${jobId}.`);
+  if (!row) throw notFound((m) => m.errors.fileNotInJob(fileId, jobId));
   await db.prepare('UPDATE jobs SET updated_at = ? WHERE id = ?').bind(nowIso(), jobId).run();
   return row.r2_key;
 }
@@ -694,12 +684,8 @@ export async function getVisibleFile(
     .bind(fileId)
     .first<StoredFile>();
   if (!row || !canViewJob(actor, { user_id: row.job_user_id, status: row.job_status })) {
-    throw notFound('Datei wurde nicht gefunden.');
+    throw notFound((m) => m.errors.fileNotFound);
   }
-  if (row.deleted_at) {
-    throw notFound(
-      'Die Datei wurde gelöscht (Aufbewahrungsfrist abgelaufen oder von Hand). Der Auftrag bleibt im Archiv.',
-    );
-  }
+  if (row.deleted_at) throw notFound((m) => m.errors.fileDeleted);
   return row;
 }

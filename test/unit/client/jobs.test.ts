@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest';
 import type { QueueSummary } from '../../../src/shared/schemas';
 import {
   countByStatusFilter,
+  describeDue,
+  displayColor,
+  displayMaterial,
   dueTone,
   filterAdminJobs,
   groupMyJobs,
@@ -10,6 +13,7 @@ import {
   sortForQueue,
 } from '../../../src/client/lib/jobs';
 import { makeJob } from '../fixtures';
+import { DE, EN } from './messages';
 
 const queues: QueueSummary = { '3d': { waiting: 5, printing: 1 }, paper: { waiting: 1, printing: 0 } };
 
@@ -72,30 +76,54 @@ describe('sortForQueue und filterAdminJobs', () => {
 
 describe('Texte zum Platz', () => {
   it('positionText', () => {
-    expect(positionText(makeJob({ queue_position: 2 }), queues)).toBe('Platz 2 von 5');
-    expect(positionText(makeJob({ queue_position: 2 }), undefined)).toBe('Platz 2');
-    expect(positionText(makeJob({ status: 'printing', queue_position: null }), queues)).toBe(
+    expect(positionText(makeJob({ queue_position: 2 }), queues, DE)).toBe('Platz 2 von 5');
+    expect(positionText(makeJob({ queue_position: 2 }), undefined, DE)).toBe('Platz 2');
+    expect(positionText(makeJob({ status: 'printing', queue_position: null }), queues, DE)).toBe(
       'Wird gerade gedruckt',
     );
-    expect(positionText(makeJob({ status: 'done', queue_position: null }), queues)).toBe(
+    expect(positionText(makeJob({ status: 'done', queue_position: null }), queues, DE)).toBe(
       'Fertig – bereit zum Abholen',
     );
+    expect(positionText(makeJob({ queue_position: 2 }), queues, EN)).toBe('Place 2 of 5');
   });
 
   it('positionSentence', () => {
-    expect(positionSentence(makeJob({ queue_position: 1 }), queues)).toBe(
+    expect(positionSentence(makeJob({ queue_position: 1 }), queues, DE)).toBe(
       'Platz 1 von 5 beim 3D-Druck. Du bist als Nächstes dran, einer wird gerade gedruckt.',
     );
-    expect(positionSentence(makeJob({ queue_position: 3, printer: 'paper' }), queues)).toBe(
+    expect(positionSentence(makeJob({ queue_position: 3, printer: 'paper' }), queues, DE)).toBe(
       'Platz 3 von 1 beim Papierdruck. 2 Aufträge sind vor dir.',
     );
-    expect(positionSentence(makeJob({ queue_position: 1 }), queues, false)).toBe(
+    expect(positionSentence(makeJob({ queue_position: 1 }), queues, DE, false)).toBe(
       'Platz 1 von 5 beim 3D-Druck. Als Nächstes dran, einer wird gerade gedruckt.',
     );
-    expect(positionSentence(makeJob({ queue_position: 5, via_api: true }), queues)).toBe(
+    expect(positionSentence(makeJob({ queue_position: 5, via_api: true }), queues, DE)).toBe(
       'Platz 5 von 5 beim 3D-Druck. 4 Aufträge sind vor dir, einer wird gerade gedruckt. ' +
         'Über die API eingereicht: Neue Aufträge aus der App haben Vorrang.',
     );
+  });
+});
+
+describe('Wunschtermin', () => {
+  const now = new Date(2026, 11, 12, 15, 30);
+  it('describeDue in beiden Sprachen', () => {
+    expect(describeDue('2026-12-12', DE, now)).toBe('heute');
+    expect(describeDue('2026-12-13', DE, now)).toBe('morgen');
+    expect(describeDue('2026-12-17', DE, now)).toBe('in 5 Tagen');
+    expect(describeDue('2026-12-11', DE, now)).toBe('seit gestern überfällig');
+    expect(describeDue('2026-12-09', DE, now)).toBe('seit 3 Tagen überfällig');
+    expect(describeDue('2026-12-13', EN, now)).toBe('tomorrow');
+    expect(describeDue('2026-12-09', EN, now)).toBe('overdue for 3 days');
+  });
+});
+
+describe('Codes für Material und Farbe', () => {
+  it('werden übersetzt angezeigt, alles andere wie eingegeben', () => {
+    expect(displayMaterial('undecided', DE)).toBe('Keine Ahnung');
+    expect(displayMaterial('any', EN)).toBe('Doesn’t matter');
+    expect(displayMaterial('PETG Matte', DE)).toBe('PETG Matte');
+    expect(displayColor('any', DE)).toBe('egal');
+    expect(displayColor('Schwarz', EN)).toBe('Schwarz');
   });
 });
 

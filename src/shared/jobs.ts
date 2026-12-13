@@ -1,5 +1,6 @@
 // Fachliche Regeln der Druckaufträge, gemeinsam für Client und Worker: Drucker, Status, Rechte, Dateien.
-// Nur ES-Standardbibliothek (keine DOM- oder Workers-APIs).
+// Nur ES-Standardbibliothek (keine DOM- oder Workers-APIs). Anzeigenamen stehen in den Wörterbüchern
+// (src/shared/i18n/api/ für Status, Drucker, Farbmodus und Dateiart).
 
 // ---------------------------------------------------------------------------------------------------------
 // Drucker und Status
@@ -8,18 +9,8 @@
 export const PRINTERS = ['3d', 'paper'] as const;
 export type Printer = (typeof PRINTERS)[number];
 
-export const PRINTER_LABELS: Record<Printer, string> = { '3d': '3D-Druck', paper: 'Papierdruck' };
-
 export const JOB_STATUSES = ['queued', 'printing', 'done', 'picked_up', 'rejected'] as const;
 export type JobStatus = (typeof JOB_STATUSES)[number];
-
-export const STATUS_LABELS: Record<JobStatus, string> = {
-  queued: 'Wartet',
-  printing: 'Wird gedruckt',
-  done: 'Abholbereit',
-  picked_up: 'Abgeholt',
-  rejected: 'Abgelehnt',
-};
 
 /** Noch nicht abgeschlossen: wartet, wird gedruckt oder liegt zur Abholung bereit. */
 export const OPEN_STATUSES: readonly JobStatus[] = ['queued', 'printing', 'done'];
@@ -43,13 +34,6 @@ export function nextStatus(status: JobStatus): JobStatus | null {
       return null;
   }
 }
-
-/** Beschriftung des Schnellknopfs für den nächsten Schritt. */
-export const NEXT_STATUS_ACTION: Partial<Record<JobStatus, string>> = {
-  queued: 'Druck starten',
-  printing: 'Fertig',
-  done: 'Abgeholt',
-};
 
 // ---------------------------------------------------------------------------------------------------------
 // Rechte: Besitzer dürfen nur wartende Aufträge ändern; Admins dürfen alles.
@@ -105,12 +89,19 @@ export const MAX_QUEUED_PER_USER = 20;
 // Auftragsdetails
 // ---------------------------------------------------------------------------------------------------------
 
-export const COLOR_SUGGESTIONS = ['Schwarz', 'Weiß', 'Grau', 'Rot', 'Blau', 'egal'];
-export const PAPER_SIZES = ['A4', 'A3', 'A5', 'Foto 10×15'];
+// Material und Farbe sind freie Texte (aus dem Inventar oder eingetippt). Zwei Werte haben eine feste Bedeutung
+// und werden als Code gespeichert; die App zeigt sie in der jeweiligen Sprache an (Migration 0004 hat die alten
+// deutschen Texte „Keine Ahnung“ und „egal“ umgeschrieben).
+
+/** Material „Keine Ahnung“: Die Person weiß es nicht, der Admin wählt. Gespeichert als Code, angezeigt übersetzt. */
+export const MATERIAL_UNDECIDED = 'undecided';
+/** Material „Egal“. */
+export const MATERIAL_ANY = 'any';
+/** Farbe „egal“. */
+export const COLOR_ANY = 'any';
 
 export const COLOR_MODES = ['bw', 'color'] as const;
 export type ColorMode = (typeof COLOR_MODES)[number];
-export const COLOR_MODE_LABELS: Record<ColorMode, string> = { bw: 'Schwarzweiß', color: 'Farbe' };
 
 export const MAX_LINKS = 10;
 export const MAX_QUANTITY = 999;
@@ -125,17 +116,16 @@ export type FileKind = (typeof FILE_KINDS)[number];
 const MB = 1024 * 1024;
 
 export interface FileRule {
-  label: string;
   /** Erlaubte Endungen (klein, ohne Punkt). */
   extensions: readonly string[];
   maxBytes: number;
 }
 
 export const FILE_RULES: Record<FileKind, FileRule> = {
-  model: { label: '3D-Modell', extensions: ['stl', '3mf', 'obj', 'step', 'stp'], maxBytes: 50 * MB },
+  model: { extensions: ['stl', '3mf', 'obj', 'step', 'stp'], maxBytes: 50 * MB },
   // Fotos komprimiert der Browser vorher auf WebP bzw. JPEG (siehe src/client/lib/image.ts).
-  image: { label: 'Foto', extensions: ['webp', 'jpg'], maxBytes: 1 * MB },
-  document: { label: 'PDF', extensions: ['pdf'], maxBytes: 25 * MB },
+  image: { extensions: ['webp', 'jpg'], maxBytes: 1 * MB },
+  document: { extensions: ['pdf'], maxBytes: 25 * MB },
 };
 
 export const MAX_FILES_PER_JOB = 20;

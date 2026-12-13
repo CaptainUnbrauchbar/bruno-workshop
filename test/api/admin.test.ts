@@ -124,7 +124,7 @@ describe('POST /api/admin/jobs/:id/move', () => {
     const cookie = await loginAs('admin');
     const res = await move(cookie, 1, 'up');
     expect(res.status).toBe(400);
-    expect((await json<ErrorResponse>(res)).error.message).toContain('wartende');
+    expect((await json<ErrorResponse>(res)).error.message).toContain('waiting');
     expect((await move(cookie, 2, 'seitwärts')).status).toBe(400);
     expect((await move(await loginAs('lea'), 2, 'top')).status).toBe(403);
   });

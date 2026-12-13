@@ -3,7 +3,9 @@
 
 import { Box, LoaderCircle } from 'lucide-react';
 import { Suspense, lazy, useEffect, useState } from 'react';
-import { formatSize, formatVolume, previewExtension, type MeshStats } from '../lib/model';
+import { useT } from '../i18n';
+import { formatSize, formatVolume } from '../lib/format';
+import { previewExtension, type MeshStats } from '../lib/model';
 import { BottomSheet } from './BottomSheet';
 
 const ModelViewer = lazy(() => import('./ModelViewer'));
@@ -39,6 +41,7 @@ export function ModelPreviewSheet({
   stats,
   footer,
 }: ModelPreviewSheetProps) {
+  const t = useT();
   const [buffer, setBuffer] = useState<ArrayBuffer | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [computed, setComputed] = useState<MeshStats | null>(null);
@@ -59,11 +62,11 @@ export function ModelPreviewSheet({
         : source.blob.arrayBuffer();
     load
       .then((data) => !cancelled && setBuffer(data))
-      .catch(() => !cancelled && setError('Das Modell ließ sich nicht laden.'));
+      .catch(() => !cancelled && setError(t.files.modelLoadFailed));
     return () => {
       cancelled = true;
     };
-  }, [open, source]);
+  }, [open, source, t]);
 
   const shown = stats ?? computed;
 
@@ -75,10 +78,10 @@ export function ModelPreviewSheet({
       description={
         shown ? (
           <span>
-            {formatSize(shown.sizeMm)} · {formatVolume(shown.volumeCm3)} (massiv)
+            {formatSize(shown.sizeMm)} · {formatVolume(shown.volumeCm3)} ({t.files.solid})
           </span>
         ) : (
-          'Mit einem Finger drehen, mit zwei zoomen'
+          t.files.rotateHint
         )
       }
       footer={footer}
@@ -86,14 +89,14 @@ export function ModelPreviewSheet({
       {!ext ? (
         <p className="muted flex items-center gap-2 py-6 text-sm">
           <Box className="size-5" aria-hidden />
-          Für dieses Format gibt es keine Vorschau.
+          {t.files.noPreview}
         </p>
       ) : error ? (
         <p className="py-6 text-sm text-red-700 dark:text-red-400">{error}</p>
       ) : !buffer ? (
-        <Loading text="Lade Modell …" />
+        <Loading text={t.files.loadingModel} />
       ) : (
-        <Suspense fallback={<Loading text="Lade 3D-Ansicht …" />}>
+        <Suspense fallback={<Loading text={t.files.loadingViewer} />}>
           <ModelViewer buffer={buffer} ext={ext} color={color} onStats={setComputed} />
         </Suspense>
       )}

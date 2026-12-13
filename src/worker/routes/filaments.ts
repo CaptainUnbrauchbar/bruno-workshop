@@ -3,6 +3,7 @@
 import { createRoute, z } from '@hono/zod-openapi';
 import { FilamentOverviewSchema } from '../../shared/schemas';
 import { notFound } from '../lib/errors';
+import { requestMessages } from '../lib/language';
 import { createRouter, errorResponses, jsonContent } from '../lib/openapi';
 import { fetchSpoolImage, filamentOverview, inventoryConfig } from '../services/inventory';
 
@@ -21,7 +22,7 @@ app.openapi(
       'oder erreichbare Inventar-App `connected: false`; die Materialbeschreibungen kennt die App selbst.',
     responses: { 200: jsonContent(FilamentOverviewSchema, 'Spulen') },
   }),
-  async (c) => c.json(await filamentOverview(inventoryConfig(c.env)), 200),
+  async (c) => c.json(await filamentOverview(inventoryConfig(c.env), requestMessages(c)), 200),
 );
 
 // Foto: aus der Inventar-App durchgereicht, die es nur mit Token herausgibt. In OpenAPI nur beschrieben.
@@ -52,7 +53,7 @@ app.openAPIRegistry.registerPath({
 app.get('/api/filaments/:id/image/:name', async (c) => {
   const id = Number(c.req.param('id'));
   const config = inventoryConfig(c.env);
-  if (!config || !Number.isInteger(id) || id <= 0) throw notFound('Foto wurde nicht gefunden.');
+  if (!config || !Number.isInteger(id) || id <= 0) throw notFound((m) => m.errors.photoNotFound);
   const image = await fetchSpoolImage(config, id, c.req.param('name'));
   return new Response(image.body, {
     headers: {

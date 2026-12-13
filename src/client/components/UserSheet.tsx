@@ -7,12 +7,13 @@ import { PIN_MAX, PIN_MIN } from '../../shared/jobs';
 import type { Role, User } from '../../shared/schemas';
 import { ApiError, errorMessage } from '../api/client';
 import { useCreateUser, useDeleteUser, useUpdateUser } from '../api/queries';
+import { useT } from '../i18n';
+import { appName } from '../lib/appConfig';
 import { cn } from '../lib/cn';
 import { toast } from '../lib/toast';
 import { BottomSheet } from './BottomSheet';
 import { ConfirmDialog } from './ConfirmDialog';
 import { FormField } from './FormField';
-import { APP_NAME } from '../lib/appConfig';
 
 function randomPin(): string {
   const values = crypto.getRandomValues(new Uint32Array(6));
@@ -26,25 +27,28 @@ interface Credentials {
 }
 
 function CredentialsView({ credentials }: { credentials: Credentials }) {
+  const t = useT();
   const address = window.location.origin;
-  const text = `${APP_NAME}: ${address}\nName: ${credentials.name}\nPIN: ${credentials.pin}`;
+  const text = t.users.credentialsText(appName(), address, credentials.name, credentials.pin);
   return (
     <div className="space-y-4">
       <p>
-        {credentials.created ? 'Der Zugang ist angelegt.' : 'Die neue PIN ist gespeichert.'} Gib diese Daten
-        an <strong>{credentials.name}</strong> weiter – die PIN wird nur jetzt angezeigt.
+        {credentials.created ? t.users.createdText : t.users.pinSavedText}
+        {t.users.passOnBefore}
+        <strong>{credentials.name}</strong>
+        {t.users.passOnAfter}
       </p>
       <dl className="card divide-y divide-stone-200 dark:divide-stone-800">
         <div className="flex items-center justify-between gap-4 px-4 py-3">
-          <dt className="muted text-sm">Adresse</dt>
+          <dt className="muted text-sm">{t.users.address}</dt>
           <dd className="truncate font-medium">{address.replace(/^https?:\/\//, '')}</dd>
         </div>
         <div className="flex items-center justify-between gap-4 px-4 py-3">
-          <dt className="muted text-sm">Name</dt>
+          <dt className="muted text-sm">{t.users.name}</dt>
           <dd className="text-lg font-bold">{credentials.name}</dd>
         </div>
         <div className="flex items-center justify-between gap-4 px-4 py-3">
-          <dt className="muted text-sm">PIN</dt>
+          <dt className="muted text-sm">{t.users.pin}</dt>
           <dd className="font-mono text-2xl font-bold tracking-[0.2em]">{credentials.pin}</dd>
         </div>
       </dl>
@@ -54,12 +58,12 @@ function CredentialsView({ credentials }: { credentials: Credentials }) {
         onClick={() =>
           navigator.clipboard
             .writeText(text)
-            .then(() => toast.success('Zugangsdaten kopiert.'))
-            .catch(() => toast.error('Kopieren hat nicht geklappt – bitte abschreiben.'))
+            .then(() => toast.success(t.users.credentialsCopied))
+            .catch(() => toast.error(t.users.copyFailed))
         }
       >
         <Copy className="size-5" aria-hidden />
-        Zugangsdaten kopieren
+        {t.users.copyCredentials}
       </button>
     </div>
   );
@@ -78,6 +82,7 @@ function PinField({
   label: string;
   hint?: string;
 }) {
+  const t = useT();
   const [visible, setVisible] = useState(true);
   return (
     <FormField label={label} error={error} hint={hint}>
@@ -98,7 +103,7 @@ function PinField({
               type="button"
               className="btn btn-ghost btn-icon absolute top-0 right-0"
               onClick={() => setVisible((v) => !v)}
-              aria-label={visible ? 'PIN verbergen' : 'PIN anzeigen'}
+              aria-label={visible ? t.users.hidePin : t.users.showPin}
               aria-pressed={visible}
             >
               {visible ? <EyeOff className="size-5" /> : <Eye className="size-5" />}
@@ -106,7 +111,7 @@ function PinField({
           </div>
           <button type="button" className="btn btn-secondary" onClick={() => onChange(randomPin())}>
             <Dices className="size-5" aria-hidden />
-            Zufall
+            {t.users.random}
           </button>
         </div>
       )}
@@ -123,8 +128,9 @@ function RoleSwitch({
   onChange: (role: Role) => void;
   disabled?: boolean;
 }) {
+  const t = useT();
   return (
-    <div role="radiogroup" aria-label="Rolle" className="flex gap-2">
+    <div role="radiogroup" aria-label={t.users.role} className="flex gap-2">
       {(['user', 'admin'] as const).map((role) => (
         <button
           key={role}
@@ -136,7 +142,7 @@ function RoleSwitch({
           onClick={() => onChange(role)}
         >
           {role === 'admin' && <ShieldCheck className="size-4" aria-hidden />}
-          {role === 'admin' ? 'Admin' : 'Nutzer'}
+          {role === 'admin' ? t.users.roleAdmin : t.users.roleUser}
         </button>
       ))}
     </div>
@@ -152,9 +158,10 @@ interface UserSheetProps {
 }
 
 export function UserSheet({ open, onClose, user, currentUserId }: UserSheetProps) {
+  const t = useT();
   // Neu aufbauen bei jedem Öffnen, damit kein alter Zustand stehen bleibt.
   return (
-    <BottomSheet open={open} onClose={onClose} title={user ? user.name : 'Neuer Nutzer'}>
+    <BottomSheet open={open} onClose={onClose} title={user ? user.name : t.users.newUser}>
       {open && (
         <UserForm key={user?.id ?? 'new'} user={user} currentUserId={currentUserId} onClose={onClose} />
       )}
@@ -171,6 +178,7 @@ function UserForm({
   currentUserId: number;
   onClose: () => void;
 }) {
+  const t = useT();
   const isSelf = user?.id === currentUserId;
   const [name, setName] = useState(user?.name ?? '');
   const [pin, setPin] = useState(user ? '' : randomPin());
@@ -189,7 +197,7 @@ function UserForm({
       <div className="space-y-4">
         <CredentialsView credentials={credentials} />
         <button type="button" className="btn btn-primary w-full" onClick={onClose}>
-          Fertig
+          {t.users.done}
         </button>
       </div>
     );
@@ -208,9 +216,9 @@ function UserForm({
     event.preventDefault();
     const next: typeof errors = {};
     const trimmed = name.trim();
-    if (!trimmed) next.name = 'Bitte einen Namen eingeben.';
+    if (!trimmed) next.name = t.users.nameRequired;
     if ((!user || pin !== '') && (pin.length < PIN_MIN || pin.length > PIN_MAX)) {
-      next.pin = `Die PIN braucht ${PIN_MIN}–${PIN_MAX} Zeichen.`;
+      next.pin = t.users.pinLength;
     }
     setErrors(next);
     if (Object.keys(next).length > 0) return;
@@ -238,7 +246,7 @@ function UserForm({
         onSuccess: (updated) => {
           if (pin !== '') setCredentials({ name: updated.name, pin, created: false });
           else {
-            toast.success(`„${updated.name}“ gespeichert.`);
+            toast.success(t.users.saved(updated.name));
             onClose();
           }
         },
@@ -249,11 +257,7 @@ function UserForm({
 
   return (
     <form onSubmit={submit} noValidate className="space-y-4">
-      <FormField
-        label="Name"
-        error={errors.name}
-        hint="Damit meldet sich die Person an. Groß-/Kleinschreibung egal."
-      >
+      <FormField label={t.users.name} error={errors.name} hint={t.users.nameHint}>
         {(props) => (
           <input
             {...props}
@@ -267,23 +271,17 @@ function UserForm({
         )}
       </FormField>
       <PinField
-        label={user ? 'Neue PIN (leer = unverändert)' : 'PIN'}
+        label={user ? t.users.newPin : t.users.pin}
         value={pin}
         onChange={setPin}
         error={errors.pin}
-        hint={
-          user ? 'Eine neue PIN meldet alle Geräte der Person ab.' : '6 Ziffern sind ein guter Kompromiss.'
-        }
+        hint={user ? t.users.newPinHint : t.users.pinHint}
       />
       <div>
-        <p className="label">Rolle</p>
+        <p className="label">{t.users.role}</p>
         <RoleSwitch value={role} onChange={setRole} disabled={isSelf} />
         <p className="muted mt-1 text-sm">
-          {isSelf
-            ? 'Deine eigene Rolle kannst du nicht ändern.'
-            : role === 'admin'
-              ? 'Sieht und verwaltet alle Aufträge und Nutzer.'
-              : 'Sieht nur die eigenen Aufträge.'}
+          {isSelf ? t.users.ownRole : role === 'admin' ? t.users.adminRoleHint : t.users.userRoleHint}
         </p>
       </div>
       {user && (
@@ -301,11 +299,9 @@ function UserForm({
             <UserX className="size-5 text-red-600 dark:text-red-400" aria-hidden />
           )}
           <span className="flex-1">
-            <span className="block font-medium">{active ? 'Aktiv' : 'Deaktiviert'}</span>
+            <span className="block font-medium">{active ? t.users.active : t.users.deactivated}</span>
             <span className="muted block text-xs">
-              {active
-                ? 'Kann sich anmelden. Antippen zum Sperren.'
-                : 'Kann sich nicht anmelden; Aufträge bleiben.'}
+              {active ? t.users.activeHint : t.users.deactivatedHint}
             </span>
           </span>
           <span
@@ -327,7 +323,7 @@ function UserForm({
 
       <button type="submit" className="btn btn-primary w-full" disabled={pending}>
         {pending && <LoaderCircle className="size-5 animate-spin" aria-hidden />}
-        {user ? 'Speichern' : 'Zugang anlegen'}
+        {user ? t.common.save : t.users.create}
       </button>
 
       {user && !isSelf && (
@@ -337,33 +333,34 @@ function UserForm({
           onClick={() => setConfirmDelete(true)}
         >
           <Trash className="size-5" aria-hidden />
-          Nutzer löschen
+          {t.users.deleteUser}
         </button>
       )}
 
       {user && (
         <ConfirmDialog
           open={confirmDelete}
-          title={`${user.name} löschen?`}
+          title={t.users.deleteTitle(user.name)}
           message={
             <>
-              Löscht den Zugang{' '}
-              {user.job_count > 0 ? (
+              {t.users.deleteBefore}
+              {user.job_count > 0 && (
                 <>
-                  und <strong>alle {user.job_count} Aufträge samt Dateien</strong>
+                  {' '}
+                  {t.users.deleteAnd} <strong>{t.users.deleteJobs(user.job_count)}</strong>
                 </>
-              ) : null}{' '}
-              endgültig. Zum vorübergehenden Sperren besser „Deaktiviert“ wählen.
+              )}
+              {t.users.deleteAfter}
             </>
           }
-          confirmLabel="Endgültig löschen"
+          confirmLabel={t.users.deleteConfirm}
           pending={remove.isPending}
           onClose={() => setConfirmDelete(false)}
           onConfirm={() =>
             remove.mutate(user.id, {
               onSuccess: () => {
                 setConfirmDelete(false);
-                toast.success(`„${user.name}“ gelöscht.`);
+                toast.success(t.users.deleted(user.name));
                 onClose();
               },
             })

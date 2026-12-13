@@ -1,14 +1,15 @@
 // Web Push im Service Worker (per workbox.importScripts in den generierten Service Worker geladen, siehe
-// vite.config.ts). Nachrichten: { title, body, url, tag } vom Worker (src/worker/services/push.ts).
+// vite.config.ts). Nachrichten: { title, body, url, tag, lang } vom Worker (src/worker/services/push.ts), in der
+// Sprache des Empfängers. Der Rückfall auf den Hostnamen greift nur bei kaputten Nachrichten.
 
 self.addEventListener('push', (event) => {
   let data = {};
   try {
     data = event.data ? event.data.json() : {};
   } catch {
-    data = { title: 'Druckwarteschlange', body: event.data ? event.data.text() : '' };
+    data = { body: event.data ? event.data.text() : '' };
   }
-  const title = data.title || 'Druckwarteschlange';
+  const title = data.title || self.location.hostname;
   event.waitUntil(
     self.registration.showNotification(title, {
       body: data.body || '',
@@ -17,7 +18,7 @@ self.addEventListener('push', (event) => {
       renotify: Boolean(data.tag),
       icon: '/pwa-192x192.png',
       badge: '/pwa-64x64.png',
-      lang: 'de',
+      lang: data.lang || undefined,
       data: { url: data.url || '/' },
     }),
   );

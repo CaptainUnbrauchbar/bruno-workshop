@@ -1,0 +1,151 @@
+// API-Texte, Deutsch (Form von en.ts; ein fehlender oder überzähliger Schlüssel ist ein Typfehler).
+
+import { formatBytes } from '../../format';
+import {
+  MAX_COMMENT_LENGTH,
+  MAX_FILES_PER_JOB,
+  MAX_LINKS,
+  MAX_QUANTITY,
+  MAX_QUEUED_PER_USER,
+  PIN_MAX,
+  PIN_MIN,
+  USER_NAME_MAX,
+} from '../../jobs';
+import type { ApiMessages } from './en';
+
+const plural = (n: number, one: string, other: string) => `${n} ${n === 1 ? one : other}`;
+
+export const de = {
+  status: {
+    queued: 'Wartet',
+    printing: 'Wird gedruckt',
+    done: 'Abholbereit',
+    picked_up: 'Abgeholt',
+    rejected: 'Abgelehnt',
+  },
+  printer: { '3d': '3D-Druck', paper: 'Papierdruck' },
+  colorMode: { bw: 'Schwarzweiß', color: 'Farbe' },
+  fileKind: { model: '3D-Modell', image: 'Foto', document: 'PDF' },
+
+  validation: {
+    name_empty: 'Name darf nicht leer sein',
+    name_too_long: `Name ist zu lang (max. ${USER_NAME_MAX} Zeichen)`,
+    pin_too_short: `PIN braucht mindestens ${PIN_MIN} Zeichen`,
+    pin_too_long: `PIN ist zu lang (max. ${PIN_MAX} Zeichen)`,
+    pin_whitespace: 'PIN darf keine Leerzeichen enthalten',
+    login_name_required: 'Bitte Namen eingeben',
+    login_pin_required: 'Bitte PIN eingeben',
+    current_pin_required: 'Bitte aktuelle PIN eingeben',
+    link_protocol: 'Nur Links mit http:// oder https://',
+    link_too_long: 'Link ist zu lang',
+    date_format: 'Datum im Format JJJJ-MM-TT',
+    date_invalid: 'Ungültiges Datum',
+    color_hex_format: 'Farbwert im Format #RRGGBB',
+    title_empty: 'Titel darf nicht leer sein',
+    title_too_long: 'Titel ist zu lang (max. 120 Zeichen)',
+    description_empty: 'Bitte beschreiben, was gedruckt werden soll',
+    description_too_long: 'Beschreibung ist zu lang (max. 5000 Zeichen)',
+    links_too_many: `Höchstens ${MAX_LINKS} Links`,
+    quantity_integer: 'Anzahl muss eine ganze Zahl sein',
+    quantity_too_small: 'Mindestens 1',
+    quantity_too_large: `Höchstens ${MAX_QUANTITY}`,
+    comment_empty: 'Nachricht darf nicht leer sein',
+    comment_too_long: `Nachricht ist zu lang (max. ${MAX_COMMENT_LENGTH} Zeichen)`,
+    grams_negative: 'Darf nicht negativ sein',
+    grams_too_large: 'Mehr als 10 kg? Bitte prüfen.',
+    token_name_empty: 'Bitte einen Namen eingeben',
+    token_name_too_long: 'Name ist zu lang (max. 60 Zeichen)',
+    language_invalid: 'Unbekannte Sprache',
+  },
+
+  errors: {
+    invalidInput: (summary: string) => `Ungültige Eingabe – ${summary}`,
+    unknownPath: (method: string, path: string) => `Unbekannter API-Pfad: ${method} ${path}`,
+    invalidJson: 'Der Request-Body ist kein gültiges JSON.',
+    unsupportedContentType: 'Nicht unterstützter Content-Type. Erwartet wird application/json.',
+    csrf: 'Anfrage von fremder Herkunft abgelehnt (CSRF-Schutz).',
+    requestFailed: 'Fehler bei der Anfrage.',
+    internal: 'Interner Fehler. Details stehen im Worker-Log.',
+
+    loginRequired: 'Bitte anmelden.',
+    invalidToken: 'Ungültiges oder widerrufenes API-Token.',
+    sessionOnly: 'Das geht nur angemeldet in der App, nicht mit einem API-Token.',
+    adminOnly: 'Dieser Bereich ist nur für Admins.',
+    accountDisabled: 'Dein Zugang ist deaktiviert. Wende dich an den Admin.',
+    wrongNameOrPin: 'Name oder PIN falsch.',
+    currentPinWrong: 'Die aktuelle PIN stimmt nicht.',
+    samePin: 'Die neue PIN ist dieselbe wie die aktuelle.',
+    attemptsLeft: (n: number) => `Noch ${plural(n, 'Versuch', 'Versuche')}.`,
+    tooManyAttempts: (wait: string) => `Zu viele Fehlversuche. Versuche es in ${wait} wieder.`,
+    wait: (seconds: number) => {
+      const minutes = Math.ceil(seconds / 60);
+      return minutes >= 90
+        ? plural(Math.round(minutes / 60), 'Stunde', 'Stunden')
+        : plural(minutes, 'Minute', 'Minuten');
+    },
+
+    jobNotFound: (id: number) => `Auftrag #${id} wurde nicht gefunden.`,
+    jobNotEditable:
+      'Der Auftrag wartet nicht mehr und lässt sich deshalb nicht mehr ändern. Schreib dem Admin, wenn sich etwas ändern soll.',
+    jobPrinting: 'Der Auftrag wird gerade gedruckt und lässt sich nicht mehr zurückziehen.',
+    jobArchived:
+      'Der Auftrag ist schon bearbeitet und bleibt im Archiv. Nur wartende Aufträge lassen sich zurückziehen.',
+    tooManyQueued: `Du hast schon ${MAX_QUEUED_PER_USER} wartende Aufträge. Warte, bis einige gedruckt sind, oder ziehe welche zurück.`,
+    moveQueuedOnly: 'Nur wartende Aufträge lassen sich verschieben.',
+    filamentOnly3d: 'Filamentverbrauch gibt es nur bei 3D-Aufträgen.',
+    filamentAlreadyDeducted:
+      'Der Verbrauch wurde schon vom Inventar abgezogen. Korrigiere ihn bei Bedarf in der Inventar-App.',
+    eventNotFound: (id: number) => `Eintrag #${id} wurde nicht gefunden.`,
+    commentNotFound: (id: number) => `Nachricht #${id} wurde nicht gefunden.`,
+    ownCommentsOnly: 'Nur eigene Nachrichten lassen sich löschen.',
+
+    fileNotFound: 'Datei wurde nicht gefunden.',
+    fileNotInJob: (fileId: number, jobId: number) => `Datei #${fileId} gehört nicht zu Auftrag #${jobId}.`,
+    fileDeleted:
+      'Die Datei wurde gelöscht (Aufbewahrungsfrist abgelaufen oder von Hand). Der Auftrag bleibt im Archiv.',
+    tooManyFiles: `Höchstens ${MAX_FILES_PER_JOB} Dateien je Auftrag.`,
+    fileTypeNotAllowed: (kind: string, extensions: string) => `Erlaubt für ${kind}: ${extensions}.`,
+    contentLengthMissing: 'Content-Length fehlt – die Dateigröße muss vorab bekannt sein.',
+    fileTooLarge: (maxBytes: number) => `Die Datei ist größer als ${formatBytes(maxBytes, 'de')}.`,
+    fileEmpty: 'Die Datei ist leer.',
+    bodyEmpty: 'Der Body ist leer – erwartet wird die Datei.',
+    fileInvalid: (type: string) => `Die Datei ist kein gültiges ${type}.`,
+    openJobFiles: 'Dateien offener Aufträge werden noch gebraucht. Erst fertigmelden oder ablehnen.',
+    backupNotFound: (name: string) => `Backup „${name}“ wurde nicht gefunden.`,
+
+    userNotFound: (id: number) => `Nutzer #${id} wurde nicht gefunden.`,
+    nameTaken: (name: string) => `Den Namen „${name}“ gibt es schon.`,
+    cannotRemoveOwnAdmin: 'Du kannst dir die Admin-Rechte nicht selbst entziehen.',
+    needOneAdmin: 'Es muss mindestens einen aktiven Admin geben.',
+    cannotDeactivateSelf: 'Du kannst dich nicht selbst deaktivieren.',
+    cannotDeleteSelf: 'Du kannst dich nicht selbst löschen.',
+    tooManyTokens: (max: number) => `Höchstens ${max} Tokens. Lösch erst ein altes.`,
+    tokenNotFound: (id: number) => `Token #${id} wurde nicht gefunden.`,
+
+    photoNotFound: 'Foto wurde nicht gefunden.',
+    inventoryUnreachable: 'Die Inventar-App ist gerade nicht erreichbar.',
+    inventoryUnavailable: 'Inventar nicht verfügbar.',
+    inventoryDenied: 'Die Inventar-App lehnt den Zugriff ab (INVENTORY_API_TOKEN prüfen).',
+    inventoryPartNotFound: 'Teil in der Inventar-App nicht gefunden.',
+    inventoryHttp: (status: number) => `Die Inventar-App antwortet mit HTTP ${status}.`,
+    inventoryNoImage: 'Die Inventar-App liefert kein Bild.',
+    inventoryNotConfigured: 'Die Inventar-App ist nicht eingerichtet (INVENTORY_URL).',
+    chooseSpool: 'Zum Abziehen bitte eine Spule wählen.',
+    spoolGone: 'Die Spule gibt es im Inventar nicht (mehr).',
+    notDeducted: 'Der Verbrauch wurde nicht abgezogen.',
+  },
+
+  push: {
+    newJob: (printer: string, viaApi: boolean) => `Neuer Auftrag (${printer}${viaApi ? ', per API' : ''})`,
+    statusText: {
+      queued: 'Wartet wieder in der Warteschlange.',
+      printing: 'Wird jetzt gedruckt.',
+      done: 'Ist fertig und kann abgeholt werden.',
+      picked_up: 'Als abgeholt markiert.',
+      rejected: 'Wurde abgelehnt.',
+    },
+    comment: (name: string, title: string) => `${name} zu „${title}“`,
+    testTitle: 'Benachrichtigungen funktionieren',
+    testBody: 'So erfährst du, wenn sich bei deinen Druckaufträgen etwas tut.',
+  },
+} satisfies ApiMessages;

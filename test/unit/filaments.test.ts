@@ -10,12 +10,17 @@ import {
   spoolPricePerKg,
   variantPros,
 } from '../../src/shared/filaments';
+import { de } from '../../src/client/i18n/de';
+import { en } from '../../src/client/i18n/en';
 
 describe('Materialkatalog', () => {
-  it('jedes Material hat Vor- und Nachteile, Dichte und Preis', () => {
+  it('jedes Material hat in beiden Sprachen Vor- und Nachteile, dazu Dichte und Preis', () => {
     for (const m of MATERIALS) {
-      expect(m.pros.length, m.key).toBeGreaterThan(0);
-      expect(m.cons.length, m.key).toBeGreaterThan(0);
+      for (const texts of [de.materials[m.key], en.materials[m.key]]) {
+        expect(texts.summary, m.key).not.toBe('');
+        expect(texts.pros.length, m.key).toBeGreaterThan(0);
+        expect(texts.cons.length, m.key).toBeGreaterThan(0);
+      }
       expect(m.density, m.key).toBeGreaterThan(0.9);
       expect(m.typicalEurPerKg, m.key).toBeGreaterThan(0);
     }
@@ -48,10 +53,10 @@ describe('Materialkatalog', () => {
   it('Varianten bringen eigene Vorteile mit (Pluspunkt statt Hinweistext)', () => {
     const petg = findMaterial('PETG')!;
     const pla = findMaterial('PLA')!;
-    expect(variantPros('PETG Matte', petg)).toEqual(['Matte Farbe, glänzt nicht']);
-    expect(variantPros('PLA Matt', pla)).toEqual(['Matte Farbe, glänzt nicht']);
-    expect(variantPros('PLA Silk', pla)).toEqual(['Seidig glänzende Farbe']);
-    expect(variantPros('PETG-HF', petg)).toEqual(['Für schnelles Drucken optimiert']);
+    expect(variantPros('PETG Matte', petg)).toEqual(['matte']);
+    expect(variantPros('PLA Matt', pla)).toEqual(['matte']);
+    expect(variantPros('PLA Silk', pla)).toEqual(['silk']);
+    expect(variantPros('PETG-HF', petg)).toEqual(['highFlow']);
     expect(variantPros('PETG', petg)).toEqual([]);
     expect(variantPros('PLA+', pla)).toEqual([]);
   });
@@ -73,8 +78,10 @@ describe('Schätzung', () => {
   it('Kosten aus Gramm und Preis je kg', () => {
     expect(estimateCost({ min: 10, max: 20 }, 25)).toEqual({ min: 0.25, max: 0.5 });
     // Intl setzt ein geschütztes Leerzeichen vor das Euro-Zeichen
-    expect(formatEuroRange({ min: 0.25, max: 0.5 })).toBe('0,25–0,50\u00a0€');
-    expect(formatEuroRange({ min: 0.251, max: 0.249 })).toBe('0,25\u00a0€');
+    expect(formatEuroRange({ min: 0.25, max: 0.5 }, 'de')).toBe('0,25–0,50\u00a0€');
+    expect(formatEuroRange({ min: 0.251, max: 0.249 }, 'de')).toBe('0,25\u00a0€');
+    expect(formatEuroRange({ min: 0.25, max: 0.5 }, 'en')).toBe('€0.25–0.50');
+    expect(formatEuroRange({ min: 1234.5, max: 2000 }, 'de')).toBe('1.234,50–2.000,00\u00a0€');
     expect(filamentCost(25, 22.99)).toBe(0.57);
   });
 

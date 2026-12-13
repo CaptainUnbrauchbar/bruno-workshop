@@ -2,6 +2,7 @@
 // ca. 300 KB. Reicht das nicht, wird weiter verkleinert. Obergrenze im Worker: 1 MB.
 
 import { FILE_RULES } from '../../shared/jobs';
+import { getT } from '../i18n';
 
 const MAX_SIDE = 1600;
 const TARGET_BYTES = 300 * 1024;
@@ -12,7 +13,7 @@ const SCALES = [1, 0.75, 0.5];
 function toBlob(canvas: HTMLCanvasElement, type: string, quality: number): Promise<Blob> {
   return new Promise((resolve, reject) => {
     canvas.toBlob(
-      (blob) => (blob ? resolve(blob) : reject(new Error('Das Foto konnte nicht umgewandelt werden.'))),
+      (blob) => (blob ? resolve(blob) : reject(new Error(getT().files.photoConvertFailed))),
       type,
       quality,
     );
@@ -31,7 +32,7 @@ export async function compressImage(file: Blob): Promise<CompressedImage> {
     // Dreht Handyfotos anhand der EXIF-Ausrichtung richtig herum.
     bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
   } catch {
-    throw new Error('Dieses Bildformat kann der Browser nicht lesen.');
+    throw new Error(getT().files.photoFormatUnsupported);
   }
   try {
     const base = Math.min(1, MAX_SIDE / Math.max(bitmap.width, bitmap.height));
@@ -42,7 +43,7 @@ export async function compressImage(file: Blob): Promise<CompressedImage> {
       canvas.width = Math.max(1, Math.round(bitmap.width * base * scale));
       canvas.height = Math.max(1, Math.round(bitmap.height * base * scale));
       const context = canvas.getContext('2d');
-      if (!context) throw new Error('Das Foto konnte nicht verarbeitet werden.');
+      if (!context) throw new Error(getT().files.photoProcessFailed);
       context.imageSmoothingQuality = 'high';
       context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
 
@@ -58,7 +59,7 @@ export async function compressImage(file: Blob): Promise<CompressedImage> {
       if (best && best.size <= MAX_BYTES) break;
     }
     if (!best || !type || best.size > MAX_BYTES) {
-      throw new Error('Das Foto ist auch stark verkleinert noch zu groß.');
+      throw new Error(getT().files.photoTooLarge);
     }
     return { blob: best, ext: type === 'image/webp' ? 'webp' : 'jpg' };
   } finally {

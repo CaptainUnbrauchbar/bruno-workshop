@@ -19,5 +19,4 @@ export function useOnline(): boolean {
   );
 }
 
-/** Tooltip/Erklärung für deaktivierte Schreib-Buttons. */
-export const OFFLINE_HINT = 'Offline – Änderungen brauchen eine Verbindung.';
+// Tooltip/Erklärung für deaktivierte Schreib-Buttons: t.common.offlineHint.

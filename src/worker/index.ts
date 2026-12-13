@@ -3,10 +3,14 @@
 
 import { HTTPException } from 'hono/http-exception';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
+import { z } from 'zod';
+import zodDe from 'zod/v4/locales/de.js';
+import { DEFAULT_LANGUAGE } from '../shared/i18n/instance';
 import type { ErrorCode, ErrorResponse } from '../shared/schemas';
 import type { Bindings } from './env';
 import { requireAdmin, requireAuth, requireSession } from './lib/auth';
 import { AppError } from './lib/errors';
+import { requestMessages } from './lib/language';
 import { createRouter } from './lib/openapi';
 import admin from './routes/admin';
 import auth from './routes/auth';
@@ -17,6 +21,10 @@ import push from './routes/push';
 import tokens from './routes/tokens';
 import { runScheduled } from './services/maintenance';
 
+// Eingebaute Meldungen von zod in der Standardsprache der Instanz (zod selbst ist englisch). Eigene Meldungen der
+// Schemas übersetzt zodToAppError je Anfrage.
+if (DEFAULT_LANGUAGE === 'de') z.config(zodDe());
+
 const app = createRouter();
 
 // Vor allen Routen registrieren: Hono führt Middleware in Registrierungsreihenfolge aus.
@@ -25,6 +33,8 @@ app.use('/api/admin/*', requireAdmin);
 app.use('/api/tokens', requireSession);
 app.use('/api/tokens/*', requireSession);
 app.use('/api/auth/pin', requireSession);
+// Status lesen geht ohne Anmeldung; ändern (Sprache) nur mit Session.
+app.use('/api/auth/me', async (c, next) => (c.req.method === 'GET' ? next() : requireSession(c, next)));
 
 app.route('/', auth);
 app.route('/', jobs);
@@ -58,34 +68,26 @@ const HTTP_ERROR_CODES: Partial<Record<number, ErrorCode>> = {
 };
 
 app.notFound((c) =>
-  c.json(errorJson('not_found', `Unbekannter API-Pfad: ${c.req.method} ${c.req.path}`), 404),
+  c.json(errorJson('not_found', requestMessages(c).errors.unknownPath(c.req.method, c.req.path)), 404),
 );
 
 app.onError((err, c) => {
+  const m = requestMessages(c);
   if (err instanceof AppError) {
-    return c.json(err.toBody(), err.status);
+    return c.json(err.toBody(m), err.status);
   }
   if (err instanceof HTTPException) {
-    // Fehler aus Hono selbst (z. B. Validator): auf das einheitliche Format und deutsche Texte abbilden.
+    // Fehler aus Hono selbst (z. B. Validator): auf das einheitliche Format und die Sprache der Anfrage abbilden.
     const status = err.status as ContentfulStatusCode;
-    if (status === 400) {
-      return c.json(errorJson('validation_error', 'Der Request-Body ist kein gültiges JSON.'), 400);
-    }
-    if (status === 415) {
-      return c.json(
-        errorJson('validation_error', 'Nicht unterstützter Content-Type. Erwartet wird application/json.'),
-        415,
-      );
-    }
-    if (status === 403) {
-      // Hono-CSRF-Schutz: schreibende Anfrage mit Cookie von fremder Herkunft.
-      return c.json(errorJson('forbidden', 'Anfrage von fremder Herkunft abgelehnt (CSRF-Schutz).'), 403);
-    }
+    if (status === 400) return c.json(errorJson('validation_error', m.errors.invalidJson), 400);
+    if (status === 415) return c.json(errorJson('validation_error', m.errors.unsupportedContentType), 415);
+    // Hono-CSRF-Schutz: schreibende Anfrage mit Cookie von fremder Herkunft.
+    if (status === 403) return c.json(errorJson('forbidden', m.errors.csrf), 403);
     const code = HTTP_ERROR_CODES[status] ?? 'internal';
-    return c.json(errorJson(code, err.message || 'Fehler bei der Anfrage.'), status);
+    return c.json(errorJson(code, err.message || m.errors.requestFailed), status);
   }
   console.error('Unerwarteter Fehler', err);
-  return c.json(errorJson('internal', 'Interner Fehler. Details stehen im Worker-Log.'), 500);
+  return c.json(errorJson('internal', m.errors.internal), 500);
 });
 
 export default {
