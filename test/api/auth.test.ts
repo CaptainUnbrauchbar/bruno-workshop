@@ -2,7 +2,8 @@
 import { createExecutionContext, waitOnExecutionContext } from 'cloudflare:test';
 import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
-import type { AuthStatus, ErrorResponse } from '../../src/shared/schemas';
+import type { ApiToken, ApiTokenCreated, AuthStatus, ErrorResponse } from '../../src/shared/schemas';
+import type { Bindings } from '../../src/worker/env';
 import app from '../../src/worker/index';
 import { createSessionToken } from '../../src/worker/lib/session';
 import { loginRateKey, passwordVersion } from '../../src/worker/services/auth';
@@ -10,12 +11,13 @@ import { json } from './helpers';
 
 const PASSWORD = 'werkstatt-1234';
 const NEW_PASSWORD = 'neues-passwort-5678';
+/** Früheres Secret API_TOKEN, gilt übergangsweise weiter. */
 const TOKEN = 'agent-token-abc';
 const SECRET = 'test-session-secret-0123456789-abcdefghij';
 const ORIGIN = 'https://inventar.test';
 
 // Leerer String = nicht gesetzt (so liefert Wrangler fehlende Variablen).
-type TestEnv = typeof env;
+type TestEnv = Bindings;
 const protectedEnv: TestEnv = {
   ...env,
   AUTH_DISABLED: '',
@@ -130,7 +132,7 @@ describe('Zugriffsschutz', () => {
     expect(ok.status).toBe(200);
     const wrong = await call('/api/items', { headers: { Authorization: 'Bearer falsch' } });
     expect(wrong.status).toBe(401);
-    expect((await json<ErrorResponse>(wrong)).error.message).toBe('API-Token ist ungültig.');
+    expect((await json<ErrorResponse>(wrong)).error.message).toBe('API-Token ist ungültig oder widerrufen.');
   });
 
   it('Bearer: schreiben ohne Origin und ohne Content-Type (curl) ist erlaubt', async () => {
@@ -465,5 +467,121 @@ describe('GET /api/auth/me', () => {
     expect(await json<AuthStatus>(res)).toMatchObject({ authenticated: false, password_configured: false });
     const disabled = await call('/api/auth/me', {}, { ...protectedEnv, AUTH_DISABLED: 'true' });
     expect(await json<AuthStatus>(disabled)).toMatchObject({ authenticated: true, auth_required: false });
+  });
+});
+
+describe('API-Tokens aus der App', () => {
+  const session = async () => sessionCookie(await login(PASSWORD));
+  const withCookie = (cookie: string) => ({ Cookie: cookie, Origin: ORIGIN });
+  const bearer = (token: string) => ({ Authorization: `Bearer ${token}` });
+
+  async function createToken(cookie: string, name = 'Claude'): Promise<ApiTokenCreated> {
+    const res = await call('/api/tokens', { method: 'POST', body: { name }, headers: withCookie(cookie) });
+    expect(res.status).toBe(201);
+    return json<ApiTokenCreated>(res);
+  }
+
+  it('anlegen: Token nur einmal sichtbar, gespeichert nur als Hash', async () => {
+    const cookie = await session();
+    const created = await createToken(cookie);
+    expect(created.token).toMatch(/^inv_[A-Za-z0-9_-]{43}$/);
+    expect(created.prefix).toBe(created.token.slice(0, 9));
+    expect(created).toMatchObject({ name: 'Claude', last_used_at: null });
+
+    const { tokens } = await json<{ tokens: ApiToken[] }>(
+      await call('/api/tokens', { headers: withCookie(cookie) }),
+    );
+    expect(tokens).toHaveLength(1);
+    expect(tokens[0]).not.toHaveProperty('token');
+
+    const row = await env.DB.prepare('SELECT token_hash FROM api_tokens').first<{ token_hash: string }>();
+    expect(row?.token_hash).not.toContain(created.token.slice(4));
+  });
+
+  it('Bearer: lesen und schreiben ohne Cookie, Origin und Content-Type; letzte Nutzung wird vermerkt', async () => {
+    const cookie = await session();
+    const { token } = await createToken(cookie);
+    expect((await call('/api/items', { headers: bearer(token) })).status).toBe(200);
+    expect((await call('/api/items/8', { method: 'DELETE', headers: bearer(token) })).status).toBe(204);
+    const me = await json<AuthStatus>(await call('/api/auth/me', { headers: bearer(token) }));
+    expect(me.authenticated).toBe(true);
+
+    const { tokens } = await json<{ tokens: ApiToken[] }>(
+      await call('/api/tokens', { headers: withCookie(cookie) }),
+    );
+    expect(tokens[0]?.last_used_at).toBeTruthy();
+  });
+
+  it('widerrufen: danach 401; unbekanntes Token 404', async () => {
+    const cookie = await session();
+    const created = await createToken(cookie);
+    const del = await call(`/api/tokens/${created.id}`, { method: 'DELETE', headers: withCookie(cookie) });
+    expect(del.status).toBe(204);
+    const after = await call('/api/items', { headers: bearer(created.token) });
+    expect(after.status).toBe(401);
+    expect((await json<ErrorResponse>(after)).error.message).toBe('API-Token ist ungültig oder widerrufen.');
+    const missing = await call(`/api/tokens/${created.id}`, {
+      method: 'DELETE',
+      headers: withCookie(cookie),
+    });
+    expect(missing.status).toBe(404);
+  });
+
+  it('Tokens verwalten und Passwort ändern nur mit Session, nicht per Token', async () => {
+    const { token } = await createToken(await session());
+    for (const auth of [bearer(token), bearer(TOKEN)]) {
+      const requests: [string, { method?: string; body?: unknown }][] = [
+        ['/api/tokens', {}],
+        ['/api/tokens', { method: 'POST', body: { name: 'Noch eins' } }],
+        ['/api/tokens/1', { method: 'DELETE' }],
+        [
+          '/api/auth/password',
+          { method: 'POST', body: { current_password: PASSWORD, new_password: NEW_PASSWORD } },
+        ],
+      ];
+      for (const [path, init] of requests) {
+        const res = await call(path, { ...init, headers: auth });
+        expect(res.status, `${init.method ?? 'GET'} ${path}`).toBe(403);
+        expect((await json<ErrorResponse>(res)).error.code).toBe('forbidden');
+      }
+    }
+    expect(await passwordVersion(env.DB, { appPassword: PASSWORD, sessionSecret: SECRET })).toBeTruthy();
+  });
+
+  it('lokal mit AUTH_DISABLED lassen sich Tokens verwalten', async () => {
+    const res = await call('/api/tokens', {}, { ...protectedEnv, AUTH_DISABLED: 'true' });
+    expect(res.status).toBe(200);
+  });
+
+  it('Name 1–60 Zeichen, höchstens 10 Tokens', async () => {
+    const cookie = await session();
+    const empty = await call('/api/tokens', {
+      method: 'POST',
+      body: { name: ' ' },
+      headers: withCookie(cookie),
+    });
+    expect(empty.status).toBe(400);
+    for (let i = 1; i <= 10; i++) await createToken(cookie, `Skript ${i}`);
+    const eleventh = await call('/api/tokens', {
+      method: 'POST',
+      body: { name: 'Elftes' },
+      headers: withCookie(cookie),
+    });
+    expect(eleventh.status).toBe(400);
+    expect((await json<ErrorResponse>(eleventh)).error.message).toContain('Höchstens 10');
+  });
+
+  it('ohne gesetztes Secret API_TOKEN gilt nur noch ein App-Token', async () => {
+    const legacyOff = { ...protectedEnv, API_TOKEN: undefined };
+    expect((await call('/api/items', { headers: bearer(TOKEN) }, legacyOff)).status).toBe(401);
+    expect((await call('/api/items', { headers: bearer('') }, legacyOff)).status).toBe(401);
+  });
+
+  it('Tokens stehen nicht im Export', async () => {
+    const cookie = await session();
+    const { token } = await createToken(cookie);
+    const text = await (await call('/api/export', { headers: withCookie(cookie) })).text();
+    expect(text).not.toContain('api_tokens');
+    expect(text).not.toContain(token.slice(0, 9));
   });
 });

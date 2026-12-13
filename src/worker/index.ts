@@ -5,7 +5,7 @@ import { HTTPException } from 'hono/http-exception';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import type { ErrorCode, ErrorResponse } from '../shared/schemas';
 import type { Bindings } from './env';
-import { requireAuth } from './lib/auth';
+import { requireAuth, requireSession } from './lib/auth';
 import { AppError } from './lib/errors';
 import { createRouter } from './lib/openapi';
 import auth from './routes/auth';
@@ -15,12 +15,17 @@ import exportRoutes from './routes/export';
 import images from './routes/images';
 import items from './routes/items';
 import locations from './routes/locations';
+import tokens from './routes/tokens';
 import { createBackup } from './services/backups';
 
 const app = createRouter();
 
 // Vor allen Routen registrieren: Hono führt Middleware in Registrierungsreihenfolge aus.
 app.use('/api/*', requireAuth);
+// Nicht per API-Token: Tokens verwalten und Passwort ändern.
+app.use('/api/tokens', requireSession);
+app.use('/api/tokens/*', requireSession);
+app.use('/api/auth/password', requireSession);
 
 app.route('/', auth);
 app.route('/', items);
@@ -29,6 +34,7 @@ app.route('/', locations);
 app.route('/', categories);
 app.route('/', exportRoutes);
 app.route('/', backups);
+app.route('/', tokens);
 
 app.doc31('/api/openapi.json', {
   openapi: '3.1.0',
@@ -38,7 +44,8 @@ app.doc31('/api/openapi.json', {
     description:
       'Inventar für Werkstatt-Kleinteile und 3D-Druck-Filamente. JSON in snake_case, Fehler als ' +
       '`{ "error": { "code", "message" } }`. Anmeldung per Session-Cookie (`POST /api/auth/login`) oder ' +
-      '`Authorization: Bearer <API_TOKEN>`. Beispiele mit curl: docs/API.md.',
+      '`Authorization: Bearer inv_…` (API-Token, in der App unter Mehr › Für Skripte und KI-Agenten angelegt). ' +
+      'Anleitung für KI-Agenten: docs/AGENT.md, Beispiele mit curl: docs/API.md.',
   },
 });
 

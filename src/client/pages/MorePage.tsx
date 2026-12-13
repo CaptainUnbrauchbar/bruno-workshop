@@ -17,6 +17,7 @@ import { BackupSheet } from '../components/BackupSheet';
 import { PageHeader } from '../components/PageHeader';
 import { PasswordSheet } from '../components/PasswordSheet';
 import { ThemeToggle } from '../components/ThemeToggle';
+import { TokenSettings } from '../components/TokenSettings';
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -122,19 +123,18 @@ export function MorePage() {
                 <span className="muted block text-xs">Alle Orte, Kategorien und Teile als JSON-Datei</span>
               </span>
             </a>
-            <a
-              href="/api/openapi.json"
-              target="_blank"
-              rel="noreferrer"
-              className="flex min-h-14 items-center gap-3 px-4 hover:bg-stone-50 dark:hover:bg-stone-800/40"
-            >
-              <Braces className="size-5 text-amber-600 dark:text-amber-400" aria-hidden />
-              <span className="flex-1">
-                <span className="block font-medium">API-Beschreibung</span>
-                <span className="muted block text-xs">OpenAPI für Skripte und KI-Agenten</span>
-              </span>
-            </a>
           </div>
+        </Section>
+
+        <Section title="Für Skripte und KI-Agenten">
+          <TokenSettings />
+          <a href="/api/openapi.json" target="_blank" rel="noreferrer" className={`card ${rowClass}`}>
+            <Braces className="size-5 text-amber-600 dark:text-amber-400" aria-hidden />
+            <span className="flex-1">
+              <span className="block font-medium">API-Beschreibung</span>
+              <span className="muted block text-xs">OpenAPI, KI-Agenten können sie direkt lesen</span>
+            </span>
+          </a>
         </Section>
 
         {auth?.auth_required && (

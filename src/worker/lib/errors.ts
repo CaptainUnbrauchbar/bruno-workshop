@@ -30,6 +30,7 @@ export const validationError = (message: string, details?: ErrorDetail[]) =>
   new AppError('validation_error', 400, message, details);
 export const conflict = (message: string) => new AppError('conflict', 409, message);
 export const unauthorized = (message = 'Bitte anmelden.') => new AppError('unauthorized', 401, message);
+export const forbidden = (message: string) => new AppError('forbidden', 403, message);
 export const rateLimited = (message: string) => new AppError('rate_limited', 429, message);
 export const notConfigured = (message: string) => new AppError('not_configured', 503, message);
 export const payloadTooLarge = (message: string) => new AppError('validation_error', 413, message);

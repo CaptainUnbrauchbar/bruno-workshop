@@ -38,6 +38,7 @@ export const queryKeys = {
   locations: ['locations'] as const,
   categories: ['categories'] as const,
   backups: ['backups'] as const,
+  tokens: ['tokens'] as const,
   auth: ['auth'] as const,
 };
 
@@ -338,6 +339,30 @@ export function useCreateBackup() {
   return useMutation({
     mutationFn: () => api.createBackup(),
     onSuccess: () => void qc.invalidateQueries({ queryKey: queryKeys.backups }),
+  });
+}
+
+// --- API-Tokens -------------------------------------------------------------------------------------------
+
+export function useTokens() {
+  return useQuery({ queryKey: queryKeys.tokens, queryFn: api.listTokens });
+}
+
+export function useCreateToken() {
+  const qc = useQueryClient();
+  return useMutation({
+    // Fehler zeigt das Formular selbst.
+    meta: { errorToast: false },
+    mutationFn: (name: string) => api.createToken(name),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: queryKeys.tokens }),
+  });
+}
+
+export function useDeleteToken() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: number) => api.deleteToken(id),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: queryKeys.tokens }),
   });
 }
 

@@ -3,6 +3,7 @@ import {
   formatDateTime,
   formatNumber,
   formatQuantity,
+  formatRelative,
   formatSigned,
   normalizeSearch,
   parseNumber,
@@ -95,5 +96,20 @@ describe('formatDateTime', () => {
 
   it('gibt ungültige Werte unverändert zurück', () => {
     expect(formatDateTime('kein Datum')).toBe('kein Datum');
+  });
+});
+
+describe('formatRelative', () => {
+  const now = new Date('2026-12-12T12:00:00Z');
+  it('kurze Abstände in Worten', () => {
+    expect(formatRelative('2026-12-12T11:59:30Z', now)).toBe('gerade eben');
+    expect(formatRelative('2026-12-12T11:55:00Z', now)).toBe('vor 5 Minuten');
+    expect(formatRelative('2026-12-12T09:00:00Z', now)).toBe('vor 3 Stunden');
+    expect(formatRelative('2026-12-11T12:00:00Z', now)).toBe('gestern');
+  });
+
+  it('ab 30 Tagen das Datum, Unsinn bleibt unverändert', () => {
+    expect(formatRelative('2026-10-01T12:00:00Z', now)).toBe(formatDateTime('2026-10-01T12:00:00Z'));
+    expect(formatRelative('kein Datum', now)).toBe('kein Datum');
   });
 });

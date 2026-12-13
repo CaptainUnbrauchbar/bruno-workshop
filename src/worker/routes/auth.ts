@@ -155,7 +155,8 @@ app.openapi(
     tags,
     summary: 'Passwort ändern',
     description:
-      'Braucht eine Anmeldung und das aktuelle Passwort. Das neue gilt sofort und ersetzt `APP_PASSWORD`; ' +
+      'Braucht eine Session (per API-Token 403 `forbidden`) und das aktuelle Passwort. Das neue gilt sofort und ' +
+      'ersetzt `APP_PASSWORD`; ' +
       'alle anderen Sessions werden ungültig, die Antwort setzt für dieses Gerät ein neues Cookie. ' +
       'Das aktuelle Passwort zählt wie ein Login: ' +
       LOCKOUT_DESCRIPTION +
@@ -168,6 +169,7 @@ app.openapi(
           'Ungültige Eingabe oder aktuelles Passwort falsch (`validation_error`, `details` nennt das Feld)',
         content: errorContent,
       },
+      403: { description: 'Per API-Token aufgerufen (`forbidden`)', content: errorContent },
       409: { description: 'Anmeldung ist abgeschaltet (`conflict`)', content: errorContent },
       429: {
         description: 'Zu viele Fehlversuche (`rate_limited`), mit `Retry-After`',

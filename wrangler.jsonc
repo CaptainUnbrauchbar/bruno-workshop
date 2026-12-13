@@ -25,7 +25,8 @@
   // auf "true" setzen; .dev.vars überschreibt hier deklarierte Variablen.
   "vars": { "PUBLIC_BASE_URL": "", "AUTH_DISABLED": "" },
   // Pflicht-Secrets: Typen entstehen aus dieser Liste (nicht aus .dev.vars), `wrangler deploy` prüft, dass sie
-  // gesetzt sind. Lokal lädt Wrangler aus .dev.vars nur Secrets, die hier stehen.
-  "secrets": { "required": ["APP_PASSWORD", "API_TOKEN", "SESSION_SECRET"] },
+  // gesetzt sind. Lokal lädt Wrangler aus .dev.vars nur Secrets, die hier stehen. API-Tokens für Agenten legt man
+  // in der App an; ein früher gesetztes Secret API_TOKEN gilt übergangsweise weiter (src/worker/env.ts).
+  "secrets": { "required": ["APP_PASSWORD", "SESSION_SECRET"] },
   "observability": { "enabled": true },
 }

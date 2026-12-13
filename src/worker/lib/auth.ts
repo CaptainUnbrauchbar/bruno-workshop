@@ -1,5 +1,6 @@
 // Zugriffsschutz für /api/*: AUTH_DISABLED (nur lokal) → fail closed ohne APP_PASSWORD/SESSION_SECRET →
-// Bearer-Token → Session-Cookie (mit CSRF-Prüfung) → sonst 401.
+// Bearer-Token (in der App angelegt, übergangsweise auch das Secret API_TOKEN) → Session-Cookie (mit
+// CSRF-Prüfung) → sonst 401. Tokens verwalten und Passwort ändern nur mit Session (`requireSession`).
 //
 // Eigene Geräte melden sich einmal an und bleiben angemeldet: Eine Session älter als einen Tag wird bei der
 // nächsten Anfrage durch eine neue mit vollen 180 Tagen ersetzt (gleitende Verlängerung).
@@ -9,8 +10,9 @@ import { getCookie, setCookie } from 'hono/cookie';
 import { csrf } from 'hono/csrf';
 import { createMiddleware } from 'hono/factory';
 import type { AppEnv, Bindings } from '../env';
+import { verifyApiToken } from '../services/apiTokens';
 import { passwordVersion, type AuthSecrets } from '../services/auth';
-import { notConfigured, unauthorized } from './errors';
+import { forbidden, notConfigured, unauthorized } from './errors';
 import {
   SESSION_COOKIE,
   SESSION_MAX_AGE_SECONDS,
@@ -75,6 +77,14 @@ export async function setSessionCookie(
   });
 }
 
+/** Bearer-Token gültig? In der App angelegt (`api_tokens`) oder übergangsweise das Secret `API_TOKEN`. */
+async function bearerValid(env: Bindings, token: string): Promise<boolean> {
+  if (token === '') return false;
+  if (await verifyApiToken(env.DB, token)) return true;
+  const legacy = env.API_TOKEN ?? '';
+  return legacy !== '' && (await secretsMatch(token, legacy));
+}
+
 /** Wie ist die Anfrage angemeldet? `null` = gar nicht. */
 export async function authenticate(c: Context<AppEnv>): Promise<AuthResult | null> {
   if (isAuthDisabled(c.env)) return { method: 'disabled' };
@@ -82,8 +92,7 @@ export async function authenticate(c: Context<AppEnv>): Promise<AuthResult | nul
   if (!secrets) return null;
 
   const header = c.req.header('Authorization');
-  const apiToken = c.env.API_TOKEN;
-  if (header?.startsWith('Bearer ') && apiToken && (await secretsMatch(header.slice(7).trim(), apiToken))) {
+  if (header?.startsWith('Bearer ') && (await bearerValid(c.env, header.slice(7).trim()))) {
     return { method: 'bearer' };
   }
   // Erst die Signatur (ohne DB), dann die Passwort-Version: Ein Cookie ohne gültige Signatur kostet keine Abfrage.
@@ -94,11 +103,16 @@ export async function authenticate(c: Context<AppEnv>): Promise<AuthResult | nul
 }
 
 export const requireAuth = createMiddleware<AppEnv>(async (c, next) => {
-  if (PUBLIC_PATHS.has(c.req.path) || isAuthDisabled(c.env)) return next();
+  if (isAuthDisabled(c.env)) {
+    c.set('authMethod', 'disabled');
+    return next();
+  }
+  if (PUBLIC_PATHS.has(c.req.path)) return next();
   const problem = configProblem(c.env);
   if (problem) throw notConfigured(problem);
 
   const auth = await authenticate(c);
+  if (auth) c.set('authMethod', auth.method);
   if (auth?.method === 'session') {
     const age = Math.floor(Date.now() / 1000) - (auth.issuedAt ?? 0);
     const secrets = authSecrets(c.env);
@@ -107,5 +121,16 @@ export const requireAuth = createMiddleware<AppEnv>(async (c, next) => {
     return csrfCheck(c, next);
   }
   if (auth) return next();
-  throw unauthorized(c.req.header('Authorization') ? 'API-Token ist ungültig.' : 'Bitte anmelden.');
+  throw unauthorized(
+    c.req.header('Authorization') ? 'API-Token ist ungültig oder widerrufen.' : 'Bitte anmelden.',
+  );
+});
+
+/** Nur angemeldet in der App (oder lokal ohne Anmeldung), nicht per API-Token: Tokens verwalten, Passwort ändern. */
+export const requireSession = createMiddleware<AppEnv>(async (c, next) => {
+  const method = c.get('authMethod');
+  if (method !== 'session' && method !== 'disabled') {
+    throw forbidden('Das geht nur angemeldet in der App, nicht mit einem API-Token.');
+  }
+  return next();
 });

@@ -51,6 +51,21 @@ export function formatDateTime(iso: string): string {
   return Number.isNaN(date.getTime()) ? iso : dateTimeFormat.format(date);
 }
 
+const relativeFormat = new Intl.RelativeTimeFormat('de-DE', { numeric: 'auto' });
+
+/** "gerade eben", "vor 5 Minuten", "gestern", ab 30 Tagen das Datum. */
+export function formatRelative(iso: string, now = new Date()): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  const seconds = Math.round((date.getTime() - now.getTime()) / 1000);
+  const abs = Math.abs(seconds);
+  if (abs < 60) return 'gerade eben';
+  if (abs < 3600) return relativeFormat.format(Math.round(seconds / 60), 'minute');
+  if (abs < 86400) return relativeFormat.format(Math.round(seconds / 3600), 'hour');
+  if (abs < 30 * 86400) return relativeFormat.format(Math.round(seconds / 86400), 'day');
+  return formatDateTime(iso);
+}
+
 /**
  * Vereinheitlicht Text für die Suche: Kleinbuchstaben, "×" → "x", Dezimalkomma zwischen Ziffern → Punkt
  * (damit "1,75" den Attributwert 1.75 findet), Leerzeichen zusammengefasst.

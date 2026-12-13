@@ -474,3 +474,35 @@ export const AuthStatusSchema = z
   })
   .meta({ id: 'AuthStatus' });
 export type AuthStatus = z.infer<typeof AuthStatusSchema>;
+
+// ---------------------------------------------------------------------------------------------------------
+// API-Tokens für Skripte und KI-Agenten
+// ---------------------------------------------------------------------------------------------------------
+
+export const ApiTokenSchema = z
+  .object({
+    id: IdSchema,
+    name: z.string(),
+    prefix: z.string().meta({ description: 'Anfang des Tokens zum Wiedererkennen', example: 'inv_3fA9x' }),
+    created_at: TimestampSchema,
+    last_used_at: TimestampSchema.nullable().meta({ description: 'Höchstens stündlich aktualisiert' }),
+  })
+  .meta({ id: 'ApiToken' });
+export type ApiToken = z.infer<typeof ApiTokenSchema>;
+
+export const ApiTokenListSchema = z.object({ tokens: z.array(ApiTokenSchema) }).meta({ id: 'ApiTokenList' });
+
+export const ApiTokenCreateSchema = z
+  .object({
+    name: z
+      .string()
+      .trim()
+      .min(1, { error: 'Bitte einen Namen eingeben' })
+      .max(60, { error: 'Name ist zu lang (max. 60 Zeichen)' }),
+  })
+  .meta({ id: 'ApiTokenCreate', example: { name: 'Claude' } });
+
+export const ApiTokenCreatedSchema = ApiTokenSchema.extend({
+  token: z.string().meta({ description: 'Nur jetzt sichtbar, danach nicht mehr abrufbar' }),
+}).meta({ id: 'ApiTokenCreated' });
+export type ApiTokenCreated = z.infer<typeof ApiTokenCreatedSchema>;

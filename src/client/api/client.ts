@@ -1,6 +1,8 @@
 // fetch-Wrapper für die eigene API: JSON rein/raus, Fehler als ApiError mit deutscher Meldung.
 
 import type {
+  ApiToken,
+  ApiTokenCreated,
   AuthStatus,
   Backup,
   Category,
@@ -109,6 +111,10 @@ export const api = {
 
   listBackups: () => request<{ backups: Backup[] }>('/api/backups').then((r) => r.backups),
   createBackup: () => request<Backup>('/api/backups', { method: 'POST' }),
+
+  listTokens: () => request<{ tokens: ApiToken[] }>('/api/tokens').then((r) => r.tokens),
+  createToken: (name: string) => request<ApiTokenCreated>('/api/tokens', { method: 'POST', body: { name } }),
+  deleteToken: (id: number) => request<void>(`/api/tokens/${id}`, { method: 'DELETE' }),
 
   authStatus: () => request<AuthStatus>('/api/auth/me'),
   login: (password: string) => request<void>('/api/auth/login', { method: 'POST', body: { password } }),

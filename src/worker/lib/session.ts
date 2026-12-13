@@ -85,6 +85,11 @@ export async function keyedHash(secret: string, purpose: string, value: string):
   return toBase64Url(new Uint8Array(signature));
 }
 
+/** SHA-256 als base64url (ohne Schlüssel), z. B. für zufällige API-Tokens. */
+export async function sha256Base64Url(value: string): Promise<string> {
+  return toBase64Url(new Uint8Array(await crypto.subtle.digest('SHA-256', encoder.encode(value))));
+}
+
 /** Zufallswert als base64url, z. B. als Salt. */
 export function randomToken(bytes = 16): string {
   return toBase64Url(crypto.getRandomValues(new Uint8Array(bytes)));
