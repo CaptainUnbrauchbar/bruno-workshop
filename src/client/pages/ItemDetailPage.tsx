@@ -20,6 +20,7 @@ import { ErrorState } from '../components/QueryState';
 import { attributeRows, isValidHex } from '../lib/attributes';
 import { OFFLINE_HINT, useOnline } from '../lib/online';
 import { toast } from '../lib/toast';
+import { APP_NAME } from '../lib/appConfig';
 
 /** Zeilen für „Kosten“: Preis, bei Filament Preis je kg, und der Wert des Bestands. */
 function costRows(item: Item): { label: string; value: string }[] {
@@ -105,7 +106,7 @@ export function ItemDetailPage() {
 
   return (
     <article className="pb-8">
-      <title>{`${item.name} · Werkstatt-Inventar`}</title>
+      <title>{`${item.name} · ${APP_NAME}`}</title>
       {header(`#${item.id} · ${item.category}`)}
 
       <div className="space-y-5 px-4 pt-2 lg:px-6">

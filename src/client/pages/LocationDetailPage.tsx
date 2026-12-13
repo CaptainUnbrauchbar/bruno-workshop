@@ -14,6 +14,7 @@ import { ErrorState } from '../components/QueryState';
 import { toast } from '../lib/toast';
 import { OFFLINE_HINT, useOnline } from '../lib/online';
 import { sortItems } from '../lib/search';
+import { APP_NAME } from '../lib/appConfig';
 
 export function LocationDetailPage() {
   const id = Number(useParams().id);
@@ -69,7 +70,7 @@ export function LocationDetailPage() {
 
   return (
     <div className="mx-auto max-w-5xl">
-      <title>{`${location.name} · Werkstatt-Inventar`}</title>
+      <title>{`${location.name} · ${APP_NAME}`}</title>
       <PageHeader
         title={location.name}
         back="/locations"

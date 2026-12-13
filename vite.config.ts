@@ -3,24 +3,37 @@ import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
-import appConfig from './app.config.ts';
 import { accentCss } from './scripts/accent.ts';
+import { escapeHtml, type AppNames } from './scripts/app-config.ts';
+import { loadAppConfig } from './scripts/load-app-config.ts';
+
+// app.config.ts samt app.config.local.json bzw. APP_CONFIG_JSON (siehe README, „Anpassen“).
+const appConfig = loadAppConfig();
+const names: AppNames = {
+  appName: appConfig.appName,
+  shortName: appConfig.shortName,
+  inventoryTitle: appConfig.inventoryTitle,
+};
 
 // Hintergrund der App (stone-100).
 const BACKGROUND = '#f5f5f4';
 
 export default defineConfig({
+  // Namen für den Client (src/client/lib/appConfig.ts).
+  define: { __APP_CONFIG__: JSON.stringify(names) },
   server: {
     // Handy-Test über einen Cloudflare-Quick-Tunnel (HTTPS, siehe docs/DEPLOY.md).
     allowedHosts: ['.trycloudflare.com'],
   },
   plugins: [
     {
-      // Akzentfarbe aus app.config.ts als CSS-Variablen; index.css macht daraus die Tailwind-Farbe `accent`.
-      name: 'accent-color',
-      transformIndexHtml: () => [
-        { tag: 'style', children: accentCss(appConfig.accentColor), injectTo: 'head' },
-      ],
+      // Aus app.config.ts: App-Name als Seitentitel, Akzentfarbe als CSS-Variablen (index.css macht daraus die
+      // Tailwind-Farbe `accent`).
+      name: 'app-config',
+      transformIndexHtml: (html) => ({
+        html: html.replace(/<title>.*?<\/title>/, `<title>${escapeHtml(appConfig.appName)}</title>`),
+        tags: [{ tag: 'style', children: accentCss(appConfig.accentColor), injectTo: 'head' }],
+      }),
     },
     react(),
     tailwindcss(),
@@ -30,8 +43,8 @@ export default defineConfig({
       injectRegister: false,
       includeAssets: ['favicon.ico', 'apple-touch-icon-180x180.png', 'icon.svg'],
       manifest: {
-        name: 'Werkstatt-Inventar',
-        short_name: 'Inventar',
+        name: appConfig.appName,
+        short_name: appConfig.shortName,
         description: 'Kleinteile, Bauteile und 3D-Druck-Filamente der Werkstatt',
         lang: 'de',
         dir: 'ltr',

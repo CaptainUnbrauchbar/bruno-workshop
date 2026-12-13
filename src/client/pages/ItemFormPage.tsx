@@ -54,6 +54,7 @@ import {
 } from '../lib/itemForm';
 import { OFFLINE_HINT, useOnline } from '../lib/online';
 import { toast } from '../lib/toast';
+import { APP_NAME } from '../lib/appConfig';
 
 type Mode = 'create' | 'edit';
 
@@ -356,7 +357,7 @@ function ItemForm({ mode, title, back, initial, original }: ItemFormProps) {
       noValidate
       className="mx-auto max-w-3xl"
     >
-      <title>{`${title} · Werkstatt-Inventar`}</title>
+      <title>{`${title} · ${APP_NAME}`}</title>
       <PageHeader title={title} back={back} />
 
       <div className="space-y-4 px-3 pb-4 lg:px-6">

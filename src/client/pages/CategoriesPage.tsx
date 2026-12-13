@@ -9,6 +9,7 @@ import { useCategories, type CategoryEntry } from '../api/queries';
 import { EmptyState } from '../components/EmptyState';
 import { PageHeader } from '../components/PageHeader';
 import { ErrorState } from '../components/QueryState';
+import { APP_NAME } from '../lib/appConfig';
 
 function entryType(entry: CategoryEntry): ItemType {
   if (entry.category) return entry.category.item_type;
@@ -68,7 +69,7 @@ export function CategoriesPage() {
 
   return (
     <div className="mx-auto max-w-2xl">
-      <title>Kategorien · Werkstatt-Inventar</title>
+      <title>{`Kategorien · ${APP_NAME}`}</title>
       <PageHeader
         title="Kategorien"
         subtitle={list.data ? plural(entries.length, 'Kategorie', 'Kategorien') : undefined}

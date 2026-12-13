@@ -132,6 +132,11 @@ zeigt der Reiter **Actions** im Repo (oder `gh run watch`).
    gh secret set CLOUDFLARE_ACCOUNT_ID
    ```
 
+**Eigene Namen oder Farbe** (wie in `app.config.local.json`, siehe README „Anpassen“): Repo → **Settings** →
+**Secrets and variables** → **Actions** → Reiter **Variables** → **New repository variable** `APP_CONFIG_JSON`
+mit dem JSON, z. B. `{"shortName": "Werkstatt"}`. Ohne Variable gelten die Werte aus `app.config.ts`. Oder im
+Projektordner: `gh variable set APP_CONFIG_JSON --body '{"shortName": "Werkstatt"}'`.
+
 Der Token hat nur die Rechte der Vorlage plus D1, also z. B. keinen Zugriff auf DNS oder Abrechnung. Geht er verloren
 oder wird er nicht mehr gebraucht, im Dashboard unter **API Tokens** löschen (und bei Bedarf neu anlegen).
 Forks bekommen die Secrets nicht – deren Tags deployen nirgendwohin. Die Worker-Secrets (`APP_PASSWORD`,

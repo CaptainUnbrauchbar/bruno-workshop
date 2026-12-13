@@ -7,6 +7,7 @@ import { useNavigate } from 'react-router';
 import { PageHeader } from '../components/PageHeader';
 import { cn } from '../lib/cn';
 import { parseScanText, scanTargetPath } from '../lib/scan';
+import { APP_NAME } from '../lib/appConfig';
 
 interface QrDetector {
   detect(source: HTMLVideoElement): Promise<{ rawValue: string }[]>;
@@ -157,7 +158,7 @@ export function ScanPage() {
 
   return (
     <div className="mx-auto max-w-xl">
-      <title>Scannen · Werkstatt-Inventar</title>
+      <title>{`Scannen · ${APP_NAME}`}</title>
       <PageHeader title="Scannen" />
       <div className="space-y-4 px-3 pb-6 lg:px-6">
         <div className="relative aspect-square overflow-hidden rounded-3xl bg-stone-900 sm:aspect-[4/3]">

@@ -85,11 +85,15 @@ Daten in D1 (SQLite), Bilder in R2.
 - **Login-Sperre:** 15-Minuten-Fenster in `login_attempts`: 5 Fehlversuche je Adresse (IPv6 je /64,
   `loginRateKey`) und 20 über alle Adressen (Zeile `*`). Der Versuch wird vor der Passwortprüfung atomar
   reserviert (`reserveLoginAttempt`) und bei Erfolg zurückgegeben. Gilt für Login und Passwortwechsel.
-- **Akzentfarbe:** `accentColor` in `app.config.ts` (Name einer bunten Tailwind-Palette, geprüft in
-  `scripts/accent.ts`). Das Vite-Plugin `accent-color` schreibt die Stufen als `--accent-50 … 950` per `<style>` in
-  index.html, `@theme inline` in index.css macht daraus die Tailwind-Farbe `accent`. `npm run pwa-assets` färbt
-  vorher `public/icon.svg` (`scripts/icons.ts`) und nimmt die Farbe auch als Icon-Hintergrund. Gleiche Lösung wie in
-  der Druckwarteschlange.
+- **Einstellungen der Instanz:** `app.config.ts` (im Repo, neutrale Standardwerte: `appName`, `shortName`,
+  `inventoryTitle`, `accentColor`), überschrieben von `app.config.local.json` (nicht im Repo, für persönliche Werte) und der
+  Umgebungsvariablen `APP_CONFIG_JSON` (GitHub-Variable im Release-Workflow). Geladen von
+  `scripts/load-app-config.ts`, geprüft in `scripts/app-config.ts` (ohne Node-APIs, getestet). Keine persönlichen
+  Namen ins Repo schreiben. Das Vite-Plugin `app-config` setzt den Seitentitel in index.html und die Akzentstufen als
+  `--accent-50 … 950` per `<style>`; `@theme inline` in index.css macht daraus die Tailwind-Farbe `accent`. Die Namen
+  kommen per `define` als `__APP_CONFIG__` in den Client (`client/lib/appConfig.ts`: `APP_NAME`, `INVENTORY_TITLE`),
+  auch ins Manifest. `npm run pwa-assets` färbt vorher `public/icon.svg` (`scripts/icons.ts`) und nimmt die Farbe
+  auch als Icon-Hintergrund. Gleiche Lösung wie in der Druckwarteschlange.
 - **PWA:** `vite-plugin-pwa` (`generateSW`, `registerType: 'prompt'`, nur im Build aktiv). App-Shell precached,
   `GET /api/items|locations|categories` NetworkFirst (Cache `api-data`), Bilder CacheFirst (`api-images`),
   zxing-WASM zur Laufzeit. Schreiben braucht Netz: offline sind Schreib-Knöpfe gesperrt (`useOnline`).
@@ -109,22 +113,24 @@ Daten in D1 (SQLite), Bilder in R2.
 ```
 README.md               Überblick für GitHub (Screenshots, Funktionen, lokal starten, Anpassen, KI-Hinweis, Lizenz)
 LICENSE                 MIT
-app.config.ts           Einstellungen der Instanz: Akzentfarbe (in README „Anpassen“ dokumentiert)
+app.config.ts           Einstellungen der Instanz: Namen, Akzentfarbe (README „Anpassen“); eigene Werte in
+                        app.config.local.json (ignoriert)
 .github/                workflows/ci.yml (format:check, typecheck, test, build mit Node 24 und LTS bei Push auf
                         main und PRs), workflows/release.yml (Tag v* → Deploy + GitHub-Release), dependabot.yml,
                         CODEOWNERS (alles @CaptainUnbrauchbar)
 .vscode/settings.json   Nur Explorer-Gruppierung (File Nesting) der Konfigurationsdateien
 wrangler.jsonc          Worker-, D1-, R2-, Assets-Konfiguration
 worker-configuration.d.ts  Erzeugt von `npm run cf-typegen` (Env + Runtime-Typen), eingecheckt
-vite.config.ts          React, Tailwind, Cloudflare-Plugin, PWA, Akzentfarbe (Plugin `accent-color`)
+vite.config.ts          React, Tailwind, Cloudflare-Plugin, PWA, Einstellungen (Plugin `app-config`)
 vitest.config.ts        Projekte `unit` (Node) und `api` (workerd über @cloudflare/vitest-plugin)
 tsconfig.json           Referenzen auf tsconfig.{shared,app,worker,node}.json und test/tsconfig.json
 migrations/             D1-Migrationen 0001_init, 0002_stock_level, 0003_login_attempts, 0004_categories,
                         0005_app_password, 0006_item_price, 0007_filament_zusatz, 0008_api_tokens
                         (nie nachträglich ändern)
 db/seed.sql             Beispieldaten für lokal (3 Orte, 8 Teile, feste IDs 1–3 bzw. 1–8; Preise für 1, 6, 7, 8)
-scripts/                Plattformübergreifende Node-Hilfsskripte: db-reset.mjs, accent.ts (Akzentpalette, nur
-                        Build), icons.ts (färbt public/icon.svg)
+scripts/                Plattformübergreifende Node-Hilfsskripte: db-reset.mjs, app-config.ts +
+                        load-app-config.ts (Einstellungen), accent.ts (Akzentpalette, nur Build), icons.ts (färbt
+                        public/icon.svg)
 docs/                   PLAN.md (Phasenplan), API.md, DEPLOY.md (Cloudflare, Handy, Updates), AGENT.md
                         (Anleitung für KI-Agenten, die die API benutzen), screenshots/ (README-Bilder, 390 × 844
                         bei 2×, aus den Beispieldaten)
@@ -137,7 +143,8 @@ src/worker/             index.ts (Hono-App, Auth-Middleware, onError), env.ts, l
 src/client/             main.tsx, App.tsx (Routen), index.css (Tailwind-Komponentenklassen), api/ (client,
                         queries, useQuantityActions), lib/ (DOM-freie Logik: search, itemForm, categoryForm,
                         attributes, locations, scan, labels; dazu theme, toast, image, online), components/, pages/
-test/unit/              Unit-Tests für src/shared/ und (in client/) für die DOM-freie Logik aus src/client/lib/
+test/unit/              Unit-Tests für src/shared/, scripts/accent.ts + app-config.ts und (in client/) für die
+                        DOM-freie Logik aus src/client/lib/
 test/api/               API-Tests; setup.ts setzt vor jedem Test die DB auf den Seed-Stand zurück
 ```
 
@@ -230,6 +237,8 @@ GET    /api/tokens               POST /api/tokens { "name": "…" }  DELETE /api
   Fokus im Dialog per `data-autofocus` (React schreibt `autoFocus` nicht ins DOM).
 - Zahlen im UI im deutschen Format (`1,75 mm`). Eingabefelder akzeptieren Komma und Punkt.
 - Dark Mode über Tailwind-Variante `dark:` (Klasse auf `<html>`, Einstellung System/Hell/Dunkel).
+- App-Namen nie fest in den Code schreiben, sondern `APP_NAME`/`INVENTORY_TITLE` (Seitentitel:
+  `` `Mehr · ${APP_NAME}` ``).
 - Akzentfarbe nur als `accent-*`, nie `amber-*` direkt. `amber` steht nur für Warnhinweise (Spule ohne Leergewicht,
   QR-Codes auf localhost) und „Mittel“ beim geschätzten Bestand (Ampel mit Rot und Grün).
 - Secrets nie ins Repo: `.dev.vars` ist ignoriert, `.dev.vars.example` ist eingecheckt.
