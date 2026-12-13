@@ -2,6 +2,7 @@
   "name": "inventory-app",
   "version": "0.1.0",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "description": "Werkstatt-Inventar: persönliche Inventar-PWA auf Cloudflare Workers, D1 und R2",
   "scripts": {
@@ -17,6 +18,7 @@
     "test": "vitest run",
     "cf-typegen": "wrangler types --strict-vars=false",
     "format": "prettier --write .",
+    "format:check": "prettier --check .",
     "pwa-assets": "node scripts/icons.ts && pwa-assets-generator"
   },
   "dependencies": {

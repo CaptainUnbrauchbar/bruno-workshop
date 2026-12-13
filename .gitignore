@@ -10,3 +10,10 @@ dist
 coverage
 *.log
 .secrets
+
+# Persönliche Claude-Code-Einstellungen
+.claude/settings.local.json
+
+# Betriebssystem
+.DS_Store
+Thumbs.db
