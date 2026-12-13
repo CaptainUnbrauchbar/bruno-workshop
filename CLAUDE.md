@@ -16,6 +16,11 @@ Daten in D1 (SQLite), Bilder in R2.
 
 ## Arbeitsweise
 
+- **main soll geschützt werden** wie in der Druckwarteschlange (Ruleset „main push protected“: nur per Pull Request
+  mit Freigabe durch den Code Owner aus `.github/CODEOWNERS`, kein Force-Push, kein Löschen). Rulesets gibt es bei
+  privaten Repos nur mit GitHub Pro; solange keins aktiv ist, wird nach Rückfrage direkt auf main gepusht. Danach
+  Änderungen auf einem Branch committen, Push und Pull Request nur nach Rückfrage. Deployt wird erst, was auf main
+  ist (Release-Tag), nicht aus Branches.
 - **Releases:** Jeder gepushte Tag `v*` deployt über `.github/workflows/release.yml` (Version in `package.json` muss
   zum Tag passen, prüft, spielt D1-Migrationen ein, deployt, legt dann das GitHub-Release mit der Tag-Nachricht an).
   Ablauf: `npm version X.Y.Z --no-git-tag-version`, committen, `git tag -a vX.Y.Z -m "…"`. Pushen nur nach
@@ -105,7 +110,8 @@ README.md               Überblick für GitHub (Screenshots, Funktionen, lokal s
 LICENSE                 MIT
 app.config.ts           Einstellungen der Instanz: Akzentfarbe (in README „Anpassen“ dokumentiert)
 .github/                workflows/ci.yml (format:check, typecheck, test, build mit Node 24 und LTS bei Push auf
-                        main und PRs), workflows/release.yml (Tag v* → Deploy + GitHub-Release), dependabot.yml
+                        main und PRs), workflows/release.yml (Tag v* → Deploy + GitHub-Release), dependabot.yml,
+                        CODEOWNERS (alles @CaptainUnbrauchbar)
 .vscode/settings.json   Nur Explorer-Gruppierung (File Nesting) der Konfigurationsdateien
 wrangler.jsonc          Worker-, D1-, R2-, Assets-Konfiguration
 worker-configuration.d.ts  Erzeugt von `npm run cf-typegen` (Env + Runtime-Typen), eingecheckt

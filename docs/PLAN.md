@@ -812,6 +812,9 @@ Gleicher Stand wie `printing-queue-app` (dort v1.0.0 per Release-Workflow deploy
   **CLAUDE.md:** Ablauf unter „Arbeitsweise“.
 - **`.vscode/settings.json`:** nur Explorer-Gruppierung (File Nesting) der Konfigurationsdateien.
 - **Version 1.0.0**, Tag `v1.0.0` mit Kurzbeschreibung; der Workflow deployt sie.
+- **`.github/CODEOWNERS`:** alle Dateien bei `@CaptainUnbrauchbar`. Das Ruleset „main push protected“ der
+  Druckwarteschlange (nur per Pull Request, Code-Owner-Review) ist eine Repo-Einstellung, kein Teil des Codes; im
+  privaten Repo erst mit GitHub Pro oder nach dem Veröffentlichen möglich.
 
 ### Abweichungen vom Plan (Phase 3)
 

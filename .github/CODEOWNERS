@@ -1,0 +1,3 @@
+# Alle Dateien gehören dem Maintainer: Pull Requests auf main brauchen seine Freigabe, sobald das Ruleset
+# „main push protected“ aktiv ist (nur per Pull Request, Code-Owner-Review erforderlich; wie in der Druckwarteschlange).
+* @CaptainUnbrauchbar
