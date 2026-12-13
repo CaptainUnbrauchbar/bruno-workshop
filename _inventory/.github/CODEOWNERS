@@ -1,0 +1,3 @@
+# Alle Dateien gehören dem Maintainer: Pull Requests auf main brauchen seine Freigabe
+# (Ruleset „main branch protected“: nur per Pull Request, Code-Owner-Review erforderlich).
+* @CaptainUnbrauchbar

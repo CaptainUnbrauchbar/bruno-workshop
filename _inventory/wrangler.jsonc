@@ -1,0 +1,32 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "inventory-app",
+  "main": "src/worker/index.ts",
+  // Nicht neuer als die installierte workerd-Version (aktuell 1.20261208)
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"],
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "inventory",
+      // Erzeugt mit `wrangler d1 create inventory` (siehe docs/DEPLOY.md); keine geheime Angabe
+      "database_id": "4ae2854d-65b9-4ca9-8bce-f500951be862",
+      "migrations_dir": "migrations",
+    },
+  ],
+  "r2_buckets": [{ "binding": "IMAGES", "bucket_name": "inventory-images" }],
+  // Wöchentliches Backup nach R2 (backups/, die neuesten 5 bleiben). UTC: sonntags 03:00 = 04:00 bzw. 05:00 Uhr in
+  // Deutschland. Wochentage als Namen, weil Cloudflare 1 = Sonntag zählt.
+  "triggers": { "crons": ["0 3 * * SUN"] },
+  // PUBLIC_BASE_URL: Basis der QR-Etiketten (leer = Adresse der App). AUTH_DISABLED nur lokal per .dev.vars
+  // auf "true" setzen; .dev.vars überschreibt hier deklarierte Variablen.
+  "vars": { "PUBLIC_BASE_URL": "", "AUTH_DISABLED": "" },
+  // Pflicht-Secrets: Typen entstehen aus dieser Liste (nicht aus .dev.vars), `wrangler deploy` prüft, dass sie
+  // gesetzt sind. Lokal lädt Wrangler aus .dev.vars nur Secrets, die hier stehen. API-Tokens für Agenten legt man
+  // in der App an; ein früher gesetztes Secret API_TOKEN gilt übergangsweise weiter (src/worker/env.ts).
+  "secrets": { "required": ["APP_PASSWORD", "SESSION_SECRET"] },
+  "observability": { "enabled": true },
+}
