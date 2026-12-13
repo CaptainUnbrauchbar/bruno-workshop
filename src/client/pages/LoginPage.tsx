@@ -5,6 +5,7 @@ import { useEffect, useId, useState, type FormEvent } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { errorMessage } from '../api/client';
 import { useAuthStatus, useLogin } from '../api/queries';
+import { APP_NAME } from '../lib/appConfig';
 
 /** Nur interne Pfade als Rücksprungziel zulassen (kein Open Redirect). */
 function safeNext(value: string | null): string | null {
@@ -70,13 +71,13 @@ export function LoginPage() {
 
   return (
     <div className="flex min-h-dvh items-center justify-center bg-stone-100 px-4 py-10 dark:bg-stone-950">
-      <title>Anmelden · Druckwarteschlange</title>
+      <title>{`Anmelden · ${APP_NAME}`}</title>
       <div className="w-full max-w-sm">
         <div className="mb-8 flex flex-col items-center gap-3 text-center">
           <span className="flex size-16 items-center justify-center rounded-2xl bg-accent-400 text-stone-950 shadow-sm">
             <Printer className="size-8" aria-hidden />
           </span>
-          <h1 className="text-2xl font-bold">Druckwarteschlange</h1>
+          <h1 className="text-2xl font-bold">{APP_NAME}</h1>
           <p className="muted text-sm">3D- und Papierdruck einreichen und verfolgen</p>
         </div>
 

@@ -13,6 +13,7 @@ import { CardSkeletons, ErrorState } from '../components/QueryState';
 import { QueueSummaryCards } from '../components/QueueSummaryCards';
 import { cn } from '../lib/cn';
 import { groupMyJobs } from '../lib/jobs';
+import { APP_NAME } from '../lib/appConfig';
 
 const CLOSED_PREVIEW = 5;
 
@@ -108,7 +109,7 @@ export function MyJobsPage() {
   return (
     <div className="lg:flex lg:items-start">
       <section className={cn('min-w-0 flex-1', detail && 'hidden lg:block')} aria-label="Meine Aufträge">
-        <title>Meine Aufträge · Druckwarteschlange</title>
+        <title>{`Meine Aufträge · ${APP_NAME}`}</title>
         <PageHeader
           title="Meine Aufträge"
           subtitle={

@@ -51,6 +51,8 @@ jobs:
       - name: Auf Cloudflare deployen (Build mit Typecheck)
         run: npm run deploy
         env:
+          # Eigene Namen/Farbe der Instanz (wie app.config.local.json), optional als GitHub-Variable.
+          APP_CONFIG_JSON: ${{ vars.APP_CONFIG_JSON }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
 

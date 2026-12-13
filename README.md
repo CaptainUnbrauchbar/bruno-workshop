@@ -73,19 +73,34 @@ Einstellungen für die eigene Instanz stehen in [`app.config.ts`](app.config.ts)
 
 ```ts
 const config: AppConfig = {
-  accentColor: 'amber',
+  appName: 'Druckwarteschlange', // Browser-Tab, Kopfzeile, Anmeldung, Installationsdialog
+  shortName: 'Drucken', // Name unter dem App-Icon auf dem Homescreen
+  queueTitle: 'Warteschlange', // Überschrift der Warteschlange (Admin)
+  accentColor: 'amber', // Akzentfarbe
 };
 ```
 
+- **Namen** – frei wählbare Texte; `shortName` am besten höchstens etwa 12 Zeichen, sonst kürzt das Handy ihn.
 - **`accentColor`** – Akzentfarbe für Buttons, Auswahl, Hervorhebungen und das App-Icon. Erlaubt sind die bunten
   Farben der [Tailwind-Palette](https://tailwindcss.com/docs/colors): `red`, `orange`, `amber` (Standard, Gelb),
   `yellow`, `lime`, `green`, `emerald`, `teal`, `cyan`, `sky`, `blue`, `indigo`, `violet`, `purple`, `fuchsia`,
   `pink`, `rose`. Die Statusfarben (im Druck blau, abholbereit grün, abgelehnt rot) und gelbe Warnhinweise bleiben
-  unabhängig davon gleich.
+  unabhängig davon gleich. Für das App-Icon (Homescreen, Favicon) danach einmal `npm run pwa-assets` ausführen und
+  die neuen Icons in `public/` committen.
 
-Die Farbe gilt ab dem nächsten Build bzw. `npm run deploy`; `npm run dev` startet bei einer Änderung von selbst neu.
-Für das App-Icon (Homescreen, Favicon) danach einmal `npm run pwa-assets` ausführen und die neuen Icons in `public/`
-committen. Ein unbekannter Farbname bricht den Build mit einer Liste der erlaubten Farben ab.
+**Eigene Werte, die nicht ins Repo sollen** (etwa persönliche Namen), kommen in eine Datei `app.config.local.json`
+neben `app.config.ts`. Sie ist in `.gitignore` eingetragen und überschreibt nur die angegebenen Felder:
+
+```json
+{ "shortName": "Mein Drucker", "queueTitle": "Druckerei bei Tom" }
+```
+
+Beim Release über GitHub Actions gibt es die Datei nicht; dort übernimmt die GitHub-Variable `APP_CONFIG_JSON` mit
+demselben Inhalt diese Rolle (siehe [docs/DEPLOY.md](docs/DEPLOY.md#releases-automatisch-per-tag)).
+
+Änderungen gelten ab dem nächsten Build bzw. Deploy; `npm run dev` startet bei Änderungen an `app.config.ts` von
+selbst neu, nach Änderungen an `app.config.local.json` einmal neu starten. Ein unbekannter Farbname, ein Tippfehler
+im Feldnamen oder ein leerer Name bricht den Build mit einer Erklärung ab.
 
 ## Befehle
 
@@ -116,7 +131,7 @@ src/shared/   zod-Schemas (Validierung, Typen, OpenAPI), Regeln, Materialkatalog
 src/worker/   Hono-API: routes/ (HTTP) → services/ (Logik + SQL) → D1/R2, dazu Cron für Aufräumen und Backups
 src/client/   React-App: pages/, components/, api/ (Queries), lib/ (DOM-freie Logik)
 migrations/   D1-Migrationen        db/   Beispieldaten        test/   Unit- und API-Tests
-app.config.ts Einstellungen der eigenen Instanz (Akzentfarbe)
+app.config.ts Einstellungen der eigenen Instanz (Namen, Akzentfarbe)
 inventory-app/  Inventar-App als Git-Submodul (optional)
 ```
 

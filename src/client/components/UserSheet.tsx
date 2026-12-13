@@ -12,6 +12,7 @@ import { toast } from '../lib/toast';
 import { BottomSheet } from './BottomSheet';
 import { ConfirmDialog } from './ConfirmDialog';
 import { FormField } from './FormField';
+import { APP_NAME } from '../lib/appConfig';
 
 function randomPin(): string {
   const values = crypto.getRandomValues(new Uint32Array(6));
@@ -26,7 +27,7 @@ interface Credentials {
 
 function CredentialsView({ credentials }: { credentials: Credentials }) {
   const address = window.location.origin;
-  const text = `Druckwarteschlange: ${address}\nName: ${credentials.name}\nPIN: ${credentials.pin}`;
+  const text = `${APP_NAME}: ${address}\nName: ${credentials.name}\nPIN: ${credentials.pin}`;
   return (
     <div className="space-y-4">
       <p>

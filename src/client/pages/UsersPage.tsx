@@ -10,6 +10,7 @@ import { PageHeader } from '../components/PageHeader';
 import { ErrorState } from '../components/QueryState';
 import { UserSheet } from '../components/UserSheet';
 import { cn } from '../lib/cn';
+import { APP_NAME } from '../lib/appConfig';
 
 function UserRow({ user, isSelf, onOpen }: { user: User; isSelf: boolean; onOpen: () => void }) {
   return (
@@ -57,7 +58,7 @@ export function UsersPage() {
 
   return (
     <div className="mx-auto max-w-2xl">
-      <title>Nutzer · Druckwarteschlange</title>
+      <title>{`Nutzer · ${APP_NAME}`}</title>
       <PageHeader
         title="Nutzer"
         subtitle={users ? `${users.filter((u) => u.active).length} aktiv` : undefined}

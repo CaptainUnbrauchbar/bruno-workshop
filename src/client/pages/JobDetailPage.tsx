@@ -29,6 +29,7 @@ import { cn } from '../lib/cn';
 import { positionSentence } from '../lib/jobs';
 import { OFFLINE_HINT, useOnline } from '../lib/online';
 import { toast } from '../lib/toast';
+import { APP_NAME } from '../lib/appConfig';
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -156,7 +157,7 @@ export function JobDetailPage() {
 
   return (
     <article className="pb-8">
-      <title>{`${job.title} · Druckwarteschlange`}</title>
+      <title>{`${job.title} · ${APP_NAME}`}</title>
       {header(`#${job.id} · ${PRINTER_LABELS[job.printer]}`)}
 
       <div className="space-y-5 px-4 pt-2 lg:px-6">
