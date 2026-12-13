@@ -11,9 +11,10 @@ REST-API des Workers unter `/api/*`. Die maschinenlesbare Beschreibung (OpenAPI 
 - **Zeitstempel:** ISO-8601 UTC ohne Millisekunden, z. B. `2026-12-11T14:03:00Z`.
 - **Listen:** `{ "items": [...] }` bzw. `{ "locations": [...] }`. Einzelobjekte kommen direkt.
 - **IDs** werden nie wiederverwendet. Gedruckte QR-Etiketten zeigen also nie auf ein anderes Teil.
-- **Anmeldung:** Skripte und Agenten schicken `Authorization: Bearer $API_TOKEN`, die App nutzt ein
-  Session-Cookie (siehe [Anmeldung](#anmeldung)). Lokal mit `AUTH_DISABLED=true` in `.dev.vars` braucht es
-  nichts davon. Ohne gesetztes `APP_PASSWORD` verweigert die API jeden Zugriff (503).
+- **Anmeldung:** Skripte und Agenten schicken `Authorization: Bearer $INV_TOKEN` (API-Token aus der App, siehe
+  [API-Tokens](#api-tokens)), die App nutzt ein Session-Cookie (siehe [Anmeldung](#anmeldung)). Eine Anleitung
+  für KI-Agenten steht in [AGENT.md](AGENT.md). Lokal mit `AUTH_DISABLED=true` in `.dev.vars` braucht es
+  nichts davon. Ohne `APP_PASSWORD` und `SESSION_SECRET` verweigert die API jeden Zugriff (503).
 
 ### Fehler
 
@@ -39,12 +40,12 @@ Bei `validation_error` gibt es zusätzlich `details` mit den betroffenen Feldern
 |---|---|---|
 | `validation_error` | 400 / 413 / 415 | Ungültige Felder, kaputtes JSON, falscher Content-Type, `weigh` bei Nicht-Filament, Bild zu groß |
 | `unauthorized` | 401 | Nicht angemeldet, Session abgelaufen, falsches Token oder Passwort |
-| `forbidden` | 403 | Schreibende Anfrage mit Cookie von fremder Herkunft (CSRF-Schutz) |
+| `forbidden` | 403 | Schreibende Anfrage mit Cookie von fremder Herkunft (CSRF-Schutz); Tokens verwalten oder Passwort ändern per API-Token |
 | `not_found` | 404 | Teil/Ort/Bild existiert nicht, unbekannter API-Pfad |
 | `conflict` | 409 | Ort löschen, der nicht leer ist; Ort in eigenen Unterort verschieben |
-| `rate_limited` | 429 | 5 Fehlversuche beim Login in 15 Minuten (je IP), mit `Retry-After` |
+| `rate_limited` | 429 | Zu viele Fehlversuche beim Passwort in 15 Minuten (5 je Adresse, 20 insgesamt), mit `Retry-After` |
 | `internal` | 500 | Unerwarteter Fehler, Details im Worker-Log |
-| `not_configured` | 503 | `APP_PASSWORD` ist nicht gesetzt (fail closed) |
+| `not_configured` | 503 | `APP_PASSWORD` oder `SESSION_SECRET` fehlt, oder `SESSION_SECRET` hat weniger als 32 Zeichen (fail closed) |
 
 ### Hinweis für Windows / PowerShell
 
@@ -55,7 +56,7 @@ Die Beispiele unten sind für Bash geschrieben.
 ```bash
 B=http://localhost:5173
 J='Content-Type: application/json'
-# Remote zusätzlich bei jedem Aufruf:  -H "Authorization: Bearer $API_TOKEN"
+# Remote zusätzlich bei jedem Aufruf:  -H "Authorization: Bearer $INV_TOKEN"
 ```
 
 ---
@@ -75,6 +76,7 @@ J='Content-Type: application/json'
   "min_quantity": 200,
   "stock_level": null,
   "unit": "g",
+  "price": 22.99,
   "image_key": null,
   "notes": null,
   "attributes": {
@@ -98,6 +100,10 @@ J='Content-Type: application/json'
   Bedeutung.
 - `is_low` („bald leer“): bei geschätztem Bestand `stock_level = low`, sonst `min_quantity` gesetzt und
   `quantity <= min_quantity`.
+- `price`: Kaufpreis in Euro, `null` = unbekannt. Bei `part` je Einheit (`unit`, z. B. je Stk oder je m), bei
+  `filament` für die ganze Spule; Bezug ist dann das Attribut `nenngewicht_g` (Filament laut Kauf, z. B. 750).
+  Höchstens 4 Nachkommastellen (der Server rundet), nie negativ. Preis je kg und Wert des Bestands rechnet
+  die App aus (`src/shared/price.ts`), die API liefert sie nicht.
 
 ### `GET /api/items` – auflisten und suchen
 
@@ -124,7 +130,7 @@ curl "$B/api/items/7"
 
 ### `POST /api/items` – anlegen (201)
 
-Pflicht ist nur `name`. Standardwerte: `item_type` = `part`, `category` = `Sonstiges`, `quantity` = 0,
+Pflicht ist nur `name`, bei Filament nicht einmal der (siehe unten). Standardwerte: `item_type` = `part`, `category` = `Sonstiges`, `quantity` = 0,
 `attributes` = `{}`. `unit` kommt aus der Kategorie, sonst `Stk`. Filament hat immer `g`.
 Eine unbekannte Kategorie wird ohne Felder angelegt. Ein bekannter Name wird auf die gespeicherte
 Schreibweise gebracht (`schrauben` → `Schrauben`). Das gilt auch für `PATCH`.
@@ -137,28 +143,33 @@ curl -X POST "$B/api/items" -H "$J" -d '{
   "location_id": 2,
   "quantity": 100,
   "min_quantity": 20,
+  "price": 0.04,
   "attributes": { "gewinde": "M3", "form": "Sechskant", "material": "Edelstahl A2" }
 }'
 ```
 
-Filament: Sind `leergewicht_g` und `bruttogewicht_g` angegeben, berechnet der Server `quantity`.
+Filament: Sind `leergewicht_g` und `bruttogewicht_g` angegeben, berechnet der Server `quantity`. Ohne `name`
+baut er den Namen aus `material`, `zusatz` und `farbe_name` (leere fallen weg), z. B. „PLA Basic Weiß“ oder
+„PLA Matte Schwarz“. Ergibt sich so kein Name (oder fehlt er bei einem Bauteil): 400 mit `path: "name"`.
+`PATCH` benennt nie selbst um.
 
 ```bash
 curl -X POST "$B/api/items" -H "$J" -d '{
   "item_type": "filament",
-  "name": "PLA Weiß",
   "category": "Filament",
   "location_id": 3,
   "min_quantity": 200,
-  "attributes": { "material": "PLA", "nenngewicht_g": 1000, "leergewicht_g": 200, "bruttogewicht_g": 1150 }
+  "price": 19.99,
+  "attributes": { "material": "PLA", "zusatz": "Basic", "farbe_name": "Weiß",
+                  "nenngewicht_g": 750, "leergewicht_g": 200, "bruttogewicht_g": 900 }
 }'
-# → quantity: 950, unit: "g"
+# → name: "PLA Basic Weiß", quantity: 700, unit: "g"; Spule mit 750 g für 19,99 € = 26,65 €/kg
 ```
 
 ### `PATCH /api/items/:id` – bearbeiten
 
 Nur mitgeschickte Felder ändern sich. **`attributes` wird komplett ersetzt**, also immer das ganze Objekt
-schicken. `null` löscht `location_id`, `min_quantity` oder `notes`.
+schicken. `null` löscht `location_id`, `min_quantity`, `price` oder `notes`.
 
 ```bash
 curl -X PATCH "$B/api/items/1" -H "$J" -d '{ "min_quantity": 100, "notes": "Fach B2" }'
@@ -306,14 +317,23 @@ curl -o foto.webp "$B/api/images/items/1/0b8f6c1e-6d1a-4c55-9a7e-2f1d3b4c5a6e.we
 Drei Wege, in dieser Reihenfolge geprüft:
 
 1. `AUTH_DISABLED=true` (nur lokal in `.dev.vars`): alles erlaubt.
-2. `Authorization: Bearer <API_TOKEN>`: für Skripte und KI-Agenten. Ohne CSRF-Prüfung, weil Browser diesen
-   Header nie automatisch mitschicken.
+2. `Authorization: Bearer inv_…`: API-Token für Skripte und KI-Agenten, in der App angelegt (siehe
+   [API-Tokens](#api-tokens)). Ohne CSRF-Prüfung, weil Browser diesen Header nie automatisch mitschicken.
+   Übergangsweise gilt auch das frühere Secret `API_TOKEN`, solange es gesetzt ist.
 3. Session-Cookie `inv_session` aus `POST /api/auth/login`: für die App. HttpOnly, Secure, SameSite=Lax,
    180 Tage. Ist die Session älter als einen Tag, setzt die nächste Anfrage ein neues Cookie mit vollen
    180 Tagen – ein benutztes Gerät bleibt also angemeldet. Schreibende Formular-/Text-Anfragen von fremder
    Herkunft lehnt der CSRF-Schutz ab (403).
 
-Sonst 401. Ein neues `APP_PASSWORD` meldet alle Geräte ab (der Session-Schlüssel wird daraus abgeleitet).
+Sonst 401.
+
+Das Cookie ist mit einem Schlüssel aus dem Secret `SESSION_SECRET` signiert, nicht aus dem Passwort. Es
+enthält die Version des Passworts: Ein neues Passwort (in der App oder per `APP_PASSWORD`) meldet alle
+anderen Geräte ab, ein neues `SESSION_SECRET` alle.
+
+**Welches Passwort gilt?** Das in der App gesetzte (`POST /api/auth/password`), sonst `APP_PASSWORD`. Wird
+`APP_PASSWORD` später auf einen neuen Wert gesetzt, gilt wieder dieses – so setzt man ein vergessenes
+Passwort zurück.
 
 ### `POST /api/auth/login`
 
@@ -322,12 +342,46 @@ curl -i -X POST "$B/api/auth/login" -H "$J" -d '{ "password": "1234" }'
 # → 204 mit Set-Cookie: inv_session=…
 ```
 
-Falsch: 401 mit „Noch N Versuche“. Nach 5 Fehlversuchen in 15 Minuten je IP (`CF-Connecting-IP`): 429 mit
-`Retry-After` in Sekunden – dann auch für das richtige Passwort, bis das Fenster abgelaufen ist.
+Falsch: 401 mit „Noch N Versuche“. Nach 5 Fehlversuchen in 15 Minuten je Adresse (`CF-Connecting-IP`; IPv6
+zählt je /64-Netz): 429 mit `Retry-After` in Sekunden – dann auch für das richtige Passwort, bis das Fenster
+abgelaufen ist. Zusätzlich gilt eine Grenze über alle Adressen: Nach 20 Fehlversuchen in 15 Minuten bekommt
+jede neue Anmeldung 429. Bereits angemeldete Geräte und API-Tokens sind davon nicht betroffen.
+
+### `POST /api/auth/password` – Passwort ändern (204)
+
+Braucht eine Session (per API-Token 403 `forbidden`) und zusätzlich das aktuelle Passwort. Das neue Passwort
+hat 8 bis 200 Zeichen. Die App ruft das unter Mehr › Konto auf.
+
+```json
+{ "current_password": "12345678", "new_password": "vier-zufaellige-woerter-reichen" }
+```
+
+Antwort 204 mit `Set-Cookie: inv_session=…` (neue Session für dieses Gerät).
+
+- Das neue Passwort gilt sofort; alle anderen Sessions sind ungültig.
+- Aktuelles Passwort falsch: 400 `validation_error` mit `details[0].path = "current_password"` und „Noch N
+  Versuche“. Es zählt wie ein Fehlversuch beim Login (gleiche Sperre, 429).
+- Neues Passwort zu kurz oder gleich dem aktuellen: 400 mit `path = "new_password"`.
+- Mit `AUTH_DISABLED=true`: 409.
+- Gespeichert wird nur ein Hash in der Tabelle `app_password`; er steht weder im Export noch in den Backups.
 
 ### `POST /api/auth/logout`
 
 Löscht das Cookie (204). Die App leert dabei auch den Offline-Speicher.
+
+### API-Tokens
+
+Für Skripte und KI-Agenten, angelegt in der App unter Mehr › Für Skripte und KI-Agenten. Ein Token
+(`inv_` + 43 Zeichen) darf alles außer Tokens verwalten und das Passwort ändern. Gespeichert wird nur sein
+SHA-256 in der Tabelle `api_tokens`; das Token selbst ist nur in der Antwort beim Anlegen sichtbar. Höchstens 10
+Tokens. Tokens stehen weder im Export noch in den Backups. Die folgenden Routen brauchen eine Session (per
+API-Token 403 `forbidden`).
+
+| Route | Antwort |
+|---|---|
+| `GET /api/tokens` | `{ "tokens": [{ "id", "name", "prefix", "created_at", "last_used_at" }] }`, neueste zuerst. `prefix` = die ersten 9 Zeichen, `last_used_at` höchstens stündlich aktualisiert |
+| `POST /api/tokens` `{ "name": "Claude" }` | 201, dasselbe Objekt plus `token`. Name 1–60 Zeichen; das 11. Token → 400 |
+| `DELETE /api/tokens/:id` | 204, das Token gilt sofort nicht mehr (401). Unbekannt → 404 |
 
 ### `GET /api/auth/me`
 
@@ -337,7 +391,12 @@ Ohne Anmeldung erreichbar.
 { "authenticated": false, "auth_required": true, "password_configured": true, "public_base_url": null }
 ```
 
-`public_base_url` ist die Worker-Variable `PUBLIC_BASE_URL` (Basis der QR-Etiketten), `null` = Adresse der App.
+- `authenticated`: Session-Cookie oder API-Token gültig. Ein Cookie mit falscher Signatur oder zu einem
+  älteren Passwort zählt als nicht angemeldet.
+- `auth_required`: `false` nur lokal mit `AUTH_DISABLED=true`.
+- `password_configured`: `false`, wenn `APP_PASSWORD` oder `SESSION_SECRET` fehlt oder `SESSION_SECRET` zu
+  kurz ist. Die Login-Seite zeigt dann „Server ist noch nicht eingerichtet“.
+- `public_base_url`: die Worker-Variable `PUBLIC_BASE_URL` (Basis der QR-Etiketten), `null` = Adresse der App.
 
 ---
 
@@ -420,6 +479,35 @@ curl -X PATCH "$B/api/categories/1" -H "$J" -d '{ "name": "Zylinderschrauben" }'
 
 Die Teile der Kategorie kommen nach „Sonstiges“ (Filament nach „Filament“), ihre Werte bleiben als freie
 Attribute erhalten.
+
+---
+
+## Backups
+
+Wöchentlich sichert ein Cron-Trigger (sonntags 03:00 UTC) den Inhalt von `GET /api/export` als
+`backups/inventar-<Zeitpunkt>.json` in R2. Die neuesten 5 bleiben, ältere werden beim Sichern gelöscht.
+Fotos sind nicht enthalten.
+
+### `GET /api/backups`
+
+`{ "backups": [{ "name": "inventar-2026-12-13T03-00-00Z.json", "size": 10658, "created_at": "…" }] }`,
+neueste zuerst.
+
+### `POST /api/backups` – jetzt sichern (201)
+
+Ohne Body. Antwort: das neue Backup. Danach bleiben wieder die neuesten 5.
+
+```bash
+curl -X POST -H "Authorization: Bearer $INV_TOKEN" "$B/api/backups"
+```
+
+### `GET /api/backups/:name` – herunterladen
+
+Liefert die Datei als Download. Unbekannte oder ungültige Namen → 404.
+
+```bash
+curl -OJ -H "Authorization: Bearer $INV_TOKEN" "$B/api/backups/inventar-2026-12-13T03-00-00Z.json"
+```
 
 ---
 

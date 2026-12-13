@@ -28,27 +28,28 @@ Workers-Plan reicht für den Eigengebrauch. Alle Befehle im Projektordner ausfü
    der Worker noch nicht, bietet Wrangler an, ihn anzulegen – mit „Ja“ bestätigen.
 
    ```bash
-   npx wrangler secret put APP_PASSWORD   # dein Login-Passwort oder deine PIN
-   npx wrangler secret put API_TOKEN      # langes Zufalls-Token für Skripte und KI-Agenten
+   npx wrangler secret put APP_PASSWORD   # dein erstes Login-Passwort (später in der App änderbar)
+   npx wrangler secret put SESSION_SECRET # langer Zufallswert, signiert die Anmeldung der Geräte
    ```
 
-   Ein Token erzeugen: `node -e "console.log(crypto.randomBytes(24).toString('base64url'))"`.
-   Beide Secrets sind Pflicht (`secrets.required` in `wrangler.jsonc`); ohne sie bricht `wrangler deploy` ab.
+   Einen Zufallswert erzeugen: `node -e "console.log(crypto.randomBytes(32).toString('base64url'))"`.
+   Beide Secrets sind Pflicht (`secrets.required` in `wrangler.jsonc`); ohne sie bricht `wrangler deploy`
+   ab. `SESSION_SECRET` braucht mindestens 32 Zeichen und muss nirgends eingetippt werden – nicht
+   aufbewahren ist in Ordnung, ein neuer Wert meldet nur alle Geräte ab.
 
-5. **Tabellen anlegen:**
-
-   ```bash
-   npx wrangler d1 migrations apply inventory --remote
-   ```
-
-6. **Veröffentlichen:**
+5. **Veröffentlichen:**
 
    ```bash
    npm run deploy
    ```
 
+   Das baut die App, legt die Tabellen an (Migrationen, Wrangler fragt einmal nach) und veröffentlicht sie.
    Wrangler zeigt die Adresse, z. B. `https://inventory-app.<dein-name>.workers.dev`. Die Datenbank ist
    leer; die lokalen Beispieldaten werden nicht hochgeladen.
+
+6. **Token für Skripte und KI-Agenten (optional):** in der App unter **Mehr → Für Skripte und KI-Agenten →
+   Neu**. Das Token wird nur einmal angezeigt. Agenten bekommen es als Umgebungsvariable `INV_TOKEN` und dazu
+   die Anleitung [AGENT.md](AGENT.md).
 
 ## Adresse für die QR-Etiketten festlegen
 
@@ -78,8 +79,40 @@ Offline zeigt die App den zuletzt geladenen Stand (Liste, Details, Fotos). Ände
 npm run deploy
 ```
 
-Offene Apps zeigen danach „Neue Version verfügbar – Neu laden“. Neue Migrationen vorher mit
-`npx wrangler d1 migrations apply inventory --remote` einspielen.
+Der Befehl baut, spielt ausstehende Migrationen remote ein und veröffentlicht erst dann den neuen Code. Stehen
+Migrationen aus, fragt Wrangler einmal „About to apply … continue?“: mit Enter bzw. `y` bestätigen. Schlägt
+der Build fehl, bleibt die Datenbank unverändert. Nur migrieren, ohne zu deployen: `npm run db:migrate:remote`.
+Offene Apps zeigen danach „Neue Version verfügbar – Neu laden“.
+
+**Einmalig beim Update auf die gehärtete Anmeldung und die Kosten (2026-12-12):** vor dem Deploy das neue
+Secret setzen; die Migrationen `0005_app_password` und `0006_item_price` spielt `npm run deploy` mit ein.
+Danach sind alle Geräte abgemeldet und melden sich einmal neu an.
+
+```bash
+npx wrangler secret put SESSION_SECRET
+npm run deploy
+```
+
+**Einmalig beim Update auf API-Tokens in der App (2026-12-12):** Die Migration `0008_api_tokens` spielt
+`npm run deploy` mit ein. Das bisherige Secret `API_TOKEN` ist nicht mehr Pflicht, gilt aber weiter, solange
+es gesetzt ist. Die Druckwarteschlange liest damit die Filamente (`INVENTORY_API_TOKEN`). Umstieg:
+
+1. In der App unter **Mehr → Für Skripte und KI-Agenten** ein Token „Druckwarteschlange“ anlegen.
+2. Im Ordner der Druckwarteschlange `npx wrangler secret put INVENTORY_API_TOKEN` mit diesem Token. Dort ist
+   kein neuer Deploy nötig, Secrets gelten sofort.
+3. Prüfen, dass die Filamentauswahl dort noch funktioniert, dann hier `npx wrangler secret delete API_TOKEN`.
+
+## Passwort ändern und zurücksetzen
+
+- **Ändern:** in der App unter **Mehr → Konto → Passwort ändern** (aktuelles Passwort nötig). Das neue gilt
+  sofort, alle anderen Geräte sind abgemeldet. Empfehlung: lieber vier zufällige Wörter als eine PIN – das
+  Gerät bleibt ohnehin angemeldet.
+- **Vergessen:** `npx wrangler secret put APP_PASSWORD` mit einem **neuen** Wert. Damit gilt wieder das
+  Secret, das in der App gesetzte Passwort ist verworfen. Derselbe Wert wie bisher setzt nichts zurück.
+- **Alle Geräte abmelden, Passwort behalten:** Passwort in der App ändern. Ein neues `SESSION_SECRET` meldet
+  ebenfalls alle ab, verwirft aber zusätzlich das in der App gesetzte Passwort (dann gilt `APP_PASSWORD`).
+- **Zu viele Fehlversuche:** 5 je Adresse und 20 insgesamt in 15 Minuten, danach 15 Minuten Pause für neue
+  Anmeldungen. Angemeldete Geräte arbeiten weiter.
 
 ## Handy-Test vor dem Deploy (optional)
 
@@ -102,23 +135,44 @@ npm run preview
 ```
 
 Startet den Produktions-Build lokal (mit Service Worker). Hier ist die Anmeldung immer aktiv:
-`APP_PASSWORD` und `API_TOKEN` müssen in `.dev.vars` stehen (siehe `.dev.vars.example`).
+`APP_PASSWORD` und `SESSION_SECRET` müssen in `.dev.vars` stehen (siehe `.dev.vars.example`). API-Tokens legst
+du dort in der App an.
 
-## Backup
+## Backups
 
-In der App unter **Mehr → Backup herunterladen** oder per API:
+Drei Wege, alle im Gratis-Tarif:
 
-```bash
-curl -OJ -H "Authorization: Bearer $API_TOKEN" https://inventory-app.<dein-name>.workers.dev/api/export
-```
+1. **Automatisch jede Woche:** Sonntags um 03:00 UTC sichert ein Cron-Trigger den kompletten Stand als
+   JSON in den R2-Bucket (`backups/inventar-<Zeitpunkt>.json`). Die neuesten 5 bleiben, also gut ein Monat.
+   In der App unter **Mehr → Backups** stehen die Liste, die Downloads und „Jetzt sichern“. Jeder Lauf
+   schreibt eine Zeile ins Worker-Log („Backup … gespeichert“).
+2. **D1 Time Travel:** Cloudflare kann die Datenbank auf jede Minute der letzten 7 Tage zurücksetzen. Das
+   ist automatisch aktiv. Achtung: Es setzt die ganze Datenbank zurück, spätere Änderungen gehen verloren.
+   Wrangler nennt dabei ein Bookmark, mit dem sich das Zurücksetzen wieder rückgängig machen lässt.
 
-Die Fotos liegen im R2-Bucket `inventory-images` und sind nicht im JSON enthalten.
+   ```bash
+   npx wrangler d1 time-travel info inventory
+   npx wrangler d1 time-travel restore inventory --timestamp=2026-12-14T08:00:00Z
+   ```
+
+3. **Von Hand:** **Mehr → Aktuellen Stand herunterladen** oder per API:
+
+   ```bash
+   curl -OJ -H "Authorization: Bearer $INV_TOKEN" https://inventory-app.<dein-name>.workers.dev/api/export
+   ```
+
+Die Fotos liegen im R2-Bucket `inventory-images` und sind in keinem JSON-Backup enthalten; ein gelöschtes
+Foto ist weg. Ein JSON-Backup wieder einspielen geht noch nicht (Import steht in docs/PLAN.md unter „Nach dem
+MVP“); für die letzten 7 Tage ist Time Travel der Weg.
 
 ## Fehlersuche
 
 | Meldung | Ursache |
 |---|---|
-| `APP_PASSWORD ist nicht gesetzt` (503) | Secret fehlt: Schritt 4 |
+| `APP_PASSWORD ist nicht gesetzt` oder `SESSION_SECRET ist nicht gesetzt` / `zu kurz` (503) | Secret fehlt oder hat weniger als 32 Zeichen: Schritt 4 |
+| `no such table: app_password` (500 nach dem Anmelden) | Migration 0005 fehlt: Schritt 5 |
+| `no such column: i.price` (500 bei Teilen) | Migration 0006 fehlt: Schritt 5 |
+| „Zu viele Fehlversuche“ trotz richtigem Passwort | Sperre je Adresse oder über alle Adressen: 15 Minuten warten |
 | `Missing required secrets` beim Deploy | Secret fehlt: Schritt 4 |
 | `no such table: items` | Migrationen fehlen: Schritt 5 |
 | Login klappt, aber sofort wieder abgemeldet | Seite über `http://` statt `https://` geöffnet (Cookie ist `Secure`) |
