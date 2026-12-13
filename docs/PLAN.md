@@ -11,7 +11,7 @@ dieses Dokument enthält die konkreten Aufgaben, Detailentscheidungen und Abnahm
 | 1 | Fundament: Setup, Wrangler, D1-Migrationen, Seed, API, Tests | ✅ abgeschlossen 2026-12-11 |
 | 2 | Kern-UI: Mobile + Desktop, Suche, Quick-Actions, Formular, Filament | ✅ abgeschlossen 2026-12-11 |
 | 3 | PWA & Extras: Bilder/R2, QR-Scanner, Etiketten, Login, Offline-Cache | 🔧 Code fertig, lokal abgenommen und deployt (2026-12-11, inkl. Ergänzung Kategorien/Spulen und Migration 0004 remote); Handy-, Druck- und Installationstest offen. Ergänzungen vom 2026-12-12 (Anmeldung, Preise, Filament-Namen, API-Tokens) deployt, Migrationen 0005–0008 remote. Veröffentlichung auf GitHub und Akzentfarbe (2026-12-13) siehe unten |
-| 4 | Mehrsprachigkeit: Englisch als Standard, Deutsch, Sprache je Konto | 🔧 Go und Umsetzung 2026-12-13 (Branch `feat/mehrsprachigkeit`), lokal abgenommen; PR, CI und Handytest offen |
+| 4 | Mehrsprachigkeit: Englisch als Standard, Deutsch, Sprache je Konto | 🔧 Go und Umsetzung 2026-12-13 (Branch `feat/mehrsprachigkeit`), lokal abgenommen, PR #6 mit grüner CI; Handytest offen |
 
 ## Arbeitsweise
 
@@ -1016,7 +1016,8 @@ B keine Browsersprache, C Namen optional mit Standard je Sprache, D „Sonstiges
 - ✅ API: mit `Accept-Language: de` deutsch, mit `en` englisch, ohne Header in der Standardsprache;
   `PATCH /api/auth/me` mit Token → 403, ungültige Sprache → 400 (API-Tests).
 - ✅ Ein entfernter Schlüssel in `de.ts` bricht den Typecheck (TS2741).
-- Offen: CI, Handy, Offline-Start in der zuletzt aktiven Sprache, „App-Standard“ über die Oberfläche (per API
+- ✅ CI grün (Node 24 und LTS, PR #6).
+- Offen: Handy, Offline-Start in der zuletzt aktiven Sprache, „App-Standard“ über die Oberfläche (per API
   geprüft), Druck der Etiketten auf Englisch.
 
 ---
