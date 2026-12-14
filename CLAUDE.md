@@ -84,8 +84,8 @@ the Git history of this repo and in the archived inventory-app repo.
   admin screens.
 - **Navigation:** friends have three entries (My jobs, New, More). Admins have five, which is what still fits
   the tab bar of a phone: Queue, Mine, Inventory, Users, More. The inventory has one entry there; its own pages
-  (Items, Locations, Scan, Categories, Labels) are a row of tabs at the top of each of them (`SectionNav`), and
-  More › Inventory links to categories, labels, the scanner and the import (“Import & restore”).
+  (Items, Locations, Scan, Categories, Labels) are a row of tabs at the top of each of them (`SectionNav`). The
+  import (“Import & restore”) is a row under More › Administration.
 - **Settings of the instance:** `app.config.ts` (in the repo: `language: 'en'`, `accentColor`, the names only as a
   commented-out example), overridden by `app.config.local.json` (not in the repo, for personal values) and by the
   environment variable `APP_CONFIG_JSON` (a GitHub variable in the release workflow). Loaded by
@@ -248,7 +248,7 @@ the Git history of this repo and in the archived inventory-app repo.
     Afterwards the AUTOINCREMENT counter of each table is at least 1000 above the highest imported ID
     (`sequences` in the file wins if higher, a counter is never lowered) – raised by inserting and deleting a
     placeholder row. Photos are not touched; `image_key` must have the form the app itself hands out
-    (`items/{id}/{uuid}.webp|jpg`), because deleting an item deletes that object. In the app: More › Inventory ›
+    (`items/{id}/{uuid}.webp|jpg`), because deleting an item deletes that object. In the app: More › Administration ›
     Import & restore (`DataTransferPage` under `/more/data-transfer`), with the row counts from
     `GET /api/admin/inventory/status`.
 - **Filament in the job form:** the spools are the filament items of the inventory with something left

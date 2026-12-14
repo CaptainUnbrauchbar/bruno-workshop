@@ -484,7 +484,7 @@ curl "${H[@]}" -X PATCH -H "$J" "$I/categories/1" -d '{ "name": "Zylinderschraub
 
 `POST /api/admin/inventory/import` takes an export file as the body: an export or a stored backup of this app
 (its part `inventory` is used) or the JSON export of the former inventory app (`locations`, `categories`, `items`
-at the top level). In the app: More › Inventory › Import & restore.
+at the top level). In the app: More › Administration › Import & restore.
 
 - It **replaces** locations, categories and items as a whole, in one transaction, and merges nothing. If the
   inventory already holds locations, items, or categories that were changed or added, it needs `?replace=true`;
