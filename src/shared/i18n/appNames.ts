@@ -1,5 +1,5 @@
-// Namen der App je Sprache und die Einstellungen der Instanz, die vite.config.ts als `__APP_CONFIG__` einsetzt.
-// Gesetzte Namen in app.config.ts gelten fest; weggelassene folgen der Sprache (docs/PLAN.md, Phase 4).
+// Names of the app per language, and the settings of the instance that vite.config.ts inserts as `__APP_CONFIG__`.
+// Names set in app.config.ts apply as they are; names left out follow the language.
 
 import type { Language } from './core';
 

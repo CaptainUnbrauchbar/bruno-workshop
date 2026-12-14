@@ -1,5 +1,5 @@
-// Sprach-Store des Clients. In Inventar und Druckwarteschlange identisch halten (docs/PLAN.md, Phase 4); jede App
-// reicht ihre Wörterbücher über `load` herein (siehe ./index.ts). Geladen wird nur die aktive Sprache.
+// Language store of the client, part of the app's own i18n core (with src/shared/i18n/core.ts). The catalogs come
+// in through `load` (see ./index.ts); only the active language is loaded.
 
 import { useSyncExternalStore } from 'react';
 import { isLanguage, type Language } from '../../shared/i18n/core';

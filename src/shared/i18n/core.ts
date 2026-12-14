@@ -1,5 +1,5 @@
-// Kern der Mehrsprachigkeit. In Inventar und Druckwarteschlange identisch halten (docs/PLAN.md, Phase 4); die
-// Wörterbücher sind je App verschieden. Ohne DOM- und Workers-APIs: läuft im Client, im Worker und in Tests.
+// The app's own i18n core (no library); the catalogs are in ./api/ and src/client/i18n/. Without DOM and Workers
+// APIs: it runs in the client, in the Worker and in tests.
 
 export const LANGUAGES = ['en', 'de'] as const;
 export type Language = (typeof LANGUAGES)[number];
