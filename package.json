@@ -19,8 +19,7 @@
     "cf-typegen": "wrangler types --strict-vars=false",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "pwa-assets": "node scripts/icons.ts && pwa-assets-generator",
-    "inventory:update": "node scripts/inventory-submodule.mjs"
+    "pwa-assets": "node scripts/icons.ts && pwa-assets-generator"
   },
   "dependencies": {
     "@hono/zod-openapi": "^1.6.4",

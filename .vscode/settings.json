@@ -7,7 +7,7 @@
     "tsconfig.json": "tsconfig.*.json",
     "vite.config.ts": "vitest.config.ts, pwa-assets.config.ts",
     "wrangler.jsonc": "worker-configuration.d.ts, .dev.vars.example",
-    ".gitignore": ".gitattributes, .gitmodules",
+    ".gitignore": ".gitattributes",
     ".prettierrc": ".prettierignore"
   }
 }

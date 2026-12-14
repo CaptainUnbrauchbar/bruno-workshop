@@ -63,8 +63,6 @@ export default defineConfig({
     port: 5174,
     // Handy-Test über einen Cloudflare-Quick-Tunnel (HTTPS, siehe docs/DEPLOY.md).
     allowedHosts: ['.trycloudflare.com'],
-    // Submodul mit der Inventar-App (eigenes Projekt, falls ausgecheckt) nicht beobachten.
-    watch: { ignored: ['**/inventory-app/**'] },
   },
   preview: { port: 5174 },
   plugins: [
