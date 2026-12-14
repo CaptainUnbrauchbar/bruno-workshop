@@ -1,52 +1,24 @@
-// Filament spools for the request form and for the usage when a job is marked done. One interface, two sources:
-// the app's own inventory tables (local.ts) and, until the switch-over, the old inventory-app over HTTP
-// (remote.ts). Which one answers is decided in switchover.ts. No Hono import.
+// Filament spools for the request form and for the usage when a job is marked done: the filament items of the
+// inventory tables, their photos from the bucket IMAGES. No Hono import.
 
 import { filamentCost, findMaterial, spoolPricePerKg } from '../../../shared/filaments';
 import type { ApiMessages } from '../../../shared/i18n/api';
+import type { Item } from '../../../shared/inventory/schemas';
 import type { FilamentOverview, FilamentUsage, Spool } from '../../../shared/schemas';
-import { AppError, validationError } from '../../lib/errors';
+import { AppError, notFound, validationError } from '../../lib/errors';
+import { adjustQuantity, findItem, listItems } from './items';
 
-/** Spule mit dem R2-Key ihres Fotos (bleibt im Worker, nach außen nur `image_url`). */
+/** A spool with the R2 key of its photo (stays in the Worker; outwards only `image_url`). */
 export interface InventorySpool extends Spool {
   image_key: string | null;
 }
 
 export interface SpoolImage {
-  body: ReadableStream | null;
+  body: ReadableStream;
   contentType: string;
 }
 
-export interface SpoolSource {
-  /**
-   * Is there an inventory with filament to choose from at all? Without one the form offers its basic materials
-   * instead of "what is in stock" (`connected: false` in the overview).
-   */
-  inUse(): Promise<boolean>;
-  /** Spools with filament left, sorted by material and colour. */
-  listSpools(): Promise<InventorySpool[]>;
-  /** Photo of a listed spool. `name` must be the file name of its current photo, otherwise 404. */
-  fetchImage(spoolId: number, name: string): Promise<SpoolImage>;
-  /** Takes `grams` off the spool. */
-  deduct(spoolId: number, grams: number): Promise<void>;
-}
-
-/** What a spool is built from: an item of the inventory, from the own tables or from the old app's API. */
-export interface SpoolItem {
-  id: number;
-  name: string;
-  item_type?: string;
-  quantity: number;
-  price?: number | null;
-  image_key?: unknown;
-  attributes?: Record<string, unknown>;
-}
-
-// Key wie `items/7/3f2c….webp`: Pfadteile ohne Punkte, damit daraus kein anderer Pfad der Inventar-App wird.
-const IMAGE_KEY = /^[\w-]+(\/[\w-]+)*\.(webp|jpe?g|png)$/i;
-export const SPOOL_IMAGE_TYPES = new Set(['image/webp', 'image/jpeg', 'image/png']);
-
-export const imageName = (key: string): string => key.slice(key.lastIndexOf('/') + 1);
+const imageName = (key: string): string => key.slice(key.lastIndexOf('/') + 1);
 
 const text = (value: unknown): string | null =>
   typeof value === 'string' && value.trim() !== ''
@@ -61,30 +33,29 @@ const num = (value: unknown): number | null => {
   return Number.isFinite(n) ? n : null;
 };
 
-export function toSpool(item: SpoolItem): InventorySpool {
-  const a = item.attributes ?? {};
+function toSpool(item: Item): InventorySpool {
+  const a = item.attributes;
   const hex = text(a.farbe_hex);
-  const imageKey =
-    typeof item.image_key === 'string' && IMAGE_KEY.test(item.image_key) ? item.image_key : null;
   return {
     id: item.id,
     name: item.name,
-    // Wie im Inventar („PETG Matte“ bleibt so); Groß-/Kleinschreibung vergleicht der Client ohnehin nicht.
+    // As in the inventory ("PETG Matte" stays so); the client compares without case anyway.
     material: text(a.material)?.replace(/\s+/g, ' ') ?? null,
     color_name: text(a.farbe_name),
     color_hex: hex && /^#[0-9a-fA-F]{6}$/.test(hex) ? hex.toUpperCase() : null,
     manufacturer: text(a.hersteller),
     remaining_g: Math.max(0, Math.round(item.quantity)),
-    price_per_kg: spoolPricePerKg(item.price ?? null, num(a.nenngewicht_g)),
-    // Der Dateiname wechselt mit jedem neuen Foto und dient deshalb als Version für den Browser-Cache.
-    image_url: imageKey ? `/api/filaments/${item.id}/image/${imageName(imageKey)}` : null,
-    image_key: imageKey,
+    price_per_kg: spoolPricePerKg(item.price, num(a.nenngewicht_g)),
+    // The file name changes with every new photo, so it serves as the version for the browser cache.
+    image_url: item.image_key ? `/api/filaments/${item.id}/image/${imageName(item.image_key)}` : null,
+    image_key: item.image_key,
   };
 }
 
 /** Filament items as the list the form shows: only spools with filament left, by material, then colour. */
-export function availableSpools(items: SpoolItem[]): InventorySpool[] {
+function availableSpools(items: Item[]): InventorySpool[] {
   return items
+    .filter((item) => item.item_type === 'filament')
     .map(toSpool)
     .filter((spool) => spool.remaining_g > 0)
     .sort(
@@ -94,27 +65,73 @@ export function availableSpools(items: SpoolItem[]): InventorySpool[] {
     );
 }
 
-/** Übersicht für das Formular: verbunden ja/nein, Fehlertext (in der Sprache von `m`), Spulen. Wirft nie. */
-export async function filamentOverview(source: SpoolSource, m: ApiMessages): Promise<FilamentOverview> {
+/** A spool of the list (a filament item with something left), otherwise `null`. */
+async function findSpool(db: D1Database, id: number): Promise<InventorySpool | null> {
+  const item = await findItem(db, id);
+  return item ? (availableSpools([item])[0] ?? null) : null;
+}
+
+/** Whether the inventory keeps filament at all, used up or not. */
+async function hasFilament(db: D1Database): Promise<boolean> {
+  const row = await db.prepare("SELECT 1 AS found FROM items WHERE item_type = 'filament' LIMIT 1").first();
+  return row !== null;
+}
+
+/**
+ * Overview for the form: the spools and whether there is filament to choose from. An inventory without any
+ * filament item behaves as one without an inventory did before: `connected: false`, and the form offers its basic
+ * materials. Never throws; a failure shows as `error` (in the language of `m`).
+ */
+export async function filamentOverview(db: D1Database, m: ApiMessages): Promise<FilamentOverview> {
   try {
-    const spools = (await source.listSpools()).map(({ image_key: _key, ...spool }): Spool => spool);
-    if (spools.length === 0 && !(await source.inUse())) return { connected: false, error: null, spools };
-    return { connected: true, error: null, spools };
+    const spools = availableSpools(await listItems(db, { type: 'filament' })).map(
+      ({ image_key: _key, ...spool }): Spool => spool,
+    );
+    const connected = spools.length > 0 || (await hasFilament(db));
+    return { connected, error: null, spools };
   } catch (err) {
-    return {
-      connected: false,
-      error: err instanceof AppError ? err.text(m) : m.errors.inventoryUnavailable,
-      spools: [],
-    };
+    console.error('Filament overview failed', err);
+    return { connected: false, error: m.errors.inventoryUnavailable, spools: [] };
   }
 }
 
-export async function findSpool(source: SpoolSource, id: number): Promise<InventorySpool | null> {
-  return (await source.listSpools()).find((s) => s.id === id) ?? null;
+const TYPE_BY_EXTENSION: Record<string, string> = {
+  webp: 'image/webp',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  png: 'image/png',
+};
+const SPOOL_IMAGE_TYPES = new Set(Object.values(TYPE_BY_EXTENSION));
+
+/** Content type as stored with the object, otherwise from the extension of the key. */
+function imageType(object: R2ObjectBody, key: string): string | null {
+  const stored = object.httpMetadata?.contentType?.split(';')[0]?.trim().toLowerCase();
+  if (stored && SPOOL_IMAGE_TYPES.has(stored)) return stored;
+  return TYPE_BY_EXTENSION[key.slice(key.lastIndexOf('.') + 1).toLowerCase()] ?? null;
+}
+
+/** Photo of a spool of the list. `name` must be the file name of its current photo, otherwise 404. */
+export async function spoolImage(
+  db: D1Database,
+  images: R2Bucket,
+  spoolId: number,
+  name: string,
+): Promise<SpoolImage> {
+  const spool = await findSpool(db, spoolId);
+  if (!spool?.image_key || imageName(spool.image_key) !== name) {
+    throw notFound((m) => m.errors.photoNotFound);
+  }
+  const object = await images.get(spool.image_key);
+  const contentType = object ? imageType(object, spool.image_key) : null;
+  if (!object || !contentType) {
+    await object?.body.cancel();
+    throw notFound((m) => m.errors.photoNotFound);
+  }
+  return { body: object.body, contentType };
 }
 
 // ---------------------------------------------------------------------------------------------------------
-// Verbrauch beim Fertigmelden
+// Usage when a job is marked done
 // ---------------------------------------------------------------------------------------------------------
 
 export interface ResolvedUsage {
@@ -125,29 +142,31 @@ export interface ResolvedUsage {
 }
 
 /**
- * Kosten bestimmen und auf Wunsch vom Inventar abziehen. Preis: Spule aus dem Inventar, sonst der typische Preis
- * des Materials (Schätzung). Abziehen braucht eine Spule.
+ * Works out the cost and, if asked, takes the usage off the spool. Price: the spool's, otherwise the typical price
+ * of the material (an estimate). Deducting needs a spool of the list.
  */
 export async function resolveFilamentUsage(
-  source: SpoolSource,
+  db: D1Database,
   material: string | null,
   usage: FilamentUsage,
 ): Promise<ResolvedUsage> {
   if (usage.deduct && usage.spool_id === null) throw validationError((m) => m.errors.chooseSpool);
 
-  let spool: Spool | null = null;
-  if (usage.spool_id !== null) {
-    try {
-      spool = await findSpool(source, usage.spool_id);
-    } catch (err) {
-      if (usage.deduct) throw err;
-    }
-    if (usage.deduct && !spool) throw validationError((m) => m.errors.spoolGone);
-  }
+  const spool = usage.spool_id !== null ? await findSpool(db, usage.spool_id) : null;
+  if (usage.deduct && !spool) throw validationError((m) => m.errors.spoolGone);
   const pricePerKg =
     spool?.price_per_kg ?? findMaterial(spool?.material ?? material)?.typicalEurPerKg ?? null;
   if (usage.deduct && usage.spool_id !== null && usage.grams > 0) {
-    await source.deduct(usage.spool_id, usage.grams);
+    try {
+      // Rounded to 0.1 g; the gross weight of the spool follows (adjustQuantity).
+      await adjustQuantity(db, usage.spool_id, -Math.round(usage.grams * 10) / 10);
+    } catch (err) {
+      // The spool was deleted between the check and the deduction.
+      if (err instanceof AppError && err.code === 'not_found') {
+        throw validationError((m) => `${m.errors.spoolGone} ${m.errors.notDeducted}`);
+      }
+      throw err;
+    }
   }
   return {
     spoolId: usage.spool_id,

@@ -100,7 +100,7 @@ export const de = {
     moveQueuedOnly: 'Nur wartende Aufträge lassen sich verschieben.',
     filamentOnly3d: 'Filamentverbrauch gibt es nur bei 3D-Aufträgen.',
     filamentAlreadyDeducted:
-      'Der Verbrauch wurde schon vom Inventar abgezogen. Korrigiere ihn bei Bedarf in der Inventar-App.',
+      'Der Verbrauch wurde schon vom Inventar abgezogen. Korrigiere bei Bedarf die Spule im Inventar.',
     eventNotFound: (id: number) => `Eintrag #${id} wurde nicht gefunden.`,
     commentNotFound: (id: number) => `Nachricht #${id} wurde nicht gefunden.`,
     ownCommentsOnly: 'Nur eigene Nachrichten lassen sich löschen.',
@@ -129,12 +129,7 @@ export const de = {
     tokenNotFound: (id: number) => `Token #${id} wurde nicht gefunden.`,
 
     photoNotFound: 'Foto wurde nicht gefunden.',
-    inventoryUnreachable: 'Die Inventar-App ist gerade nicht erreichbar.',
     inventoryUnavailable: 'Inventar nicht verfügbar.',
-    inventoryDenied: 'Die Inventar-App lehnt den Zugriff ab (INVENTORY_API_TOKEN prüfen).',
-    inventoryPartNotFound: 'Teil in der Inventar-App nicht gefunden.',
-    inventoryHttp: (status: number) => `Die Inventar-App antwortet mit HTTP ${status}.`,
-    inventoryNoImage: 'Die Inventar-App liefert kein Bild.',
     chooseSpool: 'Zum Abziehen bitte eine Spule wählen.',
     spoolGone: 'Die Spule gibt es im Inventar nicht (mehr).',
     notDeducted: 'Der Verbrauch wurde nicht abgezogen.',

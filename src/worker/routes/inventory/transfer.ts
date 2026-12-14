@@ -1,20 +1,19 @@
-// Inventar: Import ("aus Backup wiederherstellen", zugleich der Weg der Daten aus der früheren Inventar-App) und
-// der Schalter, ob Filamente aus den eigenen Tabellen oder noch aus der früheren App kommen. Nur für Admins
-// (/api/admin/*). Der Export steckt in `GET /api/admin/export` (routes/admin.ts).
+// Inventory: import ("restore from backup", also the way the data of the former inventory-app comes over) and the
+// status of the inventory for the import screen and the QR labels. Admins only (/api/admin/*). The export is part
+// of `GET /api/admin/export` (routes/admin.ts).
 
 import { createRoute } from '@hono/zod-openapi';
 import {
   InventoryImportQuerySchema,
   InventoryImportResultSchema,
   InventoryImportSchema,
-  InventoryStatusPatchSchema,
   InventoryStatusSchema,
 } from '../../../shared/inventory/schemas';
 import { createRouter, errorResponses, forbiddenResponse, jsonBody, jsonContent } from '../../lib/openapi';
 import { SEQUENCE_MARGIN, importInventory } from '../../services/inventory/import';
-import { inventoryStatus, setInventoryMigrated } from '../../services/inventory/switchover';
+import { inventoryStatus } from '../../services/inventory/status';
 
-const tags = ['Inventar: Import & Umstellung'];
+const tags = ['Inventar: Import'];
 const app = createRouter();
 
 app.openapi(
@@ -31,7 +30,7 @@ app.openapi(
       'geänderte bzw. eigene Kategorien, braucht es `replace=true` (sonst 409). Danach liegt der Zähler jeder ' +
       `Tabelle mindestens ${SEQUENCE_MARGIN} über der höchsten importierten ID (ein höherer Wert in \`sequences\` ` +
       'gilt), damit IDs gelöschter Zeilen nie neu vergeben werden. „Filament“ und „Sonstiges“ gibt es danach ' +
-      'immer. Fotos werden nicht angefasst. Ein erfolgreicher Import setzt den Schalter `migrated`.',
+      'immer. Fotos werden nicht angefasst.',
     request: { query: InventoryImportQuerySchema, body: jsonBody(InventoryImportSchema) },
     responses: {
       200: jsonContent(InventoryImportResultSchema, 'Importiert'),
@@ -54,36 +53,11 @@ app.openapi(
     method: 'get',
     path: '/api/admin/inventory/status',
     tags,
-    summary: 'Stand des Inventars und der Umstellung',
-    description:
-      'Woher Filamentauswahl, Spulenfotos und Abzug gerade kommen (`source`), der Schalter `migrated`, Anzahl ' +
-      'der Zeilen, Zähler der Tabellen und die Basis-URL der QR-Etiketten.',
+    summary: 'Stand des Inventars',
+    description: 'Anzahl der Zeilen, Zähler der Tabellen und die Basis-URL der QR-Etiketten.',
     responses: { 200: jsonContent(InventoryStatusSchema, 'Stand'), 403: forbiddenResponse },
   }),
-  async (c) => c.json(await inventoryStatus(c.env), 200),
-);
-
-app.openapi(
-  createRoute({
-    method: 'put',
-    path: '/api/admin/inventory/status',
-    tags,
-    summary: 'Schalter der Umstellung setzen oder löschen',
-    description:
-      '`migrated: false` ist der Weg zurück: Solange `INVENTORY_URL` gesetzt ist, liest die App Filamente dann ' +
-      'wieder aus der früheren Inventar-App und zieht dort ab. `migrated: true` stellt auf die eigenen Tabellen ' +
-      'um, ohne zu importieren. An den Daten ändert beides nichts.',
-    request: { body: jsonBody(InventoryStatusPatchSchema) },
-    responses: {
-      200: jsonContent(InventoryStatusSchema, 'Neuer Stand'),
-      400: errorResponses[400],
-      403: forbiddenResponse,
-    },
-  }),
-  async (c) => {
-    await setInventoryMigrated(c.env.DB, c.req.valid('json').migrated);
-    return c.json(await inventoryStatus(c.env), 200);
-  },
+  async (c) => c.json(await inventoryStatus(c.env.DB, c.env.PUBLIC_BASE_URL), 200),
 );
 
 export default app;

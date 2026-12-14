@@ -380,7 +380,7 @@ export const CategoryListSchema = z
   .meta({ id: 'CategoryList' });
 
 // ---------------------------------------------------------------------------------------------------------
-// Export and import (restore from backup), switch-over from the old inventory-app
+// Export and import (restore from backup, and the way the data of the old inventory-app comes over), status
 // ---------------------------------------------------------------------------------------------------------
 
 export const INVENTORY_TABLES = ['locations', 'categories', 'items'] as const;
@@ -546,14 +546,6 @@ export type InventoryImportResult = z.infer<typeof InventoryImportResultSchema>;
 
 export const InventoryStatusSchema = z
   .object({
-    source: z.enum(['local', 'remote']).meta({
-      description:
-        'Woher Filamentauswahl, Spulenfotos und Abzug kommen: `local` = eigene Tabellen, `remote` = die frühere ' +
-        'Inventar-App (nur solange `INVENTORY_URL` gesetzt und `migrated` nicht gesetzt ist)',
-    }),
-    migrated: z.boolean().meta({ description: 'Schalter `inventory_migrated`; ein Import setzt ihn' }),
-    migrated_at: TimestampSchema.nullable(),
-    remote_configured: z.boolean().meta({ description: '`INVENTORY_URL` ist gesetzt' }),
     counts: InventoryCountsSchema,
     sequences: InventorySequencesSchema,
     public_base_url: z
@@ -563,12 +555,3 @@ export const InventoryStatusSchema = z
   })
   .meta({ id: 'InventoryStatus' });
 export type InventoryStatus = z.infer<typeof InventoryStatusSchema>;
-
-export const InventoryStatusPatchSchema = z
-  .object({
-    migrated: z.boolean().meta({
-      description:
-        '`false` = wieder die frühere Inventar-App lesen (Weg zurück), `true` = die eigenen Tabellen nutzen',
-    }),
-  })
-  .meta({ id: 'InventoryStatusPatch', example: { migrated: false } });

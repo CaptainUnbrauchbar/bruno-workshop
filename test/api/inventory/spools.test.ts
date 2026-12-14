@@ -1,35 +1,14 @@
-// Filament for the request form from the app's own inventory tables (the default), and the switch between them and
-// the former inventory-app: remote only while INVENTORY_URL is configured AND the flag `inventory_migrated` is not
-// set. The remote path itself is covered by ../filaments.test.ts.
+// Filament for the request form from the inventory tables: the picker (`GET /api/filaments`), the spool photos
+// and the deduction when a job is marked done.
 import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
-import type { InventoryImportResult, InventoryStatus, Item } from '../../../src/shared/inventory/schemas';
+import type { Item } from '../../../src/shared/inventory/schemas';
 import type { ErrorResponse, FilamentOverview, Job } from '../../../src/shared/schemas';
-import { INVENTORY_ENV, SAMPLE, call, fakeInventory, loginAs, stubOutbound, type FakeItem } from '../helpers';
+import { SAMPLE, call, loginAs } from '../helpers';
 import { api, json } from './helpers';
 
-const STATUS = '/api/admin/inventory/status';
-
-const overview = async (callEnv?: typeof INVENTORY_ENV) =>
-  json<FilamentOverview>(await call('/api/filaments', { cookie: await loginAs('max'), env: callEnv }));
-
-const status = async (callEnv?: Record<string, string>) =>
-  json<InventoryStatus>(await api(STATUS, { env: callEnv }));
-
-const setMigrated = (migrated: boolean, callEnv?: typeof INVENTORY_ENV) =>
-  api(STATUS, { method: 'PUT', body: { migrated }, env: callEnv });
-
-/** What the former inventory-app would answer: one spool that the own tables do not have. */
-const remoteSpools = (): FakeItem[] => [
-  {
-    id: 70,
-    name: 'ASA Grau',
-    item_type: 'filament',
-    quantity: 500,
-    price: 30,
-    attributes: { material: 'ASA', farbe_name: 'Grau', nenngewicht_g: 1000 },
-  },
-];
+const overview = async () =>
+  json<FilamentOverview>(await call('/api/filaments', { cookie: await loginAs('max') }));
 
 describe('filament from the own inventory tables', () => {
   it('lists the spools with filament left for everyone signed in', async () => {
@@ -67,6 +46,34 @@ describe('filament from the own inventory tables', () => {
       ],
     });
     expect((await call('/api/filaments')).status).toBe(401);
+  });
+
+  it('cleans up material and colour; without a price there is no price per kg', async () => {
+    const created = await json<Item>(
+      await api('/api/admin/inventory/items', {
+        method: 'POST',
+        body: {
+          item_type: 'filament',
+          name: 'PETG Rot',
+          quantity: 240,
+          attributes: { material: ' PETG  Matte ', farbe_name: 'Rot', farbe_hex: 'rot', nenngewicht_g: 1000 },
+        },
+      }),
+    );
+    const { spools } = await overview();
+    // By material, then colour: PETG, PETG Matte, PLA.
+    expect(spools.map((s) => s.id)).toEqual([7, created.id, 8]);
+    expect(spools[1]).toEqual({
+      id: created.id,
+      name: 'PETG Rot',
+      material: 'PETG Matte', // as in the inventory, only the whitespace cleaned up
+      color_name: 'Rot',
+      color_hex: null, // not a colour value
+      manufacturer: null,
+      remaining_g: 240,
+      price_per_kg: null,
+      image_url: null,
+    });
   });
 
   it('no filament in the inventory at all: not connected, the form falls back to its basic materials', async () => {
@@ -108,7 +115,14 @@ describe('filament from the own inventory tables', () => {
     const screwName = screw.image_key?.split('/').at(-1) ?? '';
     expect((await call(`/api/filaments/1/image/${screwName}`, { cookie: max })).status).toBe(404);
     expect((await call(`/api/admin/inventory/images/${spool.image_key}`, { cookie: max })).status).toBe(403);
+    expect((await call(`/api/filaments/abc/image/${name}`, { cookie: max })).status).toBe(404);
     expect((await call(`/api/filaments/7/image/${name}`)).status).toBe(401);
+
+    // A used-up spool is not in the list, so neither is its photo.
+    await api('/api/admin/inventory/items/7/adjust', { method: 'POST', body: { delta: -5000 } });
+    expect((await call(`/api/filaments/7/image/${name}`, { cookie: max })).status).toBe(404);
+    await api('/api/admin/inventory/items/7/adjust', { method: 'POST', body: { delta: 930 } });
+    expect((await call(`/api/filaments/7/image/${name}`, { cookie: max })).status).toBe(200);
 
     // The object is gone from the bucket: 404, not an error.
     await env.IMAGES.delete(spool.image_key ?? '');
@@ -129,12 +143,19 @@ describe('filament from the own inventory tables', () => {
       filament_cost_eur: 0.58,
       filament_deducted: true,
     });
-    // Rounded to 0.1 g like the old integration; the gross weight follows.
+    // Rounded to 0.1 g; the gross weight follows.
     const spool = await json<Item>(await api('/api/admin/inventory/items/7'));
     expect(spool.quantity).toBe(905);
     expect(spool.attributes.bruttogewicht_g).toBe(1155);
 
+    // The owner sees usage and cost.
+    const own = await json<Job>(await call('/api/jobs/1', { cookie: await loginAs('max') }));
+    expect(own).toMatchObject({ filament_used_g: 25.04, filament_cost_eur: 0.58 });
+
+    // Not deducted twice; correcting the usage without deducting works and leaves the spool alone.
     expect((await patch(1, { filament: { spool_id: 7, grams: 30, deduct: true } })).status).toBe(409);
+    const fixed = await json<Job>(await patch(1, { filament: { spool_id: 7, grams: 30, deduct: false } }));
+    expect(fixed).toMatchObject({ filament_used_g: 30, filament_cost_eur: 0.69, filament_deducted: true });
     expect((await json<Item>(await api('/api/admin/inventory/items/7'))).quantity).toBe(905);
 
     // Unknown spool, a part instead of a spool, no spool at all: nothing is deducted.
@@ -147,99 +168,5 @@ describe('filament from the own inventory tables', () => {
     const priced = await json<Job>(await patch(2, { filament: { spool_id: 8, grams: 100, deduct: false } }));
     expect(priced).toMatchObject({ filament_cost_eur: 2.5, filament_deducted: false });
     expect((await json<Item>(await api('/api/admin/inventory/items/8'))).quantity).toBe(165);
-  });
-});
-
-describe('switch between the own tables and the former inventory-app', () => {
-  it('status: local by default, with counts, counters and the base URL of the labels', async () => {
-    expect(await status()).toEqual({
-      source: 'local',
-      migrated: false,
-      migrated_at: null,
-      remote_configured: false,
-      counts: { locations: 3, categories: 10, items: 8 },
-      sequences: { locations: 3, categories: 10, items: 8 },
-      public_base_url: null,
-    });
-    expect((await status({ PUBLIC_BASE_URL: ' https://inventar.example/ ' })).public_base_url).toBe(
-      'https://inventar.example',
-    );
-  });
-
-  it('remote only while INVENTORY_URL is set and the flag is not; an admin sets and clears the flag', async () => {
-    const calls = stubOutbound(fakeInventory(remoteSpools()));
-
-    // Configured, not migrated: the old app answers, exactly as before the merge.
-    expect(await status(INVENTORY_ENV)).toMatchObject({
-      source: 'remote',
-      migrated: false,
-      remote_configured: true,
-    });
-    expect((await overview(INVENTORY_ENV)).spools.map((s) => s.id)).toEqual([70]);
-    expect(calls).toHaveLength(1);
-
-    // Flag set: the own tables, nothing goes out any more.
-    const set = await setMigrated(true, INVENTORY_ENV);
-    expect(set.status).toBe(200);
-    const migrated = await json<InventoryStatus>(set);
-    expect(migrated).toMatchObject({ source: 'local', migrated: true, remote_configured: true });
-    expect(migrated.migrated_at).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/);
-    expect((await overview(INVENTORY_ENV)).spools.map((s) => s.id)).toEqual([7, 8]);
-    expect(calls).toHaveLength(1);
-
-    // The way back: flag cleared, the old app answers again (asked anew, not from the cache).
-    expect(await json<InventoryStatus>(await setMigrated(false, INVENTORY_ENV))).toMatchObject({
-      source: 'remote',
-      migrated: false,
-      migrated_at: null,
-    });
-    expect((await overview(INVENTORY_ENV)).spools.map((s) => s.id)).toEqual([70]);
-    expect(calls).toHaveLength(2);
-
-    // Without INVENTORY_URL the flag does not matter: always the own tables.
-    expect(await status()).toMatchObject({ source: 'local', migrated: false, remote_configured: false });
-    expect((await overview()).spools.map((s) => s.id)).toEqual([7, 8]);
-    expect(calls).toHaveLength(2);
-  });
-
-  it('a successful import sets the flag: from then on deductions go to the own tables', async () => {
-    const remote = remoteSpools();
-    const calls = stubOutbound(fakeInventory(remote));
-    expect((await overview(INVENTORY_ENV)).spools.map((s) => s.id)).toEqual([70]);
-
-    // A refused import (no confirmation) changes nothing.
-    const file = await json<{ inventory: unknown }>(await api('/api/admin/export'));
-    expect((await api('/api/admin/inventory/import', { method: 'POST', body: file })).status).toBe(409);
-    expect((await status(INVENTORY_ENV)).source).toBe('remote');
-
-    const imported = await api('/api/admin/inventory/import?replace=true', {
-      method: 'POST',
-      body: file,
-      env: INVENTORY_ENV,
-    });
-    expect(imported.status).toBe(200);
-    expect((await json<InventoryImportResult>(imported)).imported.items).toBe(8);
-    expect(await status(INVENTORY_ENV)).toMatchObject({ source: 'local', migrated: true });
-
-    const before = calls.length;
-    const done = await call('/api/admin/jobs/1', {
-      method: 'PATCH',
-      cookie: await loginAs('admin'),
-      body: { status: 'done', filament: { spool_id: 7, grams: 30, deduct: true } },
-      env: INVENTORY_ENV,
-    });
-    expect(done.status).toBe(200);
-    expect((await json<Item>(await api('/api/admin/inventory/items/7'))).quantity).toBe(900);
-    expect(calls).toHaveLength(before);
-    expect(remote[0]?.quantity).toBe(500);
-  });
-
-  it('only admins read or change the switch; the body is validated', async () => {
-    const max = await loginAs('max');
-    expect((await call(STATUS, { cookie: max })).status).toBe(403);
-    expect((await call(STATUS, { method: 'PUT', cookie: max, body: { migrated: true } })).status).toBe(403);
-    expect((await status()).migrated).toBe(false);
-    expect((await api(STATUS, { method: 'PUT', body: { migrated: 'yes' } })).status).toBe(400);
-    expect((await api(STATUS, { method: 'PUT', body: {} })).status).toBe(400);
   });
 });

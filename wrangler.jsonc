@@ -35,23 +35,10 @@
     "crons": ["30 3 * * *"],
   },
   "vars": {
-    // Basis-URL der Inventar-App für die Filamentauswahl, z. B. https://inventory-app.<name>.workers.dev; leer = aus.
-    // Lokal per .dev.vars überschreiben (siehe .dev.vars.example). Token: `wrangler secret put INVENTORY_API_TOKEN`.
-    // Only read until the switch-over: once the flag `inventory_migrated` is set (an import sets it), the app uses
-    // its own inventory tables. Empty = always the own tables.
-    "INVENTORY_URL": "https://inventory-app.f-frankreiter.workers.dev",
-    // Base URL printed into the QR labels of the inventory (empty = the address of the app).
+    // Base URL printed into the QR labels of the inventory (empty = the address of the app). Locally through
+    // .dev.vars (see .dev.vars.example).
     "PUBLIC_BASE_URL": "",
   },
-  // Until the switch-over only (see INVENTORY_URL).
-  // Weg zur Inventar-App im selben Cloudflare-Konto (workers.dev → workers.dev per fetch gibt Fehler 1042).
-  // Name = "name" aus der wrangler.jsonc der Inventar-App. Für localhost-Adressen wird er nicht benutzt.
-  "services": [
-    {
-      "binding": "INVENTORY",
-      "service": "inventory-app",
-    },
-  ],
   "observability": {
     "enabled": true,
   },

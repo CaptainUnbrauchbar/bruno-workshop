@@ -36,7 +36,6 @@ export const ErrorCodeSchema = z.enum([
   'unauthorized',
   'forbidden',
   'rate_limited',
-  'inventory_unavailable',
   'internal',
 ]);
 export type ErrorCode = z.infer<typeof ErrorCodeSchema>;
@@ -373,7 +372,7 @@ const commentBody = z
 
 export const FilamentUsageSchema = z
   .object({
-    spool_id: IdSchema.nullable().meta({ description: 'Spule in der Inventar-App' }),
+    spool_id: IdSchema.nullable().meta({ description: 'Spule im Inventar (`items.id`)' }),
     grams: z.number().min(0, msg('grams_negative')).max(10_000, msg('grams_too_large')),
     deduct: z.boolean().meta({ description: 'Verbrauch vom Inventar abziehen (braucht `spool_id`)' }),
   })
@@ -472,7 +471,7 @@ export const ReadMarkSchema = z
 
 export const SpoolSchema = z
   .object({
-    id: IdSchema.meta({ description: 'Teile-ID in der Inventar-App' }),
+    id: IdSchema.meta({ description: 'Teile-ID im Inventar' }),
     name: z.string(),
     material: z.string().nullable(),
     color_name: z.string().nullable(),
@@ -484,7 +483,7 @@ export const SpoolSchema = z
       .nullable()
       .meta({ description: 'Aus Spulenpreis und Nenngewicht, `null` ohne Preis' }),
     image_url: z.string().nullable().meta({
-      description: 'Foto der Spule aus der Inventar-App, über diese App ausgeliefert; `null` ohne Foto',
+      description: 'Foto der Spule aus dem Inventar; `null` ohne Foto',
       example: '/api/filaments/7/image/0b8f6c1e-6d1a-4c55-9a7e-2f1d3b4c5a6e.webp',
     }),
   })
@@ -496,7 +495,7 @@ export const FilamentOverviewSchema = z
     connected: z.boolean().meta({
       description:
         'Es gibt Filament im Inventar zur Auswahl. `false`: kein Filament im Inventar angelegt (dann bietet die ' +
-        'App ihre Grundauswahl an) oder, bis zur Umstellung, die frühere Inventar-App ist nicht erreichbar',
+        'App ihre Grundauswahl an) oder das Inventar ließ sich nicht lesen (`error`)',
     }),
     error: z.string().nullable().meta({ description: 'Warum das Inventar gerade nicht verfügbar ist' }),
     spools: z.array(SpoolSchema).meta({ description: 'Filamentspulen mit Rest > 0' }),

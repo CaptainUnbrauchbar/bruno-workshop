@@ -64,15 +64,15 @@ async function expectRefused(res: Response, status: 401 | 403, what: string) {
 const inventoryRows = () =>
   env.DB.prepare(
     `SELECT (SELECT count(*) FROM locations) AS locations, (SELECT count(*) FROM categories) AS categories,
-            (SELECT count(*) FROM items) AS items, (SELECT value FROM app_settings WHERE key = 'inventory_migrated') AS migrated`,
+            (SELECT count(*) FROM items) AS items`,
   ).first();
 
 describe('access to the inventory', () => {
   it('the OpenAPI document has the inventory, and all of it under /api/admin/inventory/', async () => {
     const all = await operations();
     const inventory = all.filter(isInventory);
-    // Items (7) + images (3) + locations (5) + categories (4) + import and status (3).
-    expect(inventory.length).toBeGreaterThanOrEqual(22);
+    // Items (7) + images (3) + locations (5) + categories (4) + import and status (2).
+    expect(inventory.length).toBeGreaterThanOrEqual(21);
     expect(inventory.map((op) => op.method)).toEqual(
       expect.arrayContaining(['GET', 'POST', 'PUT', 'PATCH', 'DELETE']),
     );
@@ -106,7 +106,7 @@ describe('access to the inventory', () => {
     }
     // Nothing got through: no row was changed, deleted or imported.
     expect(await inventoryRows()).toEqual(before);
-    expect(before).toEqual({ locations: 3, categories: 10, items: 8, migrated: null });
+    expect(before).toEqual({ locations: 3, categories: 10, items: 8 });
   });
 
   it('an admin reaches every inventory route, by session and by API token', async () => {

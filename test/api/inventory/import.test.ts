@@ -11,6 +11,7 @@ import type {
 } from '../../../src/shared/inventory/schemas';
 import type { ErrorResponse, Export } from '../../../src/shared/schemas';
 import { importInventory } from '../../../src/worker/services/inventory/import';
+import { call, loginAs } from '../helpers';
 import { api, json, startOver } from './helpers';
 
 const IMPORT = '/api/admin/inventory/import';
@@ -158,7 +159,6 @@ describe('POST /api/admin/inventory/import', () => {
     expect(error.message).toContain('3 locations, 10 categories, 8 items');
     expect(error.message).toContain('replace=true');
     expect((await exportAll()).inventory).toEqual(before.inventory);
-    expect((await json<InventoryStatus>(await api('/api/admin/inventory/status'))).migrated).toBe(false);
 
     const res = await post(`${IMPORT}?replace=true`, file);
     expect(res.status).toBe(200);
@@ -435,7 +435,6 @@ describe('POST /api/admin/inventory/import', () => {
     }
     expect((await exportAll()).inventory).toEqual(before);
     expect(await counts()).toEqual({ locations: 3, categories: 10, items: 8 });
-    expect((await json<InventoryStatus>(await api('/api/admin/inventory/status'))).migrated).toBe(false);
   });
 
   it('is one transaction: a row the database rejects leaves everything as it was', async () => {
@@ -450,7 +449,6 @@ describe('POST /api/admin/inventory/import', () => {
     await expect(importInventory(env.DB, file, { replace: true })).rejects.toThrow(/CHECK constraint failed/);
 
     expect((await exportAll()).inventory).toEqual(before);
-    expect((await json<InventoryStatus>(await api('/api/admin/inventory/status'))).migrated).toBe(false);
   });
 
   it('answers in the language of the request', async () => {
@@ -461,5 +459,33 @@ describe('POST /api/admin/inventory/import', () => {
     });
     expect(res.status).toBe(409);
     expect((await json<ErrorResponse>(res)).error.message).toContain('3 Lagerorte, 10 Kategorien, 8 Teile');
+  });
+});
+
+describe('GET /api/admin/inventory/status', () => {
+  const STATUS = '/api/admin/inventory/status';
+
+  it('delivers the row counts, the ID counters and the base address of the labels', async () => {
+    expect(await json<InventoryStatus>(await api(STATUS))).toEqual({
+      counts: { locations: 3, categories: 10, items: 8 },
+      sequences: { locations: 3, categories: 10, items: 8 },
+      public_base_url: null,
+    });
+    const configured = await api(STATUS, { env: { PUBLIC_BASE_URL: ' https://inventar.example/ ' } });
+    expect((await json<InventoryStatus>(configured)).public_base_url).toBe('https://inventar.example');
+  });
+
+  it('follows an import: counts and counters of the file', async () => {
+    const res = await post(`${IMPORT}?replace=true`, await oldExport());
+    expect(res.status).toBe(200);
+    expect(await json<InventoryStatus>(await api(STATUS))).toMatchObject({
+      counts: { locations: 3, categories: 10, items: 8 },
+      sequences: { locations: 1003, categories: 1010, items: 1008 },
+    });
+  });
+
+  it('is for admins only, and there is nothing to change', async () => {
+    expect((await call(STATUS, { cookie: await loginAs('max') })).status).toBe(403);
+    expect((await api(STATUS, { method: 'PUT', body: { migrated: true } })).status).toBe(404);
   });
 });

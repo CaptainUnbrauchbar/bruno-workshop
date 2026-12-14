@@ -59,7 +59,6 @@ export const errorResponses = {
   400: { description: 'Ungültige Eingabe (`validation_error`)', content: errorContent },
   404: { description: 'Nicht gefunden (`not_found`)', content: errorContent },
   409: { description: 'Konflikt (`conflict`)', content: errorContent },
-  502: { description: 'Inventar-App nicht erreichbar (`inventory_unavailable`)', content: errorContent },
 } as const;
 
 /** Every route under /api/admin/* answers a signed-in non-admin like this (`requireAdmin`). */

@@ -30,8 +30,6 @@ import { conflict, validationError, type ErrorDetail } from '../../lib/errors';
 import { nowIso } from '../common';
 import { ensureCategoryStatement } from './categories';
 import { readSequences } from './export';
-import { clearInventoryCache } from './remote';
-import { setMigratedStatement } from './switchover';
 
 /** Distance between the highest imported ID and the next ID handed out. */
 export const SEQUENCE_MARGIN = 1000;
@@ -312,10 +310,7 @@ export async function importInventory(
     ...INVENTORY_TABLES.flatMap((table) => raiseSequenceStatements(db, table, target(table), stamp)),
     // After the counters: added categories get fresh IDs above them.
     ...checked.addedCategories.map((c) => ensureCategoryStatement(db, c.name, c.itemType, c.unit)),
-    // From now on the app reads its own tables, not the old inventory-app.
-    setMigratedStatement(db, now),
   ]);
-  clearInventoryCache();
 
   return {
     imported: {

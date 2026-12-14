@@ -6,10 +6,7 @@ import worker from '../../src/worker/index';
 
 export const ORIGIN = 'https://druck.test';
 
-// Der Service Binding INVENTORY aus wrangler.jsonc zeigt in Tests ins Leere: ohne ihn laufen Anfragen an die
-// Inventar-App über das abgefangene `fetch` (stubOutbound). Einzelne Tests können einen eigenen mitgeben.
-const { INVENTORY: _unbound, ...testEnv } = env;
-const baseEnv: Bindings = testEnv;
+const baseEnv: Bindings = env;
 
 /**
  * Empties the database and the buckets, applies the migrations and loads the seed (db/seed.sql). setup.ts does
@@ -42,7 +39,7 @@ export interface CallInit {
   origin?: string | null;
   /** Bearer-Token statt Cookie. */
   token?: string;
-  /** Bindings für diesen Request überschreiben (z. B. INVENTORY_URL). */
+  /** Override bindings for this request (e.g. PUBLIC_BASE_URL). */
   env?: Partial<Bindings>;
 }
 
@@ -127,7 +124,7 @@ export function upload(
 }
 
 // ---------------------------------------------------------------------------------------------------------
-// Ausgehende Anfragen (Inventar-App, Push-Dienste) abfangen
+// Intercept outgoing requests (push services)
 // ---------------------------------------------------------------------------------------------------------
 
 export interface OutboundCall {
@@ -152,39 +149,4 @@ export function stubOutbound(handler: (call: OutboundCall) => Response | Promise
     return handler(outbound);
   });
   return calls;
-}
-
-export const INVENTORY_ENV = { INVENTORY_URL: 'https://inventar.test' };
-
-export interface FakeItem {
-  id: number;
-  name: string;
-  item_type: string;
-  quantity: number;
-  price: number | null;
-  image_key?: string | null;
-  attributes: Record<string, string | number>;
-}
-
-/** Inventar-App im Kleinen: Filamentliste, Fotos (immer `SAMPLE.webp`) und `adjust`. */
-export function fakeInventory(items: FakeItem[]) {
-  return (call: OutboundCall): Response => {
-    const url = new URL(call.url);
-    if (url.origin !== INVENTORY_ENV.INVENTORY_URL) return new Response('unerwartet', { status: 599 });
-    if (call.method === 'GET' && url.pathname === '/api/items') {
-      return Response.json({ items: items.filter((i) => i.item_type === url.searchParams.get('type')) });
-    }
-    const imageKey = url.pathname.startsWith('/api/images/') ? url.pathname.slice(12) : null;
-    if (call.method === 'GET' && imageKey && items.some((i) => i.image_key === imageKey)) {
-      return new Response(SAMPLE.webp, { headers: { 'Content-Type': 'image/webp' } });
-    }
-    const adjust = /^\/api\/items\/(\d+)\/adjust$/.exec(url.pathname);
-    const item = adjust ? items.find((i) => i.id === Number(adjust[1])) : undefined;
-    if (call.method === 'POST' && item) {
-      const { delta } = JSON.parse(new TextDecoder().decode(call.body)) as { delta: number };
-      item.quantity += delta;
-      return Response.json(item);
-    }
-    return Response.json({ error: { code: 'not_found', message: 'nicht gefunden' } }, { status: 404 });
-  };
 }

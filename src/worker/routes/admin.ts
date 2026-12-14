@@ -24,7 +24,6 @@ import { inBackground, pushContext } from '../lib/background';
 import { IdParamSchema, createRouter, errorResponses, jsonBody, jsonContent } from '../lib/openapi';
 import { deleteObjects } from '../services/files';
 import { resolveFilamentUsage } from '../services/inventory/spools';
-import { spoolSource } from '../services/inventory/switchover';
 import {
   adminUpdateJob,
   assertFilamentUsable,
@@ -94,7 +93,6 @@ app.openapi(
       403: forbiddenResponse,
       404: errorResponses[404],
       409: errorResponses[409],
-      502: errorResponses[502],
     },
   }),
   async (c) => {
@@ -106,7 +104,7 @@ app.openapi(
       // Vor dem Abziehen prüfen, damit nichts doppelt vom Inventar abgeht.
       const job = await getJob(c.env.DB, actor.id, id);
       assertFilamentUsable(job, patch.filament);
-      filament = await resolveFilamentUsage(await spoolSource(c.env), job.material, patch.filament);
+      filament = await resolveFilamentUsage(c.env.DB, job.material, patch.filament);
     }
     const { job, statusChanged } = await adminUpdateJob(c.env.DB, actor, id, {
       status: patch.status,

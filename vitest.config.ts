@@ -32,9 +32,8 @@ export default defineConfig({
             remoteBindings: false,
             miniflare: {
               bindings: {
-                // Unabhängig von einer lokalen .dev.vars: Inventar nur, wo ein Test es selbst einschaltet.
-                INVENTORY_URL: '',
-                INVENTORY_API_TOKEN: '',
+                // Independent of a local .dev.vars: labels use the address of the app unless a test sets it.
+                PUBLIC_BASE_URL: '',
                 TEST_MIGRATIONS: await readD1Migrations(fromRoot('./migrations')),
                 TEST_SEED: await readD1Migrations(fromRoot('./db')),
                 // The nine migrations of the former inventory-app: the reference for the schema test

@@ -105,7 +105,7 @@ export const en = {
     moveQueuedOnly: 'Only waiting jobs can be moved.',
     filamentOnly3d: 'Filament usage only exists for 3D jobs.',
     filamentAlreadyDeducted:
-      'The usage has already been deducted from the inventory. Correct it in the inventory app if needed.',
+      'The usage has already been deducted from the inventory. Correct the spool in the inventory if needed.',
     eventNotFound: (id: number) => `Entry #${id} was not found.`,
     commentNotFound: (id: number) => `Message #${id} was not found.`,
     ownCommentsOnly: 'You can only delete your own messages.',
@@ -136,12 +136,7 @@ export const en = {
 
     // Inventar
     photoNotFound: 'Photo was not found.',
-    inventoryUnreachable: 'The inventory app cannot be reached right now.',
     inventoryUnavailable: 'Inventory not available.',
-    inventoryDenied: 'The inventory app denies access (check INVENTORY_API_TOKEN).',
-    inventoryPartNotFound: 'Part not found in the inventory app.',
-    inventoryHttp: (status: number) => `The inventory app responds with HTTP ${status}.`,
-    inventoryNoImage: 'The inventory app does not return an image.',
     chooseSpool: 'Please choose a spool to deduct from.',
     spoolGone: 'The spool no longer exists in the inventory.',
     notDeducted: 'The usage was not deducted.',
