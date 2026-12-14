@@ -29,10 +29,64 @@ describe('GET /api/admin/inventory/categories', () => {
       fields,
       summary,
     });
-    const expected = [...CATEGORIES].sort((a, b) => a.name.localeCompare(b.name));
-    expect(categories.map(strip)).toEqual(expected);
-    expect(categories.find((c) => c.name === 'Filament')?.item_count).toBe(2);
-    expect(categories.find((c) => c.name === 'Muttern')?.item_count).toBe(0);
+    // The seed renames the eight parts categories to English (names, labels, options, unit pcs); the keys, the
+    // summary and the two built-in categories are those of the migration.
+    expect(categories.map((c) => c.name)).toEqual([
+      'Bearings',
+      'Filament',
+      'Heat-set inserts',
+      'Lead screws',
+      'Magnets',
+      'Nuts',
+      'Screws',
+      'Shaft collars',
+      'Sonstiges',
+      'Washers',
+    ]);
+    const german = [...CATEGORIES].sort((a, b) => a.name.localeCompare(b.name));
+    const byGerman = (name: string) => german.find((c) => c.name === name);
+    const order = [
+      'Lager',
+      'Filament',
+      'Einschmelzgewinde',
+      'Spindeln',
+      'Magnete',
+      'Muttern',
+      'Schrauben',
+      'Stellringe',
+      'Sonstiges',
+      'Unterlegscheiben',
+    ];
+    categories.forEach((c, i) => {
+      const original = byGerman(order[i] ?? '');
+      expect(c.fields.map((f) => f.key)).toEqual(original?.fields.map((f) => f.key));
+      expect(c.summary).toEqual(original?.summary);
+      expect(c.item_type).toBe(original?.item_type);
+      expect(c.estimate).toBe(original?.estimate);
+      expect(c.unit).toBe(c.item_type === 'filament' || c.name === 'Sonstiges' ? original?.unit : 'pcs');
+    });
+    const filament = categories.find((c) => c.name === 'Filament');
+    const noLabel = (fields: Category['fields']) => fields.map(({ label: _label, ...rest }) => rest);
+    expect({ ...strip(filament as Category), fields: noLabel(filament?.fields ?? []) }).toEqual({
+      ...byGerman('Filament'),
+      fields: noLabel(byGerman('Filament')?.fields ?? []),
+    });
+    expect(filament?.fields.map((x) => x.label)).toEqual([
+      'Material',
+      'Variant',
+      'Manufacturer',
+      'Colour',
+      'Colour value',
+      'Diameter',
+      'Nozzle temperature',
+      'Bed temperature',
+    ]);
+    expect(filament?.item_count).toBe(2);
+    expect(categories.find((c) => c.name === 'Nuts')?.item_count).toBe(0);
+    expect(categories.find((c) => c.name === 'Screws')?.fields[0]).toMatchObject({
+      key: 'gewinde',
+      label: 'Thread',
+    });
   });
 });
 
@@ -76,10 +130,10 @@ describe('POST /api/admin/inventory/categories', () => {
   });
 
   it('rejects duplicate names (409) and invalid fields (400)', async () => {
-    const duplicate = await create({ name: 'schrauben' });
+    const duplicate = await create({ name: 'screws' });
     expect(duplicate.status).toBe(409);
     expect((await json<ErrorResponse>(duplicate)).error.message).toBe(
-      'The category “Schrauben” already exists.',
+      'The category “Screws” already exists.',
     );
 
     const invalid = await create({
@@ -103,10 +157,10 @@ describe('POST /api/admin/inventory/categories', () => {
 
 describe('PATCH /api/admin/inventory/categories/:id', () => {
   it('changes fields; chips of removed fields are dropped', async () => {
-    const lager = await byName('Lager');
-    const res = await api(`/api/admin/inventory/categories/${lager.id}`, {
+    const bearings = await byName('Bearings');
+    const res = await api(`/api/admin/inventory/categories/${bearings.id}`, {
       method: 'PATCH',
-      body: { fields: lager.fields.filter((f) => f.key !== 'breite_mm'), estimate: true },
+      body: { fields: bearings.fields.filter((f) => f.key !== 'breite_mm'), estimate: true },
     });
     expect(res.status).toBe(200);
     const updated = await json<Category>(res);
@@ -120,26 +174,30 @@ describe('PATCH /api/admin/inventory/categories/:id', () => {
 
   it('renaming changes the category of all items', async () => {
     const before = await json<Item>(await api('/api/admin/inventory/items/6'));
-    const lager = await byName('Lager');
-    const res = await api(`/api/admin/inventory/categories/${lager.id}`, {
+    const bearings = await byName('Bearings');
+    const res = await api(`/api/admin/inventory/categories/${bearings.id}`, {
       method: 'PATCH',
-      body: { name: 'Kugellager' },
+      body: { name: 'Ball bearings' },
     });
     expect((await json<Category>(res)).item_count).toBe(1);
     const item = await json<Item>(await api('/api/admin/inventory/items/6'));
-    expect(item.category).toBe('Kugellager');
+    expect(item.category).toBe('Ball bearings');
     expect(item.updated_at >= before.updated_at).toBe(true);
   });
 
   it('changing only the case works, names of other categories do not', async () => {
-    const lager = await byName('Lager');
+    const bearings = await byName('Bearings');
     expect(
-      (await api(`/api/admin/inventory/categories/${lager.id}`, { method: 'PATCH', body: { name: 'LAGER' } }))
-        .status,
+      (
+        await api(`/api/admin/inventory/categories/${bearings.id}`, {
+          method: 'PATCH',
+          body: { name: 'BEARINGS' },
+        })
+      ).status,
     ).toBe(200);
-    const taken = await api(`/api/admin/inventory/categories/${lager.id}`, {
+    const taken = await api(`/api/admin/inventory/categories/${bearings.id}`, {
       method: 'PATCH',
-      body: { name: 'Magnete' },
+      body: { name: 'Magnets' },
     });
     expect(taken.status).toBe(409);
   });
@@ -169,14 +227,14 @@ describe('PATCH /api/admin/inventory/categories/:id', () => {
 
 describe('DELETE /api/admin/inventory/categories/:id', () => {
   it('moves items to "Sonstiges", values are kept', async () => {
-    const magnete = await byName('Magnete');
-    expect((await api(`/api/admin/inventory/categories/${magnete.id}`, { method: 'DELETE' })).status).toBe(
+    const magnets = await byName('Magnets');
+    expect((await api(`/api/admin/inventory/categories/${magnets.id}`, { method: 'DELETE' })).status).toBe(
       204,
     );
     const item = await json<Item>(await api('/api/admin/inventory/items/3'));
     expect(item.category).toBe('Sonstiges');
     expect(item.attributes.guete).toBe('N52');
-    expect((await list()).some((c) => c.name === 'Magnete')).toBe(false);
+    expect((await list()).some((c) => c.name === 'Magnets')).toBe(false);
   });
 
   it('filament items go to "Filament"', async () => {
@@ -219,8 +277,8 @@ describe('items with a new category', () => {
     await api('/api/admin/inventory/items/1', { method: 'PATCH', body: { category: 'Werkzeug' } });
     expect((await byName('Werkzeug')).item_count).toBe(1);
     const item = await json<Item>(
-      await api('/api/admin/inventory/items/2', { method: 'PATCH', body: { category: 'MUTTERN' } }),
+      await api('/api/admin/inventory/items/2', { method: 'PATCH', body: { category: 'NUTS' } }),
     );
-    expect(item.category).toBe('Muttern');
+    expect(item.category).toBe('Nuts');
   });
 });

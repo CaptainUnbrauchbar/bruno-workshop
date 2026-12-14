@@ -224,11 +224,11 @@ An item (`Item`):
 
 ```json
 {
-  "id": 7, "item_type": "filament", "name": "PETG Matte Schwarz", "category": "Filament",
-  "location_id": 3, "location_path": "Filament-Trockenbox",
+  "id": 7, "item_type": "filament", "name": "PETG Matte Black", "category": "Filament",
+  "location_id": 3, "location_path": "Filament dry box",
   "quantity": 930, "min_quantity": 200, "stock_level": null, "unit": "g", "is_low": false,
   "price": 22.99, "image_key": null, "notes": null,
-  "attributes": { "material": "PETG Matte", "hersteller": "Bambu Lab", "farbe_name": "Schwarz",
+  "attributes": { "material": "PETG Matte", "hersteller": "Bambu Lab", "farbe_name": "Black",
                   "farbe_hex": "#1A1A1A", "durchmesser_mm": 1.75, "nenngewicht_g": 1000,
                   "leergewicht_g": 250, "bruttogewicht_g": 1180 },
   "created_at": "2026-12-11T03:00:25Z", "updated_at": "2026-12-12T18:14:42Z"
@@ -245,7 +245,7 @@ An item (`Item`):
 | `price` | Euros, `null` = unknown. A part: per unit. Filament: the whole spool (relative to `nenngewicht_g`) |
 | `category` | Name of a category. It defines the usual attribute keys (`GET $INV/categories`) |
 | `attributes` | A flat object, values `string`, `number` or `boolean`, at most 50 |
-| `location_path` | Path of the location, e.g. `Werkstattregal › Sortimentskasten Schrauben` |
+| `location_path` | Path of the location, e.g. `Workshop shelf › Screw assortment box` |
 
 The attribute keys are German: `hersteller` = manufacturer, `farbe_name` / `farbe_hex` = colour name / colour
 value, `zusatz` = variant, `nenngewicht_g` = nominal weight (filament as bought), `leergewicht_g` = weight of the

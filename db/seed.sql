@@ -14,75 +14,120 @@ INSERT INTO users (id, name, pin_hash, role, active, created_at, updated_at, las
 INSERT INTO jobs (id, user_id, printer, status, title, description, links, quantity, material, color, paper_size,
                   color_mode, duplex, needed_by, queue_pos, created_at, updated_at, status_changed_at,
                   started_at, finished_at) VALUES
-  (1, 2, '3d', 'printing', 'Handyhalterung fürs Fahrrad', 'Für einen 31,8-mm-Lenker. Bitte stabil drucken, das Handy wiegt ca. 200 g.',
-   '[{"url":"https://www.printables.com/model/100000-handyhalterung","label":"Vorlage"}]', 1, 'PETG', 'Schwarz', NULL,
+  (1, 2, '3d', 'printing', 'Bike phone mount', 'For a 31.8 mm handlebar. Please print it sturdy, the phone weighs about 200 g.',
+   '[{"url":"https://www.printables.com/model/100000-handyhalterung","label":"Original model"}]', 1, 'PETG', 'Black', NULL,
    NULL, NULL, NULL, 1, '2026-12-10T09:00:00Z', '2026-12-12T08:00:00Z', '2026-12-12T08:00:00Z',
    '2026-12-12T08:00:00Z', NULL),
-  (2, 3, '3d', 'queued', 'Ersatz-Clip für Rollo', 'Der Clip am Rollo im Wohnzimmer ist abgebrochen. Maße: 32 × 12 × 6 mm. Foto vom alten Clip folgt.',
-   '[]', 2, 'PLA', 'Weiß', NULL, NULL, NULL, '2026-12-20', 2, '2026-12-10T18:30:00Z', '2026-12-10T18:30:00Z',
+  (2, 3, '3d', 'queued', 'Replacement clip for a roller blind', 'The clip on the living room roller blind broke off. Dimensions: 32 × 12 × 6 mm. Photo of the old clip to follow.',
+   '[]', 2, 'PLA', 'White', NULL, NULL, NULL, '2026-12-20', 2, '2026-12-10T18:30:00Z', '2026-12-10T18:30:00Z',
    '2026-12-10T18:30:00Z', NULL, NULL),
-  (3, 2, '3d', 'queued', 'Kabelhalter für den Schreibtisch', 'Fünf Stück, zum Ankleben an die Tischkante.',
+  (3, 2, '3d', 'queued', 'Cable holders for the desk', 'Five of them, to stick to the edge of the desk.',
    '[{"url":"https://www.thingiverse.com/thing:200000","label":null}]', 5, 'PLA', 'any', NULL, NULL, NULL, NULL, 3,
    '2026-12-11T12:00:00Z', '2026-12-11T12:00:00Z', '2026-12-11T12:00:00Z', NULL, NULL),
-  (4, 1, '3d', 'queued', 'Kalibrierwürfel', 'Testdruck nach dem Düsenwechsel.', '[]', 1, 'PLA', 'Grau', NULL, NULL, NULL,
+  (4, 1, '3d', 'queued', 'Calibration cube', 'Test print after the nozzle change.', '[]', 1, 'PLA', 'Grey', NULL, NULL, NULL,
    NULL, 4, '2026-12-12T07:00:00Z', '2026-12-12T07:00:00Z', '2026-12-12T07:00:00Z', NULL, NULL),
-  (5, 3, 'paper', 'queued', 'Bewerbungsunterlagen', 'Anschreiben und Lebenslauf, 3 Seiten. PDF lade ich hoch.', '[]', 2,
+  (5, 3, 'paper', 'queued', 'Application documents', 'Cover letter and CV, 3 pages. I will upload the PDF.', '[]', 2,
    NULL, NULL, 'A4', 'color', 1, '2026-12-15', 1, '2026-12-11T20:00:00Z', '2026-12-11T20:00:00Z',
    '2026-12-11T20:00:00Z', NULL, NULL),
-  (6, 2, 'paper', 'done', 'Konzertkarten', 'Zwei E-Tickets, je eine Seite.', '[]', 1, NULL, NULL, 'A4', 'bw', 0, NULL,
+  (6, 2, 'paper', 'done', 'Concert tickets', 'Two e-tickets, one page each.', '[]', 1, NULL, NULL, 'A4', 'bw', 0, NULL,
    1, '2026-12-09T15:00:00Z', '2026-12-09T19:00:00Z', '2026-12-09T19:00:00Z',
    '2026-12-09T18:55:00Z', '2026-12-09T19:00:00Z'),
-  (7, 3, '3d', 'picked_up', 'Schlüsselanhänger mit Namen', 'Mit dem Namen „Lea“, ca. 5 cm lang.', '[]', 1, 'PLA', 'Rot',
+  (7, 3, '3d', 'picked_up', 'Name key ring', 'With the name “Lea”, about 5 cm long.', '[]', 1, 'PLA', 'Red',
    NULL, NULL, NULL, NULL, 1, '2026-12-02T10:00:00Z', '2026-12-04T17:00:00Z', '2026-12-04T17:00:00Z',
    '2026-12-03T09:00:00Z', '2026-12-03T12:00:00Z'),
-  (8, 2, '3d', 'rejected', 'Drachenmodell 40 cm', 'Das große Modell aus dem Link, bitte in einem Stück.',
-   '[{"url":"https://www.printables.com/model/300000-drache","label":"Drache"}]', 1, 'PLA', 'Grün', NULL, NULL, NULL,
+  (8, 2, '3d', 'rejected', 'Dragon model 40 cm', 'The large model from the link, please in one piece.',
+   '[{"url":"https://www.printables.com/model/300000-drache","label":"Dragon"}]', 1, 'PLA', 'Green', NULL, NULL, NULL,
    NULL, 1, '2026-12-05T11:00:00Z',
    '2026-12-05T13:00:00Z', '2026-12-05T13:00:00Z', NULL, '2026-12-05T13:00:00Z');
 
 -- History: status changes and messages. Max has not read #6 (message 4) yet, Lea has read #7.
 INSERT INTO job_events (id, job_id, user_id, kind, status, body, created_at) VALUES
   (1, 1, 1, 'status', 'printing', NULL, '2026-12-12T08:00:00Z'),
-  (2, 2, 3, 'comment', NULL, 'Geht auch ein anderes Weiß, Hauptsache stabil.', '2026-12-10T18:35:00Z'),
+  (2, 2, 3, 'comment', NULL, 'Any other white is fine, as long as it is sturdy.', '2026-12-10T18:35:00Z'),
   (3, 6, 1, 'status', 'printing', NULL, '2026-12-09T18:55:00Z'),
-  (4, 6, 1, 'status', 'done', 'Liegt auf dem Schreibtisch im Flur.', '2026-12-09T19:00:00Z'),
+  (4, 6, 1, 'status', 'done', 'It is on the desk in the hallway.', '2026-12-09T19:00:00Z'),
   (5, 7, 1, 'status', 'done', NULL, '2026-12-03T12:00:00Z'),
   (6, 7, 1, 'status', 'picked_up', NULL, '2026-12-04T17:00:00Z'),
-  (7, 8, 1, 'status', 'rejected', 'Zu groß für den Drucker (max. 22 cm). Kannst du es geteilt hochladen?',
+  (7, 8, 1, 'status', 'rejected', 'Too big for the printer (max. 22 cm). Could you upload it in several parts?',
    '2026-12-05T13:00:00Z');
 
 INSERT INTO job_reads (job_id, user_id, last_event_id) VALUES (7, 3, 6), (2, 3, 2), (8, 2, 7);
 
 UPDATE jobs SET filament_used_g = 6, filament_cost_eur = 0.12 WHERE id = 7;
--- Max picked the spool "PETG Schwarz" (inventory item 7 below) for his job.
+-- Max picked the spool "PETG Black" (inventory item 7 below) for his job.
 UPDATE jobs SET spool_id = 7, color_hex = '#1A1A1A' WHERE id = 1;
 
 -- ---------------------------------------------------------------------------------------------------------
--- Inventory (admin section): 3 locations, 8 items, fixed IDs. The ten starter categories come from migration 0005.
+-- Inventory (admin section): 3 locations, 8 items, fixed IDs. The ten starter categories come from migration 0005; the UPDATEs below translate them.
 -- Prices in euros: parts per piece, filament per spool (relative to nenngewicht_g). The other items have none.
 -- ---------------------------------------------------------------------------------------------------------
 
 INSERT INTO locations (id, name, parent_id, notes) VALUES
-  (1, 'Werkstattregal', NULL, 'Regal über der Werkbank'),
-  (2, 'Sortimentskasten Schrauben', 1, 'Fächer A1–D6'),
-  (3, 'Filament-Trockenbox', NULL, 'Mit Silikagel und Hygrometer');
+  (1, 'Workshop shelf', NULL, 'Shelf above the workbench'),
+  (2, 'Screw assortment box', 1, 'Compartments A1–D6'),
+  (3, 'Filament dry box', NULL, 'With silica gel and a hygrometer');
+
+-- Starter categories (migration 0005 has them in German): English names, field labels and options, unit pcs.
+-- The keys of the fields and the summary are stored identifiers and stay. "Filament" keeps its name, type, unit and options (only its labels are translated); "Sonstiges" stays as it is.
+UPDATE categories SET name = 'Screws', unit = 'pcs',
+  fields = '[{"key":"gewinde","label":"Thread","kind":"select","options":["M2","M2.5","M3","M4","M5","M6","M8"]},{"key":"laenge_mm","label":"Length","kind":"number","unit":"mm"},{"key":"kopfform","label":"Head type","kind":"select","options":["Socket head","Countersunk","Pan head","Flat head","Hex"]},{"key":"antrieb","label":"Drive","kind":"select","options":["Hex socket","Torx","Phillips"]},{"key":"norm","label":"Standard","kind":"text"},{"key":"material","label":"Material","kind":"select","options":["Stainless A2","Stainless A4","Zinc-plated steel","Black steel 12.9","Brass","Nylon"]}]',
+  summary = '["gewinde","laenge_mm","kopfform","material"]'
+WHERE name = 'Schrauben';
+
+UPDATE categories SET name = 'Nuts', unit = 'pcs',
+  fields = '[{"key":"gewinde","label":"Thread","kind":"select","options":["M2","M2.5","M3","M4","M5","M6","M8"]},{"key":"form","label":"Shape","kind":"select","options":["Hex","Nyloc","Square","Cap nut","T-slot nut"]},{"key":"material","label":"Material","kind":"select","options":["Stainless A2","Stainless A4","Zinc-plated steel","Black steel 12.9","Brass","Nylon"]}]',
+  summary = '["gewinde","form","material"]'
+WHERE name = 'Muttern';
+
+UPDATE categories SET name = 'Washers', unit = 'pcs',
+  fields = '[{"key":"gewinde","label":"Thread","kind":"select","options":["M2","M2.5","M3","M4","M5","M6","M8"]},{"key":"aussendurchmesser_mm","label":"Outer diameter","kind":"number","unit":"mm"},{"key":"material","label":"Material","kind":"select","options":["Stainless A2","Stainless A4","Zinc-plated steel","Black steel 12.9","Brass","Nylon"]}]',
+  summary = '["gewinde","aussendurchmesser_mm","material"]'
+WHERE name = 'Unterlegscheiben';
+
+UPDATE categories SET name = 'Heat-set inserts', unit = 'pcs',
+  fields = '[{"key":"gewinde","label":"Thread","kind":"select","options":["M2","M2.5","M3","M4","M5","M6","M8"]},{"key":"laenge_mm","label":"Length","kind":"number","unit":"mm"},{"key":"aussendurchmesser_mm","label":"Outer diameter","kind":"number","unit":"mm"},{"key":"material","label":"Material","kind":"select","options":["Stainless A2","Stainless A4","Zinc-plated steel","Black steel 12.9","Brass","Nylon"]}]',
+  summary = '["gewinde","laenge_mm","aussendurchmesser_mm"]'
+WHERE name = 'Einschmelzgewinde';
+
+UPDATE categories SET name = 'Magnets', unit = 'pcs',
+  fields = '[{"key":"form","label":"Shape","kind":"select","options":["Disc","Block","Ring","Sphere"]},{"key":"durchmesser_mm","label":"Diameter","kind":"number","unit":"mm"},{"key":"hoehe_mm","label":"Height","kind":"number","unit":"mm"},{"key":"laenge_mm","label":"Length","kind":"number","unit":"mm"},{"key":"breite_mm","label":"Width","kind":"number","unit":"mm"},{"key":"guete","label":"Grade","kind":"text"},{"key":"kraft_kg","label":"Holding force","kind":"number","unit":"kg"}]',
+  summary = '["form","durchmesser_mm","hoehe_mm","guete"]'
+WHERE name = 'Magnete';
+
+UPDATE categories SET name = 'Shaft collars', unit = 'pcs',
+  fields = '[{"key":"innendurchmesser_mm","label":"Inner diameter","kind":"number","unit":"mm"},{"key":"aussendurchmesser_mm","label":"Outer diameter","kind":"number","unit":"mm"},{"key":"breite_mm","label":"Width","kind":"number","unit":"mm"},{"key":"befestigung","label":"Fastening","kind":"text"},{"key":"material","label":"Material","kind":"select","options":["Stainless A2","Stainless A4","Zinc-plated steel","Black steel 12.9","Brass","Nylon"]}]',
+  summary = '["innendurchmesser_mm","breite_mm","material"]'
+WHERE name = 'Stellringe';
+
+UPDATE categories SET name = 'Lead screws', unit = 'pcs',
+  fields = '[{"key":"gewinde","label":"Thread","kind":"text"},{"key":"durchmesser_mm","label":"Diameter","kind":"number","unit":"mm"},{"key":"steigung_mm","label":"Pitch","kind":"number","unit":"mm"},{"key":"laenge_mm","label":"Length","kind":"number","unit":"mm"},{"key":"material","label":"Material","kind":"select","options":["Stainless A2","Stainless A4","Zinc-plated steel","Black steel 12.9","Brass","Nylon"]},{"key":"mutter","label":"Nut","kind":"text"}]',
+  summary = '["gewinde","laenge_mm","material"]'
+WHERE name = 'Spindeln';
+
+UPDATE categories SET name = 'Bearings', unit = 'pcs',
+  fields = '[{"key":"bezeichnung","label":"Designation","kind":"text"},{"key":"innendurchmesser_mm","label":"Inner diameter","kind":"number","unit":"mm"},{"key":"aussendurchmesser_mm","label":"Outer diameter","kind":"number","unit":"mm"},{"key":"breite_mm","label":"Width","kind":"number","unit":"mm"}]',
+  summary = '["bezeichnung","innendurchmesser_mm","aussendurchmesser_mm","breite_mm"]'
+WHERE name = 'Lager';
+
+UPDATE categories SET fields = '[{"key":"material","label":"Material","kind":"select","options":["PLA","PLA Matte","PETG","PETG Matte","TPU","ABS","ASA","PA","PC"]},{"key":"zusatz","label":"Variant","kind":"text"},{"key":"hersteller","label":"Manufacturer","kind":"text"},{"key":"farbe_name","label":"Colour","kind":"text"},{"key":"farbe_hex","label":"Colour value","kind":"color"},{"key":"durchmesser_mm","label":"Diameter","kind":"number","unit":"mm","default":1.75},{"key":"temp_duese","label":"Nozzle temperature","kind":"number","unit":"°C"},{"key":"temp_bett","label":"Bed temperature","kind":"number","unit":"°C"}]'
+WHERE name = 'Filament';
 
 INSERT INTO items (id, item_type, name, category, location_id, quantity, min_quantity, unit, notes, attributes) VALUES
-  (1, 'part', 'Zylinderkopfschraube M3×10', 'Schrauben', 2, 180, 50, 'Stk', NULL,
-   '{"gewinde":"M3","laenge_mm":10,"kopfform":"Zylinderkopf","antrieb":"Innensechskant","norm":"ISO 4762","material":"Edelstahl A2"}'),
-  (2, 'part', 'Einschmelzgewinde M3', 'Einschmelzgewinde', 2, 35, 50, 'Stk', 'Mit Lötspitze bei 220 °C einsetzen',
-   '{"gewinde":"M3","laenge_mm":5.7,"aussendurchmesser_mm":4.6,"material":"Messing"}'),
-  (3, 'part', 'Neodym-Scheibenmagnet 6×3 mm', 'Magnete', 2, 40, 10, 'Stk', NULL,
-   '{"form":"Scheibe","durchmesser_mm":6,"hoehe_mm":3,"guete":"N52","kraft_kg":1.0}'),
-  (4, 'part', 'Stellring 8 mm', 'Stellringe', 1, 6, 4, 'Stk', NULL,
-   '{"innendurchmesser_mm":8,"aussendurchmesser_mm":16,"breite_mm":8,"befestigung":"Madenschraube M4","material":"Stahl verzinkt"}'),
-  (5, 'part', 'Trapezgewindespindel TR8×8, 300 mm', 'Spindeln', 1, 2, NULL, 'Stk', NULL,
-   '{"gewinde":"TR8x8","durchmesser_mm":8,"steigung_mm":8,"laenge_mm":300,"material":"Edelstahl","mutter":"Messing-Flanschmutter"}'),
-  (6, 'part', 'Kugellager 608ZZ', 'Lager', 1, 12, 4, 'Stk', NULL,
+  (1, 'part', 'Socket head screw M3×10', 'Screws', 2, 180, 50, 'pcs', NULL,
+   '{"gewinde":"M3","laenge_mm":10,"kopfform":"Socket head","antrieb":"Hex socket","norm":"ISO 4762","material":"Stainless A2"}'),
+  (2, 'part', 'Heat-set insert M3', 'Heat-set inserts', 2, 35, 50, 'pcs', 'Install with a soldering tip at 220 °C',
+   '{"gewinde":"M3","laenge_mm":5.7,"aussendurchmesser_mm":4.6,"material":"Brass"}'),
+  (3, 'part', 'Neodymium disc magnet 6×3 mm', 'Magnets', 2, 40, 10, 'pcs', NULL,
+   '{"form":"Disc","durchmesser_mm":6,"hoehe_mm":3,"guete":"N52","kraft_kg":1.0}'),
+  (4, 'part', 'Shaft collar 8 mm', 'Shaft collars', 1, 6, 4, 'pcs', NULL,
+   '{"innendurchmesser_mm":8,"aussendurchmesser_mm":16,"breite_mm":8,"befestigung":"M4 set screw","material":"Zinc-plated steel"}'),
+  (5, 'part', 'Lead screw TR8×8, 300 mm', 'Lead screws', 1, 2, NULL, 'pcs', NULL,
+   '{"gewinde":"TR8x8","durchmesser_mm":8,"steigung_mm":8,"laenge_mm":300,"material":"Stainless steel","mutter":"Brass flange nut"}'),
+  (6, 'part', 'Ball bearing 608ZZ', 'Bearings', 1, 12, 4, 'pcs', NULL,
    '{"bezeichnung":"608ZZ","innendurchmesser_mm":8,"aussendurchmesser_mm":22,"breite_mm":7}'),
-  (7, 'filament', 'PETG Schwarz', 'Filament', 3, 930, 200, 'g', NULL,
-   '{"material":"PETG","hersteller":"eSUN","farbe_name":"Schwarz","farbe_hex":"#1A1A1A","durchmesser_mm":1.75,"nenngewicht_g":1000,"leergewicht_g":250,"bruttogewicht_g":1180,"temp_duese":240,"temp_bett":80}'),
-  (8, 'filament', 'PLA Orange', 'Filament', 3, 165, 200, 'g', 'Fast leer – nachbestellen',
+  (7, 'filament', 'PETG Black', 'Filament', 3, 930, 200, 'g', NULL,
+   '{"material":"PETG","hersteller":"eSUN","farbe_name":"Black","farbe_hex":"#1A1A1A","durchmesser_mm":1.75,"nenngewicht_g":1000,"leergewicht_g":250,"bruttogewicht_g":1180,"temp_duese":240,"temp_bett":80}'),
+  (8, 'filament', 'PLA Orange', 'Filament', 3, 165, 200, 'g', 'Almost empty – reorder',
    '{"material":"PLA","hersteller":"Polymaker","farbe_name":"Orange","farbe_hex":"#F57C00","durchmesser_mm":1.75,"nenngewicht_g":1000,"leergewicht_g":230,"bruttogewicht_g":395,"temp_duese":210,"temp_bett":60}');
 
 UPDATE items SET price = CASE id WHEN 1 THEN 0.08 WHEN 6 THEN 0.45 WHEN 7 THEN 22.99 WHEN 8 THEN 24.99 END

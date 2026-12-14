@@ -23,9 +23,9 @@ describe('filament from the own inventory tables', () => {
       spools: [
         {
           id: 7,
-          name: 'PETG Schwarz',
+          name: 'PETG Black',
           material: 'PETG',
-          color_name: 'Schwarz',
+          color_name: 'Black',
           color_hex: '#1A1A1A',
           manufacturer: 'eSUN',
           remaining_g: 930,

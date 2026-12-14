@@ -19,7 +19,7 @@ describe('spool in a job', () => {
           title: 'Clip',
           description: 'x',
           material: 'PLA',
-          color: 'Schwarz',
+          color: 'Black',
           spool_id: 7,
           color_hex: '#1a1a1a',
         },
