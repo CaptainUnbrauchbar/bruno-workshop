@@ -31,7 +31,7 @@ type Palette = Record<(typeof SHADES)[number], string>;
 /** Palette of the accent colour. Checks the name, because app.config.ts is also edited without a type check. */
 export function accentPalette(name: string): Palette {
   if (!(ACCENT_COLORS as readonly string[]).includes(name)) {
-    throw new Error(`app.config.ts: Unbekannte Akzentfarbe "${name}". Erlaubt: ${ACCENT_COLORS.join(', ')}`);
+    throw new Error(`app.config.ts: unknown accent colour "${name}". Allowed: ${ACCENT_COLORS.join(', ')}`);
   }
   return colors[name as AccentColor];
 }

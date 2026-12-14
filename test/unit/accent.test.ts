@@ -19,6 +19,6 @@ describe('accent colour (app.config.ts)', () => {
   });
 
   it('names the allowed colours for an unknown name', () => {
-    expect(() => accentCss('gelb')).toThrow(/Unbekannte Akzentfarbe "gelb".*amber/);
+    expect(() => accentCss('gelb')).toThrow(/unknown accent colour "gelb".*amber/);
   });
 });
