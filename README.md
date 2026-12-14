@@ -61,8 +61,8 @@ English one.
 - **Costs:** purchase price per part or spool, price per kg and the value of what is left
 - **Photos** (shrunk in the browser), **QR labels** for items and locations (A4 sheet, label printer, mini) and a
   **QR scanner** in the browser
-- **Import from a file:** takes an export or backup of this app, or the export of the former inventory app, and
-  keeps every number – printed labels stay valid
+- **Import from a file:** takes an export or backup of this app, or an export of the former inventory app
+  (≤ 1.0.0), and keeps every number – printed labels stay valid
 
 **For both**
 
@@ -165,7 +165,7 @@ the QR labels point to it ([docs/DEPLOY.md](docs/DEPLOY.md#the-address-in-the-qr
 ## Documentation
 
 - [docs/DEPLOY.md](docs/DEPLOY.md) – first-time setup on Cloudflare, phone, releases by tag, updates, backups,
-  troubleshooting, and what to do when you come from the two separate apps
+  troubleshooting
 - [docs/API.md](docs/API.md) – the API with curl examples; complete as OpenAPI at `GET /api/openapi.json`
 - [docs/AGENT.md](docs/AGENT.md) – instructions to hand to an AI agent together with an API token
 - [CLAUDE.md](CLAUDE.md) – architecture, data model and conventions in detail
@@ -180,14 +180,9 @@ migrations/   D1 migrations        db/   sample data        test/   unit and API
 app.config.ts settings of your own instance (language, names, accent colour)
 ```
 
-The code of the inventory lives in folders named `inventory/` inside each of these.
-
-## Where the inventory comes from
-
-Until version 1.0.0 the inventory was an app of its own, in the sibling repository `inventory-app`. Version 1.1.0
-brought its code into this repository together with its Git history, so `git log` and `git blame` still reach
-back to its beginnings. Its phase plan (`docs/PLAN.md`) was not carried over; it remains in the Git history of this
-repository and in the archived `inventory-app` repository.
+The code of the inventory lives in folders named `inventory/` inside each of these. The inventory was a separate
+app until version 1.0.0; version 1.1.0 brought it in with its Git history, so `git log` and `git blame` reach back
+to its beginnings.
 
 ## AI note
 

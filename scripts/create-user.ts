@@ -39,7 +39,7 @@ async function ask(question: string): Promise<string> {
   }
 }
 
-/** Liest eine Eingabe, ohne sie anzuzeigen (Sternchen). Ohne Terminal: normale Zeile von stdin. */
+/** Reads an input without showing it (asterisks). Without a terminal: an ordinary line from stdin. */
 function askHidden(question: string): Promise<string> {
   const stdin = process.stdin;
   if (!stdin.isTTY) return ask(question);
@@ -64,7 +64,7 @@ function askHidden(question: string): Promise<string> {
         }
         if (ch === '\u0003') {
           cleanup();
-          reject(new Error('Abgebrochen.'));
+          reject(new Error('Cancelled.'));
           return;
         }
         if (ch === '\u007f' || ch === '\b') {
@@ -86,22 +86,22 @@ const sqlString = (value: string) => `'${value.replace(/'/g, "''")}'`;
 
 async function main() {
   const name = (values.name ?? (await ask('Name: '))).trim();
-  if (name.length < 1 || name.length > 40) throw new Error('Der Name braucht 1–40 Zeichen.');
+  if (name.length < 1 || name.length > 40) throw new Error('The name needs 1–40 characters.');
 
   const minLength = values.admin ? ADMIN_PIN_MIN : 4;
   let pin = values.pin;
   if (pin === undefined) {
     pin = await askHidden(
       values.admin
-        ? `PIN oder Passwort (${minLength}–32 Zeichen): `
-        : 'PIN (4–32 Zeichen, empfohlen 6 Ziffern): ',
+        ? `PIN or password (${minLength}–32 characters): `
+        : 'PIN (4–32 characters, 6 digits recommended): ',
     );
-    const again = await askHidden('PIN wiederholen: ');
-    if (pin !== again) throw new Error('Die PINs stimmen nicht überein.');
+    const again = await askHidden('Repeat the PIN: ');
+    if (pin !== again) throw new Error('The PINs do not match.');
   }
-  if (!/^\S{4,32}$/.test(pin)) throw new Error('Die PIN braucht 4–32 Zeichen ohne Leerzeichen.');
+  if (!/^\S{4,32}$/.test(pin)) throw new Error('The PIN needs 4–32 characters without spaces.');
   if (pin.length < minLength) {
-    throw new Error(`Admins brauchen eine PIN oder ein Passwort mit mindestens ${minLength} Zeichen.`);
+    throw new Error(`Admins need a PIN or password of at least ${minLength} characters.`);
   }
 
   const role = values.admin ? 'admin' : 'user';
@@ -112,7 +112,7 @@ async function main() {
     `ON CONFLICT (name) DO UPDATE SET pin_hash = excluded.pin_hash, role = excluded.role, active = 1, ` +
     `updated_at = excluded.updated_at; ` +
     `DELETE FROM sessions WHERE user_id = (SELECT id FROM users WHERE name = ${sqlString(name)} COLLATE NOCASE); ` +
-    // Notfall-Zugang: eine Login-Sperre des Namens aufheben (src/worker/services/loginAttempts.ts).
+    // Emergency access: lift a sign-in lock of the name (src/worker/services/loginAttempts.ts).
     `DELETE FROM login_attempts WHERE key IN (${sqlString(`name:${name.toLowerCase()}`)}, ${sqlString(`day:${name.toLowerCase()}`)});`;
 
   if (values['print-sql']) {
@@ -124,15 +124,15 @@ async function main() {
   const require = createRequire(import.meta.url);
   const wranglerBin = join(dirname(require.resolve('wrangler/package.json')), 'bin', 'wrangler.js');
   const target = values.remote ? '--remote' : '--local';
-  console.log(`\nLege ${role === 'admin' ? 'Admin' : 'Nutzer'} „${name}“ an (${target.slice(2)}) …`);
+  console.log(`\nCreating ${role === 'admin' ? 'admin' : 'user'} “${name}” (${target.slice(2)}) …`);
   const result = spawnSync(
     process.execPath,
     [wranglerBin, 'd1', 'execute', DATABASE, target, '--command', sql],
     { cwd: root, stdio: 'inherit', env: { ...process.env, WRANGLER_HIDE_BANNER: 'true' } },
   );
   if (result.error) throw result.error;
-  if (result.status !== 0) throw new Error(`wrangler ist mit Code ${result.status} fehlgeschlagen.`);
-  console.log(`\nFertig. „${name}“ kann sich jetzt mit der PIN anmelden.`);
+  if (result.status !== 0) throw new Error(`wrangler failed with code ${result.status}.`);
+  console.log(`\nDone. “${name}” can sign in with the PIN now.`);
 }
 
 main().catch((err: unknown) => {

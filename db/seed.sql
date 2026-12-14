@@ -1,8 +1,8 @@
--- Beispieldaten für die lokale Entwicklung und die API-Tests (feste IDs). Nicht für Produktion.
--- Anmeldung: Admin / 1234 (Admin), Max / 1111, Lea / 2222, Tom / 3333 (deaktiviert).
+-- Sample data for local development and the API tests (fixed IDs). Not for production.
+-- Sign-in: Admin / 1234 (admin), Max / 1111, Lea / 2222, Tom / 3333 (deactivated).
 -- The admin's PIN is from before admins needed 8 characters: signing in still works, a new one must be longer.
 -- Requests and inventory (further down) belong together: job #1 is printed from spool #7.
--- Hashes erzeugt mit `node scripts/create-user.ts --name … --pin … --print-sql`.
+-- Hashes generated with `node scripts/create-user.ts --name … --pin … --print-sql`.
 
 INSERT INTO users (id, name, pin_hash, role, active, created_at, updated_at, last_login_at) VALUES
   (1, 'Admin', 'pbkdf2-sha256$10000$HrLnrUF9Nu5W0VRn7oUAXw$WmJU_Dk2yR-j68F_IzIfcy0O1_5Rmp_5Ddepmt3EKP0', 'admin', 1, '2026-12-01T10:00:00Z', '2026-12-01T10:00:00Z', NULL),
@@ -10,7 +10,7 @@ INSERT INTO users (id, name, pin_hash, role, active, created_at, updated_at, las
   (3, 'Lea', 'pbkdf2-sha256$10000$CuzYgydl2kBMX2hpUDtZ_A$tnjR_kVdtVImMNhdtZAa6a1npF0JATwrKcdMbuI5yTI', 'user', 1, '2026-12-01T10:06:00Z', '2026-12-01T10:06:00Z', NULL),
   (4, 'Tom', 'pbkdf2-sha256$10000$NTalsouMjqBdRbGk_HB4Yg$QhAR69zrIHqyEv-xT2bT9cMB24u21f2j7TVhh3bB50U', 'user', 0, '2026-12-01T10:07:00Z', '2026-12-05T18:00:00Z', NULL);
 
--- 3D: #1 wird gedruckt; Warteschlange #2 (Platz 1), #3 (Platz 2), #4 (Platz 3). Papier: #5 (Platz 1).
+-- 3D: #1 is printing; queue #2 (place 1), #3 (place 2), #4 (place 3). Paper: #5 (place 1).
 INSERT INTO jobs (id, user_id, printer, status, title, description, links, quantity, material, color, paper_size,
                   color_mode, duplex, needed_by, queue_pos, created_at, updated_at, status_changed_at,
                   started_at, finished_at) VALUES
@@ -40,7 +40,7 @@ INSERT INTO jobs (id, user_id, printer, status, title, description, links, quant
    NULL, 1, '2026-12-05T11:00:00Z',
    '2026-12-05T13:00:00Z', '2026-12-05T13:00:00Z', NULL, '2026-12-05T13:00:00Z');
 
--- Verlauf: Statuswechsel und Nachrichten. Max hat #6 (Nachricht 4) noch nicht gelesen, Lea hat #7 gelesen.
+-- History: status changes and messages. Max has not read #6 (message 4) yet, Lea has read #7.
 INSERT INTO job_events (id, job_id, user_id, kind, status, body, created_at) VALUES
   (1, 1, 1, 'status', 'printing', NULL, '2026-12-12T08:00:00Z'),
   (2, 2, 3, 'comment', NULL, 'Geht auch ein anderes Weiß, Hauptsache stabil.', '2026-12-10T18:35:00Z'),

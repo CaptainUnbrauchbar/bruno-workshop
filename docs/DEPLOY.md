@@ -158,64 +158,14 @@ The workflow applies new migrations before the deploy; check migrations that del
 
 ## Coming from two apps
 
-This section is only for an installation that ran version 1.0.0 of the print queue next to the separate inventory
-app. Version 1.1.0 is one app at the address of the print queue; the inventory is a section of it that only admins
-see. The steps bring the data of the old inventory over; after them the old app is no longer needed.
+Only for an installation that ran version 1.0.0 next to the separate inventory app:
 
-What changes:
+1. Export the inventory in the old app (More › “Download current state”, or `GET /api/export`).
+2. Load the file here as an admin under **More › Administration › Import & restore**. IDs stay as they are.
+3. Keep the bucket `inventory-images`: this app serves the photos from it, and the old weekly backups under
+   `backups/` are export files the import accepts as well.
 
-| | Before | With version 1.1.0 |
-| --- | --- | --- |
-| Address of the inventory | its own | the address of the print queue, under **Inventory** |
-| Sign-in | a password of its own | the accounts of the print queue; the inventory is for admins |
-| Token for scripts and agents | `inv_…` | `pq_…` of an admin account (More › For scripts and AI agents) |
-| API paths | `/api/items…`, `/api/locations…`, `/api/categories…`, `/api/images/:key` | `/api/admin/inventory/items…`, `…/locations…`, `…/categories…`, `…/images/:key` |
-| Export and backups | `/api/export`, `/api/backups…` | part of `/api/admin/export` and `/api/admin/backups…` |
-| Photos | bucket `inventory-images` | the same bucket, bound to the merged app – nothing is copied |
-
-**Before the release**
-
-- Version 1.1.0 is the first one with two languages, and the default is English. If the instance should stay German,
-  set `"language": "de"` in the GitHub variable `APP_CONFIG_JSON` (see
-  [Releases](#releases-automatically-by-tag)) before you push the tag.
-- The merged Worker binds the bucket of the old inventory app as `IMAGES`. It has to be in the same Cloudflare
-  account; if yours is not called `inventory-images`, change `bucket_name` in `wrangler.jsonc`. If the release
-  fails at this bucket, check that the Cloudflare API token may use it (a token limited to single buckets needs
-  this one added).
-- Admins who sign in with a PIN shorter than 8 characters keep getting in. Every new PIN or password of an admin
-  needs at least 8 characters from now on.
-
-**The steps**
-
-1. **Release version 1.1.0.** The workflow applies migration `0005_inventory` and deploys. The inventory of the
-   merged app is empty now, apart from the starter categories. Until the import, the filament choice of the job
-   form therefore offers its basic materials with typical prices, and no spool can be chosen – so do not let
-   much time pass between this step and the import.
-2. **Export in the old app:** More › “Download current state” (in German „Aktuellen Stand herunterladen“), or
-   `GET /api/export` with one of its tokens. From now on change nothing in the old app any more.
-3. **Import in the merged app:** sign in as an admin → **More › Administration › Import & restore** → “Choose file”. The
-   screen shows what is in the file and what will happen; “Import” takes the rows over. Numbers and dates stay
-   as they are in the file, so printed QR labels and the spools chosen in jobs still fit. Afterwards new items
-   and locations get numbers at least 1000 above the highest imported one, so that no number of a deleted row is
-   ever handed out again.
-4. **Check:** compare the three counts on the screen (locations, categories, items) with the old app. Open a few
-   items with photos. Open “New job”: the materials in stock and “Choose an existing filament spool” are there.
-   Scan a printed label with **Inventory › Scan**.
-5. **Retire the old app:** give scripts and agents a `pq_` token of an admin and the new paths
-   ([AGENT.md](AGENT.md)). Remove installed copies of the old app from the phones – they would keep showing it
-   from their cache. Then the old Worker can go and, once you are sure, its D1 database.
-   **Do not delete the bucket `inventory-images`:** the merged app serves the photos from it.
-
-Good to know:
-
-- Nothing in these steps changes the old app or its database. As long as you have not deleted them, you can
-  export and import again; an import replaces the inventory of the merged app as a whole (the screen asks first).
-- Labels printed by the old app contain its address. The scanner in the merged app reads them all the same,
-  because only the path counts; the camera app of the phone would open the old address. If the old app had
-  `PUBLIC_BASE_URL` set, decide what new labels should carry
-  ([The address in the QR labels](#the-address-in-the-qr-labels)).
-- The weekly backups of the old app stay in the bucket `inventory-images` under `backups/`. The merged app does
-  not list them; each of them is an export file the import accepts.
+Printed labels keep working: the scanner reads only the path, whatever address the label names.
 
 ## Forgot the admin PIN
 

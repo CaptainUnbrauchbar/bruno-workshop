@@ -2,7 +2,7 @@
 // variables into index.html; scripts/icons.ts and pwa-assets.config.ts colour the app icon with it.
 import colors from 'tailwindcss/colors';
 
-/** Bunte Tailwind-Paletten; Grautöne fehlen, weil sie sich vom grauen Hintergrund nicht abheben. */
+/** Colourful Tailwind palettes; the greys are left out, they do not stand out from the grey background. */
 export const ACCENT_COLORS = [
   'red',
   'orange',
@@ -28,7 +28,7 @@ export type AccentColor = (typeof ACCENT_COLORS)[number];
 const SHADES = ['50', '100', '200', '300', '400', '500', '600', '700', '800', '900', '950'] as const;
 type Palette = Record<(typeof SHADES)[number], string>;
 
-/** Palette zur Akzentfarbe. Prüft den Namen, weil app.config.ts auch ohne Typprüfung bearbeitet wird. */
+/** Palette of the accent colour. Checks the name, because app.config.ts is also edited without a type check. */
 export function accentPalette(name: string): Palette {
   if (!(ACCENT_COLORS as readonly string[]).includes(name)) {
     throw new Error(`app.config.ts: Unbekannte Akzentfarbe "${name}". Erlaubt: ${ACCENT_COLORS.join(', ')}`);
@@ -36,21 +36,21 @@ export function accentPalette(name: string): Palette {
   return colors[name as AccentColor];
 }
 
-/** `:root{--accent-50:…;…}` für index.html; index.css macht daraus die Tailwind-Farbe `accent`. */
+/** `:root{--accent-50:…;…}` for index.html; index.css turns it into the Tailwind colour `accent`. */
 export function accentCss(name: string): string {
   const palette = accentPalette(name);
   return `:root{${SHADES.map((shade) => `--accent-${shade}:${palette[shade]}`).join(';')}}`;
 }
 
-/** Hauptton (400) als `#rrggbb` – für Icon und PNG-Hintergründe, die kein oklch kennen. */
+/** Main shade (400) as `#rrggbb` – for the icon and PNG backgrounds, which know no oklch. */
 export function accentHex(name: string): string {
   return oklchToHex(accentPalette(name)['400']);
 }
 
-/** `oklch(82.8% 0.189 84.429)` → `#rrggbb` (über OKLab und lineares sRGB, außerhalb von sRGB abgeschnitten). */
+/** `oklch(82.8% 0.189 84.429)` → `#rrggbb` (through OKLab and linear sRGB, clipped outside sRGB). */
 export function oklchToHex(value: string): string {
   const match = /^oklch\(\s*([\d.]+)%\s+([\d.]+)\s+([\d.]+)\s*\)$/.exec(value);
-  if (!match) throw new Error(`Keine oklch-Farbe: ${value}`);
+  if (!match) throw new Error(`Not an oklch colour: ${value}`);
   const l = Number(match[1]) / 100;
   const c = Number(match[2]);
   const h = (Number(match[3]) * Math.PI) / 180;

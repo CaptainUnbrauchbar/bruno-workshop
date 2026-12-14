@@ -8,17 +8,17 @@ for scripts and agents. The admin creates the accounts, manages all jobs and kee
 filament spools with locations, categories, photos and QR labels. One Cloudflare Worker serves API + SPA, data in
 D1 (SQLite), files and photos in R2.
 
-The inventory was an app of its own until version 1.0.0 (`inventory-app`, same stack, same design, same
-conventions). Version 1.1.0 brought it into this repo with its Git history (subtree merge, then moved into place), so `git log` and
-`git blame` reach back to its beginnings. Its phase plan (`docs/PLAN.md` there) was not carried over; it stays in
-the Git history of this repo and in the archived inventory-app repo.
+The inventory was a separate app until version 1.0.0; version 1.1.0 brought it into this repo with its Git history,
+so `git log` and `git blame` reach back to its beginnings.
 
 > **Status (2026-12-14):** v1.1.0 is live on Cloudflare (history, web push, 3D preview, filament choice with spool
 > photos, retention + backups, API tokens, hardened sign-in lock, low-priority API jobs, choice of material by
-> stock). 1.1.0 is the first release with the two languages (English as the public default, German; a language per account), the app names
-> in `app.config.ts`, the inventory as an admin section with its data import, and the longer secret for admins.
-> Public GitHub repo with CI, release workflow and Dependabot. Receiving push messages on real devices is still
-> untested.
+> stock). 1.1.0 is the first release with the two languages (English as the public default, German; a language
+> per account), the app names in `app.config.ts`, the inventory as an admin section with its data import, and the
+> longer secret for admins. After 1.1.0 the code comments, test names and developer messages were translated to
+> English; German is left in the German catalogs and in data (sample data, attribute keys, the category
+> `Sonstiges`). Public GitHub repo with CI, release workflow and Dependabot. Receiving push messages on real
+> devices is still untested.
 
 ## How to work here
 
@@ -57,11 +57,11 @@ the Git history of this repo and in the archived inventory-app repo.
   than its workerd (currently `2026-12-01`).
 - **Bindings and env types:** D1 `DB` (database `printqueue`), R2 `FILES` (bucket `printqueue-files`: files of the
   jobs under `jobs/`, backups under `backups/`), R2 `IMAGES` (bucket `inventory-images`: photos of the inventory
-  under `items/`; it is the bucket of the former inventory-app, bound as it is, so stored keys stay valid) and the
-  variable `PUBLIC_BASE_URL` (base address in the QR labels, empty = the address of the app; locally through
-  `.dev.vars`). `worker-configuration.d.ts` is generated with `npm run cf-typegen` (after every change to
-  `wrangler.jsonc`, and only once `src/worker/index.ts` exists, otherwise `mainModule` is missing). No required
-  secrets: users and PIN hashes are in D1, and the app generates its VAPID keys itself (`app_settings`).
+  under `items/`; the bucket name comes from the former inventory app) and the variable `PUBLIC_BASE_URL` (base
+  address in the QR labels, empty = the address of the app; locally through `.dev.vars`).
+  `worker-configuration.d.ts` is generated with `npm run cf-typegen` (after every change to `wrangler.jsonc`, and
+  only once `src/worker/index.ts` exists, otherwise `mainModule` is missing). No required secrets: users and PIN
+  hashes are in D1, and the app generates its VAPID keys itself (`app_settings`).
 - **Layers in the Worker:** `routes/` (HTTP, validation with zod) → `services/` (logic + SQL) → D1/R2. Services
   import nothing from Hono, so that they stay usable outside HTTP (for an MCP server later, for example).
 - **Shared code:** `src/shared/` (zod schemas; printers, statuses, permissions, file rules and retention in
@@ -175,8 +175,8 @@ the Git history of this repo and in the archived inventory-app repo.
   Admin: “delete files now” per job, a storage overview. On Sundays the same run writes a JSON backup to
   `FILES` under `backups/` (`druckwarteschlange-<time>.json`, the newest 5 stay). `GET /api/admin/export` and the
   backup hold users (without PINs), jobs, history and the inventory under `inventory` (`locations`, `categories`,
-  `items`, `sequences`) – no files, no photos. The former inventory-app had a cron and backup routes of its own;
-  they are gone, and its old backups lie untouched in the bucket `IMAGES` under `backups/`.
+  `items`, `sequences`) – no files, no photos. Old backups of the former inventory app lie untouched in the bucket
+  `IMAGES` under `backups/`: the app does not list them, the import accepts them.
 - **History:** `job_events` (messages and status changes, optionally with a reason); `job_reads` holds how far
   each person has read. `unread_count` counts entries with text from others.
 - **Web push** (`lib/webpush.ts`, without a library): VAPID JWT (ES256) + RFC 8291 (aes128gcm) with WebCrypto,
@@ -189,7 +189,7 @@ the Git history of this repo and in the archived inventory-app repo.
   `src/shared/inventory/`, `src/worker/routes/inventory/`, `src/worker/services/inventory/`,
   `src/client/api/inventory/`, `src/client/components/inventory/`, `src/client/lib/inventory/`,
   `src/client/pages/inventory/`, `test/api/inventory/`, `test/unit/inventory/`, `test/unit/client/inventory/`.
-  Building blocks both apps had (dialogs, form fields, shell, toasts, theme, token settings) exist once.
+  Jobs and inventory share the building blocks (dialogs, form fields, shell, toasts, theme, token settings).
   - **Access:** every route is under `/api/admin/inventory/…`, so the one rule
     `app.use('/api/admin/*', requireAdmin)` protects it. `test/api/inventory/access.test.ts` takes every inventory
     route from the OpenAPI document and expects 401 without sign-in and 403 for a non-admin (session and token).
@@ -236,15 +236,14 @@ the Git history of this repo and in the archived inventory-app repo.
   - **Messages:** the section `inventory` of the API catalogs (`m.inventory.itemNotFound(id)`), own zod messages
     under `inventory.validation`. In an issue they carry the prefix `inventory.` (`msg()` in
     `src/shared/inventory/schemas.ts`, resolved in `lib/openapi.ts`), because `name_too_long` exists in both.
-  - **Database:** migration `0005_inventory.sql` creates the three tables in their final form (the state after
-    the nine migrations of the inventory-app, which stay as a reference in
-    `test/fixtures/inventory-migrations/`); `test/api/inventory/schema.test.ts` proves that both give the same
-    tables and starter categories.
-  - **Import / restore** (`services/inventory/import.ts`, `POST /api/admin/inventory/import`): takes the export
-    of the former inventory-app (three lists at the top level) or the part `inventory` of this app's export or
-    backup. It replaces the three tables in one D1 batch and merges nothing; it keeps IDs and timestamps; 409
-    unless `?replace=true` when there is data (untouched starter categories are no data); parents before
-    children; categories by name, with “Filament” and “Sonstiges” guaranteed; derived fields are ignored.
+  - **Database:** migration `0005_inventory.sql` creates the three tables in their final form. The reference is
+    in `test/fixtures/inventory-migrations/` (the nine migrations of the former inventory app);
+    `test/api/inventory/schema.test.ts` proves that both give the same tables and starter categories.
+  - **Import / restore** (`services/inventory/import.ts`, `POST /api/admin/inventory/import`): takes the part
+    `inventory` of this app's export or backup, or the export format of the former inventory app (≤ 1.0.0: three
+    lists at the top level). It replaces the three tables in one D1 batch and merges nothing; it keeps IDs and
+    timestamps; 409 unless `?replace=true` when there is data (untouched starter categories are no data); parents
+    before children; categories by name, with “Filament” and “Sonstiges” guaranteed; derived fields are ignored.
     Afterwards the AUTOINCREMENT counter of each table is at least 1000 above the highest imported ID
     (`sequences` in the file wins if higher, a counter is never lowered) – raised by inserting and deleting a
     placeholder row. Photos are not touched; `image_key` must have the form the app itself hands out
@@ -292,8 +291,8 @@ the Git history of this repo and in the archived inventory-app repo.
   back on an error, and with quick repeated taps only the last answer is taken over. Several quick changes to
   one item are summed up in one toast with “Undo” (`useQuantityActions`). The search field has local state and
   moves the URL along, because router navigations run as transitions; the navigation entry leads back to the
-  search and filters used last (`inventoryListUrl`). The list lives at `/inventory`; all other pages keep the
-  paths of the former inventory-app (`/item/:id`, `/location/:id`, `/scan`, `/print-labels`, `/categories…`),
+  search and filters used last (`inventoryListUrl`). The list lives at `/inventory`; all other pages have
+  top-level paths (`/item/:id`, `/location/:id`, `/scan`, `/print-labels`, `/categories…`) that must stay,
   because printed QR labels contain them. On a desktop the item detail stands next to the list (child route).
   Chunks (`pages/inventory/lazy.ts`): the everyday pages as one (`core.ts`: list with detail, item form,
   locations), and the scanner (zxing), the labels (qrcode), the category management and the import each on
@@ -373,8 +372,8 @@ test/unit/client/inventory/  DOM-free logic of the inventory; setup.ts loads the
 test/api/               API tests; setup.ts resets the database to the seed before every test. inventory/:
                         the inventory API (helpers.ts signs in as the seed admin), access, import, schema,
                         spools
-test/fixtures/          inventory-migrations/: the nine migrations of the inventory-app, the reference of
-                        schema.test.ts
+test/fixtures/          inventory-migrations/: the nine migrations of the former inventory app, the reference
+                        of schema.test.ts
 ```
 
 ## Data model (D1)
@@ -400,8 +399,8 @@ test/fixtures/          inventory-migrations/: the nine migrations of the invent
   compartment; `categories(id, name UNIQUE NOCASE, item_type, unit, estimate, fields JSON, summary JSON,
   created_at, updated_at)`; `items(id, item_type 'part'|'filament', name, category, location_id → locations
   RESTRICT, quantity REAL, min_quantity, unit, image_key, notes, attributes JSON, created_at, updated_at,
-  stock_level, price)`. Column order as in the database of the inventory-app. A location can only be deleted
-  when it has neither sub-locations nor items.
+  stock_level, price)`. Column order as in the reference migrations (`test/fixtures/inventory-migrations/`). A
+  location can only be deleted when it has neither sub-locations nor items.
 - Statuses: `queued` (waiting) → `printing` → `done` (ready for pickup) → `picked_up`, or `rejected` (the reason
   is the text of the status change in the history).
 - Permissions: owners change content and files and withdraw a job only while it is `queued`; after that the job
@@ -457,8 +456,8 @@ GET    /api/admin/inventory/status                         row counts, ID counte
   (`import type`), so that zod does not end up in the bundle; constants the client needs belong in
   `src/shared/jobs.ts` (or, for the inventory, in a file without zod such as `inventory/limits.ts`).
 - Identifiers, file names, database columns: English.
-- **Docs, comments and commit messages: English.** Existing German comments stay until the code around them is
-  rewritten.
+- **Docs, comments, test names, log messages and commit messages: English.** German only in `de.ts` of the
+  catalogs and in data.
 - **UI texts only through the catalogs** (`src/client/i18n/en.ts` + `de.ts`, messages of the Worker in
   `src/shared/i18n/api/`), never fixed in the code; new keys always in both languages, first in `en.ts`, then in
   `de.ts`. German in the informal “du” form. Stored values with a fixed meaning are language-neutral codes, not

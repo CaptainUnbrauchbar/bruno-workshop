@@ -5,32 +5,32 @@ import { LANGUAGES, isLanguage, type Language } from '../src/shared/i18n/core.ts
 import { accentPalette, type AccentColor } from './accent.ts';
 
 export interface AppConfig {
-  /** Standardsprache: vor der Anmeldung, für Konten ohne eigene Wahl, für Skripte und Agenten. */
+  /** Default language: before sign-in, for accounts without a choice of their own, for scripts and agents. */
   language: Language;
-  /** Fester Name der App; weggelassen folgt er der Sprache („Print Queue“ / „Druckwarteschlange“). */
+  /** Fixed name of the app; left out, it follows the language (“Print Queue” / “Druckwarteschlange”). */
   appName?: string;
-  /** Fester kurzer Name unter dem App-Icon; weggelassen folgt er der Sprache. */
+  /** Fixed short name below the app icon; left out, it follows the language. */
   shortName?: string;
-  /** Feste Überschrift der Warteschlange (Admin); weggelassen folgt sie der Sprache. */
+  /** Fixed heading of the queue (admin); left out, it follows the language. */
   queueTitle?: string;
   /** Fixed heading of the inventory list (admin section); left out, it follows the language. */
   inventoryTitle?: string;
-  /** Akzentfarbe (Tailwind-Palette), siehe app.config.ts. */
+  /** Accent colour (Tailwind palette), see app.config.ts. */
   accentColor: AccentColor;
 }
 
 const TEXT_KEYS = ['appName', 'shortName', 'queueTitle', 'inventoryTitle'] as const;
-/** Alle Einstellungen, auch die optionalen, die in app.config.ts nur als Beispiel stehen. */
+/** All settings, including the optional ones that app.config.ts only shows as an example. */
 const KEYS = ['language', ...TEXT_KEYS, 'accentColor'] as const;
 
 export interface ConfigOverride {
-  /** Herkunft für Fehlermeldungen, z. B. „app.config.local.json“. */
+  /** Origin for error messages, e.g. “app.config.local.json”. */
   source: string;
-  /** JSON-Objekt mit einzelnen Einstellungen; leer = keine Überschreibung. */
+  /** JSON object with single settings; empty = no override. */
   json: string;
 }
 
-/** Standardwerte, überschrieben von den JSON-Quellen in ihrer Reihenfolge. Wirft bei Fehlern mit Hinweis. */
+/** The defaults, overridden by the JSON sources in their order. Throws with a hint on errors. */
 export function resolveAppConfig(defaults: AppConfig, overrides: ConfigOverride[]): AppConfig {
   const config: Record<string, unknown> = { ...defaults };
   for (const { source, json } of overrides) {
@@ -65,7 +65,7 @@ export function resolveAppConfig(defaults: AppConfig, overrides: ConfigOverride[
   return config as unknown as AppConfig;
 }
 
-/** Was Client und Worker als `__APP_CONFIG__` bekommen. */
+/** What client and Worker get as `__APP_CONFIG__`. */
 export function instanceConfig(config: AppConfig): InstanceConfig {
   return {
     language: config.language,
@@ -76,7 +76,7 @@ export function instanceConfig(config: AppConfig): InstanceConfig {
   };
 }
 
-/** Für Texte, die in index.html eingesetzt werden. */
+/** For texts that are inserted into index.html. */
 export function escapeHtml(text: string): string {
   return text.replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`);
 }

@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const d1State = join(root, '.wrangler', 'state', 'v3', 'd1');
-// Die Beispieldaten haben keine Dateien; alte lokale Uploads wären danach verwaist. (Both buckets: FILES and IMAGES.)
+// The sample data has no files; old local uploads would be orphaned afterwards (both buckets: FILES and IMAGES).
 const r2State = join(root, '.wrangler', 'state', 'v3', 'r2');
 const require = createRequire(import.meta.url);
 const wranglerBin = join(dirname(require.resolve('wrangler/package.json')), 'bin', 'wrangler.js');
@@ -21,12 +21,12 @@ function wrangler(args) {
   const result = spawnSync(process.execPath, [wranglerBin, ...args], {
     cwd: root,
     stdio: 'inherit',
-    // Wrangler fragt bei "migrations apply" sonst interaktiv nach.
+    // Otherwise Wrangler asks interactively during "migrations apply".
     env: { ...process.env, CI: 'true', WRANGLER_HIDE_BANNER: 'true' },
   });
   if (result.error) throw result.error;
   if (result.status !== 0) {
-    console.error(`\nwrangler ist mit Code ${result.status} fehlgeschlagen.`);
+    console.error(`\nwrangler failed with code ${result.status}.`);
     process.exit(result.status ?? 1);
   }
 }
@@ -34,20 +34,18 @@ function wrangler(args) {
 if (existsSync(d1State)) {
   try {
     rmSync(d1State, { recursive: true, force: true });
-    console.log(`Lokale D1 gelöscht: ${d1State}`);
+    console.log(`Local D1 deleted: ${d1State}`);
   } catch (err) {
-    console.error(
-      'Lokale D1 konnte nicht gelöscht werden. Läuft noch `npm run dev`? Bitte beenden und erneut versuchen.',
-    );
+    console.error('Could not delete the local D1. Is `npm run dev` still running? Stop it and try again.');
     console.error(err);
     process.exit(1);
   }
 } else {
-  console.log('Keine lokale D1 vorhanden – lege sie neu an.');
+  console.log('No local D1 yet – creating it.');
 }
 if (existsSync(r2State)) {
   rmSync(r2State, { recursive: true, force: true });
-  console.log(`Lokale Dateien (R2) gelöscht: ${r2State}`);
+  console.log(`Local files (R2) deleted: ${r2State}`);
 }
 
 wrangler(['d1', 'migrations', 'apply', 'printqueue', '--local']);
@@ -58,6 +56,8 @@ wrangler([
   'printqueue',
   '--local',
   '--command',
-  'SELECT (SELECT count(*) FROM users) AS nutzer, (SELECT count(*) FROM jobs) AS auftraege, (SELECT count(*) FROM items) AS teile',
+  'SELECT (SELECT count(*) FROM users) AS users, (SELECT count(*) FROM jobs) AS jobs, (SELECT count(*) FROM items) AS items',
 ]);
-console.log('\nFertig: lokale DB neu angelegt. Anmelden z. B. als „Admin“ mit PIN 1234 (siehe db/seed.sql).');
+console.log(
+  '\nDone: the local DB was created anew. Sign in e.g. as “Admin” with PIN 1234 (see db/seed.sql).',
+);
