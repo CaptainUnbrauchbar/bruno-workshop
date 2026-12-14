@@ -7,6 +7,7 @@ import {
   labelUrl,
   paginate,
   parseIdList,
+  cellPadding,
   slotPosition,
 } from '../../../../src/client/lib/inventory/labels';
 import { parseScanText, scanTargetPath } from '../../../../src/client/lib/inventory/scan';
@@ -43,6 +44,37 @@ describe('label formats', () => {
     expect(slotPosition(a4, 0)).toEqual({ top: 0.5, left: 0 });
     expect(slotPosition(a4, 4)).toEqual({ top: 37.5, left: 70 });
     expect(slotPosition(a4, 23)).toEqual({ top: 259.5, left: 140 });
+  });
+
+  it('A4 sheet: content at the edge of the page keeps out of the strip the printer leaves blank', () => {
+    const a4 = labelFormat('a4');
+    const content = (index: number) => {
+      const { top, left } = slotPosition(a4, index);
+      const pad = cellPadding(a4, index, 2.5);
+      return {
+        top: top + pad.top,
+        left: left + pad.left,
+        right: a4.pageWidth - (left + a4.width - pad.right),
+        bottom: a4.pageHeight - (top + a4.height - pad.bottom),
+      };
+    };
+    // Corners and edges: at least `safeInset` from every side of the page.
+    for (const index of [0, 2, 21, 23, 1, 22, 9, 11]) {
+      const c = content(index);
+      expect(Math.min(c.top, c.left, c.right, c.bottom)).toBeGreaterThanOrEqual(a4.safeInset - 1e-9);
+    }
+    // Cells inside keep the ordinary padding.
+    expect(cellPadding(a4, 4, 2.5)).toEqual({ top: 2.5, right: 2.5, bottom: 2.5, left: 2.5 });
+  });
+
+  it('label printer and mini: no extra padding (they print to the edge)', () => {
+    expect(cellPadding(labelFormat('roll62'), 0, 1.8)).toEqual({
+      top: 1.8,
+      right: 1.8,
+      bottom: 1.8,
+      left: 1.8,
+    });
+    expect(cellPadding(labelFormat('mini'), 0, 1)).toEqual({ top: 1, right: 1, bottom: 1, left: 1 });
   });
 
   it('label printer and mini: one label per page at label size', () => {

@@ -18,6 +18,11 @@ export interface LabelFormat {
   marginLeft: number;
   /** Only QR and number (too small for text). */
   compact: boolean;
+  /**
+   * Distance from the page edge in mm up to which an ordinary printer prints nothing (about 5 mm). Content of
+   * labels at the edge of a sheet keeps this distance; 0 for roll printers, which print to the edge.
+   */
+  safeInset: number;
 }
 
 export const LABEL_FORMATS: readonly LabelFormat[] = [
@@ -32,6 +37,7 @@ export const LABEL_FORMATS: readonly LabelFormat[] = [
     marginTop: 0.5,
     marginLeft: 0,
     compact: false,
+    safeInset: 5.5,
   },
   {
     id: 'roll62',
@@ -44,6 +50,7 @@ export const LABEL_FORMATS: readonly LabelFormat[] = [
     marginTop: 0,
     marginLeft: 0,
     compact: false,
+    safeInset: 0,
   },
   {
     id: 'mini',
@@ -56,6 +63,7 @@ export const LABEL_FORMATS: readonly LabelFormat[] = [
     marginTop: 0,
     marginLeft: 0,
     compact: true,
+    safeInset: 0,
   },
 ];
 
@@ -86,6 +94,26 @@ export function slotPosition(format: LabelFormat, index: number): { top: number;
   const column = index % format.columns;
   const row = Math.floor(index / format.columns);
   return { top: format.marginTop + row * format.height, left: format.marginLeft + column * format.width };
+}
+
+/**
+ * Padding of a cell per side in mm: `padding`, but at the edge of the page at least as much as it takes to keep
+ * the content out of the strip the printer leaves blank (`safeInset`). Free cells count, too, so a label sits
+ * the same way whether the sheet is new or partly used.
+ */
+export function cellPadding(
+  format: LabelFormat,
+  index: number,
+  padding: number,
+): { top: number; right: number; bottom: number; left: number } {
+  const { top, left } = slotPosition(format, index);
+  const edge = (distance: number) => Math.max(padding, format.safeInset - distance);
+  return {
+    top: edge(top),
+    left: edge(left),
+    right: edge(format.pageWidth - left - format.width),
+    bottom: edge(format.pageHeight - top - format.height),
+  };
 }
 
 /** Content of the QR code: `<base>/item/:id` or `/location/:id`. */

@@ -1043,7 +1043,8 @@ const labels = {
     '.',
   ] as [string, string, string],
   print: 'Print / save as PDF',
-  printHint: 'In the print dialog: margins “None”, scale 100% (not “Fit to page”).',
+  printHint:
+    'In the print dialog: margins “None”, scale 100% (not “Fit to page”). In a PDF viewer: “Actual size”.',
   morePages: (n: number) => `… and ${plural('en', n, 'more page', 'more pages')}.`,
   locationNumber: (id: number) => `Location #${id}`,
   /** Short row labels on a filament label. */
