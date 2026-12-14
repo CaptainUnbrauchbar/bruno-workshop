@@ -1,5 +1,5 @@
--- Migration 0001: Grundschema Lagerorte und Teile.
--- Nie nachträglich ändern – Schemaänderungen immer als neue Datei 0002_….sql.
+-- Migration 0001: base schema for locations and items.
+-- Never change afterwards – schema changes always go into a new file 0002_….sql.
 
 CREATE TABLE locations (
   id         INTEGER PRIMARY KEY AUTOINCREMENT,

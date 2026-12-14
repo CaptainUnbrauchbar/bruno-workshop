@@ -19,7 +19,7 @@ export async function resetDatabase(): Promise<void> {
   await env.DB.batch(statements);
 }
 
-/** Seed-Zugänge (db/seed.sql). */
+/** Seed accounts (db/seed.sql). */
 export const USERS = {
   admin: { id: 1, name: 'Admin', pin: '1234' },
   max: { id: 2, name: 'Max', pin: '1111' },
@@ -29,23 +29,23 @@ export const USERS = {
 
 export interface CallInit {
   method?: string;
-  /** JSON-Body. */
+  /** JSON body. */
   body?: unknown;
-  /** Roher Body (Datei) mit Content-Type; Content-Length wird gesetzt. */
+  /** Raw body (a file) with a Content-Type; Content-Length is set. */
   raw?: { data: Uint8Array; type: string };
   cookie?: string;
   headers?: Record<string, string>;
-  /** Standard: Origin der App (wie ein Browser bei schreibenden Anfragen). `null` = kein Origin-Header. */
+  /** Default: the origin of the app (as a browser sends it with writing requests). `null` = no Origin header. */
   origin?: string | null;
-  /** Bearer-Token statt Cookie. */
+  /** Bearer token instead of the cookie. */
   token?: string;
   /** Override bindings for this request (e.g. PUBLIC_BASE_URL). */
   env?: Partial<Bindings>;
 }
 
 /**
- * Request an den Worker unter Test. Wartet auch auf Hintergrundarbeit (`waitUntil`, z. B. Push), damit sie
- * nicht in den nächsten Test hineinläuft.
+ * Request to the Worker under test. Also waits for background work (`waitUntil`, e.g. push), so that it does
+ * not run into the next test.
  */
 export async function call(path: string, init: CallInit = {}): Promise<Response> {
   const headers = new Headers(init.headers);
@@ -79,7 +79,7 @@ export async function json<T>(res: Response): Promise<T> {
 export function sessionCookie(res: Response): string {
   const header = res.headers.get('Set-Cookie') ?? '';
   const match = /pq_session=([^;]+)/.exec(header);
-  if (!match?.[1]) throw new Error(`Kein Session-Cookie: ${header}`);
+  if (!match?.[1]) throw new Error(`No session cookie: ${header}`);
   return `pq_session=${match[1]}`;
 }
 
@@ -91,14 +91,14 @@ export function loginRequest(name: string, pin: string, ip = '203.0.113.7'): Pro
   });
 }
 
-/** Meldet einen Seed-Nutzer an und liefert das Cookie. */
+/** Signs in a seed user and returns the cookie. */
 export async function loginAs(user: keyof typeof USERS): Promise<string> {
   const res = await loginRequest(USERS[user].name, USERS[user].pin);
   expect(res.status, `Login ${user}`).toBe(200);
   return sessionCookie(res);
 }
 
-/** Minimale gültige Dateien für Uploads. */
+/** Minimal valid files for uploads. */
 export const SAMPLE = {
   stl: new TextEncoder().encode('solid test\nendsolid test\n'),
   webp: new Uint8Array([
@@ -134,7 +134,7 @@ export interface OutboundCall {
   body: Uint8Array;
 }
 
-/** Ersetzt `fetch` für ausgehende Anfragen; `vi.unstubAllGlobals()` stellt es wieder her (setup.ts). */
+/** Replaces `fetch` for outgoing requests; `vi.unstubAllGlobals()` restores it (setup.ts). */
 export function stubOutbound(handler: (call: OutboundCall) => Response | Promise<Response>): OutboundCall[] {
   const calls: OutboundCall[] = [];
   vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {

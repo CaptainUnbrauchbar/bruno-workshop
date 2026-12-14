@@ -11,7 +11,7 @@ import { makeJob } from '../fixtures';
 import { DE } from './messages';
 
 describe('Links', () => {
-  it('normalizeUrl ergänzt https://', () => {
+  it('normalizeUrl adds https://', () => {
     expect(normalizeUrl(' printables.com/model/1 ')).toBe('https://printables.com/model/1');
     expect(normalizeUrl('http://x.de')).toBe('http://x.de');
     expect(normalizeUrl('javascript:alert(1)')).toBe('javascript:alert(1)');
@@ -27,7 +27,7 @@ describe('Links', () => {
 });
 
 describe('buildJobBody', () => {
-  it('3D: entfernt Papierfelder, leere Links und leere Texte', () => {
+  it('3D: removes paper fields, empty links and empty texts', () => {
     const values = {
       ...emptyForm('3d'),
       title: ' Halter ',
@@ -57,7 +57,7 @@ describe('buildJobBody', () => {
     });
   });
 
-  it('3D: Spule und Farbwert gehen mit, ungültiger Farbwert nicht; Papier verwirft beides', () => {
+  it('3D: spool and colour value are kept, an invalid colour value is not; paper discards both', () => {
     const base = { ...emptyForm('3d'), title: 'x', description: 'y', color: 'Schwarz', spool_id: 7 };
     expect(buildJobBody({ ...base, color_hex: '#1A1A1A' }, DE).body).toMatchObject({
       spool_id: 7,
@@ -73,7 +73,7 @@ describe('buildJobBody', () => {
     });
   });
 
-  it('Papier: Format, Farbe, beidseitig', () => {
+  it('paper: format, colour, double-sided', () => {
     const { body } = buildJobBody(
       {
         ...emptyForm('paper'),
@@ -94,7 +94,7 @@ describe('buildJobBody', () => {
     });
   });
 
-  it('meldet Fehler je Feld und Link-Zeile', () => {
+  it('reports errors per field and link row', () => {
     const { body, errors } = buildJobBody(
       {
         ...emptyForm(),
@@ -109,8 +109,8 @@ describe('buildJobBody', () => {
   });
 });
 
-describe('formFromJob und errorsFromDetails', () => {
-  it('übernimmt einen Auftrag ins Formular', () => {
+describe('formFromJob and errorsFromDetails', () => {
+  it('takes a job into the form', () => {
     const values = formFromJob(
       makeJob({
         printer: 'paper',
@@ -130,7 +130,7 @@ describe('formFromJob und errorsFromDetails', () => {
     expect(formFromJob(makeJob()).links).toEqual(['']);
   });
 
-  it('ordnet Server-Fehler den Formularzeilen zu (leere Links übersprungen)', () => {
+  it('assigns server errors to the form rows (empty links skipped)', () => {
     const values = { ...emptyForm(), links: ['', 'https://a.de', '', 'https://b.de'] };
     const errors = errorsFromDetails(
       [

@@ -1,4 +1,4 @@
-// Import of an inventory export: the way the rows of the former inventory-app come over, and "restore from backup".
+// Import of an inventory export: the way rows of the former inventory app come over, and "restore from backup".
 // Rules: docs/MIGRATION.md (main repo), decision 5.
 import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
@@ -16,7 +16,7 @@ import { api, json, startOver } from './helpers';
 
 const IMPORT = '/api/admin/inventory/import';
 
-/** The export file of the former inventory-app: three lists at the top level, no counters. */
+/** The export file of the former inventory app (<= 1.0.0): three lists at the top level, no counters. */
 interface OldExport {
   exported_at: string;
   locations: Location[];
@@ -40,7 +40,7 @@ const created = async <T extends { id: number }>(path: string, body: unknown): P
 };
 
 /**
- * A merged app right after its first deployment: migrated, accounts exist, the inventory holds nothing but the
+ * A fresh instance: migrated, accounts exist, the inventory holds nothing but the
  * starter categories, and no ID was ever handed out for locations and items.
  */
 async function freshDatabase(): Promise<void> {

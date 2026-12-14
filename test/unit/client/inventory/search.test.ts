@@ -75,75 +75,75 @@ const query = (overrides: Partial<InventoryQuery> = {}): InventoryQuery => ({
 });
 const ids = (list: { id: number }[]) => list.map((i) => i.id);
 
-describe('filterItems – Suche', () => {
-  it('jedes Wort muss vorkommen (Name, Attributwerte)', () => {
+describe('filterItems – search', () => {
+  it('every word must occur (name, attribute values)', () => {
     expect(ids(filterItems(items, query({ q: 'm3 messing' })))).toEqual([2]);
   });
 
-  it('m3x10 findet M3×10', () => {
+  it('m3x10 finds M3×10', () => {
     expect(ids(filterItems(items, query({ q: 'm3x10' })))).toEqual([1]);
   });
 
-  it('Dezimalkomma findet Zahlenattribute', () => {
+  it('decimal comma finds number attributes', () => {
     expect(ids(filterItems(items, query({ q: '1,75' })))).toEqual([3]);
   });
 
-  it('durchsucht Notizen, Kategorie und Ortspfad', () => {
+  it('searches notes, category and location path', () => {
     expect(ids(filterItems(items, query({ q: 'prototypen' })))).toEqual([3]);
     expect(ids(filterItems(items, query({ q: 'lager' })))).toEqual([4]);
     expect(ids(filterItems(items, query({ q: 'sortimentskasten' })))).toEqual([1]);
   });
 
-  it('Attribut-Keys und Wahrheitswerte zählen nicht', () => {
+  it('attribute keys and boolean values do not count', () => {
     expect(filterItems(items, query({ q: 'gewinde' }))).toEqual([]);
     expect(filterItems(items, query({ q: 'true' }))).toEqual([]);
   });
 
-  it('leere Suche liefert alles', () => {
+  it('an empty search returns everything', () => {
     expect(filterItems(items, query({ q: '   ' }))).toHaveLength(items.length);
   });
 });
 
-describe('filterItems – Filter', () => {
-  it('Schnellfilter Typ und „Bald leer“', () => {
+describe('filterItems – filters', () => {
+  it('quick filter type and "Running low"', () => {
     expect(ids(filterItems(items, query({ filter: 'filament' })))).toEqual([3]);
     expect(filterItems(items, query({ filter: 'part' }))).toHaveLength(5);
     expect(ids(filterItems(items, query({ filter: 'low' }))).sort()).toEqual([2, 3]);
   });
 
-  it('Kategorie ohne Beachtung der Groß-/Kleinschreibung', () => {
+  it('category case-insensitive', () => {
     expect(ids(filterItems(items, query({ category: 'schrauben' }))).sort()).toEqual([1, 5]);
   });
 
-  it('Filter und Suche kombiniert', () => {
+  it('filter and search combined', () => {
     expect(ids(filterItems(items, query({ q: 'm3', filter: 'low' })))).toEqual([2]);
   });
 });
 
 describe('sortItems', () => {
-  it('Name: natürlich sortiert (M3 vor M10)', () => {
+  it('name: naturally sorted (M3 before M10)', () => {
     const list = [makeItem({ id: 1, name: 'Schraube M10' }), makeItem({ id: 2, name: 'schraube M3' })];
     expect(ids(sortItems(list, 'name'))).toEqual([2, 1]);
   });
 
-  it('Zuletzt geändert: neueste zuerst', () => {
+  it('last changed: newest first', () => {
     expect(ids(sortItems(items, 'updated')).slice(0, 4)).toEqual([2, 4, 3, 1]);
   });
 
-  it('Bestand: bald leer zuerst, dann gezählt nach Menge, dann geschätzt nach Stufe', () => {
-    // Bald leer: PLA (gezählt) vor Mutter (geschätzt). Danach Lager 12, Zylinder 180, Mittel, Viel.
+  it('stock: running low first, then counted by quantity, then estimated by level', () => {
+    // Running low: PLA (counted) before Mutter (estimated). Then Lager 12, Zylinder 180, medium, high.
     expect(ids(sortItems(items, 'quantity'))).toEqual([3, 2, 4, 1, 6, 5]);
   });
 
-  it('verändert die Eingabe nicht', () => {
+  it('does not modify the input', () => {
     const copy = [...items];
     sortItems(items, 'quantity');
     expect(items).toEqual(copy);
   });
 });
 
-describe('URL-Zustand', () => {
-  it('liest Parameter und fällt bei ungültigen Werten auf Standard zurück', () => {
+describe('URL state', () => {
+  it('reads parameters and falls back to the default for invalid values', () => {
     expect(parseInventoryQuery(new URLSearchParams('q=m3&f=low&cat=Schrauben&sort=quantity'))).toEqual({
       q: 'm3',
       filter: 'low',
@@ -153,13 +153,13 @@ describe('URL-Zustand', () => {
     expect(parseInventoryQuery(new URLSearchParams('f=kaputt&sort=preis&cat='))).toEqual(query());
   });
 
-  it('schreibt nur Abweichungen vom Standard', () => {
+  it('writes only deviations from the default', () => {
     expect(inventoryQueryToParams(query()).toString()).toBe('');
     const q = query({ q: 'm3 messing', filter: 'part', sort: 'updated' });
     expect(parseInventoryQuery(inventoryQueryToParams(q))).toEqual(q);
   });
 
-  it('Standard heißt: keine Suche, kein Filter (Sortierung egal)', () => {
+  it('default means: no search, no filter (sorting does not matter)', () => {
     expect(isDefaultQuery(query({ sort: 'updated' }))).toBe(true);
     expect(isDefaultQuery(query({ category: 'Lager' }))).toBe(false);
   });

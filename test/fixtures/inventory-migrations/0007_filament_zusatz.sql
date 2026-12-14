@@ -1,9 +1,9 @@
--- Migration 0007: Feld „Zusatz“ für Filament (Produktlinie wie Basic, Texture, Lite). Der Name eines Filaments
--- entsteht aus Material, Zusatz und Farbe (`filamentName` in src/shared/filament.ts), z. B. „PLA Basic Weiß“.
--- Dazu die Material-Vorschläge „PLA Matte“ und „PETG Matte“. Ändert nur die Kategorie „Filament“ und ergänzt
--- nur, was dort noch fehlt: In der App angepasste Felder bleiben erhalten.
+-- Migration 0007: field "Zusatz" for filament (product line such as Basic, Texture, Lite). The name of a filament
+-- is built from material, Zusatz and colour (`filamentName` in src/shared/filament.ts), e.g. "PLA Basic Weiß".
+-- Also the material suggestions "PLA Matte" and "PETG Matte". Changes only the category "Filament" and adds
+-- only what is still missing there: fields adjusted in the app are kept.
 
--- Zusatz direkt hinter Material einfügen (ohne Material-Feld: ans Ende).
+-- Insert Zusatz right after material (without a material field: at the end).
 UPDATE categories
 SET fields = (
       SELECT json_group_array(json(f.value))
@@ -21,7 +21,7 @@ SET fields = (
 WHERE name = 'Filament' AND item_type = 'filament'
   AND NOT EXISTS (SELECT 1 FROM json_each(categories.fields) AS z WHERE json_extract(z.value, '$.key') = 'zusatz');
 
--- „PLA Matte“ hinter „PLA“, „PETG Matte“ hinter „PETG“ (fehlt die Basis: ans Ende).
+-- "PLA Matte" after "PLA", "PETG Matte" after "PETG" (if the base is missing: at the end).
 UPDATE categories
 SET fields = json_set(categories.fields, m.path, json(m.options)),
     updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')

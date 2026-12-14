@@ -1,5 +1,4 @@
-// Test data of the inventory: for the unit tests of the shared logic here and, once the UI is merged, of the
-// client logic (without the API).
+// Test data of the inventory: for the unit tests of the shared logic and of the client logic (without the API).
 
 import { buildCategoryIndex } from '../../../src/shared/inventory/categories';
 import type { CategoryTemplate, Item, Location } from '../../../src/shared/inventory/schemas';

@@ -1,5 +1,5 @@
 // Migration 0005 creates the inventory tables in one step, in their final form. This test proves that the result is
-// the same as a database that ran the nine migrations of the former inventory-app (kept as a reference in
+// the same as a database that ran the nine migrations of the former inventory app (kept as a reference in
 // test/fixtures/inventory-migrations/): table definitions, columns in order, defaults, CHECK constraints, foreign
 // keys, indexes with their collation, the starter categories byte for byte and the AUTOINCREMENT counters.
 import { applyD1Migrations, reset } from 'cloudflare:test';
@@ -65,7 +65,7 @@ async function snapshot() {
 }
 
 describe('migration 0005_inventory', () => {
-  it('gives the same tables and starter categories as the migrations of the inventory-app', async () => {
+  it('gives the same tables and starter categories as the migrations of the former inventory app', async () => {
     // setup.ts loaded the seed; the comparison is about what the migrations alone leave behind.
     await reset();
     await applyD1Migrations(env.DB, env.TEST_MIGRATIONS);
@@ -109,7 +109,7 @@ describe('migration 0005_inventory', () => {
     expect(stamps).toEqual([{ created: 1, changed: 0 }]);
   });
 
-  it('the built-in categories carry the fields of the inventory-app after its data migrations', async () => {
+  it('the built-in categories carry the fields of the former inventory app after its data migrations', async () => {
     const [filament] = await rows("SELECT * FROM categories WHERE name = 'filament'");
     expect(filament).toMatchObject({
       id: 9,

@@ -2,7 +2,7 @@ import type { Job } from '../../src/shared/schemas';
 
 let nextId = 100;
 
-/** Auftrag mit sinnvollen Standardwerten für Unit-Tests. */
+/** Job with sensible default values for unit tests. */
 export function makeJob(overrides: Partial<Job> = {}): Job {
   const id = overrides.id ?? nextId++;
   return {

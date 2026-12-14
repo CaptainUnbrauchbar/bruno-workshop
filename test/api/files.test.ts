@@ -1,11 +1,11 @@
-// Dateien: hochladen (STL, Foto, PDF), prüfen, ausliefern, entfernen, Rechte.
+// Files: upload (STL, photo, PDF), check, serve, remove, permissions.
 import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 import type { ErrorResponse, Job, JobFile } from '../../src/shared/schemas';
 import { SAMPLE, call, json, loginAs, upload } from './helpers';
 
 describe('PUT /api/jobs/:id/files', () => {
-  it('STL hochladen und herunterladen', async () => {
+  it('uploads and downloads an STL', async () => {
     const lea = await loginAs('lea');
     const res = await upload(2, lea, 'model', 'Rollo Clip.STL', SAMPLE.stl);
     expect(res.status).toBe(201);
@@ -37,7 +37,7 @@ describe('PUT /api/jobs/:id/files', () => {
     expect(row?.r2_key).toMatch(/^jobs\/2\/[0-9a-f-]{36}\.stl$/);
   });
 
-  it('Modelle: Volumen und Maße aus dem Browser werden gespeichert, bei Fotos ignoriert', async () => {
+  it('models: volume and dimensions from the browser are stored, ignored for photos', async () => {
     const lea = await loginAs('lea');
     const res = await call(
       '/api/jobs/2/files?kind=model&name=clip.stl&volume_cm3=4.25&size_x=32&size_y=12&size_z=6',
@@ -75,7 +75,7 @@ describe('PUT /api/jobs/:id/files', () => {
     expect(bad.status).toBe(400);
   });
 
-  it('Fotos werden inline ausgeliefert, PDFs als Download', async () => {
+  it('photos are served inline, PDFs as a download', async () => {
     const lea = await loginAs('lea');
     const photo = await json<JobFile>(await upload(5, lea, 'image', 'foto.webp', SAMPLE.webp, 'image/webp'));
     expect(photo.content_type).toBe('image/webp');
@@ -90,7 +90,7 @@ describe('PUT /api/jobs/:id/files', () => {
     expect((await call(pdf.url, { cookie: lea })).headers.get('Content-Disposition')).toMatch(/^attachment;/);
   });
 
-  it('prüft Endung, Dateikopf und Größe', async () => {
+  it('checks extension, file header and size', async () => {
     const lea = await loginAs('lea');
     const wrongExt = await upload(2, lea, 'model', 'teil.exe', SAMPLE.stl);
     expect(wrongExt.status).toBe(415);
@@ -109,7 +109,7 @@ describe('PUT /api/jobs/:id/files', () => {
     ).toBe(400);
   });
 
-  it('bereinigt den Dateinamen', async () => {
+  it('cleans up the file name', async () => {
     const lea = await loginAs('lea');
     const file = await json<JobFile>(await upload(2, lea, 'model', '..\\..\\böse"<datei>.stl', SAMPLE.stl));
     expect(file.filename).toBe('bösedatei.stl');
@@ -119,7 +119,7 @@ describe('PUT /api/jobs/:id/files', () => {
     );
   });
 
-  it('Rechte: fremde Aufträge 404, nicht mehr wartende 403, Admin darf alles', async () => {
+  it('permissions: jobs of others 404, no longer waiting 403, the admin may do everything', async () => {
     const max = await loginAs('max');
     expect((await upload(2, max, 'model', 'a.stl', SAMPLE.stl)).status).toBe(404);
     expect((await upload(1, max, 'model', 'a.stl', SAMPLE.stl)).status).toBe(403);
@@ -134,8 +134,8 @@ describe('PUT /api/jobs/:id/files', () => {
   });
 });
 
-describe('Dateien entfernen', () => {
-  it('DELETE …/files/:fileId entfernt Zeile und R2-Objekt', async () => {
+describe('removing files', () => {
+  it('DELETE …/files/:fileId removes the row and the R2 object', async () => {
     const lea = await loginAs('lea');
     const file = await json<JobFile>(await upload(2, lea, 'model', 'a.stl', SAMPLE.stl));
     const { r2_key } = (await env.DB.prepare('SELECT r2_key FROM job_files').first<{ r2_key: string }>()) ?? {
@@ -149,7 +149,7 @@ describe('Dateien entfernen', () => {
     expect(await env.FILES.head(r2_key)).toBeNull();
   });
 
-  it('Auftrag löschen entfernt auch seine Dateien', async () => {
+  it('deleting a job removes its files too', async () => {
     const lea = await loginAs('lea');
     await upload(2, lea, 'model', 'a.stl', SAMPLE.stl);
     await upload(2, lea, 'image', 'b.webp', SAMPLE.webp, 'image/webp');

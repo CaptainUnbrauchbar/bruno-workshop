@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { PIN_ITERATIONS, hashPin, verifyPin } from '../../src/worker/lib/pin';
 import { hashSessionToken, looksLikeSessionToken, newSessionToken } from '../../src/worker/lib/session';
 
-describe('PIN-Hash', () => {
-  it('Format mit Iterationen und zufälligem Salt', async () => {
+describe('PIN hash', () => {
+  it('format with iterations and random salt', async () => {
     const a = await hashPin('482913');
     const b = await hashPin('482913');
     expect(a).toMatch(
@@ -12,20 +12,20 @@ describe('PIN-Hash', () => {
     expect(a).not.toBe(b);
   });
 
-  it('prüft richtig und falsch', async () => {
+  it('verifies correct and wrong', async () => {
     const stored = await hashPin('482913');
     expect(await verifyPin('482913', stored)).toBe(true);
     expect(await verifyPin('482914', stored)).toBe(false);
     expect(await verifyPin('', stored)).toBe(false);
   });
 
-  it('andere Iterationszahl im Hash wird berücksichtigt', async () => {
+  it('a different iteration count in the hash is honoured', async () => {
     const stored = await hashPin('1234', 1000);
     expect(stored).toContain('$1000$');
     expect(await verifyPin('1234', stored)).toBe(true);
   });
 
-  it('kaputte oder fremde Hashes sind nie gültig', async () => {
+  it('broken or foreign hashes are never valid', async () => {
     for (const stored of [
       '',
       'klartext',
@@ -37,14 +37,14 @@ describe('PIN-Hash', () => {
     }
   });
 
-  it('Unicode-PINs werden normalisiert (NFC)', async () => {
+  it('Unicode PINs are normalised (NFC)', async () => {
     const stored = await hashPin('Bär1');
     expect(await verifyPin('Bär1', stored)).toBe(true);
   });
 });
 
-describe('Session-Token', () => {
-  it('43 Zeichen base64url, Hash deterministisch', async () => {
+describe('session token', () => {
+  it('43 characters base64url, hash deterministic', async () => {
     const token = newSessionToken();
     expect(looksLikeSessionToken(token)).toBe(true);
     expect(looksLikeSessionToken('zu-kurz')).toBe(false);
@@ -54,7 +54,7 @@ describe('Session-Token', () => {
 });
 
 describe('loginRateKey', () => {
-  it('IPv4 bleibt, IPv6 je /64, IPv4-mapped wird IPv4', async () => {
+  it('IPv4 stays, IPv6 per /64, IPv4-mapped becomes IPv4', async () => {
     const { loginRateKey } = await import('../../src/worker/services/loginAttempts');
     expect(loginRateKey('203.0.113.7')).toBe('203.0.113.7');
     expect(loginRateKey('2001:db8:1:2::1')).toBe('2001:db8:1:2::/64');
@@ -66,7 +66,7 @@ describe('loginRateKey', () => {
     expect(loginRateKey('local')).toBe('local');
   });
 
-  it('Wartezeit lesbar', async () => {
+  it('wait time readable', async () => {
     const { API_MESSAGES } = await import('../../src/shared/i18n/api');
     const { wait } = API_MESSAGES.de.errors;
     expect(wait(30)).toBe('1 Minute');

@@ -7,8 +7,8 @@ import { call, json, loginAs } from './helpers';
 const patch = (cookie: string, id: number, body: unknown) =>
   call(`/api/admin/jobs/${id}`, { method: 'PATCH', cookie, body });
 
-describe('Spule im Auftrag', () => {
-  it('3D speichert Spule und Farbwert, Papier verwirft sie', async () => {
+describe('spool in a job', () => {
+  it('3D stores the spool and the colour value, paper drops them', async () => {
     const cookie = await loginAs('max');
     const job = await json<Job>(
       await call('/api/jobs', {
@@ -45,7 +45,7 @@ describe('Spule im Auftrag', () => {
   });
 });
 
-describe('Verbrauch beim Fertigmelden', () => {
+describe('usage when a job is marked done', () => {
   it('without a spool: cost from the typical price of the material, nothing deducted', async () => {
     const admin = await loginAs('admin');
     const job = await json<Job>(
@@ -58,7 +58,7 @@ describe('Verbrauch beim Fertigmelden', () => {
     expect(job).toMatchObject({ filament_used_g: 10, filament_cost_eur: 0.2, filament_deducted: false });
   });
 
-  it('prüft Eingaben: Papier, fehlende Spule, unbekannte Spule', async () => {
+  it('checks the input: paper, missing spool, unknown spool', async () => {
     const admin = await loginAs('admin');
     expect((await patch(admin, 5, { filament: { spool_id: null, grams: 5, deduct: false } })).status).toBe(
       400,

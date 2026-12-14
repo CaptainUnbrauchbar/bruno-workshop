@@ -1,4 +1,4 @@
-// Zusätzliche Bindings, die nur in den Tests existieren (siehe vitest.config.ts).
+// Additional bindings that exist only in the tests (see vitest.config.ts).
 import type { D1Migration } from 'cloudflare:test';
 
 declare global {

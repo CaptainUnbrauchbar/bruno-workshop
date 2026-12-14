@@ -1,4 +1,4 @@
-// Pflege: Dateien nach der Aufbewahrungsfrist löschen (Auftrag bleibt), von Hand löschen, Speicher, Backups.
+// Maintenance: delete files after the retention period (the job stays), delete by hand, storage, backups.
 import { createScheduledController } from 'cloudflare:test';
 import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
@@ -13,7 +13,7 @@ async function runCron(isoTime: string): Promise<void> {
   );
 }
 
-/** Admin lädt je eine Datei zu den Aufträgen hoch (Admins dürfen alles). */
+/** The admin uploads one file to each of the jobs (admins may do everything). */
 async function seedFiles(admin: string): Promise<Record<number, JobFile>> {
   const files: Record<number, JobFile> = {};
   for (const id of [2, 6, 7, 8]) {
@@ -22,16 +22,16 @@ async function seedFiles(admin: string): Promise<Record<number, JobFile>> {
   return files;
 }
 
-describe('Aufbewahrungsfrist', () => {
-  it('Cron löscht Dateien abgeschlossener Aufträge nach 90 Tagen, die Aufträge bleiben', async () => {
+describe('retention period', () => {
+  it('the cron deletes the files of finished jobs after 90 days, the jobs stay', async () => {
     const admin = await loginAs('admin');
     const files = await seedFiles(admin);
 
-    // 89 Tage nach Abschluss von #7 (2026-12-04): noch nichts
+    // 89 days after #7 was finished (2026-12-04): nothing yet
     await runCron('2027-03-03T03:30:00Z');
     expect((await json<Job>(await call('/api/jobs/7', { cookie: admin }))).files[0]?.deleted_at).toBeNull();
 
-    // 2027-03-07 (Sonntag): #7 und #8 sind fällig, #6 (abholbereit) und #2 (wartet) nicht
+    // 2027-03-07 (a Sunday): #7 and #8 are due, #6 (ready for pickup) and #2 (waiting) are not
     await runCron('2027-03-07T03:30:00Z');
     const job7 = await json<Job>(await call('/api/jobs/7', { cookie: admin }));
     expect(job7.status).toBe('picked_up');
@@ -45,14 +45,14 @@ describe('Aufbewahrungsfrist', () => {
     expect((await env.FILES.list({ prefix: 'jobs/7/' })).objects).toHaveLength(0);
     expect((await env.FILES.list({ prefix: 'jobs/2/' })).objects).toHaveLength(1);
 
-    // Sonntag → Backup angelegt
+    // Sunday → a backup is written
     const { backups } = await json<{ backups: Backup[] }>(
       await call('/api/admin/backups', { cookie: admin }),
     );
     expect(backups.map((b) => b.name)).toEqual(['druckwarteschlange-2027-03-07T03-30-00Z.json']);
   });
 
-  it('Speicher: belegt und fällig, Aufräumen von Hand', async () => {
+  it('storage: used and due, cleaning up by hand', async () => {
     const admin = await loginAs('admin');
     await seedFiles(admin);
     const storage = await json<Storage>(await call('/api/admin/storage', { cookie: admin }));
@@ -63,7 +63,7 @@ describe('Aufbewahrungsfrist', () => {
       retention_days: 90,
     });
 
-    // Frist für #8 künstlich ablaufen lassen
+    // Let the period of #8 run out artificially
     await env.DB.prepare("UPDATE jobs SET status_changed_at = '2026-01-01T00:00:00Z' WHERE id = 8").run();
     expect((await json<Storage>(await call('/api/admin/storage', { cookie: admin }))).purgeable_files).toBe(
       1,
@@ -75,7 +75,7 @@ describe('Aufbewahrungsfrist', () => {
     expect((await json<Storage>(await call('/api/admin/storage', { cookie: admin }))).files).toBe(3);
   });
 
-  it('Dateien eines Auftrags sofort löschen: nur erledigte, nur Admins', async () => {
+  it('deleting the files of a job at once: finished jobs only, admins only', async () => {
     const admin = await loginAs('admin');
     await seedFiles(admin);
     const res = await call('/api/admin/jobs/6/files', { method: 'DELETE', cookie: admin });
@@ -92,8 +92,8 @@ describe('Aufbewahrungsfrist', () => {
   });
 });
 
-describe('Export und Backups', () => {
-  it('Export enthält Nutzer ohne PINs, Aufträge und Verlauf', async () => {
+describe('export and backups', () => {
+  it('the export holds users without PINs, jobs and history', async () => {
     const admin = await loginAs('admin');
     const res = await call('/api/admin/export', { cookie: admin });
     expect(res.status).toBe(200);
@@ -111,7 +111,7 @@ describe('Export und Backups', () => {
     expect((await call('/api/admin/export', { cookie: await loginAs('max') })).status).toBe(403);
   });
 
-  it('Backup anlegen, auflisten, herunterladen; ungültige Namen 404', async () => {
+  it('creates, lists and downloads a backup; invalid names 404', async () => {
     const admin = await loginAs('admin');
     const created = await json<Backup>(await call('/api/admin/backups', { method: 'POST', cookie: admin }));
     expect(created.name).toMatch(/^druckwarteschlange-\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}Z\.json$/);
@@ -150,8 +150,8 @@ describe('Export und Backups', () => {
     expect((await env.IMAGES.list({ prefix: 'backups/' })).objects).toHaveLength(0);
   });
 
-  it('behält die neuesten 5 Backups', async () => {
-    // Sieben Sonntage ab 2027-01-03
+  it('keeps the newest 5 backups', async () => {
+    // Seven Sundays from 2027-01-03
     for (let week = 0; week < 7; week++) {
       await runCron(new Date(Date.UTC(2027, 0, 3 + week * 7, 3, 30)).toISOString());
     }

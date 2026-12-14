@@ -1,4 +1,4 @@
--- Migration 0003: Login-Sperre. Fehlversuche je IP in einem 15-Minuten-Fenster (siehe services/auth.ts).
+-- Migration 0003: login lockout. Failed attempts per IP in a 15-minute window (see services/auth.ts).
 
 CREATE TABLE login_attempts (
   ip TEXT PRIMARY KEY,

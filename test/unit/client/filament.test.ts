@@ -37,7 +37,7 @@ const spool = (overrides: Partial<Spool>): Spool => ({
 
 const PLA = findMaterial('PLA')!;
 
-describe('Material und Farbe aus dem Vorrat', () => {
+describe('material and colour from the stock', () => {
   const PETG = findMaterial('PETG')!;
   const stock = [
     spool({ id: 1, material: 'PETG', color_name: 'Schwarz', color_hex: '#111111', price_per_kg: 22 }),
@@ -58,7 +58,7 @@ describe('Material und Farbe aus dem Vorrat', () => {
   ];
   const byValue = (value: string) => stockMaterials(stock).find((o) => o.value === value)!;
 
-  it('je Materialwert ein Button: Katalogreihenfolge, Grundmaterial vor Varianten, andere danach', () => {
+  it('one button per material value: catalogue order, base material before variants, others after', () => {
     const options = stockMaterials(stock);
     expect(options.map((o) => o.value)).toEqual(['PLA', 'PLA Matte', 'PETG', 'PETG Matte', 'TPU', 'PEEK']);
     expect(options.map((o) => materialLabel(o, de.materials))).toContain('TPU (flexibel)');
@@ -71,7 +71,7 @@ describe('Material und Farbe aus dem Vorrat', () => {
     expect(CATALOG_OPTIONS.map((o) => o.value)).toContain('ASA');
   });
 
-  it('eigenständige Materialien wie ASA-CF, PC-ABS und PCTG sind eigene Katalogeinträge, keine Varianten', () => {
+  it('standalone materials such as ASA-CF, PC-ABS and PCTG are catalogue entries of their own, not variants', () => {
     const options = stockMaterials([
       spool({ id: 1, material: 'ASA-CF' }),
       spool({ id: 2, material: 'PC ABS' }),
@@ -85,24 +85,24 @@ describe('Material und Farbe aus dem Vorrat', () => {
       ['ASA', 'ASA', false],
       ['ASA-CF', 'ASA-CF', false],
       ['PC', 'PC', false],
-      ['PC-ABS', 'PC-ABS', false], // „PC ABS“ aus dem Inventar = Katalogname
-      ['PAHT-CF', 'PA-CF', false], // Alias: eigene Schreibweise, Beschreibung von PA-CF
+      ['PC-ABS', 'PC-ABS', false], // "PC ABS" from the inventory = catalogue name
+      ['PAHT-CF', 'PA-CF', false], // alias: own spelling, description of PA-CF
     ]);
     expect(CATALOG_OPTIONS.every((o) => o.info?.basic)).toBe(true);
     expect(CATALOG_OPTIONS.map((o) => o.value)).not.toContain('PPA-CF');
   });
 
-  it('ordnet gespeicherte Werte genau dem passenden Button zu', () => {
+  it('assigns stored values to exactly the matching button', () => {
     const options = stockMaterials(stock);
     expect(matchOption(options, 'petg matte')?.value).toBe('PETG Matte');
     expect(matchOption(options, 'PETG')?.value).toBe('PETG');
     expect(matchOption(options, 'tpu')?.value).toBe('TPU');
-    expect(matchOption(options, 'pla+')).toBeNull(); // keine eigene Spule → „Anderes“
-    expect(matchOption(options, 'ASA')).toBeNull(); // nicht im Vorrat
+    expect(matchOption(options, 'pla+')).toBeNull(); // no spool of its own → "Anderes"
+    expect(matchOption(options, 'ASA')).toBeNull(); // not in stock
     expect(matchOption(options, '')).toBeNull();
   });
 
-  it('Farben genau des gewählten Materials, ohne Doppelte, alphabetisch', () => {
+  it('colours of exactly the chosen material, no duplicates, alphabetical', () => {
     expect(stockColors(stock, byValue('PLA'))).toEqual([{ name: 'Weiß', hex: '#FFFFFF' }]);
     expect(stockColors(stock, byValue('PLA Matte'))).toEqual([{ name: 'Gold', hex: null }]);
     expect(stockColors(stock, byValue('PETG')).map((c) => c.name)).toEqual(['Schwarz']);
@@ -118,10 +118,10 @@ describe('Material und Farbe aus dem Vorrat', () => {
     ]);
   });
 
-  it('Preis: eigene Spulen, sonst Grundmaterial im Inventar, sonst typisch; Dichte vom Grundmaterial', () => {
+  it('price: own spools, otherwise base material in the inventory, otherwise typical; density from the base material', () => {
     expect(priceForOption(byValue('PLA'), stock)).toEqual({ eurPerKg: 22, source: 'inventory' }); // 20, 24
     expect(priceForOption(byValue('PETG Matte'), stock)).toEqual({ eurPerKg: 28, source: 'inventory' });
-    // PLA Matte ohne eigenen Preis: Median aller PLA-Spulen
+    // PLA Matte without a price of its own: median of all PLA spools
     expect(priceForOption(byValue('PLA Matte'), stock)).toEqual({ eurPerKg: 22, source: 'inventory' });
     expect(priceForOption(byValue('TPU'), [])?.source).toBe('typical');
     expect(priceForOption(byValue('PEEK'), stock)).toEqual({ eurPerKg: 89.9, source: 'inventory' });
@@ -133,7 +133,7 @@ describe('Material und Farbe aus dem Vorrat', () => {
 });
 
 describe('priceFor', () => {
-  it('Spule → Median des Inventars → typischer Preis', () => {
+  it('spool → median of the inventory → typical price', () => {
     const spools = [
       spool({ id: 1, price_per_kg: 18 }),
       spool({ id: 2, price_per_kg: 30 }),
@@ -147,7 +147,7 @@ describe('priceFor', () => {
     expect(priceFor(PLA, [], null)).toEqual({ eurPerKg: PLA.typicalEurPerKg, source: 'typical' });
   });
 
-  it('priceOf: Spule zuerst, sonst ihr Material; außerhalb des Katalogs ohne Preis', () => {
+  it('priceOf: spool first, otherwise its material; outside the catalogue no price', () => {
     const plaSpools = [spool({ id: 1, price_per_kg: 18 }), spool({ id: 2, price_per_kg: 30 })];
     const peek = spool({ id: 3, material: 'PEEK', price_per_kg: 89.9 });
     const peekNoPrice = spool({ id: 4, material: 'PEEK', price_per_kg: null });
@@ -155,15 +155,15 @@ describe('priceFor', () => {
     const spools = [...plaSpools, peek, peekNoPrice, plaNoPrice];
     expect(priceOf(spools, peek, null)).toEqual({ eurPerKg: 89.9, source: 'spool' });
     expect(priceOf(spools, plaNoPrice, 'PETG')).toEqual({ eurPerKg: 24, source: 'inventory' });
-    // Keine Übernahme des Wunschmaterials, wenn die Spule ein anderes hat
+    // The wished-for material is not taken over if the spool has a different one
     expect(priceOf(spools, peekNoPrice, 'PLA')).toBeNull();
     expect(priceOf(spools, null, 'PLA')).toEqual({ eurPerKg: 24, source: 'inventory' });
     expect(priceOf([], null, 'PEEK')).toBeNull();
   });
 });
 
-describe('Auswahlliste', () => {
-  it('gruppiert nach Material, auch außerhalb des Katalogs; ohne Material ans Ende', () => {
+describe('picker list', () => {
+  it('groups by material, also outside the catalogue; without material at the end', () => {
     const groups = groupSpools([
       spool({ id: 5, material: null }),
       spool({ id: 1, material: 'PETG' }),
@@ -179,7 +179,7 @@ describe('Auswahlliste', () => {
     ]);
   });
 
-  it('Beschriftung: Farbe (sonst Name), Hersteller, Rest', () => {
+  it('label: colour (otherwise name), manufacturer, rest', () => {
     expect(spoolOptionLabel(spool({ manufacturer: 'Prusament', remaining_g: 812 }))).toBe(
       'Schwarz · Prusament · 812 g',
     );
@@ -189,8 +189,8 @@ describe('Auswahlliste', () => {
   });
 });
 
-describe('Schätzung', () => {
-  it('Verbrauch und Kosten skalieren mit der Anzahl', () => {
+describe('estimate', () => {
+  it('consumption and cost scale with the quantity', () => {
     const one = estimateJob(10, 1, PLA.density, 20);
     const three = estimateJob(10, 3, PLA.density, 20);
     expect(three.grams.min).toBeCloseTo(one.grams.min * 3);
@@ -199,14 +199,14 @@ describe('Schätzung', () => {
     expect(suggestedGrams(null)).toBeNull();
   });
 
-  it('ohne Preis nur Gramm; unbekanntes Material mit Standarddichte', () => {
+  it('without a price only grams; unknown material with default density', () => {
     const estimate = estimateJob(10, 1, densityOf('PEEK'), null);
     expect(estimate.cost).toBeNull();
     expect(estimate.grams.min).toBeCloseTo(10 * DEFAULT_DENSITY * 0.3);
     expect(densityOf('petg-hf')).toBe(findMaterial('PETG')?.density);
   });
 
-  it('Volumen: nur bekannte Modelle, gelöschte nicht', () => {
+  it('volume: only known models, not deleted ones', () => {
     expect(totalVolume([null, 2, undefined, 3])).toBe(5);
     expect(totalVolume([null])).toBeNull();
     const base = {

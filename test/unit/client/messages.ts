@@ -1,4 +1,4 @@
-// Vollständige Wörterbücher (UI + API) für Tests der DOM-freien Client-Logik.
+// Complete dictionaries (UI + API) for tests of the DOM-free client logic.
 import { de } from '../../../src/client/i18n/de';
 import { en } from '../../../src/client/i18n/en';
 import type { Messages } from '../../../src/client/i18n';

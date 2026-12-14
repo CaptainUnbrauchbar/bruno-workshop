@@ -1,4 +1,4 @@
-// Eigene Aufträge: Liste mit Warteschlangenplatz, anlegen, ändern, zurückziehen, Rechte.
+// Own jobs: list with the place in the queue, create, change, withdraw, permissions.
 import { describe, expect, it } from 'vitest';
 import { MAX_QUEUED_PER_USER } from '../../src/shared/jobs';
 import type { ErrorResponse, Job, JobList } from '../../src/shared/schemas';
@@ -17,7 +17,7 @@ const newJob = {
 };
 
 describe('GET /api/jobs', () => {
-  it('liefert nur eigene Aufträge mit Platz in der Warteschlange und die Länge beider Schlangen', async () => {
+  it('returns only own jobs with their place in the queue, and the length of both queues', async () => {
     const res = await call('/api/jobs', { cookie: await loginAs('max') });
     expect(res.status).toBe(200);
     const { jobs, queues } = await json<JobList>(res);
@@ -35,7 +35,7 @@ describe('GET /api/jobs', () => {
     expect(byId.get(1)?.files).toEqual([]);
   });
 
-  it('fremde Aufträge sind 404, Admins sehen sie', async () => {
+  it('jobs of others are 404, admins see them', async () => {
     expect((await call('/api/jobs/2', { cookie: await loginAs('max') })).status).toBe(404);
     const res = await call('/api/jobs/2', { cookie: await loginAs('admin') });
     expect(res.status).toBe(200);
@@ -44,7 +44,7 @@ describe('GET /api/jobs', () => {
 });
 
 describe('POST /api/jobs', () => {
-  it('legt den Auftrag ans Ende der Warteschlange und entfernt Felder des anderen Druckers', async () => {
+  it('puts the job at the end of the queue and removes the fields of the other printer', async () => {
     const res = await call('/api/jobs', { method: 'POST', cookie: await loginAs('max'), body: newJob });
     expect(res.status).toBe(201);
     const job = await json<Job>(res);
@@ -67,7 +67,7 @@ describe('POST /api/jobs', () => {
     expect(job.links).toEqual([{ url: 'https://www.printables.com/model/1', label: 'Vorlage' }]);
   });
 
-  it('Papierauftrag: Standardwerte, leere Texte werden null', async () => {
+  it('paper job: default values, empty texts become null', async () => {
     const res = await call('/api/jobs', {
       method: 'POST',
       cookie: await loginAs('lea'),
@@ -93,7 +93,7 @@ describe('POST /api/jobs', () => {
     expect(job.links[0]?.label).toBeNull();
   });
 
-  it('prüft Pflichtfelder, Links und Anzahl', async () => {
+  it('checks required fields, links and quantity', async () => {
     const cookie = await loginAs('max');
     const res = await call('/api/jobs', {
       method: 'POST',
@@ -124,8 +124,8 @@ describe('POST /api/jobs', () => {
     expect(badPrinter.status).toBe(400);
   });
 
-  it(`höchstens ${MAX_QUEUED_PER_USER} wartende Aufträge je Person`, async () => {
-    const cookie = await loginAs('max'); // hat schon 1 wartenden Auftrag
+  it(`at most ${MAX_QUEUED_PER_USER} waiting jobs per person`, async () => {
+    const cookie = await loginAs('max'); // already has 1 waiting job
     for (let i = 1; i < MAX_QUEUED_PER_USER; i++) {
       expect((await call('/api/jobs', { method: 'POST', cookie, body: newJob })).status).toBe(201);
     }
@@ -136,7 +136,7 @@ describe('POST /api/jobs', () => {
 });
 
 describe('PATCH /api/jobs/:id', () => {
-  it('Besitzer ändert wartende Aufträge', async () => {
+  it('the owner changes waiting jobs', async () => {
     const res = await call('/api/jobs/3', {
       method: 'PATCH',
       cookie: await loginAs('max'),
@@ -151,7 +151,7 @@ describe('PATCH /api/jobs/:id', () => {
     });
   });
 
-  it('nicht mehr wartend: Besitzer 403, Admin darf', async () => {
+  it('no longer waiting: owner 403, the admin may', async () => {
     const max = await loginAs('max');
     const res = await call('/api/jobs/1', { method: 'PATCH', cookie: max, body: { quantity: 2 } });
     expect(res.status).toBe(403);
@@ -167,7 +167,7 @@ describe('PATCH /api/jobs/:id', () => {
     expect(admin.status).toBe(200);
   });
 
-  it('anderer Drucker: ans Ende der anderen Warteschlange', async () => {
+  it('other printer: to the end of the other queue', async () => {
     const cookie = await loginAs('max');
     const res = await call('/api/jobs/3', { method: 'PATCH', cookie, body: { printer: 'paper' } });
     expect(await json<Job>(res)).toMatchObject({
@@ -181,7 +181,7 @@ describe('PATCH /api/jobs/:id', () => {
     expect(job4.queue_position).toBe(2);
   });
 
-  it('ungültiges Datum → 400', async () => {
+  it('invalid date → 400', async () => {
     const res = await call('/api/jobs/3', {
       method: 'PATCH',
       cookie: await loginAs('max'),
@@ -192,7 +192,7 @@ describe('PATCH /api/jobs/:id', () => {
 });
 
 describe('DELETE /api/jobs/:id', () => {
-  it('Besitzer: nur wartende zurückziehen, alles andere bleibt im Archiv', async () => {
+  it('owner: withdraws waiting jobs only, everything else stays in the archive', async () => {
     const cookie = await loginAs('max');
     expect((await call('/api/jobs/3', { method: 'DELETE', cookie })).status).toBe(204);
     const printing = await call('/api/jobs/1', { method: 'DELETE', cookie });
@@ -208,7 +208,7 @@ describe('DELETE /api/jobs/:id', () => {
     expect(jobs.map((j) => j.id)).toEqual([8, 6, 1]);
   });
 
-  it('Admin löscht alles', async () => {
+  it('the admin deletes everything', async () => {
     expect((await call('/api/jobs/1', { method: 'DELETE', cookie: await loginAs('admin') })).status).toBe(
       204,
     );

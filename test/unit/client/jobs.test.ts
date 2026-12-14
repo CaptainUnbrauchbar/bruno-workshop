@@ -18,7 +18,7 @@ import { DE, EN } from './messages';
 const queues: QueueSummary = { '3d': { waiting: 5, printing: 1 }, paper: { waiting: 1, printing: 0 } };
 
 describe('groupMyJobs', () => {
-  it('offen: abholbereit → im Druck → wartend nach Platz; erledigt: neueste zuerst', () => {
+  it('open: ready for pickup → printing → waiting by position; done: newest first', () => {
     const jobs = [
       makeJob({ id: 1, status: 'queued', queue_position: 3 }),
       makeJob({ id: 2, status: 'picked_up', status_changed_at: '2026-12-01T00:00:00Z' }),
@@ -33,7 +33,7 @@ describe('groupMyJobs', () => {
   });
 });
 
-describe('sortForQueue und filterAdminJobs', () => {
+describe('sortForQueue and filterAdminJobs', () => {
   const jobs = [
     makeJob({ id: 1, status: 'done', status_changed_at: '2026-12-02T00:00:00Z' }),
     makeJob({ id: 2, status: 'queued', queue_position: 2, user_name: 'Lea', title: 'Rollo-Clip' }),
@@ -44,11 +44,11 @@ describe('sortForQueue und filterAdminJobs', () => {
     makeJob({ id: 7, status: 'queued', printer: 'paper', queue_position: 1, material: 'PETG' }),
   ];
 
-  it('im Druck → wartend nach Platz → abholbereit (älteste zuerst) → Archiv', () => {
+  it('printing → waiting by position → ready for pickup (oldest first) → archive', () => {
     expect(sortForQueue(jobs).map((j) => j.id)).toEqual([3, 4, 7, 2, 5, 1, 6]);
   });
 
-  it('filtert nach Drucker, Status und Suchwörtern', () => {
+  it('filters by printer, status and search words', () => {
     expect(filterAdminJobs(jobs, { printer: '3d', status: 'open', q: '' }).map((j) => j.id)).toEqual([
       3, 4, 2, 5, 1,
     ]);
@@ -62,7 +62,7 @@ describe('sortForQueue und filterAdminJobs', () => {
     expect(filterAdminJobs(jobs, { printer: 'all', status: 'open', q: '#4' }).map((j) => j.id)).toEqual([4]);
   });
 
-  it('zählt je Statusfilter', () => {
+  it('counts per status filter', () => {
     expect(countByStatusFilter(jobs, 'all')).toEqual({ open: 6, queued: 3, printing: 1, done: 2, closed: 1 });
     expect(countByStatusFilter(jobs, 'paper')).toEqual({
       open: 1,
@@ -74,7 +74,7 @@ describe('sortForQueue und filterAdminJobs', () => {
   });
 });
 
-describe('Texte zum Platz', () => {
+describe('texts for the position', () => {
   it('positionText', () => {
     expect(positionText(makeJob({ queue_position: 2 }), queues, DE)).toBe('Platz 2 von 5');
     expect(positionText(makeJob({ queue_position: 2 }), undefined, DE)).toBe('Platz 2');
@@ -104,9 +104,9 @@ describe('Texte zum Platz', () => {
   });
 });
 
-describe('Wunschtermin', () => {
+describe('requested date', () => {
   const now = new Date(2026, 11, 12, 15, 30);
-  it('describeDue in beiden Sprachen', () => {
+  it('describeDue in both languages', () => {
     expect(describeDue('2026-12-12', DE, now)).toBe('heute');
     expect(describeDue('2026-12-13', DE, now)).toBe('morgen');
     expect(describeDue('2026-12-17', DE, now)).toBe('in 5 Tagen');
@@ -117,8 +117,8 @@ describe('Wunschtermin', () => {
   });
 });
 
-describe('Codes für Material und Farbe', () => {
-  it('werden übersetzt angezeigt, alles andere wie eingegeben', () => {
+describe('codes for material and colour', () => {
+  it('are shown translated, everything else as entered', () => {
     expect(displayMaterial('undecided', DE)).toBe('Keine Ahnung');
     expect(displayMaterial('any', EN)).toBe('Doesn’t matter');
     expect(displayMaterial('PETG Matte', DE)).toBe('PETG Matte');
@@ -129,7 +129,7 @@ describe('Codes für Material und Farbe', () => {
 
 describe('dueTone', () => {
   const now = new Date(2026, 11, 12, 12);
-  it('überfällig, bald, normal; nicht für Erledigtes', () => {
+  it('overdue, soon, normal; not for finished jobs', () => {
     expect(dueTone({ needed_by: '2026-12-11', status: 'queued' }, now)).toBe('overdue');
     expect(dueTone({ needed_by: '2026-12-14', status: 'printing' }, now)).toBe('soon');
     expect(dueTone({ needed_by: '2026-12-20', status: 'queued' }, now)).toBe('normal');

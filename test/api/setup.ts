@@ -1,5 +1,5 @@
-// Vor jedem Test: DB leeren, Migrationen anwenden, Seed laden. Jeder Test startet mit 4 Nutzern, 8 Aufträgen und dem
-// Inventar aus dem Seed (3 Lagerorte, 8 Teile, 10 Kategorien).
+// Before every test: empty the database, apply the migrations, load the seed. Every test starts with 4 users, 8 jobs
+// and the inventory of the seed (3 locations, 8 items, 10 categories).
 import { afterEach, beforeEach, vi } from 'vitest';
 import { resetDatabase } from './helpers';
 

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { ACCENT_COLORS, accentCss, accentHex, oklchToHex } from '../../scripts/accent';
 
-describe('Akzentfarbe (app.config.ts)', () => {
-  it('rechnet oklch in #rrggbb um (Werte wie in der Tailwind-Doku)', () => {
+describe('accent colour (app.config.ts)', () => {
+  it('converts oklch to #rrggbb (values as in the Tailwind docs)', () => {
     expect(oklchToHex('oklch(63.7% 0.237 25.331)')).toBe('#fb2c36'); // red-500
     expect(oklchToHex('oklch(62.3% 0.214 259.815)')).toBe('#2b7fff'); // blue-500
     expect(oklchToHex('oklch(100% 0 0)')).toBe('#ffffff');
@@ -10,7 +10,7 @@ describe('Akzentfarbe (app.config.ts)', () => {
     expect(() => oklchToHex('#ffb900')).toThrow();
   });
 
-  it('liefert alle Stufen als CSS-Variablen und den Hauptton fürs Icon', () => {
+  it('returns all shades as CSS variables and the main tone for the icon', () => {
     const css = accentCss('amber');
     expect(css.startsWith(':root{--accent-50:oklch(')).toBe(true);
     expect(css.match(/--accent-\d+:/g)).toHaveLength(11);
@@ -18,7 +18,7 @@ describe('Akzentfarbe (app.config.ts)', () => {
     for (const name of ACCENT_COLORS) expect(accentHex(name)).toMatch(/^#[\da-f]{6}$/);
   });
 
-  it('nennt bei einem unbekannten Namen die erlaubten Farben', () => {
+  it('names the allowed colours for an unknown name', () => {
     expect(() => accentCss('gelb')).toThrow(/Unbekannte Akzentfarbe "gelb".*amber/);
   });
 });

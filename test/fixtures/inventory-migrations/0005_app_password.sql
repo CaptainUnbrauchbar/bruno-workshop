@@ -1,7 +1,7 @@
--- Migration 0005: In der App geändertes Passwort (Mehr › Konto). Höchstens eine Zeile; ohne Zeile gilt das
--- Secret APP_PASSWORD. `password_hash` ist ein HMAC mit einem aus SESSION_SECRET abgeleiteten Schlüssel,
--- `version` steht in jeder Session (ein neues Passwort meldet andere Geräte ab), `env_fingerprint` bindet die
--- Zeile an das APP_PASSWORD, das beim Ändern galt (siehe services/auth.ts).
+-- Migration 0005: password changed in the app (Mehr › Konto). At most one row; without a row the
+-- secret APP_PASSWORD applies. `password_hash` is an HMAC with a key derived from SESSION_SECRET,
+-- `version` is stored in every session (a new password logs other devices out), `env_fingerprint` binds the
+-- row to the APP_PASSWORD that applied at the time of the change (see services/auth.ts).
 
 CREATE TABLE app_password (
   id INTEGER PRIMARY KEY CHECK (id = 1),

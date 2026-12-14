@@ -1,6 +1,6 @@
--- Migration 0008: API-Tokens für Skripte und KI-Agenten, in der App angelegt und widerrufen.
--- Gespeichert wird nur der SHA-256 des Tokens (base64url); das Token selbst sieht man genau einmal beim Anlegen.
--- `prefix` (Anfang des Tokens) dient nur zum Wiedererkennen. Nicht im Export und nicht in den Backups.
+-- Migration 0008: API tokens for scripts and AI agents, created and revoked in the app.
+-- Only the SHA-256 of the token (base64url) is stored; the token itself is shown exactly once, on creation.
+-- `prefix` (start of the token) only serves recognition. Not in the export and not in the backups.
 
 CREATE TABLE api_tokens (
   id           INTEGER PRIMARY KEY AUTOINCREMENT,

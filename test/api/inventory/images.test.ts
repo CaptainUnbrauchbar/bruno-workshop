@@ -4,7 +4,7 @@ import type { Item } from '../../../src/shared/inventory/schemas';
 import type { ErrorResponse } from '../../../src/shared/schemas';
 import { api, json } from './helpers';
 
-// Kleinste gültige Köpfe; der Worker prüft nur Typ, Größe und die ersten Bytes.
+// Smallest valid headers; the worker only checks type, size and the first bytes.
 function webp(size = 64): Uint8Array {
   const bytes = new Uint8Array(size);
   bytes.set(
@@ -28,7 +28,7 @@ function upload(id: number, body: Uint8Array, type = 'image/webp'): Promise<Resp
 }
 
 describe('PUT /api/admin/inventory/items/:id/image', () => {
-  it('speichert das Bild in R2 und setzt image_key', async () => {
+  it('stores the image in R2 and sets image_key', async () => {
     const res = await upload(1, webp());
     expect(res.status).toBe(200);
     const item = await json<Item>(res);
@@ -38,12 +38,12 @@ describe('PUT /api/admin/inventory/items/:id/image', () => {
     expect(object?.size).toBe(64);
   });
 
-  it('JPEG wird mit Endung .jpg gespeichert', async () => {
+  it('JPEG is stored with the extension .jpg', async () => {
     const item = await json<Item>(await upload(2, jpeg(), 'image/jpeg'));
     expect(item.image_key).toMatch(/\.jpg$/);
   });
 
-  it('ersetzt ein vorhandenes Bild und löscht das alte', async () => {
+  it('replaces an existing image and deletes the old one', async () => {
     const first = await json<Item>(await upload(1, webp()));
     const second = await json<Item>(await upload(1, webp(80)));
     expect(second.image_key).not.toBe(first.image_key);
@@ -51,7 +51,7 @@ describe('PUT /api/admin/inventory/items/:id/image', () => {
     expect(await env.IMAGES.head(second.image_key ?? '')).not.toBeNull();
   });
 
-  it('lehnt falschen Typ, falschen Inhalt, Übergröße und leere Bodies ab', async () => {
+  it('rejects wrong type, wrong content, oversize and empty bodies', async () => {
     const png = await upload(1, webp(), 'image/png');
     expect(png.status).toBe(415);
     const fake = await upload(1, jpeg(), 'image/webp');
@@ -64,7 +64,7 @@ describe('PUT /api/admin/inventory/items/:id/image', () => {
     expect((await json<Item>(await api('/api/admin/inventory/items/1'))).image_key).toBeNull();
   });
 
-  it('404 für unbekanntes Teil, ohne Objekt in R2 anzulegen', async () => {
+  it('404 for an unknown item, without creating an object in R2', async () => {
     const res = await upload(999, webp());
     expect(res.status).toBe(404);
     const listed = await env.IMAGES.list({ prefix: 'items/999/' });
@@ -73,7 +73,7 @@ describe('PUT /api/admin/inventory/items/:id/image', () => {
 });
 
 describe('GET /api/admin/inventory/images/:key', () => {
-  it('liefert das Bild mit langem, privatem Cache', async () => {
+  it('serves the image with a long, private cache', async () => {
     const item = await json<Item>(await upload(3, webp(70)));
     const res = await api(`/api/admin/inventory/images/${item.image_key}`);
     expect(res.status).toBe(200);
@@ -82,7 +82,7 @@ describe('GET /api/admin/inventory/images/:key', () => {
     expect((await res.arrayBuffer()).byteLength).toBe(70);
   });
 
-  it('404 für unbekannte oder ungültige Keys', async () => {
+  it('404 for unknown or invalid keys', async () => {
     expect(
       (await api('/api/admin/inventory/images/items/3/00000000-0000-0000-0000-000000000000.webp')).status,
     ).toBe(404);
@@ -91,8 +91,8 @@ describe('GET /api/admin/inventory/images/:key', () => {
   });
 });
 
-describe('Bild entfernen', () => {
-  it('DELETE /api/admin/inventory/items/:id/image setzt image_key zurück und löscht das Objekt', async () => {
+describe('removing the image', () => {
+  it('DELETE /api/admin/inventory/items/:id/image resets image_key and deletes the object', async () => {
     const { image_key } = await json<Item>(await upload(4, webp()));
     const res = await api('/api/admin/inventory/items/4/image', { method: 'DELETE' });
     expect(res.status).toBe(200);
@@ -100,7 +100,7 @@ describe('Bild entfernen', () => {
     expect(await env.IMAGES.head(image_key ?? '')).toBeNull();
   });
 
-  it('Teil löschen löscht auch das Bild', async () => {
+  it('deleting an item also deletes its image', async () => {
     const { image_key } = await json<Item>(await upload(5, webp()));
     expect((await api('/api/admin/inventory/items/5', { method: 'DELETE' })).status).toBe(204);
     expect(await env.IMAGES.head(image_key ?? '')).toBeNull();

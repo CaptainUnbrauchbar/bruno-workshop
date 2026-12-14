@@ -1,15 +1,15 @@
-// Web Push: Schlüssel, Abos, Testnachricht und Benachrichtigungen bei Änderungen.
+// Web push: keys, subscriptions, test message and notifications on changes.
 import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 import type { PushTestResult } from '../../src/shared/schemas';
 import { call, json, loginAs, stubOutbound } from './helpers';
 
-// Öffentlicher Schlüssel und Auth-Secret eines Browsers (Testvektor aus RFC 8291).
+// Public key and auth secret of a browser (test vector from RFC 8291).
 const KEYS = {
   p256dh: 'BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4',
   auth: 'BTBZMqHH6r4Tts7J_aSIgg',
 };
-// Zugehöriger privater Schlüssel des Browsers (ebenfalls RFC 8291, Anhang A): zum Entschlüsseln im Test.
+// The browser's matching private key (also RFC 8291, appendix A): for decrypting in the test.
 const UA_PRIVATE = 'q1dXpw3UpT5VOmu_cf_v6ih07Aems3njxI-JWgLcM94';
 
 const fromB64 = (value: string) =>
@@ -33,7 +33,7 @@ async function hmac(key: Uint8Array, data: Uint8Array): Promise<Uint8Array> {
   return new Uint8Array(await crypto.subtle.sign('HMAC', k, data));
 }
 
-/** Entschlüsselt eine Push-Nachricht (RFC 8291, aes128gcm) wie der Browser und liefert das JSON. */
+/** Decrypts a push message (RFC 8291, aes128gcm) as the browser does and returns the JSON. */
 async function decryptPush(body: Uint8Array): Promise<Record<string, unknown>> {
   const salt = body.slice(0, 16);
   const keyLength = body[20] ?? 0;
@@ -60,7 +60,7 @@ async function decryptPush(body: Uint8Array): Promise<Record<string, unknown>> {
     false,
     [],
   );
-  // Wie in lib/webpush.ts: Die Workers-Typen nennen das Feld `$public`, workerd versteht `public`.
+  // As in lib/webpush.ts: the Workers types call the field `$public`, workerd understands `public`.
   const ecdh = { name: 'ECDH', public: publicKey } as unknown as Parameters<
     typeof crypto.subtle.deriveBits
   >[0];
@@ -76,7 +76,7 @@ async function decryptPush(body: Uint8Array): Promise<Record<string, unknown>> {
   const nonce = (await hmac(prk, enc.encode('Content-Encoding: nonce\0\x01'))).slice(0, 12);
   const key = await crypto.subtle.importKey('raw', cek, 'AES-GCM', false, ['decrypt']);
   const plain = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: nonce }, key, cipher));
-  // Polsterung: Trennzeichen 0x02, danach Nullen
+  // Padding: delimiter 0x02, then zeros
   const end = plain.lastIndexOf(2);
   return JSON.parse(new TextDecoder().decode(plain.slice(0, end))) as Record<string, unknown>;
 }
@@ -84,7 +84,7 @@ async function decryptPush(body: Uint8Array): Promise<Record<string, unknown>> {
 const subscribe = (cookie: string, endpoint: string) =>
   call('/api/push/subscriptions', { method: 'POST', cookie, body: { endpoint, keys: KEYS } });
 
-/** Push-Dienst: `/gone` ist abgelaufen, `/down` kaputt, alles andere nimmt an. */
+/** Push service: `/gone` has expired, `/down` is broken, everything else accepts. */
 const pushService = () =>
   stubOutbound(({ url }) => {
     if (url.endsWith('/gone')) return new Response(null, { status: 410 });
@@ -92,8 +92,8 @@ const pushService = () =>
     return new Response(null, { status: 201 });
   });
 
-describe('Web Push', () => {
-  it('VAPID-Schlüssel wird einmal erzeugt und bleibt gleich', async () => {
+describe('web push', () => {
+  it('the VAPID key is generated once and stays the same', async () => {
     const cookie = await loginAs('max');
     const first = await json<{ public_key: string }>(await call('/api/push/key', { cookie }));
     expect(first.public_key).toMatch(/^[A-Za-z0-9_-]{87}$/);
@@ -103,7 +103,7 @@ describe('Web Push', () => {
     expect(second.public_key).toBe(first.public_key);
   });
 
-  it('Abo speichern, wechselt beim Gerätetausch die Person, abmelden', async () => {
+  it('stores a subscription, moves it to the other person when a device changes hands, unsubscribes', async () => {
     const max = await loginAs('max');
     expect((await subscribe(max, 'https://push.test/a')).status).toBe(204);
     expect((await subscribe(max, 'https://push.test/a')).status).toBe(204);
@@ -134,7 +134,7 @@ describe('Web Push', () => {
     ).toBe(0);
   });
 
-  it('Testnachricht: zählt zugestellt, Fehler und entfernt abgelaufene Geräte', async () => {
+  it('test message: counts delivered and failed, removes expired devices', async () => {
     const calls = pushService();
     const max = await loginAs('max');
     await subscribe(max, 'https://push.test/ok');
@@ -148,7 +148,7 @@ describe('Web Push', () => {
     expect(sent?.headers.get('Content-Encoding')).toBe('aes128gcm');
     expect(sent?.headers.get('TTL')).toBe('86400');
     expect(sent?.headers.get('Authorization')).toMatch(/^vapid t=[\w-]+\.[\w-]+\.[\w-]+, k=[\w-]{87}$/);
-    // Salt (16) + Record-Größe (4) + Schlüssellänge (1) + Schlüssel (65) + verschlüsselter Text mit Tag
+    // Salt (16) + record size (4) + key length (1) + key (65) + encrypted text with tag
     expect(sent?.body.length).toBeGreaterThan(86 + 16);
 
     const left = await env.DB.prepare('SELECT endpoint FROM push_subscriptions ORDER BY id').all<{
@@ -157,7 +157,7 @@ describe('Web Push', () => {
     expect(left.results.map((r) => r.endpoint)).toEqual(['https://push.test/ok', 'https://push.test/down']);
   });
 
-  it('benachrichtigt: Statuswechsel → Besitzer, neuer Auftrag → Admins, Nachricht → Gegenseite', async () => {
+  it('notifies: status change → owner, new job → admins, message → the other side', async () => {
     const calls = pushService();
     const max = await loginAs('max');
     const admin = await loginAs('admin');
@@ -184,20 +184,20 @@ describe('Web Push', () => {
     await call('/api/jobs/3/comments', { method: 'POST', cookie: admin, body: { body: 'Gern.' } });
     expect(calls.map((c) => c.url)).toEqual(['https://push.test/max']);
 
-    // Eigener Auftrag des Admins: keine Benachrichtigung an sich selbst
+    // The admin's own job: no notification to oneself
     calls.length = 0;
     await call('/api/admin/jobs/4', { method: 'PATCH', cookie: admin, body: { status: 'printing' } });
     expect(calls).toEqual([]);
   });
 
-  it('Benachrichtigungen in der Sprache der empfangenden Person', async () => {
+  it('notifications in the language of the recipient', async () => {
     const calls = pushService();
     const max = await loginAs('max');
     const admin = await loginAs('admin');
     await subscribe(max, 'https://push.test/max');
     await call('/api/auth/me', { method: 'PATCH', cookie: max, body: { language: 'de' } });
 
-    // Der Admin arbeitet auf Englisch – Max bekommt trotzdem Deutsch.
+    // The admin works in English – Max still gets German.
     await call('/api/admin/jobs/3', {
       method: 'PATCH',
       cookie: admin,
@@ -215,7 +215,7 @@ describe('Web Push', () => {
     expect(english).toMatchObject({ lang: 'en', body: 'Waiting in the queue again.' });
   });
 
-  it('deaktivierte Personen bekommen nichts', async () => {
+  it('deactivated people get nothing', async () => {
     const calls = pushService();
     const max = await loginAs('max');
     await subscribe(max, 'https://push.test/max');

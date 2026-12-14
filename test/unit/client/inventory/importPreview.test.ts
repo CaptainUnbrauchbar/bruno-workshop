@@ -8,7 +8,7 @@ const lists = {
 };
 
 describe('import preview (data transfer)', () => {
-  it('recognises the export of the former inventory-app: three lists at the top level', () => {
+  it('recognises the export of the former inventory app: three lists at the top level', () => {
     const result = readImportFile(JSON.stringify({ exported_at: '2026-12-13T10:00:00Z', ...lists }));
     expect(result).toEqual({
       ok: true,
