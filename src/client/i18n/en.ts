@@ -4,7 +4,7 @@
 
 import type { MaterialKey } from '../../shared/filaments';
 import { formatNumber } from '../../shared/i18n/core';
-import { FILE_RETENTION_DAYS, PIN_MAX, PIN_MIN } from '../../shared/jobs';
+import { ADMIN_PIN_MIN, FILE_RETENTION_DAYS, PIN_MAX, PIN_MIN } from '../../shared/jobs';
 
 const common = {
   loading: 'Loading …',
@@ -217,6 +217,8 @@ const pin = {
   current: 'Current PIN',
   next: 'New PIN',
   nextHint: `${PIN_MIN}–${PIN_MAX} characters. 6 digits are much safer than 4 – and no date of birth.`,
+  adminNextInvalid: `As an admin you need ${ADMIN_PIN_MIN}–${PIN_MAX} characters without spaces.`,
+  adminNextHint: `At least ${ADMIN_PIN_MIN} characters, because admins reach the inventory and every job. Letters are allowed – a password is safer than digits alone.`,
   repeat: 'Repeat new PIN',
   hide: 'Hide PINs',
   show: 'Show PINs',
@@ -335,11 +337,16 @@ const users = {
   done: 'Done',
   nameRequired: 'Please enter a name.',
   pinLength: `The PIN needs ${PIN_MIN}–${PIN_MAX} characters.`,
+  adminPinLength: `Admins need a PIN or password of ${ADMIN_PIN_MIN}–${PIN_MAX} characters.`,
+  adminPinRequired: `Whoever becomes an admin needs a new PIN or password of at least ${ADMIN_PIN_MIN} characters.`,
   saved: (name: string) => `“${name}” saved.`,
   nameHint: 'The person signs in with this. Upper/lower case does not matter.',
   newPin: 'New PIN (empty = unchanged)',
   newPinHint: 'A new PIN signs out all devices of the person.',
   pinHint: '6 digits are a good compromise.',
+  adminPinHint: `Admins need at least ${ADMIN_PIN_MIN} characters. Letters are allowed.`,
+  adminNewPinHint: `At least ${ADMIN_PIN_MIN} characters for admins. A new PIN signs out all devices of the person.`,
+  newPinForAdmin: 'New PIN (needed for the admin role)',
   ownRole: 'You cannot change your own role.',
   adminRoleHint: 'Sees and manages all jobs and users.',
   userRoleHint: 'Sees only their own jobs.',

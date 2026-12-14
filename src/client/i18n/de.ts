@@ -2,7 +2,7 @@
 
 import type { UiMessages } from './en';
 import { formatNumber } from '../../shared/i18n/core';
-import { FILE_RETENTION_DAYS, PIN_MAX, PIN_MIN } from '../../shared/jobs';
+import { ADMIN_PIN_MIN, FILE_RETENTION_DAYS, PIN_MAX, PIN_MIN } from '../../shared/jobs';
 
 const common = {
   loading: 'Lade …',
@@ -208,6 +208,8 @@ const pin = {
   current: 'Aktuelle PIN',
   next: 'Neue PIN',
   nextHint: `${PIN_MIN}–${PIN_MAX} Zeichen. 6 Ziffern sind deutlich sicherer als 4 – und kein Geburtsdatum.`,
+  adminNextInvalid: `Als Admin brauchst du ${ADMIN_PIN_MIN}–${PIN_MAX} Zeichen ohne Leerzeichen.`,
+  adminNextHint: `Mindestens ${ADMIN_PIN_MIN} Zeichen, weil Admins das Inventar und alle Aufträge erreichen. Buchstaben sind erlaubt – ein Passwort ist sicherer als nur Ziffern.`,
   repeat: 'Neue PIN wiederholen',
   hide: 'PINs verbergen',
   show: 'PINs anzeigen',
@@ -328,11 +330,16 @@ const users = {
   done: 'Fertig',
   nameRequired: 'Bitte einen Namen eingeben.',
   pinLength: `Die PIN braucht ${PIN_MIN}–${PIN_MAX} Zeichen.`,
+  adminPinLength: `Admins brauchen eine PIN oder ein Passwort mit ${ADMIN_PIN_MIN}–${PIN_MAX} Zeichen.`,
+  adminPinRequired: `Wer Admin wird, braucht eine neue PIN oder ein Passwort mit mindestens ${ADMIN_PIN_MIN} Zeichen.`,
   saved: (name: string) => `„${name}“ gespeichert.`,
   nameHint: 'Damit meldet sich die Person an. Groß-/Kleinschreibung egal.',
   newPin: 'Neue PIN (leer = unverändert)',
   newPinHint: 'Eine neue PIN meldet alle Geräte der Person ab.',
   pinHint: '6 Ziffern sind ein guter Kompromiss.',
+  adminPinHint: `Admins brauchen mindestens ${ADMIN_PIN_MIN} Zeichen. Buchstaben sind erlaubt.`,
+  adminNewPinHint: `Für Admins mindestens ${ADMIN_PIN_MIN} Zeichen. Eine neue PIN meldet alle Geräte der Person ab.`,
+  newPinForAdmin: 'Neue PIN (nötig für die Admin-Rolle)',
   ownRole: 'Deine eigene Rolle kannst du nicht ändern.',
   adminRoleHint: 'Sieht und verwaltet alle Aufträge und Nutzer.',
   userRoleHint: 'Sieht nur die eigenen Aufträge.',
