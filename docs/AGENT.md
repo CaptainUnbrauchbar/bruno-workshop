@@ -83,6 +83,9 @@ For the inventory (admin tokens):
     `1,75 mm`). The built-in category is always called `Sonstiges` in the API, even though the app shows it as
     “Other” in English. Attribute keys: lower case, no umlauts, snake_case, the unit as a suffix (`laenge_mm`,
     `kraft_kg`, `temp_duese`).
+12. **Temperatures are ranges.** `temp_duese` (nozzle) and `temp_bett` (bed) of a filament are text ranges:
+    `"230–250"` (en dash) or `"240"` for a single value, in °C. A plain number or `230-250` is accepted and
+    written back in this form; split at the en dash for min and max.
 
 ---
 

@@ -4,6 +4,7 @@ import { formatBytes } from '../../format';
 import { MAX_CATEGORY_FIELDS, MAX_SUMMARY_KEYS } from '../../inventory/categories';
 import { IMAGE_MAX_BYTES } from '../../inventory/images';
 import { CATEGORY_NAME_MAX_LENGTH, MAX_ATTRIBUTES, NAME_MAX_LENGTH } from '../../inventory/limits';
+import { RANGE_MAX_VALUE } from '../../inventory/range';
 import {
   ADMIN_PIN_MIN,
   MAX_COMMENT_LENGTH,
@@ -154,6 +155,8 @@ export const de = {
           return `„${issue.key}“ ist bei Filament fest eingebaut`;
         case 'default_not_number':
           return 'Vorbelegung muss eine Zahl sein';
+        case 'default_not_range':
+          return 'Vorbelegung muss ein Bereich wie 230–250 sein';
         case 'default_not_color':
           return 'Vorbelegung als Farbwert wie #1A1A1A';
         case 'default_not_text':
@@ -168,6 +171,9 @@ export const de = {
     itemNotFound: (id) => `Teil #${id} wurde nicht gefunden.`,
     locationMissing: (id) => `Lagerort #${id} existiert nicht.`,
     unknownLocation: 'Unbekannter Lagerort',
+    rangeInvalid: (label) =>
+      `„${label}“ muss ein Bereich wie 230–250 (oder eine einzelne Zahl) von 0 bis ${RANGE_MAX_VALUE} sein.`,
+    rangeInvalidShort: 'Erwartet wird ein Bereich wie 230–250 oder eine einzelne Zahl',
     nameMissingFilament: 'Name fehlt: `name` oder `material`/`farbe_name` angeben',
     estimatedStock: (name) =>
       `„${name}“ hat einen geschätzten Bestand (Wenig/Mittel/Viel) statt einer Anzahl. Füllstand per PATCH ` +

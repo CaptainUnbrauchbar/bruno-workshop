@@ -9,6 +9,7 @@ import {
   categoryIssues,
   isProtectedCategory,
 } from '../../../shared/inventory/categories';
+import { canonicalRange } from '../../../shared/inventory/range';
 import type { Language } from '../../../shared/i18n/core';
 import {
   FieldDefSchema,
@@ -97,6 +98,19 @@ export async function lookupCategory(
     .first<Pick<Category, 'name' | 'item_type' | 'unit'>>();
 }
 
+/** Field definitions of a category by name (none if it does not exist); invalid entries are skipped. */
+export async function lookupCategoryFields(db: D1Database, name: string): Promise<FieldDef[]> {
+  const row = await db
+    .prepare('SELECT fields FROM categories WHERE name = ?')
+    .bind(name.trim())
+    .first<{ fields: string }>();
+  if (!row) return [];
+  return parseJsonArray(row.fields).flatMap((f) => {
+    const parsed = FieldDefSchema.safeParse(f);
+    return parsed.success ? [parsed.data] : [];
+  });
+}
+
 /** Creates a category without fields if it does not exist yet (for items with a new category). */
 export function ensureCategoryStatement(
   db: D1Database,
@@ -115,11 +129,16 @@ export function ensureCategoryStatement(
 /** Unit only for numbers, choice values only for choices, omit an empty preset. */
 function cleanField(field: FieldDef): FieldDef {
   const clean: FieldDef = { key: field.key, label: field.label, kind: field.kind };
-  if (field.kind === 'number' && field.unit) clean.unit = field.unit;
+  if ((field.kind === 'number' || field.kind === 'range') && field.unit) clean.unit = field.unit;
   if (field.kind === 'select' && field.options && field.options.length > 0) {
     clean.options = [...new Set(field.options)];
   }
-  if (field.default !== undefined && field.default !== '') clean.default = field.default;
+  if (field.default !== undefined && field.default !== '') {
+    // A range default is stored in the canonical form (an invalid one is reported by `categoryIssues`).
+    const range =
+      field.kind === 'range' && typeof field.default === 'string' ? canonicalRange(field.default) : null;
+    clean.default = range ?? field.default;
+  }
   return clean;
 }
 

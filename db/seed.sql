@@ -109,7 +109,7 @@ UPDATE categories SET name = 'Bearings', unit = 'pcs',
   summary = '["bezeichnung","innendurchmesser_mm","aussendurchmesser_mm","breite_mm"]'
 WHERE name = 'Lager';
 
-UPDATE categories SET fields = '[{"key":"material","label":"Material","kind":"select","options":["PLA","PLA Matte","PETG","PETG Matte","TPU","ABS","ASA","PA","PC"]},{"key":"zusatz","label":"Variant","kind":"text"},{"key":"hersteller","label":"Manufacturer","kind":"text"},{"key":"farbe_name","label":"Colour","kind":"text"},{"key":"farbe_hex","label":"Colour value","kind":"color"},{"key":"durchmesser_mm","label":"Diameter","kind":"number","unit":"mm","default":1.75},{"key":"temp_duese","label":"Nozzle temperature","kind":"number","unit":"°C"},{"key":"temp_bett","label":"Bed temperature","kind":"number","unit":"°C"}]'
+UPDATE categories SET fields = '[{"key":"material","label":"Material","kind":"select","options":["PLA","PLA Matte","PETG","PETG Matte","TPU","ABS","ASA","PA","PC"]},{"key":"zusatz","label":"Variant","kind":"text"},{"key":"hersteller","label":"Manufacturer","kind":"text"},{"key":"farbe_name","label":"Colour","kind":"text"},{"key":"farbe_hex","label":"Colour value","kind":"color"},{"key":"durchmesser_mm","label":"Diameter","kind":"number","unit":"mm","default":1.75},{"key":"temp_duese","label":"Nozzle temperature","kind":"range","unit":"°C"},{"key":"temp_bett","label":"Bed temperature","kind":"range","unit":"°C"}]'
 WHERE name = 'Filament';
 
 INSERT INTO items (id, item_type, name, category, location_id, quantity, min_quantity, unit, notes, attributes) VALUES
@@ -126,9 +126,9 @@ INSERT INTO items (id, item_type, name, category, location_id, quantity, min_qua
   (6, 'part', 'Ball bearing 608ZZ', 'Bearings', 1, 12, 4, 'pcs', NULL,
    '{"bezeichnung":"608ZZ","innendurchmesser_mm":8,"aussendurchmesser_mm":22,"breite_mm":7}'),
   (7, 'filament', 'PETG Black', 'Filament', 3, 930, 200, 'g', NULL,
-   '{"material":"PETG","hersteller":"eSUN","farbe_name":"Black","farbe_hex":"#1A1A1A","durchmesser_mm":1.75,"nenngewicht_g":1000,"leergewicht_g":250,"bruttogewicht_g":1180,"temp_duese":240,"temp_bett":80}'),
+   '{"material":"PETG","hersteller":"eSUN","farbe_name":"Black","farbe_hex":"#1A1A1A","durchmesser_mm":1.75,"nenngewicht_g":1000,"leergewicht_g":250,"bruttogewicht_g":1180,"temp_duese":"230–250","temp_bett":"70–80"}'),
   (8, 'filament', 'PLA Orange', 'Filament', 3, 165, 200, 'g', 'Almost empty – reorder',
-   '{"material":"PLA","hersteller":"Polymaker","farbe_name":"Orange","farbe_hex":"#F57C00","durchmesser_mm":1.75,"nenngewicht_g":1000,"leergewicht_g":230,"bruttogewicht_g":395,"temp_duese":210,"temp_bett":60}');
+   '{"material":"PLA","hersteller":"Polymaker","farbe_name":"Orange","farbe_hex":"#F57C00","durchmesser_mm":1.75,"nenngewicht_g":1000,"leergewicht_g":230,"bruttogewicht_g":395,"temp_duese":"200–220","temp_bett":"55–65"}');
 
 UPDATE items SET price = CASE id WHEN 1 THEN 0.08 WHEN 6 THEN 0.45 WHEN 7 THEN 22.99 WHEN 8 THEN 24.99 END
 WHERE id IN (1, 6, 7, 8);

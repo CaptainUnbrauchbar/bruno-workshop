@@ -418,7 +418,7 @@ interface FieldEditorProps {
   onToggleSummary: () => void;
 }
 
-const KINDS: FieldKind[] = ['text', 'number', 'select', 'color'];
+const KINDS: FieldKind[] = ['text', 'number', 'range', 'select', 'color'];
 
 function FieldEditor({
   draft,
@@ -441,7 +441,7 @@ function FieldEditor({
   const defaultError = errors[`field.${draft.id}.default`];
   const meta = [
     t.categoryForm.kinds[draft.kind],
-    draft.kind === 'number' && draft.unit.trim() ? draft.unit.trim() : null,
+    (draft.kind === 'number' || draft.kind === 'range') && draft.unit.trim() ? draft.unit.trim() : null,
     inSummary ? t.categoryForm.onCard : null,
   ]
     .filter(Boolean)
@@ -497,7 +497,7 @@ function FieldEditor({
             <div
               role="radiogroup"
               aria-labelledby={`${draft.id}-kind`}
-              className="grid grid-cols-4 gap-1 rounded-2xl bg-stone-100 p-1 dark:bg-stone-800"
+              className="grid grid-cols-3 gap-1 rounded-2xl bg-stone-100 p-1 dark:bg-stone-800"
             >
               {KINDS.map((kind) => (
                 <button
@@ -520,7 +520,7 @@ function FieldEditor({
             <p className="muted mt-1 text-sm">{t.categoryForm.kindHints[draft.kind]}</p>
           </div>
 
-          {draft.kind === 'number' && (
+          {(draft.kind === 'number' || draft.kind === 'range') && (
             <FormField label={t.categoryForm.unit} hint={t.categoryForm.optional}>
               {(field) => (
                 <>

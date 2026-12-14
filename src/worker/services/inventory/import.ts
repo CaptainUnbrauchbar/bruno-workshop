@@ -26,6 +26,7 @@ import {
   type InventoryTable,
   type ItemType,
 } from '../../../shared/inventory/schemas';
+import { upgradeAttributes, upgradeFieldDef } from '../../../shared/inventory/range';
 import { conflict, validationError, type ErrorDetail } from '../../lib/errors';
 import { nowIso } from '../common';
 import { ensureCategoryStatement } from './categories';
@@ -156,7 +157,15 @@ function check(data: InventoryImportData, prefix: string): Checked {
     addedCategories.push({ name, itemType, unit: itemType === 'filament' ? 'g' : DEFAULT_UNIT });
   }
 
-  return { locations, categories: data.categories, items: data.items, addedCategories };
+  // Files from before ranges (this app before the change, the former inventory app ≤ 1.0.0) hold the nozzle and bed
+  // temperature as plain numbers: convert them like migration 0006 does, so a restored backup matches.
+  const categories = data.categories.map((category) => ({
+    ...category,
+    fields: category.fields.map(upgradeFieldDef),
+  }));
+  const items = data.items.map((item) => ({ ...item, attributes: upgradeAttributes(item.attributes) }));
+
+  return { locations, categories, items, addedCategories };
 }
 
 /** JSON arrays of at most CHUNK_CHARS characters each (a single larger row gets its own chunk). */

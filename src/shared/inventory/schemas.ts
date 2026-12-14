@@ -270,9 +270,13 @@ export type LocationDetail = z.infer<typeof LocationDetailSchema>;
 // Categories
 // ---------------------------------------------------------------------------------------------------------
 
-export const FieldKindSchema = z.enum(['text', 'number', 'select', 'color']).meta({
+export const FieldKindSchema = z.enum(['text', 'number', 'range', 'select', 'color']).meta({
   id: 'FieldKind',
-  description: '`select` = text with suggestions from `options`; free input stays possible',
+  description:
+    '`select` = text with suggestions from `options`; free input stays possible. ' +
+    '`range` = a numeric range with an optional `unit`, stored as the text `"230–250"` (en dash) or `"240"` ' +
+    'when both ends are the same; the API also accepts `230-250`, `230 to 250` or a plain number and writes ' +
+    'the canonical form back',
 });
 export type FieldKind = z.infer<typeof FieldKindSchema>;
 
@@ -289,7 +293,7 @@ export const FieldDefSchema = z
       .min(1, { error: msg('label_empty') })
       .max(60),
     kind: FieldKindSchema,
-    unit: z.string().trim().min(1).max(20).optional().meta({ description: 'Only for `number`' }),
+    unit: z.string().trim().min(1).max(20).optional().meta({ description: 'Only for `number` and `range`' }),
     options: z
       .array(z.string().trim().min(1).max(100))
       .max(100)

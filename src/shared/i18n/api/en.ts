@@ -6,6 +6,7 @@ import type { CategoryIssue } from '../../inventory/categories';
 import { MAX_CATEGORY_FIELDS, MAX_SUMMARY_KEYS } from '../../inventory/categories';
 import { IMAGE_MAX_BYTES } from '../../inventory/images';
 import { CATEGORY_NAME_MAX_LENGTH, MAX_ATTRIBUTES, NAME_MAX_LENGTH } from '../../inventory/limits';
+import { RANGE_MAX_VALUE } from '../../inventory/range';
 import {
   ADMIN_PIN_MIN,
   MAX_COMMENT_LENGTH,
@@ -167,6 +168,8 @@ export const en = {
           return `“${issue.key}” is built into filament categories`;
         case 'default_not_number':
           return 'The default must be a number';
+        case 'default_not_range':
+          return 'The default must be a range like 230–250';
         case 'default_not_color':
           return 'The default must be a colour like #1A1A1A';
         case 'default_not_text':
@@ -182,6 +185,9 @@ export const en = {
     itemNotFound: (id: number) => `Item #${id} not found.`,
     locationMissing: (id: number) => `Location #${id} does not exist.`,
     unknownLocation: 'Unknown location',
+    rangeInvalid: (label: string) =>
+      `“${label}” must be a range like 230–250 (or a single number), from 0 to ${RANGE_MAX_VALUE}.`,
+    rangeInvalidShort: 'Expected a range like 230–250 or a single number',
     nameMissingFilament: 'Name missing: give `name` or `material`/`farbe_name`',
     estimatedStock: (name: string) =>
       `“${name}” has an estimated stock (low/medium/high) instead of a count. Set the level via PATCH ` +
