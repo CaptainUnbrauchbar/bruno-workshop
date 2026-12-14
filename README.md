@@ -1,157 +1,201 @@
-# Druckwarteschlange
+# Print Queue
 
 [![CI](https://github.com/CaptainUnbrauchbar/printing-queue-app/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/CaptainUnbrauchbar/printing-queue-app/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/CaptainUnbrauchbar/printing-queue-app?label=Release)](https://github.com/CaptainUnbrauchbar/printing-queue-app/releases)
-[![Lizenz: MIT](https://img.shields.io/badge/Lizenz-MIT-blue.svg)](LICENSE)
+[![Licence: MIT](https://img.shields.io/badge/Licence-MIT-blue.svg)](LICENSE)
 [![Node.js ≥ 24](https://img.shields.io/badge/Node.js-%E2%89%A5%2024-5fa04e?logo=nodedotjs&logoColor=white)](https://nodejs.org)
 [![Cloudflare Workers](https://img.shields.io/badge/Cloudflare-Workers-f38020?logo=cloudflare&logoColor=white)](https://developers.cloudflare.com/workers/)
 [![TypeScript strict](https://img.shields.io/badge/TypeScript-strict-3178c6?logo=typescript&logoColor=white)](tsconfig.base.json)
-[![KI-unterstützt: Claude Code](https://img.shields.io/badge/KI--unterst%C3%BCtzt-Claude%20Code-d97757?logo=claude&logoColor=white)](#ki-hinweis)
+[![AI-assisted: Claude Code](https://img.shields.io/badge/AI--assisted-Claude%20Code-d97757?logo=claude&logoColor=white)](#ai-note)
 
-Mobile-first Web-App (PWA) für Druckaufträge an einen 3D-Drucker und einen Papierdrucker. Freunde melden sich
-mit Name und PIN an, reichen Aufträge ein und sehen ihren Platz in der Warteschlange; der Admin druckt, meldet
-fertig und verwaltet die Zugänge. Die Oberfläche gibt es auf Englisch und Deutsch; jede Person wählt ihre Sprache
-im Konto, Push-Nachrichten kommen in dieser Sprache.
+Mobile-first web app (PWA) for print jobs on a 3D printer and a paper printer, with a workshop inventory behind
+it. Friends sign in with a name and a PIN, submit jobs and see their place in the queue; the admin prints, marks
+jobs as done and manages the accounts. Admins also get the inventory: parts and filament spools, what is where,
+how much is left and what is running low. The job form offers exactly the filament that is in stock.
 
-Läuft als ein einziger Cloudflare Worker (API + App) mit D1 als Datenbank und R2 für Dateien – im kostenlosen
-Tarif.
+The interface comes in English and German; every person chooses their language in the account, and push
+notifications arrive in that language.
 
-| Meine Aufträge | Neuer Auftrag | Verlauf | Warteschlange (Admin) |
+It runs as a single Cloudflare Worker (API + app) with D1 as the database and R2 for files and photos – on the
+free plan.
+
+**Jobs – for everyone**
+
+| My jobs | New job | History | Queue (admin) |
 | :---: | :---: | :---: | :---: |
-| <img src="docs/screenshots/meine-auftraege.png" alt="Meine Aufträge mit Platz in der Warteschlange und Hinweis auf einen abholbereiten Auftrag" width="200"> | <img src="docs/screenshots/neuer-auftrag.png" alt="Neuer Auftrag mit hochgeladenem 3D-Modell, vorrätigen Materialien und Kostenschätzung" width="200"> | <img src="docs/screenshots/verlauf.png" alt="Verlauf eines Auftrags mit Nachrichten zwischen Admin und Besteller, dunkles Design" width="200"> | <img src="docs/screenshots/warteschlange.png" alt="Warteschlange des Admins mit Schnellaktionen, dunkles Design" width="200"> |
+| <img src="docs/screenshots/my-jobs.png" alt="My jobs with the place in the queue and a hint about a job that is ready for pickup" width="200"> | <img src="docs/screenshots/new-job.png" alt="New job with an uploaded 3D model, the materials in stock and a cost estimate" width="200"> | <img src="docs/screenshots/history.png" alt="History of a job with messages between the admin and the person who ordered it, dark theme" width="200"> | <img src="docs/screenshots/queue.png" alt="The admin's queue with quick actions and the navigation of an admin, dark theme" width="200"> |
 
-## Funktionen
+**Inventory – for admins**
 
-- **Aufträge** für 3D- und Papierdruck mit Beschreibung, Links, Wunschtermin und Dateien (STL/3MF/OBJ/STEP,
-  Fotos, PDFs), je Drucker eine eigene Warteschlange mit Platzanzeige
-- **3D-Vorschau** der Modelle im Browser (three.js), Volumen und Maße für die Filamentschätzung
-- **Filament aus der Inventar-App**: nur vorrätige Materialien und Farben zur Auswahl, gezielte Rollenwahl mit
-  Foto, Kostenschätzung und Abzug des Verbrauchs beim Fertigmelden
-- **Verlauf** je Auftrag mit Nachrichten und Statuswechseln, **Web-Push-Benachrichtigungen** (ohne Bibliothek)
-- **API-Tokens** für Skripte und KI-Agenten; so eingereichte Aufträge sind nachrangig
-- **Zweisprachig** (Englisch, Deutsch): Standardsprache je Instanz, eigene Wahl je Konto, Fehlermeldungen der API
-  nach `Accept-Language`
-- **Admin**: Status, Reihenfolge, Zugänge, Speicherübersicht, Export und wöchentliche Backups
-- **Aufbewahrung**: Dateien abgeschlossener Aufträge werden nach 90 Tagen automatisch gelöscht
-- Login mit Name + PIN, Sessions in D1, gestaffelte Login-Sperre gegen Durchprobieren
-- Installierbar als App, Hell/Dunkel, Akzentfarbe wählbar, lesend auch offline
+| Inventory | Filament spool | Edit a spool | Location |
+| :---: | :---: | :---: | :---: |
+| <img src="docs/screenshots/inventory.png" alt="Inventory list with quick buttons for the quantity, the badge “Running low”, search and filters" width="200"> | <img src="docs/screenshots/spool.png" alt="Filament spool with remaining weight, fill level in the colour of the filament and its properties" width="200"> | <img src="docs/screenshots/edit-spool.png" alt="Form of a spool with purchase price, nominal weight and price per kg, dark theme" width="200"> | <img src="docs/screenshots/location.png" alt="Location with its sub-locations and the items in it, dark theme" width="200"> |
 
-## Technik
+The screenshots show the sample data of the repo (`db/seed.sql`), plus a test cube uploaded and two messages
+written for the pictures. The names and texts of the sample data are German; the interface around them is the
+English one.
 
-Cloudflare Workers + Static Assets · [Hono](https://hono.dev) mit zod-OpenAPI · D1 (SQLite) · R2 · React 19 ·
-React Router · TanStack Query · Tailwind CSS 4 · Vite mit `@cloudflare/vite-plugin` · Vitest (Node und workerd)
+## Features
 
-## Lokal starten
+**Jobs**
 
-Voraussetzungen: Node.js 24 oder neuer (entwickelt mit Node 26) und npm. Ein Cloudflare-Konto braucht es nur
-zum Deployen.
+- **Jobs** for 3D and paper printing with a description, links, a wanted-by date and files (STL/3MF/OBJ/STEP,
+  photos, PDFs); one queue per printer, with the place shown
+- **3D preview** of the models in the browser (three.js), volume and dimensions for the filament estimate
+- **Filament from the inventory**: only the materials and colours in stock to choose from, a specific spool with
+  its photo, a cost estimate, and the usage is taken off the spool when the job is marked as done
+- **History** per job with messages and status changes, **web push notifications** (without a library)
+- **API tokens** for scripts and AI agents; jobs submitted that way have lower priority
+- **Retention**: files of finished jobs are deleted automatically after 90 days, the jobs stay in the archive
+
+**Inventory (admins only)**
+
+- **Parts and filaments** with categories, own fields per category (thread, length, material …) and the most
+  important values as chips on the card; search across name, values and location, filter for “Running low”
+- **Stock** counted with quick buttons and a minimum, or estimated (Low / Medium / High) for small parts nobody
+  counts
+- **Weighing filament spools:** from the gross weight the app works out the remaining weight and the fill level;
+  empty weights of common manufacturers are built in. The name comes from material, variant and colour
+  (“PLA Basic Weiß”)
+- **Locations** as a tree: shelf › box › compartment
+- **Costs:** purchase price per part or spool, price per kg and the value of what is left
+- **Photos** (shrunk in the browser), **QR labels** for items and locations (A4 sheet, label printer, mini) and a
+  **QR scanner** in the browser
+- **Import from a file:** takes an export or backup of this app, or the export of the former inventory app, and
+  keeps every number – printed labels stay valid
+
+**For both**
+
+- **Bilingual** (English, German): a default language per instance, an own choice per account, error messages of
+  the API by `Accept-Language`
+- **Admin**: status, order of the queue, accounts, storage overview, export and weekly backups of jobs and
+  inventory
+- Sign-in with name + PIN, sessions in D1, a staged lock against guessing; admins need a PIN or password of at
+  least 8 characters
+- Installable as an app, light/dark, accent colour of your choice, readable offline
+
+## Stack
+
+Cloudflare Workers + Static Assets · [Hono](https://hono.dev) with zod-OpenAPI · D1 (SQLite) · R2 · React 19 ·
+React Router · TanStack Query · Tailwind CSS 4 · Vite with `@cloudflare/vite-plugin` · Vitest (Node and workerd)
+
+## Run locally
+
+Requirements: Node.js 24 or newer (developed with Node 26) and npm. A Cloudflare account is only needed for
+deploying.
 
 ```bash
 npm install
-npm run db:reset   # lokale D1 anlegen, migrieren, Beispieldaten einspielen
+npm run db:reset   # create the local D1, apply the migrations, load the sample data
 npm run dev        # http://localhost:5174
 ```
 
-Zugänge der Beispieldaten: **Admin / 1234**, Max / 1111, Lea / 2222 (Tom / 3333 ist deaktiviert).
+Accounts of the sample data: **Admin / 1234**, Max / 1111, Lea / 2222 (Tom / 3333 is deactivated). The sample
+data has eight jobs, three locations and eight items, two of them filament spools; the job form therefore offers
+PETG and PLA. Without any filament in the inventory it offers the usual materials with typical prices.
 
-### Inventar-App (optional)
+Optional: copy `.dev.vars.example` to `.dev.vars` to set `PUBLIC_BASE_URL`, the address printed into the QR
+labels – for example the address of your machine in the local network for a test with a phone.
 
-Die Filamentauswahl kann vorrätige Spulen, Preise und Fotos aus der
-[Inventar-App](https://github.com/CaptainUnbrauchbar/inventory-app) lesen und beim Fertigmelden den Verbrauch
-abziehen. Sie ist als Git-Submodul unter `inventory-app/` eingebunden und wird nur auf Wunsch mitgeladen:
+## Configure
 
-```bash
-git clone --recurse-submodules https://github.com/CaptainUnbrauchbar/printing-queue-app.git
-# oder in einem bestehenden Klon:
-git submodule update --init
-```
-
-Die Inventar-App nach ihrer eigenen Anleitung starten (läuft auf Port 5173), dann hier `.dev.vars.example` nach
-`.dev.vars` kopieren und ausfüllen. Ohne Inventar-App funktioniert alles mit den üblichen Materialien und typischen
-Preisen. Anbindung im Deploy: [docs/DEPLOY.md](docs/DEPLOY.md#inventar-app-anbinden).
-
-## Anpassen
-
-Einstellungen für die eigene Instanz stehen in [`app.config.ts`](app.config.ts) im Hauptverzeichnis:
+The settings of your own instance are in [`app.config.ts`](app.config.ts) in the root folder:
 
 ```ts
 const config: AppConfig = {
-  language: 'en', // Standardsprache: 'en' (English) oder 'de' (Deutsch)
-  // appName: 'Print Queue', // Browser-Tab, Kopfzeile, Anmeldung, Installationsdialog
-  // shortName: 'Print', // Name unter dem App-Icon auf dem Homescreen
-  // queueTitle: 'Queue', // Überschrift der Warteschlange (Admin)
-  accentColor: 'amber', // Akzentfarbe
+  language: 'en', // default language: 'en' (English) or 'de' (German)
+  // appName: 'Print Queue', // browser tab, header, sign-in, install dialog
+  // shortName: 'Print', // name below the app icon on the home screen
+  // queueTitle: 'Queue', // heading of the queue (admin)
+  // inventoryTitle: 'Inventory', // heading of the inventory list (admin)
+  accentColor: 'amber', // accent colour
 };
 ```
 
-- **`language`** – Standardsprache der Instanz: vor der Anmeldung, für alle, die im Konto (Mehr › Konto › Sprache)
-  nichts anderes wählen, für Push-Nachrichten an sie und für Fehlermeldungen an Skripte ohne `Accept-Language`.
-  Datumsangaben stehen in beiden Sprachen als TT-MM-JJJJ.
-- **Namen** – optional. Weggelassen folgen sie der Sprache („Print Queue“ / „Druckwarteschlange“, „Print“ /
-  „Drucken“, „Queue“ / „Warteschlange“); gesetzt gelten sie fest in jeder Sprache. `shortName` am besten höchstens
-  etwa 12 Zeichen, sonst kürzt das Handy ihn. Titel, Name und Beschreibung im Installationsdialog (Manifest) und in
-  `index.html` kommen aus der Standardsprache.
-- **`accentColor`** – Akzentfarbe für Buttons, Auswahl, Hervorhebungen und das App-Icon. Erlaubt sind die bunten
-  Farben der [Tailwind-Palette](https://tailwindcss.com/docs/colors): `red`, `orange`, `amber` (Standard, Gelb),
-  `yellow`, `lime`, `green`, `emerald`, `teal`, `cyan`, `sky`, `blue`, `indigo`, `violet`, `purple`, `fuchsia`,
-  `pink`, `rose`. Die Statusfarben (im Druck blau, abholbereit grün, abgelehnt rot) und gelbe Warnhinweise bleiben
-  unabhängig davon gleich. Für das App-Icon (Homescreen, Favicon) danach einmal `npm run pwa-assets` ausführen und
-  die neuen Icons in `public/` committen.
+- **`language`** – the default language of the instance: before sign-in, for everyone who does not choose
+  another one in the account (More › Account › Language), for push notifications to them and for error messages
+  to scripts without `Accept-Language`. The language of the browser plays no role. Dates are written as
+  DD-MM-YYYY in both languages. Data stays as it was entered – names of items, categories and field labels; only
+  the built-in category “Sonstiges” is shown as “Other” in English. The starter categories of a new database
+  (Schrauben, Muttern …) are German and can be renamed.
+- **Names** – optional. Left out, they follow the language (“Print Queue” / “Druckwarteschlange”, “Print” /
+  “Drucken”, “Queue” / “Warteschlange”, “Inventory” / “Inventar”); set, they apply as they are in every language.
+  `shortName` should have about 12 characters at most, otherwise the phone cuts it off. Title, name and
+  description in the install dialog (manifest) and in `index.html` come from the default language.
+- **`accentColor`** – the accent colour of buttons, selections, highlights and the app icon. Allowed are the
+  colourful ones of the [Tailwind palette](https://tailwindcss.com/docs/colors): `red`, `orange`, `amber`
+  (default, yellow), `yellow`, `lime`, `green`, `emerald`, `teal`, `cyan`, `sky`, `blue`, `indigo`, `violet`,
+  `purple`, `fuchsia`, `pink`, `rose`. The status colours (printing blue, ready for pickup green, rejected red),
+  the badge “Running low” (red), yellow warnings and the traffic light of the estimated stock stay the same
+  whatever you choose. For the app icon (home screen, favicon) run `npm run pwa-assets` once afterwards and
+  commit the new icons in `public/`.
 
-**Eigene Werte, die nicht ins Repo sollen** (etwa persönliche Namen), kommen in eine Datei `app.config.local.json`
-neben `app.config.ts`. Sie ist in `.gitignore` eingetragen und überschreibt nur die angegebenen Felder:
+**Own values that should not be in the repo** (personal names, for example) go into a file
+`app.config.local.json` next to `app.config.ts`. It is listed in `.gitignore` and overrides only the fields it
+names:
 
 ```json
-{ "language": "de", "shortName": "Mein Drucker", "queueTitle": "Druckerei bei Tom" }
+{ "language": "de", "shortName": "My printer", "queueTitle": "Print shop", "inventoryTitle": "Storage" }
 ```
 
-Beim Release über GitHub Actions gibt es die Datei nicht; dort übernimmt die GitHub-Variable `APP_CONFIG_JSON` mit
-demselben Inhalt diese Rolle (siehe [docs/DEPLOY.md](docs/DEPLOY.md#releases-automatisch-per-tag)).
+A release through GitHub Actions does not have that file; there the GitHub variable `APP_CONFIG_JSON` with the
+same content takes its place (see [docs/DEPLOY.md](docs/DEPLOY.md#releases-automatically-by-tag)).
 
-Änderungen gelten ab dem nächsten Build bzw. Deploy; `npm run dev` startet bei Änderungen an `app.config.ts` von
-selbst neu, nach Änderungen an `app.config.local.json` einmal neu starten. Ein unbekannter Farbname, ein Tippfehler
-im Feldnamen, eine unbekannte Sprache oder ein leerer Name bricht den Build mit einer Erklärung ab.
+Changes apply from the next build or deploy; `npm run dev` restarts by itself when `app.config.ts` changes, after
+a change to `app.config.local.json` restart it once. An unknown colour name, a typo in a field name, an unknown
+language or an empty name stops the build with an explanation.
 
-## Befehle
+If the app runs under a domain of your own, put its address as `PUBLIC_BASE_URL` into `wrangler.jsonc`, so that
+the QR labels point to it ([docs/DEPLOY.md](docs/DEPLOY.md#the-address-in-the-qr-labels)).
 
-| Befehl | |
+## Commands
+
+| Command | |
 | --- | --- |
-| `npm run dev` | Vite + Worker lokal (wendet vorher ausstehende Migrationen an) |
-| `npm run db:reset` | Lokale DB und Dateien zurücksetzen (Dev-Server vorher beenden) |
-| `npm run typecheck` | TypeScript für Shared, Client, Worker und Tests |
-| `npm run test` | Unit-Tests (Node) und API-Tests (workerd mit lokaler D1/R2) |
-| `npm run format` / `format:check` | Prettier anwenden bzw. prüfen |
-| `npm run build` / `preview` | Produktions-Build, lokal wie in Produktion (mit Service Worker) |
-| `npm run deploy` | Build + `wrangler deploy` |
-| `npm run pwa-assets` | App-Icons in der Akzentfarbe aus `app.config.ts` neu erzeugen |
-| `npm run user:create -- --name "…" --admin [--remote]` | Admin anlegen oder PIN zurücksetzen |
+| `npm run dev` | Vite + Worker locally (applies pending migrations first) |
+| `npm run db:reset` | Reset the local database, files and photos (stop the dev server first) |
+| `npm run typecheck` | TypeScript for shared code, client, worker and tests |
+| `npm run test` | Unit tests (Node) and API tests (workerd with a local D1/R2) |
+| `npm run format` / `format:check` | Apply or check Prettier |
+| `npm run build` / `preview` | Production build; run it locally as in production (with the service worker) |
+| `npm run deploy` | Build + `wrangler deploy` (otherwise by tag `v*`, see [Releases](docs/DEPLOY.md#releases-automatically-by-tag)) |
+| `npm run pwa-assets` | Generate the app icons in the accent colour of `app.config.ts` |
+| `npm run user:create -- --name "…" --admin [--remote]` | Create an admin or reset a PIN |
 
-## Dokumentation
+## Documentation
 
-- [docs/DEPLOY.md](docs/DEPLOY.md) – Ersteinrichtung auf Cloudflare, Inventar-Anbindung, Releases per Tag, Updates,
-  Fehlerhilfe
-- [docs/API.md](docs/API.md) – API mit curl-Beispielen; vollständig als OpenAPI unter `GET /api/openapi.json`
-- [docs/AGENT.md](docs/AGENT.md) – Anleitung zum Weitergeben an KI-Agenten mit API-Token
-- [CLAUDE.md](CLAUDE.md) – Architektur, Datenmodell und Konventionen im Detail
+- [docs/DEPLOY.md](docs/DEPLOY.md) – first-time setup on Cloudflare, phone, releases by tag, updates, backups,
+  troubleshooting, and what to do when you come from the two separate apps
+- [docs/API.md](docs/API.md) – the API with curl examples; complete as OpenAPI at `GET /api/openapi.json`
+- [docs/AGENT.md](docs/AGENT.md) – instructions to hand to an AI agent together with an API token
+- [CLAUDE.md](CLAUDE.md) – architecture, data model and conventions in detail
 
-## Aufbau
+## Structure
 
 ```
-src/shared/   zod-Schemas (Validierung, Typen, OpenAPI), Regeln, Materialkatalog – für Client und Worker
-src/worker/   Hono-API: routes/ (HTTP) → services/ (Logik + SQL) → D1/R2, dazu Cron für Aufräumen und Backups
-src/client/   React-App: pages/, components/, api/ (Queries), lib/ (DOM-freie Logik)
-migrations/   D1-Migrationen        db/   Beispieldaten        test/   Unit- und API-Tests
-app.config.ts Einstellungen der eigenen Instanz (Namen, Akzentfarbe)
-inventory-app/  Inventar-App als Git-Submodul (optional)
+src/shared/   zod schemas (validation, types, OpenAPI), rules, material catalogue – for client and worker
+src/worker/   Hono API: routes/ (HTTP) → services/ (logic + SQL) → D1/R2, plus the cron for clean-up and backups
+src/client/   React app: pages/, components/, api/ (queries), lib/ (DOM-free logic)
+migrations/   D1 migrations        db/   sample data        test/   unit and API tests
+app.config.ts settings of your own instance (language, names, accent colour)
 ```
 
-## KI-Hinweis
+The code of the inventory lives in folders named `inventory/` inside each of these.
 
-Dieses Projekt ist mit Unterstützung von KI entstanden: Große Teile des Codes, der Tests und der Dokumentation
-wurden mit [Claude Code](https://claude.com/claude-code) (Anthropic) erstellt, unter Anleitung und Verantwortung
-des Maintainers. Automatische Tests und CI sichern das Verhalten ab, trotzdem können Fehler enthalten sein. Prüfe
-den Code selbst, bevor du ihn für Wichtiges einsetzt; es gilt der Haftungsausschluss der [MIT-Lizenz](LICENSE).
+## Where the inventory comes from
 
-## Lizenz
+Until version 1 the inventory was an app of its own, in the sibling repository `inventory-app`. Version 2 brought
+its code into this repository together with its Git history, so `git log` and `git blame` still reach back to
+its beginnings. Its phase plan (`docs/PLAN.md`) was not carried over; it remains in the Git history of this
+repository and in the archived `inventory-app` repository.
+
+## AI note
+
+This project was built with the help of AI: large parts of the code, the tests and the documentation were
+written with [Claude Code](https://claude.com/claude-code) (Anthropic), under the guidance and responsibility of
+the maintainer. Automated tests and CI safeguard the behaviour, but mistakes are still possible. Check the code
+yourself before you rely on it for anything important; the disclaimer of the [MIT licence](LICENSE) applies.
+
+## Licence
 
 [MIT](LICENSE) © 2026 Florian Frankreiter

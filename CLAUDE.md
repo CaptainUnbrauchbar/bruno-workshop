@@ -1,330 +1,436 @@
-# Druckwarteschlange (PWA)
+# Print Queue with workshop inventory (PWA)
 
-Mobile-first Web-App (UI auf Englisch und Deutsch) für Druckaufträge an einen 3D-Drucker und einen normalen
-(Papier-)Drucker. Freunde melden sich mit Name + PIN an, reichen Aufträge ein (Beschreibung, optional Links,
-STL/3MF/OBJ/STEP mit 3D-Vorschau, Fotos, PDFs, Filament aus der Inventar-App) und sehen ihren Platz in der
-Warteschlange. Je Auftrag ein Verlauf mit Nachrichten, Push-Benachrichtigungen, API-Tokens für Skripte/Agenten.
-Der Admin legt Zugänge an und verwaltet alle Aufträge. Ein Cloudflare Worker liefert API + SPA, Daten in D1
-(SQLite), Dateien in R2.
+Mobile-first web app (UI in English and German) for print jobs on a 3D printer and an ordinary (paper) printer,
+with a workshop inventory as a section only admins can see and call. Friends sign in with name + PIN, submit jobs
+(description, optional links, STL/3MF/OBJ/STEP with a 3D preview, photos, PDFs, filament from the inventory) and
+see their place in the queue. Every job has a history with messages; there are push notifications and API tokens
+for scripts and agents. The admin creates the accounts, manages all jobs and keeps the inventory: parts and
+filament spools with locations, categories, photos and QR labels. One Cloudflare Worker serves API + SPA, data in
+D1 (SQLite), files and photos in R2.
 
-Aufgebaut nach dem Schema der Inventar-App im Nachbarordner `../inventory-app` (gleicher Stack, gleiches Design,
-gleiche Konventionen). Wenn dort etwas verbessert wird, lohnt oft ein Blick, ob es hier auch passt.
-Für andere ist sie als Git-Submodul `inventory-app/` eingebunden. In dieser Arbeitskopie bleibt der Ordner bewusst
-leer (`submodule.inventory-app.update = none` in `.git/config`, nicht klonen); gearbeitet wird im Nachbarordner.
-`npm run inventory:update` setzt den Submodul-Stand ohne Klon auf den neuesten Commit von deren `main` (danach
-committen) – sinnvoll, nachdem dort etwas gepusht wurde, das diese App braucht.
+The inventory was an app of its own until version 1 (`inventory-app`, same stack, same design, same conventions).
+Version 2 brought it into this repo with its Git history (subtree merge, then moved into place), so `git log` and
+`git blame` reach back to its beginnings. Its phase plan (`docs/PLAN.md` there) was not carried over; it stays in
+the Git history of this repo and in the archived inventory-app repo.
 
-> **Inventory merge (branch `feat/inventory-merge`, 2026-12-13):** The former inventory-app is being merged into this
-> app as a section only admins can reach (plan and binding decisions: `docs/MIGRATION.md` in the main repo). Done:
-> the backend – worker, shared code, database, tests (section "Inventory" below). Open: the client UI. Its sources
-> still lie under `_inventory/` (inventory-app with its history, brought in as a subtree) together with the
-> inventory's build files and docs; nothing in there is built or tested from here.
->
-> **Status (2026-12-13):** v1.0.0 (intern „Version 2“) live auf Cloudflare (Verlauf, Web Push, 3D-Vorschau, Filament mit
-> Inventar-Anbindung und Spulenfotos, Aufbewahrungsfrist + Backups, API-Tokens, gehärtete Login-Sperre,
-> nachrangige API-Aufträge, Materialauswahl nach Vorrat). Vorbereitet für ein öffentliches Repo: MIT-Lizenz,
-> README mit Screenshots und KI-Hinweis, Akzentfarbe in `app.config.ts`, Inventar-App als Submodul. Öffentliches
-> GitHub-Repo mit CI, Release-Workflow und Dependabot. Push-Empfang auf echten Geräten ist noch ungetestet. Mehrsprachigkeit (Englisch
-> als öffentlicher Standard, Deutsch; Sprache je Konto) auf Branch `feat/mehrsprachigkeit`, noch nicht released.
+> **Status (2026-12-14):** v1.0.0 is live on Cloudflare (history, web push, 3D preview, filament choice with spool
+> photos, retention + backups, API tokens, hardened sign-in lock, low-priority API jobs, choice of material by
+> stock). Version 2.0.0 is prepared on the branch `feat/inventory-merge` and not released yet. It is the first
+> release with the two languages (English as the public default, German; a language per account), the app names
+> in `app.config.ts`, the inventory as an admin section with its data import, and the longer secret for admins.
+> Public GitHub repo with CI, release workflow and Dependabot. Receiving push messages on real devices is still
+> untested.
 
-## Arbeitsweise
+## How to work here
 
-- **main ist geschützt** (Ruleset „main push protected“, wie im Inventar): nur per Pull Request (0 Freigaben
-  nötig), Pflicht-Checks `check (Node 24)` und `check (Node lts/*)` aus der CI, kein Force-Push, kein Löschen;
-  Repository-Admins dürfen umgehen. `.github/CODEOWNERS` fragt den Maintainer nur als Reviewer an. Änderungen
-  deshalb auf einem Branch committen; Push, Pull Request und Merge nur nach Rückfrage. Deployt wird erst, was auf
-  main ist (Release-Tag), nicht aus Branches.
-- **Releases:** Jeder gepushte Tag `v*` deployt über `.github/workflows/release.yml` (Version in `package.json` muss
-  zum Tag passen, prüft, spielt D1-Migrationen ein, deployt, legt dann das GitHub-Release mit der Tag-Nachricht an).
-  Ablauf: `npm version X.Y.Z --no-git-tag-version`, committen, `git tag -a vX.Y.Z -m "…"`. Pushen nur nach
-  Rückfrage; Migrationen, die Daten löschen, vor dem Tag mit dem Nutzer klären. Secrets bei GitHub:
-  `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` (docs/DEPLOY.md). Im Repo aktiv: Dependabot (Warnungen,
-  Sicherheits-Updates, wöchentliche Updates ohne Major des Vite-Plugins), Secret Scanning mit Push-Schutz, CodeQL.
+- **main is protected** (ruleset “main push protected”): only by pull request (0 approvals needed), required
+  checks `check (Node 24)` and `check (Node lts/*)` from the CI, no force push, no deletion; repository admins may
+  bypass. `.github/CODEOWNERS` only requests the maintainer as a reviewer. So commit changes on a branch; push,
+  pull request and merge only after asking. Only what is on main gets deployed (release tag), never a branch.
+- **Releases:** every pushed tag `v*` deploys through `.github/workflows/release.yml` (the version in
+  `package.json` must match the tag; it checks, applies the D1 migrations, deploys and then creates the GitHub
+  release with the tag message). Procedure: `npm version X.Y.Z --no-git-tag-version`, commit,
+  `git tag -a vX.Y.Z -m "…"`. Push only after asking; clear migrations that delete data with the maintainer before
+  the tag. Secrets at GitHub: `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` (docs/DEPLOY.md). Active in the
+  repo: Dependabot (alerts, security updates, weekly updates without majors of the Vite plugin), secret scanning
+  with push protection, CodeQL.
+- **Language:** the working language is English – docs, comments, commit messages. Talk to the maintainer in the
+  language they write in (usually German).
+- Development machine: Windows 11. npm scripts must work on every platform: Node scripts in `scripts/` instead of
+  `rm -rf`, and no Bash syntax in `package.json`.
+- Before finishing a change: `npm run format:check`, `npm run typecheck`, `npm run test` (the CI runs these and
+  the build); check UI changes in the browser.
+- When the API changes, update `docs/API.md` and `docs/AGENT.md` with it.
+- npm 11 runs install scripts only for packages listed in `allowScripts` (package.json); currently `workerd` and
+  `esbuild`. Check a new package with an install script first, then approve it with
+  `npm install-scripts approve`.
+- Wrangler shows an advertising banner for the `cf` CLI; `WRANGLER_HIDE_BANNER=true` hides it. Do not install or
+  run `cf` without asking.
 
-- Mit dem Nutzer Deutsch sprechen.
-- Entwicklungsrechner: Windows 11. npm-Skripte müssen plattformübergreifend sein: Node-Skripte in
-  `scripts/` statt `rm -rf` und keine Bash-Syntax in `package.json`.
-- Vor dem Abschluss einer Änderung: `npm run typecheck`, `npm run test`, bei UI-Änderungen im Browser prüfen.
+## Architecture
 
-## Architektur
-
-- **Ein Worker, eine Origin.** Hono-API unter `/api/*`; die React-SPA wird als Workers Static Assets
-  ausgeliefert (`not_found_handling: single-page-application`, `run_worker_first: ["/api/*"]`). Kein CORS.
-  (Cloudflare empfiehlt Workers + Static Assets statt Pages Functions; Deploy per `wrangler deploy`.)
-- **Lokale Entwicklung:** `@cloudflare/vite-plugin`. `npm run dev` startet Vite (HMR) und den Worker in
-  workerd mit lokaler D1 und lokalem R2 (Zustand in `.wrangler/state`). Einzige Konfig: `wrangler.jsonc`.
-  Das Plugin ist auf `~1.72` festgelegt (2.x liest nur noch `cloudflare.config.ts`); deshalb darf
-  `compatibility_date` nicht neuer sein als dessen workerd (aktuell `2026-12-01`).
-- **Env-Typen:** `worker-configuration.d.ts` wird mit `npm run cf-typegen` erzeugt (nach jeder Änderung an
-  `wrangler.jsonc`, und erst wenn `src/worker/index.ts` existiert, sonst fehlt `mainModule`). Keine
-  Pflicht-Secrets: Nutzer und PIN-Hashes stehen in D1, VAPID-Schlüssel erzeugt die App selbst (`app_settings`).
-  Optional und deshalb in `src/worker/env.ts` von Hand typisiert: Secret `INVENTORY_API_TOKEN`, Service Binding
-  `INVENTORY` (steht in `wrangler.jsonc`, gilt im Typ trotzdem als optional; die API-Tests lassen ihn weg).
-  Variable `INVENTORY_URL` (leer = aus) steht in `wrangler.jsonc`, lokal per `.dev.vars`. These three belong to the
-  old HTTP integration and go away one release after the switch-over. New with the merge: R2 bucket `IMAGES`
-  (`inventory-images`, the photos of the inventory) and the variable `PUBLIC_BASE_URL` (base of the QR labels).
-- **Inventory (admin section, merged from inventory-app):** Locations (a tree), categories (fields of the form,
-  unit, chips) and items (parts and filament spools) with photos in the bucket `IMAGES`. Code in folders named
-  `inventory`: `src/shared/inventory/`, `src/worker/routes/inventory/`, `src/worker/services/inventory/`,
-  `test/api/inventory/`, `test/unit/inventory/`. Rules of the domain as in the inventory-app (see
-  `_inventory/CLAUDE.md` until its docs are merged): filament `quantity` = net weight in g, kept in sync with
-  `bruttogewicht_g`; "bald leer"; estimated stock; items refer to their category by name (case-insensitive);
-  "Filament" and "Sonstiges" are built in.
-  - **Access:** every route is under `/api/admin/inventory/…`, so the one rule `app.use('/api/admin/*',
-    requireAdmin)` protects it. `test/api/inventory/access.test.ts` takes every inventory route from the OpenAPI
-    document and expects 401 without sign-in and 403 for a non-admin (session and token). New inventory routes go
-    into `routes/inventory/` with a path under that prefix and a tag starting with `Inventar`. Scripts and agents
-    use a `pq_` token of an admin.
-  - **Messages:** section `inventory` of the API catalogs (`m.inventory.itemNotFound(id)`), own zod messages under
-    `inventory.validation`. In an issue they carry the prefix `inventory.` (`msg()` in
+- **One Worker, one origin.** Hono API under `/api/*`; the React SPA is served as Workers Static Assets
+  (`not_found_handling: single-page-application`, `run_worker_first: ["/api/*"]`). No CORS. (Cloudflare
+  recommends Workers + Static Assets over Pages Functions; deploy with `wrangler deploy`.)
+- **Local development:** `@cloudflare/vite-plugin`. `npm run dev` starts Vite (HMR) and the Worker in workerd with
+  a local D1 and local R2 (state in `.wrangler/state`). The only configuration is `wrangler.jsonc`. The plugin is
+  pinned to `~1.72` (2.x only reads `cloudflare.config.ts`); therefore `compatibility_date` must not be newer
+  than its workerd (currently `2026-12-01`).
+- **Bindings and env types:** D1 `DB` (database `printqueue`), R2 `FILES` (bucket `printqueue-files`: files of the
+  jobs under `jobs/`, backups under `backups/`), R2 `IMAGES` (bucket `inventory-images`: photos of the inventory
+  under `items/`; it is the bucket of the former inventory-app, bound as it is, so stored keys stay valid) and the
+  variable `PUBLIC_BASE_URL` (base address in the QR labels, empty = the address of the app; locally through
+  `.dev.vars`). `worker-configuration.d.ts` is generated with `npm run cf-typegen` (after every change to
+  `wrangler.jsonc`, and only once `src/worker/index.ts` exists, otherwise `mainModule` is missing). No required
+  secrets: users and PIN hashes are in D1, and the app generates its VAPID keys itself (`app_settings`).
+- **Layers in the Worker:** `routes/` (HTTP, validation with zod) → `services/` (logic + SQL) → D1/R2. Services
+  import nothing from Hono, so that they stay usable outside HTTP (for an MCP server later, for example).
+- **Shared code:** `src/shared/` (zod schemas; printers, statuses, permissions, file rules and retention in
+  `jobs.ts`; material catalogue and cost estimate in `filaments.ts`; formatting; `inventory/` with the schemas,
+  the category logic, the empty weights of spools, the filament calculation with the naming rule, and the price
+  calculation). It must use neither DOM nor Workers APIs. Permissions (`canViewJob`, `canEditJob`,
+  `canDeleteJob`, `canCommentJob`) are the same in client and Worker.
+- **Frontend:** React + React Router (library mode) + TanStack Query + Tailwind 4 + lucide-react. Lists:
+  `['jobs','mine']` (`GET /api/jobs`) and `['jobs','all']` (`GET /api/admin/jobs`, admins only), both refreshed
+  every 30 s. A single job `['job', id]` starts with the state from a list. After every change both lists are
+  loaded again (places shift). The filters of the admin list are in the URL. History `['events', id]` (30 s).
+  The job form, “More” and the users are chunks of their own (`React.lazy`), and so is three.js (only when the 3D
+  preview opens or a 3MF is uploaded). Every page of the inventory is a lazy chunk, too (see “Inventory in the
+  client”).
+- **Pages for admins:** `client/lib/access.ts` is the one rule of the client, as `requireAdmin` is for the API:
+  the shell (`AppShell`) asks `canOpen(role, pathname)` for every address and shows `AdminOnlyNotice` to everybody
+  else instead of the page. Admin pages are `/admin…`, every path of the inventory section (`INVENTORY_PATHS` in
+  `client/lib/inventory/routes.ts`) and `/more/data-transfer`. A page added to `INVENTORY_PATHS` is protected
+  without further ado. The API checks anyway; this is about a clear message and about friends not loading the
+  admin screens.
+- **Navigation:** friends have three entries (My jobs, New, More). Admins have five, which is what still fits
+  the tab bar of a phone: Queue, Mine, Inventory, Users, More. The inventory has one entry there; its own pages
+  (Items, Locations, Scan, Categories, Labels) are a row of tabs at the top of each of them (`SectionNav`), and
+  More › Inventory links to categories, labels, the scanner and the data transfer.
+- **Settings of the instance:** `app.config.ts` (in the repo: `language: 'en'`, `accentColor`, the names only as a
+  commented-out example), overridden by `app.config.local.json` (not in the repo, for personal values) and by the
+  environment variable `APP_CONFIG_JSON` (a GitHub variable in the release workflow). Loaded by
+  `scripts/load-app-config.ts`, checked in `scripts/app-config.ts` (without Node APIs, tested; a fixed list of
+  keys, because the names are optional). Do not write personal names into the repo. The names (`appName`,
+  `shortName`, `queueTitle`, `inventoryTitle`) are optional: left out, they follow the language
+  (`DEFAULT_APP_NAMES` in `src/shared/i18n/appNames.ts`); set, they apply as they are. The Vite plugin
+  `app-config` puts `<html lang>`, title, description and `<noscript>` into index.html (default language) and the
+  accent shades as `--accent-50 … 950` in a `<style>`; `@theme inline` in index.css turns them into the Tailwind
+  colour `accent`. Language and names reach client and Worker through `define` as `__APP_CONFIG__`
+  (`InstanceConfig`; `src/shared/i18n/instance.ts`: `INSTANCE`, `DEFAULT_LANGUAGE`; `client/lib/appConfig.ts`:
+  `appName()`, `queueTitle()`, `inventoryTitle()` in the active language); the manifest uses the default
+  language. `vitest.config.ts` defines `__APP_CONFIG__` for both test projects with `en`. `npm run pwa-assets`
+  colours `public/icon.svg` first (`scripts/icons.ts`) and also uses the colour as the icon background.
+- **Languages (i18n):** English and German, a module of our own without a library. Core:
+  `src/shared/i18n/core.ts` (languages, `pickLanguage`, numbers, plural, dates as DD-MM-YYYY with 24 h in both
+  languages, relative time), `src/client/i18n/store.ts`, `test/unit/i18n-core.test.ts`. Catalogs:
+  `src/shared/i18n/api/{en,de}.ts` (statuses, printers, kinds of files, errors, keys of the zod messages, push,
+  and the section `inventory`; for Worker and client) and `src/client/i18n/{en,de}.ts` (UI, one section per
+  area such as `jobs`, `form`, `filament`, `materials`, `adminJob`, and for the inventory `item`, `stock`,
+  `quantity`, `itemForm`, `categoryForm`, `labels`, `scan`, `transfer` …). `en.ts` is the source, `de.ts` has the
+  same shape through `satisfies` (a missing key is a type error). Components take `useT()`, code outside them
+  `getT()`; the API texts are under `t.api` in the client. Each language is a chunk of its own; `main.tsx` loads
+  the active one before the first render. Formatting in the active language goes through `client/lib/format.ts`
+  (`formatBytes`, `formatEuro`, `formatSize` …); DOM-free logic gets `t` or `lang` as a parameter. Which language:
+  the default of the instance (`language`), per account `users.language` (`PATCH /api/auth/me`, `null` =
+  default), in the browser `localStorage.language`; the language of the browser is never detected. After sign-in
+  and after `GET /api/auth/me` the client takes `language ?? default_language` (`applyLanguage` in
+  `api/queries.ts`); `RouterProvider key={language}` rebuilds everything on a change; switching is under
+  More › Account › Language (`LanguageSheet`). The client sends `Accept-Language`; the Worker answers in that
+  language, otherwise in the default language (`lib/language.ts`). Services throw `AppError` with a function
+  `(m) => m.errors.…`, and `toBody(m)` builds the text per request. zod schemas carry their own messages as keys
+  (`msg('title_empty')`), translated in `zodToAppError`; zod's built-in messages come in the default language
+  (`z.config` in the Worker). Push goes to every recipient in their language (payload with `lang`). Fixed choices
+  are stored as codes and shown translated: `material` `undecided` (no idea) and `any` (doesn't matter), `color`
+  `any` (`MATERIAL_UNDECIDED`, `MATERIAL_ANY`, `COLOR_ANY` in `shared/jobs.ts`, shown through
+  `displayMaterial`/`displayColor` in `client/lib/jobs.ts`). Data is not translated, with one exception: the
+  built-in category “Sonstiges” is shown as “Other” in English (`categoryName`/`categoryValue` in
+  `client/lib/inventory/categoryName.ts`). The OpenAPI document (title, tags, summaries, descriptions) is still
+  German and is not translated per request.
+- **Auth:** sign-in with name + PIN (`POST /api/auth/login`). PIN hash PBKDF2-SHA256, 10,000 iterations
+  (`src/worker/lib/pin.ts`, deliberately moderate because of the 10 ms CPU of the free plan). A session is a
+  random token in the cookie `pq_session` (180 days, HttpOnly, Secure, SameSite=Lax, renewed as it is used); D1
+  only holds its SHA-256. Signing out, deactivating and a change of role delete sessions; changing one's own PIN
+  ends all sessions and gives the device a new one (`POST /api/auth/pin`, 204 + new cookie). Middleware
+  `requireAuth` for `/api/*` except `/api/auth/login|logout|me`: first `Authorization: Bearer pq_…` (API token,
+  without CSRF), otherwise the cookie with a CSRF check (Hono `csrf()`); `requireAdmin` for `/api/admin/*`,
+  `requireSession` (no token) for `/api/tokens*`, `/api/auth/pin` and `PATCH /api/auth/me`. On a 401 the client
+  goes to `/login?next=…`. A PIN instead of a password on purpose (simple for friends).
+- **Admin secret:** admins reach the inventory and every job, so they need a PIN (or password) of at least 8
+  characters (`ADMIN_PIN_MIN` in `shared/jobs.ts`), enforced wherever an admin's PIN is set: creating an admin,
+  promoting a user (needs a new PIN in the same call, because only the hash of the old one is known), a new PIN
+  for an admin, an admin's own PIN change, `user:create --admin`. Never at sign-in: admins with a shorter PIN from
+  before still get in. Friends keep `PIN_MIN` (4). The forms say so and check it before sending
+  (`client/lib/pinRules.ts`); the sign-in page can switch between the number and the letter keyboard.
+- **Sign-in lock** (`services/loginAttempts.ts`): fixed windows in `login_attempts` – `name:` 5 in 15 min, `day:`
+  20 per name in 24 h (PINs are short), `ip:` 10 in 15 min (IPv6 per /64, `loginRateKey`), `*` 30 over all in
+  15 min. The attempt is reserved atomically before the PIN is checked (`reserveLoginAttempt`) and given back on
+  success (`releaseLoginAttempt`). It applies to sign-in and to the PIN change (wrong current PIN → 400 with
+  `details`, then 429). Unknown names count the same and cost the same computing time. A new PIN from the admin or
+  from `user:create` lifts the lock of that name.
+- **API tokens:** `pq_` + 43 characters base64url; `api_tokens` only holds the SHA-256 and a prefix. A token acts
+  with the rights of its person – the token of an admin reaches `/api/admin/*` including the inventory – and
+  only works for active accounts; `last_used_at` is updated once an hour at most. At most 10 per person. Jobs
+  submitted with a token have lower priority (see “Queue”).
+- **First admin:** `npm run user:create -- --name "…" --admin [--remote]` (`scripts/create-user.ts`, runs
+  directly with Node through type stripping and uses `src/worker/lib/pin.ts`). If the name exists already, it
+  sets PIN and role anew, activates the account, signs out its devices and lifts a sign-in lock (emergency
+  access). The admin creates all other accounts in the app.
+- **Queue:** every printer has its own. The order is `jobs.queue_pos` (REAL); the place (`queue_position`) is
+  computed with `ROW_NUMBER() OVER (PARTITION BY printer ORDER BY queue_pos, id)` over the waiting jobs. Moving
+  renumbers the queue. **Low-priority API jobs:** jobs submitted with an API token (`via_api`, set in
+  `POST /api/jobs` through `authMethod === 'token'`) go to the end; jobs from the app line up behind the last
+  waiting job from the app (those behind it move by `queue_pos + 1` in the same batch), and to the front when no
+  job from the app is waiting (`queueSlot` in `services/jobs.ts`). The same holds for a change of printer and for
+  going back to “waiting” (except from printing: to the front). Moving by hand is free.
+- **Files:** `PUT /api/jobs/:id/files?kind=model|image|document&name=…` with a raw body and `Content-Length`.
+  Models (≤ 50 MB) are streamed straight to R2; photos (≤ 1 MB) and PDFs (≤ 25 MB) are read and checked by their
+  first bytes. The content type comes from the extension, not from the browser. The browser shrinks photos to at
+  most 1600 px first (WebP, JPEG as a fallback). Served only through the Worker (`/api/files/:id/:name`), photos
+  inline, everything else as a download, with `nosniff`. R2 key `jobs/{jobId}/{uuid}.{ext}`. The client uploads
+  with XMLHttpRequest (progress). For STL/OBJ `client/lib/model.ts` computes volume and dimensions (3MF through
+  three.js), which travel as query parameters (`volume_cm3`, `size_x|y|z`).
+- **Retention and backups:** daily cron `30 3 * * *` (`scheduled` in `src/worker/index.ts` →
+  `services/maintenance.ts`): the files of picked-up and rejected jobs are deleted from R2 after 90 days
+  (`FILE_RETENTION_DAYS`) and `job_files.deleted_at` is set – job, history and file row stay in the archive.
+  Admin: “delete files now” per job, a storage overview. On Sundays the same run writes a JSON backup to
+  `FILES` under `backups/` (`druckwarteschlange-<time>.json`, the newest 5 stay). `GET /api/admin/export` and the
+  backup hold users (without PINs), jobs, history and the inventory under `inventory` (`locations`, `categories`,
+  `items`, `sequences`) – no files, no photos. The former inventory-app had a cron and backup routes of its own;
+  they are gone, and its old backups lie untouched in the bucket `IMAGES` under `backups/`.
+- **History:** `job_events` (messages and status changes, optionally with a reason); `job_reads` holds how far
+  each person has read. `unread_count` counts entries with text from others.
+- **Web push** (`lib/webpush.ts`, without a library): VAPID JWT (ES256) + RFC 8291 (aes128gcm) with WebCrypto,
+  checked against a test vector. It notifies through `waitUntil`: new job → admins, status change → owner,
+  message → the other side. 404/410 from the push service deletes the subscription. The service worker part is
+  `public/push-sw.js` (through `workbox.importScripts`). The dev mode has no service worker → push only with
+  `npm run build && npm run preview`.
+- **Inventory (admin section):** locations (a tree), categories (fields of the form, unit, chips) and items
+  (parts and filament spools) with photos in the bucket `IMAGES`. The code is in folders named `inventory`:
+  `src/shared/inventory/`, `src/worker/routes/inventory/`, `src/worker/services/inventory/`,
+  `src/client/api/inventory/`, `src/client/components/inventory/`, `src/client/lib/inventory/`,
+  `src/client/pages/inventory/`, `test/api/inventory/`, `test/unit/inventory/`, `test/unit/client/inventory/`.
+  Building blocks both apps had (dialogs, form fields, shell, toasts, theme, token settings) exist once.
+  - **Access:** every route is under `/api/admin/inventory/…`, so the one rule
+    `app.use('/api/admin/*', requireAdmin)` protects it. `test/api/inventory/access.test.ts` takes every inventory
+    route from the OpenAPI document and expects 401 without sign-in and 403 for a non-admin (session and token).
+    New inventory routes go into `routes/inventory/` with a path under that prefix and a tag that starts with
+    `Inventar` (the test finds them by it). Scripts and agents use a `pq_` token of an admin.
+  - **Counted or estimated:** `stock_level` `NULL` = counted, then `quantity` applies. Otherwise an estimate
+    `'low'|'medium'|'high'` (UI: Low / Medium / High), for parts only (CHECK) – for small parts nobody counts;
+    `quantity` has no meaning then, and `adjust` answers 400.
+  - **“Running low”:** estimated `stock_level = 'low'`, counted `min_quantity IS NOT NULL AND
+    quantity <= min_quantity`. SQL in `IS_LOW_SQL` (`services/inventory/common.ts`), TypeScript in `isLowStock`
+    (`src/shared/inventory/stock.ts`) – the same rule in both.
+  - **Filament weight:** `quantity` = net weight left in g = `max(0, bruttogewicht_g − leergewicht_g)`. Fill
+    level = `quantity / nenngewicht_g`. As soon as `leergewicht_g` is known, `bruttogewicht_g = leergewicht_g +
+    quantity` always holds (`syncFilament`). Computed only in `src/shared/inventory/filament.ts` (client +
+    server). Unit always `g`, never estimated. In a PATCH a changed gross (or empty) weight decides the quantity;
+    an explicit `quantity` only wins when the gross weight stays the same.
+  - **Filament name:** `Material [variant] Colour` from `material`, `zusatz`, `farbe_name` (`filamentName`), for
+    example “PLA Basic Weiß”. “Matte” belongs to the material (“PLA Matte”), product lines such as Basic or
+    Texture to `zusatz`. `POST` without `name` builds it; `PATCH` never renames. The form follows the rule until
+    the name is changed by hand (`autoName`, button “Automatic”); when editing, only if the name matches the
+    rule. Names that differ are deliberate exceptions.
+  - **Categories:** items refer to their category by name (`items.category`, case-insensitive), not by ID. A
+    category sets the fields of the form (`fields`: `key`, `label`, `kind` `text|number|select|color`, `unit` for
+    numbers, `options` for select, `default`), the unit of new items, whether new items are estimated
+    (`estimate`), and up to 4 keys for the chips on the card (`summary`). An item with an unknown category
+    creates it without fields. “Filament” and “Sonstiges” are built in: they cannot be renamed or deleted, and
+    “Sonstiges” stays the stored value in both languages. Filament categories always have `nenngewicht_g`,
+    `leergewicht_g`, `bruttogewicht_g` (`FILAMENT_WEIGHT_KEYS`, in the code, not in the database, with labels in
+    the active language) and must not list them in `fields`. Renaming a category renames it in all its items;
+    deleting one moves its items to “Sonstiges” (filament to “Filament”). Removed fields delete no values (they
+    then show up as free attributes).
+  - **Attribute keys:** `attributes` is a flat JSON object with values `string | number | boolean`. Keys are
+    German, snake_case, without umlauts, the unit as a suffix (`gewinde`, `laenge_mm`, `kraft_kg`, `farbe_hex`,
+    `temp_duese`). The keys a category knows are in the table `categories`; free keys are allowed.
+  - **Price:** `price` in euros, `NULL` = unknown. A part: per unit (`unit`). Filament: the whole spool, relative
+    to `nenngewicht_g` (there are spools with 750 or 800 g). Price per kg and the value of the stock (counted
+    `price × quantity`, filament `price × quantity / nenngewicht_g`, estimated none) only in
+    `src/shared/inventory/price.ts`.
+  - **Empty weights of spools:** `src/shared/inventory/spools.ts` has estimates per manufacturer, as suggestions
+    in the form only; weighing an empty spool is more accurate.
+  - **Photos:** the browser shrinks them to at most 800 px width as WebP (< 100 KB, JPEG as a fallback), then
+    `PUT /api/admin/inventory/items/:id/image` stores them in `IMAGES` (`items/{id}/{uuid}.webp|jpg`, at most
+    300 KB). Served only through the Worker; deleting an item deletes its photo.
+  - **Messages:** the section `inventory` of the API catalogs (`m.inventory.itemNotFound(id)`), own zod messages
+    under `inventory.validation`. In an issue they carry the prefix `inventory.` (`msg()` in
     `src/shared/inventory/schemas.ts`, resolved in `lib/openapi.ts`), because `name_too_long` exists in both.
-  - **Database:** migration `0005_inventory.sql` creates the three tables in their final form (the state after the
-    nine migrations of the inventory-app, which stay as a reference in `test/fixtures/inventory-migrations/`);
-    `test/api/inventory/schema.test.ts` proves both give the same tables and starter categories.
-  - **Import / restore** (`services/inventory/import.ts`, `POST /api/admin/inventory/import`): takes the export of
-    the old inventory-app or the part `inventory` of this app's export. Replaces the three tables in one D1 batch,
-    keeps IDs and timestamps, 409 unless `?replace=true` when there is data (untouched starter categories are no
-    data), parents before children, categories by name with "Filament" and "Sonstiges" guaranteed, derived fields
-    ignored. Afterwards the AUTOINCREMENT counter of each table is at least 1000 above the highest imported ID
+  - **Database:** migration `0005_inventory.sql` creates the three tables in their final form (the state after
+    the nine migrations of the inventory-app, which stay as a reference in
+    `test/fixtures/inventory-migrations/`); `test/api/inventory/schema.test.ts` proves that both give the same
+    tables and starter categories.
+  - **Import / restore** (`services/inventory/import.ts`, `POST /api/admin/inventory/import`): takes the export
+    of the former inventory-app (three lists at the top level) or the part `inventory` of this app's export or
+    backup. It replaces the three tables in one D1 batch and merges nothing; it keeps IDs and timestamps; 409
+    unless `?replace=true` when there is data (untouched starter categories are no data); parents before
+    children; categories by name, with “Filament” and “Sonstiges” guaranteed; derived fields are ignored.
+    Afterwards the AUTOINCREMENT counter of each table is at least 1000 above the highest imported ID
     (`sequences` in the file wins if higher, a counter is never lowered) – raised by inserting and deleting a
     placeholder row. Photos are not touched; `image_key` must have the form the app itself hands out
-    (`items/{id}/{uuid}.webp|jpg`), because deleting an item deletes that object. Sets the flag
-    `inventory_migrated`.
-  - **Export and backup:** `GET /api/admin/export` and the weekly backup carry the inventory under `inventory`
-    (`locations`, `categories`, `items`, `sequences`). The inventory's own cron and backup routes are gone; its
-    old backups stay untouched in the bucket `IMAGES` under `backups/`.
-  - **Switch-over** (`services/inventory/switchover.ts`): filament picker, spool photos and deduction read the own
-    tables (`local.ts`). The old app over HTTP (`remote.ts`) answers only while `INVENTORY_URL` is configured AND
-    the flag `inventory_migrated` in `app_settings` is not set. `GET/PUT /api/admin/inventory/status` reads and
-    sets or clears the flag (clearing it is the way back). Without any filament item in the own tables the overview
-    says `connected: false` and the form offers its basic materials, as it did without an inventory-app.
-- **Schichten im Worker:** `routes/` (HTTP, Validierung mit zod) → `services/` (Logik + SQL) → D1/R2.
-  Services importieren nichts aus Hono, damit sie für einen späteren MCP-Server wiederverwendbar sind.
-- **Geteilter Code:** `src/shared/` (zod-Schemas, Drucker/Status/Rechte/Datei-Regeln/Aufbewahrung in `jobs.ts`,
-  Materialkatalog und Kostenschätzung in `filaments.ts`, Formatierung). Darf weder DOM- noch Workers-APIs nutzen.
-  Rechte (`canViewJob`, `canEditJob`, `canDeleteJob`, `canCommentJob`) gelten in Client und Worker gleich.
-- **Frontend:** React + React Router (Library-Modus) + TanStack Query + Tailwind 4 + lucide-react. Listen:
-  `['jobs','mine']` (`GET /api/jobs`) und `['jobs','all']` (`GET /api/admin/jobs`, nur Admin), beide alle 30 s
-  aufgefrischt. Ein Auftrag `['job', id]` startet mit dem Stand aus einer Liste. Nach jeder Änderung werden beide
-  Listen neu geladen (Plätze verschieben sich). Filter der Admin-Liste stehen in der URL. Verlauf `['events', id]`
-  (30 s). Formular, „Mehr“ und Nutzer sind eigene Chunks (`React.lazy`), three.js ebenso (nur beim Öffnen der
-  3D-Vorschau bzw. bei 3MF-Upload).
-- **Einstellungen der Instanz:** `app.config.ts` (im Repo: `language: 'en'`, `accentColor`, Namen nur als
-  auskommentiertes Beispiel), überschrieben von `app.config.local.json` (nicht im Repo; lokal stehen dort
-  `"language": "de"` und die persönlichen Namen des Maintainers) und der Umgebungsvariablen `APP_CONFIG_JSON`
-  (GitHub-Variable im Release-Workflow). Geladen von `scripts/load-app-config.ts`, geprüft in
-  `scripts/app-config.ts` (ohne Node-APIs, getestet; feste Schlüsselliste, weil die Namen optional sind). Keine
-  persönlichen Namen ins Repo schreiben. Namen (`appName`, `shortName`, `queueTitle`) sind optional: weggelassen
-  folgen sie der Sprache (`DEFAULT_APP_NAMES` in `src/shared/i18n/appNames.ts`), gesetzt gelten sie fest. Das
-  Vite-Plugin `app-config` setzt `<html lang>`, Titel, Beschreibung und `<noscript>` in index.html (Standardsprache)
-  und die Akzentstufen als `--accent-50 … 950` per `<style>`; `@theme inline` in index.css macht daraus die
-  Tailwind-Farbe `accent`. Sprache und Namen kommen per `define` als `__APP_CONFIG__` (`InstanceConfig`) in Client
-  und Worker (`src/shared/i18n/instance.ts`: `INSTANCE`, `DEFAULT_LANGUAGE`; `client/lib/appConfig.ts`:
-  `appName()`, `queueTitle()` in der aktiven Sprache), Manifest in der Standardsprache. `vitest.config.ts` definiert
-  `__APP_CONFIG__` für beide Testprojekte mit `en`. `npm run pwa-assets` färbt vorher `public/icon.svg`
-  (`scripts/icons.ts`) und nimmt die Farbe auch als Icon-Hintergrund.
-- **Sprachen (i18n):** Englisch und Deutsch, eigenes Modul ohne Bibliothek. Gemeinsamer Kern mit der Inventar-App,
-  dort identisch zu halten (Änderungen zuerst dort abstimmen): `src/shared/i18n/core.ts` (Sprachen,
-  `pickLanguage`, Zahlen, Plural, Datum TT-MM-JJJJ in beiden Sprachen, relative Zeit), `src/client/i18n/store.ts`,
-  `test/unit/i18n-core.test.ts`. Wörterbücher: `src/shared/i18n/api/{en,de}.ts` (Status, Drucker, Datei-Arten,
-  Fehler, Schlüssel der zod-Meldungen, Push; für Worker und Client) und `src/client/i18n/{en,de}.ts` (UI, je
-  Bereich ein Abschnitt wie `jobs`, `form`, `filament`, `materials`, `adminJob`). `en.ts` ist die Quelle, `de.ts`
-  hat per `satisfies` dieselbe Form. Komponenten nehmen `useT()`, Code außerhalb `getT()`; API-Texte stehen im
-  Client unter `t.api`. Formatierung in der aktiven Sprache über `client/lib/format.ts` (`formatBytes`,
-  `formatEuro`, `formatSize` …); DOM-freie Logik bekommt `t` bzw. `lang` als Parameter. Sprache: Standard der
-  Instanz (`language`), je Konto `users.language` (`PATCH /api/auth/me`, `null` = Standard), im Browser
-  `localStorage.language`; keine Erkennung der Browsersprache. Nach Login bzw. `GET /api/auth/me` übernimmt der
-  Client `language ?? default_language` (`applyLanguage` in `api/queries.ts`); `RouterProvider key={language}`
-  baut beim Wechsel neu auf; Umschalten unter Mehr › Konto › Sprache (`LanguageSheet`, wie im Inventar). Der
-  Client schickt `Accept-Language`; der Worker antwortet in dieser Sprache, sonst in der Standardsprache
-  (`lib/language.ts`). Services werfen `AppError` mit einer Funktion `(m) => m.errors.…`, `toBody(m)` baut den
-  Text erst je Anfrage. zod-Schemas tragen eigene Meldungen als Schlüssel (`msg('title_empty')`), übersetzt in
-  `zodToAppError`; eingebaute zod-Meldungen in der Standardsprache (`z.config` im Worker). Push geht je Empfänger
-  in dessen Sprache (Payload mit `lang`). Feste Auswahlwerte werden als Code gespeichert und übersetzt angezeigt:
-  `material` `undecided` (keine Ahnung) und `any` (egal), `color` `any` (`MATERIAL_UNDECIDED`, `MATERIAL_ANY`,
-  `COLOR_ANY` in `shared/jobs.ts`, Anzeige über `displayMaterial`/`displayColor` in `client/lib/jobs.ts`).
-  OpenAPI-Beschreibungen, Kommentare und Doku bleiben deutsch.
-- **Admin secret:** Admins need a PIN (or password) of at least 8 characters (`ADMIN_PIN_MIN` in `shared/jobs.ts`),
-  enforced where an admin's PIN is set: creating an admin, promoting a user (needs a new PIN in the same call),
-  a new PIN for an admin, an admin's own PIN change, `user:create --admin`. Never at sign-in: admins with a shorter
-  PIN from before still get in. Friends keep `PIN_MIN` (4).
-- **Auth:** Login mit Name + PIN (`POST /api/auth/login`). PIN-Hash PBKDF2-SHA256, 10 000 Iterationen
-  (`src/worker/lib/pin.ts`, bewusst moderat wegen 10 ms CPU im Gratis-Tarif). Session = Zufallstoken im Cookie
-  `pq_session` (180 Tage, HttpOnly, Secure, SameSite=Lax, gleitend verlängert); in D1 steht nur dessen SHA-256.
-  Logout, Deaktivieren und Rollenwechsel löschen Sessions; der eigene PIN-Wechsel beendet alle Sessions und gibt
-  dem Gerät eine neue (`POST /api/auth/pin`, 204 + neues Cookie). Middleware `requireAuth` für `/api/*` außer
-  `/api/auth/login|logout|me`: erst `Authorization: Bearer pq_…` (API-Token, ohne CSRF), sonst Cookie mit
-  CSRF-Prüfung (Hono `csrf()`); `requireAdmin` für `/api/admin/*`, `requireSession` (kein Token) für
-  `/api/tokens*` und `/api/auth/pin`. Bei 401 leitet der Client auf `/login?next=…` um. Bewusst PIN statt Passwort
-  (einfach für Freunde); die Inventar-App nutzt ein gemeinsames Passwort mit HMAC-Cookies und `SESSION_SECRET` –
-  das braucht es hier nicht, weil Sessions Zufallstokens in D1 sind.
-- **Login-Sperre** (`services/loginAttempts.ts`, Härtung aus der Inventar-App übernommen): feste Fenster in
-  `login_attempts` – `name:` 5 in 15 min, `day:` 20 je Name in 24 h (PINs sind kurz), `ip:` 10 in 15 min
-  (IPv6 je /64, `loginRateKey`), `*` 30 über alle in 15 min. Der Versuch wird vor der PIN-Prüfung atomar
-  reserviert (`reserveLoginAttempt`) und bei Erfolg zurückgegeben (`releaseLoginAttempt`). Gilt für Login und
-  PIN-Wechsel (falsche aktuelle PIN → 400 mit `details`, dann 429). Unbekannte Namen zählen gleich und kosten
-  dieselbe Rechenzeit. Neue PIN vom Admin bzw. `user:create` hebt die Sperre des Namens auf.
-- **API-Tokens:** `pq_` + 43 Zeichen base64url, in `api_tokens` nur SHA-256 + Präfix; handeln mit den Rechten der
-  Person, gelten nur für aktive Zugänge; `last_used_at` höchstens stündlich. Höchstens 10 je Person. Damit
-  eingereichte Aufträge sind nachrangig (siehe Warteschlange).
-- **Erster Admin:** `npm run user:create -- --name "…" --admin [--remote]` (`scripts/create-user.ts`, läuft direkt
-  mit Node per Type Stripping und nutzt `src/worker/lib/pin.ts`). Gibt es den Namen schon, setzt es PIN und Rolle
-  neu und hebt eine Login-Sperre auf (Notfall-Zugang). Alle weiteren Zugänge legt der Admin in der App an.
-- **Warteschlange:** Je Drucker eine eigene Schlange. Reihenfolge über `jobs.queue_pos` (REAL); der Platz
-  (`queue_position`) wird per `ROW_NUMBER() OVER (PARTITION BY printer ORDER BY queue_pos, id)` über die wartenden
-  Aufträge berechnet. Verschieben nummeriert die Schlange neu. **Nachrangige API-Aufträge:** Mit API-Token
-  eingereichte Aufträge (`via_api`, gesetzt in `POST /api/jobs` über `authMethod === 'token'`) kommen ans Ende;
-  App-Aufträge reihen sich hinter den letzten wartenden App-Auftrag ein (die dahinter rücken per `queue_pos + 1`
-  im selben Batch), ohne wartenden App-Auftrag an die Spitze (`queueSlot` in `services/jobs.ts`). Gilt auch für
-  Druckerwechsel und Zurück auf „wartet“ (außer aus dem Druck: an die Spitze). Manuelles Verschieben ist frei.
-- **Dateien:** `PUT /api/jobs/:id/files?kind=model|image|document&name=…` mit rohem Body und `Content-Length`.
-  Modelle (≤ 50 MB) werden direkt nach R2 gestreamt, Fotos (≤ 1 MB) und PDFs (≤ 25 MB) gelesen und am Dateikopf
-  geprüft. Der Content-Type kommt aus der Endung, nicht vom Browser. Fotos verkleinert der Browser vorher auf
-  max. 1600 px (WebP, Fallback JPEG). Ausgeliefert nur über den Worker (`/api/files/:id/:name`), Fotos inline,
-  alles andere als Download, mit `nosniff`. R2-Key `jobs/{jobId}/{uuid}.{ext}`. Der Client lädt per
-  XMLHttpRequest hoch (Fortschrittsanzeige). Bei STL/OBJ rechnet `client/lib/model.ts` Volumen und Maße aus (3MF
-  über three.js), die als Query (`volume_cm3`, `size_x|y|z`) mitgehen.
-- **Aufbewahrung:** Täglicher Cron `30 3 * * *` (`scheduled` in `src/worker/index.ts` → `services/maintenance.ts`):
-  Dateien abgeholter/abgelehnter Aufträge nach 90 Tagen (`FILE_RETENTION_DAYS`) aus R2 löschen und
-  `job_files.deleted_at` setzen – Auftrag, Verlauf und Dateizeile bleiben im Archiv. Admin: „Dateien jetzt löschen“
-  je Auftrag, Speicherübersicht. Sonntags zusätzlich JSON-Backup nach R2 `backups/` (neueste 5).
-- **Verlauf:** `job_events` (Nachrichten und Statuswechsel, optional mit Begründung) ersetzt die frühere
-  Admin-Notiz; `job_reads` hält den Lesestand je Person. `unread_count` zählt Einträge mit Text von anderen.
-- **Web Push** (`lib/webpush.ts`, ohne Bibliothek): VAPID-JWT (ES256) + RFC 8291 (aes128gcm) mit WebCrypto, per
-  Testvektor geprüft. Benachrichtigt per `waitUntil`: neuer Auftrag → Admins, Statuswechsel → Besitzer, Nachricht
-  → Gegenseite. 404/410 vom Push-Dienst löscht das Abo. Service-Worker-Teil: `public/push-sw.js` (per
-  `workbox.importScripts`). Dev-Modus hat keinen Service Worker → Push nur mit `npm run build && npm run preview`.
-- **Filament / Inventar:** Spools come from the own inventory tables (`services/inventory/local.ts`); until the
-  switch-over (see "Inventory") from the old app: `services/inventory/remote.ts` liest `GET /api/items?type=filament`
-  der Inventar-App (60 s Cache je Isolate) und zieht beim Fertigmelden über `POST /api/items/:id/adjust` ab (einmal
-  je Auftrag, `filament_deducted`). Both sources implement `SpoolSource` (`services/inventory/spools.ts`). Preis je kg aus Spulenpreis und `nenngewicht_g`, sonst typischer Preis aus `filaments.ts`.
-  Auftragsformular: Dateien direkt unter der Anzahl, darunter die Filamentauswahl (sie schätzt aus den Modellen).
-  `FilamentSelector`: Material-Chips „Keine Ahnung“ (speichert den Code `undecided`: Der Admin wählt), dann mit
-  Inventar-App je vorrätigem Materialwert ein Chip (`stockMaterials`: „PETG“ und „PETG Matte“ getrennt, Katalog-
-  reihenfolge, Grundmaterial vor Varianten, danach Unbekannte; Dichte und Ersatzpreis vom Grundmaterial per
-  `findMaterial`, Name, Beschreibung, Vor- und Nachteile aus dem Wörterbuch `materials[key]`, dazu vorn die
-  Vorteile des Zusatzes per `variantPros` → `filament.variant`, z. B. „Matte Farbe, glänzt nicht“; Beschriftung
-  per `materialLabel`), ohne Inventar nur die Grundauswahl (`basic`); „Egal“ (Code `any`), „Anderes“ und zuletzt
-  „Vorhandene Filamentrolle wählen“. Nur dieser Chip zeigt die Auswahlliste aller Spulen; eine gewählte Spule setzt
-  Material, Farbe und Farbwert, blendet die Farbe aus und zeigt ihr Foto. Farb-Chips = vorrätige Farben genau des
-  gewählten Materials (`stockColors`, mit Farbtupfer) + „egal“ (Code `any`), ohne Inventar die Vorschläge aus
-  `filament.colorSuggestions`. Materialnamen
-  kommen unverändert aus dem Inventar (nur Leerraum bereinigt), verglichen über `materialKey`. Ein nicht mehr
-  vorrätiges Material eines bestehenden Auftrags erscheint als „Anderes“.
-  Schätzung mit Katalogdichte, sonst `DEFAULT_DENSITY`; Gramm brauchen keinen Preis.
-  Materialkatalog (`MATERIALS`, nur Schlüssel, Dichte und Preis; Texte im UI-Wörterbuch): Grundauswahl PLA, PETG, TPU, ASA, ABS, PC, PA plus eigenständige Materialien
-  (PLA-CF, PETG-CF, PCTG, ASA-CF, PC-ABS, PA-CF mit Aliassen wie PAHT-CF, PPA-CF). `findMaterial` vergleicht über
-  `materialKey` („PC ABS“ = „PC-ABS“): genauer Name/Alias oder Variante, d. h. Katalogname als Anfang und danach
-  kein Buchstabe („PETG Matte“ → PETG, aber „PCTG“ ≠ PC). Neue eigenständige Materialien in den Katalog aufnehmen,
-  sonst landen sie als Variante beim Grundmaterial, mit dem ihr Name beginnt.
-  Spulenfotos: Die Inventar-App gibt `/api/images/:key` nur mit Token heraus, deshalb reicht
-  `GET /api/filaments/:id/image/:name` sie durch (nur Spulen aus der Liste; `name` = Dateiname des Keys, wechselt
-  mit jedem Foto → `immutable`). Der Key bleibt im Worker (`InventorySpool.image_key`), nach außen nur `image_url`.
-  Zwischen zwei workers.dev-Workern desselben Kontos geht `fetch` nicht (1042) → Service Binding `INVENTORY`
-  auf `inventory-app`. Lokal läuft die Inventar-App auf 5173, diese App auf 5174; `localhost`-Adressen gehen
-  direkt per `fetch`, nicht über den Binding (lokal gibt es den Inventar-Worker dort nicht).
-- **PWA:** `vite-plugin-pwa` wie im Inventar. `GET /api/jobs|admin/jobs` NetworkFirst, Fotos CacheFirst (nur
-  `.webp/.jpg`, keine STL; dazu Spulenfotos). three.js wird nicht vorab gecacht (`globIgnores`), sondern beim ersten Öffnen.
-  Schreiben braucht Netz. Abmelden meldet das Gerät vom Push ab und leert die `api-*`-Caches.
+    (`items/{id}/{uuid}.webp|jpg`), because deleting an item deletes that object. In the app: More › Inventory ›
+    Data transfer (`DataTransferPage`), with the row counts from `GET /api/admin/inventory/status`.
+- **Filament in the job form:** the spools are the filament items of the inventory with something left
+  (`services/inventory/local.ts` and `spools.ts`), sorted by material and colour. `GET /api/filaments` is the
+  narrow endpoint friends may call: per spool ID, name, material, colour, manufacturer, rest in g, price per kg
+  and `image_url` – nothing else of the inventory. Marking a job as done can take the usage off the spool (once
+  per job, `filament_deducted`).
+  Price per kg from the price of the spool and `nenngewicht_g`, otherwise the typical price from `filaments.ts`.
+  Without any filament item the overview says `connected: false` and the form offers its basic materials.
+  Job form: the files directly below the quantity, the filament choice below them (it estimates from the
+  models). `FilamentSelector`: material chips “No idea” (stores the code `undecided`: the admin chooses), then
+  one chip per material value in stock (`stockMaterials`: “PETG” and “PETG Matte” separately, in the order of
+  the catalogue, the base material before its variants, then unknown ones; density and fallback price from the
+  base material through `findMaterial`; name, description, pros and cons from the catalog `materials[key]`, with
+  the pros of the variant in front through `variantPros` → `filament.variant`, for example “Matte colour, no
+  shine”; label through `materialLabel`), without filament in the inventory only the basic choice (`basic`);
+  “Doesn't matter” (code `any`), “Other” and last “Choose an existing filament spool”. Only that chip shows the
+  list of all spools; a chosen spool sets material, colour and colour value, hides the colour field and shows
+  its photo. Colour chips = the colours in stock of exactly the chosen material (`stockColors`, with a colour
+  dot) + “doesn't matter” (code `any`); without filament in the inventory the suggestions from
+  `filament.colorSuggestions`. Material names come unchanged from the inventory (only whitespace is cleaned up)
+  and are compared through `materialKey`. A material of an existing job that is no longer in stock appears as
+  “Other”. The estimate uses the density of the catalogue, otherwise `DEFAULT_DENSITY`; grams need no price.
+  Material catalogue (`MATERIALS`: only key, density and price; the texts are in the UI catalog): the basic
+  choice PLA, PETG, TPU, ASA, ABS, PC, PA plus materials of their own (PLA-CF, PETG-CF, PCTG, ASA-CF, PC-ABS,
+  PA-CF with aliases such as PAHT-CF, PPA-CF). `findMaterial` compares through `materialKey` (“PC ABS” =
+  “PC-ABS”): the exact name or alias, or a variant, that is the catalogue name at the start and no letter after
+  it (“PETG Matte” → PETG, but “PCTG” ≠ PC). Add new materials of their own to the catalogue, otherwise they end
+  up as a variant of the base material their name starts with.
+  Spool photos: friends cannot call `/api/admin/inventory/images/…`, so `GET /api/filaments/:id/image/:name`
+  serves the photo (only for spools of the list; `name` = the file name of the key, which changes with every
+  photo → `immutable`). The key stays in the Worker (`InventorySpool.image_key`), outwards only `image_url`.
+  In the client everything that changes a spool also refreshes the filament picker (`queryKeys.filaments`).
+- **Inventory in the client:** the cached full list (`['inventory','items']`) is the single source for items:
+  search, filters, a single item, the number of items per category and the location detail are derived from it
+  (at once, and offline). The categories themselves (fields, unit, chips) are a query of their own
+  (`['inventory','categories']`); form and display logic get them as a `CategoryIndex` (`useCategoryIndex`).
+  Every key starts with `inventory` (`queryKeys.inventory`), so none collides with the keys of the jobs.
+  Quantity mutations carry the `mutationKey` `['inventory','quantity']` and compute optimistically with
+  `src/shared/inventory/filament.ts` and `stock.ts` (`withQuantity`): the new number shows at once, is rolled
+  back on an error, and with quick repeated taps only the last answer is taken over. Several quick changes to
+  one item are summed up in one toast with “Undo” (`useQuantityActions`). The search field has local state and
+  moves the URL along, because router navigations run as transitions; the navigation entry leads back to the
+  search and filters used last (`inventoryListUrl`). The list lives at `/inventory`; all other pages keep the
+  paths of the former inventory-app (`/item/:id`, `/location/:id`, `/scan`, `/print-labels`, `/categories…`),
+  because printed QR labels contain them. On a desktop the item detail stands next to the list (child route).
+  Chunks (`pages/inventory/lazy.ts`): the everyday pages as one (`core.ts`: list with detail, item form,
+  locations), and the scanner (zxing), the labels (qrcode), the category management and the data transfer each
+  on their own.
+- **QR labels and scanner:** the QR content is `${PUBLIC_BASE_URL || origin}/item/:id` or `/location/:id`
+  (`labelUrl`; the base comes as `public_base_url` from `GET /api/admin/inventory/status`). The scanner (`/scan`,
+  the native BarcodeDetector or zxing-wasm from the own origin) evaluates only the path (`parseScanText`), so
+  labels with an old address keep working. Labels under `/print-labels` (A4 sheet 3 × 8 with 70 × 37 mm,
+  62 × 29 mm, 30 × 15 mm) with `@page` CSS and `window.print()`; a warning when the base is an address a phone
+  cannot reach.
+- **PWA and offline:** `vite-plugin-pwa` (`generateSW`, `registerType: 'prompt'`, active in the build only;
+  `UpdatePrompt` shows new versions). The app shell is precached. `GET /api/jobs|admin/jobs` NetworkFirst
+  (cache `api-data`); photos of jobs and spool photos CacheFirst (`api-images`, only `.webp/.jpg`, no STL).
+  three.js is not precached (`globIgnores`) but cached when first opened. Inventory:
+  `GET /api/admin/inventory/items|locations|categories|status` NetworkFirst (`api-inventory`), item photos
+  CacheFirst (`api-inventory-images`), the zxing WASM at runtime (`zxing-wasm`). The chunks of the inventory
+  section stay out of the precache, so that friends do not download them (plugin `inventory-chunks` in
+  `vite.config.ts`, decided from the real chunk graph); admins get them through the runtime cache
+  `inventory-code`, warmed by `preloadInventory()` three seconds after the start. Writing needs the network:
+  offline the write buttons are disabled (`useOnline`), and mutations fail at once instead of waiting. An admin
+  can open the app without a connection: the last sign-in status of an admin is kept on the device and used when
+  the server gives no answer at all (`client/lib/offlineAdmin.ts`; not a protection – it only opens what the
+  service worker already holds). Signing out unsubscribes the device from push, forgets that status and clears
+  every cache whose name starts with `api-`.
 
-## Ordnerstruktur
+## Folder structure
 
 ```
-README.md               Überblick für GitHub (Screenshots, Funktionen, lokal starten, Anpassen, KI-Hinweis, Lizenz)
+README.md               Overview for GitHub (screenshots, features, run locally, configure, AI note, licence)
 LICENSE                 MIT
-app.config.ts           Einstellungen der Instanz: Namen, Akzentfarbe (README „Anpassen“); eigene Werte in
-                        app.config.local.json (ignoriert)
-.gitmodules             Submodul inventory-app/ (hier lokal leer, siehe oben)
-.github/                workflows/ci.yml (format:check, typecheck, test, build mit Node 24 und LTS bei Push auf
-                        main und PRs), workflows/release.yml (Tag v* → Deploy + GitHub-Release), dependabot.yml,
-                        CODEOWNERS (alles @CaptainUnbrauchbar)
-.vscode/settings.json   Nur Explorer-Gruppierung (File Nesting) der Konfigurationsdateien
-wrangler.jsonc          Worker-, D1-, R2-, Assets-Konfiguration
-worker-configuration.d.ts  Erzeugt von `npm run cf-typegen`
-vite.config.ts          React, Tailwind, PWA, Cloudflare-Plugin
-vitest.config.ts        Projekte `unit` (Node) und `api` (workerd über @cloudflare/vitest-plugin)
-migrations/             D1-Migrationen 0001_init, 0002_activity_push_tokens_filament, 0003_api_queue,
-                        0004_language, 0005_inventory (nie nachträglich ändern)
-db/seed.sql             Beispieldaten lokal/Tests: 4 Nutzer, 8 Aufträge, 7 Verlaufseinträge, 3 Lagerorte, 8 Teile,
-                        feste IDs (PINs im Kopf der Datei); Auftrag 1 nutzt Spule 7
-.dev.vars.example       Lokale Variablen (INVENTORY_URL, INVENTORY_API_TOKEN, PUBLIC_BASE_URL) – nach .dev.vars
-                        kopieren
-_inventory/             inventory-app as a subtree: what the UI stage of the merge still needs (client, its tests,
-                        public/, docs, build and config files). Not built, not tested from the root.
-scripts/                db-reset.mjs, create-user.ts, app-config.ts + load-app-config.ts (Einstellungen),
-                        accent.ts (Akzentpalette, nur Build), icons.ts,
-                        inventory-submodule.mjs
-docs/                   DEPLOY.md (Cloudflare, Handy, Updates), API.md, AGENT.md (Anleitung zum Weitergeben an
-                        KI-Agenten mit API-Token; bei API-Änderungen mitpflegen), screenshots/ (README-Bilder,
-                        Handy 390 × 844 in doppelter Auflösung, Seed-Daten)
-public/                 icon.svg, PWA-Icons (`npm run pwa-assets`), push-sw.js (Push im Service Worker)
+app.config.ts           Settings of the instance: language, names, accent colour (README “Configure”); own
+                        values in app.config.local.json (ignored)
+.github/                workflows/ci.yml (format:check, typecheck, test, build with Node 24 and LTS on pushes
+                        to main and on PRs), workflows/release.yml (tag v* → deploy + GitHub release),
+                        dependabot.yml, CODEOWNERS (everything goes to the maintainer)
+.vscode/settings.json   Only the grouping of the configuration files in the explorer (file nesting)
+wrangler.jsonc          Worker, D1, R2, assets and cron configuration
+worker-configuration.d.ts  Generated by `npm run cf-typegen`
+vite.config.ts          React, Tailwind, PWA, Cloudflare plugin, the plugins `app-config` and
+                        `inventory-chunks`
+vitest.config.ts        Projects `unit` (Node) and `api` (workerd through @cloudflare/vitest-plugin)
+pwa-assets.config.ts    Configuration of the icon generation (background in the accent colour)
+migrations/             D1 migrations 0001_init, 0002_activity_push_tokens_filament, 0003_api_queue,
+                        0004_language, 0005_inventory (never change them afterwards)
+db/seed.sql             Sample data for local use and the tests: 4 users, 8 jobs, 7 history entries,
+                        3 locations, 8 items, fixed IDs (PINs in the head of the file); job 1 uses spool 7
+.dev.vars.example       Local variables – copy to .dev.vars
+scripts/                db-reset.mjs, create-user.ts, app-config.ts + load-app-config.ts (settings),
+                        accent.ts (accent palette, build only), icons.ts
+docs/                   DEPLOY.md (Cloudflare, phone, updates, coming from two apps), API.md, AGENT.md
+                        (instructions to hand to AI agents with an API token; keep it up to date when the
+                        API changes), screenshots/ (README images, phone 390 × 844 at double resolution,
+                        English UI, sample data)
+public/                 icon.svg, PWA icons (`npm run pwa-assets`), push-sw.js (push in the service worker)
 src/shared/             schemas.ts, jobs.ts, filaments.ts, format.ts, i18n/ (core, appNames, instance,
-                        api/ – Wörterbuch des Workers), inventory/ (schemas, categories, filament, stock, price,
-                        spools, images, limits, format)
+                        api/ – the catalog of the Worker), inventory/ (schemas, categories, filament, stock,
+                        price, spools, images, limits, format)
 src/worker/             index.ts, env.ts, lib/ (auth, session, pin, errors, openapi, webpush, background,
                         language),
-                        routes/ (auth, jobs, files, admin, push, tokens, filaments, inventory/: items, images,
-                        locations, categories, transfer = import + status),
+                        routes/ (auth, jobs, files, admin, push, tokens, filaments, inventory/: items,
+                        images, locations, categories, transfer = import + status),
                         services/ (users, sessions, loginAttempts, jobs, events, files, push, apiTokens,
-                        maintenance, common, inventory/: items, locations, categories, common, export, import,
-                        spools, local, remote, switchover)
-src/client/             main.tsx, App.tsx (Routen), index.css, api/ (client, queries), i18n/ (store, en, de),
-                        lib/ (DOM-freie Logik: jobs, jobForm, filament, model; dazu format, three (lazy), push,
-                        image, theme, toast, online, cn), components/, pages/
-test/unit/              Unit-Tests für src/shared/ (auch i18n-core), pin/session, scripts/accent.ts +
-                        app-config.ts und (in client/) die DOM-freie Client-Logik (Wörterbücher aus messages.ts)
-test/api/               API-Tests; setup.ts setzt vor jedem Test die DB auf den Seed-Stand zurück. inventory/:
-                        the inventory API (helpers.ts signs in as the seed admin), access, import, schema, spools
+                        maintenance, common, inventory/: items, locations, categories, common, export,
+                        import, spools, local)
+src/client/             main.tsx, App.tsx (routes), index.css (Tailwind component classes), api/ (client,
+                        queries, inventory/: client, queries, useQuantityActions), i18n/ (store, index, en,
+                        de), lib/ (DOM-free logic: jobs, jobForm, filament, model, access, pinRules,
+                        offlineAdmin, inventory/: search, itemForm, categoryForm, categoryName, attributes,
+                        locations, scan, labels, routes, importPreview, photo; plus format, three (lazy),
+                        push, image, theme, toast, online, cn), components/ (inventory/ for the section),
+                        pages/ (inventory/)
+test/unit/              Unit tests for src/shared/ (also i18n-core), pin/session, scripts/accent.ts +
+                        app-config.ts and (in client/) the DOM-free client logic (catalogs from messages.ts)
 test/unit/inventory/    Unit tests of src/shared/inventory/, fixtures.ts (starter categories, sample items)
-test/fixtures/          inventory-migrations/: the nine migrations of the inventory-app, reference of schema.test.ts
+test/unit/client/inventory/  DOM-free logic of the inventory; setup.ts loads the German catalog, because its
+                        test data is German
+test/api/               API tests; setup.ts resets the database to the seed before every test. inventory/:
+                        the inventory API (helpers.ts signs in as the seed admin), access, import, schema,
+                        spools
+test/fixtures/          inventory-migrations/: the nine migrations of the inventory-app, the reference of
+                        schema.test.ts
 ```
 
-## Datenmodell (D1)
+## Data model (D1)
 
 - `users(id, name UNIQUE NOCASE, pin_hash, role 'admin'|'user', active, language 'en'|'de'|NULL, created_at,
-  updated_at, last_login_at)` – `language` NULL = Standardsprache der Instanz.
+  updated_at, last_login_at)` – `language` NULL = default language of the instance.
 - `sessions(token_hash PK, user_id → users, created_at, renewed_at, expires_at)`
-- `login_attempts(key PK, failures, window_start)` – Schlüssel `name:`, `day:`, `ip:` (Adresse bzw. IPv6-/64) und `*`.
+- `login_attempts(key PK, failures, window_start)` – keys `name:`, `day:`, `ip:` (address or IPv6 /64) and `*`.
 - `jobs(id, user_id → users, printer '3d'|'paper', status, title, description, links JSON, quantity, material,
   color, color_hex, spool_id, filament_used_g, filament_cost_eur, filament_deducted, paper_size,
-  color_mode 'bw'|'color', duplex, needed_by, queue_pos, via_api, created_at, updated_at, status_changed_at, started_at,
-  finished_at)`. Felder des jeweils anderen Druckers setzt der Service auf NULL. `spool_id` = Teile-ID in der
-  Inventar-App. `material`/`color` sind freier Text; Codes `undecided`/`any` (Material) und `any` (Farbe) zeigt
-  die App übersetzt an (Migration 0004 hat „Keine Ahnung“ und „egal“ umgestellt).
+  color_mode 'bw'|'color', duplex, needed_by, queue_pos, via_api, created_at, updated_at, status_changed_at,
+  started_at, finished_at)`. The service sets the fields of the other printer to NULL. `spool_id` = `items.id`
+  (no foreign key). `material`/`color` are free text; the app shows the codes `undecided`/`any` (material) and
+  `any` (colour) translated (migration 0004 converted the old German texts).
 - `job_files(id, job_id → jobs, kind 'model'|'image'|'document', r2_key UNIQUE, filename, content_type, size,
-  volume_cm3, size_x_mm, size_y_mm, size_z_mm, deleted_at, created_at)` – `deleted_at` = Datei aus R2 gelöscht.
+  volume_cm3, size_x_mm, size_y_mm, size_z_mm, deleted_at, created_at)` – `deleted_at` = file deleted from R2.
 - `job_events(id, job_id → jobs CASCADE, user_id → users SET NULL, kind 'comment'|'status', status, body,
   created_at)`, `job_reads(job_id, user_id, last_event_id)`.
 - `push_subscriptions(id, user_id, endpoint UNIQUE, p256dh, auth, created_at, last_success_at)`,
   `api_tokens(id, user_id, name, token_hash UNIQUE, prefix, created_at, last_used_at)`, `app_settings(key, value)`
-  (VAPID keys; `inventory_migrated` = time of the switch-over, absent = not switched).
-- Inventory: `locations(id, name, parent_id → locations RESTRICT, notes, created_at)`,
-  `categories(id, name UNIQUE NOCASE, item_type, unit, estimate, fields JSON, summary JSON, created_at, updated_at)`,
-  `items(id, item_type 'part'|'filament', name, category, location_id → locations RESTRICT, quantity REAL,
-  min_quantity, unit, image_key, notes, attributes JSON, created_at, updated_at, stock_level, price)`. Column order
-  as in the inventory-app's database. `jobs.spool_id` = `items.id` (no foreign key). IDs are never reused.
-- Status: `queued` (Wartet) → `printing` (Wird gedruckt) → `done` (Abholbereit) → `picked_up` (Abgeholt), oder
-  `rejected` (Abgelehnt, Begründung als Text am Statuswechsel im Verlauf).
-- Rechte: Besitzer ändern Inhalt/Dateien und ziehen zurück nur bei `queued`; danach bleibt der Auftrag dauerhaft
-  im Archiv. Nachrichten schreiben Besitzer und Admins in jedem Status. Admins dürfen alles (auch endgültig
-  löschen). Fremde Aufträge/Dateien sind für Nicht-Admins 404.
-- IDs `INTEGER PRIMARY KEY AUTOINCREMENT`, Zeitstempel ISO-8601 UTC als TEXT, `needed_by` als `JJJJ-MM-TT`.
+  (VAPID keys).
+- Inventory: `locations(id, name, parent_id → locations RESTRICT, notes, created_at)` – a tree, shelf › box ›
+  compartment; `categories(id, name UNIQUE NOCASE, item_type, unit, estimate, fields JSON, summary JSON,
+  created_at, updated_at)`; `items(id, item_type 'part'|'filament', name, category, location_id → locations
+  RESTRICT, quantity REAL, min_quantity, unit, image_key, notes, attributes JSON, created_at, updated_at,
+  stock_level, price)`. Column order as in the database of the inventory-app. A location can only be deleted
+  when it has neither sub-locations nor items.
+- Statuses: `queued` (waiting) → `printing` → `done` (ready for pickup) → `picked_up`, or `rejected` (the reason
+  is the text of the status change in the history).
+- Permissions: owners change content and files and withdraw a job only while it is `queued`; after that the job
+  stays in the archive for good. Owners and admins write messages in every status. Admins may do everything
+  (including deleting for good). Jobs and files of others are 404 for non-admins.
+- IDs `INTEGER PRIMARY KEY AUTOINCREMENT`, timestamps ISO-8601 UTC as TEXT (`2026-12-11T14:03:00Z`), `needed_by`
+  as `YYYY-MM-DD`. IDs of the inventory are never reused: printed QR labels and `jobs.spool_id` point to them.
 
-## API (Kurzreferenz, Details in docs/API.md und `GET /api/openapi.json`)
+## API (short reference, details in docs/API.md and `GET /api/openapi.json`)
 
-- JSON in snake_case. Fehler: `{ "error": { "code", "message", "details"? } }`, Services werfen `AppError`;
-  `message` in der Sprache aus `Accept-Language`, sonst Standardsprache.
-- Listen: `{ "jobs": [...], "queues": { "3d": { waiting, printing }, "paper": {...} } }`, `{ "users": [...] }`.
+- JSON in snake_case, for the inventory identical to the database columns. Errors:
+  `{ "error": { "code", "message", "details"? } }`; services throw `AppError`, `app.onError` formats; `message`
+  in the language of `Accept-Language`, otherwise the default language. A body without
+  `Content-Type: application/json` → 415.
+- Lists: `{ "jobs": [...], "queues": { "3d": { waiting, printing }, "paper": {...} } }`, `{ "users": [...] }`,
+  `{ "items": [...] }`, `{ "locations": [...] }`, `{ "categories": [...] }`.
+- Inventory: `attributes` is an object in the API, not a string; `PATCH` replaces `attributes` as a whole. Items
+  also carry `location_path` and `is_low`. Set `stock_level` with `PATCH`; back to counting with
+  `PATCH { "stock_level": null, "quantity": … }`.
 
 ```
 POST   /api/auth/login { name, pin }    POST /api/auth/logout    GET /api/auth/me    POST /api/auth/pin
-PATCH  /api/auth/me { language: 'en'|'de'|null }   (nur Session)
+PATCH  /api/auth/me { language: 'en'|'de'|null }   (session only)
 GET    /api/jobs                        POST /api/jobs            GET/PATCH/DELETE /api/jobs/:id
 PUT    /api/jobs/:id/files?kind=&name=  DELETE /api/jobs/:id/files/:fileId    GET /api/files/:fileId/:name
 GET    /api/jobs/:id/events             POST /api/jobs/:id/comments { body }   DELETE /api/jobs/:id/comments/:eventId
 POST   /api/jobs/:id/read { last_event_id }        GET /api/filaments   GET /api/filaments/:id/image/:name
 GET    /api/push/key   POST/DELETE /api/push/subscriptions   POST /api/push/test
-GET    /api/tokens     POST /api/tokens { name }   DELETE /api/tokens/:id
+GET    /api/tokens     POST /api/tokens { name }   DELETE /api/tokens/:id          (session only)
 GET    /api/admin/jobs?status=&printer=&user_id=
 PATCH  /api/admin/jobs/:id { status?, comment?, filament?: { spool_id, grams, deduct } }
 POST   /api/admin/jobs/:id/move { direction: top|up|down|bottom }   DELETE /api/admin/jobs/:id/files
@@ -332,59 +438,86 @@ GET    /api/admin/users   POST /api/admin/users   PATCH/DELETE /api/admin/users/
 GET    /api/admin/storage   POST /api/admin/storage/purge   GET /api/admin/export
 GET    /api/admin/backups   POST /api/admin/backups   GET /api/admin/backups/:name
 
-Inventory, admins only (paths of the inventory-app with the prefix /api/admin/inventory):
+Inventory, admins only:
 GET    /api/admin/inventory/items?q=&type=&category=&location_id=&low=1    POST /api/admin/inventory/items
 GET/PATCH/DELETE /api/admin/inventory/items/:id
-POST   /api/admin/inventory/items/:id/adjust { delta }     POST /api/admin/inventory/items/:id/weigh { bruttogewicht_g }
+POST   /api/admin/inventory/items/:id/adjust { delta }     atomic, never < 0
+POST   /api/admin/inventory/items/:id/weigh { bruttogewicht_g }             sets the net weight left
 PUT/DELETE /api/admin/inventory/items/:id/image            GET /api/admin/inventory/images/:key
 GET/POST /api/admin/inventory/locations                    GET/PATCH/DELETE /api/admin/inventory/locations/:id
 GET/POST /api/admin/inventory/categories                   PATCH/DELETE /api/admin/inventory/categories/:id
-POST   /api/admin/inventory/import?replace=true            (body: an inventory export)
-GET    /api/admin/inventory/status                         PUT /api/admin/inventory/status { migrated }
+POST   /api/admin/inventory/import?replace=true            (body: an export or backup)
+GET    /api/admin/inventory/status                         row counts, ID counters, public_base_url
 ```
 
-## Konventionen
+## Conventions
 
-- TypeScript strict, kein `any`. zod-Schemas in `src/shared/schemas.ts` sind die einzige Quelle für
-  Validierung, Typen und OpenAPI. Der Client importiert daraus **nur Typen** (`import type`), damit zod nicht im
-  Bundle landet; Konstanten, die der Client braucht, gehören nach `src/shared/jobs.ts`.
-- Bezeichner, Dateinamen, DB-Spalten: Englisch. Kommentare: Deutsch, sparsam.
-  Since the inventory merge new comments and commit messages are written in English (the working language of the
-  migration); existing German comments stay until the code around them is rewritten.
-- UI-Texte nur über die Wörterbücher (`src/client/i18n/en.ts` + `de.ts`, Meldungen des Workers in
-  `src/shared/i18n/api/`), nie fest im Code; neue Schlüssel immer in beiden Sprachen. Deutsch in Du-Form.
-  Gespeicherte Werte mit fester Bedeutung als sprachneutraler Code, nicht als Text.
-- App-Namen nie fest in den Code schreiben, sondern `appName()`/`queueTitle()` (Seitentitel:
+- TypeScript strict, no `any`. The zod schemas in `src/shared/schemas.ts` and `src/shared/inventory/schemas.ts`
+  are the single source for validation, types and OpenAPI. The client imports **types only** from them
+  (`import type`), so that zod does not end up in the bundle; constants the client needs belong in
+  `src/shared/jobs.ts` (or, for the inventory, in a file without zod such as `inventory/limits.ts`).
+- Identifiers, file names, database columns: English.
+- **Docs, comments and commit messages: English.** Existing German comments stay until the code around them is
+  rewritten.
+- **UI texts only through the catalogs** (`src/client/i18n/en.ts` + `de.ts`, messages of the Worker in
+  `src/shared/i18n/api/`), never fixed in the code; new keys always in both languages, first in `en.ts`, then in
+  `de.ts`. German in the informal “du” form. Stored values with a fixed meaning are language-neutral codes, not
+  texts.
+- Never write the names of the app into the code; use `appName()`/`queueTitle()`/`inventoryTitle()` (page title:
   `` `${t.more.title} · ${appName()}` ``).
-- Daten in der UI als TT-MM-JJJJ in beiden Sprachen („20-12-2026“, mit Wochentag „So., 20-12-2026“ bzw.
-  „Sun, 20-12-2026“, mit Uhrzeit „20-12-2026, 15:03“) – im Client nur über `client/lib/format.ts`, sonst über
-  `shared/format.ts` mit Sprache, nie `toLocaleDateString`. API und DB bleiben bei ISO (`JJJJ-MM-TT`).
-- SQL nur in `src/worker/services/`, immer mit `.bind()`, nie per String-Verkettung.
-- Schemaänderungen nur als neue Datei in `migrations/`.
-- UI mobile-first, Touch-Ziele ≥ 48 px, Card-Layout. Keine `window.confirm/alert`, sondern `BottomSheet` und
-  `ConfirmDialog`. Fokus im Dialog per `data-autofocus`.
-- Dark Mode über Tailwind-Variante `dark:` (System/Hell/Dunkel).
-- Akzentfarbe nur als `accent-*`, nie `amber-*` direkt; `amber` steht nur für Warnhinweise (Wunschtermin bald,
-  Rolle nicht mehr vorrätig, Druckerwechsel). Hauptaktion `btn-primary`, Schnellaktionen dezent mit `btn-tonal`.
-- Keine Secrets im Repo (`.dev.vars` ist ignoriert; einziges optionales Secret: `INVENTORY_API_TOKEN`).
-- API-Tests rufen den Worker direkt mit `createExecutionContext` auf und warten auf `waitUntil`; ausgehende
-  Anfragen (Inventar, Push-Dienste) fangen sie mit `stubOutbound` ab (test/api/helpers.ts).
+- Dates in the UI as DD-MM-YYYY in both languages (“20-12-2026”, with the weekday “Sun, 20-12-2026” or
+  “So., 20-12-2026”, with the time “20-12-2026, 15:03”) – in the client only through `client/lib/format.ts`,
+  elsewhere through `shared/format.ts` with the language, never `toLocaleDateString`. API and database stay with
+  ISO (`YYYY-MM-DD`).
+- Numbers in the UI in the format of the language (`1.75 mm` / `1,75 mm`). Input fields accept comma and point
+  (`parseNumber`).
+- SQL only in `src/worker/services/`, always with `.bind()`, never by string concatenation.
+- Schema changes only as a new file in `migrations/`. Never change a migration that has been applied.
+- The service sets `updated_at` on every change.
+- Change quantities of the inventory through `adjust`/`weigh` instead of `PATCH quantity`, so that the
+  calculation and the atomic update apply.
+- UI mobile-first: base styles for the phone, `lg:` for the desktop. Touch targets ≥ 48 px, cards instead of
+  tables. No `window.confirm/alert` but `BottomSheet` and `ConfirmDialog`. `BottomSheet` renders through a portal
+  below `<body>` and stops `submit` – otherwise the form of a sheet sits inside the form of the page, and the
+  browser submits it natively (the page reloads, nothing is saved). Focus in a dialog through `data-autofocus`
+  (React does not write `autoFocus` into the DOM).
+- Dark mode through the Tailwind variant `dark:` (class on `<html>`, setting System/Light/Dark).
+- The accent colour only as `accent-*`, never `amber-*` directly; `amber` is for warnings only (wanted-by date
+  soon, spool no longer in stock, change of printer, spool without an empty weight, QR codes that point to a
+  local address). The one documented exception: “Medium” of the estimated stock in the inventory, a traffic
+  light together with red and green. Main action `btn-primary`, quick actions discreetly with `btn-tonal`.
+- No secrets in the repo (`.dev.vars` is ignored, `.dev.vars.example` is checked in). No personal names, account
+  names or addresses of real instances in docs and examples.
+- API tests call the Worker directly with `createExecutionContext` and wait for `waitUntil`; they intercept
+  outgoing requests (push services) with `stubOutbound` (test/api/helpers.ts).
 
-## Befehle
+## Commands
 
 ```
-npm run dev          Vite + Worker lokal auf http://localhost:5174 (wendet vorher ausstehende Migrationen an)
-npm run db:reset     Lokale DB und Dateien löschen, migrieren, seeden (Dev-Server vorher beenden)
-npm run user:create  Nutzer/Admin direkt in D1 anlegen oder PIN zurücksetzen (--name, --admin, --remote)
-npm run typecheck    tsc -b für Shared, Client, Worker, Node-Konfig und Tests
-npm run test         Vitest: Unit-Tests (Node) + API-Tests (workerd, lokale D1/R2)
-npm run build        Produktions-Build nach dist/ (inkl. Service Worker)
-npm run preview      Build lokal wie in Produktion (mit Service Worker, z. B. für Push)
-npm run deploy       Build + wrangler deploy (Ersteinrichtung: docs/DEPLOY.md)
-npm run pwa-assets   App-Icons in der Akzentfarbe aus app.config.ts erzeugen (färbt public/icon.svg)
-npm run inventory:update  Submodul inventory-app ohne Klon auf den neuesten Stand von deren main setzen
-npm run cf-typegen   worker-configuration.d.ts aus wrangler.jsonc erzeugen
-npm run format       Prettier (Markdown ist ausgenommen); `npm run format:check` prüft nur (CI)
+npm run dev          Vite + Worker locally at http://localhost:5174 (applies pending migrations first)
+npm run db:migrate   Apply the migrations locally
+npm run db:seed      Load the sample data (into an empty database only, otherwise IDs collide → db:reset)
+npm run db:reset     Delete the local database, files and photos, migrate, seed (stop the dev server first:
+                     Windows locks the file)
+npm run user:create  Create a user/admin directly in D1 or reset a PIN (--name, --admin, --remote)
+npm run typecheck    tsc -b for shared code, client, Worker, Node configuration and tests
+npm run test         Vitest: unit tests (Node) + API tests (workerd, local D1/R2)
+npm run build        Production build into dist/ (including the service worker)
+npm run preview      The build locally as in production (with the service worker, e.g. for push)
+npm run deploy       Build + wrangler deploy; apply pending migrations first (first-time setup and updates:
+                     docs/DEPLOY.md)
+npm run pwa-assets   Generate the app icons in the accent colour of app.config.ts (colours public/icon.svg)
+npm run cf-typegen   Generate worker-configuration.d.ts from wrangler.jsonc
+npm run format       Prettier (Markdown is excluded); `npm run format:check` only checks (CI)
 ```
 
-Lokale Zugänge (Seed): Admin / 1234, Max / 1111, Lea / 2222, Tom / 3333 (deaktiviert).
+Local accounts (seed): Admin / 1234, Max / 1111, Lea / 2222, Tom / 3333 (deactivated). The admin's PIN is from
+before admins needed 8 characters: signing in works, a new one must be longer.
+
+## Access for AI agents
+
+- **Instructions:** `docs/AGENT.md` describes the API for agents (token in `PQ_TOKEN`). Remote: every request
+  with `-H "Authorization: Bearer $PQ_TOKEN"` (a token from More › For scripts and AI agents); without one 401.
+  The inventory needs the token of an admin.
+- **Reading locally:** `npx wrangler d1 execute printqueue --local --command "SELECT id, name, quantity FROM items"`
+- **Writing:** through the API, because only there the filament calculation, validation and `updated_at` apply.
