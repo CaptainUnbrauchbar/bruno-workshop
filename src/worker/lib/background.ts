@@ -1,15 +1,15 @@
-// Arbeit nach der Antwort erledigen (z. B. Push-Benachrichtigungen), ohne den Request aufzuhalten.
+// Finish work after the response (e.g. push notifications) without holding up the request.
 
 import type { Context } from 'hono';
 import type { AppEnv } from '../env';
 import type { PushContext } from '../services/push';
 
 export function inBackground(c: Context<AppEnv>, task: Promise<unknown>): void {
-  const guarded = task.catch((err: unknown) => console.error('Hintergrundaufgabe fehlgeschlagen', err));
+  const guarded = task.catch((err: unknown) => console.error('Background task failed', err));
   try {
     c.executionCtx.waitUntil(guarded);
   } catch {
-    // Ohne ExecutionContext (z. B. in manchen Tests) läuft die Aufgabe einfach weiter.
+    // Without an ExecutionContext (e.g. in some tests) the task simply keeps running.
   }
 }
 

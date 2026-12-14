@@ -1,11 +1,11 @@
-// Session-Token mit WebCrypto. Ohne Hono, damit auch ein MCP-Endpunkt es nutzen kann.
+// Session token with WebCrypto. Without Hono so that an MCP endpoint can use it too.
 //
-// Das Cookie enthält ein zufälliges Token (32 Byte). In D1 (`sessions`) steht nur dessen SHA-256: Ein Leck der
-// Datenbank verrät keine gültigen Cookies. Abmelden, neue PIN oder Deaktivieren löscht die Zeilen.
+// The cookie holds a random token (32 bytes). D1 (`sessions`) holds only its SHA-256: a leak of the
+// database reveals no valid cookies. Signing out, a new PIN or deactivation deletes the rows.
 
 export const SESSION_COOKIE = 'pq_session';
 export const SESSION_MAX_AGE_SECONDS = 180 * 24 * 60 * 60;
-/** Gleitende Verlängerung: Ist die Session älter, bekommt das Gerät bei der nächsten Anfrage volle 180 Tage. */
+/** Sliding expiry: if the session is older, the device gets the full 180 days on the next request. */
 export const SESSION_RENEW_AFTER_SECONDS = 24 * 60 * 60;
 
 const encoder = new TextEncoder();
@@ -24,7 +24,7 @@ export async function hashSessionToken(token: string): Promise<string> {
   return toBase64Url(new Uint8Array(await crypto.subtle.digest('SHA-256', encoder.encode(token))));
 }
 
-/** Plausibilitätsprüfung vor dem DB-Zugriff (43 Zeichen base64url). */
+/** Plausibility check before the DB access (43 characters base64url). */
 export function looksLikeSessionToken(token: string): boolean {
   return /^[A-Za-z0-9_-]{43}$/.test(token);
 }

@@ -1,4 +1,4 @@
-// Persönliche API-Tokens für Skripte und KI-Agenten. Verwalten nur angemeldet in der App (requireSession).
+// Personal API tokens for scripts and AI agents. Managed only when signed in to the app (requireSession).
 
 import { createRoute } from '@hono/zod-openapi';
 import {

@@ -1,4 +1,4 @@
-// Druckaufträge: Logik und SQL. Kein Hono-Import – nutzbar für HTTP-Routen und später für MCP.
+// Print jobs: logic and SQL. No Hono import – usable for HTTP routes and later for MCP.
 
 import {
   MAX_QUEUED_PER_USER,
@@ -25,8 +25,8 @@ import { conflict, forbidden, notFound, validationError } from '../lib/errors';
 import { nowIso, parseJson } from './common';
 import { insertEventStatement, markReadStatement } from './events';
 
-// `viewer`: wer fragt (für ungelesene Nachrichten). Erster gebundener Parameter jeder Abfrage mit JOB_SELECT.
-// Platz in der Warteschlange: Rang unter den wartenden Aufträgen desselben Druckers.
+// `viewer`: who is asking (for unread messages). First bound parameter of every query with JOB_SELECT.
+// Position in the queue: rank among the waiting jobs of the same printer.
 const RANKED_CTE = `viewer(id) AS (SELECT ?), ranked AS (
   SELECT id, ROW_NUMBER() OVER (PARTITION BY printer ORDER BY queue_pos, id) AS position
   FROM jobs WHERE status = 'queued'
@@ -38,7 +38,7 @@ const FILES_JSON = `(SELECT json_group_array(json_object(
     'size_x_mm', f.size_x_mm, 'size_y_mm', f.size_y_mm, 'size_z_mm', f.size_z_mm, 'deleted_at', f.deleted_at))
   FROM job_files f WHERE f.job_id = j.id)`;
 
-// Nachrichten = Einträge mit Text (Kommentare und Statuswechsel mit Begründung).
+// Messages = entries with text (comments and status changes with a reason).
 const COMMENT_COUNT = `(SELECT count(*) FROM job_events e WHERE e.job_id = j.id AND e.body IS NOT NULL)`;
 const UNREAD_COUNT = `(SELECT count(*) FROM job_events e
   WHERE e.job_id = j.id AND e.body IS NOT NULL AND (e.user_id IS NULL OR e.user_id <> (SELECT id FROM viewer))
@@ -151,7 +151,7 @@ export interface JobFilters {
   printer?: Printer;
 }
 
-/** `viewerId`: für wen `unread_count` gezählt wird. */
+/** `viewerId`: for whom `unread_count` is counted. */
 export async function listJobs(db: D1Database, viewerId: number, filters: JobFilters = {}): Promise<Job[]> {
   const where: string[] = [];
   const params: (string | number)[] = [viewerId];
@@ -186,7 +186,7 @@ export async function getJob(db: D1Database, viewerId: number, id: number): Prom
   return job;
 }
 
-/** Wie getJob, aber fremde Aufträge sind für Nicht-Admins „nicht gefunden“ (verrät nicht, dass es sie gibt). */
+/** Like getJob, but other people's jobs are "not found" for non-admins (does not reveal that they exist). */
 export async function getVisibleJob(db: D1Database, actor: SessionUser, id: number): Promise<Job> {
   const job = await findJob(db, actor.id, id);
   if (!job || !canViewJob(actor, job)) throw notFound((m) => m.errors.jobNotFound(id));
@@ -214,7 +214,7 @@ export async function queueSummary(db: D1Database): Promise<QueueSummary> {
 }
 
 // ---------------------------------------------------------------------------------------------------------
-// Anlegen und Bearbeiten
+// Create and edit
 // ---------------------------------------------------------------------------------------------------------
 
 interface JobContent {
@@ -268,14 +268,14 @@ const startOfQueue = async (db: D1Database, printer: Printer) =>
 
 interface QueueSlot {
   pos: number;
-  /** Schiebt die Aufträge hinter dem Platz um 1 nach hinten; im selben Batch wie das Einreihen ausführen. */
+  /** Moves the jobs behind the position back by 1; run in the same batch as the enqueueing. */
   shift: D1PreparedStatement | null;
 }
 
 /**
- * Platz für einen Auftrag, der (neu) in die Warteschlange kommt. Über die API eingereichte Aufträge sind
- * nachrangig und kommen ans Ende. Alle anderen reihen sich hinter den letzten wartenden App-Auftrag ein, also vor
- * die API-Aufträge, und ohne wartenden App-Auftrag an die Spitze. Manuell verschobene Aufträge bleiben, wo sie sind.
+ * Position for a job that enters the queue (anew). Jobs submitted through the API are
+ * low priority and go to the end. All others line up behind the last waiting app job, i.e. before
+ * the API jobs, and at the front when no app job is waiting. Manually moved jobs stay where they are.
  */
 async function queueSlot(db: D1Database, printer: Printer, viaApi: boolean): Promise<QueueSlot> {
   if (viaApi) return { pos: await endOfQueue(db, printer), shift: null };
@@ -298,7 +298,7 @@ async function queueSlot(db: D1Database, printer: Printer, viaApi: boolean): Pro
   };
 }
 
-/** `viaApi`: über ein API-Token eingereicht (nachrangig in der Warteschlange, siehe `queueSlot`). */
+/** `viaApi`: submitted via an API token (low priority in the queue, see `queueSlot`). */
 export async function createJob(
   db: D1Database,
   actor: SessionUser,
@@ -366,8 +366,8 @@ export async function createJob(
 }
 
 /**
- * Inhalt ändern (Besitzer nur bei wartenden Aufträgen). Anderer Drucker → in dessen Warteschlange wie ein neuer
- * Auftrag (`queueSlot`).
+ * Change the content (owner only for waiting jobs). Other printer → into its queue like a new
+ * job (`queueSlot`).
  */
 export async function updateJob(
   db: D1Database,
@@ -428,7 +428,7 @@ export async function updateJob(
   return getJob(db, actor.id, id);
 }
 
-/** Löscht einen Auftrag samt Dateizeilen. Liefert die R2-Keys, damit der Aufrufer die Dateien entfernt. */
+/** Deletes a job with its file rows. Returns the R2 keys so that the caller removes the files. */
 export async function deleteJob(db: D1Database, actor: SessionUser, id: number): Promise<string[]> {
   const job = await getVisibleJob(db, actor, id);
   if (!canDeleteJob(actor, job)) {
@@ -449,7 +449,7 @@ export async function deleteJob(db: D1Database, actor: SessionUser, id: number):
 // Admin: Status, Nachricht, Filamentverbrauch, Reihenfolge
 // ---------------------------------------------------------------------------------------------------------
 
-/** Erfasster Verbrauch (Kosten und Abzug hat der Aufrufer schon mit dem Inventar geklärt). */
+/** Recorded consumption (cost and deduction have already been settled with the inventory by the caller). */
 export interface FilamentRecord {
   spoolId: number | null;
   grams: number;
@@ -463,7 +463,7 @@ export interface AdminUpdate {
   filament?: FilamentRecord;
 }
 
-/** Wurde für diesen Auftrag schon Filament vom Inventar abgezogen? Dann nicht noch einmal. */
+/** Has filament already been deducted from the inventory for this job? Then not again. */
 export function assertFilamentUsable(job: Job, usage: { deduct: boolean } | undefined): void {
   if (!usage) return;
   if (job.printer !== '3d') throw validationError((m) => m.errors.filamentOnly3d);
@@ -473,10 +473,10 @@ export function assertFilamentUsable(job: Job, usage: { deduct: boolean } | unde
 }
 
 /**
- * Status, Nachricht und Verbrauch setzen. Zeitstempel: `started_at` beim Wechsel auf `printing`, `finished_at` bei
- * `done`/`rejected` (bei `picked_up` nur, falls noch leer). Zurück auf `queued`: aus dem Druck an die Spitze der
- * Warteschlange, sonst wie ein neuer Auftrag (`queueSlot`). Ein Statuswechsel landet im Verlauf (mit der Nachricht als Begründung), eine
- * Nachricht ohne Statuswechsel als normale Nachricht.
+ * Set status, message and consumption. Timestamps: `started_at` on the change to `printing`, `finished_at` on
+ * `done`/`rejected` (on `picked_up` only if still empty). Back to `queued`: from printing to the front of the
+ * queue, otherwise like a new job (`queueSlot`). A status change lands in the history (with the message as the reason), a
+ * message without a status change as a normal message.
  */
 export async function adminUpdateJob(
   db: D1Database,
@@ -558,7 +558,7 @@ export async function adminUpdateJob(
   return { job: await getJob(db, actor.id, id), statusChanged, eventId };
 }
 
-/** Verschiebt einen wartenden Auftrag innerhalb der Warteschlange seines Druckers. */
+/** Moves a waiting job within the queue of its printer. */
 export async function moveJob(
   db: D1Database,
   actor: SessionUser,
@@ -587,14 +587,14 @@ export async function moveJob(
           : Math.min(order.length, index + 1);
   order.splice(target, 0, id);
 
-  // Positionen neu durchnummerieren (die Warteschlange ist klein).
+  // Renumber the positions (the queue is small).
   const statement = db.prepare('UPDATE jobs SET queue_pos = ? WHERE id = ?');
   await db.batch(order.map((jobId, i) => statement.bind(i + 1, jobId)));
   return getJob(db, actor.id, id);
 }
 
 // ---------------------------------------------------------------------------------------------------------
-// Dateien (Zeilen in job_files; die Objekte in R2 verwaltet die Route)
+// Files (rows in job_files; the objects in R2 are managed by the route)
 // ---------------------------------------------------------------------------------------------------------
 
 export async function countFiles(db: D1Database, jobId: number): Promise<number> {
@@ -647,7 +647,7 @@ export async function insertFile(db: D1Database, file: NewFile): Promise<JobFile
   return toJobFile(row);
 }
 
-/** Entfernt eine Dateizeile und liefert den R2-Key. */
+/** Removes a file row and returns the R2 key. */
 export async function deleteFile(db: D1Database, jobId: number, fileId: number): Promise<string> {
   const row = await db
     .prepare('DELETE FROM job_files WHERE id = ? AND job_id = ? RETURNING r2_key')
@@ -669,7 +669,7 @@ export interface StoredFile {
   deleted_at: string | null;
 }
 
-/** Datei zum Ausliefern; fremde Dateien sind für Nicht-Admins „nicht gefunden“. */
+/** File to serve; other people's files are "not found" for non-admins. */
 export async function getVisibleFile(
   db: D1Database,
   actor: SessionUser,

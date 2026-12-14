@@ -1,4 +1,4 @@
-// Web Push: Schlüssel für den Browser, Geräte an- und abmelden, Testnachricht.
+// Web Push: key for the browser, register and unregister devices, test message.
 
 import { createRoute } from '@hono/zod-openapi';
 import {

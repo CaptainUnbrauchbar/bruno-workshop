@@ -1,4 +1,4 @@
-// Hilfen für @hono/zod-openapi: Router mit einheitlicher Validierungsfehler-Antwort und Response-Bausteine.
+// Helpers for @hono/zod-openapi: router with a uniform validation-error response, and response building blocks.
 
 import { OpenAPIHono, z } from '@hono/zod-openapi';
 import type { ApiMessages, InventoryValidationKey, Msg } from '../../shared/i18n/api';
@@ -25,7 +25,7 @@ function issueText(message: string): Msg {
   };
 }
 
-/** Wandelt zod-Fehler in einen `validation_error` mit Meldung und Feldliste in der Sprache der Anfrage um. */
+/** Turns a zod error into a `validation_error` with a message and a field list in the language of the request. */
 export function zodToAppError(error: z.ZodError) {
   const details = error.issues.map((issue) => ({
     path: issue.path.map(String).join('.') || '(body)',

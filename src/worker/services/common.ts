@@ -1,16 +1,16 @@
-// Gemeinsame Hilfsfunktionen der Services.
+// Shared helpers of the services.
 
-/** ISO-8601 UTC ohne Millisekunden, z. B. 2026-12-12T14:03:00Z. */
+/** ISO-8601 UTC without milliseconds, e.g. 2026-12-12T14:03:00Z. */
 export function nowIso(date = new Date()): string {
   return date.toISOString().replace(/\.\d{3}Z$/, 'Z');
 }
 
-/** Sekunden auf einen Zeitpunkt addieren und als ISO-String liefern. */
+/** Add seconds to a point in time and return it as an ISO string. */
 export function isoPlusSeconds(date: Date, seconds: number): string {
   return nowIso(new Date(date.getTime() + seconds * 1000));
 }
 
-/** Liest JSON aus der DB; Unbrauchbares ergibt den Ersatzwert, statt die ganze Liste zu brechen. */
+/** Reads JSON from the DB; unusable data yields the fallback instead of breaking the whole list. */
 export function parseJson(text: string | null | undefined): unknown {
   if (!text) return null;
   try {

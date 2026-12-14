@@ -1,4 +1,4 @@
-// API-Texte, Deutsch (Form von en.ts; ein fehlender oder überzähliger Schlüssel ist ein Typfehler).
+// API texts, German (shape of en.ts; a missing or extra key is a type error).
 
 import { formatBytes } from '../../format';
 import { MAX_CATEGORY_FIELDS, MAX_SUMMARY_KEYS } from '../../inventory/categories';

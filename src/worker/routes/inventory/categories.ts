@@ -1,4 +1,4 @@
-// HTTP-Routen für Kategorien (Felder im Formular, Standard-Einheit, Chips auf der Card). Nur für Admins
+// HTTP routes for categories (fields in the form, default unit, chips on the card). Admins only
 // (/api/admin/*).
 
 import { createRoute } from '@hono/zod-openapi';

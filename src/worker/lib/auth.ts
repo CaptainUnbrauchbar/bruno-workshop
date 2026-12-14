@@ -1,8 +1,8 @@
-// Zugriffsschutz für /api/*: Bearer-Token (persönliches API-Token) → Session-Cookie (mit CSRF-Prüfung) → sonst 401.
-// /api/admin/* zusätzlich nur für Admins. Ein ungültiges Bearer-Token ergibt 401, auch wenn ein Cookie dabei ist.
+// Access protection for /api/*: bearer token (personal API token) → session cookie (with CSRF check) → otherwise 401.
+// /api/admin/* additionally for admins only. An invalid bearer token gives 401, even if a cookie is present.
 //
-// Geräte bleiben angemeldet: Eine Session älter als einen Tag wird bei der nächsten Anfrage auf volle 180 Tage
-// verlängert (gleitende Verlängerung).
+// Devices stay signed in: a session older than one day is extended to the full 180 days on the next request
+// (sliding expiry).
 
 import type { Context } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
@@ -14,15 +14,15 @@ import { findSession, renewSession, type SessionInfo } from '../services/session
 import { forbidden, unauthorized } from './errors';
 import { SESSION_COOKIE, SESSION_MAX_AGE_SECONDS, SESSION_RENEW_AFTER_SECONDS } from './session';
 
-/** Ohne Anmeldung erreichbar: Login-Seite braucht Status (nur lesen), Login und Logout. */
+/** Reachable without signing in: the login page needs the status (read only), login and logout. */
 function isPublic(method: string, path: string): boolean {
   if (path === '/api/auth/me') return method === 'GET';
   return path === '/api/auth/login' || path === '/api/auth/logout';
 }
 
-// Prüft bei schreibenden Anfragen mit Formular-/Text-Body (oder ganz ohne Content-Type) Origin bzw.
-// Sec-Fetch-Site. JSON- und Datei-Uploads von fremden Seiten scheitern ohnehin am CORS-Preflight; SameSite=Lax
-// hält das Cookie zusätzlich fern.
+// For writing requests with a form/text body (or no Content-Type at all), checks Origin or
+// Sec-Fetch-Site. JSON and file uploads from foreign sites fail at the CORS preflight anyway; SameSite=Lax
+// keeps the cookie away in addition.
 const csrfCheck = csrf();
 
 const COOKIE_OPTIONS = { httpOnly: true, secure: true, sameSite: 'Lax', path: '/' } as const;
@@ -39,7 +39,7 @@ export function sessionToken(c: Context<AppEnv>): string | undefined {
   return getCookie(c, SESSION_COOKIE);
 }
 
-/** Wer ist angemeldet? `null` = niemand (oder Session abgelaufen / Nutzer deaktiviert). */
+/** Who is signed in? `null` = nobody (or session expired / user deactivated). */
 export async function authenticate(c: Context<AppEnv>): Promise<(SessionInfo & { token: string }) | null> {
   const token = sessionToken(c);
   if (!token) return null;
@@ -55,7 +55,7 @@ export const requireAuth = createMiddleware<AppEnv>(async (c, next) => {
     const match = /^Bearer\s+(\S+)$/i.exec(header.trim());
     const user = match?.[1] ? await findApiTokenUser(c.env.DB, match[1]) : null;
     if (!user) throw unauthorized((m) => m.errors.invalidToken);
-    // Kein Cookie im Spiel → keine CSRF-Gefahr.
+    // No cookie involved → no CSRF risk.
     c.set('user', user);
     c.set('sessionTokenHash', '');
     c.set('authMethod', 'token');
@@ -76,7 +76,7 @@ export const requireAuth = createMiddleware<AppEnv>(async (c, next) => {
   return csrfCheck(c, next);
 });
 
-/** Nur mit Session (im Browser), nicht per API-Token: PIN und Sprache ändern, Tokens verwalten. */
+/** Only with a session (in the browser), not via API token: change PIN and language, manage tokens. */
 export const requireSession = createMiddleware<AppEnv>(async (c, next) => {
   if (c.get('authMethod') !== 'session') throw forbidden((m) => m.errors.sessionOnly);
   return next();

@@ -1,4 +1,4 @@
-// Sessions in D1: anlegen, prüfen, verlängern, löschen. Kein Hono-Import.
+// Sessions in D1: create, check, extend, delete. No Hono import.
 
 import type { SessionUser } from '../../shared/schemas';
 import {
@@ -15,7 +15,7 @@ export interface SessionInfo {
   renewedAt: string;
 }
 
-/** Legt eine Session an, räumt abgelaufene auf und liefert das Token fürs Cookie. */
+/** Creates a session, cleans up expired ones and returns the token for the cookie. */
 export async function createSession(db: D1Database, userId: number, now = new Date()): Promise<string> {
   const token = newSessionToken();
   const tokenHash = await hashSessionToken(token);
@@ -31,7 +31,7 @@ export async function createSession(db: D1Database, userId: number, now = new Da
   return token;
 }
 
-/** Gültige Session eines aktiven Nutzers oder `null`. */
+/** Valid session of an active user or `null`. */
 export async function findSession(
   db: D1Database,
   token: string,
@@ -51,7 +51,7 @@ export async function findSession(
   return { user: { id: row.id, name: row.name, role: row.role }, tokenHash, renewedAt: row.renewed_at };
 }
 
-/** Gleitende Verlängerung auf volle Laufzeit. */
+/** Sliding extension to the full lifetime. */
 export async function renewSession(db: D1Database, tokenHash: string, now = new Date()): Promise<void> {
   await db
     .prepare('UPDATE sessions SET renewed_at = ?, expires_at = ? WHERE token_hash = ?')
@@ -67,7 +67,7 @@ export async function deleteSession(db: D1Database, token: string): Promise<void
     .run();
 }
 
-/** Alle Geräte einer Person abmelden, optional außer der aktuellen Session. */
+/** Sign out all devices of a person, optionally except the current session. */
 export function deleteUserSessionsStatement(db: D1Database, userId: number, exceptTokenHash?: string) {
   return exceptTokenHash
     ? db.prepare('DELETE FROM sessions WHERE user_id = ? AND token_hash <> ?').bind(userId, exceptTokenHash)

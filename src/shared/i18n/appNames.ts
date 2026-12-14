@@ -4,11 +4,11 @@
 import type { Language } from './core';
 
 export interface AppNames {
-  /** Name der App: Seitentitel, Kopfzeile, Anmeldung, Installationsdialog. */
+  /** Name of the app: page title, header, sign-in, install dialog. */
   appName: string;
-  /** Kurzer Name unter dem App-Icon. */
+  /** Short name below the app icon. */
   shortName: string;
-  /** Überschrift der Warteschlange (Admin). */
+  /** Heading of the queue (admin). */
   queueTitle: string;
   /** Heading of the inventory list (admin section). */
   inventoryTitle: string;
@@ -24,7 +24,7 @@ export const DEFAULT_APP_NAMES: Record<Language, AppNames> = {
   },
 };
 
-/** Was der Build aus app.config.ts an Client und Worker weitergibt. `null` = Name folgt der Sprache. */
+/** What the build passes on from app.config.ts to client and Worker. `null` = the name follows the language. */
 export interface InstanceConfig {
   language: Language;
   appName: string | null;
@@ -33,7 +33,7 @@ export interface InstanceConfig {
   inventoryTitle: string | null;
 }
 
-/** Feste Namen der Instanz, sonst die Standardnamen der Sprache. */
+/** Fixed names of the instance, otherwise the default names of the language. */
 export function appNamesFor(config: InstanceConfig, lang: Language): AppNames {
   const defaults = DEFAULT_APP_NAMES[lang];
   return {
@@ -44,7 +44,7 @@ export function appNamesFor(config: InstanceConfig, lang: Language): AppNames {
   };
 }
 
-/** Texte für Manifest und index.html (Build-Zeit, Standardsprache der Instanz). */
+/** Texts for the manifest and index.html (build time, default language of the instance). */
 export const INSTALL_TEXTS: Record<
   Language,
   { description: string; newJob: string; newJobShort: string; newJobDescription: string; noscript: string }

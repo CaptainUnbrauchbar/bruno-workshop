@@ -1,5 +1,5 @@
-// Web Push ohne Bibliothek, nur mit WebCrypto: VAPID (RFC 8292, JWT mit ES256) und Verschlüsselung der
-// Nachricht nach RFC 8291 (Content-Encoding aes128gcm, RFC 8188). Kein Hono-Import.
+// Web Push without a library, with WebCrypto only: VAPID (RFC 8292, JWT with ES256) and encryption of the
+// message per RFC 8291 (Content-Encoding aes128gcm, RFC 8188). No Hono import.
 
 const encoder = new TextEncoder();
 
@@ -28,13 +28,13 @@ function concat(...parts: Uint8Array[]): Uint8Array<ArrayBuffer> {
 }
 
 // ---------------------------------------------------------------------------------------------------------
-// Schlüssel
+// Keys
 // ---------------------------------------------------------------------------------------------------------
 
 export interface VapidKeys {
-  /** Öffentlicher Schlüssel, unkomprimierter P-256-Punkt (65 Byte), base64url – applicationServerKey im Browser. */
+  /** Public key, uncompressed P-256 point (65 bytes), base64url – applicationServerKey in the browser. */
   publicKey: string;
-  /** Privater Schlüssel als JWK. */
+  /** Private key as JWK. */
   privateJwk: JsonWebKey;
 }
 
@@ -48,7 +48,7 @@ export async function generateVapidKeys(): Promise<VapidKeys> {
   return { publicKey: base64UrlEncode(raw), privateJwk };
 }
 
-/** Privaten P-256-Schlüssel aus rohem `d` und öffentlichem Punkt bauen (für Tests mit festen Schlüsseln). */
+/** Build a private P-256 key from the raw `d` and the public point (for tests with fixed keys). */
 export function p256Jwk(privateKey: Uint8Array, publicKey: Uint8Array): JsonWebKey {
   return {
     kty: 'EC',
@@ -64,7 +64,7 @@ export function p256Jwk(privateKey: Uint8Array, publicKey: Uint8Array): JsonWebK
 // VAPID (RFC 8292)
 // ---------------------------------------------------------------------------------------------------------
 
-/** `Authorization`-Header für einen Push-Dienst. `subject`: mailto:- oder https-Adresse des Betreibers. */
+/** `Authorization` header for a push service. `subject`: mailto: or https address of the operator. */
 export async function vapidAuthorization(
   endpoint: string,
   keys: VapidKeys,
@@ -88,7 +88,7 @@ export async function vapidAuthorization(
     false,
     ['sign'],
   );
-  // WebCrypto liefert die Signatur bereits als r‖s (64 Byte), wie JWS sie erwartet.
+  // WebCrypto already returns the signature as r‖s (64 bytes), as JWS expects it.
   const signature = await crypto.subtle.sign(
     { name: 'ECDSA', hash: 'SHA-256' },
     key,
@@ -99,14 +99,14 @@ export async function vapidAuthorization(
 }
 
 // ---------------------------------------------------------------------------------------------------------
-// Verschlüsselung (RFC 8291)
+// Encryption (RFC 8291)
 // ---------------------------------------------------------------------------------------------------------
 
 export interface PushTarget {
   endpoint: string;
-  /** Öffentlicher Schlüssel des Browsers (P-256, base64url). */
+  /** Public key of the browser (P-256, base64url). */
   p256dh: string;
-  /** Auth-Secret des Browsers (16 Byte, base64url). */
+  /** Auth secret of the browser (16 bytes, base64url). */
   auth: string;
 }
 
@@ -121,16 +121,16 @@ async function hkdf(
   return new Uint8Array(bits);
 }
 
-/** Nur für Tests: feste Werte statt Zufall, um die Testvektoren aus RFC 8291 nachzurechnen. */
+/** Tests only: fixed values instead of randomness, to recompute the test vectors from RFC 8291. */
 export interface EncryptOverrides {
   salt?: Uint8Array<ArrayBuffer>;
-  /** Eigenes Schlüsselpaar des Servers (sonst je Nachricht neu erzeugt). */
+  /** The server's own key pair (otherwise generated anew per message). */
   serverKeys?: { privateJwk: JsonWebKey; publicKey: Uint8Array<ArrayBuffer> };
 }
 
 const RECORD_SIZE = 4096;
 
-/** Verschlüsselt eine Nachricht für ein Abo. Ergebnis ist der komplette Request-Body (Header + ein Record). */
+/** Encrypts a message for a subscription. The result is the complete request body (header + one record). */
 export async function encryptPayload(
   plaintext: Uint8Array<ArrayBuffer>,
   target: Pick<PushTarget, 'p256dh' | 'auth'>,
@@ -166,7 +166,7 @@ export async function encryptPayload(
     false,
     [],
   );
-  // Standard-WebCrypto heißt das Feld `public`; die Workers-Typen nennen es `$public`, workerd versteht `public`.
+  // In standard WebCrypto the field is called `public`; the Workers types call it `$public`, workerd understands `public`.
   const ecdh = { name: 'ECDH', public: uaKey } as unknown as Parameters<typeof crypto.subtle.deriveBits>[0];
   const ecdhSecret = new Uint8Array(await crypto.subtle.deriveBits(ecdh, serverPrivate, 256));
 
@@ -175,7 +175,7 @@ export async function encryptPayload(
   const cek = await hkdf(salt, ikm, encoder.encode('Content-Encoding: aes128gcm\0'), 16);
   const nonce = await hkdf(salt, ikm, encoder.encode('Content-Encoding: nonce\0'), 12);
 
-  // Ein einziger Record: Klartext + Trennbyte 0x02 (letzter Record), ohne weiteres Padding.
+  // A single record: plaintext + delimiter byte 0x02 (last record), without further padding.
   const padded = concat(plaintext, new Uint8Array([2]));
   const aesKey = await crypto.subtle.importKey('raw', cek, 'AES-GCM', false, ['encrypt']);
   const ciphertext = new Uint8Array(
@@ -191,18 +191,18 @@ export async function encryptPayload(
 }
 
 // ---------------------------------------------------------------------------------------------------------
-// Versand
+// Sending
 // ---------------------------------------------------------------------------------------------------------
 
 export interface PushOptions {
-  /** Sekunden, die der Push-Dienst die Nachricht für ein Gerät ohne Verbindung aufhebt. */
+  /** Seconds the push service keeps the message for a device without a connection. */
   ttl?: number;
-  /** Neuere Nachricht mit gleichem Topic ersetzt eine noch nicht zugestellte (nur [A-Za-z0-9_-], ≤ 32 Zeichen). */
+  /** A newer message with the same topic replaces one not yet delivered (only [A-Za-z0-9_-], ≤ 32 characters). */
   topic?: string;
   urgency?: 'very-low' | 'low' | 'normal' | 'high';
 }
 
-/** Schickt eine Nachricht an ein Abo. Liefert den HTTP-Status des Push-Dienstes (201 = angenommen). */
+/** Sends a message to a subscription. Returns the HTTP status of the push service (201 = accepted). */
 export async function sendPush(
   target: PushTarget,
   payload: string,
@@ -220,7 +220,7 @@ export async function sendPush(
   };
   if (options.topic) headers.Topic = options.topic;
   const res = await fetch(target.endpoint, { method: 'POST', headers, body });
-  // Body verwerfen, damit die Verbindung frei wird.
+  // Discard the body so that the connection is freed.
   await res.body?.cancel();
   return res.status;
 }

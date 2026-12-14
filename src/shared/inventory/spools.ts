@@ -1,11 +1,11 @@
-// Leergewichte von Filament-Spulen je Hersteller (Schätzwerte aus der Liste des Nutzers, 2026-12-11).
-// Nur Vorschläge im Formular: Eine leere Spule zu wiegen ist genauer.
+// Empty weights of filament spools per manufacturer (estimates from the maintainer's list, 2026-12-11).
+// Suggestions in the form only: weighing an empty spool is more accurate.
 
 import type { Language } from '../i18n/core';
 
 export interface SpoolWeight {
   hersteller: string;
-  /** Spulenart je Sprache, wenn ein Hersteller mehrere hat (z. B. Karton/Kunststoff). */
+  /** Kind of spool per language, when a manufacturer has several (e.g. cardboard/plastic). */
   spule?: Record<Language, string>;
   leergewicht_g: number;
 }
@@ -53,24 +53,24 @@ export const SPOOL_WEIGHTS: readonly SpoolWeight[] = [
   { hersteller: 'ZYltech', leergewicht_g: 179 },
 ];
 
-/** Vergleichsschlüssel: nur Kleinbuchstaben und Ziffern („eSUN“ = „esun“, „Matter Hackers“ = „MatterHackers“). */
+/** Comparison key: lower-case letters and digits only (“eSUN” = “esun”, “Matter Hackers” = “MatterHackers”). */
 function brandKey(name: string): string {
   return name.toLowerCase().replace(/[^a-z0-9]/g, '');
 }
 
-/** Name mit und ohne Zusatz in Klammern: „Jessie (Printed Solid)“ passt auch zu „Jessie“. */
+/** Name with and without the addition in brackets: “Jessie (Printed Solid)” also matches “Jessie”. */
 function brandKeys(name: string): string[] {
   return [brandKey(name), brandKey(name.replace(/\(.*?\)/g, ''))];
 }
 
-/** Bekannte Spulen eines Herstellers (leer, wenn unbekannt). */
+/** Known spools of a manufacturer (empty when unknown). */
 export function spoolsFor(hersteller: string): SpoolWeight[] {
   const key = brandKey(hersteller);
   if (key === '') return [];
   return SPOOL_WEIGHTS.filter((s) => brandKeys(s.hersteller).includes(key));
 }
 
-/** Alle Hersteller aus der Liste, alphabetisch. */
+/** All manufacturers of the list, in alphabetical order. */
 export const SPOOL_BRANDS: readonly string[] = [...new Set(SPOOL_WEIGHTS.map((s) => s.hersteller))].sort(
   (a, b) => a.localeCompare(b, 'de'),
 );

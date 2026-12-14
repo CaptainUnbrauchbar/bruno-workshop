@@ -1,13 +1,13 @@
-// PINs hashen und prüfen (PBKDF2-SHA256 über WebCrypto). Ohne Imports, damit es im Worker und in Node
-// (scripts/create-user.ts) gleich läuft.
+// Hash and verify PINs (PBKDF2-SHA256 via WebCrypto). Without imports so that it runs the same in the worker and in Node
+// (scripts/create-user.ts).
 //
-// Format: "pbkdf2-sha256$<iterationen>$<salt base64url>$<hash base64url>". Die Iterationen stehen im Hash,
-// damit sie sich später erhöhen lassen. 10 000 sind bewusst moderat: Der Gratis-Tarif erlaubt 10 ms CPU
-// je Anfrage, und PINs haben ohnehin wenig Entropie – den eigentlichen Schutz bietet die Login-Sperre.
+// Format: "pbkdf2-sha256$<iterations>$<salt base64url>$<hash base64url>". The iterations are stored in the hash
+// so that they can be raised later. 10 000 is deliberately moderate: the free plan allows 10 ms of CPU
+// per request, and PINs have little entropy anyway – the real protection is the login lockout.
 
 export const PIN_ITERATIONS = 10_000;
 const SCHEME = 'pbkdf2-sha256';
-/** Obergrenze von Cloudflare Workers für PBKDF2. */
+/** Cloudflare Workers' upper limit for PBKDF2. */
 const MAX_ITERATIONS = 100_000;
 
 const encoder = new TextEncoder();
@@ -73,7 +73,7 @@ export async function verifyPin(pin: string, stored: string): Promise<boolean> {
 
 const DUMMY_SALT = new Uint8Array(16);
 
-/** Für unbekannte Namen: gleiche Rechenzeit wie eine echte Prüfung, damit die Antwortzeit keine Namen verrät. */
+/** For unknown names: same compute time as a real check, so the response time does not reveal names. */
 export async function burnPinCheck(pin: string): Promise<void> {
   await derive(pin, DUMMY_SALT, PIN_ITERATIONS);
 }

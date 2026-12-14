@@ -1,4 +1,4 @@
-// Nutzerverwaltung: Logik und SQL. Kein Hono-Import.
+// User management: logic and SQL. No Hono import.
 
 import type { Msg } from '../../shared/i18n/api';
 import type { Language } from '../../shared/i18n/core';
@@ -59,7 +59,7 @@ export interface LoginCandidate {
   pin_hash: string;
 }
 
-/** Für den Login: Nutzer nach Name (ohne Groß-/Kleinschreibung) samt PIN-Hash. */
+/** For the login: user by name (case-insensitive) including the PIN hash. */
 export async function findLoginCandidate(db: D1Database, name: string): Promise<LoginCandidate | null> {
   const row = await db
     .prepare('SELECT id, name, role, active, pin_hash FROM users WHERE name = ? COLLATE NOCASE')
@@ -77,7 +77,7 @@ export async function getPinHash(db: D1Database, id: number): Promise<string> {
   return row.pin_hash;
 }
 
-/** Im Konto gewählte Sprache; `null` = Standard der Instanz. */
+/** Language chosen in the account; `null` = instance default. */
 export async function getUserLanguage(db: D1Database, id: number): Promise<Language | null> {
   const row = await db
     .prepare('SELECT language FROM users WHERE id = ?')
@@ -139,8 +139,8 @@ async function otherActiveAdmins(db: D1Database, id: number): Promise<number> {
 }
 
 /**
- * Ändert Name, PIN, Rolle oder Aktiv-Status. Schutz: niemand sperrt sich selbst aus, ein Admin bleibt immer.
- * `actorTokenHash`: aktuelle Session des Admins; sie bleibt erhalten, wenn er seine eigene PIN ändert.
+ * Changes name, PIN, role or active status. Protection: nobody locks themselves out, one admin always remains.
+ * `actorTokenHash`: the admin's current session; it is kept when they change their own PIN.
  */
 export async function updateUser(
   db: D1Database,
@@ -191,7 +191,7 @@ export async function updateUser(
       nowIso(),
       id,
     );
-  // Neue PIN, Deaktivieren oder Rollenwechsel: alle Geräte abmelden (bei der eigenen PIN bleibt die aktuelle Session).
+  // New PIN, deactivation or role change: sign out all devices (with one's own PIN the current session is kept).
   const logout =
     patch.pin !== undefined ||
     patch.active === false ||
@@ -200,7 +200,7 @@ export async function updateUser(
   await db.batch([
     update,
     ...(logout ? [deleteUserSessionsStatement(db, id, keep)] : []),
-    // Neue PIN vom Admin hebt eine Login-Sperre des Namens auf (z. B. nach Angriff oder Vergessen).
+    // A new PIN from an admin lifts a login lockout of the name (e.g. after an attack or forgetting).
     ...(patch.pin !== undefined
       ? clearNameLockStatements(db, existing.name, patch.name ?? existing.name)
       : []),
@@ -209,8 +209,8 @@ export async function updateUser(
 }
 
 /**
- * Eigene PIN ändern (aktuelle PIN ist vorher geprüft). Beendet alle Sessions der Person und liefert das Token
- * einer neuen Session für dieses Gerät.
+ * Change one's own PIN (the current PIN has been checked beforehand). Ends all sessions of the person and returns the token
+ * of a new session for this device.
  */
 export async function changeOwnPin(db: D1Database, user: SessionUser, newPin: string): Promise<string> {
   if (user.role === 'admin') assertAdminPin(newPin, 'new_pin');
@@ -225,8 +225,8 @@ export async function changeOwnPin(db: D1Database, user: SessionUser, newPin: st
 }
 
 /**
- * Löscht eine Person mit allen Aufträgen und Sessions. Liefert die R2-Keys der Dateien, damit der Aufrufer sie
- * entfernen kann.
+ * Deletes a person with all jobs and sessions. Returns the R2 keys of the files so that the caller can
+ * remove them.
  */
 export async function deleteUser(db: D1Database, actor: SessionUser, id: number): Promise<string[]> {
   const existing = await getUser(db, id);

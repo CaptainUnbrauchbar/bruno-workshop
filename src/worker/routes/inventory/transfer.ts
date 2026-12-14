@@ -1,4 +1,4 @@
-// Inventory: import ("restore from backup", also the way the data of the former inventory-app comes over) and the
+// Inventory: import ("restore from backup", also for the export format of the former inventory app ≤ 1.0.0) and the
 // status of the inventory for the import screen and the QR labels. Admins only (/api/admin/*). The export is part
 // of `GET /api/admin/export` (routes/admin.ts).
 

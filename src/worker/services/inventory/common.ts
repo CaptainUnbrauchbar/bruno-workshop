@@ -1,5 +1,5 @@
-// Gemeinsame SQL-Bausteine und Hilfsfunktionen der Inventar-Services. Statische SQL-Fragmente, Werte immer per
-// .bind(). `nowIso` kommt aus ../common.ts.
+// Shared SQL building blocks and helpers of the inventory services. Static SQL fragments, values always via
+// .bind(). `nowIso` comes from ../common.ts.
 
 import {
   AttributeValueSchema,
@@ -9,9 +9,9 @@ import {
 } from '../../../shared/inventory/schemas';
 
 /**
- * Rekursiver CTE über alle Lagerorte: Pfad ("Regal › Kiste"), Tiefe und Sortierschlüssel.
- * `sort_key` sortiert als Baum (Eltern vor Kindern, Geschwister alphabetisch).
- * Die Tiefenbegrenzung schützt vor Endlosrekursion, falls je ein Zyklus in die Daten gelangt.
+ * Recursive CTE over all locations: path ("Shelf › Box"), depth and sort key.
+ * `sort_key` sorts as a tree (parents before children, siblings alphabetical).
+ * The depth limit protects against endless recursion should a cycle ever get into the data.
  */
 export const LOCATION_TREE_CTE = `loc_tree(id, path, depth, sort_key) AS (
     SELECT id, name, 0, lower(name) || char(2) || printf('%010d', id)
@@ -23,7 +23,7 @@ export const LOCATION_TREE_CTE = `loc_tree(id, path, depth, sort_key) AS (
     WHERE t.depth < 32
 )`;
 
-/** „Bald leer“ – gleiche Regel wie isLowStock() in src/shared/stock.ts. */
+/** "Low stock" – same rule as isLowStock() in src/shared/stock.ts. */
 export const IS_LOW_SQL = `(CASE WHEN i.stock_level IS NOT NULL THEN i.stock_level = 'low'
   ELSE i.min_quantity IS NOT NULL AND i.quantity <= i.min_quantity END)`;
 
@@ -39,7 +39,7 @@ export const LOCATION_COLUMNS = `l.id, l.name, l.parent_id, l.notes, l.created_a
 export type ItemRow = Omit<Item, 'attributes' | 'is_low'> & { attributes: string; is_low: number };
 export type LocationRow = Location;
 
-/** Liest das JSON aus der DB; unbrauchbare Werte werden verworfen statt die ganze Liste zu brechen. */
+/** Reads the JSON from the DB; unusable values are discarded instead of breaking the whole list. */
 export function parseAttributes(json: string): Attributes {
   let raw: unknown;
   try {
@@ -92,7 +92,7 @@ export function mapLocation(row: LocationRow): Location {
   };
 }
 
-/** Maskiert %, _ und \ für `LIKE … ESCAPE '\'`. */
+/** Escapes %, _ and \ for `LIKE … ESCAPE '\'`. */
 export function escapeLike(term: string): string {
   return term.replace(/[\\%_]/g, (ch) => `\\${ch}`);
 }

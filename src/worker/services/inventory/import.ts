@@ -1,5 +1,5 @@
-// Import of an inventory export ("restore from backup"), and the way the rows of the old inventory-app come over.
-// No Hono import.
+// Import of an inventory export ("restore from backup"), including the export format of the former inventory app
+// (≤ 1.0.0). No Hono import.
 //
 // Rules (docs/MIGRATION.md in the main repo, decision 5):
 // - It replaces, it does not merge: the three tables are overwritten as a whole in one transaction (a D1 batch).
@@ -277,7 +277,7 @@ export async function importInventory(
   options: { replace: boolean },
   now = new Date(),
 ): Promise<InventoryImportResult> {
-  // The export of this app nests the inventory under `inventory`; the old inventory-app has it at the top level.
+  // The export of this app nests the inventory under `inventory`; the former inventory app (≤ 1.0.0) has it at the top level.
   const nested = file.inventory !== undefined;
   const data: InventoryImportData = file.inventory ?? {
     locations: file.locations ?? [],

@@ -1,4 +1,4 @@
-// Teile-Fotos in R2 (Bucket IMAGES): hochladen, entfernen, ausliefern. Nur für Admins (/api/admin/*).
+// Item photos in R2 (bucket IMAGES): upload, remove, serve. Admins only (/api/admin/*).
 
 import { createRoute, z } from '@hono/zod-openapi';
 import {
@@ -25,7 +25,7 @@ const errorContent = { 'application/json': { schema: ErrorResponseSchema } };
 const binary = z.string().meta({ format: 'binary' });
 const maxKb = Math.round(IMAGE_MAX_BYTES / 1024);
 
-/** Prüft die ersten Bytes: JPEG beginnt mit FF D8 FF, WebP mit „RIFF….WEBP“. */
+/** Checks the first bytes: JPEG starts with FF D8 FF, WebP with "RIFF….WEBP". */
 function matchesType(bytes: Uint8Array, type: keyof typeof IMAGE_TYPES): boolean {
   if (type === 'image/jpeg') return bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
   const ascii = (from: number, to: number) => String.fromCharCode(...bytes.subarray(from, to));
@@ -37,8 +37,8 @@ async function deleteQuietly(bucket: R2Bucket, key: string | null) {
   try {
     await bucket.delete(key);
   } catch (err) {
-    // Das Teil ist bereits aktualisiert; ein verwaistes Objekt ist kein Grund für einen Fehler.
-    console.error('Altes Bild konnte nicht gelöscht werden', key, err);
+    // The item is already updated; an orphaned object is no reason for an error.
+    console.error('Could not delete the old image', key, err);
   }
 }
 
@@ -72,7 +72,7 @@ app.openapi(
     if (Number(c.req.header('Content-Length') ?? 0) > IMAGE_MAX_BYTES) {
       throw payloadTooLarge((m) => m.inventory.imageTooLarge);
     }
-    await getItem(c.env.DB, id); // 404, bevor etwas in R2 landet
+    await getItem(c.env.DB, id); // 404 before anything lands in R2
 
     const bytes = new Uint8Array(await c.req.arrayBuffer());
     if (bytes.byteLength > IMAGE_MAX_BYTES) throw payloadTooLarge((m) => m.inventory.imageTooLarge);
@@ -113,7 +113,7 @@ app.openapi(
   },
 );
 
-// Der Key enthält Schrägstriche (items/7/….webp), daher eine Hono-Route mit Regex-Parameter.
+// The key contains slashes (items/7/….webp), hence a Hono route with a regex parameter.
 app.openAPIRegistry.registerPath({
   method: 'get',
   path: '/api/admin/inventory/images/{key}',

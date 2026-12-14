@@ -19,7 +19,7 @@ export { MAX_ATTRIBUTES, NAME_MAX_LENGTH } from './limits';
 const msg = (key: InventoryValidationKey) => `${INVENTORY_VALIDATION_PREFIX}${key}`;
 
 // ---------------------------------------------------------------------------------------------------------
-// Grundtypen
+// Basic types
 // ---------------------------------------------------------------------------------------------------------
 
 export const ITEM_TYPES = ['part', 'filament'] as const;
@@ -82,7 +82,7 @@ const priceField = z
   .nullable();
 
 // ---------------------------------------------------------------------------------------------------------
-// Lagerorte
+// Locations
 // ---------------------------------------------------------------------------------------------------------
 
 export const LocationSchema = z
@@ -122,7 +122,7 @@ export const LocationPatchSchema = z
 export type LocationPatch = z.infer<typeof LocationPatchSchema>;
 
 // ---------------------------------------------------------------------------------------------------------
-// Teile
+// Items
 // ---------------------------------------------------------------------------------------------------------
 
 export const ItemSchema = z
@@ -153,7 +153,7 @@ export const ItemSchema = z
   .meta({ id: 'Item' });
 export type Item = z.infer<typeof ItemSchema>;
 
-// Basis ohne Defaults: `.partial()` würde in zod 4 sonst Defaults in PATCH-Requests einsetzen.
+// Base without defaults: otherwise `.partial()` in zod 4 would insert the defaults into PATCH requests.
 const itemFields = {
   item_type: ItemTypeSchema,
   name: nameField,
@@ -267,7 +267,7 @@ export const LocationDetailSchema = LocationSchema.extend({
 export type LocationDetail = z.infer<typeof LocationDetailSchema>;
 
 // ---------------------------------------------------------------------------------------------------------
-// Kategorien
+// Categories
 // ---------------------------------------------------------------------------------------------------------
 
 export const FieldKindSchema = z.enum(['text', 'number', 'select', 'color']).meta({
@@ -322,13 +322,13 @@ export const CategorySchema = z
   .meta({ id: 'Category' });
 export type Category = z.infer<typeof CategorySchema>;
 
-/** Was Formular und Anzeige von einer Kategorie brauchen. */
+/** What the form and the display need of a category. */
 export type CategoryTemplate = Pick<
   Category,
   'name' | 'item_type' | 'unit' | 'estimate' | 'fields' | 'summary'
 >;
 
-// Basis ohne Defaults (siehe itemFields).
+// Base without defaults (see itemFields).
 const categoryFields = {
   name: z
     .string()
@@ -382,7 +382,7 @@ export const CategoryListSchema = z
   .meta({ id: 'CategoryList' });
 
 // ---------------------------------------------------------------------------------------------------------
-// Export and import (restore from backup, and the way the data of the old inventory-app comes over), status
+// Export and import (restore from a backup, or the export format of the former inventory app ≤ 1.0.0), status
 // ---------------------------------------------------------------------------------------------------------
 
 export const INVENTORY_TABLES = ['locations', 'categories', 'items'] as const;
@@ -418,10 +418,10 @@ export type InventoryExport = z.infer<typeof InventoryExportSchema>;
 
 // The import reads only what is stored: derived fields of an export (`path`, `depth`, counts, `location_path`,
 // `is_low`) are unknown keys here and dropped. It checks what the tables themselves require and nothing more, so
-// that every row the old database accepted comes over unchanged (no trimming, no length limits). Two exceptions: an
-// item needs a category name, because the import creates the category if the file does not have it. And a photo
-// key must be one the app itself hands out (`items/{id}/{uuid}.webp`): deleting an item deletes that object from
-// the bucket, so no other key may get in through a file.
+// that every row the exporting database accepted comes over unchanged (no trimming, no length limits). Two
+// exceptions: an item needs a category name, because the import creates the category if the file does not have
+// it. And a photo key must be one the app itself hands out (`items/{id}/{uuid}.webp`): deleting an item deletes
+// that object from the bucket, so no other key may get in through a file.
 /** As the CHECK `length(trim(name)) > 0` of the tables: SQLite's trim() removes spaces only. */
 const nonBlank = (key: InventoryValidationKey) =>
   z.string().refine((value) => /[^ ]/.test(value), { error: msg(key) });

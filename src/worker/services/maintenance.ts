@@ -1,5 +1,5 @@
-// Pflege: Dateien abgeschlossener Aufträge nach der Aufbewahrungsfrist löschen (der Auftrag bleibt im Archiv),
-// Speicherübersicht, Export und wöchentliche Backups in R2 unter `backups/`. Kein Hono-Import.
+// Maintenance: delete files of finished jobs after the retention period (the job stays in the archive),
+// storage overview, export and weekly backups in R2 under `backups/`. No Hono import.
 
 import { CLOSED_STATUSES, FILE_RETENTION_DAYS } from '../../shared/jobs';
 import type { Backup, Export, PurgeResult, SessionUser, Storage } from '../../shared/schemas';
@@ -11,7 +11,7 @@ import { getJob, listJobs } from './jobs';
 import { listUsers } from './users';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-/** Höchstens so viele Dateien je Lauf (R2 löscht bis zu 1000 Keys je Aufruf). */
+/** At most this many files per run (R2 deletes up to 1000 keys per call). */
 const PURGE_BATCH = 500;
 
 const cutoff = (now: Date) => nowIso(new Date(now.getTime() - FILE_RETENTION_DAYS * DAY_MS));
@@ -30,7 +30,7 @@ async function purgeRows(
   now: Date,
 ): Promise<PurgeResult> {
   if (rows.length === 0) return { files: 0, bytes: 0 };
-  // Erst R2, dann die Zeilen markieren: Schlägt R2 fehl, bleibt alles wie es war und der nächste Lauf versucht es neu.
+  // R2 first, then mark the rows: if R2 fails, everything stays as it was and the next run tries again.
   await bucket.delete(rows.map((r) => r.r2_key));
   const statement = db.prepare('UPDATE job_files SET deleted_at = ? WHERE id = ?');
   const stamp = nowIso(now);
@@ -38,7 +38,7 @@ async function purgeRows(
   return { files: rows.length, bytes: rows.reduce((n, r) => n + r.size, 0) };
 }
 
-/** Löscht die Dateien aller abgeschlossenen Aufträge, deren Abschluss länger als die Frist zurückliegt. */
+/** Deletes the files of all finished jobs whose completion is longer ago than the retention period. */
 export async function purgeExpiredFiles(
   db: D1Database,
   bucket: R2Bucket,
@@ -61,7 +61,7 @@ export async function purgeExpiredFiles(
   }
 }
 
-/** Admin: Dateien eines Auftrags sofort löschen. Nicht, solange er wartet oder gedruckt wird. */
+/** Admin: delete the files of a job right away. Not while it is waiting or being printed. */
 export async function purgeJobFiles(
   db: D1Database,
   bucket: R2Bucket,
@@ -102,7 +102,7 @@ export async function storageSummary(db: D1Database, now = new Date()): Promise<
 }
 
 // ---------------------------------------------------------------------------------------------------------
-// Export und Backups
+// Export and backups
 // ---------------------------------------------------------------------------------------------------------
 
 export const BACKUP_PREFIX = 'backups/';
@@ -110,7 +110,7 @@ export const BACKUP_KEEP = 5;
 const BACKUP_NAME_PATTERN = /^druckwarteschlange-\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}Z\.json$/;
 
 /**
- * Nutzer (ohne PINs), Aufträge, Verlauf und das Inventar. `unread_count` ist im Export immer aus Sicht niemandes.
+ * Users (without PINs), jobs, history and the inventory. `unread_count` is always from nobody's point of view.
  * The part `inventory` is what `POST /api/admin/inventory/import` takes back.
  */
 export async function buildExport(db: D1Database, now = new Date()): Promise<Export> {
@@ -123,7 +123,7 @@ export async function buildExport(db: D1Database, now = new Date()): Promise<Exp
   return { exported_at: nowIso(now), users, jobs, events, inventory };
 }
 
-/** Dateiname ohne Doppelpunkte (Windows), z. B. `druckwarteschlange-2026-12-13T03-30-00Z.json`. */
+/** File name without colons (Windows), e.g. `druckwarteschlange-2026-12-13T03-30-00Z.json`. */
 export function backupName(now: Date): string {
   return `druckwarteschlange-${nowIso(now).replace(/:/g, '-')}.json`;
 }
@@ -176,7 +176,7 @@ export async function getBackup(bucket: R2Bucket, name: string): Promise<R2Objec
   return object;
 }
 
-/** Täglicher Cron: Dateien aufräumen; sonntags zusätzlich ein Backup. */
+/** Daily cron: clean up files; on Sundays also a backup. */
 export async function runScheduled(
   db: D1Database,
   bucket: R2Bucket,
@@ -184,7 +184,7 @@ export async function runScheduled(
 ): Promise<{ purged: PurgeResult; backup: Backup | null }> {
   const purged = await purgeExpiredFiles(db, bucket, now);
   const backup = now.getUTCDay() === 0 ? (await createBackup(db, bucket, now)).backup : null;
-  // Abgelaufene Login-Sperren und Sessions gleich mit aufräumen.
+  // Also clean up expired login lockouts and sessions right away.
   await db.batch([
     db.prepare('DELETE FROM sessions WHERE expires_at <= ?').bind(nowIso(now)),
     db

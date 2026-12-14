@@ -1,5 +1,5 @@
-// Eigene Druckaufträge: auflisten (mit Platz in der Warteschlange), anlegen, ansehen, ändern, zurückziehen.
-// Admins dürfen über dieselben Routen jeden Auftrag ansehen, ändern und löschen.
+// Own print jobs: list (with position in the queue), create, view, change, withdraw.
+// Admins may view, change and delete any job through the same routes.
 
 import { createRoute, z } from '@hono/zod-openapi';
 import {
@@ -130,7 +130,7 @@ app.openapi(
   },
 );
 
-// --- Verlauf ---------------------------------------------------------------------------------------------
+// --- History ---------------------------------------------------------------------------------------------
 
 const eventTags = ['History'];
 const EventParamsSchema = z.object({

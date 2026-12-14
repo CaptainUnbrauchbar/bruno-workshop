@@ -1,6 +1,6 @@
-// Einzige Quelle für Validierung, Typen und OpenAPI (über `.meta({ id })`). Nur reines zod, kein Hono.
-// Eigene Meldungen stehen als Schlüssel (`msg('title_empty')`); der Worker übersetzt sie in die Sprache der Anfrage
-// (src/shared/i18n/api/). Die eingebauten Meldungen von zod kommen in der Standardsprache (z.config im Worker).
+// The single source for validation, types and OpenAPI (via `.meta({ id })`). Pure zod, no Hono.
+// Own messages are keys (`msg('title_empty')`); the Worker translates them into the language of the request
+// (src/shared/i18n/api/). zod's built-in messages come in the default language (z.config in the Worker).
 import { z } from 'zod';
 import type { ValidationKey } from './i18n/api';
 import { LANGUAGES } from './i18n/core';
@@ -19,11 +19,11 @@ import {
   USER_NAME_MAX,
 } from './jobs';
 
-/** Eigene Fehlermeldung als Schlüssel des Wörterbuchs. */
+/** Own error message as a key of the catalog. */
 const msg = (key: ValidationKey) => ({ error: key });
 
 // ---------------------------------------------------------------------------------------------------------
-// Grundtypen
+// Basic types
 // ---------------------------------------------------------------------------------------------------------
 
 const IdSchema = z.number().int().positive();
@@ -58,7 +58,7 @@ export const ErrorResponseSchema = z
 export type ErrorResponse = z.infer<typeof ErrorResponseSchema>;
 
 // ---------------------------------------------------------------------------------------------------------
-// Nutzer und Anmeldung
+// Users and sign-in
 // ---------------------------------------------------------------------------------------------------------
 
 export const RoleSchema = z.enum(['admin', 'user']).meta({
@@ -168,7 +168,7 @@ export const AccountPatchSchema = z
 export type AccountPatch = z.infer<typeof AccountPatchSchema>;
 
 // ---------------------------------------------------------------------------------------------------------
-// Aufträge
+// Jobs
 // ---------------------------------------------------------------------------------------------------------
 
 export const PrinterSchema = z.enum(PRINTERS).meta({
@@ -305,7 +305,7 @@ export type JobList = z.infer<typeof JobListSchema>;
 
 const shortText = (max: number) => z.string().trim().max(max).nullable();
 
-// Basis ohne Defaults: `.partial()` würde in zod 4 sonst Defaults in PATCH-Requests einsetzen.
+// Base without defaults: otherwise `.partial()` in zod 4 would insert the defaults into PATCH requests.
 const jobFields = {
   printer: PrinterSchema,
   title: z.string().trim().min(1, msg('title_empty')).max(120, msg('title_too_long')),
@@ -441,7 +441,7 @@ export const UploadQuerySchema = z.object({
 });
 
 // ---------------------------------------------------------------------------------------------------------
-// Verlauf (Nachrichten und Statuswechsel)
+// History (messages and status changes)
 // ---------------------------------------------------------------------------------------------------------
 
 export const JobEventSchema = z
@@ -471,7 +471,7 @@ export const ReadMarkSchema = z
   .meta({ id: 'ReadMark', description: 'Read up to this entry' });
 
 // ---------------------------------------------------------------------------------------------------------
-// Filament (aus dem Inventar)
+// Filament (from the inventory)
 // ---------------------------------------------------------------------------------------------------------
 
 export const SpoolSchema = z
@@ -540,7 +540,7 @@ export const PushTestResultSchema = z
 export type PushTestResult = z.infer<typeof PushTestResultSchema>;
 
 // ---------------------------------------------------------------------------------------------------------
-// API-Tokens
+// API tokens
 // ---------------------------------------------------------------------------------------------------------
 
 export const ApiTokenSchema = z
@@ -568,7 +568,7 @@ export const ApiTokenCreatedSchema = ApiTokenSchema.extend({
 export type ApiTokenCreated = z.infer<typeof ApiTokenCreatedSchema>;
 
 // ---------------------------------------------------------------------------------------------------------
-// Speicher und Backups (Admin)
+// Storage and backups (admin)
 // ---------------------------------------------------------------------------------------------------------
 
 export const StorageSchema = z
