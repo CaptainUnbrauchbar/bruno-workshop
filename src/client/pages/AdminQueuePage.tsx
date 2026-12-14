@@ -1,5 +1,5 @@
-// Admin: alle Aufträge nach Drucker und Status, mit Suche und Schnellaktionen. Desktop: Liste und Detail
-// (Kind-Route /admin/job/:id) nebeneinander. Filter stehen in der URL (?printer=3d&status=open&q=…).
+// Admin: all jobs by printer and status, with search and quick actions. Desktop: list and detail
+// (child route /admin/job/:id) side by side. The filters are in the URL (?printer=3d&status=open&q=…).
 
 import { Layers, SearchX } from 'lucide-react';
 import { useMemo, type ReactNode } from 'react';
@@ -126,7 +126,7 @@ export function AdminQueuePage() {
       </EmptyState>
     );
   else if (printer === 'all' && (status === 'open' || status === 'queued'))
-    // Plätze gelten je Drucker: getrennt anzeigen.
+    // Places count per printer: show them separately.
     content = PRINTERS.map((p) => {
       const jobs = filtered.filter((j) => j.printer === p);
       if (jobs.length === 0) return null;

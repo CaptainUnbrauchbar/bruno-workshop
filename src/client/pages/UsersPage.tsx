@@ -1,4 +1,4 @@
-// Nutzerverwaltung (Admin): Liste, anlegen, bearbeiten.
+// User management (admin): list, create, edit.
 
 import { ChevronRight, ShieldCheck, UserPlus, Users } from 'lucide-react';
 import { useState } from 'react';

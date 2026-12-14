@@ -1,5 +1,5 @@
-// Etiketten drucken (/print-labels?items=1,2&locations=3&format=a4&start=0). QR als SVG, Maße in mm, Druck
-// über window.print() – „Als PDF speichern“ geht im selben Dialog. Wird per lazy() geladen.
+// Print labels (/print-labels?items=1,2&locations=3&format=a4&start=0). QR codes as SVG, sizes in mm,
+// printing through window.print() – "Save as PDF" works in the same dialog. Loaded through lazy().
 
 import { Check, MapPin, Package, Plus, Printer, TriangleExclamationPoint, X } from 'lucide-react';
 import QRCode from 'qrcode';
@@ -57,7 +57,7 @@ function useQrCodes(urls: string[]): Map<string, string> {
     return () => {
       cancelled = true;
     };
-    // `key` fasst die URL-Liste zusammen; neue Codes kommen nur für fehlende URLs hinzu.
+    // `key` stands for the list of URLs; new codes are only added for missing URLs.
   }, [key]);
   return codes;
 }
@@ -66,10 +66,10 @@ function Label({ label, format, qr }: { label: LabelData; format: LabelFormat; q
   const t = useT();
   const language = useLanguage();
   const padding = format.compact ? 1 : 2.5;
-  // 24 mm scannen sicher; größer nimmt nur dem Text Platz.
+  // 24 mm scan reliably; larger only takes space away from the text.
   const qrSize = Math.min(format.height - 2 * padding, format.compact ? Infinity : 24);
   const gap = format.compact ? 1.5 : 2.5;
-  // Schmale Textspalte (62 mm): etwas kleinere Schrift, damit lange Wörter seltener umbrechen.
+  // Narrow text column (62 mm): a slightly smaller font, so that long words break less often.
   const narrow = format.width - 2 * padding - qrSize - gap < 34;
   const style: CSSProperties = {
     width: mm(format.width),
@@ -159,7 +159,7 @@ function Page({
   );
 }
 
-/** Bildschirmvorschau: Seite passend zur Breite skaliert (CSS zoom). */
+/** Screen preview: the page scaled to fit the width (CSS zoom). */
 function Preview({ children, format }: { children: ReactNode; format: LabelFormat }) {
   const ref = useRef<HTMLDivElement>(null);
   const [zoom, setZoom] = useState(0.5);
@@ -252,7 +252,7 @@ export function LabelsPage() {
   return (
     <div className="mx-auto max-w-5xl">
       <title>{`${t.labels.title} · ${appName()}`}</title>
-      {/* Seitengröße und Ränder für den Druck passend zum Format. */}
+      {/* Page size and margins for printing, matching the format. */}
       <style>{`@page { size: ${format.pageWidth}mm ${format.pageHeight}mm; margin: 0; }`}</style>
 
       <div className="print:hidden">
@@ -423,7 +423,7 @@ export function LabelsPage() {
         </div>
       </div>
 
-      {/* Nur im Druck: Seiten in Originalgröße. */}
+      {/* Only in print: the pages at their actual size. */}
       <div className="hidden print:block">
         {pages.map((page, i) => (
           <Page key={i} page={page} format={format} codes={codes} last={i === pages.length - 1} />

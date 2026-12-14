@@ -1,5 +1,5 @@
-// The pages of the inventory an admin uses all the time, as one lazy chunk (in the former inventory-app they
-// were the main bundle): list with detail, item form, locations.
+// The pages of the inventory an admin uses all the time, as one lazy chunk: list with detail, item form,
+// locations.
 
 export { InventoryPage } from './InventoryPage';
 export { ItemDetailPage } from './ItemDetailPage';

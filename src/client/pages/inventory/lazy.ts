@@ -1,6 +1,6 @@
 // Lazy chunks of the inventory section: only admins ever load them (lib/access.ts keeps everybody else out
 // before a page renders). The everyday pages come as one chunk; the scanner (zxing), the labels (qrcode), the
-// category management and the data transfer are chunks of their own, as in the former inventory-app.
+// category management and the data transfer are chunks of their own.
 // React.lazy instead of the router's lazy, so the shell stays visible while a chunk loads.
 
 import { lazy } from 'react';
@@ -30,7 +30,7 @@ export const DataTransferPage = lazy(() => loaders.transfer().then((m) => ({ def
 /**
  * Loads every chunk of the section in the background. The service worker does not precache them (friends would
  * download them too, see vite.config.ts) but keeps what was loaded once: after this an admin has the whole
- * inventory offline, as in the former inventory-app. Failures do not matter, the page loads its chunk itself.
+ * inventory offline. Failures do not matter, the page loads its chunk itself.
  */
 export function preloadInventory(): void {
   for (const load of Object.values(loaders)) void load().catch(() => undefined);

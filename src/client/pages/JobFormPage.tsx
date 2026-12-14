@@ -1,6 +1,6 @@
-// Auftrag einreichen oder bearbeiten. Ablauf beim Speichern: Auftrag anlegen/ändern → markierte Dateien
-// entfernen → neue Dateien nacheinander hochladen (mit Fortschritt). Geht eine Datei schief, bleibt der Auftrag
-// gespeichert und die Meldung nennt die Datei.
+// Submit or edit a job. Order when saving: create/update the job → remove the marked files → upload the new
+// files one after another (with progress). If a file fails, the job stays saved and the message names the
+// file.
 
 import { FileQuestion, LoaderCircle, Minus, Plus, Send, X } from 'lucide-react';
 import { useRef, useState, type FormEvent, type ReactNode } from 'react';
@@ -92,7 +92,7 @@ function JobForm({ mode, job }: { mode: 'create' | 'edit'; job?: Job }) {
   function removeLink(index: number) {
     setValues((v) => ({ ...v, links: v.links.length > 1 ? v.links.filter((_, i) => i !== index) : [''] }));
     setErrors((e) => {
-      // Fehler der Link-Zeilen hängen am Index; nach dem Entfernen neu prüfen lassen.
+      // Errors of the link rows are tied to the index; after removing one, let them be checked again.
       const next = { ...e };
       for (const key of Object.keys(next)) if (key.startsWith('links')) delete next[key];
       return next;
@@ -283,7 +283,7 @@ function JobForm({ mode, job }: { mode: 'create' | 'edit'; job?: Job }) {
           )}
         </FormField>
 
-        {/* Vor der Filamentauswahl: Aus den Modellen schätzt sie Gewicht und Kosten. */}
+        {/* Before the filament choice: it estimates weight and cost from the models. */}
         <div>
           <p className="label">{t.form.files}</p>
           <FilePicker

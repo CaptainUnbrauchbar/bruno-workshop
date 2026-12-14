@@ -1,4 +1,5 @@
-// Detail eines Auftrags. Mobile: Vollbild. Desktop: rechte Spalte neben der Liste (/job/:id bzw. /admin/job/:id).
+// Detail of a job. Mobile: full screen. Desktop: right-hand column next to the list (/job/:id or
+// /admin/job/:id).
 
 import { Archive, ExternalLink, FileQuestion, Link2, Pencil, Trash, User, X } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
@@ -75,7 +76,7 @@ function detailRows(job: Job, t: Messages): { label: string; value: ReactNode }[
   return rows;
 }
 
-/** Zeitpunkte, die der Verlauf nicht zeigt (Statuswechsel und Nachrichten stehen dort). */
+/** Points in time the history does not show (status changes and messages are listed there). */
 function timeline(job: Job, t: Messages): string[] {
   const entries: string[] = [];
   if (job.updated_at !== job.created_at) entries.push(t.detail.lastChanged(formatDateTime(job.updated_at)));
@@ -96,7 +97,7 @@ export function JobDetailPage() {
   const remove = useDeleteJob();
   const online = useOnline();
   const [confirmDelete, setConfirmDelete] = useState(false);
-  // Zurück zur Liste, aus der das Detail geöffnet wurde (Admin-Filter bleiben in der URL erhalten).
+  // Back to the list the detail was opened from (the admin filters stay in the URL).
   const listUrl = location.pathname.startsWith('/admin') ? `/admin${location.search}` : '/';
   const queues = all?.queues ?? mine?.queues;
 

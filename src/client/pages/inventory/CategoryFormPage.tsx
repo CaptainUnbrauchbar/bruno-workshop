@@ -1,5 +1,6 @@
-// Kategorie anlegen oder bearbeiten (/categories/new, /categories/:id).
-// Beim Anlegen optional ?name=…&type=filament (z. B. aus der Liste für eine nur benutzte Kategorie).
+// Create or edit a category (/categories/new, /categories/:id).
+// When creating, optionally ?name=…&type=filament (e.g. from the list, for a category that items use but
+// that has not been created yet).
 
 import { ArrowDown, ArrowUp, Boxes, ChevronDown, Cylinder, Plus, Tags, Trash } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
@@ -125,7 +126,7 @@ function CategoryForm({ title, initial, category, itemCount }: CategoryFormProps
   const [state, setState] = useState(initial);
   const [errors, setErrors] = useState<FormErrors>({});
   const [serverError, setServerError] = useState<string | null>(null);
-  // Aufgeklapptes Feld; neue Felder öffnen sich sofort.
+  // The expanded field; new fields open at once.
   const [openId, setOpenId] = useState<string | null>(null);
   const [addedId, setAddedId] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -144,7 +145,7 @@ function CategoryForm({ title, initial, category, itemCount }: CategoryFormProps
     else void navigate('/categories', { replace: true });
   }
 
-  /** Fehler des Servers (`fields.<i>.<x>`, `name`, `summary.<i>`) den Formularfeldern zuordnen. */
+  /** Map the server's errors (`fields.<i>.<x>`, `name`, `summary.<i>`) to the form fields. */
   function mapServerErrors(error: ApiError): FormErrors {
     const mapped: FormErrors = {};
     for (const detail of error.details) {
@@ -154,7 +155,7 @@ function CategoryForm({ title, initial, category, itemCount }: CategoryFormProps
       else if (head === 'name') mapped.name = detail.message;
       else if (head === 'summary') mapped.summary = detail.message;
     }
-    // 409 betrifft hier immer den Namen (gibt es schon / Standardkategorie).
+    // Here a 409 is always about the name (exists already / built-in category).
     if (error.code === 'conflict') mapped.name = error.message;
     return mapped;
   }

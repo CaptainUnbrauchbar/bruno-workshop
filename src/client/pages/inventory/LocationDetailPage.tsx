@@ -1,4 +1,5 @@
-// Ortsdetail: Pfad, Unterorte, Teile (optional inkl. Unterorte), Anlegen/Bearbeiten/Löschen.
+// Location detail: path, sub-locations, items (optionally including those of the sub-locations),
+// create/edit/delete.
 
 import { ChevronRight, MapPinOff, MapPinPlus, Pencil, Plus, Printer, Trash } from 'lucide-react';
 import { useMemo, useState } from 'react';

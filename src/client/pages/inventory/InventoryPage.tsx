@@ -1,6 +1,6 @@
-// Inventarliste mit Suche und Filtern. Auf dem Handy liegen Suche und Filter unten im Daumenbereich;
-// am Desktop stehen Liste und Detail (Kind-Route /item/:id) nebeneinander.
-// In the printing queue the list lives at /inventory; the detail keeps /item/:id (printed QR labels).
+// Inventory list with search and filters. On the phone, search and filters sit at the bottom within thumb
+// reach; on the desktop, list and detail (child route /item/:id) stand side by side.
+// The list lives at /inventory; the detail is at /item/:id, because printed QR labels contain that path.
 
 import { PackageSearch, Plus, SearchX } from 'lucide-react';
 import { useEffect, useMemo, useRef, type ReactNode, type RefObject } from 'react';
@@ -26,7 +26,7 @@ import { useT } from '../../i18n';
 import { appName, inventoryTitle } from '../../lib/appConfig';
 import { formatNumber } from '../../lib/format';
 
-/** Hält `--bottom-panel` auf der Höhe des unteren Suchbereichs, damit Toasts und FAB darüber liegen. */
+/** Keeps `--bottom-panel` at the height of the bottom search area, so toasts and the FAB sit above it. */
 function useBottomPanelHeight(ref: RefObject<HTMLElement | null>) {
   useEffect(() => {
     const element = ref.current;
