@@ -193,7 +193,7 @@ What changes:
    much time pass between this step and the import.
 2. **Export in the old app:** More › “Download current state” (in German „Aktuellen Stand herunterladen“), or
    `GET /api/export` with one of its tokens. From now on change nothing in the old app any more.
-3. **Import in the merged app:** sign in as an admin → **More › Inventory › Data transfer** → “Choose file”. The
+3. **Import in the merged app:** sign in as an admin → **More › Inventory › Import & restore** → “Choose file”. The
    screen shows what is in the file and what will happen; “Import” takes the rows over. Numbers and dates stay
    as they are in the file, so printed QR labels and the spools chosen in jobs still fit. Afterwards new items
    and locations get numbers at least 1000 above the highest imported one, so that no number of a deleted row is
@@ -249,7 +249,7 @@ anyone with the address can sign in with them – use it only briefly.
   under **More › Storage & backups**, where “Download current state as JSON” gives the same content at once.
   Trigger it locally: `POST http://localhost:5174/cdn-cgi/local/explorer/api/local/scheduled?worker=printing-queue-app`
   with the body `{"cron":"30 3 * * *"}`.
-- **Restoring the inventory:** **More › Inventory › Data transfer** takes such a backup or export and replaces
+- **Restoring the inventory:** **More › Inventory › Import & restore** takes such a backup or export and replaces
   locations, categories and items with its content (the jobs and users in the file are ignored). Numbers stay,
   photos are not touched.
 - **Photos of the inventory** are in the bucket `inventory-images` and in no JSON backup; a deleted photo is

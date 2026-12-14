@@ -86,7 +86,7 @@ the Git history of this repo and in the archived inventory-app repo.
 - **Navigation:** friends have three entries (My jobs, New, More). Admins have five, which is what still fits
   the tab bar of a phone: Queue, Mine, Inventory, Users, More. The inventory has one entry there; its own pages
   (Items, Locations, Scan, Categories, Labels) are a row of tabs at the top of each of them (`SectionNav`), and
-  More › Inventory links to categories, labels, the scanner and the data transfer.
+  More › Inventory links to categories, labels, the scanner and the import (“Import & restore”).
 - **Settings of the instance:** `app.config.ts` (in the repo: `language: 'en'`, `accentColor`, the names only as a
   commented-out example), overridden by `app.config.local.json` (not in the repo, for personal values) and by the
   environment variable `APP_CONFIG_JSON` (a GitHub variable in the release workflow). Loaded by
@@ -250,9 +250,10 @@ the Git history of this repo and in the archived inventory-app repo.
     (`sequences` in the file wins if higher, a counter is never lowered) – raised by inserting and deleting a
     placeholder row. Photos are not touched; `image_key` must have the form the app itself hands out
     (`items/{id}/{uuid}.webp|jpg`), because deleting an item deletes that object. In the app: More › Inventory ›
-    Data transfer (`DataTransferPage`), with the row counts from `GET /api/admin/inventory/status`.
+    Import & restore (`DataTransferPage` under `/more/data-transfer`), with the row counts from
+    `GET /api/admin/inventory/status`.
 - **Filament in the job form:** the spools are the filament items of the inventory with something left
-  (`services/inventory/local.ts` and `spools.ts`), sorted by material and colour. `GET /api/filaments` is the
+  (`services/inventory/spools.ts`), sorted by material and colour. `GET /api/filaments` is the
   narrow endpoint friends may call: per spool ID, name, material, colour, manufacturer, rest in g, price per kg
   and `image_url` – nothing else of the inventory. Marking a job as done can take the usage off the spool (once
   per job, `filament_deducted`).
@@ -296,8 +297,8 @@ the Git history of this repo and in the archived inventory-app repo.
   paths of the former inventory-app (`/item/:id`, `/location/:id`, `/scan`, `/print-labels`, `/categories…`),
   because printed QR labels contain them. On a desktop the item detail stands next to the list (child route).
   Chunks (`pages/inventory/lazy.ts`): the everyday pages as one (`core.ts`: list with detail, item form,
-  locations), and the scanner (zxing), the labels (qrcode), the category management and the data transfer each
-  on their own.
+  locations), and the scanner (zxing), the labels (qrcode), the category management and the import each on
+  their own.
 - **QR labels and scanner:** the QR content is `${PUBLIC_BASE_URL || origin}/item/:id` or `/location/:id`
   (`labelUrl`; the base comes as `public_base_url` from `GET /api/admin/inventory/status`). The scanner (`/scan`,
   the native BarcodeDetector or zxing-wasm from the own origin) evaluates only the path (`parseScanText`), so
@@ -357,7 +358,7 @@ src/worker/             index.ts, env.ts, lib/ (auth, session, pin, errors, open
                         images, locations, categories, transfer = import + status),
                         services/ (users, sessions, loginAttempts, jobs, events, files, push, apiTokens,
                         maintenance, common, inventory/: items, locations, categories, common, export,
-                        import, spools, local)
+                        import, spools, status)
 src/client/             main.tsx, App.tsx (routes), index.css (Tailwind component classes), api/ (client,
                         queries, inventory/: client, queries, useQuantityActions), i18n/ (store, index, en,
                         de), lib/ (DOM-free logic: jobs, jobForm, filament, model, access, pinRules,
