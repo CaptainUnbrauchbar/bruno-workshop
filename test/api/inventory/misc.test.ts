@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { version } from '../../../package.json';
 import type { ErrorResponse } from '../../../src/shared/schemas';
 import { api, json } from './helpers';
 
@@ -6,10 +7,11 @@ const text = (value: string) => new TextEncoder().encode(value);
 
 describe('GET /api/openapi.json', () => {
   it('beschreibt alle Endpunkte des Inventars unter /api/admin/inventory', async () => {
-    const doc = await json<{ openapi: string; paths: Record<string, unknown> }>(
+    const doc = await json<{ openapi: string; info: { version: string }; paths: Record<string, unknown> }>(
       await api('/api/openapi.json'),
     );
     expect(doc.openapi).toBe('3.1.0');
+    expect(doc.info.version).toBe(version);
     expect(Object.keys(doc.paths)).toEqual(
       expect.arrayContaining([
         '/api/admin/inventory/items',

@@ -5,6 +5,8 @@ import { HTTPException } from 'hono/http-exception';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import { z } from 'zod';
 import zodDe from 'zod/v4/locales/de.js';
+// Only `version` is bundled (named JSON export), not the rest of package.json.
+import { version } from '../../package.json';
 import { DEFAULT_LANGUAGE } from '../shared/i18n/instance';
 import type { ErrorCode, ErrorResponse } from '../shared/schemas';
 import type { Bindings } from './env';
@@ -51,7 +53,7 @@ app.doc31('/api/openapi.json', {
   openapi: '3.1.0',
   info: {
     title: 'Druckwarteschlange API',
-    version: '1.0.0',
+    version,
     description:
       'Druckaufträge für 3D- und Papierdrucker. JSON in snake_case, Fehler als `{ "error": { "code", "message" } }`. ' +
       'Anmeldung per Session-Cookie (`POST /api/auth/login` mit Name und PIN) oder für Skripte und Agenten mit ' +
