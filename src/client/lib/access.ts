@@ -4,14 +4,18 @@
 // DOM-free.
 
 import type { Role } from '../../shared/jobs';
-import { INVENTORY_SEGMENTS } from './inventory/routes';
+import { INVENTORY_SEGMENTS, TRANSFER_PATH } from './inventory/routes';
 
 const firstSegment = (pathname: string): string => pathname.split('/')[1] ?? '';
 
-/** Pages for admins: the queue of all requests, the users and the whole inventory section. */
+/** Whether `pathname` is `prefix` itself or a page below it. */
+const isAt = (pathname: string, prefix: string): boolean =>
+  pathname === prefix || pathname.startsWith(`${prefix}/`);
+
+/** Pages for admins: the queue of all requests, the users, the whole inventory section and its data transfer. */
 export function isAdminPath(pathname: string): boolean {
   const segment = firstSegment(pathname);
-  return segment === 'admin' || INVENTORY_SEGMENTS.has(segment);
+  return segment === 'admin' || INVENTORY_SEGMENTS.has(segment) || isAt(pathname, TRANSFER_PATH);
 }
 
 export function canOpen(role: Role, pathname: string): boolean {

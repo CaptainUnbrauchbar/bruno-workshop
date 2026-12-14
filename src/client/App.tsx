@@ -15,13 +15,14 @@ import {
 } from 'react-router';
 import { useT } from './i18n';
 import { appName } from './lib/appConfig';
-import { INVENTORY_PATHS } from './lib/inventory/routes';
+import { INVENTORY_PATHS, TRANSFER_PATH } from './lib/inventory/routes';
 import { AppShell } from './components/AppShell';
 import { EmptyState } from './components/EmptyState';
 import { AdminQueuePage } from './pages/AdminQueuePage';
 import {
   CategoriesPage,
   CategoryFormPage,
+  DataTransferPage,
   InventoryPage,
   ItemDetailPage,
   ItemFormPage,
@@ -121,6 +122,7 @@ const inventoryRoutes: RouteObject[] = [
   { path: INVENTORY_PATHS.categories, element: lazyPage(<CategoriesPage />) },
   { path: INVENTORY_PATHS.categoryNew, element: lazyPage(<CategoryFormPage mode="create" />) },
   { path: INVENTORY_PATHS.category, element: lazyPage(<CategoryFormPage mode="edit" />) },
+  { path: TRANSFER_PATH, element: lazyPage(<DataTransferPage />) },
 ];
 
 export const router = createBrowserRouter([

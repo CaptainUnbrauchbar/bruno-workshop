@@ -1,6 +1,6 @@
 // Lazy chunks of the inventory section: only admins ever load them (lib/access.ts keeps everybody else out
-// before a page renders). The everyday pages come as one chunk; the scanner (zxing), the labels (qrcode) and
-// the category management are chunks of their own, as in the former inventory-app.
+// before a page renders). The everyday pages come as one chunk; the scanner (zxing), the labels (qrcode), the
+// category management and the data transfer are chunks of their own, as in the former inventory-app.
 // React.lazy instead of the router's lazy, so the shell stays visible while a chunk loads.
 
 import { lazy } from 'react';
@@ -11,6 +11,7 @@ const loaders = {
   labels: () => import('./LabelsPage'),
   categories: () => import('./CategoriesPage'),
   categoryForm: () => import('./CategoryFormPage'),
+  transfer: () => import('./DataTransferPage'),
 };
 
 export const InventoryPage = lazy(() => loaders.core().then((m) => ({ default: m.InventoryPage })));
@@ -24,6 +25,7 @@ export const CategoriesPage = lazy(() => loaders.categories().then((m) => ({ def
 export const CategoryFormPage = lazy(() =>
   loaders.categoryForm().then((m) => ({ default: m.CategoryFormPage })),
 );
+export const DataTransferPage = lazy(() => loaders.transfer().then((m) => ({ default: m.DataTransferPage })));
 
 /**
  * Loads every chunk of the section in the background. The service worker does not precache them (friends would

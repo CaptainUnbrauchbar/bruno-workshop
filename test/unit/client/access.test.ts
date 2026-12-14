@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { canOpen, isAdminPath } from '../../../src/client/lib/access';
 import {
   INVENTORY_PATHS,
+  TRANSFER_PATH,
   inventoryListUrl,
   isInventoryPath,
   rememberInventorySearch,
@@ -45,8 +46,8 @@ describe('admins only (one rule for the client)', () => {
     }
   });
 
-  it('refuses the queue administration as before', () => {
-    for (const path of QUEUE_ADMIN_PAGES) {
+  it('refuses the data transfer and the queue administration as well', () => {
+    for (const path of [TRANSFER_PATH, `${TRANSFER_PATH}/`, ...QUEUE_ADMIN_PAGES]) {
       expect(canOpen('user', path), path).toBe(false);
       expect(canOpen('admin', path), path).toBe(true);
     }
@@ -60,7 +61,7 @@ describe('admins only (one rule for the client)', () => {
   });
 
   it('matches whole path segments, not prefixes of a word', () => {
-    for (const path of ['/items', '/scanner', '/administration', '/inventory-x']) {
+    for (const path of ['/items', '/scanner', '/administration', '/more/data-transfers', '/inventory-x']) {
       expect(isAdminPath(path), path).toBe(false);
     }
   });
@@ -71,7 +72,7 @@ describe('inventory section in the navigation', () => {
     for (const pattern of Object.values(INVENTORY_PATHS)) {
       expect(isInventoryPath(address(pattern)), pattern).toBe(true);
     }
-    for (const path of [...FRIEND_PAGES, ...QUEUE_ADMIN_PAGES]) {
+    for (const path of [...FRIEND_PAGES, ...QUEUE_ADMIN_PAGES, TRANSFER_PATH]) {
       expect(isInventoryPath(path), path).toBe(false);
     }
   });

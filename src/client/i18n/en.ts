@@ -211,6 +211,8 @@ const more = {
   labelsHint: 'QR labels for items and locations, A4 or label printer',
   scan: 'Scan QR code',
   scanHint: 'Scan a label and open the item or location',
+  transfer: 'Data transfer',
+  transferHint: 'Where spool data comes from, import from a file, restore a backup',
   appearance: 'Appearance',
   howItWorks: 'How it works',
   statusHelp: {
@@ -1177,6 +1179,81 @@ const inventoryNav = {
   labels: 'Labels',
 };
 
+const transfer = {
+  title: 'Data transfer',
+  loading: 'Loading status …',
+  source: 'Source of the spool data',
+  sourceLocal: 'This app',
+  sourceRemote: 'The former inventory app',
+  sourceLocalText:
+    'The filament picker of the job form, the spool photos and the deduction after a print use the inventory of this app.',
+  sourceRemoteText:
+    'The filament picker of the job form, the spool photos and the deduction after a print still use the former inventory app. What you change in the inventory of this app does not reach the job form yet.',
+  switchedAt: (date: string) => `Switched over on ${date}.`,
+  remoteMissing:
+    'The former inventory app is not connected (INVENTORY_URL is empty), so there is nothing to switch back to.',
+  useLocal: 'Switch to this app',
+  useRemote: 'Switch back to the former app',
+  useLocalTitle: 'Switch to this app?',
+  useLocalText:
+    'From now on the job form and the deduction after a print use the inventory of this app, without an import. No data is changed. Do this only when the inventory here is complete.',
+  useRemoteTitle: 'Switch back to the former app?',
+  useRemoteText:
+    'The job form and the deduction after a print read the former inventory app again. No data is changed; what was deducted here in the meantime is not carried over.',
+  switch: 'Switch',
+  switchedLocal: 'This app now uses its own inventory.',
+  switchedRemote: 'This app reads the former inventory app again.',
+  counts: 'In this app',
+  locations: 'Locations',
+  categories: 'Categories',
+  items: 'Items',
+  import: 'Import from file',
+  importIntro:
+    'Takes the JSON export of the former inventory app, or an export or backup of this app. Numbers and dates stay as they are in the file, so printed QR labels keep working. Photos are not in the file; they stay where they are.',
+  chooseFile: 'Choose file',
+  chooseOther: 'Choose another file',
+  reading: 'Reading file …',
+  fileErrors: {
+    not_json: 'This file is not valid JSON.',
+    not_export:
+      'This file is not an inventory export: it needs the lists “locations”, “categories” and “items”.',
+    unreadable: 'The file could not be read.',
+  },
+  preview: 'What will happen',
+  file: 'File',
+  origins: {
+    'inventory-app': 'Export of the former inventory app',
+    'this-app': 'Export or backup of this app',
+  },
+  exportedAt: (date: string) => `from ${date}`,
+  inFile: 'In the file',
+  willReplace: (locations: string, categories: string, items: string) =>
+    `Everything in the inventory of this app is replaced, not merged: ${locations}, ${categories} and ${items} go.`,
+  willFill: 'The inventory of this app is empty; the rows of the file are taken over.',
+  willSwitch: 'Afterwards the job form uses the inventory of this app instead of the former inventory app.',
+  locationCount: (n: number) => plural('en', n, 'location', 'locations'),
+  categoryCount: (n: number) => plural('en', n, 'category', 'categories'),
+  itemCount: (n: number) => plural('en', n, 'item', 'items'),
+  start: 'Import',
+  importing: 'Importing …',
+  replaceTitle: 'Replace the inventory?',
+  replaceText: (locations: string, categories: string, items: string) =>
+    `${locations}, ${categories} and ${items} of this app are deleted and replaced by the file. This cannot be undone – download the current state first if you are not sure.`,
+  replaceConfirm: 'Replace',
+  failed: 'The import did not work',
+  nothingChanged: 'Nothing was changed.',
+  done: 'Import finished',
+  imported: (locations: string, categories: string, items: string) =>
+    `Imported: ${locations}, ${categories}, ${items}.`,
+  replaced: (locations: string, categories: string, items: string) =>
+    `Replaced: ${locations}, ${categories}, ${items}.`,
+  addedCategories: (names: string) => `Categories added because items name them: ${names}.`,
+  nextIds: (items: string, locations: string) =>
+    `New items get a number above ${items}, new locations above ${locations} – no number of the file is handed out again.`,
+  toInventory: 'Open the inventory',
+  offline: 'Offline – the data transfer needs a connection.',
+};
+
 // --- Ende der Abschnitte ---
 
 export const en = {
@@ -1224,6 +1301,7 @@ export const en = {
   locationDetail,
   itemDetail,
   weigh,
+  transfer,
 };
 
 export type UiMessages = typeof en;

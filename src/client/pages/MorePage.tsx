@@ -1,4 +1,5 @@
 import {
+  ArrowLeftRight,
   Braces,
   ChevronRight,
   HardDrive,
@@ -28,7 +29,7 @@ import { ThemeToggle } from '../components/ThemeToggle';
 import { useT } from '../i18n';
 import { appName } from '../lib/appConfig';
 import { cn } from '../lib/cn';
-import { INVENTORY_PATHS } from '../lib/inventory/routes';
+import { INVENTORY_PATHS, TRANSFER_PATH } from '../lib/inventory/routes';
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -55,6 +56,7 @@ export function MorePage() {
     { to: INVENTORY_PATHS.categories, icon: Tags, title: t.categories.title, hint: t.more.categoriesHint },
     { to: INVENTORY_PATHS.labels, icon: Printer, title: t.labels.title, hint: t.more.labelsHint },
     { to: INVENTORY_PATHS.scan, icon: ScanQrCode, title: t.more.scan, hint: t.more.scanHint },
+    { to: TRANSFER_PATH, icon: ArrowLeftRight, title: t.more.transfer, hint: t.more.transferHint },
   ];
 
   return (
