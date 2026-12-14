@@ -150,9 +150,7 @@ function EdgeOffsetField({
       >
         <span className="flex-1">
           <span className="block font-medium">{t.labels.keepCentered}</span>
-          <span className="muted block text-xs">
-            {centered ? t.labels.keepCenteredOn : t.labels.keepCenteredOff}
-          </span>
+          <span className="muted block text-xs">{t.labels.keepCenteredHint}</span>
         </span>
         <span
           className={cn(
