@@ -8,15 +8,14 @@ for scripts and agents. The admin creates the accounts, manages all jobs and kee
 filament spools with locations, categories, photos and QR labels. One Cloudflare Worker serves API + SPA, data in
 D1 (SQLite), files and photos in R2.
 
-The inventory was an app of its own until version 1 (`inventory-app`, same stack, same design, same conventions).
-Version 2 brought it into this repo with its Git history (subtree merge, then moved into place), so `git log` and
+The inventory was an app of its own until version 1.0.0 (`inventory-app`, same stack, same design, same
+conventions). Version 1.1.0 brought it into this repo with its Git history (subtree merge, then moved into place), so `git log` and
 `git blame` reach back to its beginnings. Its phase plan (`docs/PLAN.md` there) was not carried over; it stays in
 the Git history of this repo and in the archived inventory-app repo.
 
-> **Status (2026-12-14):** v1.0.0 is live on Cloudflare (history, web push, 3D preview, filament choice with spool
+> **Status (2026-12-14):** v1.1.0 is live on Cloudflare (history, web push, 3D preview, filament choice with spool
 > photos, retention + backups, API tokens, hardened sign-in lock, low-priority API jobs, choice of material by
-> stock). Version 2.0.0 is prepared on the branch `feat/inventory-merge` and not released yet. It is the first
-> release with the two languages (English as the public default, German; a language per account), the app names
+> stock). 1.1.0 is the first release with the two languages (English as the public default, German; a language per account), the app names
 > in `app.config.ts`, the inventory as an admin section with its data import, and the longer secret for admins.
 > Public GitHub repo with CI, release workflow and Dependabot. Receiving push messages on real devices is still
 > untested.

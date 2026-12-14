@@ -184,9 +184,9 @@ The code of the inventory lives in folders named `inventory/` inside each of the
 
 ## Where the inventory comes from
 
-Until version 1 the inventory was an app of its own, in the sibling repository `inventory-app`. Version 2 brought
-its code into this repository together with its Git history, so `git log` and `git blame` still reach back to
-its beginnings. Its phase plan (`docs/PLAN.md`) was not carried over; it remains in the Git history of this
+Until version 1.0.0 the inventory was an app of its own, in the sibling repository `inventory-app`. Version 1.1.0
+brought its code into this repository together with its Git history, so `git log` and `git blame` still reach
+back to its beginnings. Its phase plan (`docs/PLAN.md`) was not carried over; it remains in the Git history of this
 repository and in the archived `inventory-app` repository.
 
 ## AI note
