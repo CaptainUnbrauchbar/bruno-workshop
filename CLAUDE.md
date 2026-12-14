@@ -101,7 +101,11 @@ so `git log` and `git blame` reach back to its beginnings.
   (`InstanceConfig`; `src/shared/i18n/instance.ts`: `INSTANCE`, `DEFAULT_LANGUAGE`; `client/lib/appConfig.ts`:
   `appName()`, `queueTitle()`, `inventoryTitle()` in the active language, `adminName()`); the manifest uses the default
   language. `vitest.config.ts` defines `__APP_CONFIG__` for both test projects with `en`. `npm run pwa-assets`
-  colours `public/icon.svg` first (`scripts/icons.ts`) and also uses the colour as the icon background.
+  colours `public/icon.svg` first (`scripts/icons.ts`) and also uses the colour as the icon background. The PNG
+  icons carry a revision in their names (`pwa-192x192-v2.png`, `scripts/icon-files.ts`), because installed apps
+  renew their icon only when the icons in the manifest change: a new icon raises `ICON_REVISION`, and the two
+  names in `public/push-sw.js` follow by hand. `vite.config.ts` stops when a named icon is missing in `public/`.
+  The logo on the login page and in the sidebar is `public/icon.svg` itself (`AppLogo`).
 - **Languages (i18n):** English and German, a module of our own without a library. Core:
   `src/shared/i18n/core.ts` (languages, `pickLanguage`, numbers, plural, dates as DD-MM-YYYY with 24 h in both
   languages, relative time), `src/client/i18n/store.ts`, `test/unit/i18n-core.test.ts`. Catalogs:
@@ -349,7 +353,8 @@ db/seed.sql             Sample data for local use and the tests: 4 users, 8 jobs
                         translates the starter categories of migration 0005 (names, field labels, unit `pcs`)
 .dev.vars.example       Local variables – copy to .dev.vars
 scripts/                db-reset.mjs, create-user.ts, app-config.ts + load-app-config.ts (settings),
-                        accent.ts (accent palette, build only), icons.ts
+                        accent.ts (accent palette, build only), icons.ts, icon-files.ts (names of the
+                        icons with their revision)
 docs/                   DEPLOY.md (Cloudflare, phone, updates, coming from two apps), API.md, AGENT.md
                         (instructions to hand to AI agents with an API token; keep it up to date when the
                         API changes), screenshots/ (README images, phone 390 × 844 at double resolution,

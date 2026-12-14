@@ -5,6 +5,7 @@ import { defineConfig, type Plugin } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 import { accentCss } from './scripts/accent.ts';
 import { escapeHtml, instanceConfig } from './scripts/app-config.ts';
+import { APPLE_TOUCH_ICON, MANIFEST_ICONS, checkIconFiles, iconFile } from './scripts/icon-files.ts';
 import { loadAppConfig } from './scripts/load-app-config.ts';
 import { INSTALL_TEXTS, appNamesFor } from './src/shared/i18n/appNames.ts';
 
@@ -14,6 +15,9 @@ const instance = instanceConfig(appConfig);
 // Manifest and index.html in the default language of the instance (the app itself follows the account's choice).
 const names = appNamesFor(instance, instance.language);
 const install = INSTALL_TEXTS[instance.language];
+
+// The icons in public/ must fit the names of scripts/icon-files.ts (stops here otherwise).
+checkIconFiles(new URL('./public/', import.meta.url));
 
 // Background of the app (stone-100).
 const BACKGROUND = '#f5f5f4';
@@ -68,7 +72,8 @@ export default defineConfig({
   plugins: [
     {
       // From app.config.ts: language, the app name as the page title, description, the accent colour as CSS
-      // variables (index.css turns them into the Tailwind colour `accent`).
+      // variables (index.css turns them into the Tailwind colour `accent`). Plus the Apple touch icon, whose
+      // file name carries the icon revision (scripts/icon-files.ts).
       name: 'app-config',
       transformIndexHtml: (html) => ({
         html: html
@@ -79,7 +84,10 @@ export default defineConfig({
             `<meta name="description" content="${escapeHtml(install.description)}" />`,
           )
           .replace(/<noscript>.*?<\/noscript>/, `<noscript>${escapeHtml(install.noscript)}</noscript>`),
-        tags: [{ tag: 'style', children: accentCss(appConfig.accentColor), injectTo: 'head' }],
+        tags: [
+          { tag: 'style', children: accentCss(appConfig.accentColor), injectTo: 'head' },
+          { tag: 'link', attrs: { rel: 'apple-touch-icon', href: `/${APPLE_TOUCH_ICON}` }, injectTo: 'head' },
+        ],
       }),
     },
     react(),
@@ -89,7 +97,7 @@ export default defineConfig({
       registerType: 'prompt',
       // UpdatePrompt takes care of the registration (virtual:pwa-register/react).
       injectRegister: false,
-      includeAssets: ['favicon.ico', 'apple-touch-icon-180x180.png', 'icon.svg'],
+      includeAssets: ['favicon.ico', APPLE_TOUCH_ICON, 'icon.svg'],
       manifest: {
         name: names.appName,
         short_name: names.shortName,
@@ -104,19 +112,14 @@ export default defineConfig({
         background_color: BACKGROUND,
         theme_color: BACKGROUND,
         categories: ['productivity', 'utilities'],
-        icons: [
-          { src: 'pwa-64x64.png', sizes: '64x64', type: 'image/png' },
-          { src: 'pwa-192x192.png', sizes: '192x192', type: 'image/png' },
-          { src: 'pwa-512x512.png', sizes: '512x512', type: 'image/png' },
-          { src: 'maskable-icon-512x512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
-        ],
+        icons: MANIFEST_ICONS,
         shortcuts: [
           {
             name: install.newJob,
             short_name: install.newJobShort,
             description: install.newJobDescription,
             url: '/job/new',
-            icons: [{ src: 'pwa-192x192.png', sizes: '192x192', type: 'image/png' }],
+            icons: [{ src: iconFile('transparent', 192), sizes: '192x192', type: 'image/png' }],
           },
         ],
       },

@@ -1,7 +1,9 @@
-// Colours the background of public/icon.svg in the accent colour of app.config.ts. Part of
-// `npm run pwa-assets`, which then generates the PNG icons from the SVG.
-import { readFileSync, writeFileSync } from 'node:fs';
+// Colours the background of public/icon.svg in the accent colour of app.config.ts and removes the generated PNG
+// icons. Part of `npm run pwa-assets`, which then generates them anew from the SVG (with the names of
+// scripts/icon-files.ts; without the removal the files of an older revision would stay behind).
+import { readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { accentHex } from './accent.ts';
+import { GENERATED_ICON } from './icon-files.ts';
 import { loadAppConfig } from './load-app-config.ts';
 
 const file = new URL('../public/icon.svg', import.meta.url);
@@ -16,3 +18,8 @@ const config = loadAppConfig();
 const hex = accentHex(config.accentColor);
 writeFileSync(file, svg.replace(background, `$1${hex}$2`));
 console.log(`public/icon.svg: background ${hex} (${config.accentColor})`);
+
+const publicDir = new URL('../public/', import.meta.url);
+for (const name of readdirSync(publicDir)) {
+  if (GENERATED_ICON.test(name)) rmSync(new URL(name, publicDir));
+}
