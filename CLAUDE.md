@@ -314,7 +314,8 @@ so `git log` and `git blame` reach back to its beginnings.
 - **QR labels and scanner:** the QR content is `${PUBLIC_BASE_URL || origin}/item/:id` or `/location/:id`
   (`labelUrl`; the base comes as `public_base_url` from `GET /api/admin/inventory/status`). The scanner (`/scan`,
   the native BarcodeDetector or zxing-wasm from the own origin) evaluates only the path (`parseScanText`), so
-  labels with an old address keep working. Labels under `/print-labels` (A4 sheet 3 × 8 with 70 × 37 mm
+  labels with an old address keep working. Labels under `/print-labels` (the format last chosen is kept in `localStorage` as `labelFormat`, because the links to the page carry
+  none; A4 sheet 3 × 8 with 70 × 37 mm
   (Avery Zweckform 3474) or 70 × 36 mm (3475, 3490: 4 mm above, 5 mm below), 62 × 29 mm, 30 × 15 mm) with `@page` CSS and `window.print()`; a warning when the base is an address a phone
   cannot reach. What a label says comes from `lib/inventory/labelContent.ts`: the number under the QR code;
   filament with a colour dot (`farbe_hex`, printed with `print-color-adjust: exact`), only what the name does not

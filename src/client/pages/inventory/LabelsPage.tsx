@@ -48,6 +48,7 @@ interface LabelData {
 
 const EDGE_OFFSET_KEY = 'labelEdgeOffset';
 const CENTERED_KEY = 'labelCenterInCell';
+const FORMAT_KEY = 'labelFormat';
 
 /** The setting “printer margin”: a property of the printer, so it is kept on this device, not in the address. */
 function useEdgeOffset(): [number, (value: number) => void] {
@@ -65,6 +66,30 @@ function useEdgeOffset(): [number, (value: number) => void] {
       localStorage.setItem(EDGE_OFFSET_KEY, String(next));
     } catch {
       // Private mode: the value only lasts until the page is closed.
+    }
+  };
+  return [value, set];
+}
+
+/**
+ * The format last chosen on this device. The links to this page (from an item or a location) carry no format, and
+ * the sheets of a workshop are always the same, so the choice is kept – otherwise a sheet of another pitch would
+ * be printed every time.
+ */
+function useStoredFormat(): [string | null, (id: string) => void] {
+  const [value, setValue] = useState<string | null>(() => {
+    try {
+      return localStorage.getItem(FORMAT_KEY);
+    } catch {
+      return null;
+    }
+  });
+  const set = (id: string) => {
+    setValue(id);
+    try {
+      localStorage.setItem(FORMAT_KEY, id);
+    } catch {
+      // Private mode: the choice only lasts until the page is closed.
     }
   };
   return [value, set];
@@ -499,7 +524,9 @@ export function LabelsPage() {
   const [edgeOffset, setEdgeOffset] = useEdgeOffset();
   const [centered, setCentered] = useCentered();
 
-  const format = labelFormat(params.get('format'));
+  const [storedFormat, setStoredFormat] = useStoredFormat();
+  // An address with `format=` wins; without one the format last chosen on this device applies.
+  const format = labelFormat(params.get('format') ?? storedFormat);
   const start = Math.max(0, Number(params.get('start')) || 0);
   const itemIds = parseIdList(params.get('items'));
   const locationIds = parseIdList(params.get('locations'));
@@ -584,7 +611,10 @@ export function LabelsPage() {
                     type="button"
                     role="radio"
                     aria-checked={f.id === format.id}
-                    onClick={() => update({ format: f.id === 'a4' ? null : f.id, start: null })}
+                    onClick={() => {
+                      setStoredFormat(f.id);
+                      update({ format: f.id, start: null });
+                    }}
                     className={cn(
                       'flex min-h-14 w-full items-center gap-3 rounded-2xl border-2 px-3 py-2 text-left',
                       f.id === format.id
