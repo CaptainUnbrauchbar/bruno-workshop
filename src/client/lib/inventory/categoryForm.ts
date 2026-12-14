@@ -1,0 +1,237 @@
+// Zustand und Umwandlung des Kategorie-Formulars. Rein funktional, damit es ohne DOM testbar ist.
+
+import { DEFAULT_UNITS, MAX_SUMMARY_KEYS, categoryIssues } from '../../../shared/inventory/categories';
+import { parseNumber } from '../../../shared/inventory/format';
+import type {
+  AttributeValue,
+  Category,
+  CategoryCreateInput,
+  FieldDef,
+  FieldKind,
+  ItemType,
+} from '../../../shared/inventory/schemas';
+import { getLanguage, getT } from '../../i18n';
+import { isValidHex, normalizeAttributeKey } from './attributes';
+import { toInputString } from '../format';
+import type { FormErrors } from './itemForm';
+
+export interface FieldDraft {
+  /** Stabile ID für React-Keys und Fehler, unabhängig vom Attribut-Key. */
+  id: string;
+  /** Key eines gespeicherten Feldes – bleibt fest, damit vorhandene Werte zugeordnet bleiben. */
+  fixedKey: string | null;
+  label: string;
+  kind: FieldKind;
+  unit: string;
+  /** Auswahlwerte, einer pro Zeile. */
+  options: string;
+  defaultValue: string;
+}
+
+export interface CategoryFormState {
+  name: string;
+  item_type: ItemType;
+  unit: string;
+  estimate: boolean;
+  fields: FieldDraft[];
+  /** IDs der Felder, die als Chip auf der Karte erscheinen, in dieser Reihenfolge. */
+  summary: string[];
+}
+
+export const FIELD_UNIT_SUGGESTIONS = ['mm', 'cm', 'm', 'g', 'kg', '°C', 'V', 'A', 'W'] as const;
+
+let draftCounter = 0;
+export function newFieldDraft(overrides: Partial<FieldDraft> = {}): FieldDraft {
+  draftCounter += 1;
+  return {
+    id: `field-${draftCounter}`,
+    fixedKey: null,
+    label: '',
+    kind: 'text',
+    unit: '',
+    options: '',
+    defaultValue: '',
+    ...overrides,
+  };
+}
+
+export function emptyCategoryForm(item_type: ItemType = 'part', name = ''): CategoryFormState {
+  return {
+    name,
+    item_type,
+    unit: item_type === 'filament' ? 'g' : DEFAULT_UNITS[getLanguage()],
+    estimate: false,
+    fields: [],
+    summary: [],
+  };
+}
+
+function valueToInput(value: AttributeValue | undefined): string {
+  if (value === undefined) return '';
+  if (typeof value === 'number') return toInputString(value);
+  if (typeof value === 'boolean') return value ? 'true' : 'false';
+  return value;
+}
+
+export function categoryToForm(category: Category): CategoryFormState {
+  const fields = category.fields.map((f) =>
+    newFieldDraft({
+      fixedKey: f.key,
+      label: f.label,
+      kind: f.kind,
+      unit: f.unit ?? '',
+      options: (f.options ?? []).join('\n'),
+      defaultValue: valueToInput(f.default),
+    }),
+  );
+  const idByKey = new Map(fields.map((d) => [d.fixedKey, d.id]));
+  return {
+    name: category.name,
+    item_type: category.item_type,
+    unit: category.unit,
+    estimate: category.estimate,
+    fields,
+    summary: category.summary.flatMap((key) => idByKey.get(key) ?? []),
+  };
+}
+
+// Einheiten, die als Key-Suffix taugen (wie in `attributeUnit` beim Lesen).
+const KEY_SUFFIXES = new Set(['mm', 'cm', 'm', 'g', 'kg', 'ml', 'l', 'v', 'a', 'w', 'nm']);
+
+/** Key aus Bezeichnung und Einheit: „Länge“ + mm → `laenge_mm`, „Gewinde“ → `gewinde`. */
+export function deriveFieldKey(label: string, unit = ''): string | null {
+  const base = normalizeAttributeKey(label);
+  if (!base) return null;
+  const suffix = unit.trim().toLowerCase();
+  if (!KEY_SUFFIXES.has(suffix) || base.endsWith(`_${suffix}`)) return base;
+  return `${base}_${suffix}`.slice(0, 64);
+}
+
+/** Key, unter dem das Feld gespeichert wird (fest oder abgeleitet). */
+export function fieldKey(draft: FieldDraft): string | null {
+  return draft.fixedKey ?? deriveFieldKey(draft.label, draft.kind === 'number' ? draft.unit : '');
+}
+
+export function updateField(
+  state: CategoryFormState,
+  id: string,
+  changes: Partial<Omit<FieldDraft, 'id' | 'fixedKey'>>,
+): CategoryFormState {
+  return { ...state, fields: state.fields.map((f) => (f.id === id ? { ...f, ...changes } : f)) };
+}
+
+export function moveField(state: CategoryFormState, id: string, direction: -1 | 1): CategoryFormState {
+  const from = state.fields.findIndex((f) => f.id === id);
+  const to = from + direction;
+  if (from < 0 || to < 0 || to >= state.fields.length) return state;
+  const fields = [...state.fields];
+  const [moved] = fields.splice(from, 1);
+  if (moved) fields.splice(to, 0, moved);
+  return { ...state, fields };
+}
+
+export function removeField(state: CategoryFormState, id: string): CategoryFormState {
+  return {
+    ...state,
+    fields: state.fields.filter((f) => f.id !== id),
+    summary: state.summary.filter((s) => s !== id),
+  };
+}
+
+/** Feld auf der Karte zeigen oder nicht. Mehr als vier gehen nicht. */
+export function toggleSummary(state: CategoryFormState, id: string): CategoryFormState {
+  if (state.summary.includes(id)) return { ...state, summary: state.summary.filter((s) => s !== id) };
+  if (state.summary.length >= MAX_SUMMARY_KEYS) return state;
+  return { ...state, summary: [...state.summary, id] };
+}
+
+/** Auswahlwerte: eine pro Zeile, ohne leere und doppelte. */
+export function parseOptions(text: string): string[] {
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const line of text.split('\n')) {
+    const value = line.trim();
+    if (value === '' || seen.has(value.toLowerCase())) continue;
+    seen.add(value.toLowerCase());
+    result.push(value);
+  }
+  return result;
+}
+
+function parseDefault(draft: FieldDraft): { value?: AttributeValue; error?: string } {
+  const text = draft.defaultValue.trim();
+  if (text === '') return {};
+  if (draft.kind === 'number') {
+    const n = parseNumber(text);
+    return n === null ? { error: getT().itemForm.errors.number } : { value: n };
+  }
+  if (draft.kind === 'color') {
+    return isValidHex(text) ? { value: text.toUpperCase() } : { error: getT().itemForm.errors.color };
+  }
+  return { value: text };
+}
+
+/**
+ * Formular → Request-Body. Fehler nach Feld: `name`, `field.<id>.label`, `field.<id>.default`,
+ * `field.<id>.options`, `summary`.
+ */
+export function formToCategory(state: CategoryFormState): {
+  payload: CategoryCreateInput & { fields: FieldDef[]; summary: string[] };
+  errors: FormErrors;
+} {
+  const t = getT();
+  const errors: FormErrors = {};
+  const name = state.name.trim();
+  if (name === '') errors.name = t.api.inventory.validation.name_empty;
+
+  const fields: FieldDef[] = [];
+  const draftIds: string[] = [];
+  const keyById = new Map<string, string>();
+  for (const draft of state.fields) {
+    const label = draft.label.trim();
+    const key = fieldKey(draft);
+    if (label === '') {
+      errors[`field.${draft.id}.label`] = t.categoryForm.errors.labelRequired;
+      continue;
+    }
+    if (!key) {
+      errors[`field.${draft.id}.label`] = t.categoryForm.errors.labelLetter;
+      continue;
+    }
+    const def: FieldDef = { key, label, kind: draft.kind };
+    const unit = draft.unit.trim();
+    if (draft.kind === 'number' && unit !== '') def.unit = unit;
+    if (draft.kind === 'select') {
+      const options = parseOptions(draft.options);
+      if (options.length > 0) def.options = options;
+    }
+    const parsed = parseDefault(draft);
+    if (parsed.error) errors[`field.${draft.id}.default`] = parsed.error;
+    else if (parsed.value !== undefined) def.default = parsed.value;
+    fields.push(def);
+    draftIds.push(draft.id);
+    keyById.set(draft.id, key);
+  }
+
+  const summary = state.summary.flatMap((id) => keyById.get(id) ?? []);
+  for (const issue of categoryIssues(state.item_type, fields, summary)) {
+    const [head, index, part] = issue.path.split('.');
+    const id = head === 'fields' ? draftIds[Number(index)] : undefined;
+    const message = t.api.inventory.categoryIssue(issue);
+    if (id) errors[`field.${id}.${part === 'default' ? 'default' : 'label'}`] ??= message;
+    else errors.summary ??= message;
+  }
+
+  const filament = state.item_type === 'filament';
+  return {
+    payload: {
+      name,
+      item_type: state.item_type,
+      unit: filament ? 'g' : state.unit.trim() || DEFAULT_UNITS[getLanguage()],
+      estimate: !filament && state.estimate,
+      fields,
+      summary,
+    },
+    errors,
+  };
+}

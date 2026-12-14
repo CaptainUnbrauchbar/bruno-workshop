@@ -18,8 +18,9 @@ import type {
   UserPatch,
 } from '../../shared/schemas';
 import { i18n } from '../i18n';
+import { forgetAuthStatus, rememberAuthStatus, rememberedAuthStatus } from '../lib/offlineAdmin';
 import { forgetPushDevice } from '../lib/push';
-import { api } from './client';
+import { ApiError, api } from './client';
 
 declare module '@tanstack/react-query' {
   interface Register {
@@ -42,6 +43,8 @@ export const queryKeys = {
   tokens: ['tokens'] as const,
   storage: ['storage'] as const,
   backups: ['backups'] as const,
+  /** Root of every key of the inventory section (api/inventory/queries.ts): none collides with the above. */
+  inventory: ['inventory'] as const,
 };
 
 /** Warteschlangen ändern sich durch andere: sichtbare Listen alle 30 s auffrischen. */
@@ -58,10 +61,26 @@ async function applyLanguage(status: AuthStatus): Promise<AuthStatus> {
   return status;
 }
 
+/**
+ * Who is signed in. Without any answer from the server (offline) an admin starts with the status this device saw
+ * last, so that the inventory stays readable from the caches of the service worker (lib/offlineAdmin.ts).
+ */
+async function loadAuthStatus(): Promise<AuthStatus> {
+  try {
+    const status = await api.authStatus();
+    rememberAuthStatus(status);
+    return status;
+  } catch (error) {
+    const remembered = error instanceof ApiError && error.status === 0 ? rememberedAuthStatus() : null;
+    if (!remembered) throw error;
+    return remembered;
+  }
+}
+
 export function useAuthStatus() {
   return useQuery({
     queryKey: queryKeys.auth,
-    queryFn: () => api.authStatus().then(applyLanguage),
+    queryFn: () => loadAuthStatus().then(applyLanguage),
     staleTime: 5 * 60_000,
   });
 }
@@ -80,6 +99,7 @@ export function useLogin() {
       // Daten einer vorher angemeldeten Person verwerfen.
       qc.removeQueries({ predicate: (q) => q.queryKey[0] !== 'auth' });
       qc.setQueryData(queryKeys.auth, status);
+      rememberAuthStatus(status);
     },
   });
 }
@@ -95,7 +115,9 @@ export function useLogout() {
     },
     onSettled: async () => {
       qc.clear();
+      forgetAuthStatus();
       if ('caches' in window) {
+        // Every cache with data of a person starts with `api-` (vite.config.ts), the inventory's too.
         const names = await caches.keys();
         await Promise.all(names.filter((n) => n.startsWith('api-')).map((n) => caches.delete(n)));
       }
@@ -108,7 +130,10 @@ export function useSetLanguage() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (language: Language | null) => api.updateAccount({ language }).then(applyLanguage),
-    onSuccess: (status) => qc.setQueryData(queryKeys.auth, status),
+    onSuccess: (status) => {
+      qc.setQueryData(queryKeys.auth, status);
+      rememberAuthStatus(status);
+    },
   });
 }
 
@@ -211,6 +236,8 @@ export function useAdminUpdateJob() {
       // Statuswechsel und Nachricht stehen im Verlauf; abgezogenes Filament ändert die Spulen.
       void qc.invalidateQueries({ queryKey: queryKeys.events(job.id) });
       void qc.invalidateQueries({ queryKey: queryKeys.filaments });
+      // A spool is an item of the inventory: its list (if an admin has it open) shows the new weight.
+      void qc.invalidateQueries({ queryKey: queryKeys.inventory });
     },
   });
 }

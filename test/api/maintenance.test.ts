@@ -103,6 +103,11 @@ describe('Export und Backups', () => {
     expect(JSON.stringify(data)).not.toContain('pbkdf2');
     expect(data.jobs).toHaveLength(8);
     expect(data.events).toHaveLength(7);
+    // The inventory is part of the same export, with the counters of its tables.
+    expect(data.inventory.locations).toHaveLength(3);
+    expect(data.inventory.categories).toHaveLength(10);
+    expect(data.inventory.items).toHaveLength(8);
+    expect(data.inventory.sequences).toEqual({ locations: 3, categories: 10, items: 8 });
     expect((await call('/api/admin/export', { cookie: await loginAs('max') })).status).toBe(403);
   });
 
@@ -114,6 +119,35 @@ describe('Export und Backups', () => {
     expect(download.status).toBe(200);
     expect((await json<Export>(download)).jobs).toHaveLength(8);
     expect((await call('/api/admin/backups/..%2Fjobs%2Fx.json', { cookie: admin })).status).toBe(404);
+  });
+
+  it('the weekly backup covers the inventory and can be restored through the import', async () => {
+    const admin = await loginAs('admin');
+    await runCron('2027-03-07T03:30:00Z'); // a Sunday
+    const { backups } = await json<{ backups: Backup[] }>(
+      await call('/api/admin/backups', { cookie: admin }),
+    );
+    const backup = await json<Export>(
+      await call(`/api/admin/backups/${backups[0]?.name}`, { cookie: admin }),
+    );
+    expect(backup.jobs).toHaveLength(8);
+    expect(backup.inventory.items.map((i) => i.id)).toEqual(expect.arrayContaining([1, 2, 3, 4, 5, 6, 7, 8]));
+
+    // Something gets lost after the backup ...
+    expect((await call('/api/admin/inventory/items/7', { method: 'DELETE', cookie: admin })).status).toBe(
+      204,
+    );
+    // ... and comes back with the file as it was stored, ID included.
+    const restored = await call('/api/admin/inventory/import?replace=true', {
+      method: 'POST',
+      cookie: admin,
+      body: backup,
+    });
+    expect(restored.status).toBe(200);
+    const item = await call('/api/admin/inventory/items/7', { cookie: admin });
+    expect(await json<{ name: string }>(item)).toMatchObject({ name: 'PETG Schwarz' });
+    // The inventory's own cron and backup routes are gone: nothing is written into the bucket of the photos.
+    expect((await env.IMAGES.list({ prefix: 'backups/' })).objects).toHaveLength(0);
   });
 
   it('behält die neuesten 5 Backups', async () => {

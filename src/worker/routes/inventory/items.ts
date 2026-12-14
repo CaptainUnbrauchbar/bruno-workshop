@@ -1,0 +1,187 @@
+// HTTP-Routen für Teile: Validierung (zod) → Service → JSON. Nur für Admins (/api/admin/*, src/worker/index.ts).
+
+import { createRoute } from '@hono/zod-openapi';
+import {
+  AdjustSchema,
+  ItemCreateSchema,
+  ItemListQuerySchema,
+  ItemListSchema,
+  ItemPatchSchema,
+  ItemSchema,
+  WeighSchema,
+} from '../../../shared/inventory/schemas';
+import { requestLanguage } from '../../lib/language';
+import {
+  IdParamSchema,
+  createRouter,
+  errorResponses,
+  forbiddenResponse,
+  jsonBody,
+  jsonContent,
+} from '../../lib/openapi';
+import {
+  adjustQuantity,
+  createItem,
+  deleteItem,
+  getItem,
+  listItems,
+  updateItem,
+  weighFilament,
+} from '../../services/inventory/items';
+
+const tags = ['Inventory: Items'];
+const app = createRouter();
+
+app.openapi(
+  createRoute({
+    method: 'get',
+    path: '/api/admin/inventory/items',
+    tags,
+    summary: 'List and search items',
+    description:
+      '`q` is split into words; every word must occur in the name, category, notes, location path or an attribute value.',
+    request: { query: ItemListQuerySchema },
+    responses: {
+      200: jsonContent(ItemListSchema, 'Filtered list'),
+      400: errorResponses[400],
+      403: forbiddenResponse,
+    },
+  }),
+  async (c) => {
+    const query = c.req.valid('query');
+    const items = await listItems(c.env.DB, {
+      q: query.q,
+      type: query.type,
+      category: query.category,
+      locationId: query.location_id,
+      lowOnly: query.low === '1' || query.low === 'true',
+    });
+    return c.json({ items }, 200);
+  },
+);
+
+app.openapi(
+  createRoute({
+    method: 'post',
+    path: '/api/admin/inventory/items',
+    tags,
+    summary: 'Create an item',
+    description:
+      'For filament with `leergewicht_g` and `bruttogewicht_g` the server computes `quantity`. ' +
+      'Without `name` it builds the name of a filament from `material`, `zusatz` and `farbe_name`.',
+    request: { body: jsonBody(ItemCreateSchema) },
+    responses: {
+      201: jsonContent(ItemSchema, 'Created item'),
+      400: errorResponses[400],
+      403: forbiddenResponse,
+    },
+  }),
+  async (c) => {
+    const item = await createItem(c.env.DB, c.req.valid('json'), requestLanguage(c));
+    return c.json(item, 201);
+  },
+);
+
+app.openapi(
+  createRoute({
+    method: 'get',
+    path: '/api/admin/inventory/items/{id}',
+    tags,
+    summary: 'Get an item',
+    request: { params: IdParamSchema },
+    responses: { 200: jsonContent(ItemSchema, 'The item'), 403: forbiddenResponse, 404: errorResponses[404] },
+  }),
+  async (c) => c.json(await getItem(c.env.DB, c.req.valid('param').id), 200),
+);
+
+app.openapi(
+  createRoute({
+    method: 'patch',
+    path: '/api/admin/inventory/items/{id}',
+    tags,
+    summary: 'Edit an item',
+    description:
+      'Only the fields sent are changed; `attributes` is replaced as a whole. Better change quantities through `adjust`/`weigh`.',
+    request: { params: IdParamSchema, body: jsonBody(ItemPatchSchema) },
+    responses: {
+      200: jsonContent(ItemSchema, 'Changed item'),
+      400: errorResponses[400],
+      403: forbiddenResponse,
+      404: errorResponses[404],
+    },
+  }),
+  async (c) => {
+    const item = await updateItem(c.env.DB, c.req.valid('param').id, c.req.valid('json'));
+    return c.json(item, 200);
+  },
+);
+
+app.openapi(
+  createRoute({
+    method: 'delete',
+    path: '/api/admin/inventory/items/{id}',
+    tags,
+    summary: 'Delete an item',
+    description: 'Also deletes its photo.',
+    request: { params: IdParamSchema },
+    responses: { 204: { description: 'Deleted' }, 403: forbiddenResponse, 404: errorResponses[404] },
+  }),
+  async (c) => {
+    const { image_key } = await deleteItem(c.env.DB, c.req.valid('param').id);
+    if (image_key) {
+      try {
+        await c.env.IMAGES.delete(image_key);
+      } catch (err) {
+        // Teil ist gelöscht; ein verwaistes Bild ist kein Grund für einen Fehler.
+        console.error('Bild konnte nicht gelöscht werden', image_key, err);
+      }
+    }
+    return c.body(null, 204);
+  },
+);
+
+app.openapi(
+  createRoute({
+    method: 'post',
+    path: '/api/admin/inventory/items/{id}/adjust',
+    tags,
+    summary: 'Change the quantity (±)',
+    description:
+      'Atomic; the quantity never goes below zero. For filament `bruttogewicht_g` is kept in step.',
+    request: { params: IdParamSchema, body: jsonBody(AdjustSchema) },
+    responses: {
+      200: jsonContent(ItemSchema, 'The item with its new quantity'),
+      400: errorResponses[400],
+      403: forbiddenResponse,
+      404: errorResponses[404],
+    },
+  }),
+  async (c) => {
+    const item = await adjustQuantity(c.env.DB, c.req.valid('param').id, c.req.valid('json').delta);
+    return c.json(item, 200);
+  },
+);
+
+app.openapi(
+  createRoute({
+    method: 'post',
+    path: '/api/admin/inventory/items/{id}/weigh',
+    tags,
+    summary: 'Weigh a filament spool',
+    description:
+      'Sets `quantity` = max(0, bruttogewicht_g − leergewicht_g). Only for filament with a known empty weight.',
+    request: { params: IdParamSchema, body: jsonBody(WeighSchema) },
+    responses: {
+      200: jsonContent(ItemSchema, 'The filament with its new remaining weight'),
+      400: errorResponses[400],
+      403: forbiddenResponse,
+      404: errorResponses[404],
+    },
+  }),
+  async (c) => {
+    const item = await weighFilament(c.env.DB, c.req.valid('param').id, c.req.valid('json').bruttogewicht_g);
+    return c.json(item, 200);
+  },
+);
+
+export default app;

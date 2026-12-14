@@ -5,6 +5,8 @@ import { HTTPException } from 'hono/http-exception';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import { z } from 'zod';
 import zodDe from 'zod/v4/locales/de.js';
+// Only `version` is bundled (named JSON export), not the rest of package.json.
+import { version } from '../../package.json';
 import { DEFAULT_LANGUAGE } from '../shared/i18n/instance';
 import type { ErrorCode, ErrorResponse } from '../shared/schemas';
 import type { Bindings } from './env';
@@ -16,6 +18,7 @@ import admin from './routes/admin';
 import auth from './routes/auth';
 import filaments from './routes/filaments';
 import files from './routes/files';
+import inventory from './routes/inventory';
 import jobs from './routes/jobs';
 import push from './routes/push';
 import tokens from './routes/tokens';
@@ -43,16 +46,18 @@ app.route('/', filaments);
 app.route('/', push);
 app.route('/', tokens);
 app.route('/', admin);
+// Every inventory route is under /api/admin/inventory/ and so behind `requireAdmin` above.
+app.route('/', inventory);
 
 app.doc31('/api/openapi.json', {
   openapi: '3.1.0',
   info: {
-    title: 'Druckwarteschlange API',
-    version: '1.0.0',
+    title: 'Print Queue API',
+    version,
     description:
-      'Druckaufträge für 3D- und Papierdrucker. JSON in snake_case, Fehler als `{ "error": { "code", "message" } }`. ' +
-      'Anmeldung per Session-Cookie (`POST /api/auth/login` mit Name und PIN) oder für Skripte und Agenten mit ' +
-      'persönlichem API-Token (`Authorization: Bearer pq_…`, anlegen in der App unter „Mehr“). Beispiele: docs/API.md.',
+      'Print jobs for 3D and paper printers. JSON in snake_case, errors as `{ "error": { "code", "message" } }`. ' +
+      'Sign-in by session cookie (`POST /api/auth/login` with name and PIN) or, for scripts and agents, with a ' +
+      'personal API token (`Authorization: Bearer pq_…`, created in the app under “More”). Examples: docs/API.md.',
   },
 });
 

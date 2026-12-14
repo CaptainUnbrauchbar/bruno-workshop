@@ -1,4 +1,4 @@
-# Wöchentliche Update-Pull-Requests; jeder läuft durch die CI. Kleine Updates kommen gebündelt.
+# Weekly update pull requests; each one runs through the CI. Minor and patch updates come grouped.
 version: 2
 updates:
   - package-ecosystem: npm
@@ -10,7 +10,7 @@ updates:
       npm-minor-patch:
         update-types: [minor, patch]
     ignore:
-      # Bewusst auf 1.x: Ab 2.x liest das Plugin nur noch cloudflare.config.ts (siehe CLAUDE.md).
+      # Deliberately on 1.x: from 2.x on the plugin only reads cloudflare.config.ts (see CLAUDE.md).
       - dependency-name: '@cloudflare/vite-plugin'
         update-types: ['version-update:semver-major']
     commit-message:

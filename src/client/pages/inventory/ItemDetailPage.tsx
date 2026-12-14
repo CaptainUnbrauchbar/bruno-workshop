@@ -1,0 +1,294 @@
+// Detail eines Teils. Mobile: Vollbild. Desktop: rechte Spalte neben der Liste.
+
+import { Camera, Copy, MapPin, PackageX, Pencil, Printer, Trash, X } from 'lucide-react';
+import { useState } from 'react';
+import { Link, useLocation, useNavigate, useParams } from 'react-router';
+import { numberAttribute } from '../../../shared/inventory/filament';
+import { pricePerKg, stockValue } from '../../../shared/inventory/price';
+import type { Item } from '../../../shared/inventory/schemas';
+import { useCategoryIndex, useDeleteItem, useItem } from '../../api/inventory/queries';
+import { ColorSwatch } from '../../components/inventory/ColorSwatch';
+import { ConfirmDialog } from '../../components/ConfirmDialog';
+import { EmptyState } from '../../components/EmptyState';
+import { ItemThumb } from '../../components/inventory/ItemThumb';
+import { BackButton } from '../../components/PageHeader';
+import { PhotoSheet } from '../../components/inventory/PhotoSheet';
+import { QuantityControls } from '../../components/inventory/QuantityControls';
+import { StockLevelGauge } from '../../components/inventory/StockLevel';
+import { ErrorState } from '../../components/QueryState';
+import { attributeRows, isValidHex } from '../../lib/inventory/attributes';
+import { INVENTORY_PATHS } from '../../lib/inventory/routes';
+import { useT, type Messages } from '../../i18n';
+import { appName } from '../../lib/appConfig';
+import { categoryName } from '../../lib/inventory/categoryName';
+import { formatDateTime, formatNumber, formatPrice, formatQuantity } from '../../lib/format';
+import { useOnline } from '../../lib/online';
+import { toast } from '../../lib/toast';
+
+/** Zeilen für „Kosten“: Preis, bei Filament Preis je kg, und der Wert des Bestands. */
+function costRows(t: Messages, item: Item): { label: string; value: string }[] {
+  if (item.price === null) return [];
+  const value = stockValue(item);
+  if (item.item_type === 'filament') {
+    const nenn = numberAttribute(item.attributes, 'nenngewicht_g');
+    const perKg = pricePerKg(item.price, nenn);
+    return [
+      {
+        label: t.itemDetail.spoolPrice,
+        value:
+          nenn !== undefined
+            ? t.itemDetail.priceFor(formatPrice(item.price), formatNumber(nenn))
+            : formatPrice(item.price),
+      },
+      ...(perKg !== null ? [{ label: t.itemDetail.perKg, value: formatPrice(perKg) }] : []),
+      ...(value !== null ? [{ label: t.itemDetail.remainingValue, value: `≈ ${formatPrice(value)}` }] : []),
+    ];
+  }
+  return [
+    { label: t.itemDetail.perUnit(item.unit), value: formatPrice(item.price) },
+    ...(value !== null ? [{ label: t.itemDetail.stockValue, value: formatPrice(value) }] : []),
+  ];
+}
+
+export function ItemDetailPage() {
+  const t = useT();
+  const params = useParams();
+  const id = Number(params.id);
+  const { data: item, isPending, isError, error, refetch } = useItem(id);
+  const location = useLocation();
+  const navigate = useNavigate();
+  const remove = useDeleteItem();
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [photoOpen, setPhotoOpen] = useState(false);
+  const online = useOnline();
+  const categoryIndex = useCategoryIndex();
+  const listUrl = `${INVENTORY_PATHS.list}${location.search}`;
+
+  const header = (title?: string) => (
+    <header className="sticky top-0 z-10 flex min-h-14 items-center gap-1 bg-stone-100/90 px-2 backdrop-blur-md lg:bg-white/90 dark:bg-stone-950/90 dark:lg:bg-stone-900/90">
+      <BackButton fallback={listUrl} className="lg:hidden" />
+      <p className="muted min-w-0 flex-1 truncate pl-1 text-sm">{title}</p>
+      <Link
+        to={listUrl}
+        className="btn btn-ghost btn-icon hidden lg:inline-flex"
+        aria-label={t.itemDetail.close}
+      >
+        <X className="size-5" />
+      </Link>
+    </header>
+  );
+
+  if (isPending) return header(t.common.loading);
+  if (isError)
+    return (
+      <>
+        {header()}
+        <ErrorState error={error} onRetry={() => void refetch()} />
+      </>
+    );
+  if (!item) {
+    return (
+      <>
+        {header()}
+        <EmptyState
+          icon={PackageX}
+          title={t.itemDetail.notFound(params.id ?? '')}
+          action={
+            <Link to={listUrl} className="btn btn-secondary">
+              {t.itemDetail.toList}
+            </Link>
+          }
+        >
+          {t.itemDetail.maybeDeleted}
+        </EmptyState>
+      </>
+    );
+  }
+
+  const rows = attributeRows(categoryIndex, item);
+  const costs = costRows(t, item);
+
+  return (
+    <article className="pb-8">
+      <title>{`${item.name} · ${appName()}`}</title>
+      {header(`#${item.id} · ${categoryName(item.category)}`)}
+
+      <div className="space-y-5 px-4 pt-2 lg:px-6">
+        <div className="flex gap-4">
+          <button
+            type="button"
+            className="relative shrink-0 self-start rounded-xl"
+            onClick={() => setPhotoOpen(true)}
+            aria-label={item.image_key ? t.itemDetail.photoChange : t.itemDetail.photoAdd}
+          >
+            <ItemThumb item={item} className="size-20 sm:size-24" />
+            {!item.image_key && (
+              <span className="absolute -right-1.5 -bottom-1.5 flex size-8 items-center justify-center rounded-full bg-accent-400 text-stone-950 shadow-sm ring-2 ring-stone-100 dark:ring-stone-950">
+                <Camera className="size-4" aria-hidden />
+              </span>
+            )}
+          </button>
+          <div className="min-w-0 flex-1">
+            <h1 className="text-xl leading-tight font-bold break-words hyphens-auto sm:text-2xl">
+              {item.name}
+            </h1>
+            {item.location_id !== null ? (
+              <Link
+                to={`/location/${item.location_id}`}
+                className="muted -ml-1 flex min-h-12 items-center gap-1 rounded-lg px-1 text-sm hover:underline"
+              >
+                <MapPin className="size-4 shrink-0" aria-hidden />
+                <span className="truncate">{item.location_path}</span>
+              </Link>
+            ) : (
+              <p className="muted flex min-h-12 items-center gap-1 text-sm">
+                <MapPin className="size-4 shrink-0" aria-hidden />
+                {t.item.noLocation}
+              </p>
+            )}
+          </div>
+        </div>
+
+        <section className="card space-y-3 p-4" aria-label={t.itemDetail.stock}>
+          <div className="flex items-end justify-between gap-3">
+            <div>
+              <p className="muted text-sm">
+                {item.item_type === 'filament'
+                  ? t.weigh.net
+                  : item.stock_level
+                    ? t.itemDetail.stockEstimated
+                    : t.itemDetail.stock}
+              </p>
+              {item.stock_level !== null ? (
+                <div className="mt-1">
+                  <StockLevelGauge level={item.stock_level} size="lg" />
+                </div>
+              ) : (
+                <p className="text-4xl font-bold tabular-nums">
+                  {formatNumber(item.quantity)} <span className="text-xl font-semibold">{item.unit}</span>
+                </p>
+              )}
+            </div>
+            <div className="text-right text-sm">
+              {item.is_low && <span className="badge-low mb-1">{t.item.lowBadge}</span>}
+              {item.stock_level === null && item.min_quantity !== null && (
+                <p className="muted">
+                  {t.itemDetail.min(formatQuantity({ quantity: item.min_quantity, unit: item.unit }))}
+                </p>
+              )}
+            </div>
+          </div>
+          <QuantityControls item={item} large />
+        </section>
+
+        {rows.length > 0 && (
+          <section aria-labelledby="attr-heading">
+            <h2
+              id="attr-heading"
+              className="mb-2 text-sm font-semibold tracking-wide text-stone-500 uppercase dark:text-stone-400"
+            >
+              {t.item.properties}
+            </h2>
+            <dl className="card divide-y divide-stone-200 dark:divide-stone-800">
+              {rows.map((row) => (
+                <div key={row.key} className="flex min-h-11 items-center justify-between gap-4 px-4 py-2">
+                  <dt className="muted text-sm">{row.label}</dt>
+                  <dd className="flex items-center gap-2 text-right font-medium">
+                    {row.key === 'farbe_hex' && typeof row.raw === 'string' && isValidHex(row.raw) && (
+                      <ColorSwatch color={row.raw} className="size-5" />
+                    )}
+                    <span className={row.key === 'farbe_hex' ? 'font-mono' : undefined}>{row.value}</span>
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          </section>
+        )}
+
+        {costs.length > 0 && (
+          <section aria-labelledby="cost-heading">
+            <h2
+              id="cost-heading"
+              className="mb-2 text-sm font-semibold tracking-wide text-stone-500 uppercase dark:text-stone-400"
+            >
+              {t.itemDetail.costs}
+            </h2>
+            <dl className="card divide-y divide-stone-200 dark:divide-stone-800">
+              {costs.map((row) => (
+                <div key={row.label} className="flex min-h-11 items-center justify-between gap-4 px-4 py-2">
+                  <dt className="muted text-sm">{row.label}</dt>
+                  <dd className="text-right font-medium tabular-nums">{row.value}</dd>
+                </div>
+              ))}
+            </dl>
+          </section>
+        )}
+
+        {item.notes && (
+          <section aria-labelledby="notes-heading">
+            <h2
+              id="notes-heading"
+              className="mb-2 text-sm font-semibold tracking-wide text-stone-500 uppercase dark:text-stone-400"
+            >
+              {t.itemDetail.notes}
+            </h2>
+            <p className="card p-4 whitespace-pre-wrap">{item.notes}</p>
+          </section>
+        )}
+
+        <div className="grid grid-cols-2 gap-2">
+          <Link to={`/item/${item.id}/edit`} className="btn btn-secondary">
+            <Pencil className="size-5" aria-hidden />
+            {t.common.edit}
+          </Link>
+          <Link to={`/item/new?duplicate=${item.id}`} className="btn btn-secondary">
+            <Copy className="size-5" aria-hidden />
+            {t.itemDetail.duplicate}
+          </Link>
+          <Link to={`/print-labels?items=${item.id}`} className="btn btn-secondary">
+            <Printer className="size-5" aria-hidden />
+            {t.common.label}
+          </Link>
+          <button
+            type="button"
+            className="btn btn-secondary text-red-700 dark:text-red-400"
+            onClick={() => setConfirmDelete(true)}
+            disabled={!online}
+            title={online ? undefined : t.common.offlineHint}
+          >
+            <Trash className="size-5" aria-hidden />
+            {t.common.delete}
+          </button>
+        </div>
+
+        <p className="muted text-xs">
+          {t.itemDetail.meta(
+            item.id,
+            categoryName(item.category),
+            formatDateTime(item.created_at),
+            formatDateTime(item.updated_at),
+          )}
+        </p>
+      </div>
+
+      <PhotoSheet item={item} open={photoOpen} onClose={() => setPhotoOpen(false)} />
+      <ConfirmDialog
+        open={confirmDelete}
+        title={t.itemDetail.deleteTitle}
+        message={t.itemDetail.deleteMessage(item.name, item.id)}
+        confirmLabel={t.common.delete}
+        pending={remove.isPending}
+        onClose={() => setConfirmDelete(false)}
+        onConfirm={() =>
+          remove.mutate(item.id, {
+            onSuccess: () => {
+              setConfirmDelete(false);
+              toast.success(t.common.deleted(item.name));
+              void navigate(listUrl, { replace: true });
+            },
+          })
+        }
+      />
+    </article>
+  );
+}

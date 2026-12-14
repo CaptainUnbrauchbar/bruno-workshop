@@ -72,10 +72,22 @@ export function setUnauthorizedHandler(handler: () => void) {
   unauthorizedHandler = handler;
 }
 
-async function request<T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
+export interface RequestOptions {
+  method?: string;
+  /** JSON body. */
+  body?: unknown;
+  /** Raw body (for example a photo of the inventory) with its content type. */
+  raw?: { data: Blob; type: string };
+}
+
+/** One call to the own API. Exported for the API layers next to this one (api/inventory/client.ts). */
+export async function request<T>(path: string, init: RequestOptions = {}): Promise<T> {
   const headers: Record<string, string> = { Accept: 'application/json', 'Accept-Language': getLanguage() };
-  let body: string | undefined;
-  if (init.body !== undefined) {
+  let body: BodyInit | undefined;
+  if (init.raw) {
+    headers['Content-Type'] = init.raw.type;
+    body = init.raw.data;
+  } else if (init.body !== undefined) {
     headers['Content-Type'] = 'application/json';
     body = JSON.stringify(init.body);
   }

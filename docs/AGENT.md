@@ -1,32 +1,36 @@
-# Druckwarteschlange – Anleitung für KI-Agenten
+# Print Queue – instructions for AI agents
 
-Du hast Zugriff auf die **Druckwarteschlange**, eine Web-App für Druckaufträge an einen 3D-Drucker und einen
-Papierdrucker. Über ihre HTTP-API kannst du im Namen der Person, der das API-Token gehört, Aufträge einreichen,
-Dateien anhängen, den Stand verfolgen und Nachrichten mit dem Admin austauschen. Der Admin druckt die Aufträge und
-meldet sie fertig.
+You have access to the **Print Queue**, a web app for print jobs on a 3D printer and a paper printer. Through
+its HTTP API you act on behalf of the person your API token belongs to:
 
-## Zugang
+- **Every token:** submit print jobs, attach files, follow their status and exchange messages with the admin.
+  The admin prints the jobs and marks them as done.
+- **Token of an admin:** in addition the **workshop inventory** behind the app – small parts (screws, nuts,
+  magnets, bearings …), mechanical parts and 3D printing filament: search items, change stock, weigh filament
+  spools, create items and locations and move things around.
+
+## Access
 
 | | |
 | --- | --- |
-| Basis-URL | `https://printing-queue-app.f-frankreiter.workers.dev` |
-| Anmeldung | Header `Authorization: Bearer <TOKEN>` bei **jeder** Anfrage |
-| Token | beginnt mit `pq_`, steht in der Umgebungsvariable `PQ_TOKEN` |
-| Format | JSON (UTF-8), Feldnamen in `snake_case`; Datei-Uploads als roher Body |
-| Vollständige Spezifikation | `GET /api/openapi.json` (OpenAPI 3.1, braucht ebenfalls das Token) |
+| Base URL | `https://print.example.com` – a placeholder: use the address of the instance you were given |
+| Sign-in | Header `Authorization: Bearer <TOKEN>` with **every** request |
+| Token | starts with `pq_`, is in the environment variable `PQ_TOKEN` |
+| Format | JSON (UTF-8), field names in `snake_case`. Requests with a body need `Content-Type: application/json`; uploads send the file itself as the body |
+| Full specification | `GET /api/openapi.json` (OpenAPI 3.1, needs the token as well) |
 
-**Umgang mit dem Token:** Es ist ein Passwort. Nie ausgeben, loggen, in URLs, Dateien, Commits oder Nachrichten
-schreiben. Nur aus `PQ_TOKEN` lesen und im `Authorization`-Header senden. Das Token handelt mit den Rechten der
-Person, die es angelegt hat: Sie sieht nur ihre eigenen Aufträge.
+**Handling the token:** it is a password. Never print it, log it, or write it into URLs, files, commits or
+messages. Read it only from `PQ_TOKEN` and send it in the `Authorization` header.
 
-Die Beispiele unten nutzen curl, jeder HTTP-Client geht genauso:
+The examples use curl in Bash; any HTTP client works the same (in Windows PowerShell write `curl.exe`):
 
 ```bash
-BASE=https://printing-queue-app.f-frankreiter.workers.dev
+BASE=https://print.example.com
 AUTH="Authorization: Bearer $PQ_TOKEN"
+J="Content-Type: application/json"
 ```
 
-### Zugang prüfen
+### Check the access
 
 ```bash
 curl -s -H "$AUTH" $BASE/api/auth/me
@@ -34,164 +38,402 @@ curl -s -H "$AUTH" $BASE/api/auth/me
 #  "language":"de","default_language":"en"}
 ```
 
-`authenticated: false` heißt: Token ungültig, widerrufen oder der Zugang ist deaktiviert. Dann abbrechen und der
-Person Bescheid geben – nicht weiter probieren.
+- `authenticated: false` means: the token is invalid or revoked, or the account is deactivated. Stop and tell the
+  person – do not keep trying. They create a new token in the app (More › For scripts and AI agents).
+- `user.role` tells what you may do: `user` = the jobs of this person only. `admin` = also everything under
+  `/api/admin/…`, including the inventory. With the token of a `user` those paths answer `403 forbidden`; that is
+  not an error to retry.
 
-## Wichtige Regeln
+## Important rules
 
-1. **Deine Aufträge sind nachrangig.** Alles, was per API-Token eingereicht wird, steht hinter den Aufträgen, die
-   Menschen direkt in der App einreichen (`via_api: true`). Neue App-Aufträge reihen sich **vor** dir ein, dein
-   `queue_position` kann also nach hinten rutschen. Das ist gewollt, kein Fehler.
-2. **Keine Doppelten.** `POST /api/jobs` ist nicht idempotent. Bei Timeout oder Netzfehler erst mit
-   `GET /api/jobs` nachsehen, ob der Auftrag (gleicher Titel, gerade eben angelegt) schon existiert, bevor du es
-   erneut versuchst.
-3. **In der Sprache der Person schreiben.** Titel, Beschreibung und Nachrichten liest der Admin. `GET /api/auth/me`
-   nennt die Sprache des Kontos (`language`; `null` = `default_language` der Instanz). Schreib in dieser Sprache,
-   wenn die Person nichts anderes sagt. Fehlermeldungen kommen in der Sprache aus `Accept-Language` (`en`/`de`).
-4. **Sparsam abfragen.** Den Stand höchstens alle 60 Sekunden abfragen, besser seltener. Die App selbst frischt
-   alle 30 Sekunden auf.
-5. **Ändern nur, solange der Auftrag wartet.** Sobald er gedruckt wird, sind Inhalt und Dateien fest. Wünsche
-   danach als Nachricht schicken.
-6. **Nicht erreichbar:** Tokens verwalten und PIN ändern geht nur in der App (`403` per Token).
+For everything:
 
-## Auftrag einreichen
+1. **No duplicates.** `POST` is not idempotent. After a timeout or network error first look whether the job or
+   item was created before you try again.
+2. **Query sparingly.** Ask for the status of a job every 60 seconds at most, better less often (the app itself
+   refreshes every 30 seconds). For an overview of the inventory load `GET /api/admin/inventory/items` once and
+   filter yourself instead of many single requests.
+3. **Not reachable with a token:** managing tokens, changing the PIN and changing the language
+   (`/api/tokens`, `POST /api/auth/pin`, `PATCH /api/auth/me`) answer `403 forbidden`. The person has to do that
+   in the app.
+
+For jobs:
+
+4. **Your jobs have lower priority.** Everything submitted with an API token stands behind the jobs people
+   submit directly in the app (`via_api: true`). New jobs from the app line up **in front of** yours, so your
+   `queue_position` can move back. That is intended, not an error.
+5. **Write in the language of the person.** The admin reads title, description and messages.
+   `GET /api/auth/me` names the language of the account (`language`; `null` = `default_language` of the
+   instance). Write in that language unless the person says otherwise.
+6. **Change only while the job is waiting.** As soon as it is printing, content and files are fixed. Send wishes
+   after that as a message.
+
+For the inventory (admin tokens):
+
+7. **Change quantities with `adjust` and `weigh`**, never with `PATCH quantity`. Only there the server computes
+   atomically and keeps the gross weight of filament consistent.
+8. **`PATCH` replaces `attributes` as a whole.** Read the item first, change the object, then send the complete
+   object back. Otherwise all other attributes are lost.
+9. **Ask before deleting.** `DELETE` on items, locations and categories cannot be undone. Delete only when the
+   person explicitly wants it, and name the name and ID first.
+10. **Never import on your own.** `POST /api/admin/inventory/import` replaces the whole inventory with the
+    content of a file. Use it only when the person explicitly asks to restore a backup.
+11. **Write in the language of the data.** Names, notes and categories stay as the person entered them; look at
+    existing items and write new ones the same way (in a German inventory numbers in names with a comma,
+    `1,75 mm`). The built-in category is always called `Sonstiges` in the API, even though the app shows it as
+    “Other” in English. Attribute keys: lower case, no umlauts, snake_case, the unit as a suffix (`laenge_mm`,
+    `kraft_kg`, `temp_duese`).
+
+---
+
+## Jobs
+
+### Submit a job
 
 ```bash
-curl -s -H "$AUTH" -H "Content-Type: application/json" $BASE/api/jobs -d '{
+curl -s -H "$AUTH" -H "$J" $BASE/api/jobs -d '{
   "printer": "3d",
-  "title": "Halterung für Fahrradlicht",
-  "description": "Für einen 25-mm-Lenker. Muss draußen halten, gerne stabil drucken.",
-  "links": [{ "url": "https://www.printables.com/model/12345", "label": "Vorlage" }],
+  "title": "Mount for a bike light",
+  "description": "For a 25 mm handlebar. Has to hold outdoors, please print it sturdy.",
+  "links": [{ "url": "https://www.printables.com/model/12345", "label": "Model" }],
   "quantity": 2,
   "material": "PETG",
-  "color": "Schwarz",
+  "color": "Black",
   "needed_by": "2026-12-20"
 }'
 ```
 
-Antwort `201` mit dem kompletten Auftrag. Merke dir `id`, `queue_position` und `status`.
+Answer `201` with the complete job. Remember `id`, `queue_position` and `status`.
 
-| Feld | Pflicht | Regeln |
+| Field | Required | Rules |
 | --- | --- | --- |
-| `printer` | ja | `"3d"` oder `"paper"` |
-| `title` | ja | 1–120 Zeichen, kurz und eindeutig |
-| `description` | ja | 1–5000 Zeichen: was, wofür, Maße, Besonderheiten |
-| `links` | nein | bis 10 × `{ "url": "https://…", "label": "…" \| null }`, nur http/https |
-| `quantity` | nein | 1–999, Standard 1 |
-| `needed_by` | nein | Wunschtermin `JJJJ-MM-TT` |
-| **nur 3D** | | |
-| `material` | nein | bis 50 Zeichen, z. B. `PLA`, `PETG`, `TPU`, `ASA`, `ABS`, `PA`, `PC`. `"undecided"` = der Admin wählt, `"any"` = egal |
-| `color` | nein | bis 50 Zeichen, z. B. `Schwarz`; `"any"` = egal |
-| `spool_id`, `color_hex` | nein | Spule aus dem Vorrat, siehe „Filament“ |
-| **nur Papier** | | |
-| `paper_size` | nein | bis 30 Zeichen, z. B. `A4`, `A3`, `A5`, `Foto 10×15` |
-| `color_mode` | nein | `"bw"` (schwarz-weiß) oder `"color"` |
-| `duplex` | nein | `true` = beidseitig |
+| `printer` | yes | `"3d"` or `"paper"` |
+| `title` | yes | 1–120 characters, short and unambiguous |
+| `description` | yes | 1–5000 characters: what, what for, dimensions, anything special |
+| `links` | no | up to 10 × `{ "url": "https://…", "label": "…" \| null }`, http/https only |
+| `quantity` | no | 1–999, default 1 |
+| `needed_by` | no | wanted-by date `YYYY-MM-DD` |
+| **3D only** | | |
+| `material` | no | up to 50 characters, e.g. `PLA`, `PETG`, `TPU`, `ASA`, `ABS`, `PA`, `PC`. `"undecided"` = the admin chooses, `"any"` = doesn't matter |
+| `color` | no | up to 50 characters, e.g. `Black`; `"any"` = doesn't matter |
+| `spool_id`, `color_hex` | no | a spool from the stock, see “Filament” |
+| **paper only** | | |
+| `paper_size` | no | up to 30 characters, e.g. `A4`, `A3`, `A5`, `Photo 10×15` |
+| `color_mode` | no | `"bw"` (black and white) or `"color"` |
+| `duplex` | no | `true` = double-sided |
 
-Felder des jeweils anderen Druckers werden ignoriert. Pro Person höchstens **20 wartende Aufträge**.
+Fields of the other printer are ignored. At most **20 waiting jobs** per person.
 
-## Dateien anhängen
+### Attach files
 
-Nach dem Anlegen, solange der Auftrag wartet. Der Body ist die Datei selbst (kein Multipart), `Content-Length` ist
-Pflicht (curl `--data-binary` setzt ihn). Der Dateityp ergibt sich aus der Endung in `name`.
+After creating the job, while it is waiting. The body is the file itself (no multipart), `Content-Length` is
+required (curl `--data-binary` sets it). The file type follows from the extension in `name`.
 
 ```bash
-curl -s -H "$AUTH" -X PUT -H "Content-Type: application/octet-stream" --data-binary @halter.stl \
-  "$BASE/api/jobs/42/files?kind=model&name=halter.stl"
+curl -s -H "$AUTH" -X PUT -H "Content-Type: application/octet-stream" --data-binary @mount.stl \
+  "$BASE/api/jobs/42/files?kind=model&name=mount.stl"
 ```
 
-| `kind` | Endungen | Größe | Hinweis |
+| `kind` | Extensions | Size | Note |
 | --- | --- | --- | --- |
-| `model` | `.stl`, `.3mf`, `.obj`, `.step`, `.stp` | ≤ 50 MB | 3D-Modelle (STEP ohne Vorschau) |
-| `image` | `.webp`, `.jpg` | ≤ 1 MB | Fotos: vorher selbst verkleinern (z. B. 1600 px, WebP/JPEG) |
-| `document` | `.pdf` | ≤ 25 MB | z. B. für Papieraufträge |
+| `model` | `.stl`, `.3mf`, `.obj`, `.step`, `.stp` | ≤ 50 MB | 3D models (STEP without a preview) |
+| `image` | `.webp`, `.jpg` | ≤ 1 MB | Photos: scale them down yourself first (e.g. 1600 px, WebP/JPEG) |
+| `document` | `.pdf` | ≤ 25 MB | e.g. for paper jobs |
 
-Höchstens 20 Dateien je Auftrag. Optional bei Modellen: `volume_cm3` (Volumen massiv in cm³) und `size_x`,
-`size_y`, `size_z` (Maße in mm) als weitere Query-Parameter; damit schätzt die App den Filamentverbrauch.
+At most 20 files per job. Optional for models: `volume_cm3` (solid volume in cm³) and `size_x`, `size_y`,
+`size_z` (dimensions in mm) as further query parameters; with them the app estimates the filament needed.
 
-Datei entfernen: `DELETE /api/jobs/42/files/<fileId>`.
+Remove a file: `DELETE /api/jobs/42/files/<fileId>`.
 
-## Stand verfolgen
+### Follow the status
 
 ```bash
-curl -s -H "$AUTH" $BASE/api/jobs        # alle eigenen Aufträge + Länge beider Warteschlangen
-curl -s -H "$AUTH" $BASE/api/jobs/42     # ein Auftrag
+curl -s -H "$AUTH" $BASE/api/jobs        # all own jobs + the length of both queues
+curl -s -H "$AUTH" $BASE/api/jobs/42     # one job
 ```
 
-`GET /api/jobs` liefert `{ "jobs": [...], "queues": { "3d": { "waiting", "printing" }, "paper": {...} } }`.
+`GET /api/jobs` delivers `{ "jobs": [...], "queues": { "3d": { "waiting", "printing" }, "paper": {...} } }` –
+always the jobs of the token's person, also for an admin.
 
-| `status` | Bedeutung | `queue_position` |
+| `status` | Meaning | `queue_position` |
 | --- | --- | --- |
-| `queued` | Wartet in der Schlange | Platz (1 = als Nächstes) |
-| `printing` | Wird gerade gedruckt | `null` |
-| `done` | Fertig, liegt zum Abholen bereit | `null` |
-| `picked_up` | Abgeholt (Endzustand) | `null` |
-| `rejected` | Abgelehnt (Endzustand), Begründung im Verlauf | `null` |
+| `queued` | Waiting in the queue | place (1 = next) |
+| `printing` | Being printed right now | `null` |
+| `done` | Done, ready for pickup | `null` |
+| `picked_up` | Picked up (final) | `null` |
+| `rejected` | Rejected (final), the reason is in the history | `null` |
 
-Weitere nützliche Felder: `unread_count` (neue Nachrichten vom Admin), `files`, `filament_used_g` und
-`filament_cost_eur` (nach dem Fertigmelden), `via_api`.
+Other useful fields: `unread_count` (new messages from the admin), `files`, `filament_used_g` and
+`filament_cost_eur` (after it was marked as done), `via_api`.
 
-## Nachrichten (Verlauf)
+### Messages (history)
 
-Jeder Auftrag hat einen Verlauf mit Nachrichten und Statuswechseln (eine Ablehnung steht dort mit Begründung).
-
-```bash
-curl -s -H "$AUTH" $BASE/api/jobs/42/events                    # älteste zuerst
-curl -s -H "$AUTH" -H "Content-Type: application/json" \
-  -d '{"body":"Geht auch in Grau, falls Schwarz leer ist."}' $BASE/api/jobs/42/comments
-curl -s -H "$AUTH" -H "Content-Type: application/json" \
-  -d '{"last_event_id":17}' $BASE/api/jobs/42/read              # als gelesen markieren
-```
-
-Nachrichten bis 2000 Zeichen, in jedem Status möglich. Der Admin bekommt eine Push-Benachrichtigung. Eigene
-Nachricht löschen: `DELETE /api/jobs/42/comments/<eventId>`.
-
-## Ändern und zurückziehen
-
-Nur solange `status` `queued` ist:
+Every job has a history with messages and status changes (a rejection is there with its reason).
 
 ```bash
-curl -s -H "$AUTH" -X PATCH -H "Content-Type: application/json" -d '{"quantity":3}' $BASE/api/jobs/42
-curl -s -H "$AUTH" -X DELETE $BASE/api/jobs/42                   # zurückziehen, Antwort 204
+curl -s -H "$AUTH" $BASE/api/jobs/42/events                    # oldest first
+curl -s -H "$AUTH" -H "$J" -d '{"body":"Grey is fine too if black is empty."}' $BASE/api/jobs/42/comments
+curl -s -H "$AUTH" -H "$J" -d '{"last_event_id":17}' $BASE/api/jobs/42/read      # mark as read
 ```
 
-Bei `PATCH` ändern sich nur mitgeschickte Felder; `links` wird komplett ersetzt. Ein Druckerwechsel reiht den
-Auftrag in der anderen Warteschlange neu ein (als API-Auftrag ans Ende).
+Messages up to 2000 characters, possible in every status. The admin gets a push notification. Delete your own
+message: `DELETE /api/jobs/42/comments/<eventId>`.
 
-## Filament (optional)
+### Change and withdraw
+
+Only while `status` is `queued`:
+
+```bash
+curl -s -H "$AUTH" -X PATCH -H "$J" -d '{"quantity":3}' $BASE/api/jobs/42
+curl -s -H "$AUTH" -X DELETE $BASE/api/jobs/42                   # withdraw, answer 204
+```
+
+With `PATCH` only the fields sent change; `links` is replaced as a whole. Changing the printer puts the job into
+the other queue anew (as an API job at the end).
+
+### Filament (optional)
 
 ```bash
 curl -s -H "$AUTH" $BASE/api/filaments
 ```
 
-Liefert `{ "connected", "error", "spools": [...] }`, je Spule u. a. `id`, `material`, `color_name`, `color_hex`,
-`manufacturer`, `remaining_g`, `price_per_kg`. Um eine vorhandene Spule zu wünschen, beim Einreichen
-`spool_id`, `material`, `color` (= `color_name`) und `color_hex` der Spule mitschicken. Bei `connected: false` die
-Felder `material` und `color` frei angeben.
+Delivers `{ "connected", "error", "spools": [...] }`: the spools of the inventory with filament left, per spool
+among others `id`, `material`, `color_name`, `color_hex`, `manufacturer`, `remaining_g`, `price_per_kg`. To ask
+for an existing spool, send `spool_id`, `material`, `color` (= `color_name`) and `color_hex` of the spool when
+submitting. With `connected: false` (no filament in the inventory) give `material` and `color` freely.
 
-## Fehler
+### Jobs with an admin token
 
-```json
-{ "error": { "code": "validation_error", "message": "Invalid input – title: …", "details": [{ "path": "title", "message": "…" }] } }
+`GET /api/admin/jobs` lists the jobs of all people. Setting a status, moving jobs in the queue and managing
+accounts are the admin's work in the app – do them only when the person explicitly asks; the calls are in the
+OpenAPI description.
+
+---
+
+## Inventory (admin tokens only)
+
+All paths start with `/api/admin/inventory`:
+
+```bash
+INV=$BASE/api/admin/inventory
 ```
 
-| HTTP | `code` | Was tun |
+### The data in brief
+
+An item (`Item`):
+
+```json
+{
+  "id": 7, "item_type": "filament", "name": "PETG Matte Schwarz", "category": "Filament",
+  "location_id": 3, "location_path": "Filament-Trockenbox",
+  "quantity": 930, "min_quantity": 200, "stock_level": null, "unit": "g", "is_low": false,
+  "price": 22.99, "image_key": null, "notes": null,
+  "attributes": { "material": "PETG Matte", "hersteller": "Bambu Lab", "farbe_name": "Schwarz",
+                  "farbe_hex": "#1A1A1A", "durchmesser_mm": 1.75, "nenngewicht_g": 1000,
+                  "leergewicht_g": 250, "bruttogewicht_g": 1180 },
+  "created_at": "2026-12-11T03:00:25Z", "updated_at": "2026-12-12T18:14:42Z"
+}
+```
+
+| Field | Meaning |
+| --- | --- |
+| `item_type` | `part` or `filament` (a spool) |
+| `quantity` | Stock in `unit`. For filament: **net weight left in g** (without the spool) |
+| `min_quantity` | Minimum stock, `null` = none |
+| `stock_level` | `null` = counted. Otherwise estimated: `low` / `medium` / `high`, parts only; `quantity` has no meaning then |
+| `is_low` | “Running low”: estimated `low`, or counted with `quantity <= min_quantity` |
+| `price` | Euros, `null` = unknown. A part: per unit. Filament: the whole spool (relative to `nenngewicht_g`) |
+| `category` | Name of a category. It defines the usual attribute keys (`GET $INV/categories`) |
+| `attributes` | A flat object, values `string`, `number` or `boolean`, at most 50 |
+| `location_path` | Path of the location, e.g. `Werkstattregal › Sortimentskasten Schrauben` |
+
+The attribute keys are German: `hersteller` = manufacturer, `farbe_name` / `farbe_hex` = colour name / colour
+value, `zusatz` = variant, `nenngewicht_g` = nominal weight (filament as bought), `leergewicht_g` = weight of the
+empty spool, `bruttogewicht_g` = gross weight (spool with filament).
+
+**Filament:** fill level = `quantity / nenngewicht_g`. The name follows the rule `Material [variant] Colour`
+from `material`, `zusatz` and `farbe_name`: “PLA Basic Weiß”, “PLA Matte Schwarz”. “Matte” belongs to the
+material (`"material": "PLA Matte"`), product lines such as Basic, Texture or Lite to `zusatz`. Names that differ
+are deliberate exceptions – do not rename them.
+
+**Locations** form a tree (shelf › box › compartment): `id`, `name`, `parent_id`, `path`, `item_count`,
+`child_count`.
+
+**IDs** are never reused. QR labels contain `<address>/item/<id>` or `<address>/location/<id>`: if you get such a
+link, the number at the end is the ID.
+
+### Find an item
+
+```bash
+curl -s -H "$AUTH" "$INV/items?q=m3%20senkkopf"
+```
+
+Every word in `q` must occur, in the name, the category, the notes, the path of the location or an attribute
+value. Case does not matter, `×` = `x`, `1,75` = `1.75`. Further filters: `type=part|filament`,
+`category=Schrauben`, `location_id=2` (directly at this location only), `low=1`. Answer: `{ "items": [...] }`,
+sorted by name. Several matches: ask the person which item is meant instead of guessing.
+
+### Take out or restock (counted items)
+
+```bash
+curl -s -H "$AUTH" -H "$J" -X POST $INV/items/1/adjust -d '{ "delta": -5 }'   # 5 taken out
+curl -s -H "$AUTH" -H "$J" -X POST $INV/items/1/adjust -d '{ "delta": 100 }'  # 100 bought
+```
+
+Answer: the item with the new `quantity`. The quantity never becomes negative. With estimated stock
+(`stock_level` set) the answer is 400. Then set the level instead:
+
+```bash
+curl -s -H "$AUTH" -H "$J" -X PATCH $INV/items/4 -d '{ "stock_level": "low" }'
+curl -s -H "$AUTH" -H "$J" -X PATCH $INV/items/4 -d '{ "stock_level": null, "quantity": 180 }'  # count again
+```
+
+### Weigh a filament spool
+
+The person weighs the spool with its reel and tells you the gross weight:
+
+```bash
+curl -s -H "$AUTH" -H "$J" -X POST $INV/items/7/weigh -d '{ "bruttogewicht_g": 812 }'
+# → quantity = 812 − leergewicht_g
+```
+
+It only works for filament with a stored `leergewicht_g`, otherwise 400. Usage in grams (“the print took 43 g”)
+is booked with `adjust` and `{ "delta": -43 }`.
+
+### What is running low? (shopping list)
+
+```bash
+curl -s -H "$AUTH" "$INV/items?low=1"
+```
+
+### What is where?
+
+```bash
+curl -s -H "$AUTH" $INV/locations                         # all locations, in tree order
+curl -s -H "$AUTH" "$INV/locations/1?recursive=1"         # a location with its sub-locations and all items in it
+```
+
+### Create a new part
+
+First look whether the item exists already (search), and which fields its category has:
+
+```bash
+curl -s -H "$AUTH" $INV/categories    # { "categories": [{ "name", "unit", "estimate", "fields": [{ "key", ... }] }] }
+curl -s -H "$AUTH" -H "$J" -X POST $INV/items -d '{
+  "name": "Sechskantmutter M3",
+  "category": "Muttern",
+  "location_id": 2,
+  "quantity": 100,
+  "min_quantity": 20,
+  "price": 0.04,
+  "attributes": { "gewinde": "M3", "form": "Sechskant", "material": "Edelstahl A2" }
+}'
+```
+
+Answer `201` with the item. Only `name` is required. Defaults: `item_type` `part`, category `Sonstiges`,
+`quantity` 0, the unit of the category (otherwise `pcs` or `Stk`, by the language of the request). Use the keys
+from `fields` of the category and the spelling of existing values (`select` fields have `options`). An unknown
+category is created without fields, so prefer an existing one. Small parts nobody counts: `"stock_level":
+"medium"` instead of `quantity`.
+
+### Create a new filament spool
+
+Without `name` the server builds it from material, variant and colour:
+
+```bash
+curl -s -H "$AUTH" -H "$J" -X POST $INV/items -d '{
+  "item_type": "filament",
+  "category": "Filament",
+  "location_id": 3,
+  "min_quantity": 200,
+  "price": 19.99,
+  "attributes": { "material": "PLA", "zusatz": "Basic", "farbe_name": "Weiß", "farbe_hex": "#FFFFFF",
+                  "hersteller": "Bambu Lab", "durchmesser_mm": 1.75,
+                  "nenngewicht_g": 1000, "leergewicht_g": 250, "bruttogewicht_g": 1250 }
+}'
+# → name "PLA Basic Weiß", quantity 1000, unit "g"
+```
+
+With `leergewicht_g` and `bruttogewicht_g` the server computes `quantity` itself. Empty weight unknown: leave it
+out and give `quantity` (net, in g). `nenngewicht_g` is the amount as bought (1000, 750, 800 …). A spool with
+filament left is offered in the job form.
+
+### Change or move an item
+
+```bash
+curl -s -H "$AUTH" -H "$J" -X PATCH $INV/items/1 -d '{ "location_id": 5, "notes": "Compartment B2" }'
+```
+
+Only the fields sent change; `null` deletes `location_id`, `min_quantity`, `price` or `notes`. For attributes
+(rule 8): first `GET $INV/items/1`, then send the whole `attributes` object with the change.
+
+### Create a location
+
+```bash
+curl -s -H "$AUTH" -H "$J" -X POST $INV/locations -d '{ "name": "Kiste Elektronik", "parent_id": 1 }'
+```
+
+`PATCH $INV/locations/:id` renames or moves (`parent_id`). A location can only be deleted when it is empty
+(otherwise 409).
+
+### Photo
+
+```bash
+curl -s -H "$AUTH" -X PUT -H "Content-Type: image/webp" --data-binary @photo.webp $INV/items/1/image
+```
+
+Raw body, `image/webp` or `image/jpeg`, at most 300 KB (scale it down to about 800 px width first). It replaces a
+photo that was there. Fetch it: `GET $INV/images/<image_key>`.
+
+### Backup
+
+`GET /api/admin/export` delivers everything as JSON (users without PINs, jobs, history, and the inventory under
+`inventory`). `POST /api/admin/backups` stores a backup right away; every Sunday that happens automatically
+anyway.
+
+---
+
+## Errors
+
+Every error has the same form. Evaluate `code`; `message` is for people. It comes in the language of
+`Accept-Language` (`en` or `de`), without the header in the default language of the instance. For messages to a
+German-speaking person send `-H "Accept-Language: de"`:
+
+```json
+{ "error": { "code": "validation_error", "message": "Invalid input – title: …",
+             "details": [{ "path": "title", "message": "…" }] } }
+```
+
+| HTTP | `code` | What to do |
 | --- | --- | --- |
-| 400 | `validation_error` | Eingabe nach `message`/`details` korrigieren |
-| 401 | `unauthorized` | Token ungültig oder widerrufen → abbrechen, Person informieren |
-| 403 | `forbidden` | z. B. Auftrag wird schon gedruckt → nicht wiederholen, ggf. Nachricht schicken |
-| 404 | `not_found` | Auftrag gibt es nicht oder gehört jemand anderem |
-| 411/413/415 | `validation_error` | Upload: `Content-Length` fehlt, Datei zu groß, falscher Typ |
-| 429 | `rate_limited` | Wert aus `Retry-After` (Sekunden) abwarten |
-| 502 | `inventory_unavailable` | Inventar gerade weg → ohne Spule weitermachen |
-| 500 | `internal` | Später einmal erneut versuchen |
+| 400 | `validation_error` | Correct the input, `details` names the field. Do not repeat it unchanged |
+| 401 | `unauthorized` | Token invalid or revoked → stop and tell the person |
+| 403 | `forbidden` | Not possible with this token (admin paths with a user's token; tokens, PIN, language) or the job is already printing → do not repeat; send a message if needed |
+| 404 | `not_found` | Wrong ID, deleted, or a job of somebody else: search again |
+| 409 | `conflict` | e.g. location not empty, category name taken, filament already taken off: explain it to the person |
+| 411 / 413 / 415 | `validation_error` | Upload: `Content-Length` missing, file too large, wrong type |
+| 429 | `rate_limited` | Wait for the value of `Retry-After` (seconds) |
+| 500 | `internal` | Try once more later, otherwise report it |
 
-## Ablauf in Kürze
+## The flow in brief
 
-1. `GET /api/auth/me` – Zugang prüfen.
-2. Optional `GET /api/filaments` – Spule wählen.
-3. `POST /api/jobs` – Auftrag anlegen, `id` merken.
-4. `PUT /api/jobs/{id}/files?kind=…&name=…` – Dateien anhängen.
-5. Der Person `id`, Status und Platz melden. Hinweis: Als API-Auftrag kann der Platz nach hinten rutschen.
-6. Später `GET /api/jobs/{id}` und bei `unread_count > 0` `GET /api/jobs/{id}/events` – auf Rückfragen des Admins
-   mit `POST /api/jobs/{id}/comments` antworten.
+Submitting a job:
+
+1. `GET /api/auth/me` – check the access.
+2. Optionally `GET /api/filaments` – choose a spool.
+3. `POST /api/jobs` – create the job, remember its `id`.
+4. `PUT /api/jobs/{id}/files?kind=…&name=…` – attach files.
+5. Tell the person `id`, status and place. Mention that as an API job the place can move back.
+6. Later `GET /api/jobs/{id}` and with `unread_count > 0` `GET /api/jobs/{id}/events` – answer questions of the
+   admin with `POST /api/jobs/{id}/comments`.
+
+Working in the inventory (admin token):
+
+1. `GET /api/auth/me` – check that `user.role` is `admin`.
+2. Search first (`GET …/items?q=…`), then act on the ID you found.
+3. Quantities through `adjust` / `weigh`, everything else through `PATCH`; ask before every `DELETE`.
+
+## More
+
+`GET /api/openapi.json` describes all routes with their schemas. In the project `docs/API.md` explains every
+route with examples.

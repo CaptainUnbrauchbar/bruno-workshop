@@ -1,5 +1,5 @@
-// Einstellungen der Instanz: Standardwerte aus app.config.ts mit Überschreibungen (JSON) zusammenführen und
-// prüfen. Ohne Node-APIs, damit die Tests es direkt aufrufen können; geladen wird in scripts/load-app-config.ts.
+// Settings of the instance: merges the defaults from app.config.ts with overrides (JSON) and checks them. Without
+// Node APIs, so that the tests can call it directly; the loading happens in scripts/load-app-config.ts.
 import type { InstanceConfig } from '../src/shared/i18n/appNames.ts';
 import { LANGUAGES, isLanguage, type Language } from '../src/shared/i18n/core.ts';
 import { accentPalette, type AccentColor } from './accent.ts';
@@ -13,11 +13,13 @@ export interface AppConfig {
   shortName?: string;
   /** Feste Überschrift der Warteschlange (Admin); weggelassen folgt sie der Sprache. */
   queueTitle?: string;
+  /** Fixed heading of the inventory list (admin section); left out, it follows the language. */
+  inventoryTitle?: string;
   /** Akzentfarbe (Tailwind-Palette), siehe app.config.ts. */
   accentColor: AccentColor;
 }
 
-const TEXT_KEYS = ['appName', 'shortName', 'queueTitle'] as const;
+const TEXT_KEYS = ['appName', 'shortName', 'queueTitle', 'inventoryTitle'] as const;
 /** Alle Einstellungen, auch die optionalen, die in app.config.ts nur als Beispiel stehen. */
 const KEYS = ['language', ...TEXT_KEYS, 'accentColor'] as const;
 
@@ -70,6 +72,7 @@ export function instanceConfig(config: AppConfig): InstanceConfig {
     appName: config.appName ?? null,
     shortName: config.shortName ?? null,
     queueTitle: config.queueTitle ?? null,
+    inventoryTitle: config.inventoryTitle ?? null,
   };
 }
 

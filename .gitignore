@@ -11,12 +11,12 @@ coverage
 *.log
 .secrets
 
-# Eigene Einstellungen der Instanz (überschreiben app.config.ts, siehe README „Anpassen“)
+# Own settings of the instance (they override app.config.ts, see README “Configure”)
 app.config.local.json
 
-# Persönliche Claude-Code-Einstellungen
+# Personal Claude Code settings
 .claude/settings.local.json
 
-# Betriebssystem
+# Operating system
 .DS_Store
 Thumbs.db

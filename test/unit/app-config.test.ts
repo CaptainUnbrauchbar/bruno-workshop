@@ -19,7 +19,7 @@ describe('Einstellungen (app.config.ts + Überschreibungen)', () => {
     const config = resolveAppConfig(defaults, [
       {
         source: 'app.config.local.json',
-        json: '{"shortName": "Mein Drucker", "queueTitle": "Meine Schlange"}',
+        json: '{"shortName": "Mein Drucker", "queueTitle": "Meine Schlange", "inventoryTitle": "Lager"}',
       },
       { source: 'APP_CONFIG_JSON', json: '{"queueTitle": "Schlange", "accentColor": "blue"}' },
     ]);
@@ -28,6 +28,7 @@ describe('Einstellungen (app.config.ts + Überschreibungen)', () => {
       appName: 'Druckwarteschlange',
       shortName: 'Mein Drucker',
       queueTitle: 'Schlange',
+      inventoryTitle: 'Lager',
       accentColor: 'blue',
     });
   });
@@ -40,6 +41,7 @@ describe('Einstellungen (app.config.ts + Überschreibungen)', () => {
     expect(resolve('{"appName": ""}')).toThrow('"appName" muss ein nicht leerer Text sein');
     expect(resolve('{"language": "fr"}')).toThrow('"language" muss eine dieser Sprachen sein: en, de');
     expect(resolve('{"shortName": 3}')).toThrow('"shortName" muss ein nicht leerer Text sein');
+    expect(resolve('{"inventoryTitle": " "}')).toThrow('"inventoryTitle" muss ein nicht leerer Text sein');
     expect(resolve('{"accentColor": "gelb"}')).toThrow('Unbekannte Akzentfarbe "gelb"');
   });
 
@@ -48,17 +50,31 @@ describe('Einstellungen (app.config.ts + Überschreibungen)', () => {
       { source: 'lokal', json: '{"language": "de", "shortName": "Mein Drucker"}' },
     ]);
     const instance = instanceConfig(config);
-    expect(instance).toEqual({ language: 'de', appName: null, shortName: 'Mein Drucker', queueTitle: null });
+    expect(instance).toEqual({
+      language: 'de',
+      appName: null,
+      shortName: 'Mein Drucker',
+      queueTitle: null,
+      inventoryTitle: null,
+    });
     expect(appNamesFor(instance, 'de')).toEqual({
       appName: 'Druckwarteschlange',
       shortName: 'Mein Drucker',
       queueTitle: 'Warteschlange',
+      inventoryTitle: 'Inventar',
     });
     expect(appNamesFor(instance, 'en')).toEqual({
       appName: 'Print Queue',
       shortName: 'Mein Drucker',
       queueTitle: 'Queue',
+      inventoryTitle: 'Inventory',
     });
+  });
+
+  it('a fixed inventoryTitle holds in every language', () => {
+    const instance = instanceConfig({ language: 'en', inventoryTitle: 'Lager', accentColor: 'amber' });
+    expect(appNamesFor(instance, 'en').inventoryTitle).toBe('Lager');
+    expect(appNamesFor(instance, 'de').inventoryTitle).toBe('Lager');
   });
 
   it('maskiert Namen für index.html', () => {

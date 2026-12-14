@@ -1,6 +1,6 @@
-// Lokale D1 und lokale Dateien (R2) löschen, Migrationen anwenden und Beispieldaten laden.
-// Plattformübergreifend (Windows/macOS/Linux): ruft wrangler direkt über Node auf, ohne Shell.
-// Achtung: Der Dev-Server (`npm run dev`) sollte dabei nicht laufen, da er die DB-Datei offen hält.
+// Deletes the local D1 and the local files (R2), applies the migrations and loads the sample data.
+// Cross-platform (Windows/macOS/Linux): calls wrangler directly through Node, without a shell.
+// Careful: the dev server (`npm run dev`) should not be running, because it keeps the database file open.
 
 import { spawnSync } from 'node:child_process';
 import { existsSync, rmSync } from 'node:fs';
@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const d1State = join(root, '.wrangler', 'state', 'v3', 'd1');
-// Die Beispieldaten haben keine Dateien; alte lokale Uploads wären danach verwaist.
+// Die Beispieldaten haben keine Dateien; alte lokale Uploads wären danach verwaist. (Both buckets: FILES and IMAGES.)
 const r2State = join(root, '.wrangler', 'state', 'v3', 'r2');
 const require = createRequire(import.meta.url);
 const wranglerBin = join(dirname(require.resolve('wrangler/package.json')), 'bin', 'wrangler.js');
@@ -58,6 +58,6 @@ wrangler([
   'printqueue',
   '--local',
   '--command',
-  'SELECT (SELECT count(*) FROM users) AS nutzer, (SELECT count(*) FROM jobs) AS auftraege',
+  'SELECT (SELECT count(*) FROM users) AS nutzer, (SELECT count(*) FROM jobs) AS auftraege, (SELECT count(*) FROM items) AS teile',
 ]);
 console.log('\nFertig: lokale DB neu angelegt. Anmelden z. B. als „Admin“ mit PIN 1234 (siehe db/seed.sql).');

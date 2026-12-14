@@ -1,11 +1,12 @@
-// Filament: Spulen aus der Inventar-App für die Auswahl im Auftragsformular, dazu ihre Fotos.
+// Filament: the spools of the inventory for the choice in the request form, and their photos. The narrow part of
+// the inventory that everyone signed in may see (services/inventory/spools.ts).
 
 import { createRoute, z } from '@hono/zod-openapi';
 import { FilamentOverviewSchema } from '../../shared/schemas';
 import { notFound } from '../lib/errors';
 import { requestMessages } from '../lib/language';
 import { createRouter, errorResponses, jsonContent } from '../lib/openapi';
-import { fetchSpoolImage, filamentOverview, inventoryConfig } from '../services/inventory';
+import { filamentOverview, spoolImage } from '../services/inventory/spools';
 
 const tags = ['Filament'];
 const app = createRouter();
@@ -16,24 +17,26 @@ app.openapi(
     method: 'get',
     path: '/api/filaments',
     tags,
-    summary: 'Filamentspulen',
+    summary: 'Filament spools',
     description:
-      'Spulen mit Rest aus der Inventar-App (Material, Farbe, Rest in g, Preis je kg, Foto). Ohne eingerichtete ' +
-      'oder erreichbare Inventar-App `connected: false`; die Materialbeschreibungen kennt die App selbst.',
-    responses: { 200: jsonContent(FilamentOverviewSchema, 'Spulen') },
+      'Spools from the inventory with filament left (material, colour, rest in g, price per kg, photo). Without ' +
+      'filament in the inventory `connected: false`; the form then offers the basic choice. The app knows the ' +
+      'descriptions of the materials itself.',
+    responses: { 200: jsonContent(FilamentOverviewSchema, 'Spools') },
   }),
-  async (c) => c.json(await filamentOverview(inventoryConfig(c.env), requestMessages(c)), 200),
+  async (c) => c.json(await filamentOverview(c.env.DB, requestMessages(c)), 200),
 );
 
-// Foto: aus der Inventar-App durchgereicht, die es nur mit Token herausgibt. In OpenAPI nur beschrieben.
+// Photo of a spool from the bucket IMAGES: friends cannot call the inventory's own image route. Only described in
+// OpenAPI (a binary answer).
 app.openAPIRegistry.registerPath({
   method: 'get',
   path: '/api/filaments/{id}/image/{name}',
   tags,
-  summary: 'Foto einer Spule',
+  summary: 'Photo of a spool',
   description:
-    'Die URL steht als `image_url` an der Spule; `name` wechselt mit jedem neuen Foto. Veraltete Namen, Spulen ' +
-    'ohne Foto oder ohne eingerichtete Inventar-App → 404. `Cache-Control: private, max-age=31536000, immutable`.',
+    "The URL is the spool's `image_url`; `name` changes with every new photo. Outdated names and spools " +
+    'without a photo → 404. `Cache-Control: private, max-age=31536000, immutable`.',
   request: {
     params: z.object({
       id: z.coerce.number().int().positive().meta({ example: 7 }),
@@ -42,19 +45,17 @@ app.openAPIRegistry.registerPath({
   },
   responses: {
     200: {
-      description: 'Das Foto',
+      description: 'The photo',
       content: { 'image/webp': { schema: binary }, 'image/jpeg': { schema: binary } },
     },
     404: errorResponses[404],
-    502: errorResponses[502],
   },
 });
 
 app.get('/api/filaments/:id/image/:name', async (c) => {
   const id = Number(c.req.param('id'));
-  const config = inventoryConfig(c.env);
-  if (!config || !Number.isInteger(id) || id <= 0) throw notFound((m) => m.errors.photoNotFound);
-  const image = await fetchSpoolImage(config, id, c.req.param('name'));
+  if (!Number.isInteger(id) || id <= 0) throw notFound((m) => m.errors.photoNotFound);
+  const image = await spoolImage(c.env.DB, c.env.IMAGES, id, c.req.param('name'));
   return new Response(image.body, {
     headers: {
       'Content-Type': image.contentType,

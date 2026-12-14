@@ -1,5 +1,5 @@
-// Sprache des Kontos (Mehr › Konto › Sprache): App-Standard, English, Deutsch. Gespeichert auf dem Server, damit
-// sie auf allen Geräten und für Push-Nachrichten gilt. In Inventar und Druckwarteschlange gleich aufgebaut.
+// Language of the account (More › Account › Language): app default, English, Deutsch. Stored on the server, so
+// that it applies on all devices and to push messages.
 
 import { Check, LoaderCircle } from 'lucide-react';
 import { LANGUAGES, LANGUAGE_NAMES, type Language } from '../../shared/i18n/core';

@@ -4,6 +4,7 @@ import { createRoute } from '@hono/zod-openapi';
 import type { Context } from 'hono';
 import type { ApiMessages } from '../../shared/i18n/api';
 import { DEFAULT_LANGUAGE } from '../../shared/i18n/instance';
+import { ADMIN_PIN_MIN } from '../../shared/jobs';
 import {
   AccountPatchSchema,
   AuthStatusSchema,
@@ -39,14 +40,14 @@ import {
   touchLastLogin,
 } from '../services/users';
 
-const tags = ['Anmeldung'];
+const tags = ['Sign-in'];
 const app = createRouter();
 const errorContent = { 'application/json': { schema: ErrorResponseSchema } };
 
 const LOCKOUT_DESCRIPTION =
-  `Sperre (429 mit \`Retry-After\`) nach ${MAX_FAILURES_PER_NAME} Fehlversuchen je Name in 15 Minuten, ` +
-  `${MAX_FAILURES_PER_NAME_DAY} je Name in ${DAY_WINDOW_SECONDS / 3600} Stunden, ${MAX_FAILURES_PER_IP} je ` +
-  `Adresse (IPv6: je /64-Netz) oder ${MAX_FAILURES_GLOBAL} über alle zusammen in 15 Minuten.`;
+  `Locked (429 with \`Retry-After\`) after ${MAX_FAILURES_PER_NAME} failed attempts per name in 15 minutes, ` +
+  `${MAX_FAILURES_PER_NAME_DAY} per name in ${DAY_WINDOW_SECONDS / 3600} hours, ${MAX_FAILURES_PER_IP} per ` +
+  `address (IPv6: per /64 network) or ${MAX_FAILURES_GLOBAL} in total (all names together) in 15 minutes.`;
 
 const rateKeys = (c: Context<AppEnv>, name: string) =>
   attemptKeys(c.req.header('CF-Connecting-IP') ?? 'local', name);
@@ -65,18 +66,18 @@ app.openapi(
     method: 'post',
     path: '/api/auth/login',
     tags,
-    summary: 'Anmelden',
+    summary: 'Sign in',
     description:
-      'Prüft Name und PIN und setzt das Session-Cookie `pq_session` (180 Tage, HttpOnly, Secure, SameSite=Lax), ' +
-      'das sich bei Nutzung gleitend verlängert. ' +
+      'Checks name and PIN and sets the session cookie `pq_session` (180 days, HttpOnly, Secure, SameSite=Lax), ' +
+      'which is extended as it is used (sliding expiry). ' +
       LOCKOUT_DESCRIPTION,
     request: { body: jsonBody(LoginSchema) },
     responses: {
-      200: jsonContent(AuthStatusSchema, 'Angemeldet, Cookie gesetzt'),
+      200: jsonContent(AuthStatusSchema, 'Signed in, cookie set'),
       400: errorResponses[400],
-      401: { description: 'Name oder PIN falsch (`unauthorized`)', content: errorContent },
+      401: { description: 'Wrong name or PIN (`unauthorized`)', content: errorContent },
       429: {
-        description: 'Zu viele Fehlversuche (`rate_limited`), mit `Retry-After`',
+        description: 'Too many failed attempts (`rate_limited`), with `Retry-After`',
         content: errorContent,
       },
     },
@@ -128,9 +129,9 @@ app.openapi(
     method: 'post',
     path: '/api/auth/logout',
     tags,
-    summary: 'Abmelden',
-    description: 'Beendet die Session dieses Geräts und löscht das Cookie.',
-    responses: { 204: { description: 'Abgemeldet' } },
+    summary: 'Sign out',
+    description: 'Ends the session of this device and deletes the cookie.',
+    responses: { 204: { description: 'Signed out' } },
   }),
   async (c) => {
     const token = sessionToken(c);
@@ -145,10 +146,10 @@ app.openapi(
     method: 'get',
     path: '/api/auth/me',
     tags,
-    summary: 'Anmeldestatus',
+    summary: 'Sign-in status',
     description:
-      'Ohne Anmeldung erreichbar. Mit `Authorization: Bearer …` die Person des API-Tokens. Dazu die im Konto ' +
-      'gewählte Sprache (`null` = Standard) und die Standardsprache der Instanz.',
+      'Reachable without sign-in. With `Authorization: Bearer …` the person the API token belongs to. Also the ' +
+      'language chosen in the account (`null` = default) and the default language of the instance.',
     responses: { 200: jsonContent(AuthStatusSchema, 'Status') },
   }),
   async (c) => {
@@ -173,15 +174,15 @@ app.openapi(
     method: 'patch',
     path: '/api/auth/me',
     tags,
-    summary: 'Eigene Einstellungen ändern',
+    summary: 'Change own settings',
     description:
-      'Sprache des Kontos (`null` = Standard der Instanz). Gilt auf allen Geräten, auch für Push-Nachrichten. ' +
-      'Braucht die angemeldete Session (kein API-Token).',
+      'Language of the account (`null` = the default of the instance). Applies on all devices, push messages ' +
+      'included. Needs the signed-in session (no API token).',
     request: { body: jsonBody(AccountPatchSchema) },
     responses: {
-      200: jsonContent(AuthStatusSchema, 'Neuer Status'),
+      200: jsonContent(AuthStatusSchema, 'New status'),
       400: errorResponses[400],
-      403: { description: 'Mit API-Token aufgerufen (`forbidden`)', content: errorContent },
+      403: { description: 'Called with an API token (`forbidden`)', content: errorContent },
     },
   }),
   async (c) => {
@@ -200,22 +201,22 @@ app.openapi(
     method: 'post',
     path: '/api/auth/pin',
     tags,
-    summary: 'Eigene PIN ändern',
+    summary: 'Change own PIN',
     description:
-      'Braucht die angemeldete Session (kein API-Token) und die aktuelle PIN. Alle Sessions der Person werden ' +
-      'beendet, dieses Gerät bekommt in der Antwort ein neues Cookie. Die aktuelle PIN zählt wie ein Login: ' +
+      `Needs the signed-in session (no API token) and the current PIN. Admins need at least ${ADMIN_PIN_MIN} ` +
+      'characters. All sessions of the person are ended; this device gets a new cookie in the response. The ' +
+      'current PIN counts like a sign-in: ' +
       LOCKOUT_DESCRIPTION,
     request: { body: jsonBody(PinChangeSchema) },
     responses: {
-      204: { description: 'PIN geändert, neues Cookie gesetzt' },
+      204: { description: 'PIN changed, new cookie set' },
       400: {
-        description:
-          'Ungültige Eingabe oder aktuelle PIN falsch (`validation_error`, `details` nennt das Feld)',
+        description: 'Invalid input or wrong current PIN (`validation_error`, `details` names the field)',
         content: errorContent,
       },
-      403: { description: 'Mit API-Token aufgerufen (`forbidden`)', content: errorContent },
+      403: { description: 'Called with an API token (`forbidden`)', content: errorContent },
       429: {
-        description: 'Zu viele Fehlversuche (`rate_limited`), mit `Retry-After`',
+        description: 'Too many failed attempts (`rate_limited`), with `Retry-After`',
         content: errorContent,
       },
     },
@@ -243,7 +244,7 @@ app.openapi(
       throw validationError(message, [{ path: 'new_pin', message }]);
     }
     // Neue Session statt der alten: Ein vorher mitgelesenes Cookie gilt danach nicht mehr.
-    setSessionCookie(c, await changeOwnPin(db, user.id, new_pin));
+    setSessionCookie(c, await changeOwnPin(db, user, new_pin));
     return c.body(null, 204);
   },
 );

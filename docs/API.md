@@ -1,144 +1,529 @@
-# API – Druckwarteschlange
+# API – Print Queue
 
-Vollständige Beschreibung als OpenAPI 3.1: `GET /api/openapi.json` (nach der Anmeldung). Hier die wichtigsten
-Aufrufe mit curl.
+REST API of the Worker under `/api/*`: print jobs for everyone with an account, and the workshop inventory for
+admins under `/api/admin/inventory/…`. The machine-readable description (OpenAPI 3.1) is at
+`GET /api/openapi.json` (after sign-in). This document explains the behaviour and shows the most important calls
+with curl. Instructions written for AI agents are in [AGENT.md](AGENT.md).
 
-## Anmeldung
+## Basics
 
-Zwei Wege:
+- **Base URL locally:** `http://localhost:5174` (`npm run dev`). In production the address of the Worker.
+- **Format:** JSON in snake_case. Requests with a body need `Content-Type: application/json`, otherwise 415.
+  Uploads (files of jobs, photos of items) send the file itself as the body.
+- **Timestamps:** ISO-8601 UTC without milliseconds, for example `2026-12-11T14:03:00Z`. Dates as `YYYY-MM-DD`.
+- **Lists** come wrapped: `{ "jobs": [...] }`, `{ "items": [...] }`, `{ "locations": [...] }` … Single objects
+  come directly.
+- **IDs** of the inventory are never reused. A printed QR label therefore never points to another item.
 
-- **API-Token** (für Skripte und KI-Agenten): in der App unter **Mehr › Für Skripte und KI-Agenten** anlegen. Das
-  Token (`pq_…`) wird nur einmal angezeigt und handelt mit den Rechten der Person, die es angelegt hat. Kein
-  Cookie, kein CSRF-Header nötig. Tokens verwalten und die PIN ändern geht nur angemeldet in der App.
-  Mit Token eingereichte Aufträge sind **nachrangig** (`via_api: true`): Sie kommen ans Ende der Warteschlange, und
-  neue Aufträge aus der App reihen sich vor ihnen ein. Der Platz kann also nach hinten rutschen.
-- **Session-Cookie** (wie der Browser): `POST /api/auth/login` mit Name und PIN. Schreibende Anfragen brauchen
-  dann zusätzlich einen `Origin`-Header der App (CSRF-Schutz).
+## Signing in
+
+Two ways:
+
+- **API token** (for scripts and AI agents): create it in the app under **More › For scripts and AI agents**. The
+  token (`pq_…`) is shown only once and acts with the rights of the person who created it: the token of a friend
+  reaches that person's jobs, the token of an admin also everything under `/api/admin/…`, including the
+  inventory. No cookie and no CSRF header needed. Managing tokens, changing the PIN and changing the language
+  only work signed in in the app (403 with a token). Jobs submitted with a token have **lower priority**
+  (`via_api: true`): they go to the end of the queue, and new jobs from the app line up in front of them. Their
+  place can therefore move back.
+- **Session cookie** (as the browser does): `POST /api/auth/login` with name and PIN. Writing requests then also
+  need an `Origin` header of the app (CSRF protection).
 
 ```bash
 BASE=http://localhost:5174
+J='Content-Type: application/json'
 
-# Mit API-Token
+# With an API token
 H=(-H "Authorization: Bearer pq_…")
 
-# … oder mit Cookie
-curl -c jar.txt -H "Content-Type: application/json" -d '{"name":"Admin","pin":"1234"}' $BASE/api/auth/login
+# … or with the cookie
+curl -c jar.txt -H "$J" -d '{"name":"Admin","pin":"1234"}' $BASE/api/auth/login
 H=(-b jar.txt -H "Origin: $BASE")
 
 curl "${H[@]}" $BASE/api/auth/me
+# {"authenticated":true,"user":{"id":1,"name":"Admin","role":"admin"},"setup_required":false,
+#  "language":null,"default_language":"en"}
 ```
 
-## Sprache
+`GET /api/auth/me` can be called without sign-in; then `authenticated` is `false`.
 
-Fehlermeldungen (`message`) kommen in der Sprache aus `Accept-Language` (`en` oder `de`), ohne passenden Header in
-der Standardsprache der Instanz (`default_language` in `GET /api/auth/me`). Die Codes (`code`) sind in allen Sprachen
-gleich – Skripte sollten auf sie prüfen, nicht auf den Text.
+After too many wrong PINs the sign-in answers 429 with `Retry-After` in seconds: 5 per name or 10 per address in
+15 minutes, 20 per name in 24 hours, or 30 over all in 15 minutes. Devices that are signed in and API tokens are
+not affected.
+
+Admins need a PIN or password of at least 8 characters wherever one is set for them (`POST /api/admin/users`,
+`PATCH /api/admin/users/:id`, `POST /api/auth/pin`); whoever becomes an admin needs a new one in the same call.
+
+**Windows / PowerShell:** in Windows PowerShell `curl` is an alias of `Invoke-WebRequest`; write `curl.exe`
+there, or use Git Bash. The examples are written for Bash.
+
+## Language
+
+Error messages (`message`) come in the language of `Accept-Language` (`en` or `de`, weights with `q` are
+respected), without a matching header in the default language of the instance (`default_language` in
+`GET /api/auth/me`). The codes (`code`) are the same in every language – scripts should test them, not the text.
 
 ```bash
 curl "${H[@]}" -H "Accept-Language: de" $BASE/api/jobs/99999
 # {"error":{"code":"not_found","message":"Auftrag #99999 wurde nicht gefunden."}}
 ```
 
-Die eigene Sprache (gilt auf allen Geräten und für Push-Nachrichten) setzt `PATCH /api/auth/me` – nur mit Session,
-nicht mit API-Token; `null` = Standard der Instanz:
+`PATCH /api/auth/me` sets your own language (it applies on all devices and to push notifications) – with a
+session only, not with an API token; `null` = the default of the instance:
 
 ```bash
-curl -b jar.txt -H "Origin: $BASE" -H "Content-Type: application/json" -X PATCH $BASE/api/auth/me \
-  -d '{"language":"de"}'
+curl -b jar.txt -H "Origin: $BASE" -H "$J" -X PATCH $BASE/api/auth/me -d '{"language":"de"}'
 ```
 
-## Aufträge
+Data is not translated. One value has a fixed meaning in the inventory: the built-in category is always called
+`Sonstiges` in the API, also where the app shows it as “Other”.
 
-```bash
-# Eigene Aufträge mit Platz in der Warteschlange, Zahl ungelesener Nachrichten und Länge beider Schlangen
-curl "${H[@]}" $BASE/api/jobs
+## Errors
 
-# Einreichen (spool_id/color_hex optional: Spule aus GET /api/filaments)
-curl "${H[@]}" -H "Content-Type: application/json" $BASE/api/jobs -d '{
-  "printer": "3d",
-  "title": "Halterung für Fahrradlicht",
-  "description": "Für 25-mm-Lenker, gerne in Schwarz.",
-  "links": [{ "url": "https://www.printables.com/model/12345", "label": null }],
-  "quantity": 2, "material": "PETG", "color": "Schwarz", "needed_by": "2026-12-20"
-}'
-# material/color sind freier Text. Feste Codes, die die App übersetzt anzeigen: material "undecided" (keine Ahnung,
-# der Admin wählt) oder "any" (egal), color "any" (egal).
-
-# Datei anhängen (roher Body; kind = model | image | document). Bei Modellen optional Volumen und Maße
-# (die App rechnet sie im Browser aus) für die Filament-Schätzung.
-curl "${H[@]}" -X PUT -H "Content-Type: application/octet-stream" --data-binary @halter.stl \
-  "$BASE/api/jobs/9/files?kind=model&name=halter.stl&volume_cm3=12.4&size_x=42&size_y=18&size_z=12"
-
-# Ändern und zurückziehen – beides nur, solange er wartet; danach bleibt er dauerhaft im Archiv
-curl "${H[@]}" -X PATCH -H "Content-Type: application/json" -d '{"quantity":3}' $BASE/api/jobs/9
-curl "${H[@]}" -X DELETE $BASE/api/jobs/9
-```
-
-## Verlauf (Nachrichten)
-
-```bash
-curl "${H[@]}" $BASE/api/jobs/9/events                       # Nachrichten und Statuswechsel, älteste zuerst
-curl "${H[@]}" -H "Content-Type: application/json" -d '{"body":"Geht auch in Grau?"}' $BASE/api/jobs/9/comments
-curl "${H[@]}" -H "Content-Type: application/json" -d '{"last_event_id":12}' $BASE/api/jobs/9/read
-curl "${H[@]}" -X DELETE $BASE/api/jobs/9/comments/12       # eigene Nachricht (Admins: alle)
-```
-
-## Filament
-
-```bash
-# Spulen aus der Inventar-App (connected: false, wenn nicht eingerichtet oder nicht erreichbar)
-curl "${H[@]}" $BASE/api/filaments
-
-# Foto einer Spule: Pfad steht als image_url an der Spule (null ohne Foto), durchgereicht aus der Inventar-App
-curl "${H[@]}" -o spule.webp "$BASE/api/filaments/7/image/0b8f6c1e-6d1a-4c55-9a7e-2f1d3b4c5a6e.webp"
-```
-
-## Benachrichtigungen (Web Push)
-
-Normalerweise erledigt das die App selbst (Mehr › Benachrichtigungen).
-
-```bash
-curl "${H[@]}" $BASE/api/push/key                             # VAPID-Schlüssel für pushManager.subscribe
-curl "${H[@]}" -X POST $BASE/api/push/test                    # Testnachricht an die eigenen Geräte
-```
-
-## Admin
-
-```bash
-curl "${H[@]}" "$BASE/api/admin/jobs?status=queued&printer=3d"
-
-# Status mit Nachricht (landet im Verlauf, Besitzer bekommt eine Push-Benachrichtigung)
-curl "${H[@]}" -X PATCH -H "Content-Type: application/json" \
-  -d '{"status":"rejected","comment":"Zu groß – kannst du es geteilt hochladen?"}' $BASE/api/admin/jobs/8
-
-# Fertigmelden mit Filamentverbrauch; deduct zieht ihn über die Inventar-App von der Spule ab (einmal je Auftrag)
-curl "${H[@]}" -X PATCH -H "Content-Type: application/json" \
-  -d '{"status":"done","comment":"Liegt im Regal.","filament":{"spool_id":7,"grams":23,"deduct":true}}' \
-  $BASE/api/admin/jobs/2
-
-curl "${H[@]}" -X POST -H "Content-Type: application/json" -d '{"direction":"top"}' $BASE/api/admin/jobs/4/move
-curl "${H[@]}" -X DELETE $BASE/api/admin/jobs/6/files        # Dateien eines erledigten Auftrags sofort löschen
-
-curl "${H[@]}" $BASE/api/admin/users
-curl "${H[@]}" -H "Content-Type: application/json" -d '{"name":"Jana","pin":"482913"}' $BASE/api/admin/users
-curl "${H[@]}" -X PATCH -H "Content-Type: application/json" -d '{"active":false}' $BASE/api/admin/users/5
-
-# Speicher, Export, Backups
-curl "${H[@]}" $BASE/api/admin/storage
-curl "${H[@]}" -X POST $BASE/api/admin/storage/purge          # abgelaufene Dateien jetzt löschen
-curl "${H[@]}" -o export.json $BASE/api/admin/export
-curl "${H[@]}" $BASE/api/admin/backups
-curl "${H[@]}" -X POST $BASE/api/admin/backups
-```
-
-## Fehler
+Every error has the same form; `details` names the fields of a `validation_error`:
 
 ```json
 { "error": { "code": "validation_error", "message": "Invalid input – title: …", "details": [{ "path": "title", "message": "…" }] } }
 ```
 
-Codes: `not_found` (404, auch für fremde Aufträge und gelöschte Dateien), `validation_error` (400/411/413/415,
-auch falsche aktuelle PIN beim PIN-Wechsel), `conflict` (409, z. B. Name vergeben oder Filament schon
-abgezogen), `unauthorized` (401, auch ungültiges API-Token), `forbidden` (403: kein Admin, Auftrag nicht mehr
-änderbar, CSRF, Tokens/PIN per API-Token), `rate_limited` (429, mit `Retry-After`), `inventory_unavailable`
-(502, Inventar-App nicht erreichbar), `internal` (500).
+| Code | Status | When |
+| --- | --- | --- |
+| `validation_error` | 400 / 411 / 413 / 415 | Invalid fields, broken JSON, wrong content type, upload without `Content-Length` or too large, wrong current PIN when changing the PIN, `weigh` on something that is not filament, `adjust` on estimated stock |
+| `unauthorized` | 401 | Not signed in, session expired, wrong name or PIN, invalid API token |
+| `forbidden` | 403 | Not an admin, job can no longer be changed, writing request with a cookie from a foreign origin (CSRF), tokens / PIN / language with an API token |
+| `not_found` | 404 | Job, item, location or photo does not exist; also jobs and files of other people and deleted files; unknown API path |
+| `conflict` | 409 | Name taken, filament already taken off, location not empty or moved into its own sub-location, built-in category renamed or deleted, import into an inventory that holds data |
+| `rate_limited` | 429 | Too many wrong PINs, with `Retry-After` |
+| `internal` | 500 | Unexpected error, details in the log of the Worker |
+
+---
+
+## Jobs
+
+```bash
+# Own jobs with the place in the queue, the number of unread messages and the length of both queues
+curl "${H[@]}" $BASE/api/jobs
+
+# Submit (spool_id/color_hex optional: a spool from GET /api/filaments)
+curl "${H[@]}" -H "$J" $BASE/api/jobs -d '{
+  "printer": "3d",
+  "title": "Mount for a bike light",
+  "description": "For a 25 mm handlebar, black if possible.",
+  "links": [{ "url": "https://www.printables.com/model/12345", "label": null }],
+  "quantity": 2, "material": "PETG", "color": "Black", "needed_by": "2026-12-20"
+}'
+# material/color are free text. Fixed codes the app shows translated: material "undecided" (no idea, the admin
+# chooses) or "any" (doesn't matter), color "any" (doesn't matter).
+
+# Attach a file (raw body; kind = model | image | document). For models optionally volume and dimensions
+# (the app computes them in the browser) for the filament estimate.
+curl "${H[@]}" -X PUT -H "Content-Type: application/octet-stream" --data-binary @mount.stl \
+  "$BASE/api/jobs/9/files?kind=model&name=mount.stl&volume_cm3=12.4&size_x=42&size_y=18&size_z=12"
+
+# Change and withdraw – both only while it is waiting; after that it stays in the archive for good
+curl "${H[@]}" -X PATCH -H "$J" -d '{"quantity":3}' $BASE/api/jobs/9
+curl "${H[@]}" -X DELETE $BASE/api/jobs/9
+```
+
+Files: `model` (`.stl`, `.3mf`, `.obj`, `.step`, `.stp`, up to 50 MB), `image` (`.webp`, `.jpg`, up to 1 MB),
+`document` (`.pdf`, up to 25 MB); at most 20 files per job. The type follows from the extension in `name`.
+`DELETE /api/jobs/:id/files/:fileId` removes one; `GET /api/files/:fileId/:name` delivers it.
+
+## History (messages)
+
+```bash
+curl "${H[@]}" $BASE/api/jobs/9/events                       # messages and status changes, oldest first
+curl "${H[@]}" -H "$J" -d '{"body":"Would grey work as well?"}' $BASE/api/jobs/9/comments
+curl "${H[@]}" -H "$J" -d '{"last_event_id":12}' $BASE/api/jobs/9/read
+curl "${H[@]}" -X DELETE $BASE/api/jobs/9/comments/12       # your own message (admins: any)
+```
+
+## Filament
+
+What the job form offers: the filament spools of the inventory that have something left. Everyone with an
+account may call it; it shows nothing else of the inventory.
+
+```bash
+curl "${H[@]}" $BASE/api/filaments
+# {"connected":true,"error":null,"spools":[{"id":7,"name":"PETG Schwarz","material":"PETG",
+#   "color_name":"Schwarz","color_hex":"#1A1A1A","manufacturer":"eSUN","remaining_g":930,
+#   "price_per_kg":22.99,"image_url":null}, …]}
+
+# Photo of a spool: the path is `image_url` of the spool (null without a photo)
+curl "${H[@]}" -o spool.webp "$BASE/api/filaments/7/image/0b8f6c1e-6d1a-4c55-9a7e-2f1d3b4c5a6e.webp"
+```
+
+`connected` is `false` when the inventory holds no filament at all; the form then offers the usual materials
+with typical prices.
+
+## Notifications (web push)
+
+Normally the app does this itself (More › Notifications).
+
+```bash
+curl "${H[@]}" $BASE/api/push/key                             # VAPID key for pushManager.subscribe
+curl "${H[@]}" -X POST $BASE/api/push/test                    # test message to your own devices
+```
+
+---
+
+## Admin: jobs, users, storage
+
+```bash
+curl "${H[@]}" "$BASE/api/admin/jobs?status=queued&printer=3d"
+
+# Status with a message (it lands in the history, the owner gets a push notification)
+curl "${H[@]}" -X PATCH -H "$J" \
+  -d '{"status":"rejected","comment":"Too large – can you upload it in parts?"}' $BASE/api/admin/jobs/8
+
+# Mark as done with the filament used; deduct takes it off the spool in the inventory (once per job)
+curl "${H[@]}" -X PATCH -H "$J" \
+  -d '{"status":"done","comment":"It is on the shelf.","filament":{"spool_id":7,"grams":23,"deduct":true}}' \
+  $BASE/api/admin/jobs/2
+
+curl "${H[@]}" -X POST -H "$J" -d '{"direction":"top"}' $BASE/api/admin/jobs/4/move
+curl "${H[@]}" -X DELETE $BASE/api/admin/jobs/6/files        # delete the files of a finished job right away
+
+curl "${H[@]}" $BASE/api/admin/users
+curl "${H[@]}" -H "$J" -d '{"name":"Jana","pin":"482913"}' $BASE/api/admin/users
+curl "${H[@]}" -X PATCH -H "$J" -d '{"active":false}' $BASE/api/admin/users/5
+
+# Storage
+curl "${H[@]}" $BASE/api/admin/storage
+curl "${H[@]}" -X POST $BASE/api/admin/storage/purge          # delete expired files now
+```
+
+## Admin: export and backups
+
+`GET /api/admin/export` delivers everything as one JSON download
+(`druckwarteschlange-YYYY-MM-DD.json`): `{ exported_at, users, jobs, events, inventory }` – users without PINs,
+all jobs, the history, and the inventory as `{ locations, categories, items, sequences }`. Files of jobs and
+photos are not included. `sequences` are the ID counters of the three inventory tables (the highest ID ever
+handed out, also of rows deleted since).
+
+Every Sunday (03:30 UTC) a cron trigger stores the same content in R2. The newest 5 backups stay.
+
+```bash
+curl "${H[@]}" -OJ $BASE/api/admin/export
+curl "${H[@]}" $BASE/api/admin/backups                        # { "backups": [{ "name", "size", "created_at" }] }
+curl "${H[@]}" -X POST $BASE/api/admin/backups                # back up now (201)
+curl "${H[@]}" -OJ $BASE/api/admin/backups/druckwarteschlange-2026-12-13T03-30-00Z.json
+```
+
+---
+
+## Inventory (admins only)
+
+Everything under `/api/admin/inventory/` needs an admin: a signed-in admin or the API token of one. Everybody
+else gets 403, without sign-in 401.
+
+### Items
+
+#### Object `Item`
+
+```json
+{
+  "id": 7,
+  "item_type": "filament",
+  "name": "PETG Schwarz",
+  "category": "Filament",
+  "location_id": 3,
+  "quantity": 930,
+  "min_quantity": 200,
+  "stock_level": null,
+  "unit": "g",
+  "price": 22.99,
+  "image_key": null,
+  "notes": null,
+  "attributes": {
+    "material": "PETG", "hersteller": "eSUN", "farbe_name": "Schwarz", "farbe_hex": "#1A1A1A",
+    "durchmesser_mm": 1.75, "nenngewicht_g": 1000, "leergewicht_g": 250, "bruttogewicht_g": 1180,
+    "temp_duese": 240, "temp_bett": 80
+  },
+  "created_at": "2026-12-11T03:00:25Z",
+  "updated_at": "2026-12-11T03:00:25Z",
+  "location_path": "Filament-Trockenbox",
+  "is_low": false
+}
+```
+
+- `item_type`: `part` or `filament`.
+- `attributes`: a flat object with values of type `string | number | boolean`. Keys: lower-case letters, digits
+  and `_`, starting with a letter, the unit as a suffix (`laenge_mm`). At most 50 entries. The keys are German
+  (`hersteller` = manufacturer, `farbe_name` = colour, `nenngewicht_g` / `leergewicht_g` / `bruttogewicht_g` =
+  nominal / empty / gross weight in g, `zusatz` = variant).
+- `location_path`: the path of the location (`Shelf › Box`), `null` without one.
+- `stock_level`: `null` = counted stock (the normal case). For small parts nobody counts an estimated level
+  `low` | `medium` | `high` (UI: Low / Medium / High). Parts only; `quantity` has no meaning then.
+- `is_low` (“running low”): with estimated stock `stock_level = low`, otherwise `min_quantity` set and
+  `quantity <= min_quantity`.
+- `price`: purchase price in euros, `null` = unknown. For a `part` per unit (`unit`, for example per piece or per
+  metre), for `filament` for the whole spool; the reference then is the attribute `nenngewicht_g` (the filament
+  as bought, for example 750). At most 4 decimals (the server rounds), never negative. The app computes price
+  per kg and the value of the stock itself; the API does not deliver them.
+
+#### `GET /api/admin/inventory/items` – list and search
+
+| Parameter | Meaning |
+| --- | --- |
+| `q` | Search terms. Every word must occur in the name, the category, the notes, the path of the location or an attribute **value** (not in a key). Case does not matter, `×` = `x`, `1,75` = `1.75`. |
+| `type` | `part` or `filament` |
+| `category` | Category (case does not matter) |
+| `location_id` | Only items directly at this location (for sub-locations: `GET …/locations/:id?recursive=1`) |
+| `low` | `1` = only “running low” |
+
+```bash
+I=$BASE/api/admin/inventory
+curl "${H[@]}" "$I/items?q=m3"                     # screw M3×10 + threaded insert M3
+curl "${H[@]}" "$I/items?q=m3%20messing"           # only the insert
+curl "${H[@]}" "$I/items?low=1"                    # everything that should be reordered
+curl "${H[@]}" "$I/items?type=filament"
+curl "${H[@]}" "$I/items/7"
+```
+
+The answer is `{ "items": [...] }`, sorted by name.
+
+#### `POST /api/admin/inventory/items` – create (201)
+
+Only `name` is required, and for filament not even that (see below). Defaults: `item_type` = `part`, `category` =
+`Sonstiges`, `quantity` = 0, `attributes` = `{}`. `unit` comes from the category, otherwise from the language of
+the request (`pcs` or `Stk`). Filament always has `g`. An unknown category is created without fields. A known
+name is brought to the stored spelling (`schrauben` → `Schrauben`); that also holds for `PATCH`. For small parts
+that are not counted send `"stock_level": "medium"` (or `low`/`high`) instead of `quantity`.
+
+```bash
+curl "${H[@]}" -H "$J" "$I/items" -d '{
+  "name": "Sechskantmutter M3",
+  "category": "Muttern",
+  "location_id": 2,
+  "quantity": 100,
+  "min_quantity": 20,
+  "price": 0.04,
+  "attributes": { "gewinde": "M3", "form": "Sechskant", "material": "Edelstahl A2" }
+}'
+```
+
+Filament: with `leergewicht_g` and `bruttogewicht_g` the server computes `quantity`. Without `name` it builds
+the name from `material`, `zusatz` and `farbe_name` (empty ones drop out), for example “PLA Basic Weiß” or
+“PLA Matte Schwarz”. If that gives no name (or it is missing for a part): 400 with `path: "name"`. `PATCH` never
+renames.
+
+```bash
+curl "${H[@]}" -H "$J" "$I/items" -d '{
+  "item_type": "filament",
+  "category": "Filament",
+  "location_id": 3,
+  "min_quantity": 200,
+  "price": 19.99,
+  "attributes": { "material": "PLA", "zusatz": "Basic", "farbe_name": "Weiß",
+                  "nenngewicht_g": 750, "leergewicht_g": 200, "bruttogewicht_g": 900 }
+}'
+# → name: "PLA Basic Weiß", quantity: 700, unit: "g"; a spool with 750 g for €19.99 = €26.65/kg
+```
+
+#### `PATCH /api/admin/inventory/items/:id` – edit
+
+Only the fields sent change. **`attributes` is replaced as a whole**, so always send the complete object. `null`
+deletes `location_id`, `min_quantity`, `price` or `notes`.
+
+```bash
+curl "${H[@]}" -X PATCH -H "$J" "$I/items/1" -d '{ "min_quantity": 100, "notes": "Compartment B2" }'
+```
+
+Estimated stock: set the level, or go back to counting (for filament `stock_level` is ignored and stays `null`):
+
+```bash
+curl "${H[@]}" -X PATCH -H "$J" "$I/items/1" -d '{ "stock_level": "low" }'                  # screws are running out
+curl "${H[@]}" -X PATCH -H "$J" "$I/items/1" -d '{ "stock_level": null, "quantity": 180 }'  # count again
+```
+
+Change quantities with `adjust` or `weigh` rather than here. For filament in a PATCH: a changed
+`bruttogewicht_g` (or `leergewicht_g`) decides the quantity. An explicitly set `quantity` only wins when the
+gross weight stays the same.
+
+#### `DELETE /api/admin/inventory/items/:id` – delete (204)
+
+Also deletes the photo in R2.
+
+#### `POST /api/admin/inventory/items/:id/adjust` – change the quantity
+
+`delta` positive = added, negative = taken out. It runs atomically in one SQL statement; the quantity never
+becomes negative. For filament `bruttogewicht_g` follows (`= leergewicht_g + quantity`). With estimated stock
+(`stock_level` set) the answer is 400 `validation_error` with a hint to `PATCH { "stock_level": … }`.
+
+```bash
+curl "${H[@]}" -H "$J" "$I/items/1/adjust" -d '{ "delta": -5 }'    # 5 screws taken out
+curl "${H[@]}" -H "$J" "$I/items/3/adjust" -d '{ "delta": 20 }'    # 20 magnets bought
+```
+
+#### `POST /api/admin/inventory/items/:id/weigh` – weigh a filament spool
+
+Sets `quantity = max(0, bruttogewicht_g − leergewicht_g)` and stores the gross weight. Only for filament with a
+stored `leergewicht_g`, otherwise 400.
+
+```bash
+curl "${H[@]}" -H "$J" "$I/items/7/weigh" -d '{ "bruttogewicht_g": 800 }'
+# → quantity: 550
+```
+
+### Photos
+
+Photos are in R2 under `items/{id}/{uuid}.webp` (or `.jpg`) and are served only through the Worker. The app
+shrinks them to 800 px width and less than 100 KB first.
+
+- `PUT /api/admin/inventory/items/:id/image` – upload or replace. The body is the image itself (`image/webp` or
+  `image/jpeg`, at most 300 KB). Answer: the item with the new `image_key`; a photo that was there is deleted.
+  Errors: 415 (another type), 413 (too large), 400 (empty, or the content does not match the type), 404 (no such
+  item).
+- `DELETE /api/admin/inventory/items/:id/image` – remove. Answer: the item with `image_key: null`.
+- `GET /api/admin/inventory/images/:key` – `key` is the `image_key` of the item. Answer with
+  `Cache-Control: private, max-age=31536000, immutable` (the key changes with every new photo).
+
+```bash
+curl "${H[@]}" -X PUT -H "Content-Type: image/webp" --data-binary @photo.webp "$I/items/1/image"
+curl "${H[@]}" -o photo.webp "$I/images/items/1/0b8f6c1e-6d1a-4c55-9a7e-2f1d3b4c5a6e.webp"
+```
+
+### Locations
+
+```json
+{
+  "id": 2,
+  "name": "Sortimentskasten Schrauben",
+  "parent_id": 1,
+  "notes": "Fächer A1–D6",
+  "created_at": "2026-12-11T03:00:25Z",
+  "path": "Werkstattregal › Sortimentskasten Schrauben",
+  "depth": 1,
+  "item_count": 3,
+  "child_count": 0
+}
+```
+
+`item_count` and `child_count` count only direct items and direct sub-locations.
+
+- `GET /api/admin/inventory/locations` – a flat list in tree order: parents before children, siblings
+  alphabetically. With `depth` the tree can be indented.
+- `GET /api/admin/inventory/locations/:id` – the location with `children` (direct sub-locations) and `items`.
+  With `?recursive=1` the items of all sub-locations come along.
+- `POST /api/admin/inventory/locations` – create (201): `{ "name": "…", "parent_id": 1, "notes": "…" }`, only
+  `name` is required.
+- `PATCH /api/admin/inventory/locations/:id` – rename or move. `parent_id: null` makes the location a root. A
+  location cannot be moved into itself or one of its sub-locations (409).
+- `DELETE /api/admin/inventory/locations/:id` – delete (204). Only when the location holds neither
+  sub-locations nor items, otherwise 409.
+
+```bash
+curl "${H[@]}" "$I/locations/1?recursive=1"
+curl "${H[@]}" -H "$J" "$I/locations" -d '{ "name": "Kiste Elektronik", "parent_id": 1 }'
+curl "${H[@]}" -X PATCH -H "$J" "$I/locations/2" -d '{ "parent_id": 3 }'
+```
+
+### Categories
+
+A category defines which fields appear when an item is created, which unit new items get and which values show
+as chips on the card. Items refer to their category by name (`items.category`, case does not matter).
+
+- **Starter set** of a new database: Schrauben, Muttern, Unterlegscheiben, Einschmelzgewinde, Magnete,
+  Stellringe, Spindeln, Lager, Filament and Sonstiges. They are data and can be renamed, except the last two.
+- **Filament categories** always have the fields `nenngewicht_g`, `leergewicht_g` and `bruttogewicht_g`. They are
+  not in `fields` and must not appear there. Unit always `g`, never estimated.
+- **“Filament” and “Sonstiges”** cannot be renamed or deleted (409); their fields can be changed.
+
+```json
+{
+  "id": 1,
+  "name": "Schrauben",
+  "item_type": "part",
+  "unit": "Stk",
+  "estimate": true,
+  "fields": [
+    { "key": "gewinde", "label": "Gewinde", "kind": "select", "options": ["M2", "M2.5", "M3"] },
+    { "key": "laenge_mm", "label": "Länge", "kind": "number", "unit": "mm" },
+    { "key": "norm", "label": "Norm", "kind": "text" }
+  ],
+  "summary": ["gewinde", "laenge_mm"],
+  "item_count": 12,
+  "created_at": "2026-12-11T14:03:00Z",
+  "updated_at": "2026-12-11T14:03:00Z"
+}
+```
+
+| Field | Meaning |
+| --- | --- |
+| `estimate` | New items are estimated by default (Low / Medium / High) instead of counted |
+| `fields[].kind` | `text`, `number`, `select` (suggestions from `options`, free input stays possible), `color` |
+| `fields[].unit` | Only for `number` |
+| `fields[].default` | Preset of new items, matching the kind (a number, or `#RRGGBB`) |
+| `summary` | Up to 4 keys from `fields` for the chips on the card |
+
+- `GET /api/admin/inventory/categories` – all categories alphabetically as `{ "categories": [...] }`.
+- `POST /api/admin/inventory/categories` – create (201). Only `name` is required. Defaults: `item_type` = `part`,
+  `unit` = `pcs` or `Stk` (language of the request), no fields. Name taken → 409. Duplicate keys, the fixed
+  filament keys or `summary` keys without a field → 400 with `details`.
+- `PATCH /api/admin/inventory/categories/:id` – change or rename. `fields` and `summary` are replaced as a whole.
+  Without `summary`, keys of removed fields drop out of the chips. Removed fields delete no values: they stay
+  with the items as free attributes. Renaming changes the category of all its items in one go. `item_type` is
+  fixed.
+- `DELETE /api/admin/inventory/categories/:id` – delete (204). Its items go to “Sonstiges” (filament to
+  “Filament”), their values stay as free attributes.
+
+```bash
+curl "${H[@]}" -H "$J" "$I/categories" -d '{
+  "name": "Kabel", "unit": "m",
+  "fields": [
+    { "key": "querschnitt_mm", "label": "Querschnitt", "kind": "number", "unit": "mm" },
+    { "key": "farbe", "label": "Farbe", "kind": "select", "options": ["Rot", "Schwarz", "Blau"] }
+  ],
+  "summary": ["querschnitt_mm", "farbe"]
+}'
+curl "${H[@]}" -X PATCH -H "$J" "$I/categories/1" -d '{ "name": "Zylinderschrauben" }'
+```
+
+### Import (restore from a backup)
+
+`POST /api/admin/inventory/import` takes an export file as the body: an export or a stored backup of this app
+(its part `inventory` is used) or the JSON export of the former inventory app (`locations`, `categories`, `items`
+at the top level). In the app: More › Inventory › Import & restore.
+
+- It **replaces** locations, categories and items as a whole, in one transaction, and merges nothing. If the
+  inventory already holds locations, items, or categories that were changed or added, it needs `?replace=true`;
+  without it the answer is 409 and nothing changes.
+- **IDs and timestamps stay** as they are in the file – printed QR labels and `spool_id` of the jobs point to
+  them. Afterwards the ID counter of each table is at least 1000 above the highest imported ID (a higher value
+  in `sequences` of the file wins), so that IDs of deleted rows are never handed out again.
+- Categories are linked by name. “Filament” and “Sonstiges” exist afterwards in any case; a category that items
+  name but the file does not contain is created without fields.
+- Derived fields of an export (`path`, `depth`, `item_count`, `child_count`, `location_path`, `is_low`) and
+  everything else in the file are ignored. Photos are not touched: `image_key` points into the bucket, which
+  stays as it is.
+- A file with contradictions (an ID twice, a parent or location that is missing, a category name twice, a cycle
+  of locations) is refused with 400 and `details`; nothing changes then.
+
+```bash
+curl "${H[@]}" -H "$J" --data-binary @druckwarteschlange-2026-12-13.json "$I/import?replace=true"
+# {"imported":{"locations":3,"categories":10,"items":8},"added_categories":[],
+#  "replaced":{"locations":3,"categories":10,"items":8},
+#  "sequences":{"locations":1003,"categories":1010,"items":1008}}
+```
+
+### Status
+
+`GET /api/admin/inventory/status` delivers the row counts (`counts`: `locations`, `categories`, `items`), the ID
+counters (`sequences`) and `public_base_url`, the base address of the QR labels (the Worker variable
+`PUBLIC_BASE_URL`; `null` = the address of the app).
+
+---
+
+## OpenAPI
+
+`GET /api/openapi.json` – OpenAPI 3.1 with all routes and schemas, generated from the zod schemas in
+`src/shared/`. In the app: More › Administration › API description.
+
+## Straight to the local database (read only)
+
+```bash
+npx wrangler d1 execute printqueue --local --command "SELECT id, name, quantity, unit FROM items"
+```
+
+Please write through the API. Only there validation, the filament calculation and `updated_at` apply.

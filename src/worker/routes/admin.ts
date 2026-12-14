@@ -2,6 +2,7 @@
 // `requireAdmin` greift für /api/admin/* (src/worker/index.ts).
 
 import { createRoute, z } from '@hono/zod-openapi';
+import { ADMIN_PIN_MIN } from '../../shared/jobs';
 import {
   AdminJobPatchSchema,
   AdminJobQuerySchema,
@@ -22,7 +23,7 @@ import {
 import { inBackground, pushContext } from '../lib/background';
 import { IdParamSchema, createRouter, errorResponses, jsonBody, jsonContent } from '../lib/openapi';
 import { deleteObjects } from '../services/files';
-import { inventoryConfig, resolveFilamentUsage } from '../services/inventory';
+import { resolveFilamentUsage } from '../services/inventory/spools';
 import {
   adminUpdateJob,
   assertFilamentUsable,
@@ -45,21 +46,21 @@ import { createUser, deleteUser, listUsers, updateUser } from '../services/users
 
 const app = createRouter();
 const errorContent = { 'application/json': { schema: ErrorResponseSchema } };
-const forbiddenResponse = { description: 'Kein Admin (`forbidden`)', content: errorContent };
+const forbiddenResponse = { description: 'Not an admin (`forbidden`)', content: errorContent };
 
 // --- Aufträge --------------------------------------------------------------------------------------------
 
-const jobTags = ['Admin: Aufträge'];
+const jobTags = ['Admin: Jobs'];
 
 app.openapi(
   createRoute({
     method: 'get',
     path: '/api/admin/jobs',
     tags: jobTags,
-    summary: 'Alle Aufträge',
-    description: 'Aufträge aller Personen, neueste zuerst, optional gefiltert.',
+    summary: 'All jobs',
+    description: 'Jobs of all people, newest first, optionally filtered.',
     request: { query: AdminJobQuerySchema },
-    responses: { 200: jsonContent(JobListSchema, 'Aufträge und Warteschlangen'), 403: forbiddenResponse },
+    responses: { 200: jsonContent(JobListSchema, 'Jobs and queues'), 403: forbiddenResponse },
   }),
   async (c) => {
     const query = c.req.valid('query');
@@ -80,19 +81,18 @@ app.openapi(
     method: 'patch',
     path: '/api/admin/jobs/{id}',
     tags: jobTags,
-    summary: 'Status, Nachricht oder Verbrauch setzen',
+    summary: 'Set status, message or usage',
     description:
-      'Zeitstempel setzt der Server. Zurück auf `queued`: aus dem Druck an die Spitze der Warteschlange, sonst ans ' +
-      'Ende. Statuswechsel und Nachricht landen im Verlauf; der Besitzer bekommt eine Push-Benachrichtigung. ' +
-      '`filament.deduct` zieht den Verbrauch über die Inventar-App von der Spule ab (einmal je Auftrag).',
+      'The server sets the timestamps. Back to `queued`: from printing to the front of the queue, otherwise to ' +
+      'the end. Status change and message go into the history; the owner gets a push notification. ' +
+      '`filament.deduct` takes the usage off the spool in the inventory (once per job).',
     request: { params: IdParamSchema, body: jsonBody(AdminJobPatchSchema) },
     responses: {
-      200: jsonContent(JobSchema, 'Geänderter Auftrag'),
+      200: jsonContent(JobSchema, 'Changed job'),
       400: errorResponses[400],
       403: forbiddenResponse,
       404: errorResponses[404],
       409: errorResponses[409],
-      502: errorResponses[502],
     },
   }),
   async (c) => {
@@ -104,7 +104,7 @@ app.openapi(
       // Vor dem Abziehen prüfen, damit nichts doppelt vom Inventar abgeht.
       const job = await getJob(c.env.DB, actor.id, id);
       assertFilamentUsable(job, patch.filament);
-      filament = await resolveFilamentUsage(inventoryConfig(c.env), job.material, patch.filament);
+      filament = await resolveFilamentUsage(c.env.DB, job.material, patch.filament);
     }
     const { job, statusChanged } = await adminUpdateJob(c.env.DB, actor, id, {
       status: patch.status,
@@ -123,12 +123,11 @@ app.openapi(
     method: 'post',
     path: '/api/admin/jobs/{id}/move',
     tags: jobTags,
-    summary: 'In der Warteschlange verschieben',
-    description:
-      '`top`/`bottom` ganz nach vorn bzw. hinten, `up`/`down` um einen Platz. Nur wartende Aufträge.',
+    summary: 'Move in the queue',
+    description: '`top`/`bottom` to the very front or back, `up`/`down` by one place. Waiting jobs only.',
     request: { params: IdParamSchema, body: jsonBody(MoveSchema) },
     responses: {
-      200: jsonContent(JobSchema, 'Auftrag mit neuer `queue_position`'),
+      200: jsonContent(JobSchema, 'The job with its new `queue_position`'),
       400: errorResponses[400],
       403: forbiddenResponse,
       404: errorResponses[404],
@@ -145,13 +144,13 @@ app.openapi(
     method: 'delete',
     path: '/api/admin/jobs/{id}/files',
     tags: jobTags,
-    summary: 'Dateien jetzt löschen',
+    summary: 'Delete files now',
     description:
-      'Löscht alle Dateien eines erledigten Auftrags sofort (sonst automatisch nach der Aufbewahrungsfrist). ' +
-      'Der Auftrag bleibt mit Verlauf im Archiv; die Dateien erscheinen dort als gelöscht.',
+      'Deletes all files of a finished job at once (otherwise automatically after the retention period). ' +
+      'The job stays in the archive with its history; the files show up there as deleted.',
     request: { params: IdParamSchema },
     responses: {
-      200: jsonContent(PurgeResultSchema, 'Gelöschte Dateien'),
+      200: jsonContent(PurgeResultSchema, 'Deleted files'),
       400: errorResponses[400],
       403: forbiddenResponse,
       404: errorResponses[404],
@@ -165,16 +164,16 @@ app.openapi(
 
 // --- Speicher, Export und Backups --------------------------------------------------------------------------
 
-const systemTags = ['Admin: Speicher & Backups'];
+const systemTags = ['Admin: Storage & backups'];
 
 app.openapi(
   createRoute({
     method: 'get',
     path: '/api/admin/storage',
     tags: systemTags,
-    summary: 'Speicherbelegung',
-    description: 'Dateien in R2 und wie viele davon die Aufbewahrungsfrist überschritten haben.',
-    responses: { 200: jsonContent(StorageSchema, 'Speicher'), 403: forbiddenResponse },
+    summary: 'Storage use',
+    description: 'Files in R2 and how many of them are past the retention period.',
+    responses: { 200: jsonContent(StorageSchema, 'Storage'), 403: forbiddenResponse },
   }),
   async (c) => c.json(await storageSummary(c.env.DB), 200),
 );
@@ -184,9 +183,9 @@ app.openapi(
     method: 'post',
     path: '/api/admin/storage/purge',
     tags: systemTags,
-    summary: 'Abgelaufene Dateien jetzt löschen',
-    description: 'Macht sofort, was der tägliche Cron-Lauf sonst um 3:30 UTC erledigt.',
-    responses: { 200: jsonContent(PurgeResultSchema, 'Gelöschte Dateien'), 403: forbiddenResponse },
+    summary: 'Delete expired files now',
+    description: 'Does at once what the daily cron run otherwise does at 3:30 UTC.',
+    responses: { 200: jsonContent(PurgeResultSchema, 'Deleted files'), 403: forbiddenResponse },
   }),
   async (c) => c.json(await purgeExpiredFiles(c.env.DB, c.env.FILES), 200),
 );
@@ -197,8 +196,10 @@ app.openapi(
     path: '/api/admin/export',
     tags: systemTags,
     summary: 'Export (JSON)',
-    description: 'Nutzer ohne PINs, alle Aufträge und der Verlauf. Dateien sind nicht enthalten.',
-    responses: { 200: jsonContent(ExportSchema, 'Alle Daten'), 403: forbiddenResponse },
+    description:
+      'Users without PINs, all jobs, the history and the inventory (locations, categories, items, ID ' +
+      'counters). Files and photos are not included.',
+    responses: { 200: jsonContent(ExportSchema, 'All data'), 403: forbiddenResponse },
   }),
   async (c) => {
     const data = await buildExport(c.env.DB);
@@ -214,7 +215,8 @@ app.openapi(
     path: '/api/admin/backups',
     tags: systemTags,
     summary: 'Backups',
-    description: 'Gespeicherte Backups in R2. Der Cron legt sonntags eins an; die neuesten 5 bleiben.',
+    description:
+      'Stored backups in R2 (jobs and inventory). The cron run creates one on Sundays; the newest 5 are kept.',
     responses: { 200: jsonContent(BackupListSchema, 'Backups'), 403: forbiddenResponse },
   }),
   async (c) => c.json({ backups: await listBackups(c.env.FILES) }, 200),
@@ -225,8 +227,8 @@ app.openapi(
     method: 'post',
     path: '/api/admin/backups',
     tags: systemTags,
-    summary: 'Backup jetzt anlegen',
-    responses: { 201: jsonContent(BackupSchema, 'Neues Backup'), 403: forbiddenResponse },
+    summary: 'Create a backup now',
+    responses: { 201: jsonContent(BackupSchema, 'New backup'), 403: forbiddenResponse },
   }),
   async (c) => c.json((await createBackup(c.env.DB, c.env.FILES)).backup, 201),
 );
@@ -239,11 +241,11 @@ app.openAPIRegistry.registerPath({
   method: 'get',
   path: '/api/admin/backups/{name}',
   tags: systemTags,
-  summary: 'Backup herunterladen',
+  summary: 'Download a backup',
   request: { params: BackupParamSchema },
   responses: {
     200: {
-      description: 'Backup (JSON wie `GET /api/admin/export`)',
+      description: 'The backup (JSON as from `GET /api/admin/export`)',
       content: { 'application/json': { schema: ExportSchema } },
     },
     404: errorResponses[404],
@@ -264,16 +266,16 @@ app.get('/api/admin/backups/:name', async (c) => {
 
 // --- Nutzer ----------------------------------------------------------------------------------------------
 
-const userTags = ['Admin: Nutzer'];
+const userTags = ['Admin: Users'];
 
 app.openapi(
   createRoute({
     method: 'get',
     path: '/api/admin/users',
     tags: userTags,
-    summary: 'Alle Nutzer',
+    summary: 'All users',
     responses: {
-      200: jsonContent(UserListSchema, 'Aktive zuerst, dann alphabetisch'),
+      200: jsonContent(UserListSchema, 'Active first, then alphabetical'),
       403: forbiddenResponse,
     },
   }),
@@ -285,12 +287,13 @@ app.openapi(
     method: 'post',
     path: '/api/admin/users',
     tags: userTags,
-    summary: 'Nutzer anlegen',
+    summary: 'Create a user',
     description:
-      'Name (eindeutig, ohne Groß-/Kleinschreibung) und PIN. Die PIN wird nur gehasht gespeichert.',
+      'Name (unique, case-insensitive) and PIN. Only a hash of the PIN is stored. Admins need a PIN or ' +
+      `password of at least ${ADMIN_PIN_MIN} characters.`,
     request: { body: jsonBody(UserCreateSchema) },
     responses: {
-      201: jsonContent(UserSchema, 'Neuer Nutzer'),
+      201: jsonContent(UserSchema, 'New user'),
       400: errorResponses[400],
       403: forbiddenResponse,
       409: errorResponses[409],
@@ -304,13 +307,15 @@ app.openapi(
     method: 'patch',
     path: '/api/admin/users/{id}',
     tags: userTags,
-    summary: 'Nutzer ändern',
+    summary: 'Change a user',
     description:
-      'Umbenennen, neue PIN, Rolle, (de)aktivieren. Neue PIN, Deaktivieren oder Rollenwechsel meldet alle Geräte ' +
-      'der Person ab. Niemand kann sich selbst die Admin-Rechte entziehen; ein aktiver Admin bleibt immer.',
+      'Rename, new PIN, role, (de)activate. A new PIN, deactivating or a change of role signs out all devices of ' +
+      'the person. Nobody can take away their own admin rights; one active admin always remains. ' +
+      `Whoever becomes an admin needs a new PIN of at least ${ADMIN_PIN_MIN} characters in the same call; every ` +
+      'new PIN of an admin must be that long, too.',
     request: { params: IdParamSchema, body: jsonBody(UserPatchSchema) },
     responses: {
-      200: jsonContent(UserSchema, 'Geänderter Nutzer'),
+      200: jsonContent(UserSchema, 'Changed user'),
       400: errorResponses[400],
       403: forbiddenResponse,
       404: errorResponses[404],
@@ -334,11 +339,12 @@ app.openapi(
     method: 'delete',
     path: '/api/admin/users/{id}',
     tags: userTags,
-    summary: 'Nutzer löschen',
-    description: 'Löscht die Person mit allen Aufträgen und Dateien. Zum Sperren besser `active: false`.',
+    summary: 'Delete a user',
+    description:
+      'Deletes the person with all their jobs and files. To lock someone out, `active: false` is better.',
     request: { params: IdParamSchema },
     responses: {
-      204: { description: 'Gelöscht' },
+      204: { description: 'Deleted' },
       400: errorResponses[400],
       403: forbiddenResponse,
       404: errorResponses[404],

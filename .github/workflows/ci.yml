@@ -1,4 +1,5 @@
-# Prüft jeden Push auf main und jeden Pull Request: Formatierung, Typen, Tests, Build – mit Node 24 und aktueller LTS.
+# Checks every push to main and every pull request: formatting, types, tests, build – with Node 24 and the
+# current LTS.
 name: CI
 
 on:
@@ -21,7 +22,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Mindestversion laut README und aktuelle LTS.
+        # The minimum version from the README, and the current LTS.
         node: ['24', 'lts/*']
     steps:
       - uses: actions/checkout@v7

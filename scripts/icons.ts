@@ -1,5 +1,5 @@
-// Färbt den Hintergrund von public/icon.svg in der Akzentfarbe aus app.config.ts. Teil von
-// `npm run pwa-assets`, das danach die PNG-Icons aus dem SVG erzeugt.
+// Colours the background of public/icon.svg in the accent colour of app.config.ts. Part of
+// `npm run pwa-assets`, which then generates the PNG icons from the SVG.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { accentHex } from './accent.ts';
 import { loadAppConfig } from './load-app-config.ts';

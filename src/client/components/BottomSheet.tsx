@@ -1,8 +1,13 @@
 // Bottom-Sheet auf dem Handy, zentrierter Dialog am Desktop. Basiert auf <dialog> (Fokusfalle, Esc,
 // Hintergrund) – keine window.confirm/alert.
+//
+// Rendered through a portal directly under <body>: a sheet with its own <form> often sits inside a form of
+// the page (for example "create a new location" in the item form of the inventory). The browser submits
+// nested forms natively and reloads the page.
 
 import { X } from 'lucide-react';
 import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { useT } from '../i18n';
 
 interface BottomSheetProps {
@@ -30,11 +35,14 @@ export function BottomSheet({ open, onClose, title, description, children, foote
     } else if (!open && dialog.open) dialog.close();
   }, [open]);
 
-  return (
+  return createPortal(
     <dialog
       ref={ref}
       aria-labelledby={titleId}
       onClose={onClose}
+      // React events still bubble through the component tree despite the portal: keep a submit inside the
+      // sheet away from a form around it.
+      onSubmit={(event) => event.stopPropagation()}
       onClick={(event) => {
         // Klick auf den abgedunkelten Hintergrund schließt.
         if (event.target === event.currentTarget) onClose();
@@ -68,6 +76,7 @@ export function BottomSheet({ open, onClose, title, description, children, foote
           )}
         </div>
       )}
-    </dialog>
+    </dialog>,
+    document.body,
   );
 }

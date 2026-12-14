@@ -1,12 +1,13 @@
-// Nutzer direkt in D1 anlegen oder dessen PIN zurücksetzen – für die Ersteinrichtung des ersten Admins und als
-// Notfall-Zugang, falls die Admin-PIN vergessen ist. Alle weiteren Nutzer legt der Admin in der App an.
+// Creates a user directly in D1 or resets their PIN – for setting up the first admin, and as emergency access in
+// case the admin PIN is forgotten. The admin creates all other users in the app.
 //
-//   npm run user:create -- --name "Flo" --admin            lokal
-//   npm run user:create -- --name "Flo" --admin --remote   in der Cloudflare-D1
+//   npm run user:create -- --name "Admin" --admin            locally
+//   npm run user:create -- --name "Admin" --admin --remote   in the Cloudflare D1
 //
-// Die PIN wird verdeckt abgefragt (`--pin 1234` geht auch, landet dann aber in der Shell-Historie).
-// Gibt es den Namen schon, werden PIN und Rolle überschrieben, das Konto aktiviert und alle Geräte abgemeldet.
-// `--print-sql` gibt nur das SQL aus (z. B. für db/seed.sql). Läuft direkt mit Node (Type Stripping).
+// Admins need a PIN or password of at least 8 characters (ADMIN_PIN_MIN), everybody else at least 4.
+// The PIN is asked for without echoing it (`--pin 1234` works too, but then ends up in the shell history).
+// If the name exists already, PIN and role are overwritten, the account is activated and all devices are signed out.
+// `--print-sql` only prints the SQL (e.g. for db/seed.sql). Runs directly with Node (type stripping).
 
 import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
@@ -14,6 +15,7 @@ import { dirname, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import { ADMIN_PIN_MIN } from '../src/shared/jobs.ts';
 import { hashPin } from '../src/worker/lib/pin.ts';
 
 const DATABASE = 'printqueue';
@@ -86,13 +88,21 @@ async function main() {
   const name = (values.name ?? (await ask('Name: '))).trim();
   if (name.length < 1 || name.length > 40) throw new Error('Der Name braucht 1–40 Zeichen.');
 
+  const minLength = values.admin ? ADMIN_PIN_MIN : 4;
   let pin = values.pin;
   if (pin === undefined) {
-    pin = await askHidden('PIN (4–32 Zeichen, empfohlen 6 Ziffern): ');
+    pin = await askHidden(
+      values.admin
+        ? `PIN oder Passwort (${minLength}–32 Zeichen): `
+        : 'PIN (4–32 Zeichen, empfohlen 6 Ziffern): ',
+    );
     const again = await askHidden('PIN wiederholen: ');
     if (pin !== again) throw new Error('Die PINs stimmen nicht überein.');
   }
   if (!/^\S{4,32}$/.test(pin)) throw new Error('Die PIN braucht 4–32 Zeichen ohne Leerzeichen.');
+  if (pin.length < minLength) {
+    throw new Error(`Admins brauchen eine PIN oder ein Passwort mit mindestens ${minLength} Zeichen.`);
+  }
 
   const role = values.admin ? 'admin' : 'user';
   const now = new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');

@@ -6,6 +6,7 @@ declare global {
     interface Env {
       TEST_MIGRATIONS: D1Migration[];
       TEST_SEED: D1Migration[];
+      TEST_INVENTORY_MIGRATIONS: D1Migration[];
     }
   }
 }

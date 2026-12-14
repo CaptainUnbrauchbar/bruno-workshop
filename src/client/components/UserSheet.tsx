@@ -1,22 +1,26 @@
 // Nutzer anlegen oder bearbeiten (Admin). Nach dem Anlegen bzw. einer neuen PIN zeigt das Sheet die
 // Zugangsdaten zum Weitergeben – die PIN ist danach nirgends mehr sichtbar.
+// Admins need a longer secret (ADMIN_PIN_MIN): the form says so and checks it before sending, also when an
+// account becomes an admin (that needs a new PIN in the same step).
 
 import { Copy, Dices, Eye, EyeOff, LoaderCircle, ShieldCheck, Trash, UserCheck, UserX } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
-import { PIN_MAX, PIN_MIN } from '../../shared/jobs';
+import { ADMIN_PIN_MIN, PIN_MAX } from '../../shared/jobs';
 import type { Role, User } from '../../shared/schemas';
 import { ApiError, errorMessage } from '../api/client';
 import { useCreateUser, useDeleteUser, useUpdateUser } from '../api/queries';
 import { useT } from '../i18n';
 import { appName } from '../lib/appConfig';
 import { cn } from '../lib/cn';
+import { userPinIssue } from '../lib/pinRules';
 import { toast } from '../lib/toast';
 import { BottomSheet } from './BottomSheet';
 import { ConfirmDialog } from './ConfirmDialog';
 import { FormField } from './FormField';
 
-function randomPin(): string {
-  const values = crypto.getRandomValues(new Uint32Array(6));
+/** Random digits: 6 for friends, the longer minimum for admins. */
+function randomPin(role: Role): string {
+  const values = crypto.getRandomValues(new Uint32Array(role === 'admin' ? ADMIN_PIN_MIN : 6));
   return Array.from(values, (v) => String(v % 10)).join('');
 }
 
@@ -75,12 +79,15 @@ function PinField({
   error,
   label,
   hint,
+  role,
 }: {
   value: string;
   onChange: (value: string) => void;
   error?: string;
   label: string;
   hint?: string;
+  /** Role the account will have: decides the length of a random PIN and the keyboard. */
+  role: Role;
 }) {
   const t = useT();
   const [visible, setVisible] = useState(true);
@@ -93,7 +100,7 @@ function PinField({
               {...props}
               className={cn('input pr-12 font-mono tracking-widest', error && 'input-invalid')}
               type={visible ? 'text' : 'password'}
-              inputMode="numeric"
+              inputMode={role === 'admin' ? 'text' : 'numeric'}
               autoComplete="new-password"
               maxLength={PIN_MAX}
               value={value}
@@ -109,7 +116,7 @@ function PinField({
               {visible ? <EyeOff className="size-5" /> : <Eye className="size-5" />}
             </button>
           </div>
-          <button type="button" className="btn btn-secondary" onClick={() => onChange(randomPin())}>
+          <button type="button" className="btn btn-secondary" onClick={() => onChange(randomPin(role))}>
             <Dices className="size-5" aria-hidden />
             {t.users.random}
           </button>
@@ -181,7 +188,9 @@ function UserForm({
   const t = useT();
   const isSelf = user?.id === currentUserId;
   const [name, setName] = useState(user?.name ?? '');
-  const [pin, setPin] = useState(user ? '' : randomPin());
+  const [pin, setPin] = useState(user ? '' : randomPin('user'));
+  // A new account starts with a random PIN; as long as nobody typed over it, it follows the role's length.
+  const [pinSuggested, setPinSuggested] = useState(!user);
   const [role, setRole] = useState<Role>(user?.role ?? 'user');
   const [active, setActive] = useState(user?.active ?? true);
   const [errors, setErrors] = useState<Partial<Record<'name' | 'pin', string>>>({});
@@ -203,6 +212,15 @@ function UserForm({
     );
   }
 
+  /** The account is about to become an admin: that needs a new PIN. */
+  const promoted = user !== null && user.role !== 'admin' && role === 'admin';
+
+  function changeRole(next: Role) {
+    setRole(next);
+    if (pinSuggested) setPin(randomPin(next));
+    setErrors((e) => ({ ...e, pin: undefined }));
+  }
+
   function onError(err: unknown) {
     if (err instanceof ApiError && err.code === 'conflict') setErrors({ name: err.message });
     else if (err instanceof ApiError && err.details.length > 0) {
@@ -217,9 +235,9 @@ function UserForm({
     const next: typeof errors = {};
     const trimmed = name.trim();
     if (!trimmed) next.name = t.users.nameRequired;
-    if ((!user || pin !== '') && (pin.length < PIN_MIN || pin.length > PIN_MAX)) {
-      next.pin = t.users.pinLength;
-    }
+    const pinIssue = userPinIssue(pin, role, user?.role ?? null);
+    if (pinIssue === 'required') next.pin = t.users.adminPinRequired;
+    else if (pinIssue === 'length') next.pin = role === 'admin' ? t.users.adminPinLength : t.users.pinLength;
     setErrors(next);
     if (Object.keys(next).length > 0) return;
 
@@ -271,15 +289,27 @@ function UserForm({
         )}
       </FormField>
       <PinField
-        label={user ? t.users.newPin : t.users.pin}
+        label={!user ? t.users.pin : promoted ? t.users.newPinForAdmin : t.users.newPin}
         value={pin}
-        onChange={setPin}
+        onChange={(value) => {
+          setPin(value);
+          setPinSuggested(false);
+        }}
         error={errors.pin}
-        hint={user ? t.users.newPinHint : t.users.pinHint}
+        hint={
+          role === 'admin'
+            ? user && !promoted
+              ? t.users.adminNewPinHint
+              : t.users.adminPinHint
+            : user
+              ? t.users.newPinHint
+              : t.users.pinHint
+        }
+        role={role}
       />
       <div>
         <p className="label">{t.users.role}</p>
-        <RoleSwitch value={role} onChange={setRole} disabled={isSelf} />
+        <RoleSwitch value={role} onChange={changeRole} disabled={isSelf} />
         <p className="muted mt-1 text-sm">
           {isSelf ? t.users.ownRole : role === 'admin' ? t.users.adminRoleHint : t.users.userRoleHint}
         </p>

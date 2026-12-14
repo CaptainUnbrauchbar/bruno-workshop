@@ -1,5 +1,5 @@
-// Lädt app.config.ts und überschreibt einzelne Werte aus app.config.local.json (eigene Werte, nicht im Repo) und
-// der Umgebungsvariablen APP_CONFIG_JSON (z. B. GitHub-Variable im Release-Workflow) – in dieser Reihenfolge.
+// Loads app.config.ts and overrides single values from app.config.local.json (own values, not in the repo) and
+// from the environment variable APP_CONFIG_JSON (e.g. a GitHub variable in the release workflow) – in this order.
 import { existsSync, readFileSync } from 'node:fs';
 import defaults from '../app.config.ts';
 import { resolveAppConfig, type AppConfig } from './app-config.ts';

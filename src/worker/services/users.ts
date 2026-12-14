@@ -1,6 +1,8 @@
 // Nutzerverwaltung: Logik und SQL. Kein Hono-Import.
 
+import type { Msg } from '../../shared/i18n/api';
 import type { Language } from '../../shared/i18n/core';
+import { ADMIN_PIN_MIN } from '../../shared/jobs';
 import type { Role, SessionUser, User, UserCreate, UserPatch } from '../../shared/schemas';
 import { conflict, forbidden, notFound, validationError } from '../lib/errors';
 import { hashPin } from '../lib/pin';
@@ -102,7 +104,19 @@ async function assertNameFree(db: D1Database, name: string, exceptId?: number): 
   }
 }
 
+/**
+ * Admins reach the inventory and every request, so their PIN (or password) needs ADMIN_PIN_MIN characters; friends
+ * keep the short one. Checked wherever an admin's PIN is set, never at sign-in: an admin who still has a shorter
+ * one gets in and can change it.
+ */
+function assertAdminPin(pin: string, path: string): void {
+  if (pin.length >= ADMIN_PIN_MIN) return;
+  const message: Msg = (m) => m.validation.admin_pin_too_short;
+  throw validationError(message, [{ path, message }]);
+}
+
 export async function createUser(db: D1Database, input: UserCreate): Promise<User> {
+  if (input.role === 'admin') assertAdminPin(input.pin, 'pin');
   await assertNameFree(db, input.name);
   const now = nowIso();
   const row = await db
@@ -154,6 +168,14 @@ export async function updateUser(
   if (patch.name !== undefined && patch.name.toLowerCase() !== existing.name.toLowerCase()) {
     await assertNameFree(db, patch.name, id);
   }
+  if ((patch.role ?? existing.role) === 'admin') {
+    if (patch.pin !== undefined) assertAdminPin(patch.pin, 'pin');
+    else if (existing.role !== 'admin') {
+      // The length of the current PIN is unknown (only its hash is stored): a new admin gets a new one.
+      const message: Msg = (m) => m.errors.adminPinRequired;
+      throw validationError(message, [{ path: 'pin', message }]);
+    }
+  }
 
   const pinHash = patch.pin !== undefined ? await hashPin(patch.pin) : null;
   const update = db
@@ -190,7 +212,9 @@ export async function updateUser(
  * Eigene PIN ändern (aktuelle PIN ist vorher geprüft). Beendet alle Sessions der Person und liefert das Token
  * einer neuen Session für dieses Gerät.
  */
-export async function changeOwnPin(db: D1Database, id: number, newPin: string): Promise<string> {
+export async function changeOwnPin(db: D1Database, user: SessionUser, newPin: string): Promise<string> {
+  if (user.role === 'admin') assertAdminPin(newPin, 'new_pin');
+  const { id } = user;
   await db.batch([
     db
       .prepare('UPDATE users SET pin_hash = ?, updated_at = ? WHERE id = ?')

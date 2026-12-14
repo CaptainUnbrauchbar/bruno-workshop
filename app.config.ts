@@ -1,37 +1,40 @@
-// Einstellungen für deine eigene Instanz der Druckwarteschlange (siehe README, Abschnitt „Anpassen“).
-// Nach einer Änderung neu bauen bzw. deployen; `npm run dev` startet von selbst neu.
-// Eigene Werte, die nicht ins Repo sollen, gehören in app.config.local.json (z. B. {"language": "de"}).
+// Settings for your own instance of the Print Queue (see README, section “Configure”).
+// Build or deploy again after a change; `npm run dev` restarts by itself.
+// Own values that should not go into the repo belong in app.config.local.json (e.g. {"language": "de"}).
 import type { AppConfig } from './scripts/app-config.ts';
 
 const config: AppConfig = {
   /**
-   * Standardsprache: vor der Anmeldung, für alle, die im Konto nichts anderes wählen, und für Meldungen an
-   * Skripte und Agenten. Jede Person kann unter Mehr › Konto › Sprache umstellen.
+   * Default language: before sign-in, for everyone who chooses nothing else in their account, and for messages
+   * to scripts and agents. Everybody can switch under More › Account › Language.
    *
-   *   'en' (English, Standard) oder 'de' (Deutsch)
+   *   'en' (English, default) or 'de' (Deutsch)
    */
   language: 'en',
 
-  // Namen: weggelassen folgen sie der Sprache („Print Queue“ bzw. „Druckwarteschlange“). Gesetzt gelten sie fest,
-  // in jeder Sprache gleich.
+  // Names: left out, they follow the language (“Print Queue” or “Druckwarteschlange”). Set, they apply as they
+  // are, the same in every language.
   //
-  // /** Name der App: Browser-Tab, Kopfzeile, Anmeldung, Installationsdialog. */
+  // /** Name of the app: browser tab, header, sign-in, install dialog. */
   // appName: 'Print Queue',
   //
-  // /** Kurzer Name unter dem App-Icon auf dem Homescreen (am besten höchstens ca. 12 Zeichen). */
+  // /** Short name under the app icon on the home screen (ideally about 12 characters at most). */
   // shortName: 'Print',
   //
-  // /** Überschrift der Warteschlange, die der Admin sieht. */
+  // /** Heading of the queue the admin sees. */
   // queueTitle: 'Queue',
+  //
+  // /** Heading of the inventory list (admin section). */
+  // inventoryTitle: 'Inventory',
 
   /**
-   * Akzentfarbe für Buttons, Auswahl, Symbole und das App-Icon – ein Farbname aus der Tailwind-Palette
-   * (Vorschau: https://tailwindcss.com/docs/colors):
+   * Accent colour for buttons, selections, symbols and the app icon – a colour name from the Tailwind palette
+   * (preview: https://tailwindcss.com/docs/colors):
    *
-   *   red, orange, amber (Standard, Gelb), yellow, lime, green, emerald, teal, cyan, sky, blue, indigo,
+   *   red, orange, amber (default, yellow), yellow, lime, green, emerald, teal, cyan, sky, blue, indigo,
    *   violet, purple, fuchsia, pink, rose
    *
-   * Damit auch das App-Icon die neue Farbe bekommt, danach einmal `npm run pwa-assets` ausführen.
+   * So that the app icon gets the new colour as well, run `npm run pwa-assets` once afterwards.
    */
   accentColor: 'amber',
 };

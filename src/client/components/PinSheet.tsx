@@ -1,14 +1,17 @@
 // Eigene PIN ändern (Mehr › Konto): aktuelle PIN bestätigen, neue zweimal eingeben. Aufbau wie der
 // Passwort-Dialog der Inventar-App, aber bewusst mit PIN (einfach auf dem Handy).
+// Admins need a longer secret (ADMIN_PIN_MIN): for them the hint and the check say so, and the keyboard offers
+// letters. Nothing changes for everybody else.
 
 import { Eye, EyeOff, LoaderCircle } from 'lucide-react';
 import { useId, useState, type FormEvent } from 'react';
-import { PIN_MAX, PIN_MIN } from '../../shared/jobs';
+import { PIN_MAX } from '../../shared/jobs';
 import { ApiError, errorMessage } from '../api/client';
-import { useChangePin } from '../api/queries';
+import { useChangePin, useCurrentUser } from '../api/queries';
 import { useT } from '../i18n';
 import { cn } from '../lib/cn';
 import { useOnline } from '../lib/online';
+import { isValidPin } from '../lib/pinRules';
 import { toast } from '../lib/toast';
 import { BottomSheet } from './BottomSheet';
 
@@ -31,6 +34,7 @@ function PinForm({ onClose }: { onClose: () => void }) {
   const t = useT();
   const change = useChangePin();
   const online = useOnline();
+  const isAdmin = useCurrentUser()?.role === 'admin';
   const [values, setValues] = useState<Record<FieldName, string>>({ current: '', next: '', repeat: '' });
   const [visible, setVisible] = useState(false);
   const [error, setError] = useState<FormError | null>(null);
@@ -38,8 +42,8 @@ function PinForm({ onClose }: { onClose: () => void }) {
 
   function validate(): FormError | null {
     if (values.current === '') return { field: 'current', message: t.pin.currentRequired };
-    if (values.next.length < PIN_MIN || values.next.length > PIN_MAX || /\s/.test(values.next)) {
-      return { field: 'next', message: t.pin.nextInvalid };
+    if (!isValidPin(values.next, isAdmin ? 'admin' : 'user')) {
+      return { field: 'next', message: isAdmin ? t.pin.adminNextInvalid : t.pin.nextInvalid };
     }
     if (values.next === values.current) return { field: 'next', message: t.pin.same };
     if (values.repeat !== values.next) return { field: 'repeat', message: t.pin.mismatch };
@@ -70,7 +74,12 @@ function PinForm({ onClose }: { onClose: () => void }) {
 
   const fields: { name: FieldName; label: string; autoComplete: string; hint?: string }[] = [
     { name: 'current', label: t.pin.current, autoComplete: 'current-password' },
-    { name: 'next', label: t.pin.next, autoComplete: 'new-password', hint: t.pin.nextHint },
+    {
+      name: 'next',
+      label: t.pin.next,
+      autoComplete: 'new-password',
+      hint: isAdmin ? t.pin.adminNextHint : t.pin.nextHint,
+    },
     { name: 'repeat', label: t.pin.repeat, autoComplete: 'new-password' },
   ];
 
@@ -88,7 +97,7 @@ function PinForm({ onClose }: { onClose: () => void }) {
               id={inputId}
               className={cn('input font-mono tracking-widest', fieldError && 'input-invalid')}
               type={visible ? 'text' : 'password'}
-              inputMode="numeric"
+              inputMode={isAdmin ? 'text' : 'numeric'}
               autoComplete={autoComplete}
               maxLength={PIN_MAX}
               enterKeyHint={index === fields.length - 1 ? 'done' : 'next'}

@@ -30,16 +30,16 @@ import {
   insertFile,
 } from '../services/jobs';
 
-const tags = ['Dateien'];
+const tags = ['Files'];
 const app = createRouter();
 const errorContent = { 'application/json': { schema: ErrorResponseSchema } };
 const binary = z.string().meta({ format: 'binary' });
 
-// Für die (deutsche) OpenAPI-Beschreibung.
+// For the OpenAPI description, which is English.
 const limits = FILE_KINDS.map((kind) => {
   const rule = FILE_RULES[kind];
   const extensions = rule.extensions.map((e) => `.${e}`).join(', ');
-  return `${API_MESSAGES.de.fileKind[kind]}: ${extensions} bis ${formatBytes(rule.maxBytes, 'de')}`;
+  return `${API_MESSAGES.en.fileKind[kind]}: ${extensions} up to ${formatBytes(rule.maxBytes, 'en')}`;
 }).join('; ');
 
 app.openapi(
@@ -47,12 +47,12 @@ app.openapi(
     method: 'put',
     path: '/api/jobs/{id}/files',
     tags,
-    summary: 'Datei hochladen',
+    summary: 'Upload a file',
     description:
-      `Body: die Datei selbst, mit \`Content-Length\`. Art und Name per Query (\`?kind=model&name=halter.stl\`). ` +
-      `${limits}. Höchstens ${MAX_FILES_PER_JOB} Dateien je Auftrag. Fotos komprimiert die App vorher auf ` +
-      'WebP/JPEG. Bei Modellen kann die App Volumen und Maße mitschicken (Filament-Schätzung). Besitzer nur, ' +
-      'solange der Auftrag wartet.',
+      `Body: the file itself, with \`Content-Length\`. Kind and name in the query (\`?kind=model&name=bracket.stl\`). ` +
+      `${limits}. At most ${MAX_FILES_PER_JOB} files per job. The app compresses photos to WebP/JPEG ` +
+      'beforehand. For models the app can send volume and dimensions along (filament estimate). Owners only ' +
+      'while the job is waiting.',
     request: {
       params: IdParamSchema,
       query: UploadQuerySchema,
@@ -67,13 +67,13 @@ app.openapi(
       },
     },
     responses: {
-      201: jsonContent(JobFileSchema, 'Gespeicherte Datei'),
+      201: jsonContent(JobFileSchema, 'Stored file'),
       400: errorResponses[400],
-      403: { description: 'Auftrag wartet nicht mehr (`forbidden`)', content: errorContent },
+      403: { description: 'The job is no longer waiting (`forbidden`)', content: errorContent },
       404: errorResponses[404],
-      411: { description: 'Content-Length fehlt', content: errorContent },
-      413: { description: 'Datei zu groß', content: errorContent },
-      415: { description: 'Endung passt nicht zur Art', content: errorContent },
+      411: { description: 'Content-Length missing', content: errorContent },
+      413: { description: 'File too large', content: errorContent },
+      415: { description: 'The extension does not match the kind', content: errorContent },
     },
   }),
   async (c) => {
@@ -147,11 +147,11 @@ app.openapi(
     method: 'delete',
     path: '/api/jobs/{id}/files/{fileId}',
     tags,
-    summary: 'Datei entfernen',
+    summary: 'Remove a file',
     request: { params: FileParamsSchema },
     responses: {
-      200: jsonContent(JobSchema, 'Auftrag ohne die Datei'),
-      403: { description: 'Auftrag wartet nicht mehr (`forbidden`)', content: errorContent },
+      200: jsonContent(JobSchema, 'The job without the file'),
+      403: { description: 'The job is no longer waiting (`forbidden`)', content: errorContent },
       404: errorResponses[404],
     },
   }),
@@ -170,19 +170,19 @@ app.openAPIRegistry.registerPath({
   method: 'get',
   path: '/api/files/{fileId}/{name}',
   tags,
-  summary: 'Datei herunterladen',
+  summary: 'Download a file',
   description:
-    'Eigene Dateien; Admins alle. Fotos `inline`, alles andere als Download (`attachment`). Gelöschte Dateien ' +
-    '(Aufbewahrungsfrist abgelaufen) → 404. ' +
+    'Own files; admins all of them. Photos `inline`, everything else as a download (`attachment`). Deleted ' +
+    'files (retention period expired) → 404. ' +
     '`Cache-Control: private, max-age=31536000, immutable`.',
   request: {
     params: z.object({
       fileId: z.coerce.number().int().positive().meta({ example: 3 }),
-      name: z.string().meta({ example: 'halterung.stl' }),
+      name: z.string().meta({ example: 'bracket.stl' }),
     }),
   },
   responses: {
-    200: { description: 'Die Datei', content: { 'application/octet-stream': { schema: binary } } },
+    200: { description: 'The file', content: { 'application/octet-stream': { schema: binary } } },
     404: errorResponses[404],
   },
 });

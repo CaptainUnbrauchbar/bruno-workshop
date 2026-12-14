@@ -10,6 +10,7 @@ import type { AuthStatus } from '../shared/schemas';
 import { ApiError, errorMessage, setUnauthorizedHandler } from './api/client';
 import { queryKeys } from './api/queries';
 import { router } from './App';
+import { forgetAuthStatus } from './lib/offlineAdmin';
 import { toast } from './lib/toast';
 
 const isUnauthorized = (error: unknown) => error instanceof ApiError && error.status === 401;
@@ -38,6 +39,8 @@ const queryClient = new QueryClient({
 // 401 von der API (Session abgelaufen, PIN geändert, Zugang gesperrt): zur Anmeldung und danach zurück.
 setUnauthorizedHandler(() => {
   const { pathname, search } = window.location;
+  // The session is gone: no offline start with it either (lib/offlineAdmin.ts).
+  forgetAuthStatus();
   if (pathname === '/login') return;
   queryClient.setQueryData<AuthStatus>(queryKeys.auth, (status) =>
     status ? { ...status, authenticated: false, user: null } : status,

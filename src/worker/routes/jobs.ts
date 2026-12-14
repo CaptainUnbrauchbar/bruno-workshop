@@ -20,11 +20,11 @@ import { deleteObjects } from '../services/files';
 import { createJob, deleteJob, getVisibleJob, listJobs, queueSummary, updateJob } from '../services/jobs';
 import { notifyComment, notifyNewJob } from '../services/push';
 
-const tags = ['Aufträge'];
+const tags = ['Jobs'];
 const app = createRouter();
 const errorContent = { 'application/json': { schema: ErrorResponseSchema } };
 const forbiddenResponse = {
-  description: 'Auftrag wartet nicht mehr und darf nicht mehr geändert werden (`forbidden`)',
+  description: 'The job is no longer waiting and can no longer be changed (`forbidden`)',
   content: errorContent,
 };
 
@@ -33,11 +33,11 @@ app.openapi(
     method: 'get',
     path: '/api/jobs',
     tags,
-    summary: 'Eigene Aufträge',
+    summary: 'Own jobs',
     description:
-      'Alle Aufträge der angemeldeten Person (neueste zuerst) mit `queue_position` und der Länge beider ' +
-      'Warteschlangen. Alle Aufträge aller Personen: `GET /api/admin/jobs`.',
-    responses: { 200: jsonContent(JobListSchema, 'Aufträge und Warteschlangen') },
+      'All jobs of the signed-in person (newest first) with `queue_position` and the length of both queues. ' +
+      'All jobs of all people: `GET /api/admin/jobs`.',
+    responses: { 200: jsonContent(JobListSchema, 'Jobs and queues') },
   }),
   async (c) => {
     const user = c.get('user');
@@ -54,13 +54,13 @@ app.openapi(
     method: 'post',
     path: '/api/jobs',
     tags,
-    summary: 'Auftrag einreichen',
+    summary: 'Submit a job',
     description:
-      'Mit API-Token eingereichte Aufträge (`via_api: true`) sind nachrangig: Sie kommen ans Ende der ' +
-      'Warteschlange des gewählten Druckers, und neue Aufträge aus der App reihen sich vor ihnen ein (hinter den ' +
-      'letzten wartenden App-Auftrag). Dateien danach per `PUT …/files`. Admins bekommen eine Push-Benachrichtigung.',
+      'Jobs submitted with an API token (`via_api: true`) have lower priority: they go to the end of the queue ' +
+      'of the chosen printer, and new jobs from the app line up in front of them (behind the last waiting job ' +
+      'from the app). Files afterwards through `PUT …/files`. Admins get a push notification.',
     request: { body: jsonBody(JobCreateSchema) },
-    responses: { 201: jsonContent(JobSchema, 'Neuer Auftrag'), 400: errorResponses[400] },
+    responses: { 201: jsonContent(JobSchema, 'New job'), 400: errorResponses[400] },
   }),
   async (c) => {
     const viaApi = c.get('authMethod') === 'token';
@@ -75,10 +75,10 @@ app.openapi(
     method: 'get',
     path: '/api/jobs/{id}',
     tags,
-    summary: 'Auftrag ansehen',
-    description: 'Eigene Aufträge; Admins alle. Fremde Aufträge → 404.',
+    summary: 'Get a job',
+    description: 'Own jobs; admins all of them. Jobs of others → 404.',
     request: { params: IdParamSchema },
-    responses: { 200: jsonContent(JobSchema, 'Der Auftrag'), 404: errorResponses[404] },
+    responses: { 200: jsonContent(JobSchema, 'The job'), 404: errorResponses[404] },
   }),
   async (c) => c.json(await getVisibleJob(c.env.DB, c.get('user'), c.req.valid('param').id), 200),
 );
@@ -88,11 +88,11 @@ app.openapi(
     method: 'patch',
     path: '/api/jobs/{id}',
     tags,
-    summary: 'Auftrag ändern',
-    description: 'Besitzer nur, solange der Auftrag wartet; Admins immer. `links` wird komplett ersetzt.',
+    summary: 'Change a job',
+    description: 'Owners only while the job is waiting; admins always. `links` is replaced as a whole.',
     request: { params: IdParamSchema, body: jsonBody(JobPatchSchema) },
     responses: {
-      200: jsonContent(JobSchema, 'Geänderter Auftrag'),
+      200: jsonContent(JobSchema, 'Changed job'),
       400: errorResponses[400],
       403: forbiddenResponse,
       404: errorResponses[404],
@@ -109,15 +109,15 @@ app.openapi(
     method: 'delete',
     path: '/api/jobs/{id}',
     tags,
-    summary: 'Auftrag zurückziehen oder löschen',
+    summary: 'Withdraw or delete a job',
     description:
-      'Besitzer: nur solange er wartet (zurückziehen). Danach bleibt er dauerhaft im Archiv; nur Admins können ' +
-      'ihn noch löschen. Löscht auch alle Dateien und den Verlauf.',
+      'Owners: only while it is waiting (withdraw). After that it stays in the archive for good; only admins can ' +
+      'still delete it. Also deletes all its files and its history.',
     request: { params: IdParamSchema },
     responses: {
-      204: { description: 'Gelöscht' },
+      204: { description: 'Deleted' },
       403: {
-        description: 'Wartet nicht mehr (`forbidden`)',
+        description: 'No longer waiting (`forbidden`)',
         content: errorContent,
       },
       404: errorResponses[404],
@@ -132,7 +132,7 @@ app.openapi(
 
 // --- Verlauf ---------------------------------------------------------------------------------------------
 
-const eventTags = ['Verlauf'];
+const eventTags = ['History'];
 const EventParamsSchema = z.object({
   id: z.coerce.number().int().positive().meta({ example: 7 }),
   eventId: z.coerce.number().int().positive().meta({ example: 12 }),
@@ -143,10 +143,10 @@ app.openapi(
     method: 'get',
     path: '/api/jobs/{id}/events',
     tags: eventTags,
-    summary: 'Verlauf eines Auftrags',
-    description: 'Nachrichten und Statuswechsel, älteste zuerst. Als gelesen markieren: `POST …/read`.',
+    summary: 'History of a job',
+    description: 'Messages and status changes, oldest first. Mark as read: `POST …/read`.',
     request: { params: IdParamSchema },
-    responses: { 200: jsonContent(JobEventListSchema, 'Verlauf'), 404: errorResponses[404] },
+    responses: { 200: jsonContent(JobEventListSchema, 'History'), 404: errorResponses[404] },
   }),
   async (c) => {
     const job = await getVisibleJob(c.env.DB, c.get('user'), c.req.valid('param').id);
@@ -159,12 +159,11 @@ app.openapi(
     method: 'post',
     path: '/api/jobs/{id}/comments',
     tags: eventTags,
-    summary: 'Nachricht schreiben',
-    description:
-      'Besitzer und Admins, in jedem Status. Die anderen Beteiligten bekommen eine Push-Benachrichtigung.',
+    summary: 'Write a message',
+    description: 'Owners and admins, in every status. The other participants get a push notification.',
     request: { params: IdParamSchema, body: jsonBody(CommentCreateSchema) },
     responses: {
-      201: jsonContent(JobEventSchema, 'Neue Nachricht'),
+      201: jsonContent(JobEventSchema, 'New message'),
       400: errorResponses[400],
       404: errorResponses[404],
     },
@@ -184,12 +183,12 @@ app.openapi(
     method: 'delete',
     path: '/api/jobs/{id}/comments/{eventId}',
     tags: eventTags,
-    summary: 'Nachricht löschen',
-    description: 'Eigene Nachrichten; Admins alle. Statuswechsel bleiben.',
+    summary: 'Delete a message',
+    description: 'Own messages; admins all of them. Status changes stay.',
     request: { params: EventParamsSchema },
     responses: {
-      204: { description: 'Gelöscht' },
-      403: { description: 'Fremde Nachricht (`forbidden`)', content: errorContent },
+      204: { description: 'Deleted' },
+      403: { description: "Someone else's message (`forbidden`)", content: errorContent },
       404: errorResponses[404],
     },
   }),
@@ -207,10 +206,10 @@ app.openapi(
     method: 'post',
     path: '/api/jobs/{id}/read',
     tags: eventTags,
-    summary: 'Als gelesen markieren',
-    description: 'Setzt den Lesestand der angemeldeten Person (`unread_count`). Geht nie zurück.',
+    summary: 'Mark as read',
+    description: 'Sets how far the signed-in person has read (`unread_count`). Never goes back.',
     request: { params: IdParamSchema, body: jsonBody(ReadMarkSchema) },
-    responses: { 204: { description: 'Gespeichert' }, 404: errorResponses[404] },
+    responses: { 204: { description: 'Saved' }, 404: errorResponses[404] },
   }),
   async (c) => {
     const user = c.get('user');

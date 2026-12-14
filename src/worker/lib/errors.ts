@@ -6,7 +6,7 @@
 import { API_MESSAGES, type ApiMessages, type Msg } from '../../shared/i18n/api';
 import type { ErrorCode, ErrorResponse } from '../../shared/schemas';
 
-export type ErrorStatus = 400 | 401 | 403 | 404 | 409 | 411 | 413 | 415 | 429 | 500 | 502;
+export type ErrorStatus = 400 | 401 | 403 | 404 | 409 | 411 | 413 | 415 | 429 | 500;
 
 export type ErrorDetail = { path: string; message: Msg };
 

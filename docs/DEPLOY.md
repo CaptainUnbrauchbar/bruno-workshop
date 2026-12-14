@@ -1,228 +1,278 @@
-# Deploy – Druckwarteschlange auf Cloudflare
+# Deploy – Print Queue on Cloudflare
 
-Die App läuft als ein Cloudflare Worker (API + App) mit D1 (Datenbank) und R2 (Dateien). Der kostenlose
-Workers-Plan reicht für eine Freundesgruppe. Alle Befehle im Projektordner ausführen. Secrets braucht die App
-keine: Nutzer und PINs stehen in D1, die Schlüssel für Push-Benachrichtigungen erzeugt sie beim ersten Bedarf
-selbst. Nur für die Anbindung an die Inventar-App kann ein Token dazukommen (siehe unten).
+The app runs as one Cloudflare Worker (API + app) with D1 (database) and R2 (two buckets: the files of the jobs
+and the photos of the inventory). The free Workers plan is enough for a group of friends. Run all commands in the
+project folder. The app needs no secrets: users and PINs are in D1, and it generates the keys for push
+notifications itself when they are first needed.
 
-## Einmalig einrichten
+If you already run version 1 together with the separate inventory app, read
+[Coming from two apps](#coming-from-two-apps) first.
 
-1. **Anmelden** (öffnet den Browser):
+## First-time setup
+
+1. **Sign in** (opens the browser):
 
    ```bash
    npx wrangler login
    ```
 
-2. **Datenbank anlegen** und die ausgegebene `database_id` in `wrangler.jsonc` beim Binding `DB` statt
-   `local-placeholder` eintragen. Die Frage, ob Wrangler die Konfiguration selbst ergänzen soll, mit **Nein**
-   beantworten: Es würde einen zweiten Eintrag anhängen, statt den Platzhalter zu ersetzen.
+2. **Create the database** and put the `database_id` it prints into `wrangler.jsonc` at the binding `DB`, in
+   place of the one there (that one belongs to the author's instance and only works in that account). Answer
+   Wrangler's question whether it should add the configuration itself with **No**: it would append a second
+   entry instead of replacing the existing one.
 
    ```bash
    npx wrangler d1 create printqueue
    ```
 
-3. **Bucket für Dateien anlegen** (R2 muss im Cloudflare-Dashboard einmal aktiviert sein). Auch hier die Frage
-   nach dem Ergänzen der Konfiguration mit **Nein** beantworten, `FILES` steht schon in `wrangler.jsonc`:
+3. **Create the two buckets** (R2 has to be activated once in the Cloudflare dashboard). Answer the question
+   about adding the configuration with **No** here as well; `FILES` and `IMAGES` are in `wrangler.jsonc`
+   already:
 
    ```bash
-   npx wrangler r2 bucket create printqueue-files
+   npx wrangler r2 bucket create printqueue-files    # files of the jobs, backups
+   npx wrangler r2 bucket create inventory-images    # photos of the inventory
    ```
 
-4. **Tabellen anlegen:**
+4. **Create the tables:**
 
    ```bash
    npx wrangler d1 migrations apply printqueue --remote
    ```
 
-5. **Ersten Admin anlegen.** Das Skript fragt die PIN verdeckt ab (empfohlen: 6 Ziffern):
+5. **Create the first admin.** The script asks for the PIN or password without showing it (at least 8
+   characters for admins):
 
    ```bash
-   npm run user:create -- --name "Dein Name" --admin --remote
+   npm run user:create -- --name "Your name" --admin --remote
    ```
 
-6. **Veröffentlichen.** Ohne Inventar-App vorher in `wrangler.jsonc` den Block `services` löschen und
-   `INVENTORY_URL` leeren – sonst sucht Wrangler den Worker `inventory-app` im Konto und bricht ab. Eigene
-   Akzentfarbe: siehe [README](../README.md#anpassen).
+6. **Publish.** Your own language, names and accent colour: see [README](../README.md#configure).
 
    ```bash
    npm run deploy
    ```
 
-   Wrangler zeigt die Adresse, z. B. `https://printing-queue-app.<dein-name>.workers.dev`. Die lokalen
-   Beispieldaten werden nicht hochgeladen.
+   Wrangler shows the address, for example `https://printing-queue-app.<your-subdomain>.workers.dev`. The local
+   sample data is not uploaded.
 
-7. **Filament aus der Inventar-App (optional)** – siehe [Inventar-App anbinden](#inventar-app-anbinden).
+7. **Invite friends:** sign in to the app → **Users** → **New**. Enter a name, generate a PIN with “Random”,
+   “Create account” and pass on the details shown (address, name, PIN).
 
-8. **Freunde einladen:** In der App anmelden → **Nutzer** → **Neu**. Name eingeben, PIN per „Zufall“ erzeugen,
-   „Zugang anlegen“ und die angezeigten Zugangsdaten (Adresse, Name, PIN) weitergeben.
+8. **Fill the inventory (admins):** **Inventory** → “Add first item”. A new database has ten starter categories
+   (Schrauben, Muttern … Filament, Sonstiges); their names and fields are German data and can be changed under
+   Inventory › Categories. As soon as a filament spool with something left is in the inventory, the job form
+   offers the materials and colours in stock; until then it offers the usual materials with typical prices.
 
-Eigene Domain: Cloudflare-Dashboard → Workers → `printing-queue-app` → Einstellungen → Domains.
+Your own domain: Cloudflare dashboard → Workers → `printing-queue-app` → Settings → Domains.
 
-## Inventar-App anbinden
+## The address in the QR labels
 
-Die Filamentauswahl zeigt dann die vorrätigen Spulen mit Farbe, Rest und Preis je kg, und beim Fertigmelden lässt
-sich der Verbrauch direkt von der Spule abziehen. Ohne Anbindung funktioniert alles mit typischen Preisen.
+The QR codes of the inventory contain the full address (`…/item/12`). **Before you print the first labels**
+decide under which address the app will run for good:
 
-Den Code der Inventar-App gibt es als Git-Submodul unter `inventory-app/` (`git submodule update --init`); wie sie
-eingerichtet und deployt wird, steht dort in `docs/DEPLOY.md`.
+- If it stays at `*.workers.dev`, there is nothing to do: the labels take the address of the app.
+- With a domain of your own set `"PUBLIC_BASE_URL": "https://print.example.com"` in `wrangler.jsonc` and deploy
+  again. Then all labels point to that address, wherever they are printed from.
 
-Der Service Binding `INVENTORY` auf den Worker `inventory-app` steht schon in `wrangler.jsonc` (zwei Worker im
-selben Konto erreichen sich über `workers.dev` nicht per normalem Abruf, Fehler 1042). Heißt der Inventar-Worker
-anders, dort `service` anpassen. Voraussetzung: Die Inventar-App ist im selben Cloudflare-Konto deployt.
+The scanner in the app recognises labels whatever host they name. A change of address therefore does not make
+old labels useless, as long as you read them with the scanner of the app.
 
-1. **Adresse eintragen:** In `wrangler.jsonc` unter `vars`:
-   `"INVENTORY_URL": "https://inventory-app.<dein-name>.workers.dev"` (ohne `/` am Ende).
-2. **Token:** Das `API_TOKEN` der Inventar-App als Secret hinterlegen. Cloudflare zeigt Secrets nicht wieder an:
-   Ist der Wert verloren, in der Inventar-App ein neues setzen (ersetzt das alte, Skripte mit dem alten Token
-   brauchen dann das neue):
+## On the phone
 
-   ```bash
-   # nur falls nötig, im Ordner der Inventar-App:
-   node -e "console.log(crypto.randomBytes(32).toString('base64url'))"
-   npx wrangler secret put API_TOKEN
-   # in diesem Projektordner, denselben Wert einfügen:
-   npx wrangler secret put INVENTORY_API_TOKEN
-   ```
+1. Open the address in Chrome (Android) or Safari (iPhone) and sign in. The device stays signed in as long as it
+   is used at least every 180 days.
+2. Android: Chrome menu → **Install app**. iPhone: Share → **Add to Home Screen**.
+3. Press the icon for a while (Android): shortcut “New job”.
+4. **Notifications:** switch them on in the app under **More › Notifications** (or through the hint on “My
+   jobs”) and check with “Send test message”. On the iPhone that only works in the installed app (iOS 16.4 or
+   newer), not in an ordinary Safari tab. You are notified about status changes, new messages and (admins) new
+   jobs.
 
-3. **`npm run deploy`.** In der Ausgabe stehen unter den Bindings `env.INVENTORY (inventory-app)` und
-   `env.INVENTORY_URL`.
-4. **Prüfen:** Neuer Auftrag → 3D-Druck → Bei „Material“ stehen nur Materialien, die vorrätig sind, und die
-   Farb-Vorschläge passen zum gewählten Material (Änderungen im Inventar nach spätestens 1 Minute). Der Button
-   „Vorhandene Filamentrolle wählen“ öffnet die Liste aller Spulen mit Rest über 0 g; eine gewählte Spule ersetzt
-   Material und Farbe und zeigt unter der Preisschätzung ihr Foto aus dem Inventar (falls dort eins hinterlegt ist).
-   Abziehen: Als Admin im Auftrag „Abholbereit“ wählen, Spule und Gramm prüfen, „Vom Inventar abziehen“.
-
-Preise je kg kommen aus dem Spulenpreis der Inventar-App (Feld „Preis“, ab deren Migration `0006`); ohne Preis
-rechnet die App mit typischen Marktpreisen.
-
-Lokal: `.dev.vars.example` nach `.dev.vars` kopieren. Die Inventar-App läuft auf Port 5173, diese auf 5174;
-an `localhost` geht die App direkt, nicht über den Service Binding.
-
-## Auf dem Handy installieren
-
-1. Adresse in Chrome (Android) bzw. Safari (iPhone) öffnen und anmelden. Das Gerät bleibt angemeldet, solange
-   es mindestens alle 180 Tage benutzt wird.
-2. Android: Chrome-Menü → **App installieren**. iPhone: Teilen → **Zum Home-Bildschirm**.
-3. Lange auf das Symbol drücken (Android): Kurzbefehl „Neuer Auftrag“.
-4. **Benachrichtigungen:** In der App unter **Mehr › Benachrichtigungen** einschalten (oder über den Hinweis auf
-   „Meine Aufträge“) und mit „Testnachricht schicken“ prüfen. Auf dem iPhone geht das nur in der installierten
-   App (iOS 16.4 oder neuer), nicht im normalen Safari-Tab. Benachrichtigt wird bei Statuswechseln, neuen
-   Nachrichten und (Admins) neuen Aufträgen.
+Offline the app shows what was loaded last (jobs, for admins also the inventory with its photos). Changes need a
+connection. The QR scanner needs the camera and therefore HTTPS.
 
 ## Updates
 
-Am einfachsten über ein Release (siehe unten): Tag pushen, GitHub Actions spielt die Migrationen ein und deployt.
-Von Hand geht es so:
-
-```bash
-npm run deploy
-```
-
-Offene Apps zeigen danach „Neue Version verfügbar – Neu laden“. Neue Migrationen **vorher** einspielen:
+The easiest way is a release (see below): push a tag, and GitHub Actions applies the migrations and deploys. By
+hand it goes like this – new migrations **first**, then the code:
 
 ```bash
 npx wrangler d1 migrations apply printqueue --remote
 npm run deploy
 ```
 
-Version 2 (Verlauf, Push, API-Tokens, Filament, Aufbewahrungsfrist) bringt Migration `0002`: Sie macht aus den
-bisherigen Admin-Nachrichten den ersten Eintrag im Verlauf. Der tägliche Cron-Trigger wird mit dem Deploy aktiv.
-Migration `0003` (nachrangige API-Aufträge) ergänzt die Spalte `jobs.via_api`; bestehende Aufträge gelten als
-App-Aufträge. Ohne sie schlägt jede Auftragsabfrage der neuen Version fehl – also unbedingt vor dem Deploy.
+Open apps then show “New version available – Reload”.
 
-## Releases (automatisch per Tag)
+Version 2 brings migration `0005_inventory`: it creates the tables of the inventory (`locations`, `categories`,
+`items`) with the starter categories and changes nothing in the existing data. Without it the inventory, the
+export and the weekly backup fail – so apply it before the deploy.
 
-Jeder Tag `v*`, der nach GitHub gepusht wird, startet `.github/workflows/release.yml`: Version prüfen, Formatierung
-und Tests, D1-Migrationen einspielen, bauen und auf Cloudflare deployen, danach ein GitHub-Release mit der
-Tag-Nachricht anlegen. Schlägt ein Schritt fehl, wird nicht deployt und es entsteht kein Release. Den Fortschritt
-zeigt der Reiter **Actions** im Repo (oder `gh run watch`).
+## Releases (automatically by tag)
 
-### Einmalig: Cloudflare-Zugang als GitHub-Secret
+Every tag `v*` pushed to GitHub starts `.github/workflows/release.yml`: check the version, formatting and tests,
+apply the D1 migrations, build and deploy to Cloudflare, then create a GitHub release with the tag message. If a
+step fails, nothing is deployed and no release is created. The tab **Actions** of the repo shows the progress
+(or `gh run watch`).
 
-1. **API-Token erstellen:** Cloudflare-Dashboard → oben rechts Profil → **API Tokens** → **Create Token** →
-   Vorlage **„Edit Cloudflare Workers“** → **Use template**. Unter *Permissions* mit **+ Add more** die Zeile
-   **Account · D1 · Edit** ergänzen (für die Migrationen). Bei *Account Resources* dein Konto wählen, bei
-   *Zone Resources* „All zones“. **Continue to summary** → **Create Token** und den Token kopieren – Cloudflare
-   zeigt ihn nur einmal.
-2. **Account-ID nachsehen:** `npx wrangler whoami` (Spalte „Account ID“) oder im Dashboard unter
-   **Workers & Pages** rechts.
-3. **Bei GitHub hinterlegen:** Repo → **Settings** → **Secrets and variables** → **Actions** →
-   **New repository secret**, zweimal: `CLOUDFLARE_API_TOKEN` (der Token) und `CLOUDFLARE_ACCOUNT_ID` (die ID).
-   Alternativ im Projektordner – `gh` fragt den Wert verdeckt ab:
+### Once: Cloudflare access as a GitHub secret
+
+1. **Create an API token:** Cloudflare dashboard → profile at the top right → **API Tokens** → **Create Token** →
+   template **“Edit Cloudflare Workers”** → **Use template**. Under *Permissions* add the line
+   **Account · D1 · Edit** with **+ Add more** (for the migrations). Choose your account under *Account
+   Resources* and “All zones” under *Zone Resources*. **Continue to summary** → **Create Token** and copy the
+   token – Cloudflare shows it only once.
+2. **Look up the account ID:** `npx wrangler whoami` (column “Account ID”) or in the dashboard under
+   **Workers & Pages** on the right.
+3. **Store them at GitHub:** repo → **Settings** → **Secrets and variables** → **Actions** →
+   **New repository secret**, twice: `CLOUDFLARE_API_TOKEN` (the token) and `CLOUDFLARE_ACCOUNT_ID` (the ID).
+   Or in the project folder – `gh` asks for the value without showing it:
 
    ```bash
    gh secret set CLOUDFLARE_API_TOKEN
    gh secret set CLOUDFLARE_ACCOUNT_ID
    ```
 
-**Eigene Sprache, Namen oder Farbe** (wie in `app.config.local.json`, siehe README „Anpassen“): Repo →
-**Settings** → **Secrets and variables** → **Actions** → Reiter **Variables** → **New repository variable**
-`APP_CONFIG_JSON` mit dem JSON, z. B. `{"language": "de", "shortName": "Mein Drucker"}`. Ohne Variable gelten die
-Werte aus `app.config.ts` (Standardsprache Englisch). Oder im Projektordner:
-`gh variable set APP_CONFIG_JSON --body '{"language": "de", "shortName": "Mein Drucker"}'`.
+**Your own language, names or colour** (as in `app.config.local.json`, see README “Configure”): repo →
+**Settings** → **Secrets and variables** → **Actions** → tab **Variables** → **New repository variable**
+`APP_CONFIG_JSON` with the JSON, for example `{"language": "de", "shortName": "My printer"}`. Without the variable
+the values of `app.config.ts` apply (default language English). Or in the project folder:
+`gh variable set APP_CONFIG_JSON --body '{"language": "de", "shortName": "My printer"}'`.
 
-Der Token hat nur die Rechte der Vorlage plus D1, also z. B. keinen Zugriff auf DNS oder Abrechnung. Geht er verloren
-oder wird er nicht mehr gebraucht, im Dashboard unter **API Tokens** löschen (und bei Bedarf neu anlegen).
-Forks bekommen die Secrets nicht – deren Tags deployen nirgendwohin.
+The token only has the rights of the template plus D1, so for example no access to DNS or billing. If it gets
+lost or is no longer needed, delete it in the dashboard under **API Tokens** (and create a new one if needed).
+Forks do not get the secrets – their tags deploy nowhere.
 
-### Release erstellen
+### Create a release
 
-Die Version in `package.json` muss zum Tag passen, sonst bricht der Workflow ab:
-
-```bash
-npm version 1.1.0 --no-git-tag-version          # package.json + package-lock.json
-git commit -am "chore: Version 1.1.0"
-git tag -a v1.1.0 -m "Kurze Beschreibung der Änderungen"
-git push origin main v1.1.0
-```
-
-Neue Migrationen spielt der Workflow vor dem Deploy ein; Migrationen, die Daten löschen, vorher prüfen.
-
-## Admin-PIN vergessen
+The version in `package.json` must match the tag, otherwise the workflow stops:
 
 ```bash
-npm run user:create -- --name "Dein Name" --admin --remote
+npm version 2.1.0 --no-git-tag-version          # package.json + package-lock.json
+git commit -am "chore: version 2.1.0"
+git tag -a v2.1.0 -m "Short description of the changes"
+git push origin main v2.1.0
 ```
 
-Setzt die PIN neu, aktiviert das Konto, hebt eine Login-Sperre des Namens auf und meldet alle Geräte dieser
-Person ab.
+The workflow applies new migrations before the deploy; check migrations that delete data beforehand.
 
-## Handy-Test vor dem Deploy (optional)
+## Coming from two apps
 
-Ein Cloudflare-Quick-Tunnel macht den lokalen Dev-Server über eine zufällige `https://….trycloudflare.com`-Adresse
-erreichbar (`vite.config.ts` erlaubt diese Hosts):
+This section is only for an installation that ran version 1 of the print queue next to the separate inventory
+app. Version 2 is one app at the address of the print queue; the inventory is a section of it that only admins
+see. The steps bring the data of the old inventory over; after them the old app is no longer needed.
+
+What changes:
+
+| | Before | With version 2 |
+| --- | --- | --- |
+| Address of the inventory | its own | the address of the print queue, under **Inventory** |
+| Sign-in | a password of its own | the accounts of the print queue; the inventory is for admins |
+| Token for scripts and agents | `inv_…` | `pq_…` of an admin account (More › For scripts and AI agents) |
+| API paths | `/api/items…`, `/api/locations…`, `/api/categories…`, `/api/images/:key` | `/api/admin/inventory/items…`, `…/locations…`, `…/categories…`, `…/images/:key` |
+| Export and backups | `/api/export`, `/api/backups…` | part of `/api/admin/export` and `/api/admin/backups…` |
+| Photos | bucket `inventory-images` | the same bucket, bound to the merged app – nothing is copied |
+
+**Before the release**
+
+- Version 2 is the first one with two languages, and the default is English. If the instance should stay German,
+  set `"language": "de"` in the GitHub variable `APP_CONFIG_JSON` (see
+  [Releases](#releases-automatically-by-tag)) before you push the tag.
+- The merged Worker binds the bucket of the old inventory app as `IMAGES`. It has to be in the same Cloudflare
+  account; if yours is not called `inventory-images`, change `bucket_name` in `wrangler.jsonc`. If the release
+  fails at this bucket, check that the Cloudflare API token may use it (a token limited to single buckets needs
+  this one added).
+- Admins who sign in with a PIN shorter than 8 characters keep getting in. Every new PIN or password of an admin
+  needs at least 8 characters from now on.
+
+**The steps**
+
+1. **Release version 2.** The workflow applies migration `0005_inventory` and deploys. The inventory of the
+   merged app is empty now, apart from the starter categories. Until the import, the filament choice of the job
+   form therefore offers its basic materials with typical prices, and no spool can be chosen – so do not let
+   much time pass between this step and the import.
+2. **Export in the old app:** More › “Download current state” (in German „Aktuellen Stand herunterladen“), or
+   `GET /api/export` with one of its tokens. From now on change nothing in the old app any more.
+3. **Import in the merged app:** sign in as an admin → **More › Inventory › Import & restore** → “Choose file”. The
+   screen shows what is in the file and what will happen; “Import” takes the rows over. Numbers and dates stay
+   as they are in the file, so printed QR labels and the spools chosen in jobs still fit. Afterwards new items
+   and locations get numbers at least 1000 above the highest imported one, so that no number of a deleted row is
+   ever handed out again.
+4. **Check:** compare the three counts on the screen (locations, categories, items) with the old app. Open a few
+   items with photos. Open “New job”: the materials in stock and “Choose an existing filament spool” are there.
+   Scan a printed label with **Inventory › Scan**.
+5. **Retire the old app:** give scripts and agents a `pq_` token of an admin and the new paths
+   ([AGENT.md](AGENT.md)). Remove installed copies of the old app from the phones – they would keep showing it
+   from their cache. Then the old Worker can go and, once you are sure, its D1 database.
+   **Do not delete the bucket `inventory-images`:** the merged app serves the photos from it.
+
+Good to know:
+
+- Nothing in these steps changes the old app or its database. As long as you have not deleted them, you can
+  export and import again; an import replaces the inventory of the merged app as a whole (the screen asks first).
+- Labels printed by the old app contain its address. The scanner in the merged app reads them all the same,
+  because only the path counts; the camera app of the phone would open the old address. If the old app had
+  `PUBLIC_BASE_URL` set, decide what new labels should carry
+  ([The address in the QR labels](#the-address-in-the-qr-labels)).
+- The weekly backups of the old app stay in the bucket `inventory-images` under `backups/`. The merged app does
+  not list them; each of them is an export file the import accepts.
+
+## Forgot the admin PIN
+
+```bash
+npm run user:create -- --name "Your name" --admin --remote
+```
+
+Sets a new PIN, activates the account, lifts a sign-in lock of that name and signs out all devices of that
+person.
+
+## Phone test before the deploy (optional)
+
+A Cloudflare quick tunnel makes the local dev server reachable under a random `https://….trycloudflare.com`
+address (`vite.config.ts` allows these hosts). Camera and installation need HTTPS, so this is also the way to
+try the scanner:
 
 ```bash
 npx cloudflared tunnel --url http://localhost:5174
 ```
 
-Lokal gelten die Seed-Zugänge aus `db/seed.sql` (z. B. Admin / 1234). Solange der Tunnel läuft, kann sich jeder
-mit der Adresse damit anmelden – nur kurz nutzen.
+Locally the accounts of the sample data in `db/seed.sql` apply (for example Admin / 1234). While the tunnel runs,
+anyone with the address can sign in with them – use it only briefly.
 
-## Daten und Speicher
+## Data and storage
 
-- **Aufbewahrung:** Ein täglicher Cron-Trigger (3:30 UTC) löscht die Dateien abgeholter und abgelehnter Aufträge
-  nach 90 Tagen. Die Aufträge selbst bleiben mit Verlauf dauerhaft im Archiv. Von Hand: im Auftrag „Dateien jetzt
-  löschen“ oder unter **Mehr › Speicher & Backups**.
-- **Backups:** Sonntags legt derselbe Cron-Lauf ein JSON-Backup (Nutzer ohne PINs, Aufträge, Verlauf; keine
-  Dateien) in R2 unter `backups/` ab, die neuesten 5 bleiben. Liste, Download und „Jetzt sichern“ unter
-  **Mehr › Speicher & Backups**. Lokal auslösen: `POST http://localhost:5174/cdn-cgi/local/explorer/api/local/scheduled?worker=printing-queue-app`
-  mit Body `{"cron":"30 3 * * *"}`.
-- **D1 Time Travel:** Cloudflare kann die Datenbank auf jede Minute der letzten 7 Tage zurücksetzen
-  (`npx wrangler d1 time-travel restore printqueue --timestamp=…`). Achtung: setzt die ganze DB zurück.
-- **R2:** Im Gratis-Tarif 10 GB. STL-Dateien können groß sein (bis 50 MB je Datei).
+- **Retention:** a daily cron trigger (3:30 UTC) deletes the files of picked-up and rejected jobs after 90 days.
+  The jobs themselves stay in the archive for good, with their history. By hand: “Delete files now” in the job,
+  or under **More › Storage & backups**.
+- **Backups:** on Sundays the same cron run stores a JSON backup in R2 under `backups/` (users without PINs,
+  jobs, history and the inventory; no files, no photos); the newest 5 stay. List, download and “Back up now”
+  under **More › Storage & backups**, where “Download current state as JSON” gives the same content at once.
+  Trigger it locally: `POST http://localhost:5174/cdn-cgi/local/explorer/api/local/scheduled?worker=printing-queue-app`
+  with the body `{"cron":"30 3 * * *"}`.
+- **Restoring the inventory:** **More › Inventory › Import & restore** takes such a backup or export and replaces
+  locations, categories and items with its content (the jobs and users in the file are ignored). Numbers stay,
+  photos are not touched.
+- **Photos of the inventory** are in the bucket `inventory-images` and in no JSON backup; a deleted photo is
+  gone.
+- **D1 Time Travel:** Cloudflare can reset the database to any minute of the last 7 days
+  (`npx wrangler d1 time-travel restore printqueue --timestamp=…`). Careful: it resets the whole database.
+- **R2:** 10 GB on the free plan. STL files can be large (up to 50 MB each).
 
-## Fehlersuche
+## Troubleshooting
 
-| Meldung | Ursache |
+| Message | Cause |
 |---|---|
-| Login-Seite zeigt „Noch kein Zugang angelegt“ | Schritt 5 fehlt |
-| `no such table: users` | Migrationen fehlen: Schritt 4 |
-| `databaseId => Invalid uuid` bei Schritt 4 | In `wrangler.jsonc` steht beim Binding `DB` noch `local-placeholder`. Echte ID dort eintragen und von Wrangler angehängte Zusatzeinträge (`"remote": true`) löschen |
-| Login klappt, aber sofort wieder abgemeldet | Seite über `http://` statt `https://` geöffnet (Cookie ist `Secure`; lokal ist `localhost` erlaubt) |
-| „Zu viele Fehlversuche“ | 5 falsche PINs je Name oder 10 je Adresse in 15 Minuten, 20 je Name in 24 Stunden oder 30 insgesamt in 15 Minuten. Bestehende Anmeldungen laufen weiter. Sofort entsperren: Admin vergibt eine neue PIN (bzw. `npm run user:create` für den Admin) |
-| „Vorhandene Filamentrolle wählen“ fehlt, alle Materialien statt nur der vorrätigen | `INVENTORY_URL` leer, Inventar-App nicht erreichbar (Service Binding?) oder Token falsch (`INVENTORY_API_TOKEN`) – das Formular nennt den Grund. Spulen mit 0 g Rest werden nicht angezeigt |
-| Keine Benachrichtigungen | Unter Mehr › Benachrichtigungen ein-/ausschalten, Testnachricht schicken; iPhone nur als installierte App |
-| Upload bricht bei großen Dateien ab | Limit 50 MB je 3D-Modell, 25 MB je PDF |
+| The sign-in page shows “No account set up yet” | Step 5 is missing |
+| `no such table: users` | Migrations are missing: step 4 |
+| `no such table: items` after an update by hand | Migration `0005_inventory` is missing: see [Updates](#updates) |
+| Wrangler does not find the database when migrating or deploying | `wrangler.jsonc` still has the `database_id` of another account: step 2. Delete extra entries Wrangler appended (`"remote": true`) |
+| The deploy fails at the bucket `inventory-images` | The bucket does not exist in this account (step 3), or the Cloudflare API token may not use it |
+| Sign-in works, but you are signed out again at once | The page was opened with `http://` instead of `https://` (the cookie is `Secure`; locally `localhost` is allowed) |
+| “Too many failed attempts” | 5 wrong PINs per name or 10 per address in 15 minutes, 20 per name in 24 hours, or 30 over all in 15 minutes. Devices that are signed in keep working. Unlock at once: the admin sets a new PIN (or `npm run user:create` for the admin) |
+| “Admins only” instead of the inventory | The account is not an admin: Users → role “Admin” (needs a new PIN of at least 8 characters) |
+| The job form offers all the usual materials instead of those in stock; “Choose an existing filament spool” is missing | The inventory holds no filament spool with something left (spools with 0 g are not offered) – or, coming from two apps, the import has not been done yet |
+| The camera of the scanner does not start | No HTTPS, or camera access is denied in the site settings of the browser. The number can be entered by hand |
+| No notifications | Switch them off and on under More › Notifications, send a test message; iPhone only as the installed app |
+| An upload breaks off with large files | Limit 50 MB per 3D model, 25 MB per PDF |
 
-Logs: Cloudflare-Dashboard → Workers → `printing-queue-app` → Logs (Observability ist eingeschaltet).
+Logs: Cloudflare dashboard → Workers → `printing-queue-app` → Logs (observability is switched on).

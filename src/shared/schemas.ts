@@ -4,7 +4,9 @@
 import { z } from 'zod';
 import type { ValidationKey } from './i18n/api';
 import { LANGUAGES } from './i18n/core';
+import { InventoryExportSchema } from './inventory/schemas';
 import {
+  ADMIN_PIN_MIN,
   COLOR_MODES,
   FILE_KINDS,
   JOB_STATUSES,
@@ -34,7 +36,6 @@ export const ErrorCodeSchema = z.enum([
   'unauthorized',
   'forbidden',
   'rate_limited',
-  'inventory_unavailable',
   'internal',
 ]);
 export type ErrorCode = z.infer<typeof ErrorCodeSchema>;
@@ -45,12 +46,12 @@ export const ErrorResponseSchema = z
       code: ErrorCodeSchema,
       message: z.string().meta({
         description:
-          'Für Menschen lesbare Meldung in der Sprache aus `Accept-Language`, sonst der Standardsprache',
+          'Human-readable message in the language from `Accept-Language`, otherwise in the default language',
       }),
       details: z
         .array(z.object({ path: z.string(), message: z.string() }))
         .optional()
-        .meta({ description: 'Nur bei `validation_error`: betroffene Felder' }),
+        .meta({ description: 'Only with `validation_error`: the fields concerned' }),
     }),
   })
   .meta({ id: 'Error' });
@@ -62,7 +63,7 @@ export type ErrorResponse = z.infer<typeof ErrorResponseSchema>;
 
 export const RoleSchema = z.enum(['admin', 'user']).meta({
   id: 'Role',
-  description: '`admin` sieht und verwaltet alle Aufträge und Nutzer, `user` nur die eigenen Aufträge',
+  description: '`admin` sees and manages all jobs and users, `user` only their own jobs',
 });
 export type Role = z.infer<typeof RoleSchema>;
 
@@ -73,7 +74,11 @@ export const PinSchema = z
   .min(PIN_MIN, msg('pin_too_short'))
   .max(PIN_MAX, msg('pin_too_long'))
   .regex(/^\S+$/, msg('pin_whitespace'))
-  .meta({ description: `${PIN_MIN}–${PIN_MAX} Zeichen ohne Leerzeichen, empfohlen 6 Ziffern` });
+  .meta({
+    description:
+      `${PIN_MIN}–${PIN_MAX} characters without spaces, 6 digits recommended. For admins at least ` +
+      `${ADMIN_PIN_MIN} characters (PIN or password).`,
+  });
 
 export const SessionUserSchema = z
   .object({ id: IdSchema, name: z.string(), role: RoleSchema })
@@ -85,12 +90,12 @@ export const UserSchema = z
     id: IdSchema,
     name: z.string(),
     role: RoleSchema,
-    active: z.boolean().meta({ description: 'Deaktivierte Nutzer können sich nicht anmelden' }),
+    active: z.boolean().meta({ description: 'Deactivated users cannot sign in' }),
     created_at: TimestampSchema,
     updated_at: TimestampSchema,
     last_login_at: TimestampSchema.nullable(),
-    job_count: z.number().int().min(0).meta({ description: 'Alle Aufträge der Person' }),
-    open_job_count: z.number().int().min(0).meta({ description: 'Wartend, im Druck oder abholbereit' }),
+    job_count: z.number().int().min(0).meta({ description: 'All jobs of the person' }),
+    open_job_count: z.number().int().min(0).meta({ description: 'Waiting, printing or ready for pickup' }),
   })
   .meta({ id: 'User' });
 export type User = z.infer<typeof UserSchema>;
@@ -109,7 +114,7 @@ export const UserPatchSchema = z
   .partial()
   .meta({
     id: 'UserPatch',
-    description: 'Neue PIN, Deaktivieren oder Rollenwechsel meldet alle Geräte der Person ab.',
+    description: 'A new PIN, deactivating or a change of role signs out all devices of the person.',
     example: { pin: '271828' },
   });
 export type UserPatch = z.infer<typeof UserPatchSchema>;
@@ -132,7 +137,7 @@ export type PinChange = z.infer<typeof PinChangeSchema>;
 
 export const LanguageSchema = z.enum(LANGUAGES, msg('language_invalid')).meta({
   id: 'Language',
-  description: '`en` = English, `de` = Deutsch',
+  description: '`en` = English, `de` = German',
 });
 
 export const AuthStatusSchema = z
@@ -140,12 +145,15 @@ export const AuthStatusSchema = z
     authenticated: z.boolean(),
     user: SessionUserSchema.nullable(),
     setup_required: z.boolean().meta({
-      description: '`true`: Es gibt noch keinen Nutzer (Ersteinrichtung per `npm run user:create`)',
+      description: '`true`: there is no user yet (first-time setup through `npm run user:create`)',
     }),
     language: LanguageSchema.nullable().meta({
-      description: 'Im Konto gewählte Sprache; `null` = Standard der Instanz (auch ohne Anmeldung)',
+      description:
+        'Language chosen in the account; `null` = the default of the instance (also without sign-in)',
     }),
-    default_language: LanguageSchema.meta({ description: 'Standardsprache der Instanz (app.config.ts)' }),
+    default_language: LanguageSchema.meta({
+      description: 'Default language of the instance (app.config.ts)',
+    }),
   })
   .meta({ id: 'AuthStatus' });
 export type AuthStatus = z.infer<typeof AuthStatusSchema>;
@@ -153,7 +161,7 @@ export type AuthStatus = z.infer<typeof AuthStatusSchema>;
 export const AccountPatchSchema = z
   .object({
     language: LanguageSchema.nullable().meta({
-      description: '`null` = wieder den Standard der Instanz nutzen',
+      description: '`null` = use the default of the instance again',
     }),
   })
   .meta({ id: 'AccountPatch', example: { language: 'de' } });
@@ -165,19 +173,18 @@ export type AccountPatch = z.infer<typeof AccountPatchSchema>;
 
 export const PrinterSchema = z.enum(PRINTERS).meta({
   id: 'Printer',
-  description:
-    '`3d` = 3D-Drucker, `paper` = normaler (Papier-)Drucker. Jeder Drucker hat eine eigene Warteschlange.',
+  description: '`3d` = 3D printer, `paper` = ordinary (paper) printer. Every printer has a queue of its own.',
 });
 
 export const JobStatusSchema = z.enum(JOB_STATUSES).meta({
   id: 'JobStatus',
   description:
-    '`queued` wartet, `printing` wird gedruckt, `done` abholbereit, `picked_up` abgeholt, `rejected` abgelehnt',
+    '`queued` waiting, `printing` being printed, `done` ready for pickup, `picked_up` picked up, `rejected` rejected',
 });
 
 export const FileKindSchema = z.enum(FILE_KINDS).meta({
   id: 'FileKind',
-  description: '`model` = STL/3MF/OBJ/STEP, `image` = Foto (WebP/JPEG), `document` = PDF',
+  description: '`model` = STL/3MF/OBJ/STEP, `image` = photo (WebP/JPEG), `document` = PDF',
 });
 
 export const ColorModeSchema = z.enum(COLOR_MODES).meta({ id: 'ColorMode' });
@@ -187,7 +194,7 @@ export const LinkSchema = z
     url: z.url({ protocol: /^https?$/, ...msg('link_protocol') }).max(2000, msg('link_too_long')),
     label: z.string().trim().max(100).nullable(),
   })
-  .meta({ id: 'Link', example: { url: 'https://www.printables.com/model/12345', label: 'Vorlage' } });
+  .meta({ id: 'Link', example: { url: 'https://www.printables.com/model/12345', label: 'Original model' } });
 export type Link = z.infer<typeof LinkSchema>;
 
 export const JobFileSchema = z
@@ -199,18 +206,17 @@ export const JobFileSchema = z
     content_type: z.string(),
     size: z.number().int().min(0).meta({ description: 'Bytes' }),
     created_at: TimestampSchema,
-    url: z.string().meta({ example: '/api/files/3/halterung.stl' }),
+    url: z.string().meta({ example: '/api/files/3/bracket.stl' }),
     volume_cm3: z
       .number()
       .nullable()
-      .meta({ description: 'Nur Modelle: Volumen (massiv) in cm³, im Browser berechnet' }),
+      .meta({ description: 'Models only: volume (solid) in cm³, computed in the browser' }),
     size_mm: z
       .tuple([z.number(), z.number(), z.number()])
       .nullable()
-      .meta({ description: 'Nur Modelle: Abmessungen X × Y × Z in mm', example: [42, 18, 12.5] }),
+      .meta({ description: 'Models only: dimensions X × Y × Z in mm', example: [42, 18, 12.5] }),
     deleted_at: TimestampSchema.nullable().meta({
-      description:
-        'Gelöscht (Aufbewahrungsfrist abgelaufen oder von Hand); die Datei ist dann nicht mehr abrufbar',
+      description: 'Deleted (retention period expired, or by hand); the file can then no longer be fetched',
     }),
   })
   .meta({ id: 'JobFile' });
@@ -238,37 +244,40 @@ export const JobSchema = z
     description: z.string(),
     links: z.array(LinkSchema),
     quantity: z.number().int().min(1),
-    material: z.string().nullable().meta({ description: 'Nur 3D: Wunschmaterial' }),
-    color: z.string().nullable().meta({ description: 'Nur 3D: Wunschfarbe' }),
-    color_hex: z.string().nullable().meta({ description: 'Nur 3D: Farbwert der gewählten Spule' }),
+    material: z.string().nullable().meta({ description: '3D only: the material asked for' }),
+    color: z.string().nullable().meta({ description: '3D only: the colour asked for' }),
+    color_hex: z.string().nullable().meta({ description: '3D only: colour value of the chosen spool' }),
     spool_id: IdSchema.nullable().meta({
-      description: 'Nur 3D: gewählte bzw. verbrauchte Spule (Teile-ID in der Inventar-App)',
+      description: '3D only: the chosen or used spool (item ID in the inventory)',
     }),
-    filament_used_g: z.number().nullable().meta({ description: 'Verbrauch beim Fertigmelden in g' }),
-    filament_cost_eur: z.number().nullable().meta({ description: 'Filamentkosten beim Fertigmelden in €' }),
-    filament_deducted: z.boolean().meta({ description: 'Verbrauch wurde vom Inventar abgezogen' }),
-    paper_size: z.string().nullable().meta({ description: 'Nur Papier: Format' }),
-    color_mode: ColorModeSchema.nullable().meta({ description: 'Nur Papier' }),
-    duplex: z.boolean().nullable().meta({ description: 'Nur Papier: beidseitig' }),
-    needed_by: z.string().nullable().meta({ description: 'Wunschtermin (Datum)', example: '2026-12-20' }),
+    filament_used_g: z.number().nullable().meta({ description: 'Usage recorded when marked as done, in g' }),
+    filament_cost_eur: z
+      .number()
+      .nullable()
+      .meta({ description: 'Filament cost recorded when marked as done, in €' }),
+    filament_deducted: z.boolean().meta({ description: 'The usage was taken off the inventory' }),
+    paper_size: z.string().nullable().meta({ description: 'Paper only: paper size' }),
+    color_mode: ColorModeSchema.nullable().meta({ description: 'Paper only' }),
+    duplex: z.boolean().nullable().meta({ description: 'Paper only: double-sided' }),
+    needed_by: z.string().nullable().meta({ description: 'Wanted by (date)', example: '2026-12-20' }),
     queue_position: z
       .number()
       .int()
       .min(1)
       .nullable()
-      .meta({ description: 'Platz in der Warteschlange des Druckers (1 = als Nächstes). Nur bei `queued`.' }),
+      .meta({ description: 'Place in the queue of the printer (1 = next). Only with `queued`.' }),
     via_api: z.boolean().meta({
       description:
-        'Über ein API-Token eingereicht: nachrangig, neue Aufträge aus der App reihen sich davor ein',
+        'Submitted with an API token: lower priority, new jobs from the app line up in front of it',
     }),
     files: z.array(JobFileSchema),
-    comment_count: z.number().int().min(0).meta({ description: 'Nachrichten im Verlauf' }),
+    comment_count: z.number().int().min(0).meta({ description: 'Messages in the history' }),
     unread_count: z
       .number()
       .int()
       .min(0)
-      .meta({ description: 'Ungelesene Nachrichten anderer für die angemeldete Person' }),
-    last_activity_at: TimestampSchema.meta({ description: 'Letzte Nachricht oder Änderung' }),
+      .meta({ description: 'Unread messages from others, for the signed-in person' }),
+    last_activity_at: TimestampSchema.meta({ description: 'Last message or change' }),
     created_at: TimestampSchema,
     updated_at: TimestampSchema,
     status_changed_at: TimestampSchema,
@@ -286,7 +295,7 @@ export type QueueStats = z.infer<typeof QueueStatsSchema>;
 
 export const QueueSummarySchema = z
   .object({ '3d': QueueStatsSchema, paper: QueueStatsSchema })
-  .meta({ id: 'QueueSummary', description: 'Länge der Warteschlangen (alle Personen)' });
+  .meta({ id: 'QueueSummary', description: 'Length of the queues (all people)' });
 export type QueueSummary = z.infer<typeof QueueSummarySchema>;
 
 export const JobListSchema = z
@@ -333,15 +342,15 @@ export const JobCreateSchema = z
   })
   .meta({
     id: 'JobCreate',
-    description: 'Felder des jeweils anderen Druckers werden ignoriert (z. B. `material` bei `paper`).',
+    description: 'Fields of the other printer are ignored (e.g. `material` with `paper`).',
     example: {
       printer: '3d',
-      title: 'Halterung für Fahrradlicht',
-      description: 'Passend für 25-mm-Lenker, siehe Link. Gerne in Schwarz.',
+      title: 'Bracket for a bike light',
+      description: 'Fits a 25 mm handlebar, see the link. Black if possible.',
       links: [{ url: 'https://www.printables.com/model/12345', label: null }],
       quantity: 2,
       material: 'PETG',
-      color: 'Schwarz',
+      color: 'Black',
     },
   });
 export type JobCreate = z.infer<typeof JobCreateSchema>;
@@ -353,8 +362,8 @@ export const JobPatchSchema = z
   .meta({
     id: 'JobPatch',
     description:
-      'Nur mitgeschickte Felder ändern sich; `links` wird komplett ersetzt. Ein anderer Drucker reiht den Auftrag ' +
-      'in dessen Warteschlange neu ein (API-Aufträge ans Ende, App-Aufträge vor die API-Aufträge).',
+      'Only the fields sent change; `links` is replaced as a whole. Another printer puts the job into the queue ' +
+      'of that printer anew (API jobs at the end, app jobs in front of the API jobs).',
     example: { quantity: 3 },
   });
 export type JobPatch = z.infer<typeof JobPatchSchema>;
@@ -367,9 +376,9 @@ const commentBody = z
 
 export const FilamentUsageSchema = z
   .object({
-    spool_id: IdSchema.nullable().meta({ description: 'Spule in der Inventar-App' }),
+    spool_id: IdSchema.nullable().meta({ description: 'Spool in the inventory (`items.id`)' }),
     grams: z.number().min(0, msg('grams_negative')).max(10_000, msg('grams_too_large')),
-    deduct: z.boolean().meta({ description: 'Verbrauch vom Inventar abziehen (braucht `spool_id`)' }),
+    deduct: z.boolean().meta({ description: 'Take the usage off the inventory (needs `spool_id`)' }),
   })
   .meta({ id: 'FilamentUsage' });
 export type FilamentUsage = z.infer<typeof FilamentUsageSchema>;
@@ -378,20 +387,21 @@ export const AdminJobPatchSchema = z
   .object({
     status: JobStatusSchema.optional(),
     comment: commentBody.optional().meta({
-      description: 'Nachricht zum Statuswechsel, z. B. Grund der Ablehnung oder wo das Teil liegt',
+      description:
+        'Message with the status change, e.g. the reason for a rejection or where the finished part is',
     }),
     filament: FilamentUsageSchema.optional().meta({
-      description: 'Nur 3D: Verbrauch erfassen (sinnvoll mit `status: done`)',
+      description: '3D only: record the usage (makes sense with `status: done`)',
     }),
   })
   .meta({
     id: 'AdminJobPatch',
     description:
-      'Status setzen (mit optionaler Nachricht) und Filamentverbrauch erfassen. Zurück auf `queued`: aus dem Druck ' +
-      'an die Spitze, sonst ans Ende.',
+      'Set the status (with an optional message) and record the filament usage. Back to `queued`: from printing ' +
+      'to the front, otherwise to the end.',
     example: {
       status: 'done',
-      comment: 'Liegt im Regal neben der Tür.',
+      comment: 'It is on the shelf next to the door.',
       filament: { spool_id: 7, grams: 23, deduct: true },
     },
   });
@@ -418,16 +428,16 @@ export const UploadQuerySchema = z.object({
     .string()
     .min(1)
     .max(255)
-    .meta({ description: 'Ursprünglicher Dateiname inkl. Endung', example: 'halter.stl' }),
+    .meta({ description: 'Original file name including the extension', example: 'bracket.stl' }),
   volume_cm3: z.coerce
     .number()
     .min(0)
     .max(1_000_000)
     .optional()
-    .meta({ description: 'Nur Modelle: Volumen in cm³ (vom Browser berechnet)' }),
-  size_x: dimension.meta({ description: 'Nur Modelle: Breite in mm' }),
-  size_y: dimension.meta({ description: 'Nur Modelle: Tiefe in mm' }),
-  size_z: dimension.meta({ description: 'Nur Modelle: Höhe in mm' }),
+    .meta({ description: 'Models only: volume in cm³ (computed by the browser)' }),
+  size_x: dimension.meta({ description: 'Models only: width in mm' }),
+  size_y: dimension.meta({ description: 'Models only: depth in mm' }),
+  size_z: dimension.meta({ description: 'Models only: height in mm' }),
 });
 
 // ---------------------------------------------------------------------------------------------------------
@@ -439,34 +449,34 @@ export const JobEventSchema = z
     id: IdSchema,
     job_id: IdSchema,
     user_id: IdSchema.nullable(),
-    user_name: z.string().nullable().meta({ description: '`null` = Person gelöscht' }),
+    user_name: z.string().nullable().meta({ description: '`null` = the person was deleted' }),
     kind: z.enum(['comment', 'status']),
-    status: JobStatusSchema.nullable().meta({ description: 'Nur bei `kind: status`: neuer Status' }),
-    body: z.string().nullable().meta({ description: 'Nachrichtentext (bei Statuswechseln optional)' }),
+    status: JobStatusSchema.nullable().meta({ description: 'Only with `kind: status`: the new status' }),
+    body: z.string().nullable().meta({ description: 'Text of the message (optional with status changes)' }),
     created_at: TimestampSchema,
   })
   .meta({ id: 'JobEvent' });
 export type JobEvent = z.infer<typeof JobEventSchema>;
 
 export const JobEventListSchema = z
-  .object({ events: z.array(JobEventSchema).meta({ description: 'Älteste zuerst' }) })
+  .object({ events: z.array(JobEventSchema).meta({ description: 'Oldest first' }) })
   .meta({ id: 'JobEventList' });
 
 export const CommentCreateSchema = z
   .object({ body: commentBody })
-  .meta({ id: 'CommentCreate', example: { body: 'Geht auch in Grau?' } });
+  .meta({ id: 'CommentCreate', example: { body: 'Would grey work too?' } });
 
 export const ReadMarkSchema = z
   .object({ last_event_id: z.number().int().min(0) })
-  .meta({ id: 'ReadMark', description: 'Bis zu diesem Eintrag gelesen' });
+  .meta({ id: 'ReadMark', description: 'Read up to this entry' });
 
 // ---------------------------------------------------------------------------------------------------------
-// Filament (aus der Inventar-App)
+// Filament (aus dem Inventar)
 // ---------------------------------------------------------------------------------------------------------
 
 export const SpoolSchema = z
   .object({
-    id: IdSchema.meta({ description: 'Teile-ID in der Inventar-App' }),
+    id: IdSchema.meta({ description: 'Item ID in the inventory' }),
     name: z.string(),
     material: z.string().nullable(),
     color_name: z.string().nullable(),
@@ -476,9 +486,9 @@ export const SpoolSchema = z
     price_per_kg: z
       .number()
       .nullable()
-      .meta({ description: 'Aus Spulenpreis und Nenngewicht, `null` ohne Preis' }),
+      .meta({ description: 'From the price of the spool and its nominal weight, `null` without a price' }),
     image_url: z.string().nullable().meta({
-      description: 'Foto der Spule aus der Inventar-App, über diese App ausgeliefert; `null` ohne Foto',
+      description: 'Photo of the spool from the inventory; `null` without a photo',
       example: '/api/filaments/7/image/0b8f6c1e-6d1a-4c55-9a7e-2f1d3b4c5a6e.webp',
     }),
   })
@@ -487,9 +497,13 @@ export type Spool = z.infer<typeof SpoolSchema>;
 
 export const FilamentOverviewSchema = z
   .object({
-    connected: z.boolean().meta({ description: 'Inventar-App ist eingerichtet und erreichbar' }),
-    error: z.string().nullable().meta({ description: 'Warum das Inventar gerade nicht verfügbar ist' }),
-    spools: z.array(SpoolSchema).meta({ description: 'Filamentspulen mit Rest > 0' }),
+    connected: z.boolean().meta({
+      description:
+        'There is filament in the inventory to choose from. `false`: no filament in the inventory (then the ' +
+        'app offers its basic choice), or the inventory could not be read (`error`)',
+    }),
+    error: z.string().nullable().meta({ description: 'Why the inventory is not available right now' }),
+    spools: z.array(SpoolSchema).meta({ description: 'Filament spools with something left (rest > 0)' }),
   })
   .meta({ id: 'FilamentOverview' });
 export type FilamentOverview = z.infer<typeof FilamentOverviewSchema>;
@@ -500,7 +514,7 @@ export type FilamentOverview = z.infer<typeof FilamentOverviewSchema>;
 
 export const PushKeySchema = z
   .object({
-    public_key: z.string().meta({ description: 'VAPID-Schlüssel (applicationServerKey), base64url' }),
+    public_key: z.string().meta({ description: 'VAPID key (applicationServerKey), base64url' }),
   })
   .meta({ id: 'PushKey' });
 
@@ -509,7 +523,7 @@ export const PushSubscriptionSchema = z
     endpoint: z.url({ protocol: /^https$/ }).max(2000),
     keys: z.object({ p256dh: z.string().min(80).max(200), auth: z.string().min(16).max(64) }),
   })
-  .meta({ id: 'PushSubscription', description: 'Wie `PushSubscription.toJSON()` im Browser' });
+  .meta({ id: 'PushSubscription', description: 'As `PushSubscription.toJSON()` in the browser' });
 export type PushSubscriptionInput = z.infer<typeof PushSubscriptionSchema>;
 
 export const PushUnsubscribeSchema = z
@@ -518,9 +532,9 @@ export const PushUnsubscribeSchema = z
 
 export const PushTestResultSchema = z
   .object({
-    sent: z.number().int().min(0).meta({ description: 'Erfolgreich zugestellt' }),
+    sent: z.number().int().min(0).meta({ description: 'Delivered successfully' }),
     failed: z.number().int().min(0),
-    removed: z.number().int().min(0).meta({ description: 'Abgelaufene Geräte, die entfernt wurden' }),
+    removed: z.number().int().min(0).meta({ description: 'Expired devices that were removed' }),
   })
   .meta({ id: 'PushTestResult' });
 export type PushTestResult = z.infer<typeof PushTestResultSchema>;
@@ -533,7 +547,7 @@ export const ApiTokenSchema = z
   .object({
     id: IdSchema,
     name: z.string(),
-    prefix: z.string().meta({ description: 'Anfang des Tokens zum Wiedererkennen', example: 'pq_3fA9x' }),
+    prefix: z.string().meta({ description: 'Start of the token, to recognise it', example: 'pq_3fA9x' }),
     created_at: TimestampSchema,
     last_used_at: TimestampSchema.nullable(),
   })
@@ -549,7 +563,7 @@ export const ApiTokenCreateSchema = z
   .meta({ id: 'ApiTokenCreate', example: { name: 'Claude' } });
 
 export const ApiTokenCreatedSchema = ApiTokenSchema.extend({
-  token: z.string().meta({ description: 'Nur jetzt sichtbar – danach nicht mehr abrufbar' }),
+  token: z.string().meta({ description: 'Visible only now – it cannot be fetched again later' }),
 }).meta({ id: 'ApiTokenCreated' });
 export type ApiTokenCreated = z.infer<typeof ApiTokenCreatedSchema>;
 
@@ -559,13 +573,13 @@ export type ApiTokenCreated = z.infer<typeof ApiTokenCreatedSchema>;
 
 export const StorageSchema = z
   .object({
-    files: z.number().int().min(0).meta({ description: 'Gespeicherte Dateien' }),
+    files: z.number().int().min(0).meta({ description: 'Stored files' }),
     bytes: z.number().int().min(0),
     purgeable_files: z
       .number()
       .int()
       .min(0)
-      .meta({ description: 'Frist abgelaufen, werden beim nächsten Lauf gelöscht' }),
+      .meta({ description: 'Retention period expired; deleted by the next run' }),
     purgeable_bytes: z.number().int().min(0),
     retention_days: z.number().int(),
   })
@@ -574,28 +588,29 @@ export type Storage = z.infer<typeof StorageSchema>;
 
 export const PurgeResultSchema = z
   .object({ files: z.number().int().min(0), bytes: z.number().int().min(0) })
-  .meta({ id: 'PurgeResult', description: 'Gelöschte Dateien' });
+  .meta({ id: 'PurgeResult', description: 'Deleted files' });
 export type PurgeResult = z.infer<typeof PurgeResultSchema>;
 
 export const BackupSchema = z
   .object({
     name: z.string().meta({ example: 'druckwarteschlange-2026-12-13T03-30-00Z.json' }),
-    size: z.number().int().min(0).meta({ description: 'Größe in Bytes' }),
+    size: z.number().int().min(0).meta({ description: 'Size in bytes' }),
     created_at: TimestampSchema,
   })
-  .meta({ id: 'Backup', description: 'Gespeichertes Backup (Inhalt wie `GET /api/admin/export`) in R2' });
+  .meta({ id: 'Backup', description: 'A stored backup in R2 (content as from `GET /api/admin/export`)' });
 export type Backup = z.infer<typeof BackupSchema>;
 
 export const BackupListSchema = z
-  .object({ backups: z.array(BackupSchema).meta({ description: 'Neueste zuerst' }) })
+  .object({ backups: z.array(BackupSchema).meta({ description: 'Newest first' }) })
   .meta({ id: 'BackupList' });
 
 export const ExportSchema = z
   .object({
     exported_at: TimestampSchema,
-    users: z.array(UserSchema).meta({ description: 'Ohne PIN-Hashes' }),
+    users: z.array(UserSchema).meta({ description: 'Without PIN hashes' }),
     jobs: z.array(JobSchema),
     events: z.array(JobEventSchema),
+    inventory: InventoryExportSchema,
   })
-  .meta({ id: 'Export', description: 'Alle Daten außer PINs, Sessions, Tokens und den Dateien selbst' });
+  .meta({ id: 'Export', description: 'All data except PINs, sessions, tokens and the files themselves' });
 export type Export = z.infer<typeof ExportSchema>;

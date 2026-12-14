@@ -1,12 +1,27 @@
 // Fotos im Browser verkleinern: längste Seite max. 1600 px, WebP (Fallback JPEG), Qualität absteigend bis
 // ca. 300 KB. Reicht das nicht, wird weiter verkleinert. Obergrenze im Worker: 1 MB.
+// These are the limits for photos of print requests; other photos pass their own (the inventory: 800 px wide,
+// 100 KB, see lib/inventory/photo.ts).
 
 import { FILE_RULES } from '../../shared/jobs';
 import { getT } from '../i18n';
 
-const MAX_SIDE = 1600;
-const TARGET_BYTES = 300 * 1024;
-const MAX_BYTES = FILE_RULES.image.maxBytes;
+export interface ImageLimits {
+  /** Longest side after scaling, in px. */
+  maxSide?: number;
+  /** Width after scaling, in px (the height follows). */
+  maxWidth?: number;
+  /** The quality goes down until the photo is at most this large. */
+  targetBytes: number;
+  /** Upper limit of the worker: above it the photo is scaled down further and in the end refused. */
+  maxBytes: number;
+}
+
+const JOB_PHOTO: ImageLimits = {
+  maxSide: 1600,
+  targetBytes: 300 * 1024,
+  maxBytes: FILE_RULES.image.maxBytes,
+};
 const QUALITIES = [0.82, 0.72, 0.62, 0.5];
 const SCALES = [1, 0.75, 0.5];
 
@@ -26,7 +41,7 @@ export interface CompressedImage {
   ext: 'webp' | 'jpg';
 }
 
-export async function compressImage(file: Blob): Promise<CompressedImage> {
+export async function compressImage(file: Blob, limits: ImageLimits = JOB_PHOTO): Promise<CompressedImage> {
   let bitmap: ImageBitmap;
   try {
     // Dreht Handyfotos anhand der EXIF-Ausrichtung richtig herum.
@@ -35,7 +50,11 @@ export async function compressImage(file: Blob): Promise<CompressedImage> {
     throw new Error(getT().files.photoFormatUnsupported);
   }
   try {
-    const base = Math.min(1, MAX_SIDE / Math.max(bitmap.width, bitmap.height));
+    const base = Math.min(
+      1,
+      limits.maxSide !== undefined ? limits.maxSide / Math.max(bitmap.width, bitmap.height) : 1,
+      limits.maxWidth !== undefined ? limits.maxWidth / bitmap.width : 1,
+    );
     let type: 'image/webp' | 'image/jpeg' | null = null;
     let best: Blob | null = null;
     for (const scale of SCALES) {
@@ -54,11 +73,11 @@ export async function compressImage(file: Blob): Promise<CompressedImage> {
       }
       for (const quality of QUALITIES) {
         best = await toBlob(canvas, type, quality);
-        if (best.size <= TARGET_BYTES) break;
+        if (best.size <= limits.targetBytes) break;
       }
-      if (best && best.size <= MAX_BYTES) break;
+      if (best && best.size <= limits.maxBytes) break;
     }
-    if (!best || !type || best.size > MAX_BYTES) {
+    if (!best || !type || best.size > limits.maxBytes) {
       throw new Error(getT().files.photoTooLarge);
     }
     return { blob: best, ext: type === 'image/webp' ? 'webp' : 'jpg' };

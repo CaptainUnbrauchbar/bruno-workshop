@@ -6,6 +6,7 @@ import type { Backup, Export, PurgeResult, SessionUser, Storage } from '../../sh
 import { notFound, validationError } from '../lib/errors';
 import { nowIso } from './common';
 import { listAllEvents } from './events';
+import { buildInventoryExport } from './inventory/export';
 import { getJob, listJobs } from './jobs';
 import { listUsers } from './users';
 
@@ -108,10 +109,18 @@ export const BACKUP_PREFIX = 'backups/';
 export const BACKUP_KEEP = 5;
 const BACKUP_NAME_PATTERN = /^druckwarteschlange-\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}Z\.json$/;
 
-/** Nutzer (ohne PINs), Aufträge und Verlauf. `unread_count` ist im Export immer aus Sicht niemandes. */
+/**
+ * Nutzer (ohne PINs), Aufträge, Verlauf und das Inventar. `unread_count` ist im Export immer aus Sicht niemandes.
+ * The part `inventory` is what `POST /api/admin/inventory/import` takes back.
+ */
 export async function buildExport(db: D1Database, now = new Date()): Promise<Export> {
-  const [users, jobs, events] = await Promise.all([listUsers(db), listJobs(db, 0), listAllEvents(db)]);
-  return { exported_at: nowIso(now), users, jobs, events };
+  const [users, jobs, events, inventory] = await Promise.all([
+    listUsers(db),
+    listJobs(db, 0),
+    listAllEvents(db),
+    buildInventoryExport(db),
+  ]);
+  return { exported_at: nowIso(now), users, jobs, events, inventory };
 }
 
 /** Dateiname ohne Doppelpunkte (Windows), z. B. `druckwarteschlange-2026-12-13T03-30-00Z.json`. */

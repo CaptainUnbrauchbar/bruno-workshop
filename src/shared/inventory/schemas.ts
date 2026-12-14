@@ -1,0 +1,559 @@
+// Inventory (admin section): the single source for validation, types and OpenAPI (via `.meta({ id })`). Pure zod,
+// no Hono. Errors, sign-in, tokens and backups use the schemas of the printing queue (../schemas.ts).
+import { z } from 'zod';
+import type { InventoryValidationKey } from '../i18n/api';
+import { MAX_CATEGORY_FIELDS, MAX_SUMMARY_KEYS } from './categories';
+import { IMAGE_KEY_PATTERN } from './images';
+import {
+  CATEGORY_NAME_MAX_LENGTH,
+  INVENTORY_VALIDATION_PREFIX,
+  MAX_ATTRIBUTES,
+  NAME_MAX_LENGTH,
+} from './limits';
+import { PRICE_MAX } from './price';
+
+export { MAX_ATTRIBUTES, NAME_MAX_LENGTH } from './limits';
+
+// Own messages are keys of the section `inventory.validation` in the API catalog (i18n/api); the worker translates
+// them per request (zodToAppError). zod's built-in messages come in the instance's default language.
+const msg = (key: InventoryValidationKey) => `${INVENTORY_VALIDATION_PREFIX}${key}`;
+
+// ---------------------------------------------------------------------------------------------------------
+// Grundtypen
+// ---------------------------------------------------------------------------------------------------------
+
+export const ITEM_TYPES = ['part', 'filament'] as const;
+export const ItemTypeSchema = z.enum(ITEM_TYPES).meta({
+  id: 'ItemType',
+  description: '`part` = component or small part, `filament` = 3D printing filament (unit always g)',
+});
+export type ItemType = z.infer<typeof ItemTypeSchema>;
+
+export const StockLevelSchema = z.enum(['low', 'medium', 'high']).meta({
+  id: 'StockLevel',
+  description:
+    'Estimated stock for parts that are not counted (UI: Low / Medium / High). ' +
+    '`low` counts as “running low”. `null` = counted, then `quantity` applies.',
+});
+export type StockLevel = z.infer<typeof StockLevelSchema>;
+
+export const ATTRIBUTE_KEY_PATTERN = /^[a-z][a-z0-9_]*$/;
+
+export const AttributeValueSchema = z.union([z.string().max(500), z.number(), z.boolean()], {
+  error: msg('attribute_value'),
+});
+export type AttributeValue = z.infer<typeof AttributeValueSchema>;
+
+export const AttributesSchema = z
+  .record(z.string().max(64).regex(ATTRIBUTE_KEY_PATTERN), AttributeValueSchema, {
+    error: (issue) => (issue.code === 'invalid_key' ? msg('attribute_key') : undefined),
+  })
+  .refine((attrs) => Object.keys(attrs).length <= MAX_ATTRIBUTES, {
+    error: msg('too_many_attributes'),
+  })
+  .meta({
+    id: 'Attributes',
+    description:
+      'Flat object. Keys in German, snake_case, without umlauts, the unit as a suffix (e.g. `laenge_mm`).',
+    example: { gewinde: 'M3', laenge_mm: 10, material: 'Stainless steel A2' },
+  });
+export type Attributes = z.infer<typeof AttributesSchema>;
+
+const IdSchema = z.number().int().positive();
+const TimestampSchema = z.string().meta({ description: 'ISO-8601 UTC', example: '2026-12-11T14:03:00Z' });
+
+const nameField = z
+  .string()
+  .trim()
+  .min(1, { error: msg('name_empty') })
+  .max(NAME_MAX_LENGTH, { error: msg('name_too_long') });
+const notesField = z.string().max(5000).nullable();
+const amountField = z
+  .number()
+  .min(0, { error: msg('not_negative') })
+  .max(1e9);
+const PRICE_DESCRIPTION =
+  'Purchase price in euros. Part: per unit (`unit`). Filament: the whole spool, relative to `nenngewicht_g`. ' +
+  '`null` = unknown.';
+const priceField = z
+  .number()
+  .min(0, { error: msg('not_negative') })
+  .max(PRICE_MAX, { error: msg('price_too_high') })
+  .nullable();
+
+// ---------------------------------------------------------------------------------------------------------
+// Lagerorte
+// ---------------------------------------------------------------------------------------------------------
+
+export const LocationSchema = z
+  .object({
+    id: IdSchema,
+    name: z.string(),
+    parent_id: IdSchema.nullable(),
+    notes: z.string().nullable(),
+    created_at: TimestampSchema,
+    path: z.string().meta({ example: 'Workshop shelf › Screw assortment box' }),
+    depth: z.number().int().min(0),
+    item_count: z.number().int().min(0).meta({ description: 'Items directly at this location' }),
+    child_count: z.number().int().min(0).meta({ description: 'Direct sub-locations' }),
+  })
+  .meta({ id: 'Location' });
+export type Location = z.infer<typeof LocationSchema>;
+
+const locationFields = {
+  name: nameField,
+  parent_id: IdSchema.nullable(),
+  notes: notesField,
+};
+
+export const LocationCreateSchema = z
+  .object({
+    name: locationFields.name,
+    parent_id: locationFields.parent_id.optional(),
+    notes: locationFields.notes.optional(),
+  })
+  .meta({ id: 'LocationCreate', example: { name: 'Electronics box', parent_id: 1 } });
+export type LocationCreate = z.infer<typeof LocationCreateSchema>;
+
+export const LocationPatchSchema = z
+  .object(locationFields)
+  .partial()
+  .meta({ id: 'LocationPatch', example: { parent_id: null } });
+export type LocationPatch = z.infer<typeof LocationPatchSchema>;
+
+// ---------------------------------------------------------------------------------------------------------
+// Teile
+// ---------------------------------------------------------------------------------------------------------
+
+export const ItemSchema = z
+  .object({
+    id: IdSchema,
+    item_type: ItemTypeSchema,
+    name: z.string(),
+    category: z.string(),
+    location_id: IdSchema.nullable(),
+    quantity: z
+      .number()
+      .meta({ description: 'For filament: net weight left in g. Without meaning for estimated stock.' }),
+    min_quantity: z.number().nullable(),
+    stock_level: StockLevelSchema.nullable(),
+    unit: z.string(),
+    price: z.number().nullable().meta({ description: PRICE_DESCRIPTION, example: 0.12 }),
+    image_key: z.string().nullable(),
+    notes: z.string().nullable(),
+    attributes: AttributesSchema,
+    created_at: TimestampSchema,
+    updated_at: TimestampSchema,
+    location_path: z.string().nullable().meta({ example: 'Workshop shelf › Screw assortment box' }),
+    is_low: z.boolean().meta({
+      description:
+        'Estimated: `stock_level = low`. Counted: `min_quantity` set and `quantity <= min_quantity`.',
+    }),
+  })
+  .meta({ id: 'Item' });
+export type Item = z.infer<typeof ItemSchema>;
+
+// Basis ohne Defaults: `.partial()` würde in zod 4 sonst Defaults in PATCH-Requests einsetzen.
+const itemFields = {
+  item_type: ItemTypeSchema,
+  name: nameField,
+  category: z
+    .string()
+    .trim()
+    .min(1, { error: msg('category_empty') })
+    .max(100),
+  location_id: IdSchema.nullable(),
+  quantity: amountField,
+  min_quantity: amountField.nullable(),
+  stock_level: StockLevelSchema.nullable(),
+  unit: z.string().trim().min(1).max(20),
+  price: priceField.meta({
+    description: `${PRICE_DESCRIPTION} Up to 4 decimal places; rounded to them.`,
+  }),
+  notes: notesField,
+  attributes: AttributesSchema,
+};
+
+export const ItemCreateSchema = z
+  .object({
+    ...itemFields,
+    name: itemFields.name.optional().meta({
+      description:
+        'Required for parts. Optional for filament: if it is missing, it is built from `material`, `zusatz` and ' +
+        '`farbe_name`, e.g. “PLA Basic White”.',
+    }),
+    item_type: itemFields.item_type.default('part'),
+    category: itemFields.category.default('Sonstiges'),
+    location_id: itemFields.location_id.optional(),
+    quantity: itemFields.quantity.default(0),
+    min_quantity: itemFields.min_quantity.optional(),
+    stock_level: itemFields.stock_level.optional(),
+    unit: itemFields.unit.optional().meta({
+      description: 'Default: the unit of the category, otherwise `Stk`. Always `g` for filament.',
+    }),
+    price: itemFields.price.optional(),
+    notes: itemFields.notes.optional(),
+    attributes: itemFields.attributes.default({}),
+  })
+  .meta({
+    id: 'ItemCreate',
+    example: {
+      name: 'Nut M3',
+      category: 'Nuts',
+      location_id: 2,
+      quantity: 100,
+      min_quantity: 20,
+      price: 0.04,
+      attributes: { gewinde: 'M3', form: 'Hexagon', material: 'Stainless steel A2' },
+    },
+  });
+export type ItemCreate = z.infer<typeof ItemCreateSchema>;
+export type ItemCreateInput = z.input<typeof ItemCreateSchema>;
+
+export const ItemPatchSchema = z
+  .object(itemFields)
+  .partial()
+  .meta({
+    id: 'ItemPatch',
+    description: '`attributes` is replaced as a whole. Better change quantities through `adjust`/`weigh`.',
+    example: { name: 'Socket head screw M3×12', attributes: { gewinde: 'M3', laenge_mm: 12 } },
+  });
+export type ItemPatch = z.infer<typeof ItemPatchSchema>;
+
+export const AdjustSchema = z
+  .object({
+    delta: z.number().min(-1e9).max(1e9).meta({ description: 'Positive = added, negative = taken out' }),
+  })
+  .meta({ id: 'Adjust', example: { delta: -5 } });
+export type Adjust = z.infer<typeof AdjustSchema>;
+
+export const WeighSchema = z
+  .object({
+    bruttogewicht_g: z
+      .number()
+      .min(0, { error: msg('weight_not_negative') })
+      .max(100_000)
+      .meta({ description: 'The spool including its filament, in g' }),
+  })
+  .meta({ id: 'Weigh', example: { bruttogewicht_g: 812 } });
+export type Weigh = z.infer<typeof WeighSchema>;
+
+export const ItemListQuerySchema = z.object({
+  q: z.string().max(200).optional().meta({
+    description: 'Search terms; every word must occur (name, category, notes, location, attribute values)',
+  }),
+  type: ItemTypeSchema.optional(),
+  category: z.string().max(100).optional(),
+  location_id: z.coerce
+    .number()
+    .int()
+    .positive()
+    .optional()
+    .meta({ description: 'Only directly at this location' }),
+  low: z.enum(['1', '0', 'true', 'false']).optional().meta({ description: '`1` = only “running low”' }),
+});
+export type ItemListQuery = z.infer<typeof ItemListQuerySchema>;
+
+export const ItemListSchema = z.object({ items: z.array(ItemSchema) }).meta({ id: 'ItemList' });
+
+export const LocationListSchema = z
+  .object({ locations: z.array(LocationSchema) })
+  .meta({ id: 'LocationList' });
+
+export const LocationDetailSchema = LocationSchema.extend({
+  children: z.array(LocationSchema),
+  items: z.array(ItemSchema),
+}).meta({ id: 'LocationDetail' });
+export type LocationDetail = z.infer<typeof LocationDetailSchema>;
+
+// ---------------------------------------------------------------------------------------------------------
+// Kategorien
+// ---------------------------------------------------------------------------------------------------------
+
+export const FieldKindSchema = z.enum(['text', 'number', 'select', 'color']).meta({
+  id: 'FieldKind',
+  description: '`select` = text with suggestions from `options`; free input stays possible',
+});
+export type FieldKind = z.infer<typeof FieldKindSchema>;
+
+export const FieldDefSchema = z
+  .object({
+    key: z
+      .string()
+      .max(64)
+      .regex(ATTRIBUTE_KEY_PATTERN, { error: msg('field_key_pattern') })
+      .meta({ description: 'Attribute key, e.g. `laenge_mm`' }),
+    label: z
+      .string()
+      .trim()
+      .min(1, { error: msg('label_empty') })
+      .max(60),
+    kind: FieldKindSchema,
+    unit: z.string().trim().min(1).max(20).optional().meta({ description: 'Only for `number`' }),
+    options: z
+      .array(z.string().trim().min(1).max(100))
+      .max(100)
+      .optional()
+      .meta({ description: 'Only for `select`' }),
+    default: AttributeValueSchema.optional().meta({ description: 'Preset value for new items' }),
+  })
+  .meta({ id: 'FieldDef' });
+export type FieldDef = z.infer<typeof FieldDefSchema>;
+
+export const CategorySchema = z
+  .object({
+    id: IdSchema,
+    name: z.string(),
+    item_type: ItemTypeSchema.meta({ description: 'Which kind of items the category is meant for' }),
+    unit: z.string().meta({ description: 'Default unit of new items (filament: always `g`)' }),
+    estimate: z.boolean().meta({ description: 'New items are estimated instead of counted by default' }),
+    fields: z.array(FieldDefSchema).meta({
+      description:
+        'Fields of the form, in this order. Filament categories also always have ' +
+        '`nenngewicht_g`, `leergewicht_g` and `bruttogewicht_g`.',
+    }),
+    summary: z
+      .array(z.string())
+      .meta({ description: 'Attribute keys for the chips on the card (at most 4)' }),
+    item_count: z.number().int().min(0).meta({ description: 'Items in this category' }),
+    created_at: TimestampSchema,
+    updated_at: TimestampSchema,
+  })
+  .meta({ id: 'Category' });
+export type Category = z.infer<typeof CategorySchema>;
+
+/** Was Formular und Anzeige von einer Kategorie brauchen. */
+export type CategoryTemplate = Pick<
+  Category,
+  'name' | 'item_type' | 'unit' | 'estimate' | 'fields' | 'summary'
+>;
+
+// Basis ohne Defaults (siehe itemFields).
+const categoryFields = {
+  name: z
+    .string()
+    .trim()
+    .min(1, { error: msg('name_empty') })
+    .max(CATEGORY_NAME_MAX_LENGTH, { error: msg('category_name_too_long') }),
+  unit: z.string().trim().min(1).max(20),
+  estimate: z.boolean(),
+  fields: z.array(FieldDefSchema).max(MAX_CATEGORY_FIELDS, { error: msg('too_many_fields') }),
+  summary: z.array(z.string()).max(MAX_SUMMARY_KEYS, { error: msg('too_many_summary') }),
+};
+
+export const CategoryCreateSchema = z
+  .object({
+    name: categoryFields.name,
+    item_type: ItemTypeSchema.default('part'),
+    unit: categoryFields.unit.optional().meta({ description: 'Default: `Stk`, always `g` for filament' }),
+    estimate: categoryFields.estimate.default(false),
+    fields: categoryFields.fields.default([]),
+    summary: categoryFields.summary.default([]),
+  })
+  .meta({
+    id: 'CategoryCreate',
+    example: {
+      name: 'Cables',
+      unit: 'm',
+      fields: [
+        { key: 'querschnitt_mm2', label: 'Cross-section', kind: 'number', unit: 'mm²' },
+        { key: 'farbe', label: 'Colour', kind: 'select', options: ['Red', 'Black'] },
+      ],
+      summary: ['querschnitt_mm2', 'farbe'],
+    },
+  });
+export type CategoryCreate = z.infer<typeof CategoryCreateSchema>;
+export type CategoryCreateInput = z.input<typeof CategoryCreateSchema>;
+
+export const CategoryPatchSchema = z
+  .object(categoryFields)
+  .partial()
+  .meta({
+    id: 'CategoryPatch',
+    description:
+      '`fields` and `summary` are replaced as a whole. Renaming changes the category of all items ' +
+      'concerned. The kind (`item_type`) is fixed.',
+    example: { name: 'Socket head screws' },
+  });
+export type CategoryPatch = z.infer<typeof CategoryPatchSchema>;
+
+export const CategoryListSchema = z
+  .object({ categories: z.array(CategorySchema) })
+  .meta({ id: 'CategoryList' });
+
+// ---------------------------------------------------------------------------------------------------------
+// Export and import (restore from backup, and the way the data of the old inventory-app comes over), status
+// ---------------------------------------------------------------------------------------------------------
+
+export const INVENTORY_TABLES = ['locations', 'categories', 'items'] as const;
+export type InventoryTable = (typeof INVENTORY_TABLES)[number];
+
+/** IDs and counters in a file: far inside the range JavaScript numbers hold exactly, with room for the margin. */
+const MAX_STORED_ID = 1_000_000_000_000;
+const sequenceField = z.number().int().min(0).max(MAX_STORED_ID);
+const storedId = IdSchema.max(MAX_STORED_ID);
+
+export const InventorySequencesSchema = z
+  .object({ locations: sequenceField, categories: sequenceField, items: sequenceField })
+  .meta({
+    id: 'InventorySequences',
+    description:
+      'AUTOINCREMENT counter per table: the highest ID ever handed out (deleted rows included). New rows ' +
+      'get a higher one, so that printed QR labels never point to another item.',
+  });
+export type InventorySequences = z.infer<typeof InventorySequencesSchema>;
+
+export const InventoryExportSchema = z
+  .object({
+    locations: z.array(LocationSchema),
+    categories: z.array(CategorySchema),
+    items: z.array(ItemSchema),
+    sequences: InventorySequencesSchema,
+  })
+  .meta({
+    id: 'InventoryExport',
+    description: 'All locations, categories and items. Photos are not included; they are in R2.',
+  });
+export type InventoryExport = z.infer<typeof InventoryExportSchema>;
+
+// The import reads only what is stored: derived fields of an export (`path`, `depth`, counts, `location_path`,
+// `is_low`) are unknown keys here and dropped. It checks what the tables themselves require and nothing more, so
+// that every row the old database accepted comes over unchanged (no trimming, no length limits). Two exceptions: an
+// item needs a category name, because the import creates the category if the file does not have it. And a photo
+// key must be one the app itself hands out (`items/{id}/{uuid}.webp`): deleting an item deletes that object from
+// the bucket, so no other key may get in through a file.
+/** As the CHECK `length(trim(name)) > 0` of the tables: SQLite's trim() removes spaces only. */
+const nonBlank = (key: InventoryValidationKey) =>
+  z.string().refine((value) => /[^ ]/.test(value), { error: msg(key) });
+const storedTimestamp = z.string();
+const storedAmount = z.number().min(0, { error: msg('not_negative') });
+
+const ImportLocationSchema = z.object({
+  id: storedId,
+  name: nonBlank('name_empty'),
+  parent_id: storedId.nullable(),
+  notes: z.string().nullable(),
+  created_at: storedTimestamp,
+});
+export type ImportLocation = z.infer<typeof ImportLocationSchema>;
+
+const ImportCategorySchema = z
+  .object({
+    id: storedId,
+    name: nonBlank('name_empty'),
+    item_type: ItemTypeSchema,
+    unit: z.string(),
+    estimate: z.boolean(),
+    fields: z.array(FieldDefSchema),
+    summary: z.array(z.string()),
+    created_at: storedTimestamp,
+    updated_at: storedTimestamp,
+  })
+  .refine((c) => c.item_type !== 'filament' || (c.unit === 'g' && !c.estimate), {
+    error: msg('filament_category'),
+    path: ['unit'],
+  });
+export type ImportCategory = z.infer<typeof ImportCategorySchema>;
+
+const ImportItemSchema = z
+  .object({
+    id: storedId,
+    item_type: ItemTypeSchema,
+    name: nonBlank('name_empty'),
+    category: nonBlank('category_empty'),
+    location_id: storedId.nullable(),
+    quantity: storedAmount,
+    min_quantity: storedAmount.nullable(),
+    stock_level: StockLevelSchema.nullable(),
+    unit: z.string(),
+    price: storedAmount.nullable(),
+    image_key: z
+      .string()
+      .regex(IMAGE_KEY_PATTERN, { error: msg('image_key_invalid') })
+      .nullable(),
+    notes: z.string().nullable(),
+    attributes: z.record(z.string(), AttributeValueSchema),
+    created_at: storedTimestamp,
+    updated_at: storedTimestamp,
+  })
+  .refine((item) => item.item_type !== 'filament' || item.unit === 'g', {
+    error: msg('filament_unit'),
+    path: ['unit'],
+  })
+  .refine((item) => item.item_type === 'part' || item.stock_level === null, {
+    error: msg('filament_not_estimated'),
+    path: ['stock_level'],
+  });
+export type ImportItem = z.infer<typeof ImportItemSchema>;
+
+const ImportDataSchema = z.object({
+  locations: z.array(ImportLocationSchema),
+  categories: z.array(ImportCategorySchema),
+  items: z.array(ImportItemSchema),
+  sequences: InventorySequencesSchema.partial().optional().meta({
+    description:
+      'Optional: counters from the export. Applies per table when higher than the highest imported ID + 1000.',
+  }),
+});
+export type InventoryImportData = z.infer<typeof ImportDataSchema>;
+
+export const InventoryImportSchema = z
+  .object({
+    ...ImportDataSchema.partial().shape,
+    inventory: ImportDataSchema.optional().meta({
+      description: 'The inventory part of an export of this app (`GET /api/admin/export`)',
+    }),
+  })
+  .refine(
+    (file) =>
+      file.inventory !== undefined ||
+      (file.locations !== undefined && file.categories !== undefined && file.items !== undefined),
+    { error: msg('import_shape') },
+  )
+  .meta({
+    id: 'InventoryImport',
+    description:
+      'Either the export of the former inventory app (`locations`, `categories`, `items` at the top level) or ' +
+      'an export of this app (`inventory` with the same three lists). Derived fields (`path`, `depth`, ' +
+      '`item_count`, `child_count`, `location_path`, `is_low`) and everything else in the file are ignored.',
+  });
+export type InventoryImport = z.infer<typeof InventoryImportSchema>;
+
+export const InventoryImportQuerySchema = z.object({
+  replace: z.enum(['1', '0', 'true', 'false']).optional().meta({
+    description: '`true` = explicitly replace the existing locations, categories and items',
+  }),
+});
+
+const countField = z.number().int().min(0);
+
+export const InventoryCountsSchema = z
+  .object({ locations: countField, categories: countField, items: countField })
+  .meta({ id: 'InventoryCounts' });
+export type InventoryCounts = z.infer<typeof InventoryCountsSchema>;
+
+export const InventoryImportResultSchema = z
+  .object({
+    imported: InventoryCountsSchema.meta({ description: 'Rows from the file' }),
+    added_categories: z.array(z.string()).meta({
+      description:
+        'Created in addition: “Filament” and “Sonstiges” if they were missing, and categories that items name ' +
+        'but the file does not contain',
+    }),
+    replaced: InventoryCountsSchema.meta({ description: 'Rows that were there before and were replaced' }),
+    sequences: InventorySequencesSchema,
+  })
+  .meta({ id: 'InventoryImportResult' });
+export type InventoryImportResult = z.infer<typeof InventoryImportResultSchema>;
+
+export const InventoryStatusSchema = z
+  .object({
+    counts: InventoryCountsSchema,
+    sequences: InventorySequencesSchema,
+    public_base_url: z
+      .string()
+      .nullable()
+      .meta({ description: 'Base URL for QR labels (`PUBLIC_BASE_URL`), `null` = the origin of the app' }),
+  })
+  .meta({ id: 'InventoryStatus' });
+export type InventoryStatus = z.infer<typeof InventoryStatusSchema>;

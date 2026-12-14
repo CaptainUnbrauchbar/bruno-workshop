@@ -2,7 +2,7 @@
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "printing-queue-app",
   "main": "src/worker/index.ts",
-  // Nicht neuer als die workerd-Version von @cloudflare/vite-plugin ~1.72 (siehe CLAUDE.md)
+  // Not newer than the workerd version of @cloudflare/vite-plugin ~1.72 (see CLAUDE.md)
   "compatibility_date": "2026-12-01",
   "assets": {
     "not_found_handling": "single-page-application",
@@ -12,35 +12,33 @@
     {
       "binding": "DB",
       "database_name": "printqueue",
-      // ID aus `wrangler d1 create printqueue` (docs/DEPLOY.md); keine geheime Angabe
+      // ID from `wrangler d1 create printqueue` (docs/DEPLOY.md); not a secret
       "database_id": "4213b814-c242-4465-92eb-cfaf1e853558",
       "migrations_dir": "migrations",
     },
   ],
-  // STL-/3MF-Modelle, Fotos und PDFs der Druckaufträge (jobs/{id}/{uuid}.{ext})
+  // FILES: STL/3MF models, photos and PDFs of the print jobs (jobs/{id}/{uuid}.{ext}) and the backups (backups/).
+  // IMAGES: photos of the inventory items (items/{id}/{uuid}.webp). The bucket of the former inventory-app, bound
+  // here as it is: no object is copied and the stored keys stay valid.
   "r2_buckets": [
     {
       "binding": "FILES",
       "bucket_name": "printqueue-files",
     },
+    {
+      "binding": "IMAGES",
+      "bucket_name": "inventory-images",
+    },
   ],
-  // Täglich 3:30 UTC: Dateien abgeschlossener Aufträge nach 90 Tagen löschen; sonntags zusätzlich Backup in R2
+  // Daily at 3:30 UTC: delete the files of finished jobs after 90 days; on Sundays also a backup to R2
   "triggers": {
     "crons": ["30 3 * * *"],
   },
   "vars": {
-    // Basis-URL der Inventar-App für die Filamentauswahl, z. B. https://inventory-app.<name>.workers.dev; leer = aus.
-    // Lokal per .dev.vars überschreiben (siehe .dev.vars.example). Token: `wrangler secret put INVENTORY_API_TOKEN`.
-    "INVENTORY_URL": "https://inventory-app.f-frankreiter.workers.dev",
+    // Base URL printed into the QR labels of the inventory (empty = the address of the app). Locally through
+    // .dev.vars (see .dev.vars.example).
+    "PUBLIC_BASE_URL": "",
   },
-  // Weg zur Inventar-App im selben Cloudflare-Konto (workers.dev → workers.dev per fetch gibt Fehler 1042).
-  // Name = "name" aus der wrangler.jsonc der Inventar-App. Für localhost-Adressen wird er nicht benutzt.
-  "services": [
-    {
-      "binding": "INVENTORY",
-      "service": "inventory-app",
-    },
-  ],
   "observability": {
     "enabled": true,
   },
