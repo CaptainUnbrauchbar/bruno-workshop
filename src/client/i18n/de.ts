@@ -1003,7 +1003,11 @@ const labels = {
     `${plural('de', labels, 'Etikett', 'Etiketten')} · ${plural('de', pages, 'Seite', 'Seiten')}`,
   format: 'Format',
   formats: {
-    a4: { name: 'A4-Bogen 70 × 37 mm', description: '24 Etiketten (3 × 8), z. B. Avery Zweckform 3475' },
+    a4: { name: 'A4-Bogen 70 × 37 mm', description: '24 Etiketten (3 × 8), z. B. Avery Zweckform 3474' },
+    'a4-70x36': {
+      name: 'A4-Bogen 70 × 36 mm',
+      description: '24 Etiketten (3 × 8), z. B. Avery Zweckform 3475 oder 3490',
+    },
     roll62: {
       name: 'Etikettendrucker 62 × 29 mm',
       description: 'Ein Etikett pro Seite, z. B. Brother DK-11209',

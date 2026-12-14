@@ -1,11 +1,11 @@
 // Labels: formats in mm, page layout and QR content. Purely functional so that it is testable without a DOM.
 
-export type LabelFormatId = 'a4' | 'roll62' | 'mini';
+export type LabelFormatId = 'a4' | 'a4-70x36' | 'roll62' | 'mini';
 
 /** Name and description are in the dictionary (`labels.formats`). */
 export interface LabelFormat {
   id: LabelFormatId;
-  /** Label in mm. */
+  /** Cell of one label in mm: the distance from one label to the next (a label can be a bit smaller). */
   width: number;
   height: number;
   /** Page in mm (for `@page size`). */
@@ -36,6 +36,21 @@ export const LABEL_FORMATS: readonly LabelFormat[] = [
     rows: 8,
     marginTop: 0.5,
     marginLeft: 0,
+    compact: false,
+    safeInset: 5.5,
+  },
+  {
+    // Avery Zweckform 3475, 3490 (measured): labels of 69 × 36 mm, 1 mm from the left and right edge, 0.5 mm
+    // between the columns (pitch 69.5 mm), no gap between the rows; 4 mm above and 5 mm below.
+    id: 'a4-70x36',
+    width: 69.5,
+    height: 36,
+    pageWidth: 210,
+    pageHeight: 297,
+    columns: 3,
+    rows: 8,
+    marginTop: 4,
+    marginLeft: 1,
     compact: false,
     safeInset: 5.5,
   },

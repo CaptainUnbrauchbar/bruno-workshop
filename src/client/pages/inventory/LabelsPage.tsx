@@ -77,7 +77,7 @@ interface LabelLayout {
   number: number;
 }
 
-const LAYOUTS: Record<Exclude<LabelFormat['id'], 'mini'>, LabelLayout> = {
+const LAYOUTS: Record<'a4' | 'roll62', LabelLayout> = {
   a4: { padding: 2.5, qr: 24, gap: 2.5, title: 12, small: 8, number: 10 },
   roll62: { padding: 1.8, qr: 20, gap: 2, title: 10.5, small: 7.5, number: 9 },
 };
@@ -143,7 +143,7 @@ function Label({
     );
   }
 
-  const layout = LAYOUTS[format.id];
+  const layout = format.id === 'roll62' ? LAYOUTS.roll62 : LAYOUTS.a4; // both A4 sheets share one layout
   const { overline, title, swatch, subtitle, specs } = label.content;
   const pt = (size: number) => `${size}pt`;
   // With specs the header stays at the top and the specs at the bottom, so labels of a sheet line up;

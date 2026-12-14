@@ -67,6 +67,19 @@ describe('label formats', () => {
     expect(cellPadding(a4, 4, 2.5)).toEqual({ top: 2.5, right: 2.5, bottom: 2.5, left: 2.5 });
   });
 
+  it('A4 sheet 70 × 36 mm (Avery 3475, 3490): measured grid, 4 mm above, 5 mm below, 1 mm at the sides', () => {
+    const f = labelFormat('a4-70x36');
+    expect(slotPosition(f, 0)).toEqual({ top: 4, left: 1 });
+    expect(slotPosition(f, 4)).toEqual({ top: 40, left: 70.5 });
+    expect(slotPosition(f, 23)).toEqual({ top: 256, left: 140 });
+    // Space left over around the grid: 5 mm below, 0.5 mm at the right (the label is 69 mm of the 69.5 cell).
+    expect(f.pageHeight - (f.marginTop + f.rows * f.height)).toBe(5);
+    expect(f.pageWidth - (f.marginLeft + f.columns * f.width)).toBe(0.5);
+    // The strip the printer leaves blank only costs the sides; top and bottom keep the ordinary padding.
+    expect(cellPadding(f, 0, 2.5)).toEqual({ top: 2.5, right: 2.5, bottom: 2.5, left: 4.5 });
+    expect(cellPadding(f, 23, 2.5)).toEqual({ top: 2.5, right: 5, bottom: 2.5, left: 2.5 });
+  });
+
   it('label printer and mini: no extra padding (they print to the edge)', () => {
     expect(cellPadding(labelFormat('roll62'), 0, 1.8)).toEqual({
       top: 1.8,
@@ -86,7 +99,7 @@ describe('label formats', () => {
 
   it('unknown format → A4', () => {
     expect(labelFormat('quatsch').id).toBe('a4');
-    expect(LABEL_FORMATS.map((f) => f.id)).toEqual(['a4', 'roll62', 'mini']);
+    expect(LABEL_FORMATS.map((f) => f.id)).toEqual(['a4', 'a4-70x36', 'roll62', 'mini']);
   });
 });
 
