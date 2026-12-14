@@ -13,48 +13,48 @@ describe('GET /api/admin/inventory/items', () => {
     const { items } = await json<{ items: Item[] }>(res);
     expect(items).toHaveLength(8);
     const schraube = items.find((i) => i.id === 1);
-    expect(schraube?.location_path).toBe('Werkstattregal › Sortimentskasten Schrauben');
+    expect(schraube?.location_path).toBe('Workshop shelf › Screw assortment box');
     expect(schraube?.attributes).toMatchObject({ gewinde: 'M3', laenge_mm: 10 });
     expect(schraube?.is_low).toBe(false);
   });
 
   it('search "m3" matches screw and heat-set insert', async () => {
     const { items } = await json<{ items: Item[] }>(await api('/api/admin/inventory/items?q=m3'));
-    expect(names(items)).toEqual(['Einschmelzgewinde M3', 'Zylinderkopfschraube M3×10']);
+    expect(names(items)).toEqual(['Heat-set insert M3', 'Socket head screw M3×10']);
   });
 
   it('search "PETG" matches only the PETG filament', async () => {
     const { items } = await json<{ items: Item[] }>(await api('/api/admin/inventory/items?q=PETG'));
-    expect(names(items)).toEqual(['PETG Schwarz']);
+    expect(names(items)).toEqual(['PETG Black']);
   });
 
   it('every word must occur; m3x10 matches M3×10', async () => {
     const both = await json<{ items: Item[] }>(
-      await api(`/api/admin/inventory/items?q=${encodeURIComponent('m3 messing')}`),
+      await api(`/api/admin/inventory/items?q=${encodeURIComponent('m3 brass')}`),
     );
-    expect(names(both.items)).toEqual(['Einschmelzgewinde M3']);
+    expect(names(both.items)).toEqual(['Heat-set insert M3']);
     const x = await json<{ items: Item[] }>(await api('/api/admin/inventory/items?q=m3x10'));
-    expect(names(x.items)).toEqual(['Zylinderkopfschraube M3×10']);
+    expect(names(x.items)).toEqual(['Socket head screw M3×10']);
   });
 
   it('searches the location path and attribute values, not attribute keys', async () => {
-    const byPath = await json<{ items: Item[] }>(await api('/api/admin/inventory/items?q=trockenbox'));
-    expect(names(byPath.items)).toEqual(['PETG Schwarz', 'PLA Orange']);
+    const byPath = await json<{ items: Item[] }>(await api('/api/admin/inventory/items?q=dry box'));
+    expect(names(byPath.items)).toEqual(['PETG Black', 'PLA Orange']);
     const byKey = await json<{ items: Item[] }>(await api('/api/admin/inventory/items?q=laenge_mm'));
     expect(byKey.items).toHaveLength(0);
   });
 
   it('low=1 returns heat-set insert and PLA', async () => {
     const { items } = await json<{ items: Item[] }>(await api('/api/admin/inventory/items?low=1'));
-    expect(names(items)).toEqual(['Einschmelzgewinde M3', 'PLA Orange']);
+    expect(names(items)).toEqual(['Heat-set insert M3', 'PLA Orange']);
     expect(items.every((i) => i.is_low)).toBe(true);
   });
 
   it('filters by type, category and location', async () => {
     const filament = await json<{ items: Item[] }>(await api('/api/admin/inventory/items?type=filament'));
     expect(filament.items).toHaveLength(2);
-    const lager = await json<{ items: Item[] }>(await api('/api/admin/inventory/items?category=lager'));
-    expect(names(lager.items)).toEqual(['Kugellager 608ZZ']);
+    const bearings = await json<{ items: Item[] }>(await api('/api/admin/inventory/items?category=bearings'));
+    expect(names(bearings.items)).toEqual(['Ball bearing 608ZZ']);
     const ort = await json<{ items: Item[] }>(await api('/api/admin/inventory/items?location_id=1'));
     expect(ort.items).toHaveLength(3);
   });
@@ -72,8 +72,8 @@ describe('CRUD /api/admin/inventory/items', () => {
     const created = await api('/api/admin/inventory/items', {
       method: 'POST',
       body: {
-        name: 'Mutter M3',
-        category: 'Muttern',
+        name: 'Nut M3',
+        category: 'Nuts',
         location_id: 2,
         quantity: 100,
         attributes: { gewinde: 'M3' },
@@ -81,28 +81,28 @@ describe('CRUD /api/admin/inventory/items', () => {
     });
     expect(created.status).toBe(201);
     const item = await json<Item>(created);
-    expect(item).toMatchObject({ id: 9, item_type: 'part', unit: 'Stk', quantity: 100, min_quantity: null });
+    expect(item).toMatchObject({ id: 9, item_type: 'part', unit: 'pcs', quantity: 100, min_quantity: null });
     expect(item.created_at).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/);
 
     const fetched = await json<Item>(await api('/api/admin/inventory/items/9'));
-    expect(fetched.location_path).toBe('Werkstattregal › Sortimentskasten Schrauben');
+    expect(fetched.location_path).toBe('Workshop shelf › Screw assortment box');
 
     const patched = await api('/api/admin/inventory/items/9', {
       method: 'PATCH',
       body: {
-        name: 'Sechskantmutter M3',
-        attributes: { gewinde: 'M3', form: 'Sechskant' },
+        name: 'Hex nut M3',
+        attributes: { gewinde: 'M3', form: 'Hex' },
         location_id: null,
       },
     });
     expect(patched.status).toBe(200);
     const updated = await json<Item>(patched);
-    expect(updated.name).toBe('Sechskantmutter M3');
-    expect(updated.attributes).toEqual({ gewinde: 'M3', form: 'Sechskant' });
+    expect(updated.name).toBe('Hex nut M3');
+    expect(updated.attributes).toEqual({ gewinde: 'M3', form: 'Hex' });
     expect(updated.location_id).toBeNull();
     expect(updated.location_path).toBeNull();
     expect(updated.quantity).toBe(100);
-    expect(updated.category).toBe('Muttern');
+    expect(updated.category).toBe('Nuts');
 
     expect((await api('/api/admin/inventory/items/9', { method: 'DELETE' })).status).toBe(204);
     expect((await api('/api/admin/inventory/items/9')).status).toBe(404);
@@ -115,7 +115,7 @@ describe('CRUD /api/admin/inventory/items', () => {
     });
     const item = await json<Item>(res);
     expect(item.attributes).toEqual({ gewinde: 'M3' });
-    expect(item.name).toBe('Zylinderkopfschraube M3×10');
+    expect(item.name).toBe('Socket head screw M3×10');
     expect(item.min_quantity).toBe(50);
   });
 
@@ -181,7 +181,7 @@ describe('CRUD /api/admin/inventory/items', () => {
 });
 
 describe('price', () => {
-  it('seed: prices per Stk and per spool, otherwise null', async () => {
+  it('seed: prices per piece and per spool, otherwise null', async () => {
     const { items } = await json<{ items: Item[] }>(await api('/api/admin/inventory/items'));
     const price = (id: number) => items.find((i) => i.id === id)?.price;
     expect(price(1)).toBe(0.08);
@@ -410,7 +410,7 @@ describe('creating and editing filament', () => {
 });
 
 describe('estimated stock (stock_level)', () => {
-  const schraube = { name: 'Linsenkopfschraube M3×8', category: 'Schrauben', stock_level: 'medium' };
+  const schraube = { name: 'Pan head screw M3×8', category: 'Screws', stock_level: 'medium' };
 
   it('seed items are counted (stock_level null)', async () => {
     const { items } = await json<{ items: Item[] }>(await api('/api/admin/inventory/items'));
@@ -433,7 +433,7 @@ describe('estimated stock (stock_level)', () => {
     );
     expect(patched.is_low).toBe(true);
     const { items } = await json<{ items: Item[] }>(await api('/api/admin/inventory/items?low=1'));
-    expect(names(items)).toEqual(['Einschmelzgewinde M3', 'Linsenkopfschraube M3×8', 'PLA Orange']);
+    expect(names(items)).toEqual(['Heat-set insert M3', 'PLA Orange', 'Pan head screw M3×8']);
   });
 
   it('min_quantity does not count for estimated stock', async () => {

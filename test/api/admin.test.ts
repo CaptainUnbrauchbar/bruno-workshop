@@ -52,7 +52,7 @@ describe('PATCH /api/admin/jobs/:id', () => {
 
     const { events } = await json<{ events: JobEvent[] }>(await call('/api/jobs/2/events', { cookie }));
     expect(events.map((e) => [e.kind, e.status, e.body])).toEqual([
-      ['comment', null, 'Geht auch ein anderes Weiß, Hauptsache stabil.'],
+      ['comment', null, 'Any other white is fine, as long as it is sturdy.'],
       ['status', 'printing', null],
       ['status', 'done', 'Liegt im Regal.'],
       ['status', 'picked_up', null],

@@ -129,7 +129,7 @@ describe('POST /api/admin/inventory/import', () => {
     expect(inventory.categories).toEqual(file.categories);
     expect(inventory.items).toEqual(file.items);
     const spool = inventory.items.find((i) => i.id === 7);
-    expect(spool).toMatchObject({ quantity: 900, location_path: 'Filament-Trockenbox' });
+    expect(spool).toMatchObject({ quantity: 900, location_path: 'Filament dry box' });
     expect(spool?.attributes.bruttogewicht_g).toBe(1150);
 
     // New rows: far above everything the old inventory ever handed out.
@@ -187,7 +187,7 @@ describe('POST /api/admin/inventory/import', () => {
     const { categories } = await json<{ categories: Category[] }>(
       await api('/api/admin/inventory/categories'),
     );
-    const magnets = categories.find((c) => c.name === 'Magnete');
+    const magnets = categories.find((c) => c.name === 'Magnets');
     await env.DB.prepare(
       "UPDATE categories SET unit = 'Pack', updated_at = '2030-01-01T00:00:00Z' WHERE id = ?",
     )

@@ -16,7 +16,7 @@ so `git log` and `git blame` reach back to its beginnings.
 > stock). 1.1.0 is the first release with the two languages (English as the public default, German; a language
 > per account), the app names in `app.config.ts`, the inventory as an admin section with its data import, and the
 > longer secret for admins. After 1.1.0 the code comments, test names and developer messages were translated to
-> English; German is left in the German catalogs and in data (sample data, attribute keys, the category
+> English; German is left in the German catalogs and in data (attribute keys, the category
 > `Sonstiges`). Public GitHub repo with CI, release workflow and Dependabot. Receiving push messages on real
 > devices is still untested.
 
@@ -339,7 +339,8 @@ pwa-assets.config.ts    Configuration of the icon generation (background in the 
 migrations/             D1 migrations 0001_init, 0002_activity_push_tokens_filament, 0003_api_queue,
                         0004_language, 0005_inventory (never change them afterwards)
 db/seed.sql             Sample data for local use and the tests: 4 users, 8 jobs, 7 history entries,
-                        3 locations, 8 items, fixed IDs (PINs in the head of the file); job 1 uses spool 7
+                        3 locations, 8 items, fixed IDs (PINs in the head of the file); job 1 uses spool 7. In English; it also
+                        translates the starter categories of migration 0005 (names, field labels, unit `pcs`)
 .dev.vars.example       Local variables – copy to .dev.vars
 scripts/                db-reset.mjs, create-user.ts, app-config.ts + load-app-config.ts (settings),
                         accent.ts (accent palette, build only), icons.ts

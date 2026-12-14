@@ -7,23 +7,26 @@ describe('GET /api/admin/inventory/locations', () => {
   it('returns all locations in tree order with path, depth and count', async () => {
     const { locations } = await json<{ locations: Location[] }>(await api('/api/admin/inventory/locations'));
     expect(locations.map((l) => [l.name, l.depth, l.item_count, l.child_count])).toEqual([
-      ['Filament-Trockenbox', 0, 2, 0],
-      ['Werkstattregal', 0, 3, 1],
-      ['Sortimentskasten Schrauben', 1, 3, 0],
+      ['Filament dry box', 0, 2, 0],
+      ['Workshop shelf', 0, 3, 1],
+      ['Screw assortment box', 1, 3, 0],
     ]);
-    expect(locations[2]?.path).toBe('Werkstattregal › Sortimentskasten Schrauben');
+    expect(locations[2]?.path).toBe('Workshop shelf › Screw assortment box');
   });
 
   it('sorts sub-locations directly under their parent', async () => {
-    await api('/api/admin/inventory/locations', { method: 'POST', body: { name: 'Werkstattregal B' } });
-    await api('/api/admin/inventory/locations', { method: 'POST', body: { name: 'Fach A1', parent_id: 2 } });
+    await api('/api/admin/inventory/locations', { method: 'POST', body: { name: 'Workshop shelf B' } });
+    await api('/api/admin/inventory/locations', {
+      method: 'POST',
+      body: { name: 'Compartment A1', parent_id: 2 },
+    });
     const { locations } = await json<{ locations: Location[] }>(await api('/api/admin/inventory/locations'));
     expect(locations.map((l) => l.path)).toEqual([
-      'Filament-Trockenbox',
-      'Werkstattregal',
-      'Werkstattregal › Sortimentskasten Schrauben',
-      'Werkstattregal › Sortimentskasten Schrauben › Fach A1',
-      'Werkstattregal B',
+      'Filament dry box',
+      'Workshop shelf',
+      'Workshop shelf › Screw assortment box',
+      'Workshop shelf › Screw assortment box › Compartment A1',
+      'Workshop shelf B',
     ]);
   });
 });
@@ -31,7 +34,7 @@ describe('GET /api/admin/inventory/locations', () => {
 describe('GET /api/admin/inventory/locations/:id', () => {
   it('returns sub-locations and direct items', async () => {
     const detail = await json<LocationDetail>(await api('/api/admin/inventory/locations/1'));
-    expect(detail.children.map((c) => c.name)).toEqual(['Sortimentskasten Schrauben']);
+    expect(detail.children.map((c) => c.name)).toEqual(['Screw assortment box']);
     expect(detail.items).toHaveLength(3);
   });
 
@@ -49,18 +52,18 @@ describe('POST/PATCH/DELETE /api/admin/inventory/locations', () => {
   it('creates a location, renames and deletes it', async () => {
     const created = await api('/api/admin/inventory/locations', {
       method: 'POST',
-      body: { name: 'Kiste Elektronik', parent_id: 1, notes: 'Unten links' },
+      body: { name: 'Electronics crate', parent_id: 1, notes: 'Bottom left' },
     });
     expect(created.status).toBe(201);
     const location = await json<Location>(created);
-    expect(location).toMatchObject({ id: 4, path: 'Werkstattregal › Kiste Elektronik', depth: 1 });
+    expect(location).toMatchObject({ id: 4, path: 'Workshop shelf › Electronics crate', depth: 1 });
 
     const renamed = await json<Location>(
-      await api('/api/admin/inventory/locations/4', { method: 'PATCH', body: { name: 'Kiste Sensoren' } }),
+      await api('/api/admin/inventory/locations/4', { method: 'PATCH', body: { name: 'Sensor crate' } }),
     );
-    expect(renamed.name).toBe('Kiste Sensoren');
+    expect(renamed.name).toBe('Sensor crate');
     expect(renamed.parent_id).toBe(1);
-    expect(renamed.notes).toBe('Unten links');
+    expect(renamed.notes).toBe('Bottom left');
 
     expect((await api('/api/admin/inventory/locations/4', { method: 'DELETE' })).status).toBe(204);
     expect((await api('/api/admin/inventory/locations/4')).status).toBe(404);
@@ -70,16 +73,16 @@ describe('POST/PATCH/DELETE /api/admin/inventory/locations', () => {
     const moved = await json<Location>(
       await api('/api/admin/inventory/locations/2', { method: 'PATCH', body: { parent_id: 3 } }),
     );
-    expect(moved.path).toBe('Filament-Trockenbox › Sortimentskasten Schrauben');
+    expect(moved.path).toBe('Filament dry box › Screw assortment box');
     const item = await json<{ location_path: string }>(await api('/api/admin/inventory/items/1'));
-    expect(item.location_path).toBe('Filament-Trockenbox › Sortimentskasten Schrauben');
+    expect(item.location_path).toBe('Filament dry box › Screw assortment box');
   });
 
   it('can make a location a root', async () => {
     const moved = await json<Location>(
       await api('/api/admin/inventory/locations/2', { method: 'PATCH', body: { parent_id: null } }),
     );
-    expect(moved).toMatchObject({ parent_id: null, depth: 0, path: 'Sortimentskasten Schrauben' });
+    expect(moved).toMatchObject({ parent_id: null, depth: 0, path: 'Screw assortment box' });
   });
 
   it('deleting a location with content → 409', async () => {
@@ -108,7 +111,10 @@ describe('POST/PATCH/DELETE /api/admin/inventory/locations', () => {
   });
 
   it('cycle protection across several levels', async () => {
-    await api('/api/admin/inventory/locations', { method: 'POST', body: { name: 'Fach A1', parent_id: 2 } });
+    await api('/api/admin/inventory/locations', {
+      method: 'POST',
+      body: { name: 'Compartment A1', parent_id: 2 },
+    });
     const res = await api('/api/admin/inventory/locations/1', { method: 'PATCH', body: { parent_id: 4 } });
     expect(res.status).toBe(409);
   });

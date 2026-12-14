@@ -29,7 +29,7 @@ describe('GET /api/jobs', () => {
     expect(byId.get(3)?.queue_position).toBe(2);
     expect(byId.get(1)?.queue_position).toBeNull();
     expect(byId.get(1)?.links).toEqual([
-      { url: 'https://www.printables.com/model/100000-handyhalterung', label: 'Vorlage' },
+      { url: 'https://www.printables.com/model/100000-handyhalterung', label: 'Original model' },
     ]);
     expect(byId.get(6)?.duplex).toBe(false);
     expect(byId.get(1)?.files).toEqual([]);

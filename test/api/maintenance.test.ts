@@ -145,7 +145,7 @@ describe('export and backups', () => {
     });
     expect(restored.status).toBe(200);
     const item = await call('/api/admin/inventory/items/7', { cookie: admin });
-    expect(await json<{ name: string }>(item)).toMatchObject({ name: 'PETG Schwarz' });
+    expect(await json<{ name: string }>(item)).toMatchObject({ name: 'PETG Black' });
     // The inventory's own cron and backup routes are gone: nothing is written into the bucket of the photos.
     expect((await env.IMAGES.list({ prefix: 'backups/' })).objects).toHaveLength(0);
   });

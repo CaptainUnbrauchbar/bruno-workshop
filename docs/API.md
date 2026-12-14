@@ -145,8 +145,8 @@ account may call it; it shows nothing else of the inventory.
 
 ```bash
 curl "${H[@]}" $BASE/api/filaments
-# {"connected":true,"error":null,"spools":[{"id":7,"name":"PETG Schwarz","material":"PETG",
-#   "color_name":"Schwarz","color_hex":"#1A1A1A","manufacturer":"eSUN","remaining_g":930,
+# {"connected":true,"error":null,"spools":[{"id":7,"name":"PETG Black","material":"PETG",
+#   "color_name":"Black","color_hex":"#1A1A1A","manufacturer":"eSUN","remaining_g":930,
 #   "price_per_kg":22.99,"image_url":null}, …]}
 
 # Photo of a spool: the path is `image_url` of the spool (null without a photo)
@@ -225,7 +225,7 @@ else gets 403, without sign-in 401.
 {
   "id": 7,
   "item_type": "filament",
-  "name": "PETG Schwarz",
+  "name": "PETG Black",
   "category": "Filament",
   "location_id": 3,
   "quantity": 930,
@@ -236,13 +236,13 @@ else gets 403, without sign-in 401.
   "image_key": null,
   "notes": null,
   "attributes": {
-    "material": "PETG", "hersteller": "eSUN", "farbe_name": "Schwarz", "farbe_hex": "#1A1A1A",
+    "material": "PETG", "hersteller": "eSUN", "farbe_name": "Black", "farbe_hex": "#1A1A1A",
     "durchmesser_mm": 1.75, "nenngewicht_g": 1000, "leergewicht_g": 250, "bruttogewicht_g": 1180,
     "temp_duese": 240, "temp_bett": 80
   },
   "created_at": "2026-12-11T03:00:25Z",
   "updated_at": "2026-12-11T03:00:25Z",
-  "location_path": "Filament-Trockenbox",
+  "location_path": "Filament dry box",
   "is_low": false
 }
 ```
@@ -389,11 +389,11 @@ curl "${H[@]}" -o photo.webp "$I/images/items/1/0b8f6c1e-6d1a-4c55-9a7e-2f1d3b4c
 ```json
 {
   "id": 2,
-  "name": "Sortimentskasten Schrauben",
+  "name": "Screw assortment box",
   "parent_id": 1,
-  "notes": "Fächer A1–D6",
+  "notes": "Compartments A1–D6",
   "created_at": "2026-12-11T03:00:25Z",
-  "path": "Werkstattregal › Sortimentskasten Schrauben",
+  "path": "Workshop shelf › Screw assortment box",
   "depth": 1,
   "item_count": 3,
   "child_count": 0
