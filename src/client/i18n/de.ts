@@ -1024,7 +1024,8 @@ const labels = {
     '.',
   ],
   print: 'Drucken / Als PDF speichern',
-  printHint: 'Im Druckdialog: Ränder „Keine“, Skalierung 100 % (nicht „An Seite anpassen“).',
+  printHint:
+    'Im Druckdialog: Ränder „Keine“, Skalierung 100 % (nicht „An Seite anpassen“). Im PDF-Programm: „Tatsächliche Größe“.',
   morePages: (n) => `… und ${plural('de', n, 'weitere Seite', 'weitere Seiten')}.`,
   locationNumber: (id) => `Ort #${id}`,
   specs: { nozzle: 'Düse', bed: 'Bett', spool: 'Spule' },

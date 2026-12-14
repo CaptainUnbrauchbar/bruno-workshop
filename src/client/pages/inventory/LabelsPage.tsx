@@ -18,6 +18,7 @@ import {
   labelUrl,
   paginate,
   parseIdList,
+  cellPadding,
   slotPosition,
   slotsPerPage,
   type LabelFormat,
@@ -101,7 +102,18 @@ function QrImage({ qr, size }: { qr: string | undefined; size: number }) {
   );
 }
 
-function Label({ label, format, qr }: { label: LabelData; format: LabelFormat; qr: string | undefined }) {
+function Label({
+  label,
+  format,
+  qr,
+  index,
+}: {
+  label: LabelData;
+  format: LabelFormat;
+  qr: string | undefined;
+  /** Cell on the page: labels at the edge of a sheet get more padding (see `cellPadding`). */
+  index: number;
+}) {
   const t = useT();
   const language = useLanguage();
   const frame: CSSProperties = {
@@ -139,8 +151,9 @@ function Label({ label, format, qr }: { label: LabelData; format: LabelFormat; q
   const hasSpecs = specs.length > 0;
   const swatchSize = layout.title * 0.3; // ≈ the cap height of the title in mm
   // Width of the text column; the title shrinks until its longest word fits into it.
+  const pad = cellPadding(format, index, layout.padding);
   const textWidth =
-    format.width - 2 * layout.padding - layout.qr - layout.gap - (swatch ? swatchSize + 1.2 : 0);
+    format.width - pad.left - pad.right - layout.qr - layout.gap - (swatch ? swatchSize + 1.2 : 0);
   const titleSize = fitFontSize(
     title,
     textWidth,
@@ -152,7 +165,11 @@ function Label({ label, format, qr }: { label: LabelData; format: LabelFormat; q
     <div
       lang={language}
       className="flex items-stretch overflow-hidden"
-      style={{ ...frame, padding: mm(layout.padding), gap: mm(layout.gap) }}
+      style={{
+        ...frame,
+        padding: `${mm(pad.top)} ${mm(pad.right)} ${mm(pad.bottom)} ${mm(pad.left)}`,
+        gap: mm(layout.gap),
+      }}
     >
       <div className="flex shrink-0 flex-col items-center justify-center" style={{ gap: '0.8mm' }}>
         <QrImage qr={qr} size={layout.qr} />
@@ -285,7 +302,7 @@ function Page({
               height: mm(format.height),
             }}
           >
-            {label && <Label label={label} format={format} qr={codes.get(label.url)} />}
+            {label && <Label label={label} format={format} qr={codes.get(label.url)} index={index} />}
           </div>
         );
       })}

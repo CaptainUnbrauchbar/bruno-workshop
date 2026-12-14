@@ -319,8 +319,10 @@ so `git log` and `git blame` reach back to its beginnings.
   cannot reach. What a label says comes from `lib/inventory/labelContent.ts`: the number under the QR code;
   filament with a colour dot (`farbe_hex`, printed with `print-color-adjust: exact`), only what the name does not
   already say plus the manufacturer, and rows for nozzle, bed and spool (diameter, nominal weight); parts with
-  the chips of the card minus what the name says; locations with the parent path above the name. The title
-  shrinks until its longest word fits (`fitFontSize`), because browsers on Windows do not hyphenate German.
+  the chips of the card minus what the name says; locations with the parent path above the name. Labels at the edge of an A4 sheet get
+  more padding (`cellPadding`, `safeInset` 5.5 mm of the format), because ordinary printers leave about 5 mm of
+  the page edge blank. The title shrinks until its longest word fits (`fitFontSize`), because browsers on Windows
+  do not hyphenate German.
 - **PWA and offline:** `vite-plugin-pwa` (`generateSW`, `registerType: 'prompt'`, active in the build only;
   `UpdatePrompt` shows new versions). The app shell is precached. `GET /api/jobs|admin/jobs` NetworkFirst
   (cache `api-data`); photos of jobs and spool photos CacheFirst (`api-images`, only `.webp/.jpg`, no STL).
