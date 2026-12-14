@@ -1039,6 +1039,8 @@ const labels = {
   printHint: 'In the print dialog: margins “None”, scale 100% (not “Fit to page”).',
   morePages: (n: number) => `… and ${plural('en', n, 'more page', 'more pages')}.`,
   locationNumber: (id: number) => `Location #${id}`,
+  /** Short row labels on a filament label. */
+  specs: { nozzle: 'Nozzle', bed: 'Bed', spool: 'Spool' },
   pickItems: 'Select items',
   pickLocations: 'Select locations',
   done: (n: number) => `Done (${n})`,
