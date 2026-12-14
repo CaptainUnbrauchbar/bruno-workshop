@@ -2,9 +2,8 @@
 
 REST API of the Worker under `/api/*`: print jobs for everyone with an account, and the workshop inventory for
 admins under `/api/admin/inventory/…`. The machine-readable description (OpenAPI 3.1) is at
-`GET /api/openapi.json` (after sign-in; its summaries and descriptions are German). This document explains the
-behaviour and shows the most important calls with curl. Instructions written for AI agents are in
-[AGENT.md](AGENT.md).
+`GET /api/openapi.json` (after sign-in). This document explains the behaviour and shows the most important calls
+with curl. Instructions written for AI agents are in [AGENT.md](AGENT.md).
 
 ## Basics
 

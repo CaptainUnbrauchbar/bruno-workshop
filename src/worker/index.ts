@@ -52,12 +52,12 @@ app.route('/', inventory);
 app.doc31('/api/openapi.json', {
   openapi: '3.1.0',
   info: {
-    title: 'Druckwarteschlange API',
+    title: 'Print Queue API',
     version,
     description:
-      'Druckaufträge für 3D- und Papierdrucker. JSON in snake_case, Fehler als `{ "error": { "code", "message" } }`. ' +
-      'Anmeldung per Session-Cookie (`POST /api/auth/login` mit Name und PIN) oder für Skripte und Agenten mit ' +
-      'persönlichem API-Token (`Authorization: Bearer pq_…`, anlegen in der App unter „Mehr“). Beispiele: docs/API.md.',
+      'Print jobs for 3D and paper printers. JSON in snake_case, errors as `{ "error": { "code", "message" } }`. ' +
+      'Sign-in by session cookie (`POST /api/auth/login` with name and PIN) or, for scripts and agents, with a ' +
+      'personal API token (`Authorization: Bearer pq_…`, created in the app under “More”). Examples: docs/API.md.',
   },
 });
 

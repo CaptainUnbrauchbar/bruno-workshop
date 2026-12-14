@@ -24,7 +24,7 @@ import {
   updateCategory,
 } from '../../services/inventory/categories';
 
-const tags = ['Inventar: Kategorien'];
+const tags = ['Inventory: Categories'];
 const app = createRouter();
 
 app.openapi(
@@ -32,9 +32,9 @@ app.openapi(
     method: 'get',
     path: '/api/admin/inventory/categories',
     tags,
-    summary: 'Alle Kategorien mit Feldern und Anzahl Teile',
+    summary: 'All categories with their fields and item counts',
     responses: {
-      200: jsonContent(CategoryListSchema, 'Alle Kategorien, alphabetisch'),
+      200: jsonContent(CategoryListSchema, 'All categories, alphabetical'),
       403: forbiddenResponse,
     },
   }),
@@ -46,11 +46,11 @@ app.openapi(
     method: 'post',
     path: '/api/admin/inventory/categories',
     tags,
-    summary: 'Kategorie anlegen',
-    description: 'Name ohne Beachtung der Groß-/Kleinschreibung eindeutig (sonst 409).',
+    summary: 'Create a category',
+    description: 'The name is unique regardless of case (otherwise 409).',
     request: { body: jsonBody(CategoryCreateSchema) },
     responses: {
-      201: jsonContent(CategorySchema, 'Angelegte Kategorie'),
+      201: jsonContent(CategorySchema, 'Created category'),
       400: errorResponses[400],
       403: forbiddenResponse,
       409: errorResponses[409],
@@ -64,13 +64,13 @@ app.openapi(
     method: 'patch',
     path: '/api/admin/inventory/categories/{id}',
     tags,
-    summary: 'Kategorie ändern oder umbenennen',
+    summary: 'Change or rename a category',
     description:
-      'Umbenennen ändert die Kategorie aller betroffenen Teile. „Filament“ und „Sonstiges“ lassen sich nicht ' +
-      'umbenennen (409).',
+      'Renaming changes the category of all items concerned. The built-in “Filament” and “Sonstiges” cannot be ' +
+      'renamed (409).',
     request: { params: IdParamSchema, body: jsonBody(CategoryPatchSchema) },
     responses: {
-      200: jsonContent(CategorySchema, 'Geänderte Kategorie'),
+      200: jsonContent(CategorySchema, 'Changed category'),
       400: errorResponses[400],
       403: forbiddenResponse,
       404: errorResponses[404],
@@ -85,13 +85,13 @@ app.openapi(
     method: 'delete',
     path: '/api/admin/inventory/categories/{id}',
     tags,
-    summary: 'Kategorie löschen',
+    summary: 'Delete a category',
     description:
-      'Ihre Teile kommen nach „Sonstiges“ (Filament nach „Filament“), die Werte bleiben als Attribute erhalten. ' +
-      '„Filament“ und „Sonstiges“ lassen sich nicht löschen (409).',
+      'Its items move to “Sonstiges” (filament to “Filament”); their values stay as attributes. The built-in ' +
+      '“Filament” and “Sonstiges” cannot be deleted (409).',
     request: { params: IdParamSchema },
     responses: {
-      204: { description: 'Gelöscht' },
+      204: { description: 'Deleted' },
       403: forbiddenResponse,
       404: errorResponses[404],
       409: errorResponses[409],

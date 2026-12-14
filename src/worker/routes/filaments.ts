@@ -17,12 +17,12 @@ app.openapi(
     method: 'get',
     path: '/api/filaments',
     tags,
-    summary: 'Filamentspulen',
+    summary: 'Filament spools',
     description:
-      'Spulen mit Rest aus dem Inventar (Material, Farbe, Rest in g, Preis je kg, Foto). Ohne Filament im ' +
-      'Inventar `connected: false`; dann bietet das Formular die Grundauswahl an. Die Materialbeschreibungen ' +
-      'kennt die App selbst.',
-    responses: { 200: jsonContent(FilamentOverviewSchema, 'Spulen') },
+      'Spools from the inventory with filament left (material, colour, rest in g, price per kg, photo). Without ' +
+      'filament in the inventory `connected: false`; the form then offers the basic choice. The app knows the ' +
+      'descriptions of the materials itself.',
+    responses: { 200: jsonContent(FilamentOverviewSchema, 'Spools') },
   }),
   async (c) => c.json(await filamentOverview(c.env.DB, requestMessages(c)), 200),
 );
@@ -33,10 +33,10 @@ app.openAPIRegistry.registerPath({
   method: 'get',
   path: '/api/filaments/{id}/image/{name}',
   tags,
-  summary: 'Foto einer Spule',
+  summary: 'Photo of a spool',
   description:
-    'Die URL steht als `image_url` an der Spule; `name` wechselt mit jedem neuen Foto. Veraltete Namen, Spulen ' +
-    'ohne Foto → 404. `Cache-Control: private, max-age=31536000, immutable`.',
+    "The URL is the spool's `image_url`; `name` changes with every new photo. Outdated names and spools " +
+    'without a photo → 404. `Cache-Control: private, max-age=31536000, immutable`.',
   request: {
     params: z.object({
       id: z.coerce.number().int().positive().meta({ example: 7 }),
@@ -45,7 +45,7 @@ app.openAPIRegistry.registerPath({
   },
   responses: {
     200: {
-      description: 'Das Foto',
+      description: 'The photo',
       content: { 'image/webp': { schema: binary }, 'image/jpeg': { schema: binary } },
     },
     404: errorResponses[404],

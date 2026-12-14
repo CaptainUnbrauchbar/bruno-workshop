@@ -17,7 +17,7 @@ its HTTP API you act on behalf of the person your API token belongs to:
 | Sign-in | Header `Authorization: Bearer <TOKEN>` with **every** request |
 | Token | starts with `pq_`, is in the environment variable `PQ_TOKEN` |
 | Format | JSON (UTF-8), field names in `snake_case`. Requests with a body need `Content-Type: application/json`; uploads send the file itself as the body |
-| Full specification | `GET /api/openapi.json` (OpenAPI 3.1, needs the token as well; its descriptions are German) |
+| Full specification | `GET /api/openapi.json` (OpenAPI 3.1, needs the token as well) |
 
 **Handling the token:** it is a password. Never print it, log it, or write it into URLs, files, commits or
 messages. Read it only from `PQ_TOKEN` and send it in the `Authorization` header.

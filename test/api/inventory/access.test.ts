@@ -77,7 +77,7 @@ describe('access to the inventory', () => {
       expect.arrayContaining(['GET', 'POST', 'PUT', 'PATCH', 'DELETE']),
     );
     // Whatever is tagged as inventory lives under the prefix, and the other way round.
-    const tagged = all.filter((op) => op.tags.some((tag) => tag.startsWith('Inventar')));
+    const tagged = all.filter((op) => op.tags.some((tag) => tag.startsWith('Inventory')));
     expect(tagged.map(label).sort()).toEqual(inventory.map(label).sort());
   });
 

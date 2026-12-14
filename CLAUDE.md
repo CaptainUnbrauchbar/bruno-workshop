@@ -125,8 +125,8 @@ the Git history of this repo and in the archived inventory-app repo.
   `any` (`MATERIAL_UNDECIDED`, `MATERIAL_ANY`, `COLOR_ANY` in `shared/jobs.ts`, shown through
   `displayMaterial`/`displayColor` in `client/lib/jobs.ts`). Data is not translated, with one exception: the
   built-in category “Sonstiges” is shown as “Other” in English (`categoryName`/`categoryValue` in
-  `client/lib/inventory/categoryName.ts`). The OpenAPI document (title, tags, summaries, descriptions) is still
-  German and is not translated per request.
+  `client/lib/inventory/categoryName.ts`). The OpenAPI document (title, tags, summaries, descriptions, examples)
+  is English and is not translated per request.
 - **Auth:** sign-in with name + PIN (`POST /api/auth/login`). PIN hash PBKDF2-SHA256, 10,000 iterations
   (`src/worker/lib/pin.ts`, deliberately moderate because of the 10 ms CPU of the free plan). A session is a
   random token in the cookie `pq_session` (180 days, HttpOnly, Secure, SameSite=Lax, renewed as it is used); D1
@@ -195,7 +195,7 @@ the Git history of this repo and in the archived inventory-app repo.
     `app.use('/api/admin/*', requireAdmin)` protects it. `test/api/inventory/access.test.ts` takes every inventory
     route from the OpenAPI document and expects 401 without sign-in and 403 for a non-admin (session and token).
     New inventory routes go into `routes/inventory/` with a path under that prefix and a tag that starts with
-    `Inventar` (the test finds them by it). Scripts and agents use a `pq_` token of an admin.
+    `Inventory` (the test finds them by it). Scripts and agents use a `pq_` token of an admin.
   - **Counted or estimated:** `stock_level` `NULL` = counted, then `quantity` applies. Otherwise an estimate
     `'low'|'medium'|'high'` (UI: Low / Medium / High), for parts only (CHECK) – for small parts nobody counts;
     `quantity` has no meaning then, and `adjust` answers 400.

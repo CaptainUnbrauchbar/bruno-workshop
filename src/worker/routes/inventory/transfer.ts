@@ -13,7 +13,7 @@ import { createRouter, errorResponses, forbiddenResponse, jsonBody, jsonContent 
 import { SEQUENCE_MARGIN, importInventory } from '../../services/inventory/import';
 import { inventoryStatus } from '../../services/inventory/status';
 
-const tags = ['Inventar: Import'];
+const tags = ['Inventory: Import'];
 const app = createRouter();
 
 app.openapi(
@@ -21,19 +21,19 @@ app.openapi(
     method: 'post',
     path: '/api/admin/inventory/import',
     tags,
-    summary: 'Inventar importieren (aus Backup wiederherstellen)',
+    summary: 'Import the inventory (restore from a backup)',
     description:
-      'Body: der JSON-Export der früheren Inventar-App oder ein Export dieser App (`GET /api/admin/export`, auch ' +
-      'ein gespeichertes Backup). Ersetzt Lagerorte, Kategorien und Teile vollständig in einer Transaktion – es ' +
-      'wird nichts zusammengeführt. IDs und Zeitstempel bleiben, wie sie in der Datei stehen (gedruckte ' +
-      'QR-Etiketten und `spool_id` der Aufträge zeigen darauf). Enthält das Inventar schon Lagerorte, Teile oder ' +
-      'geänderte bzw. eigene Kategorien, braucht es `replace=true` (sonst 409). Danach liegt der Zähler jeder ' +
-      `Tabelle mindestens ${SEQUENCE_MARGIN} über der höchsten importierten ID (ein höherer Wert in \`sequences\` ` +
-      'gilt), damit IDs gelöschter Zeilen nie neu vergeben werden. „Filament“ und „Sonstiges“ gibt es danach ' +
-      'immer. Fotos werden nicht angefasst.',
+      'Body: the JSON export of the former inventory app or an export of this app (`GET /api/admin/export`, ' +
+      'also a stored backup). Replaces locations, categories and items completely in one transaction – nothing ' +
+      'is merged. IDs and timestamps stay as they are in the file (printed QR labels and the `spool_id` of jobs ' +
+      'point to them). If the inventory already holds locations, items, or changed or own categories, it needs ' +
+      '`replace=true` (otherwise 409). Afterwards the counter of every table is at least ' +
+      `${SEQUENCE_MARGIN} above the highest imported ID (a higher value in \`sequences\` wins), so that IDs of ` +
+      'deleted rows are never handed out again. “Filament” and “Sonstiges” always exist afterwards. Photos are ' +
+      'not touched.',
     request: { query: InventoryImportQuerySchema, body: jsonBody(InventoryImportSchema) },
     responses: {
-      200: jsonContent(InventoryImportResultSchema, 'Importiert'),
+      200: jsonContent(InventoryImportResultSchema, 'Imported'),
       400: errorResponses[400],
       403: forbiddenResponse,
       409: errorResponses[409],
@@ -53,9 +53,9 @@ app.openapi(
     method: 'get',
     path: '/api/admin/inventory/status',
     tags,
-    summary: 'Stand des Inventars',
-    description: 'Anzahl der Zeilen, Zähler der Tabellen und die Basis-URL der QR-Etiketten.',
-    responses: { 200: jsonContent(InventoryStatusSchema, 'Stand'), 403: forbiddenResponse },
+    summary: 'State of the inventory',
+    description: 'Row counts, the counters of the tables and the base URL of the QR labels.',
+    responses: { 200: jsonContent(InventoryStatusSchema, 'State'), 403: forbiddenResponse },
   }),
   async (c) => c.json(await inventoryStatus(c.env.DB, c.env.PUBLIC_BASE_URL), 200),
 );

@@ -19,7 +19,7 @@ import {
 } from '../../lib/openapi';
 import { getItem, setItemImage } from '../../services/inventory/items';
 
-const tags = ['Inventar: Bilder'];
+const tags = ['Inventory: Images'];
 const app = createRouter();
 const errorContent = { 'application/json': { schema: ErrorResponseSchema } };
 const binary = z.string().meta({ format: 'binary' });
@@ -47,8 +47,8 @@ app.openapi(
     method: 'put',
     path: '/api/admin/inventory/items/{id}/image',
     tags,
-    summary: 'Foto hochladen oder ersetzen',
-    description: `Body: das Bild selbst (\`image/webp\` oder \`image/jpeg\`, höchstens ${maxKb} KB). Die App komprimiert vorher auf 800 px Breite und < 100 KB. Ein vorhandenes Foto wird ersetzt und gelöscht.`,
+    summary: 'Upload or replace the photo',
+    description: `Body: the image itself (\`image/webp\` or \`image/jpeg\`, at most ${maxKb} KB). The app compresses it beforehand to 800 px width and < 100 KB. An existing photo is replaced and deleted.`,
     request: {
       params: IdParamSchema,
       body: {
@@ -57,12 +57,12 @@ app.openapi(
       },
     },
     responses: {
-      200: jsonContent(ItemSchema, 'Teil mit neuem `image_key`'),
+      200: jsonContent(ItemSchema, 'The item with its new `image_key`'),
       400: errorResponses[400],
       403: forbiddenResponse,
       404: errorResponses[404],
-      413: { description: `Größer als ${maxKb} KB`, content: errorContent },
-      415: { description: 'Weder WebP noch JPEG', content: errorContent },
+      413: { description: `Larger than ${maxKb} KB`, content: errorContent },
+      415: { description: 'Neither WebP nor JPEG', content: errorContent },
     },
   }),
   async (c) => {
@@ -98,10 +98,10 @@ app.openapi(
     method: 'delete',
     path: '/api/admin/inventory/items/{id}/image',
     tags,
-    summary: 'Foto entfernen',
+    summary: 'Remove the photo',
     request: { params: IdParamSchema },
     responses: {
-      200: jsonContent(ItemSchema, 'Teil ohne Foto'),
+      200: jsonContent(ItemSchema, 'The item without a photo'),
       403: forbiddenResponse,
       404: errorResponses[404],
     },
@@ -118,9 +118,9 @@ app.openAPIRegistry.registerPath({
   method: 'get',
   path: '/api/admin/inventory/images/{key}',
   tags,
-  summary: 'Foto ausliefern',
+  summary: 'Serve a photo',
   description:
-    '`key` ist der `image_key` des Teils, z. B. `items/7/3f2c….webp`. Antwort mit `Cache-Control: private, max-age=31536000, immutable`.',
+    '`key` is the `image_key` of the item, e.g. `items/7/3f2c….webp`. Response with `Cache-Control: private, max-age=31536000, immutable`.',
   request: {
     params: z.object({
       key: z.string().meta({ example: 'items/7/0b8f6c1e-6d1a-4c55-9a7e-2f1d3b4c5a6e.webp' }),
@@ -128,7 +128,7 @@ app.openAPIRegistry.registerPath({
   },
   responses: {
     200: {
-      description: 'Das Bild',
+      description: 'The image',
       content: { 'image/webp': { schema: binary }, 'image/jpeg': { schema: binary } },
     },
     403: forbiddenResponse,

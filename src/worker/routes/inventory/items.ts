@@ -29,7 +29,7 @@ import {
   weighFilament,
 } from '../../services/inventory/items';
 
-const tags = ['Inventar: Teile'];
+const tags = ['Inventory: Items'];
 const app = createRouter();
 
 app.openapi(
@@ -37,12 +37,12 @@ app.openapi(
     method: 'get',
     path: '/api/admin/inventory/items',
     tags,
-    summary: 'Teile auflisten und suchen',
+    summary: 'List and search items',
     description:
-      '`q` wird in Wörter zerlegt; jedes Wort muss in Name, Kategorie, Notizen, Ortspfad oder einem Attributwert vorkommen.',
+      '`q` is split into words; every word must occur in the name, category, notes, location path or an attribute value.',
     request: { query: ItemListQuerySchema },
     responses: {
-      200: jsonContent(ItemListSchema, 'Gefilterte Liste'),
+      200: jsonContent(ItemListSchema, 'Filtered list'),
       400: errorResponses[400],
       403: forbiddenResponse,
     },
@@ -65,13 +65,13 @@ app.openapi(
     method: 'post',
     path: '/api/admin/inventory/items',
     tags,
-    summary: 'Teil anlegen',
+    summary: 'Create an item',
     description:
-      'Bei Filament mit `leergewicht_g` und `bruttogewicht_g` berechnet der Server `quantity`. ' +
-      'Ohne `name` baut er bei Filament den Namen aus `material`, `zusatz` und `farbe_name`.',
+      'For filament with `leergewicht_g` and `bruttogewicht_g` the server computes `quantity`. ' +
+      'Without `name` it builds the name of a filament from `material`, `zusatz` and `farbe_name`.',
     request: { body: jsonBody(ItemCreateSchema) },
     responses: {
-      201: jsonContent(ItemSchema, 'Angelegtes Teil'),
+      201: jsonContent(ItemSchema, 'Created item'),
       400: errorResponses[400],
       403: forbiddenResponse,
     },
@@ -87,9 +87,9 @@ app.openapi(
     method: 'get',
     path: '/api/admin/inventory/items/{id}',
     tags,
-    summary: 'Teil abrufen',
+    summary: 'Get an item',
     request: { params: IdParamSchema },
-    responses: { 200: jsonContent(ItemSchema, 'Das Teil'), 403: forbiddenResponse, 404: errorResponses[404] },
+    responses: { 200: jsonContent(ItemSchema, 'The item'), 403: forbiddenResponse, 404: errorResponses[404] },
   }),
   async (c) => c.json(await getItem(c.env.DB, c.req.valid('param').id), 200),
 );
@@ -99,12 +99,12 @@ app.openapi(
     method: 'patch',
     path: '/api/admin/inventory/items/{id}',
     tags,
-    summary: 'Teil bearbeiten',
+    summary: 'Edit an item',
     description:
-      'Nur mitgeschickte Felder werden geändert; `attributes` wird komplett ersetzt. Mengen besser über `adjust`/`weigh`.',
+      'Only the fields sent are changed; `attributes` is replaced as a whole. Better change quantities through `adjust`/`weigh`.',
     request: { params: IdParamSchema, body: jsonBody(ItemPatchSchema) },
     responses: {
-      200: jsonContent(ItemSchema, 'Geändertes Teil'),
+      200: jsonContent(ItemSchema, 'Changed item'),
       400: errorResponses[400],
       403: forbiddenResponse,
       404: errorResponses[404],
@@ -121,10 +121,10 @@ app.openapi(
     method: 'delete',
     path: '/api/admin/inventory/items/{id}',
     tags,
-    summary: 'Teil löschen',
-    description: 'Löscht auch das zugehörige Bild.',
+    summary: 'Delete an item',
+    description: 'Also deletes its photo.',
     request: { params: IdParamSchema },
-    responses: { 204: { description: 'Gelöscht' }, 403: forbiddenResponse, 404: errorResponses[404] },
+    responses: { 204: { description: 'Deleted' }, 403: forbiddenResponse, 404: errorResponses[404] },
   }),
   async (c) => {
     const { image_key } = await deleteItem(c.env.DB, c.req.valid('param').id);
@@ -145,11 +145,12 @@ app.openapi(
     method: 'post',
     path: '/api/admin/inventory/items/{id}/adjust',
     tags,
-    summary: 'Menge ändern (±)',
-    description: 'Atomar, die Menge wird nie negativ. Bei Filament wird `bruttogewicht_g` mitgeführt.',
+    summary: 'Change the quantity (±)',
+    description:
+      'Atomic; the quantity never goes below zero. For filament `bruttogewicht_g` is kept in step.',
     request: { params: IdParamSchema, body: jsonBody(AdjustSchema) },
     responses: {
-      200: jsonContent(ItemSchema, 'Teil mit neuer Menge'),
+      200: jsonContent(ItemSchema, 'The item with its new quantity'),
       400: errorResponses[400],
       403: forbiddenResponse,
       404: errorResponses[404],
@@ -166,12 +167,12 @@ app.openapi(
     method: 'post',
     path: '/api/admin/inventory/items/{id}/weigh',
     tags,
-    summary: 'Filament-Spule wiegen',
+    summary: 'Weigh a filament spool',
     description:
-      'Setzt `quantity` = max(0, bruttogewicht_g − leergewicht_g). Nur für Filament mit hinterlegtem Leergewicht.',
+      'Sets `quantity` = max(0, bruttogewicht_g − leergewicht_g). Only for filament with a known empty weight.',
     request: { params: IdParamSchema, body: jsonBody(WeighSchema) },
     responses: {
-      200: jsonContent(ItemSchema, 'Filament mit neuem Restgewicht'),
+      200: jsonContent(ItemSchema, 'The filament with its new remaining weight'),
       400: errorResponses[400],
       403: forbiddenResponse,
       404: errorResponses[404],

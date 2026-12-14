@@ -11,7 +11,7 @@ import { pushContext } from '../lib/background';
 import { createRouter, errorResponses, jsonBody, jsonContent } from '../lib/openapi';
 import { deleteSubscription, getVapidKeys, notifyUsers, saveSubscription } from '../services/push';
 
-const tags = ['Benachrichtigungen'];
+const tags = ['Notifications'];
 const app = createRouter();
 
 app.openapi(
@@ -19,9 +19,9 @@ app.openapi(
     method: 'get',
     path: '/api/push/key',
     tags,
-    summary: 'VAPID-Schlüssel',
-    description: 'Öffentlicher Schlüssel für `pushManager.subscribe({ applicationServerKey })`.',
-    responses: { 200: jsonContent(PushKeySchema, 'Schlüssel') },
+    summary: 'VAPID key',
+    description: 'Public key for `pushManager.subscribe({ applicationServerKey })`.',
+    responses: { 200: jsonContent(PushKeySchema, 'Key') },
   }),
   async (c) => c.json({ public_key: (await getVapidKeys(c.env.DB)).publicKey }, 200),
 );
@@ -31,12 +31,12 @@ app.openapi(
     method: 'post',
     path: '/api/push/subscriptions',
     tags,
-    summary: 'Gerät anmelden',
+    summary: 'Register a device',
     description:
-      'Speichert das Push-Abo dieses Browsers für die angemeldete Person. Benachrichtigt wird bei neuem Status, ' +
-      'neuen Nachrichten und (Admins) neuen Aufträgen.',
+      'Stores the push subscription of this browser for the signed-in person. Notifications come for a new ' +
+      'status, new messages and (admins) new jobs.',
     request: { body: jsonBody(PushSubscriptionSchema) },
-    responses: { 204: { description: 'Gespeichert' }, 400: errorResponses[400] },
+    responses: { 204: { description: 'Saved' }, 400: errorResponses[400] },
   }),
   async (c) => {
     await saveSubscription(c.env.DB, c.get('user').id, c.req.valid('json'));
@@ -49,10 +49,10 @@ app.openapi(
     method: 'delete',
     path: '/api/push/subscriptions',
     tags,
-    summary: 'Gerät abmelden',
+    summary: 'Unregister a device',
     request: { body: jsonBody(PushUnsubscribeSchema) },
     responses: {
-      204: { description: 'Entfernt (auch wenn es nicht angemeldet war)' },
+      204: { description: 'Removed (also when it was not registered)' },
       400: errorResponses[400],
     },
   }),
@@ -67,9 +67,9 @@ app.openapi(
     method: 'post',
     path: '/api/push/test',
     tags,
-    summary: 'Testnachricht',
-    description: 'Schickt eine Testnachricht an alle Geräte der angemeldeten Person.',
-    responses: { 200: jsonContent(PushTestResultSchema, 'Ergebnis') },
+    summary: 'Test message',
+    description: 'Sends a test message to all devices of the signed-in person.',
+    responses: { 200: jsonContent(PushTestResultSchema, 'Result') },
   }),
   async (c) => {
     const result = await notifyUsers(pushContext(c), [c.get('user').id], (m) => ({

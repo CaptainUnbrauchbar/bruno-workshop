@@ -56,13 +56,13 @@ export function jsonBody<T extends z.ZodType>(schema: T) {
 const errorContent = { 'application/json': { schema: ErrorResponseSchema } };
 
 export const errorResponses = {
-  400: { description: 'Ungültige Eingabe (`validation_error`)', content: errorContent },
-  404: { description: 'Nicht gefunden (`not_found`)', content: errorContent },
-  409: { description: 'Konflikt (`conflict`)', content: errorContent },
+  400: { description: 'Invalid input (`validation_error`)', content: errorContent },
+  404: { description: 'Not found (`not_found`)', content: errorContent },
+  409: { description: 'Conflict (`conflict`)', content: errorContent },
 } as const;
 
 /** Every route under /api/admin/* answers a signed-in non-admin like this (`requireAdmin`). */
-export const forbiddenResponse = { description: 'Kein Admin (`forbidden`)', content: errorContent };
+export const forbiddenResponse = { description: 'Not an admin (`forbidden`)', content: errorContent };
 
 export const IdParamSchema = z.object({
   id: z.coerce.number().int().positive().meta({ example: 7 }),

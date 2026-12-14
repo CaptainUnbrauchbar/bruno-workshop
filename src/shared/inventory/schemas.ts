@@ -25,15 +25,15 @@ const msg = (key: InventoryValidationKey) => `${INVENTORY_VALIDATION_PREFIX}${ke
 export const ITEM_TYPES = ['part', 'filament'] as const;
 export const ItemTypeSchema = z.enum(ITEM_TYPES).meta({
   id: 'ItemType',
-  description: '`part` = Bauteil/Kleinteil, `filament` = 3D-Druck-Filament (Einheit immer g)',
+  description: '`part` = component or small part, `filament` = 3D printing filament (unit always g)',
 });
 export type ItemType = z.infer<typeof ItemTypeSchema>;
 
 export const StockLevelSchema = z.enum(['low', 'medium', 'high']).meta({
   id: 'StockLevel',
   description:
-    'Geschätzter Bestand für Teile, die nicht gezählt werden (UI: Wenig / Mittel / Viel). ' +
-    '`low` gilt als „bald leer“. `null` = gezählt, dann gilt `quantity`.',
+    'Estimated stock for parts that are not counted (UI: Low / Medium / High). ' +
+    '`low` counts as “running low”. `null` = counted, then `quantity` applies.',
 });
 export type StockLevel = z.infer<typeof StockLevelSchema>;
 
@@ -54,8 +54,8 @@ export const AttributesSchema = z
   .meta({
     id: 'Attributes',
     description:
-      'Flaches Objekt. Keys deutsch, snake_case, ohne Umlaute, Einheit als Suffix (z. B. `laenge_mm`).',
-    example: { gewinde: 'M3', laenge_mm: 10, material: 'Edelstahl A2' },
+      'Flat object. Keys in German, snake_case, without umlauts, the unit as a suffix (e.g. `laenge_mm`).',
+    example: { gewinde: 'M3', laenge_mm: 10, material: 'Stainless steel A2' },
   });
 export type Attributes = z.infer<typeof AttributesSchema>;
 
@@ -73,8 +73,8 @@ const amountField = z
   .min(0, { error: msg('not_negative') })
   .max(1e9);
 const PRICE_DESCRIPTION =
-  'Kaufpreis in Euro. Bauteil: je Einheit (`unit`). Filament: die ganze Spule, Bezug ist `nenngewicht_g`. ' +
-  '`null` = unbekannt.';
+  'Purchase price in euros. Part: per unit (`unit`). Filament: the whole spool, relative to `nenngewicht_g`. ' +
+  '`null` = unknown.';
 const priceField = z
   .number()
   .min(0, { error: msg('not_negative') })
@@ -92,10 +92,10 @@ export const LocationSchema = z
     parent_id: IdSchema.nullable(),
     notes: z.string().nullable(),
     created_at: TimestampSchema,
-    path: z.string().meta({ example: 'Werkstattregal › Sortimentskasten Schrauben' }),
+    path: z.string().meta({ example: 'Workshop shelf › Screw assortment box' }),
     depth: z.number().int().min(0),
-    item_count: z.number().int().min(0).meta({ description: 'Teile direkt an diesem Ort' }),
-    child_count: z.number().int().min(0).meta({ description: 'Direkte Unterorte' }),
+    item_count: z.number().int().min(0).meta({ description: 'Items directly at this location' }),
+    child_count: z.number().int().min(0).meta({ description: 'Direct sub-locations' }),
   })
   .meta({ id: 'Location' });
 export type Location = z.infer<typeof LocationSchema>;
@@ -112,7 +112,7 @@ export const LocationCreateSchema = z
     parent_id: locationFields.parent_id.optional(),
     notes: locationFields.notes.optional(),
   })
-  .meta({ id: 'LocationCreate', example: { name: 'Kiste Elektronik', parent_id: 1 } });
+  .meta({ id: 'LocationCreate', example: { name: 'Electronics box', parent_id: 1 } });
 export type LocationCreate = z.infer<typeof LocationCreateSchema>;
 
 export const LocationPatchSchema = z
@@ -134,7 +134,7 @@ export const ItemSchema = z
     location_id: IdSchema.nullable(),
     quantity: z
       .number()
-      .meta({ description: 'Bei Filament: Netto-Restgewicht in g. Bei geschätztem Bestand ohne Bedeutung.' }),
+      .meta({ description: 'For filament: net weight left in g. Without meaning for estimated stock.' }),
     min_quantity: z.number().nullable(),
     stock_level: StockLevelSchema.nullable(),
     unit: z.string(),
@@ -144,10 +144,10 @@ export const ItemSchema = z
     attributes: AttributesSchema,
     created_at: TimestampSchema,
     updated_at: TimestampSchema,
-    location_path: z.string().nullable().meta({ example: 'Werkstattregal › Sortimentskasten Schrauben' }),
+    location_path: z.string().nullable().meta({ example: 'Workshop shelf › Screw assortment box' }),
     is_low: z.boolean().meta({
       description:
-        'Geschätzt: `stock_level = low`. Gezählt: `min_quantity` gesetzt und `quantity <= min_quantity`.',
+        'Estimated: `stock_level = low`. Counted: `min_quantity` set and `quantity <= min_quantity`.',
     }),
   })
   .meta({ id: 'Item' });
@@ -168,7 +168,7 @@ const itemFields = {
   stock_level: StockLevelSchema.nullable(),
   unit: z.string().trim().min(1).max(20),
   price: priceField.meta({
-    description: `${PRICE_DESCRIPTION} Bis 4 Nachkommastellen, wird darauf gerundet.`,
+    description: `${PRICE_DESCRIPTION} Up to 4 decimal places; rounded to them.`,
   }),
   notes: notesField,
   attributes: AttributesSchema,
@@ -179,8 +179,8 @@ export const ItemCreateSchema = z
     ...itemFields,
     name: itemFields.name.optional().meta({
       description:
-        'Pflicht bei Bauteilen. Bei Filament optional: fehlt er, entsteht er aus `material`, `zusatz` und ' +
-        '`farbe_name`, z. B. „PLA Basic Weiß“.',
+        'Required for parts. Optional for filament: if it is missing, it is built from `material`, `zusatz` and ' +
+        '`farbe_name`, e.g. “PLA Basic White”.',
     }),
     item_type: itemFields.item_type.default('part'),
     category: itemFields.category.default('Sonstiges'),
@@ -189,7 +189,7 @@ export const ItemCreateSchema = z
     min_quantity: itemFields.min_quantity.optional(),
     stock_level: itemFields.stock_level.optional(),
     unit: itemFields.unit.optional().meta({
-      description: 'Standard: Einheit der Kategorie bzw. `Stk`. Bei Filament immer `g`.',
+      description: 'Default: the unit of the category, otherwise `Stk`. Always `g` for filament.',
     }),
     price: itemFields.price.optional(),
     notes: itemFields.notes.optional(),
@@ -198,13 +198,13 @@ export const ItemCreateSchema = z
   .meta({
     id: 'ItemCreate',
     example: {
-      name: 'Mutter M3',
-      category: 'Muttern',
+      name: 'Nut M3',
+      category: 'Nuts',
       location_id: 2,
       quantity: 100,
       min_quantity: 20,
       price: 0.04,
-      attributes: { gewinde: 'M3', form: 'Sechskant', material: 'Edelstahl A2' },
+      attributes: { gewinde: 'M3', form: 'Hexagon', material: 'Stainless steel A2' },
     },
   });
 export type ItemCreate = z.infer<typeof ItemCreateSchema>;
@@ -215,14 +215,14 @@ export const ItemPatchSchema = z
   .partial()
   .meta({
     id: 'ItemPatch',
-    description: '`attributes` wird komplett ersetzt. Mengen besser über `adjust`/`weigh` ändern.',
-    example: { name: 'Zylinderkopfschraube M3×12', attributes: { gewinde: 'M3', laenge_mm: 12 } },
+    description: '`attributes` is replaced as a whole. Better change quantities through `adjust`/`weigh`.',
+    example: { name: 'Socket head screw M3×12', attributes: { gewinde: 'M3', laenge_mm: 12 } },
   });
 export type ItemPatch = z.infer<typeof ItemPatchSchema>;
 
 export const AdjustSchema = z
   .object({
-    delta: z.number().min(-1e9).max(1e9).meta({ description: 'Positiv = Zugang, negativ = Entnahme' }),
+    delta: z.number().min(-1e9).max(1e9).meta({ description: 'Positive = added, negative = taken out' }),
   })
   .meta({ id: 'Adjust', example: { delta: -5 } });
 export type Adjust = z.infer<typeof AdjustSchema>;
@@ -233,14 +233,14 @@ export const WeighSchema = z
       .number()
       .min(0, { error: msg('weight_not_negative') })
       .max(100_000)
-      .meta({ description: 'Spule inklusive Filament, in g' }),
+      .meta({ description: 'The spool including its filament, in g' }),
   })
   .meta({ id: 'Weigh', example: { bruttogewicht_g: 812 } });
 export type Weigh = z.infer<typeof WeighSchema>;
 
 export const ItemListQuerySchema = z.object({
   q: z.string().max(200).optional().meta({
-    description: 'Suchbegriffe; jedes Wort muss vorkommen (Name, Kategorie, Notizen, Ort, Attributwerte)',
+    description: 'Search terms; every word must occur (name, category, notes, location, attribute values)',
   }),
   type: ItemTypeSchema.optional(),
   category: z.string().max(100).optional(),
@@ -249,8 +249,8 @@ export const ItemListQuerySchema = z.object({
     .int()
     .positive()
     .optional()
-    .meta({ description: 'Nur direkt an diesem Ort' }),
-  low: z.enum(['1', '0', 'true', 'false']).optional().meta({ description: '`1` = nur „bald leer“' }),
+    .meta({ description: 'Only directly at this location' }),
+  low: z.enum(['1', '0', 'true', 'false']).optional().meta({ description: '`1` = only “running low”' }),
 });
 export type ItemListQuery = z.infer<typeof ItemListQuerySchema>;
 
@@ -272,7 +272,7 @@ export type LocationDetail = z.infer<typeof LocationDetailSchema>;
 
 export const FieldKindSchema = z.enum(['text', 'number', 'select', 'color']).meta({
   id: 'FieldKind',
-  description: '`select` = Text mit Vorschlägen aus `options`; freie Eingabe bleibt möglich',
+  description: '`select` = text with suggestions from `options`; free input stays possible',
 });
 export type FieldKind = z.infer<typeof FieldKindSchema>;
 
@@ -282,20 +282,20 @@ export const FieldDefSchema = z
       .string()
       .max(64)
       .regex(ATTRIBUTE_KEY_PATTERN, { error: msg('field_key_pattern') })
-      .meta({ description: 'Attribut-Key, z. B. `laenge_mm`' }),
+      .meta({ description: 'Attribute key, e.g. `laenge_mm`' }),
     label: z
       .string()
       .trim()
       .min(1, { error: msg('label_empty') })
       .max(60),
     kind: FieldKindSchema,
-    unit: z.string().trim().min(1).max(20).optional().meta({ description: 'Nur bei `number`' }),
+    unit: z.string().trim().min(1).max(20).optional().meta({ description: 'Only for `number`' }),
     options: z
       .array(z.string().trim().min(1).max(100))
       .max(100)
       .optional()
-      .meta({ description: 'Nur bei `select`' }),
-    default: AttributeValueSchema.optional().meta({ description: 'Vorbelegung neuer Teile' }),
+      .meta({ description: 'Only for `select`' }),
+    default: AttributeValueSchema.optional().meta({ description: 'Preset value for new items' }),
   })
   .meta({ id: 'FieldDef' });
 export type FieldDef = z.infer<typeof FieldDefSchema>;
@@ -304,16 +304,18 @@ export const CategorySchema = z
   .object({
     id: IdSchema,
     name: z.string(),
-    item_type: ItemTypeSchema.meta({ description: 'Für welche Art von Teilen die Kategorie gedacht ist' }),
-    unit: z.string().meta({ description: 'Standard-Einheit neuer Teile (Filament: immer `g`)' }),
-    estimate: z.boolean().meta({ description: 'Neue Teile standardmäßig schätzen statt zählen' }),
+    item_type: ItemTypeSchema.meta({ description: 'Which kind of items the category is meant for' }),
+    unit: z.string().meta({ description: 'Default unit of new items (filament: always `g`)' }),
+    estimate: z.boolean().meta({ description: 'New items are estimated instead of counted by default' }),
     fields: z.array(FieldDefSchema).meta({
       description:
-        'Felder im Formular, in dieser Reihenfolge. Filament-Kategorien haben zusätzlich immer ' +
-        '`nenngewicht_g`, `leergewicht_g` und `bruttogewicht_g`.',
+        'Fields of the form, in this order. Filament categories also always have ' +
+        '`nenngewicht_g`, `leergewicht_g` and `bruttogewicht_g`.',
     }),
-    summary: z.array(z.string()).meta({ description: 'Attribut-Keys für die Chips auf der Card (max. 4)' }),
-    item_count: z.number().int().min(0).meta({ description: 'Teile in dieser Kategorie' }),
+    summary: z
+      .array(z.string())
+      .meta({ description: 'Attribute keys for the chips on the card (at most 4)' }),
+    item_count: z.number().int().min(0).meta({ description: 'Items in this category' }),
     created_at: TimestampSchema,
     updated_at: TimestampSchema,
   })
@@ -343,7 +345,7 @@ export const CategoryCreateSchema = z
   .object({
     name: categoryFields.name,
     item_type: ItemTypeSchema.default('part'),
-    unit: categoryFields.unit.optional().meta({ description: 'Standard: `Stk`, bei Filament immer `g`' }),
+    unit: categoryFields.unit.optional().meta({ description: 'Default: `Stk`, always `g` for filament' }),
     estimate: categoryFields.estimate.default(false),
     fields: categoryFields.fields.default([]),
     summary: categoryFields.summary.default([]),
@@ -351,11 +353,11 @@ export const CategoryCreateSchema = z
   .meta({
     id: 'CategoryCreate',
     example: {
-      name: 'Kabel',
+      name: 'Cables',
       unit: 'm',
       fields: [
-        { key: 'querschnitt_mm2', label: 'Querschnitt', kind: 'number', unit: 'mm²' },
-        { key: 'farbe', label: 'Farbe', kind: 'select', options: ['Rot', 'Schwarz'] },
+        { key: 'querschnitt_mm2', label: 'Cross-section', kind: 'number', unit: 'mm²' },
+        { key: 'farbe', label: 'Colour', kind: 'select', options: ['Red', 'Black'] },
       ],
       summary: ['querschnitt_mm2', 'farbe'],
     },
@@ -369,9 +371,9 @@ export const CategoryPatchSchema = z
   .meta({
     id: 'CategoryPatch',
     description:
-      '`fields` und `summary` werden komplett ersetzt. Umbenennen ändert die Kategorie aller betroffenen ' +
-      'Teile. Die Art (`item_type`) ist fest.',
-    example: { name: 'Zylinderschrauben' },
+      '`fields` and `summary` are replaced as a whole. Renaming changes the category of all items ' +
+      'concerned. The kind (`item_type`) is fixed.',
+    example: { name: 'Socket head screws' },
   });
 export type CategoryPatch = z.infer<typeof CategoryPatchSchema>;
 
@@ -396,8 +398,8 @@ export const InventorySequencesSchema = z
   .meta({
     id: 'InventorySequences',
     description:
-      'AUTOINCREMENT-Zähler je Tabelle: die höchste je vergebene ID (auch gelöschter Zeilen). Neue Zeilen ' +
-      'bekommen eine höhere, damit gedruckte QR-Etiketten nie auf ein anderes Teil zeigen.',
+      'AUTOINCREMENT counter per table: the highest ID ever handed out (deleted rows included). New rows ' +
+      'get a higher one, so that printed QR labels never point to another item.',
   });
 export type InventorySequences = z.infer<typeof InventorySequencesSchema>;
 
@@ -410,7 +412,7 @@ export const InventoryExportSchema = z
   })
   .meta({
     id: 'InventoryExport',
-    description: 'Alle Lagerorte, Kategorien und Teile. Fotos sind nicht enthalten, sie liegen in R2.',
+    description: 'All locations, categories and items. Photos are not included; they are in R2.',
   });
 export type InventoryExport = z.infer<typeof InventoryExportSchema>;
 
@@ -490,7 +492,7 @@ const ImportDataSchema = z.object({
   items: z.array(ImportItemSchema),
   sequences: InventorySequencesSchema.partial().optional().meta({
     description:
-      'Optional: Zähler aus dem Export. Gilt je Tabelle, wenn er höher ist als die höchste importierte ID + 1000.',
+      'Optional: counters from the export. Applies per table when higher than the highest imported ID + 1000.',
   }),
 });
 export type InventoryImportData = z.infer<typeof ImportDataSchema>;
@@ -499,7 +501,7 @@ export const InventoryImportSchema = z
   .object({
     ...ImportDataSchema.partial().shape,
     inventory: ImportDataSchema.optional().meta({
-      description: 'Inventar-Teil eines Exports dieser App (`GET /api/admin/export`)',
+      description: 'The inventory part of an export of this app (`GET /api/admin/export`)',
     }),
   })
   .refine(
@@ -511,15 +513,15 @@ export const InventoryImportSchema = z
   .meta({
     id: 'InventoryImport',
     description:
-      'Entweder der Export der früheren Inventar-App (`locations`, `categories`, `items` auf oberster Ebene) oder ' +
-      'ein Export dieser App (`inventory` mit denselben drei Listen). Abgeleitete Felder (`path`, `depth`, ' +
-      '`item_count`, `child_count`, `location_path`, `is_low`) und alles andere in der Datei werden ignoriert.',
+      'Either the export of the former inventory app (`locations`, `categories`, `items` at the top level) or ' +
+      'an export of this app (`inventory` with the same three lists). Derived fields (`path`, `depth`, ' +
+      '`item_count`, `child_count`, `location_path`, `is_low`) and everything else in the file are ignored.',
   });
 export type InventoryImport = z.infer<typeof InventoryImportSchema>;
 
 export const InventoryImportQuerySchema = z.object({
   replace: z.enum(['1', '0', 'true', 'false']).optional().meta({
-    description: '`true` = vorhandene Lagerorte, Kategorien und Teile ausdrücklich ersetzen',
+    description: '`true` = explicitly replace the existing locations, categories and items',
   }),
 });
 
@@ -532,13 +534,13 @@ export type InventoryCounts = z.infer<typeof InventoryCountsSchema>;
 
 export const InventoryImportResultSchema = z
   .object({
-    imported: InventoryCountsSchema.meta({ description: 'Zeilen aus der Datei' }),
+    imported: InventoryCountsSchema.meta({ description: 'Rows from the file' }),
     added_categories: z.array(z.string()).meta({
       description:
-        'Zusätzlich angelegt: „Filament“ und „Sonstiges“, falls sie fehlten, und Kategorien, die Teile nennen, ' +
-        'die Datei aber nicht enthält',
+        'Created in addition: “Filament” and “Sonstiges” if they were missing, and categories that items name ' +
+        'but the file does not contain',
     }),
-    replaced: InventoryCountsSchema.meta({ description: 'Zeilen, die vorher da waren und ersetzt wurden' }),
+    replaced: InventoryCountsSchema.meta({ description: 'Rows that were there before and were replaced' }),
     sequences: InventorySequencesSchema,
   })
   .meta({ id: 'InventoryImportResult' });
@@ -551,7 +553,7 @@ export const InventoryStatusSchema = z
     public_base_url: z
       .string()
       .nullable()
-      .meta({ description: 'Basis-URL für QR-Etiketten (`PUBLIC_BASE_URL`), `null` = Origin der App' }),
+      .meta({ description: 'Base URL for QR labels (`PUBLIC_BASE_URL`), `null` = the origin of the app' }),
   })
   .meta({ id: 'InventoryStatus' });
 export type InventoryStatus = z.infer<typeof InventoryStatusSchema>;

@@ -10,10 +10,10 @@ import {
 import { IdParamSchema, createRouter, errorResponses, jsonBody, jsonContent } from '../lib/openapi';
 import { createApiToken, deleteApiToken, listApiTokens } from '../services/apiTokens';
 
-const tags = ['API-Tokens'];
+const tags = ['API tokens'];
 const app = createRouter();
 const sessionOnly = {
-  description: 'Mit API-Token aufgerufen (`forbidden`) – Tokens verwaltet man in der App',
+  description: 'Called with an API token (`forbidden`) – tokens are managed in the app',
   content: { 'application/json': { schema: ErrorResponseSchema } },
 };
 
@@ -22,9 +22,9 @@ app.openapi(
     method: 'get',
     path: '/api/tokens',
     tags,
-    summary: 'Eigene API-Tokens',
+    summary: 'Own API tokens',
     responses: {
-      200: jsonContent(ApiTokenListSchema, 'Neueste zuerst (ohne die Tokens selbst)'),
+      200: jsonContent(ApiTokenListSchema, 'Newest first (without the tokens themselves)'),
       403: sessionOnly,
     },
   }),
@@ -36,12 +36,12 @@ app.openapi(
     method: 'post',
     path: '/api/tokens',
     tags,
-    summary: 'API-Token anlegen',
+    summary: 'Create an API token',
     description:
-      'Das Token handelt mit deinen Rechten (`Authorization: Bearer pq_…`) und ist nur in dieser Antwort sichtbar.',
+      'The token acts with your rights (`Authorization: Bearer pq_…`) and is visible only in this response.',
     request: { body: jsonBody(ApiTokenCreateSchema) },
     responses: {
-      201: jsonContent(ApiTokenCreatedSchema, 'Neues Token'),
+      201: jsonContent(ApiTokenCreatedSchema, 'New token'),
       400: errorResponses[400],
       403: sessionOnly,
     },
@@ -54,9 +54,9 @@ app.openapi(
     method: 'delete',
     path: '/api/tokens/{id}',
     tags,
-    summary: 'API-Token widerrufen',
+    summary: 'Revoke an API token',
     request: { params: IdParamSchema },
-    responses: { 204: { description: 'Widerrufen' }, 403: sessionOnly, 404: errorResponses[404] },
+    responses: { 204: { description: 'Revoked' }, 403: sessionOnly, 404: errorResponses[404] },
   }),
   async (c) => {
     await deleteApiToken(c.env.DB, c.get('user'), c.req.valid('param').id);

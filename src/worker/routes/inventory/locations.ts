@@ -24,7 +24,7 @@ import {
   updateLocation,
 } from '../../services/inventory/locations';
 
-const tags = ['Inventar: Lagerorte'];
+const tags = ['Inventory: Locations'];
 const app = createRouter();
 
 app.openapi(
@@ -32,9 +32,9 @@ app.openapi(
     method: 'get',
     path: '/api/admin/inventory/locations',
     tags,
-    summary: 'Alle Lagerorte (flach, in Baumreihenfolge)',
+    summary: 'All locations (flat, in tree order)',
     responses: {
-      200: jsonContent(LocationListSchema, 'Alle Orte mit Pfad, Tiefe und Anzahl'),
+      200: jsonContent(LocationListSchema, 'All locations with path, depth and counts'),
       403: forbiddenResponse,
     },
   }),
@@ -46,10 +46,10 @@ app.openapi(
     method: 'post',
     path: '/api/admin/inventory/locations',
     tags,
-    summary: 'Lagerort anlegen',
+    summary: 'Create a location',
     request: { body: jsonBody(LocationCreateSchema) },
     responses: {
-      201: jsonContent(LocationSchema, 'Angelegter Ort'),
+      201: jsonContent(LocationSchema, 'Created location'),
       400: errorResponses[400],
       403: forbiddenResponse,
     },
@@ -62,18 +62,18 @@ app.openapi(
     method: 'get',
     path: '/api/admin/inventory/locations/{id}',
     tags,
-    summary: 'Lagerort mit Unterorten und Teilen',
+    summary: 'A location with its sub-locations and items',
     request: {
       params: IdParamSchema,
       query: z.object({
         recursive: z
           .enum(['1', '0', 'true', 'false'])
           .optional()
-          .meta({ description: '`1` = auch Teile aus allen Unterorten' }),
+          .meta({ description: '`1` = also the items of all sub-locations' }),
       }),
     },
     responses: {
-      200: jsonContent(LocationDetailSchema, 'Ort mit Inhalt'),
+      200: jsonContent(LocationDetailSchema, 'The location with its contents'),
       403: forbiddenResponse,
       404: errorResponses[404],
     },
@@ -94,11 +94,11 @@ app.openapi(
     method: 'patch',
     path: '/api/admin/inventory/locations/{id}',
     tags,
-    summary: 'Lagerort umbenennen oder verschieben',
-    description: 'Ein Ort kann nicht in sich selbst oder einen seiner Unterorte verschoben werden (409).',
+    summary: 'Rename or move a location',
+    description: 'A location cannot be moved into itself or into one of its sub-locations (409).',
     request: { params: IdParamSchema, body: jsonBody(LocationPatchSchema) },
     responses: {
-      200: jsonContent(LocationSchema, 'Geänderter Ort'),
+      200: jsonContent(LocationSchema, 'Changed location'),
       400: errorResponses[400],
       403: forbiddenResponse,
       404: errorResponses[404],
@@ -113,11 +113,11 @@ app.openapi(
     method: 'delete',
     path: '/api/admin/inventory/locations/{id}',
     tags,
-    summary: 'Lagerort löschen',
-    description: 'Nur möglich, wenn der Ort weder Unterorte noch Teile enthält (sonst 409).',
+    summary: 'Delete a location',
+    description: 'Only possible when the location holds neither sub-locations nor items (otherwise 409).',
     request: { params: IdParamSchema },
     responses: {
-      204: { description: 'Gelöscht' },
+      204: { description: 'Deleted' },
       403: forbiddenResponse,
       404: errorResponses[404],
       409: errorResponses[409],
