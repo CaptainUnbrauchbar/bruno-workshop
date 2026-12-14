@@ -983,7 +983,7 @@ const categoryForm = {
   down: 'Nach unten',
   removeField: 'Feld entfernen',
   remove: 'Entfernen',
-  kinds: { text: 'Text', number: 'Zahl', range: 'Bereich (von–bis)', select: 'Auswahl', color: 'Farbe' },
+  kinds: { text: 'Text', number: 'Zahl', range: 'Bereich', select: 'Auswahl', color: 'Farbe' },
   errors: {
     labelRequired: 'Bitte eine Bezeichnung angeben',
     labelLetter: 'Die Bezeichnung braucht mindestens einen Buchstaben',

@@ -1005,7 +1005,7 @@ const categoryForm = {
   down: 'Down',
   removeField: 'Remove field',
   remove: 'Remove',
-  kinds: { text: 'Text', number: 'Number', range: 'Range (from–to)', select: 'Choice', color: 'Colour' },
+  kinds: { text: 'Text', number: 'Number', range: 'Range', select: 'Choice', color: 'Colour' },
   errors: {
     labelRequired: 'Please enter a label',
     labelLetter: 'The label needs at least one letter',
