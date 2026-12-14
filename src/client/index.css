@@ -113,6 +113,32 @@
   .muted {
     @apply text-stone-500 dark:text-stone-400;
   }
+
+  /* Slider of the colour picker: 48 px high to hit, a gradient track (--track from the style attribute) and a
+     white handle with a dark ring, visible on every colour. */
+  .color-slider {
+    @apply h-12 w-full cursor-pointer appearance-none bg-transparent focus-visible:outline-none;
+  }
+  .color-slider::-webkit-slider-runnable-track {
+    @apply h-5 rounded-full ring-1 ring-black/15 ring-inset dark:ring-white/25;
+    background: var(--track);
+  }
+  .color-slider::-moz-range-track {
+    @apply h-5 rounded-full ring-1 ring-black/15 ring-inset dark:ring-white/25;
+    background: var(--track);
+  }
+  .color-slider::-webkit-slider-thumb {
+    @apply -mt-1 size-7 appearance-none rounded-full border-2 border-stone-900 bg-white shadow-md;
+  }
+  .color-slider::-moz-range-thumb {
+    @apply size-7 rounded-full border-2 border-stone-900 bg-white shadow-md;
+  }
+  .color-slider:focus-visible::-webkit-slider-thumb {
+    @apply outline-2 outline-offset-2 outline-accent-500;
+  }
+  .color-slider:focus-visible::-moz-range-thumb {
+    @apply outline-2 outline-offset-2 outline-accent-500;
+  }
 }
 
 @utility pb-safe {

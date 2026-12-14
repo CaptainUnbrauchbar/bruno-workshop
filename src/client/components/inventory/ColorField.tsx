@@ -1,11 +1,13 @@
-// Colour choice for filament: the system colour picker, a hex field and quick colours.
+// Colour choice for filament: a hex field, quick colours and an own colour put together with sliders
+// (ColorPickerSheet), which the swatch and the pipette circle open.
 
-import { useRef } from 'react';
+import { useState } from 'react';
 import { Pipette } from 'lucide-react';
 import { useT } from '../../i18n';
 import { isValidHex } from '../../lib/inventory/attributes';
 import { cn } from '../../lib/cn';
-import { QUICK_COLORS, isCustomColor } from '../../lib/inventory/colors';
+import { DEFAULT_HSL, QUICK_COLORS, hexToHsl, isCustomColor, type Hsl } from '../../lib/inventory/colors';
+import { ColorPickerSheet } from './ColorPickerSheet';
 import { ColorSwatch } from './ColorSwatch';
 
 interface ColorFieldProps {
@@ -22,20 +24,21 @@ export function ColorField({ id, value, invalid, onChange, onPickNamed, describe
   const t = useT();
   const valid = isValidHex(value);
   const custom = isCustomColor(value);
-  const pickerRef = useRef<HTMLInputElement>(null);
+  // The colour in the slider sheet while it is open. The swatch starts from the current value; the own-colour
+  // circle from the own colour, or else from a medium blue: on black, white or grey (no saturation) the hue
+  // slider would seem to do nothing.
+  const [draft, setDraft] = useState<Hsl | null>(null);
   return (
     <div>
       <div className="flex gap-2">
-        <label className="relative flex size-12 shrink-0 cursor-pointer items-center justify-center overflow-hidden rounded-xl border border-stone-300 dark:border-stone-700">
+        <button
+          type="button"
+          onClick={() => setDraft(hexToHsl(value))}
+          aria-label={t.colors.pick}
+          className="flex size-12 shrink-0 items-center justify-center rounded-xl border border-stone-300 dark:border-stone-700"
+        >
           <ColorSwatch color={valid ? value : undefined} className="size-8" />
-          <input
-            type="color"
-            className="absolute inset-0 cursor-pointer opacity-0"
-            value={valid ? value.toLowerCase() : '#000000'}
-            onChange={(e) => onChange(e.target.value.toUpperCase())}
-            aria-label={t.colors.pick}
-          />
-        </label>
+        </button>
         <input
           id={id}
           className={cn('input font-mono uppercase', invalid && 'input-invalid')}
@@ -52,7 +55,7 @@ export function ColorField({ id, value, invalid, onChange, onPickNamed, describe
           }}
         />
       </div>
-      <div className="relative mt-2 flex flex-wrap gap-1.5" role="group" aria-label={t.colors.quick}>
+      <div className="mt-2 flex flex-wrap gap-1.5" role="group" aria-label={t.colors.quick}>
         {QUICK_COLORS.map((color) => (
           <button
             key={color.hex}
@@ -77,7 +80,7 @@ export function ColorField({ id, value, invalid, onChange, onPickNamed, describe
           title={t.colors.custom}
           aria-label={t.colors.custom}
           aria-pressed={custom}
-          onClick={() => pickerRef.current?.click()}
+          onClick={() => setDraft(custom ? hexToHsl(value) : { ...DEFAULT_HSL })}
           className={cn(
             'relative flex size-10 items-center justify-center rounded-full',
             custom && 'ring-2 ring-accent-500',
@@ -92,16 +95,16 @@ export function ColorField({ id, value, invalid, onChange, onPickNamed, describe
             )}
           />
         </button>
-        <input
-          ref={pickerRef}
-          type="color"
-          tabIndex={-1}
-          aria-hidden="true"
-          className="pointer-events-none absolute size-0 opacity-0"
-          value={custom ? value.toLowerCase() : '#000000'}
-          onChange={(e) => onChange(e.target.value.toUpperCase())}
-        />
       </div>
+      <ColorPickerSheet
+        hsl={draft}
+        onChange={setDraft}
+        onClose={() => setDraft(null)}
+        onApply={(hex) => {
+          onChange(hex);
+          setDraft(null);
+        }}
+      />
     </div>
   );
 }

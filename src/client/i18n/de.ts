@@ -811,6 +811,13 @@ const colors = {
   pick: 'Farbe auswählen',
   custom: 'Eigene Farbe wählen',
   quick: 'Schnellfarben',
+  hue: 'Farbton',
+  saturation: 'Sättigung',
+  lightness: 'Helligkeit',
+  degrees: (value) => `${value}°`,
+  percent: (value) => `${value} %`,
+  preview: (hex) => `Neue Farbe: ${hex}`,
+  apply: 'Übernehmen',
   names: {
     black: 'Schwarz',
     white: 'Weiß',
