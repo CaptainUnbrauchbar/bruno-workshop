@@ -59,8 +59,7 @@ export default defineConfig({
   // Language and names for client and Worker (src/shared/i18n/instance.ts).
   define: { __APP_CONFIG__: JSON.stringify(instance) },
   server: {
-    // Not Vite's default 5173, which the former inventory-app used while both apps ran side by side; the docs
-    // refer to 5174.
+    // A fixed port instead of Vite's default 5173; the docs refer to 5174.
     port: 5174,
     // Testing on a phone through a Cloudflare quick tunnel (HTTPS, see docs/DEPLOY.md).
     allowedHosts: ['.trycloudflare.com'],

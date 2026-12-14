@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="de">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta
@@ -8,13 +8,13 @@
     />
     <meta name="theme-color" content="#f5f5f4" />
     <meta name="color-scheme" content="light dark" />
-    <meta name="description" content="Druckaufträge für 3D- und Papierdrucker einreichen und verfolgen" />
+    <meta name="description" content="Submit and track print jobs for 3D and paper printers" />
     <link rel="icon" href="/favicon.ico" sizes="48x48" />
     <link rel="icon" href="/icon.svg" sizes="any" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/apple-touch-icon-180x180.png" />
-    <title>Druckwarteschlange</title>
+    <title>Print Queue</title>
     <script>
-      // Dark Mode vor dem ersten Zeichnen setzen, damit nichts aufblitzt (siehe src/client/lib/theme.ts).
+      // Set dark mode before the first paint, so that nothing flashes (see src/client/lib/theme.ts).
       (function () {
         try {
           var pref = localStorage.getItem('theme');
@@ -31,7 +31,7 @@
   </head>
   <body>
     <div id="root"></div>
-    <noscript>Diese App braucht JavaScript.</noscript>
+    <noscript>This app needs JavaScript.</noscript>
     <script type="module" src="/src/client/main.tsx"></script>
   </body>
 </html>

@@ -18,8 +18,8 @@
     },
   ],
   // FILES: STL/3MF models, photos and PDFs of the print jobs (jobs/{id}/{uuid}.{ext}) and the backups (backups/).
-  // IMAGES: photos of the inventory items (items/{id}/{uuid}.webp). The bucket of the former inventory-app, bound
-  // here as it is: no object is copied and the stored keys stay valid.
+  // IMAGES: photos of the inventory items (items/{id}/{uuid}.webp); the bucket name comes from the former
+  // inventory app.
   "r2_buckets": [
     {
       "binding": "FILES",

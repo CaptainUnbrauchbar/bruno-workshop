@@ -1,6 +1,6 @@
-// Web Push im Service Worker (per workbox.importScripts in den generierten Service Worker geladen, siehe
-// vite.config.ts). Nachrichten: { title, body, url, tag, lang } vom Worker (src/worker/services/push.ts), in der
-// Sprache des Empfängers. Der Rückfall auf den Hostnamen greift nur bei kaputten Nachrichten.
+// Web push in the service worker (loaded into the generated service worker through workbox.importScripts, see
+// vite.config.ts). Messages: { title, body, url, tag, lang } from the Worker (src/worker/services/push.ts), in the
+// language of the recipient. The fallback to the host name only applies to broken messages.
 
 self.addEventListener('push', (event) => {
   let data = {};
@@ -14,7 +14,7 @@ self.addEventListener('push', (event) => {
     self.registration.showNotification(title, {
       body: data.body || '',
       tag: data.tag || undefined,
-      // Gleicher Tag ersetzt die alte Benachrichtigung; trotzdem erneut vibrieren/klingeln.
+      // The same tag replaces the old notification; vibrate/ring again all the same.
       renotify: Boolean(data.tag),
       icon: '/pwa-192x192.png',
       badge: '/pwa-64x64.png',
@@ -31,7 +31,7 @@ self.addEventListener('notificationclick', (event) => {
   event.waitUntil(
     (async () => {
       const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-      // Offenes Fenster der App bevorzugen und dorthin navigieren.
+      // Prefer an open window of the app and navigate there.
       for (const client of windows) {
         if (new URL(client.url).origin === self.location.origin && 'focus' in client) {
           await client.focus();
@@ -44,7 +44,7 @@ self.addEventListener('notificationclick', (event) => {
   );
 });
 
-// Der Browser hat das Abo erneuert (selten): neu beim Server anmelden, solange die Session gilt.
+// The browser renewed the subscription (rare): register it with the server again while the session is valid.
 self.addEventListener('pushsubscriptionchange', (event) => {
   event.waitUntil(
     (async () => {
