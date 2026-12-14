@@ -1,8 +1,14 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
   <rect width="512" height="512" rx="112" fill="#51a2ff"/>
-  <g transform="translate(96 96) scale(13.3333)" fill="none" stroke="#1c1917" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/>
-    <path d="M6 9V3a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v6"/>
-    <rect x="6" y="14" width="12" height="8" rx="1"/>
+  <!-- A print head on its rail lays down the top layer of a part; the stacked layers double as a queue. -->
+  <g fill="#1c1917">
+    <rect x="96" y="118" width="320" height="20" rx="10"/>
+    <rect x="236" y="92" width="96" height="76" rx="18"/>
+    <path d="M258 168h52l-16 32h-20z"/>
+    <rect x="276" y="196" width="16" height="44" rx="4"/>
+    <rect x="128" y="232" width="164" height="40" rx="12"/>
+    <rect x="128" y="286" width="256" height="40" rx="12"/>
+    <rect x="128" y="340" width="256" height="40" rx="12"/>
+    <rect x="96" y="398" width="320" height="18" rx="9"/>
   </g>
 </svg>
