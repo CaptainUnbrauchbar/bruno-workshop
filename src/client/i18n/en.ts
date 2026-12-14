@@ -554,7 +554,8 @@ const filament = {
   materialLabel: 'Material (optional)',
   material: 'Material',
   undecided: 'No idea',
-  undecidedHint: 'No problem – the admin picks a suitable material.',
+  undecidedHint: (adminName: string | null) =>
+    `No problem – ${adminName ?? 'the admin'} picks a suitable material.`,
   any: 'Doesn’t matter',
   anyColor: 'any',
   other: 'Other',

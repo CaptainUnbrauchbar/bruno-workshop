@@ -31,6 +31,8 @@ export interface InstanceConfig {
   shortName: string | null;
   queueTitle: string | null;
   inventoryTitle: string | null;
+  /** Name of the admin in texts that mention them; `null` = “the admin”. Not an app name, same in every language. */
+  adminName: string | null;
 }
 
 /** Fixed names of the instance, otherwise the default names of the language. */

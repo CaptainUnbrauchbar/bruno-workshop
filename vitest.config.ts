@@ -12,6 +12,7 @@ const define = {
     shortName: null,
     queueTitle: null,
     inventoryTitle: null,
+    adminName: null,
   }),
 };
 
