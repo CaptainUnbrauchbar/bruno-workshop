@@ -39,26 +39,26 @@ export function resolveAppConfig(defaults: AppConfig, overrides: ConfigOverride[
     try {
       data = JSON.parse(json);
     } catch {
-      throw new Error(`${source}: kein gültiges JSON`);
+      throw new Error(`${source}: not valid JSON`);
     }
     if (!data || typeof data !== 'object' || Array.isArray(data)) {
-      throw new Error(`${source}: erwartet ein Objekt wie {"shortName": "…"}`);
+      throw new Error(`${source}: expected an object like {"shortName": "…"}`);
     }
     for (const [key, value] of Object.entries(data)) {
       if (!(KEYS as readonly string[]).includes(key)) {
-        throw new Error(`${source}: unbekannte Einstellung "${key}". Erlaubt: ${KEYS.join(', ')}`);
+        throw new Error(`${source}: unknown setting "${key}". Allowed: ${KEYS.join(', ')}`);
       }
       config[key] = value;
     }
   }
   if (!isLanguage(config.language)) {
-    throw new Error(`app.config: "language" muss eine dieser Sprachen sein: ${LANGUAGES.join(', ')}`);
+    throw new Error(`app.config: "language" must be one of these languages: ${LANGUAGES.join(', ')}`);
   }
   for (const key of TEXT_KEYS) {
     const value = config[key];
     if (value === undefined) continue;
     if (typeof value !== 'string' || !value.trim()) {
-      throw new Error(`app.config: "${key}" muss ein nicht leerer Text sein (oder weglassen)`);
+      throw new Error(`app.config: "${key}" must be a non-empty text (or left out)`);
     }
   }
   accentPalette(String(config.accentColor));

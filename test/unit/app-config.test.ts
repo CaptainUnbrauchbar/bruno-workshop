@@ -34,20 +34,20 @@ describe('settings (app.config.ts + overrides)', () => {
   });
 
   it('reports errors with origin and hint', () => {
-    const resolve = (json: string) => () => resolveAppConfig(defaults, [{ source: 'lokal', json }]);
-    expect(resolve('{shortName: x}')).toThrow('lokal: kein gültiges JSON');
-    expect(resolve('["x"]')).toThrow('lokal: erwartet ein Objekt');
-    expect(resolve('{"shortname": "x"}')).toThrow(/unbekannte Einstellung "shortname".*shortName/);
-    expect(resolve('{"appName": ""}')).toThrow('"appName" muss ein nicht leerer Text sein');
-    expect(resolve('{"language": "fr"}')).toThrow('"language" muss eine dieser Sprachen sein: en, de');
-    expect(resolve('{"shortName": 3}')).toThrow('"shortName" muss ein nicht leerer Text sein');
-    expect(resolve('{"inventoryTitle": " "}')).toThrow('"inventoryTitle" muss ein nicht leerer Text sein');
-    expect(resolve('{"accentColor": "gelb"}')).toThrow('Unbekannte Akzentfarbe "gelb"');
+    const resolve = (json: string) => () => resolveAppConfig(defaults, [{ source: 'local', json }]);
+    expect(resolve('{shortName: x}')).toThrow('local: not valid JSON');
+    expect(resolve('["x"]')).toThrow('local: expected an object');
+    expect(resolve('{"shortname": "x"}')).toThrow(/unknown setting "shortname".*shortName/);
+    expect(resolve('{"appName": ""}')).toThrow('"appName" must be a non-empty text');
+    expect(resolve('{"language": "fr"}')).toThrow('"language" must be one of these languages: en, de');
+    expect(resolve('{"shortName": 3}')).toThrow('"shortName" must be a non-empty text');
+    expect(resolve('{"inventoryTitle": " "}')).toThrow('"inventoryTitle" must be a non-empty text');
+    expect(resolve('{"accentColor": "gelb"}')).toThrow('unknown accent colour "gelb"');
   });
 
   it('names are optional and then follow the language', () => {
     const config = resolveAppConfig({ language: 'en', accentColor: 'amber' }, [
-      { source: 'lokal', json: '{"language": "de", "shortName": "Mein Drucker"}' },
+      { source: 'local', json: '{"language": "de", "shortName": "Mein Drucker"}' },
     ]);
     const instance = instanceConfig(config);
     expect(instance).toEqual({
