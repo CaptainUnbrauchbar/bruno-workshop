@@ -21,15 +21,16 @@ function blockedTarget(target: EventTarget | null): boolean {
 }
 
 /**
- * Swipe to the neighbouring tab: left = next, right = previous. `paths` are the tabs' addresses in their visible
- * order, `current` the index of the active one (-1 = none). Listens passively, so scrolling is never held up.
+ * Calls `onStep` after a swipe on the page: `1` = to the next tab (swipe to the left), `-1` = to the previous
+ * one. `enabled = false` switches it off (e.g. while a detail view covers the tabs). Listens passively, so
+ * scrolling is never held up.
  */
-export function useSwipeTabs(paths: readonly string[], current: number): void {
-  const navigate = useNavigate();
-  const state = useRef({ paths, current });
-  state.current = { paths, current };
+export function useSwipe(onStep: (step: 1 | -1) => void, enabled = true): void {
+  const handler = useRef(onStep);
+  handler.current = onStep;
 
   useEffect(() => {
+    if (!enabled) return;
     let start: { x: number; y: number; t: number } | null = null;
 
     const onStart = (event: TouchEvent) => {
@@ -50,8 +51,7 @@ export function useSwipeTabs(paths: readonly string[], current: number): void {
         ms: event.timeStamp - from.t,
       });
       if (step === 0 || window.getSelection()?.toString()) return;
-      const target = neighbourTab(state.current.paths, state.current.current, step);
-      if (target) void navigate(target);
+      handler.current(step);
     };
     const onCancel = () => {
       start = null;
@@ -65,5 +65,17 @@ export function useSwipeTabs(paths: readonly string[], current: number): void {
       document.removeEventListener('touchend', onEnd);
       document.removeEventListener('touchcancel', onCancel);
     };
-  }, [navigate]);
+  }, [enabled]);
+}
+
+/**
+ * Swipe to the neighbouring tab of a row of pages: `paths` are the tabs' addresses in their visible order,
+ * `current` the index of the active one (-1 = none).
+ */
+export function useSwipeTabs(paths: readonly string[], current: number): void {
+  const navigate = useNavigate();
+  useSwipe((step) => {
+    const target = neighbourTab(paths, current, step);
+    if (target) void navigate(target);
+  });
 }

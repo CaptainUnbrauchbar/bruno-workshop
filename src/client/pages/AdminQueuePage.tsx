@@ -23,6 +23,11 @@ import {
   type AdminJobQuery,
   type AdminStatusFilter,
 } from '../lib/jobs';
+import { neighbourTab } from '../lib/swipe';
+import { useSwipe } from '../lib/useSwipeTabs';
+
+/** The printer tabs at the top of the queue, in their visible order. */
+const PRINTER_TABS = ['all', ...PRINTERS] as const;
 
 function parseQuery(params: URLSearchParams): AdminJobQuery {
   const printer = params.get('printer');
@@ -97,6 +102,13 @@ export function AdminQueuePage() {
   const update = (patch: Partial<AdminJobQuery>) =>
     setParams(toParams({ ...query, ...patch }), { replace: true, preventScrollReset: true });
 
+  // On a phone a horizontal swipe on the list goes to the neighbouring printer tab (left = next); not while a
+  // job's detail covers the list.
+  useSwipe((step) => {
+    const next = neighbourTab(PRINTER_TABS, PRINTER_TABS.indexOf(printer), step);
+    if (next) update({ printer: next });
+  }, !detail);
+
   const queues = data?.queues;
   const waiting = queues ? queues['3d'].waiting + queues.paper.waiting : 0;
   const printing = queues ? queues['3d'].printing + queues.paper.printing : 0;
@@ -163,7 +175,7 @@ export function AdminQueuePage() {
             aria-label={t.queue.printer}
             className="grid grid-cols-3 gap-1 rounded-2xl bg-stone-200 p-1 dark:bg-stone-800"
           >
-            {(['all', ...PRINTERS] as const).map((value) => {
+            {PRINTER_TABS.map((value) => {
               const active = printer === value;
               const count = value === 'all' ? waiting : queues ? queues[value as Printer].waiting : 0;
               return (
