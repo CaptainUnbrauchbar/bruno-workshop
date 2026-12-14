@@ -15,7 +15,6 @@ import type {
   Category,
   CategoryCreateInput,
   CategoryPatch,
-  InventoryStatus,
   Item,
   ItemCreateInput,
   ItemPatch,
@@ -419,27 +418,17 @@ export function useDeleteLocation() {
   });
 }
 
-// --- Data transfer: source of the spools, import ------------------------------------------------------------
+// --- Import & restore ----------------------------------------------------------------------------------------
 
-/** Where spool data comes from, row counts and the base address of the QR labels. */
+/** Row counts, ID counters and the base address of the QR labels. */
 export function useInventoryStatus() {
   return useQuery({ queryKey: inventoryKeys.status, queryFn: api.status, staleTime: STALE_MS });
 }
 
-/** Everything that depends on the inventory tables or on the source of the spools. */
-function refreshAfterTransfer(qc: QueryClient, status?: InventoryStatus) {
-  if (status) qc.setQueryData<InventoryStatus>(inventoryKeys.status, status);
+/** Everything that depends on the inventory tables: the section, its status and the filament picker. */
+function refreshAfterImport(qc: QueryClient) {
   void qc.invalidateQueries({ queryKey: queryKeys.inventory });
   refreshFilamentPicker(qc);
-}
-
-/** Switch between the former inventory-app (`false`) and the app's own tables (`true`). */
-export function useSetInventoryMigrated() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (migrated: boolean) => api.setMigrated(migrated),
-    onSuccess: (status) => refreshAfterTransfer(qc, status),
-  });
 }
 
 /** Import of an export file; the screen shows the error itself. */
@@ -448,6 +437,6 @@ export function useImportInventory() {
   return useMutation({
     meta: { errorToast: false },
     mutationFn: ({ file, replace }: { file: unknown; replace: boolean }) => api.importFile(file, replace),
-    onSuccess: () => refreshAfterTransfer(qc),
+    onSuccess: () => refreshAfterImport(qc),
   });
 }

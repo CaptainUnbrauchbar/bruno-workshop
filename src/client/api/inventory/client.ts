@@ -46,11 +46,8 @@ export const inventoryApi = {
     request<Category>(`${BASE}/categories/${id}`, { method: 'PATCH', body }),
   deleteCategory: (id: number) => request<void>(`${BASE}/categories/${id}`, { method: 'DELETE' }),
 
-  /** Where spool data comes from, the row counts and the base address of the QR labels. */
+  /** Row counts, ID counters and the base address of the QR labels. */
   status: () => request<InventoryStatus>(`${BASE}/status`),
-  /** `true` = use the app's own tables, `false` = read the former inventory-app again (the way back). */
-  setMigrated: (migrated: boolean) =>
-    request<InventoryStatus>(`${BASE}/status`, { method: 'PUT', body: { migrated } }),
   /**
    * Import of an export file (the parsed JSON as it is; the worker validates it). Replaces locations, categories
    * and items as a whole; `replace` confirms that existing data may go.

@@ -1,26 +1,12 @@
-// Data transfer (More › Inventory, admins only): where the request form reads spools from – the former
-// inventory-app or this app's own tables –, the row counts, the import of an export file (the way the rows come
-// over, afterwards "restore from backup") and the switch in both directions. Plan: docs/MIGRATION.md in the
-// main repo, decisions 5 and 9. A lazy chunk.
+// Import & restore (More › Inventory, admins only): the row counts of the inventory and the import of an export
+// file – the export of the former inventory-app, or an export or backup of this app (restore). A lazy chunk.
 
-import {
-  ArrowLeftRight,
-  CircleAlert,
-  CircleCheck,
-  Database,
-  FileJson,
-  LoaderCircle,
-  Upload,
-} from 'lucide-react';
+import { CircleAlert, CircleCheck, FileJson, LoaderCircle, Upload } from 'lucide-react';
 import { useRef, useState, type ChangeEvent, type ReactNode } from 'react';
 import { Link } from 'react-router';
-import type {
-  InventoryCounts,
-  InventoryImportResult,
-  InventoryStatus,
-} from '../../../shared/inventory/schemas';
+import type { InventoryCounts, InventoryImportResult } from '../../../shared/inventory/schemas';
 import { ApiError, errorMessage } from '../../api/client';
-import { useImportInventory, useInventoryStatus, useSetInventoryMigrated } from '../../api/inventory/queries';
+import { useImportInventory, useInventoryStatus } from '../../api/inventory/queries';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { PageHeader } from '../../components/PageHeader';
 import { ErrorState } from '../../components/QueryState';
@@ -30,7 +16,6 @@ import { formatDateTime, formatNumber } from '../../lib/format';
 import { readImportFile, replacesData, type ImportPreview } from '../../lib/inventory/importPreview';
 import { INVENTORY_PATHS } from '../../lib/inventory/routes';
 import { useOnline } from '../../lib/online';
-import { toast } from '../../lib/toast';
 
 /** At most this many problems of a refused file are listed. */
 const MAX_SHOWN_ISSUES = 5;
@@ -41,66 +26,6 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
       <h2 className="section-title">{title}</h2>
       {children}
     </section>
-  );
-}
-
-function SourceCard({ status }: { status: InventoryStatus }) {
-  const t = useT();
-  const online = useOnline();
-  const change = useSetInventoryMigrated();
-  const [confirm, setConfirm] = useState<'local' | 'remote' | null>(null);
-  const local = status.source === 'local';
-
-  return (
-    <div className="card space-y-3 p-4">
-      <div className="flex items-start gap-3">
-        <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-accent-100 text-accent-900 dark:bg-accent-400/15 dark:text-accent-200">
-          <Database className="size-5" aria-hidden />
-        </span>
-        <div className="min-w-0 flex-1">
-          <p className="text-lg leading-tight font-semibold">
-            {local ? t.transfer.sourceLocal : t.transfer.sourceRemote}
-          </p>
-          <p className="muted mt-1 text-sm">
-            {local ? t.transfer.sourceLocalText : t.transfer.sourceRemoteText}
-          </p>
-          {status.migrated_at && (
-            <p className="muted mt-1 text-sm">{t.transfer.switchedAt(formatDateTime(status.migrated_at))}</p>
-          )}
-        </div>
-      </div>
-      {status.remote_configured ? (
-        <button
-          type="button"
-          className="btn btn-secondary w-full"
-          disabled={!online || change.isPending}
-          title={online ? undefined : t.common.offlineHint}
-          onClick={() => setConfirm(local ? 'remote' : 'local')}
-        >
-          <ArrowLeftRight className="size-5" aria-hidden />
-          {local ? t.transfer.useRemote : t.transfer.useLocal}
-        </button>
-      ) : (
-        <p className="muted text-sm">{t.transfer.remoteMissing}</p>
-      )}
-
-      <ConfirmDialog
-        open={confirm !== null}
-        title={confirm === 'remote' ? t.transfer.useRemoteTitle : t.transfer.useLocalTitle}
-        message={confirm === 'remote' ? t.transfer.useRemoteText : t.transfer.useLocalText}
-        confirmLabel={t.transfer.switch}
-        tone={confirm === 'remote' ? 'danger' : 'primary'}
-        pending={change.isPending}
-        onClose={() => setConfirm(null)}
-        onConfirm={() => {
-          const toLocal = confirm === 'local';
-          change.mutate(toLocal, {
-            onSuccess: () => toast.success(toLocal ? t.transfer.switchedLocal : t.transfer.switchedRemote),
-            onSettled: () => setConfirm(null),
-          });
-        }}
-      />
-    </div>
   );
 }
 
@@ -184,7 +109,7 @@ function ImportFailure({ error }: { error: unknown }) {
   );
 }
 
-function ImportCard({ status }: { status: InventoryStatus }) {
+function ImportCard({ counts }: { counts: InventoryCounts }) {
   const t = useT();
   const online = useOnline();
   const texts = useCountTexts();
@@ -242,8 +167,8 @@ function ImportCard({ status }: { status: InventoryStatus }) {
     );
   }
 
-  const willReplace = replacesData(status.counts);
-  const current = texts(status.counts);
+  const willReplace = replacesData(counts);
+  const current = texts(counts);
 
   return (
     <div className="space-y-3">
@@ -303,7 +228,6 @@ function ImportCard({ status }: { status: InventoryStatus }) {
           </dl>
           <ul className="list-disc space-y-1 pl-5 text-sm">
             <li>{willReplace ? t.transfer.willReplace(...current) : t.transfer.willFill}</li>
-            {status.source === 'remote' && <li>{t.transfer.willSwitch}</li>}
           </ul>
           {!online && <p className="muted text-sm">{t.transfer.offline}</p>}
           <button
@@ -349,14 +273,11 @@ export function DataTransferPage() {
           <ErrorState error={error} onRetry={() => void refetch()} />
         ) : (
           <>
-            <Section title={t.transfer.source}>
-              <SourceCard status={status} />
-            </Section>
             <Section title={t.transfer.counts}>
               <CountsCard counts={status.counts} />
             </Section>
             <Section title={t.transfer.import}>
-              <ImportCard status={status} />
+              <ImportCard counts={status.counts} />
             </Section>
           </>
         )}

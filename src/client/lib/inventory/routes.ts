@@ -17,7 +17,7 @@ export const INVENTORY_PATHS = {
   category: '/categories/:id',
 } as const;
 
-/** Data transfer (source of the spools, import): a page of "More", for admins. */
+/** Import & restore of the inventory: a page of "More", for admins. */
 export const TRANSFER_PATH = '/more/data-transfer';
 
 const firstSegment = (path: string): string => path.split('/')[1] ?? '';

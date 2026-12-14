@@ -211,8 +211,8 @@ const more = {
   labelsHint: 'QR labels for items and locations, A4 or label printer',
   scan: 'Scan QR code',
   scanHint: 'Scan a label and open the item or location',
-  transfer: 'Data transfer',
-  transferHint: 'Where spool data comes from, import from a file, restore a backup',
+  transfer: 'Import & restore',
+  transferHint: 'Import an export file, restore a backup',
   appearance: 'Appearance',
   howItWorks: 'How it works',
   statusHelp: {
@@ -658,7 +658,7 @@ const adminJob = {
   perKg: (price: string) => ` · ${price}/kg`,
   wanted: ' · requested',
   noSpool: 'No spool from the inventory',
-  inventoryMissing: 'Inventory app not set up.',
+  inventoryMissing: 'No filament in the inventory.',
   loadingSpools: 'Loading spools …',
   grams: 'Usage in g',
   gramsPlaceholder: 'e.g. 25',
@@ -1180,34 +1180,13 @@ const inventoryNav = {
 };
 
 const transfer = {
-  title: 'Data transfer',
+  title: 'Import & restore',
   loading: 'Loading status …',
-  source: 'Source of the spool data',
-  sourceLocal: 'This app',
-  sourceRemote: 'The former inventory app',
-  sourceLocalText:
-    'The filament picker of the job form, the spool photos and the deduction after a print use the inventory of this app.',
-  sourceRemoteText:
-    'The filament picker of the job form, the spool photos and the deduction after a print still use the former inventory app. What you change in the inventory of this app does not reach the job form yet.',
-  switchedAt: (date: string) => `Switched over on ${date}.`,
-  remoteMissing:
-    'The former inventory app is not connected (INVENTORY_URL is empty), so there is nothing to switch back to.',
-  useLocal: 'Switch to this app',
-  useRemote: 'Switch back to the former app',
-  useLocalTitle: 'Switch to this app?',
-  useLocalText:
-    'From now on the job form and the deduction after a print use the inventory of this app, without an import. No data is changed. Do this only when the inventory here is complete.',
-  useRemoteTitle: 'Switch back to the former app?',
-  useRemoteText:
-    'The job form and the deduction after a print read the former inventory app again. No data is changed; what was deducted here in the meantime is not carried over.',
-  switch: 'Switch',
-  switchedLocal: 'This app now uses its own inventory.',
-  switchedRemote: 'This app reads the former inventory app again.',
   counts: 'In this app',
   locations: 'Locations',
   categories: 'Categories',
   items: 'Items',
-  import: 'Import from file',
+  import: 'Import or restore from a file',
   importIntro:
     'Takes the JSON export of the former inventory app, or an export or backup of this app. Numbers and dates stay as they are in the file, so printed QR labels keep working. Photos are not in the file; they stay where they are.',
   chooseFile: 'Choose file',
@@ -1230,7 +1209,6 @@ const transfer = {
   willReplace: (locations: string, categories: string, items: string) =>
     `Everything in the inventory of this app is replaced, not merged: ${locations}, ${categories} and ${items} go.`,
   willFill: 'The inventory of this app is empty; the rows of the file are taken over.',
-  willSwitch: 'Afterwards the job form uses the inventory of this app instead of the former inventory app.',
   locationCount: (n: number) => plural('en', n, 'location', 'locations'),
   categoryCount: (n: number) => plural('en', n, 'category', 'categories'),
   itemCount: (n: number) => plural('en', n, 'item', 'items'),
@@ -1251,7 +1229,7 @@ const transfer = {
   nextIds: (items: string, locations: string) =>
     `New items get a number above ${items}, new locations above ${locations} – no number of the file is handed out again.`,
   toInventory: 'Open the inventory',
-  offline: 'Offline – the data transfer needs a connection.',
+  offline: 'Offline – the import needs a connection.',
 };
 
 // --- Ende der Abschnitte ---

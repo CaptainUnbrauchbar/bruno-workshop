@@ -201,8 +201,8 @@ const more = {
   labelsHint: 'QR-Etiketten für Teile und Orte, A4 oder Etikettendrucker',
   scan: 'QR-Code scannen',
   scanHint: 'Etikett scannen und Teil oder Ort öffnen',
-  transfer: 'Datenübernahme',
-  transferHint: 'Woher die Spulendaten kommen, Import aus einer Datei, Backup wiederherstellen',
+  transfer: 'Import & Wiederherstellung',
+  transferHint: 'Export-Datei importieren, Backup wiederherstellen',
   appearance: 'Darstellung',
   howItWorks: 'So läuft’s',
   statusHelp: {
@@ -637,7 +637,7 @@ const adminJob = {
   perKg: (price: string) => ` · ${price}/kg`,
   wanted: ' · gewünscht',
   noSpool: 'Keine Spule aus dem Inventar',
-  inventoryMissing: 'Inventar-App nicht eingerichtet.',
+  inventoryMissing: 'Kein Filament im Inventar.',
   loadingSpools: 'Lade Spulen …',
   grams: 'Verbrauch in g',
   gramsPlaceholder: 'z. B. 25',
@@ -1162,34 +1162,13 @@ const inventoryNav = {
 } satisfies UiMessages['inventoryNav'];
 
 const transfer = {
-  title: 'Datenübernahme',
+  title: 'Import & Wiederherstellung',
   loading: 'Lade Stand …',
-  source: 'Quelle der Spulendaten',
-  sourceLocal: 'Diese App',
-  sourceRemote: 'Die frühere Inventar-App',
-  sourceLocalText:
-    'Die Filamentauswahl im Auftragsformular, die Spulenfotos und der Abzug nach dem Druck nutzen das Inventar dieser App.',
-  sourceRemoteText:
-    'Die Filamentauswahl im Auftragsformular, die Spulenfotos und der Abzug nach dem Druck nutzen noch die frühere Inventar-App. Was du im Inventar dieser App änderst, kommt im Auftragsformular noch nicht an.',
-  switchedAt: (date) => `Umgestellt am ${date}.`,
-  remoteMissing:
-    'Die frühere Inventar-App ist nicht angebunden (INVENTORY_URL ist leer), deshalb gibt es nichts, wohin du zurückschalten könntest.',
-  useLocal: 'Auf diese App umstellen',
-  useRemote: 'Zurück zur früheren App',
-  useLocalTitle: 'Auf diese App umstellen?',
-  useLocalText:
-    'Ab jetzt nutzen das Auftragsformular und der Abzug nach dem Druck das Inventar dieser App, ohne Import. An den Daten ändert sich nichts. Mach das nur, wenn das Inventar hier vollständig ist.',
-  useRemoteTitle: 'Zurück zur früheren App?',
-  useRemoteText:
-    'Das Auftragsformular und der Abzug nach dem Druck lesen wieder die frühere Inventar-App. An den Daten ändert sich nichts; was hier inzwischen abgezogen wurde, wird nicht übertragen.',
-  switch: 'Umstellen',
-  switchedLocal: 'Diese App nutzt jetzt ihr eigenes Inventar.',
-  switchedRemote: 'Diese App liest wieder die frühere Inventar-App.',
   counts: 'In dieser App',
   locations: 'Lagerorte',
   categories: 'Kategorien',
   items: 'Teile',
-  import: 'Aus Datei importieren',
+  import: 'Aus einer Datei importieren oder wiederherstellen',
   importIntro:
     'Nimmt den JSON-Export der früheren Inventar-App oder einen Export bzw. ein Backup dieser App. Nummern und Zeitangaben bleiben, wie sie in der Datei stehen, gedruckte QR-Etiketten gelten also weiter. Fotos stehen nicht in der Datei; sie bleiben, wo sie sind.',
   chooseFile: 'Datei wählen',
@@ -1212,7 +1191,6 @@ const transfer = {
   willReplace: (locations, categories, items) =>
     `Alles im Inventar dieser App wird ersetzt, nicht zusammengeführt: ${locations}, ${categories} und ${items} fallen weg.`,
   willFill: 'Das Inventar dieser App ist leer; die Zeilen der Datei werden übernommen.',
-  willSwitch: 'Danach nutzt das Auftragsformular das Inventar dieser App statt der früheren Inventar-App.',
   locationCount: (n) => plural('de', n, 'Lagerort', 'Lagerorte'),
   categoryCount: (n) => plural('de', n, 'Kategorie', 'Kategorien'),
   itemCount: (n) => plural('de', n, 'Teil', 'Teile'),
@@ -1231,7 +1209,7 @@ const transfer = {
   nextIds: (items, locations) =>
     `Neue Teile bekommen eine Nummer über ${items}, neue Orte über ${locations} – keine Nummer aus der Datei wird neu vergeben.`,
   toInventory: 'Inventar öffnen',
-  offline: 'Offline – die Datenübernahme braucht eine Verbindung.',
+  offline: 'Offline – der Import braucht eine Verbindung.',
 } satisfies UiMessages['transfer'];
 
 // --- Ende der Abschnitte ---

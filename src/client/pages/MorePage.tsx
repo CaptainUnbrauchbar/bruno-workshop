@@ -1,7 +1,7 @@
 import {
-  ArrowLeftRight,
   Braces,
   ChevronRight,
+  DatabaseBackup,
   HardDrive,
   KeyRound,
   Languages,
@@ -56,7 +56,7 @@ export function MorePage() {
     { to: INVENTORY_PATHS.categories, icon: Tags, title: t.categories.title, hint: t.more.categoriesHint },
     { to: INVENTORY_PATHS.labels, icon: Printer, title: t.labels.title, hint: t.more.labelsHint },
     { to: INVENTORY_PATHS.scan, icon: ScanQrCode, title: t.more.scan, hint: t.more.scanHint },
-    { to: TRANSFER_PATH, icon: ArrowLeftRight, title: t.more.transfer, hint: t.more.transferHint },
+    { to: TRANSFER_PATH, icon: DatabaseBackup, title: t.more.transfer, hint: t.more.transferHint },
   ];
 
   return (
