@@ -1,5 +1,5 @@
-// Persönliche API-Tokens für Skripte und KI-Agenten. Ein Token handelt mit den Rechten seiner Person.
-// Gespeichert wird nur der SHA-256; das Token selbst sieht man genau einmal beim Anlegen. Kein Hono-Import.
+// Personal API tokens for scripts and AI agents. A token acts with the rights of its person.
+// Only the SHA-256 is stored; the token itself is seen exactly once, when it is created. No Hono import.
 
 import type { ApiToken, ApiTokenCreated, SessionUser } from '../../shared/schemas';
 import { hashSessionToken, newSessionToken } from '../lib/session';
@@ -10,7 +10,7 @@ export const API_TOKEN_PREFIX = 'pq_';
 const MAX_TOKENS_PER_USER = 10;
 const PREFIX_LENGTH = API_TOKEN_PREFIX.length + 5;
 
-/** Plausibilitätsprüfung vor dem DB-Zugriff: pq_ + 43 Zeichen base64url. */
+/** Plausibility check before the DB access: pq_ + 43 characters base64url. */
 export function looksLikeApiToken(token: string): boolean {
   return /^pq_[A-Za-z0-9_-]{43}$/.test(token);
 }
@@ -58,7 +58,7 @@ export async function deleteApiToken(db: D1Database, actor: SessionUser, id: num
   if (!result.meta.changes) throw notFound((m) => m.errors.tokenNotFound(id));
 }
 
-/** Person zu einem Bearer-Token (nur aktive Zugänge) oder `null`. Merkt sich die letzte Nutzung (höchstens stündlich). */
+/** Person for a bearer token (active accounts only) or `null`. Remembers the last use (at most hourly). */
 export async function findApiTokenUser(db: D1Database, token: string): Promise<SessionUser | null> {
   if (!looksLikeApiToken(token)) return null;
   const row = await db

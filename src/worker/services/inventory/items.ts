@@ -1,4 +1,4 @@
-// Teile: Logik und SQL. Kein Hono-Import – nutzbar für HTTP-Routen und später für MCP.
+// Items: logic and SQL. No Hono import – usable for HTTP routes and later for MCP.
 
 import { defaultUnit } from '../../../shared/inventory/categories';
 import type { Language } from '../../../shared/i18n/core';
@@ -39,15 +39,15 @@ export interface ItemFilters {
   q?: string;
   type?: ItemType;
   category?: string;
-  /** Nur Teile direkt an diesem Ort. */
+  /** Only items directly at this location. */
   locationId?: number;
-  /** Teile an diesem Ort und allen Unterorten. */
+  /** Items at this location and all sub-locations. */
   locationTreeId?: number;
   lowOnly?: boolean;
 }
 
-// Suchtext je Teil: Name, Kategorie, Notizen, Ortspfad und Attribut-*Werte* (Keys nicht, sonst trifft
-// "mm" jedes Teil). Normalisierung passend zu normalizeSearch(): Kleinbuchstaben, × → x, Umlaute.
+// Search text per item: name, category, notes, location path and attribute *values* (not keys, otherwise "mm"
+// would match every item). Normalisation matching normalizeSearch(): lower case, × → x, umlauts.
 const SEARCH_HAYSTACK = `replace(replace(replace(replace(lower(
     i.name || ' ' || i.category || ' ' || coalesce(i.notes, '') || ' ' || coalesce(t.path, '') || ' ' ||
     coalesce((SELECT group_concat(je.value, ' ') FROM json_each(i.attributes) AS je
@@ -128,14 +128,14 @@ async function assertLocationExists(db: D1Database, locationId: number | null | 
   }
 }
 
-/** Preis aus der Eingabe: auf 4 Nachkommastellen gerundet, fehlend = `null` (unbekannt). */
+/** Price from the input: rounded to 4 decimal places, missing = `null` (unknown). */
 const priceOrNull = (price: number | null | undefined) =>
   price === null || price === undefined ? null : roundPrice(price);
 
 /**
- * Filament-Regeln beim Anlegen/Bearbeiten:
- * - Sind Leer- und Bruttogewicht bekannt und `preferWeight` gesetzt, wird `quantity` daraus berechnet.
- * - Danach wird `bruttogewicht_g` an `quantity` angeglichen (sobald `leergewicht_g` bekannt ist).
+ * Filament rules when creating/editing:
+ * - If empty and gross weight are known and `preferWeight` is set, `quantity` is calculated from them.
+ * - Afterwards `bruttogewicht_g` is aligned with `quantity` (as soon as `leergewicht_g` is known).
  */
 function applyFilamentRules(
   attributes: Attributes,
@@ -147,7 +147,7 @@ function applyFilamentRules(
   return { quantity: q, attributes: syncFilament(attributes, q) };
 }
 
-/** Name beim Anlegen: der angegebene, bei Filament sonst aus Material, Zusatz und Farbe. */
+/** Name on creation: the given one; for filament otherwise from material, additive and colour. */
 function nameForCreate(input: ItemCreate, lang: Language): string {
   const name = input.name ?? (input.item_type === 'filament' ? filamentName(input.attributes, lang) : '');
   if (name === '') {
@@ -162,17 +162,17 @@ function nameForCreate(input: ItemCreate, lang: Language): string {
   return name;
 }
 
-/** `lang`: Sprache der Anfrage, für den Filament-Namen und die Standard-Einheit. */
+/** `lang`: language of the request, for the filament name and the default unit. */
 export async function createItem(db: D1Database, input: ItemCreate, lang: Language): Promise<Item> {
   const name = nameForCreate(input, lang);
   await assertLocationExists(db, input.location_id);
 
   let { quantity, attributes } = input;
-  // Bekannte Kategorie: deren Schreibweise und Einheit; eine unbekannte wird unten ohne Felder angelegt.
+  // Known category: its spelling and unit; an unknown one is created below without fields.
   const category = await lookupCategory(db, input.category);
   const categoryName = category?.name ?? input.category;
   let unit = input.unit ?? defaultUnit(input.item_type, category, lang);
-  // Filament wird gewogen, nie geschätzt.
+  // Filament is weighed, never estimated.
   let stockLevel = input.stock_level ?? null;
   if (input.item_type === 'filament') {
     unit = FILAMENT_UNIT;
@@ -229,8 +229,8 @@ export async function updateItem(db: D1Database, id: number, patch: ItemPatch): 
   if (itemType === 'filament') {
     unit = FILAMENT_UNIT;
     stockLevel = null;
-    // Gewicht hat Vorrang, außer der Client setzt die Menge ausdrücklich und das Bruttogewicht bleibt gleich
-    // (das Formular schickt immer alle Attribute mit, auch das alte Bruttogewicht).
+    // Weight takes precedence, unless the client sets the quantity explicitly and the gross weight stays the same
+    // (the form always sends all attributes, including the old gross weight).
     const bruttoChanged =
       numberAttribute(attributes, 'bruttogewicht_g') !==
       numberAttribute(existing.attributes, 'bruttogewicht_g');
@@ -238,7 +238,7 @@ export async function updateItem(db: D1Database, id: number, patch: ItemPatch): 
     ({ quantity, attributes } = applyFilamentRules(attributes, quantity, preferWeight));
   }
 
-  // Andere Kategorie: bekannte Schreibweise übernehmen bzw. die Kategorie ohne Felder anlegen.
+  // Other category: adopt the known spelling or create the category without fields.
   let categoryName = existing.category;
   let ensureCategory: D1PreparedStatement | null = null;
   if (patch.category !== undefined && patch.category !== existing.category) {
@@ -272,7 +272,7 @@ export async function updateItem(db: D1Database, id: number, patch: ItemPatch): 
   return getItem(db, id);
 }
 
-/** Löscht ein Teil. Gibt den Bild-Key zurück, damit der Aufrufer das Bild in R2 entfernen kann. */
+/** Deletes an item. Returns the image key so that the caller can remove the image in R2. */
 export async function deleteItem(db: D1Database, id: number): Promise<{ image_key: string | null }> {
   const row = await db
     .prepare('DELETE FROM items WHERE id = ? RETURNING image_key')
@@ -282,7 +282,7 @@ export async function deleteItem(db: D1Database, id: number): Promise<{ image_ke
   return row;
 }
 
-/** Setzt oder entfernt das Foto und liefert den bisherigen R2-Key zum Aufräumen. */
+/** Sets or removes the photo and returns the previous R2 key for cleaning up. */
 export async function setItemImage(
   db: D1Database,
   id: number,
@@ -301,8 +301,8 @@ export async function setItemImage(
 }
 
 /**
- * Ändert die Menge atomar um `delta` (nie unter 0). Bei Filament wird danach das Bruttogewicht
- * angeglichen; die Bedingung `quantity = ?` verhindert, dass ein paralleles Adjust überschrieben wird.
+ * Changes the quantity atomically by `delta` (never below 0). For filament the gross weight is aligned afterwards;
+ * the condition `quantity = ?` prevents a parallel adjust from being overwritten.
  */
 export async function adjustQuantity(db: D1Database, id: number, delta: number): Promise<Item> {
   const row = await db
@@ -314,7 +314,7 @@ export async function adjustQuantity(db: D1Database, id: number, delta: number):
     .bind(delta, nowIso(), id)
     .first<{ item_type: ItemType; quantity: number; attributes: string }>();
   if (!row) {
-    const item = await getItem(db, id); // wirft 404, falls es das Teil nicht gibt
+    const item = await getItem(db, id); // throws 404 if the item does not exist
     throw validationError((m) => m.inventory.estimatedStock(item.name));
   }
 
@@ -331,7 +331,7 @@ export async function adjustQuantity(db: D1Database, id: number, delta: number):
   return getItem(db, id);
 }
 
-/** Filament wiegen: setzt Netto-Restgewicht = brutto − leer und das Attribut `bruttogewicht_g`. */
+/** Weigh filament: sets net remaining weight = gross − empty and the attribute `bruttogewicht_g`. */
 export async function weighFilament(db: D1Database, id: number, bruttogewicht: number): Promise<Item> {
   const item = await getItem(db, id);
   if (item.item_type !== 'filament') {

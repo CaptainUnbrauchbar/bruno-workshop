@@ -1,11 +1,11 @@
-// Filament-Katalog für die Auswahl im Auftragsformular: Dichte, typischer Preis. Die Texte (Name, Beschreibung,
-// Vor- und Nachteile) stehen je Sprache im UI-Wörterbuch unter `materials`.
-// Preise aus der Inventar-App haben Vorrang; die typischen Preise sind nur der Ersatz.
-// Nur ES-Standardbibliothek.
+// Filament catalogue for the choice in the job form: density, typical price. The texts (name, description,
+// pros and cons) are in the UI catalog of each language under `materials`.
+// Prices of the spools in the inventory take precedence; the typical prices are only the fallback.
+// ES standard library only.
 
 import { LOCALES, type Language } from './i18n/core';
 
-/** Schlüssel der Katalogmaterialien; Name, Beschreibung, Vor- und Nachteile stehen im UI-Wörterbuch. */
+/** Keys of the catalogue materials; name, description, pros and cons are in the UI catalog. */
 export type MaterialKey =
   | 'PLA'
   | 'PLA-CF'
@@ -23,19 +23,19 @@ export type MaterialKey =
   | 'PPA-CF';
 
 export interface MaterialInfo {
-  /** Wie in der Inventar-App (`attributes.material`). */
+  /** As in the inventory (`attributes.material`). */
   key: MaterialKey;
-  /** Weitere Schreibweisen desselben Materials, z. B. „PAHT-CF“ für PA-CF. */
+  /** Other spellings of the same material, e.g. “PAHT-CF” for PA-CF. */
   aliases?: string[];
-  /** Gehört zur Grundauswahl, die das Formular ohne Inventar-App zeigt. */
+  /** Part of the basic choice the form shows when the inventory has no filament. */
   basic: boolean;
   /** g/cm³ */
   density: number;
-  /** Ersatzpreis in €/kg, wenn das Inventar keinen Preis kennt. */
+  /** Fallback price in €/kg when the inventory knows no price. */
   typicalEurPerKg: number;
 }
 
-// Reihenfolge = Reihenfolge der Buttons im Formular; Faserverstärkte und Mischungen direkt hinter ihrer Basis.
+// Order = order of the buttons in the form; fibre-reinforced materials and blends right behind their base.
 export const MATERIALS: MaterialInfo[] = [
   {
     key: 'PLA',
@@ -124,7 +124,7 @@ export const MATERIALS: MaterialInfo[] = [
   },
 ];
 
-/** Vergleichsform eines Materialnamens: klein, Leerzeichen/Unterstriche/Bindestriche als „-“ („PC ABS“ = „pc-abs“). */
+/** Comparison form of a material name: lower case, spaces/underscores/hyphens as “-” (“PC ABS” = “pc-abs”). */
 export function materialKey(name: string): string {
   return name
     .trim()
@@ -132,15 +132,15 @@ export function materialKey(name: string): string {
     .replace(/[\s_-]+/g, '-');
 }
 
-// Alle Namen (Schlüssel und Aliasse), längste zuerst: „pc-abs“ wird vor „pc“ geprüft.
+// All names (keys and aliases), longest first: “pc-abs” is checked before “pc”.
 const NAMES = MATERIALS.flatMap((info) =>
   [info.key, ...(info.aliases ?? [])].map((name) => ({ name: materialKey(name), info })),
 ).sort((a, b) => b.name.length - a.name.length);
 
 /**
- * Katalogeintrag zu einem Materialnamen, sonst `undefined`. Genau ein Katalogname oder eine Variante davon: Der
- * Name beginnt mit dem Katalognamen, und danach folgt kein Buchstabe („PLA+“, „PETG-HF“, „PETG Matte“ → Basis).
- * So wird „PCTG“ nicht zu PC; eigenständige Materialien wie „PC-ABS“ oder „ASA-CF“ stehen selbst im Katalog.
+ * Catalogue entry for a material name, otherwise `undefined`. Exactly a catalogue name or a variant of it: the
+ * name starts with the catalogue name, and no letter follows (“PLA+”, “PETG-HF”, “PETG Matte” → base).
+ * So “PCTG” does not become PC; materials of their own such as “PC-ABS” or “ASA-CF” are in the catalogue themselves.
  */
 export function findMaterial(name: string | null | undefined): MaterialInfo | undefined {
   if (!name) return undefined;
@@ -151,7 +151,7 @@ export function findMaterial(name: string | null | undefined): MaterialInfo | un
   )?.info;
 }
 
-/** Ist der Name genau dieses Material (Schlüssel oder Alias) und keine Variante wie „PETG Matte“? */
+/** Is the name exactly this material (key or alias) and not a variant such as “PETG Matte”? */
 export function isBaseName(name: string, info: MaterialInfo): boolean {
   const key = materialKey(name);
   return [info.key, ...(info.aliases ?? [])].some((n) => materialKey(n) === key);
@@ -159,31 +159,31 @@ export function isBaseName(name: string, info: MaterialInfo): boolean {
 
 export type VariantKey = 'matte' | 'silk' | 'highFlow';
 
-// Zusätzliche Vorteile einer Variante, erkannt am Namenszusatz hinter dem Grundmaterial (Text im Wörterbuch).
+// Additional pros of a variant, recognised by the suffix after the base material (text in the catalog).
 const VARIANT_PROS: { pattern: RegExp; key: VariantKey }[] = [
   { pattern: /\bmatte?\b/i, key: 'matte' },
   { pattern: /\bsilk\b/i, key: 'silk' },
   { pattern: /\bhf\b|high[\s-]?flow/i, key: 'highFlow' },
 ];
 
-/** Vorteile, die eine Variante zusätzlich zum Grundmaterial hat: „PETG Matte“ → `matte`. */
+/** Pros a variant has in addition to the base material: “PETG Matte” → `matte`. */
 export function variantPros(name: string, info: MaterialInfo): VariantKey[] {
   if (isBaseName(name, info)) return [];
   const suffix = name.trim().slice(info.key.length);
   return VARIANT_PROS.filter((v) => v.pattern.test(suffix)).map((v) => v.key);
 }
 
-/** Dichte für Materialien außerhalb des Katalogs (z. B. PEEK); die meisten Filamente liegen bei 1,0–1,3 g/cm³. */
+/** Density for materials outside the catalogue (e.g. PEEK); most filaments are at 1.0–1.3 g/cm³. */
 export const DEFAULT_DENSITY = 1.25;
 
-/** Dichte in g/cm³ zu einem Materialnamen, sonst `DEFAULT_DENSITY`. */
+/** Density in g/cm³ for a material name, otherwise `DEFAULT_DENSITY`. */
 export function densityOf(name: string | null | undefined): number {
   return findMaterial(name)?.density ?? DEFAULT_DENSITY;
 }
 
 /**
- * Gedruckt wird nicht massiv: Wände plus 15–20 % Füllung ergeben grob 30–60 % des massiven Gewichts.
- * Bewusst als Spanne, weil Füllung, Wandstärke und Form stark streuen.
+ * Prints are not solid: walls plus 15–20 % infill come to roughly 30–60 % of the solid weight.
+ * Deliberately a range, because infill, wall thickness and shape vary widely.
  */
 export const FILL_FACTOR_RANGE: readonly [number, number] = [0.3, 0.6];
 
@@ -192,7 +192,7 @@ export interface Range {
   max: number;
 }
 
-/** Geschätztes Druckgewicht in g für ein Volumen (massiv, cm³). */
+/** Estimated print weight in g for a volume (solid, cm³). */
 export function estimateGrams(volumeCm3: number, density: number): Range {
   const solid = volumeCm3 * density;
   return { min: solid * FILL_FACTOR_RANGE[0], max: solid * FILL_FACTOR_RANGE[1] };
@@ -202,12 +202,12 @@ export function estimateCost(grams: Range, eurPerKg: number): Range {
   return { min: (grams.min * eurPerKg) / 1000, max: (grams.max * eurPerKg) / 1000 };
 }
 
-/** Kosten in € für verbrauchte Gramm (auf Cent). */
+/** Cost in € for the grams used (to the cent). */
 export function filamentCost(grams: number, eurPerKg: number): number {
   return Math.round(((grams * eurPerKg) / 1000) * 100) / 100;
 }
 
-/** Preis je kg aus Spulenpreis und Nenngewicht (wie `pricePerKg` in der Inventar-App), auf Cent. */
+/** Price per kg from the spool price and the nominal weight (as `pricePerKg` in inventory/price.ts), in cents. */
 export function spoolPricePerKg(price: number | null, nenngewichtG: number | null): number | null {
   if (price === null || nenngewichtG === null || !(nenngewichtG > 0) || !(price >= 0)) return null;
   return Math.round((price / nenngewichtG) * 1000 * 100) / 100;
@@ -223,12 +223,12 @@ function euro(lang: Language): Intl.NumberFormat {
   return format;
 }
 
-/** 2.3 → "2,30 €" (de) bzw. "€2.30" (en). */
+/** 2.3 → "2,30 €" (de) or "€2.30" (en). */
 export function formatEuro(value: number, lang: Language): string {
   return euro(lang).format(value);
 }
 
-/** Betrag ohne Währungszeichen: 0.28 → "0,28". */
+/** Amount without the currency sign: 0.28 → "0,28". */
 function amount(format: Intl.NumberFormat, value: number): string {
   return format
     .formatToParts(value)
@@ -237,7 +237,7 @@ function amount(format: Intl.NumberFormat, value: number): string {
     .join('');
 }
 
-/** Spanne in €: "0,28–0,55 €" (de) bzw. "€0.28–0.55" (en), ein Betrag, wenn beide gleich gerundet sind. */
+/** Range in €: "0,28–0,55 €" (de) or "€0.28–0.55" (en), one amount when both round to the same. */
 export function formatEuroRange(range: Range, lang: Language): string {
   const format = euro(lang);
   const min = format.format(range.min);
@@ -247,7 +247,7 @@ export function formatEuroRange(range: Range, lang: Language): string {
   return currencyFirst ? `${min}–${amount(format, range.max)}` : `${amount(format, range.min)}–${max}`;
 }
 
-/** Spanne in g: "12–24 g". */
+/** Range in g: "12–24 g". */
 export function formatGramRange(range: Range): string {
   const min = Math.max(1, Math.round(range.min));
   const max = Math.max(1, Math.round(range.max));

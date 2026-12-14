@@ -1,10 +1,10 @@
-// Regeln für Teile-Fotos, gemeinsam für Client (Komprimierung) und Worker (Prüfung, R2-Keys).
+// Rules for item photos, shared by the client (compression) and the Worker (checks, R2 keys).
 
-/** Ziel der Komprimierung im Browser. */
+/** Target of the compression in the browser. */
 export const IMAGE_TARGET_BYTES = 100 * 1024;
-/** Obergrenze im Worker (Puffer für den JPEG-Fallback). */
+/** Upper limit in the Worker (headroom for the JPEG fallback). */
 export const IMAGE_MAX_BYTES = 300 * 1024;
-/** Maximale Breite nach dem Skalieren. */
+/** Maximum width after scaling. */
 export const IMAGE_MAX_WIDTH = 800;
 
 export const IMAGE_TYPES = { 'image/webp': 'webp', 'image/jpeg': 'jpg' } as const;
@@ -14,10 +14,10 @@ export function isImageType(value: string): value is ImageType {
   return Object.hasOwn(IMAGE_TYPES, value);
 }
 
-/** R2-Key eines Teile-Fotos: `items/{id}/{uuid}.webp` bzw. `.jpg`. */
+/** R2 key of an item photo: `items/{id}/{uuid}.webp` or `.jpg`. */
 export const IMAGE_KEY_PATTERN = /^items\/\d+\/[0-9a-f-]{36}\.(webp|jpg)$/;
 
-/** URL, unter der der Worker das Foto ausliefert. */
+/** URL under which the Worker serves the photo. */
 export function imageUrl(key: string): string {
   return `/api/admin/inventory/images/${key}`;
 }

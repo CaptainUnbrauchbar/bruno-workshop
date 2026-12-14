@@ -1,4 +1,4 @@
-// Verlauf eines Auftrags: Nachrichten, Statuswechsel und Lesestand. Kein Hono-Import.
+// History of a job: messages, status changes and read position. No Hono import.
 
 import type { JobStatus } from '../../shared/jobs';
 import type { JobEvent, SessionUser } from '../../shared/schemas';
@@ -22,7 +22,7 @@ export async function getEvent(db: D1Database, id: number): Promise<JobEvent> {
   return event;
 }
 
-/** Statement für einen neuen Eintrag (für `db.batch`). Liefert per RETURNING die ID. */
+/** Statement for a new entry (for `db.batch`). Returns the ID via RETURNING. */
 export function insertEventStatement(
   db: D1Database,
   event: {
@@ -42,7 +42,7 @@ export function insertEventStatement(
     .bind(event.jobId, event.userId, event.kind, event.status ?? null, event.body ?? null, createdAt);
 }
 
-/** Lesestand setzen; geht nie zurück. */
+/** Set the read position; never goes back. */
 export function markReadStatement(
   db: D1Database,
   jobId: number,
@@ -57,7 +57,7 @@ export function markReadStatement(
     .bind(jobId, userId, lastEventId);
 }
 
-/** Markiert den Verlauf bis `lastEventId` (höchstens bis zum neuesten Eintrag) als gelesen. */
+/** Marks the history up to `lastEventId` (at most up to the newest entry) as read. */
 export async function markRead(
   db: D1Database,
   jobId: number,
@@ -87,12 +87,12 @@ export async function addComment(
   ]);
   const id = inserted?.results[0]?.id;
   if (id === undefined) throw new Error('INSERT lieferte keine ID');
-  // Wer antwortet, hat den Verlauf bis hierhin gelesen.
+  // Whoever replies has read the history up to here.
   await markReadStatement(db, jobId, actor.id, id).run();
   return getEvent(db, id);
 }
 
-/** Nachricht löschen: Verfasser oder Admin. Statuswechsel bleiben im Verlauf. */
+/** Delete a message: author or admin. Status changes stay in the history. */
 export async function deleteComment(
   db: D1Database,
   actor: SessionUser,
@@ -110,7 +110,7 @@ export async function deleteComment(
   await db.prepare('DELETE FROM job_events WHERE id = ?').bind(eventId).run();
 }
 
-/** Alle Einträge (für den Export). */
+/** All entries (for the export). */
 export async function listAllEvents(db: D1Database): Promise<JobEvent[]> {
   const { results } = await db.prepare(`${EVENT_SELECT} ORDER BY e.id`).all<JobEvent>();
   return results;

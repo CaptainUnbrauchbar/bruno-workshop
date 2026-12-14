@@ -1,4 +1,4 @@
-// Anmeldung: Login (Name + PIN → Session-Cookie), Logout, Status, Sprache und eigene PIN ändern.
+// Sign-in: login (name + PIN → session cookie), logout, status, language and changing one's own PIN.
 
 import { createRoute } from '@hono/zod-openapi';
 import type { Context } from 'hono';
@@ -52,7 +52,7 @@ const LOCKOUT_DESCRIPTION =
 const rateKeys = (c: Context<AppEnv>, name: string) =>
   attemptKeys(c.req.header('CF-Connecting-IP') ?? 'local', name);
 
-/** 429 mit `Retry-After`. `wrong`: Der letzte erlaubte Versuch war gerade falsch. */
+/** 429 with `Retry-After`. `wrong`: the last allowed attempt was just wrong. */
 function tooManyAttempts(c: Context<AppEnv>, retryAfter: number, wrong: ((m: ApiMessages) => string) | null) {
   const m = requestMessages(c);
   c.header('Retry-After', String(retryAfter));
@@ -103,7 +103,7 @@ app.openapi(
       return c.json({ error: { code: 'unauthorized' as const, message } }, 401);
     }
     if (!candidate.active) {
-      // Erst nach richtiger PIN verraten, dass das Konto deaktiviert ist.
+      // Only reveal that the account is deactivated after the right PIN.
       throw forbidden((m) => m.errors.accountDisabled);
     }
 
@@ -243,7 +243,7 @@ app.openapi(
       const message = (m: ApiMessages) => m.errors.samePin;
       throw validationError(message, [{ path: 'new_pin', message }]);
     }
-    // Neue Session statt der alten: Ein vorher mitgelesenes Cookie gilt danach nicht mehr.
+    // New session instead of the old one: a cookie read beforehand is no longer valid afterwards.
     setSessionCookie(c, await changeOwnPin(db, user, new_pin));
     return c.body(null, 204);
   },

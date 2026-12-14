@@ -1,4 +1,4 @@
-// Dateien eines Auftrags: hochladen (roher Body), entfernen, ausliefern.
+// Files of a job: upload (raw body), remove, serve.
 
 import { createRoute, z } from '@hono/zod-openapi';
 import { formatBytes } from '../../shared/format';
@@ -165,7 +165,7 @@ app.openapi(
   },
 );
 
-// Ausliefern: Rohdaten aus R2, in OpenAPI nur beschrieben. Der Name in der URL dient der Lesbarkeit.
+// Serving: raw data from R2, only described in OpenAPI. The name in the URL is for readability.
 app.openAPIRegistry.registerPath({
   method: 'get',
   path: '/api/files/{fileId}/{name}',

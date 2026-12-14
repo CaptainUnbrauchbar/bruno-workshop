@@ -1,24 +1,24 @@
-// Kategorien: Konstanten und Logik rund um die Kategorie-Definitionen aus der DB (Tabelle `categories`).
-// Eine Kategorie legt die Felder im Formular, die Standard-Einheit und die Attribut-Chips der Card fest.
-// Freie Attribute und Kategorien ohne Felder sind trotzdem jederzeit erlaubt.
+// Categories: constants and logic around the category definitions from the database (table `categories`).
+// A category sets the fields of the form, the default unit and the attribute chips of the card.
+// Free attributes and categories without fields are still allowed at any time.
 
 import type { Language } from '../i18n/core';
 import type { CategoryTemplate, FieldDef, ItemType } from './schemas';
 
-// „Sonstiges“ ist ein Wert in D1 und in der API (Agenten schicken ihn so); übersetzt wird nur die Anzeige.
+// “Sonstiges” is a value in D1 and in the API (agents send it like that); only its display is translated.
 export const DEFAULT_CATEGORY = 'Sonstiges';
 export const FILAMENT_CATEGORY = 'Filament';
-/** Einheit der eingebauten Kategorie „Sonstiges“, falls sie neu angelegt werden muss. */
+/** Unit of the built-in category “Sonstiges”, in case it has to be created anew. */
 export const DEFAULT_UNIT = 'Stk';
-/** Einheit neuer Teile und Kategorien ohne eigene, je Sprache. */
+/** Unit of new parts and of categories without one of their own, per language. */
 export const DEFAULT_UNITS: Record<Language, string> = { en: 'pcs', de: 'Stk' };
 export const unitSuggestions = (lang: Language) => [DEFAULT_UNITS[lang], 'g', 'm', 'ml'];
 export const MAX_CATEGORY_FIELDS = 30;
 export const MAX_SUMMARY_KEYS = 4;
 
 /**
- * Feste Gewichtsfelder jeder Filament-Kategorie. Die Filament-Rechnung (`filament.ts`) hängt an diesen Keys,
- * deshalb stehen sie im Code und nicht in der DB – und ihre Beschriftung folgt der Sprache.
+ * Fixed weight fields of every filament category. The filament calculation (`filament.ts`) depends on these keys,
+ * so they are in the code and not in the database – and their labels follow the language.
  */
 export const FILAMENT_WEIGHT_KEYS: readonly string[] = ['nenngewicht_g', 'leergewicht_g', 'bruttogewicht_g'];
 
@@ -49,27 +49,27 @@ function nameKey(name: string): string {
   return name.trim().toLowerCase();
 }
 
-/** Gleicher Kategoriename (ohne Beachtung von Groß-/Kleinschreibung und Rand-Leerzeichen)? */
+/** Same category name (ignoring upper/lower case and leading/trailing whitespace)? */
 export function sameCategory(a: string, b: string): boolean {
   return nameKey(a) === nameKey(b);
 }
 
-/** „Filament“ und „Sonstiges“ lassen sich nicht umbenennen oder löschen (Standard für neue/verwaiste Teile). */
+/** “Filament” and “Sonstiges” cannot be renamed or deleted (the default for new/orphaned items). */
 export function isProtectedCategory(name: string): boolean {
   return sameCategory(name, DEFAULT_CATEGORY) || sameCategory(name, FILAMENT_CATEGORY);
 }
 
-/** Schneller Zugriff auf die Kategorien nach Name und auf bekannte Felddefinitionen nach Key. */
+/** Quick access to the categories by name and to known field definitions by key. */
 export interface CategoryIndex {
   readonly list: readonly CategoryTemplate[];
   find(name: string): CategoryTemplate | undefined;
-  /** Felddefinition zu einem Key aus irgendeiner Kategorie (erste gewinnt), z. B. für freie Attribute. */
+  /** Field definition for a key from any category (the first wins), e.g. for free attributes. */
   knownField(key: string): FieldDef | undefined;
-  /** Filament-Kategorie samt fester Gewichtsfelder in der Sprache des Index (eigene Felder zuerst). */
+  /** Filament category with the fixed weight fields in the language of the index (its own fields first). */
   withWeightFields(category: CategoryTemplate): CategoryTemplate;
 }
 
-/** `lang` bestimmt nur die Beschriftung der festen Filament-Gewichtsfelder. */
+/** `lang` only decides the labels of the fixed filament weight fields. */
 export function buildCategoryIndex(categories: readonly CategoryTemplate[], lang: Language): CategoryIndex {
   const weightFields = filamentWeightFields(lang);
   const byName = new Map<string, CategoryTemplate>();
@@ -82,7 +82,7 @@ export function buildCategoryIndex(categories: readonly CategoryTemplate[], lang
   }
   for (const field of weightFields) fields.set(field.key, field);
 
-  // Gleiche Eingabe → gleiches Objekt, damit React-Abhängigkeiten stabil bleiben.
+  // Same input → same object, so that React dependencies stay stable.
   const withWeightsCache = new WeakMap<CategoryTemplate, CategoryTemplate>();
   return {
     list: categories,
@@ -110,8 +110,8 @@ const FALLBACK_FILAMENT: CategoryTemplate = {
 };
 
 /**
- * Kategorie-Vorlage für ein Teil. Bauteile: die Kategorie, falls sie eine Bauteil-Kategorie ist.
- * Filament: die eigene Filament-Kategorie, sonst „Filament“ – immer mit den Gewichtsfeldern.
+ * Category template for an item. Parts: the category, if it is a part category.
+ * Filament: its own filament category, otherwise “Filament” – always with the weight fields.
  */
 export function templateForItem(
   index: CategoryIndex,
@@ -124,7 +124,7 @@ export function templateForItem(
   return index.withWeightFields(filament?.item_type === 'filament' ? filament : FALLBACK_FILAMENT);
 }
 
-/** Standard-Einheit für ein neues Teil: Filament immer g, sonst die der Kategorie oder die der Sprache. */
+/** Default unit for a new item: always g for filament, otherwise that of the category or of the language. */
 export function defaultUnit(
   itemType: ItemType,
   category: Pick<CategoryTemplate, 'item_type' | 'unit'> | null | undefined,
@@ -143,16 +143,16 @@ export type CategoryIssueCode =
   | 'summary_not_field'
   | 'summary_duplicate';
 
-/** Problem einer Kategorie als Code; den Text liefert das Wörterbuch (`categoryIssue` in i18n/api). */
+/** Problem of a category as a code; the catalog supplies the text (`categoryIssue` in i18n/api). */
 export interface CategoryIssue {
-  /** Pfad wie im API-Fehler: `fields.2.key`, `fields.0.default`, `summary.1`. */
+  /** Path as in the API error: `fields.2.key`, `fields.0.default`, `summary.1`. */
   path: string;
   code: CategoryIssueCode;
-  /** Betroffener Feldschlüssel, falls der Text ihn nennt. */
+  /** The field key concerned, if the text names it. */
   key?: string;
 }
 
-/** Prüft Felder und Karten-Chips einer Kategorie über das hinaus, was das Schema je Feld prüft. */
+/** Checks the fields and card chips of a category beyond what the schema checks per field. */
 export function categoryIssues(
   itemType: ItemType,
   fields: readonly FieldDef[],

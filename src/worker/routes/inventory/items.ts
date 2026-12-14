@@ -1,4 +1,4 @@
-// HTTP-Routen für Teile: Validierung (zod) → Service → JSON. Nur für Admins (/api/admin/*, src/worker/index.ts).
+// HTTP routes for items: validation (zod) → service → JSON. Admins only (/api/admin/*, src/worker/index.ts).
 
 import { createRoute } from '@hono/zod-openapi';
 import {
@@ -132,8 +132,8 @@ app.openapi(
       try {
         await c.env.IMAGES.delete(image_key);
       } catch (err) {
-        // Teil ist gelöscht; ein verwaistes Bild ist kein Grund für einen Fehler.
-        console.error('Bild konnte nicht gelöscht werden', image_key, err);
+        // The item is deleted; an orphaned image is no reason for an error.
+        console.error('Could not delete the image', image_key, err);
       }
     }
     return c.body(null, 204);

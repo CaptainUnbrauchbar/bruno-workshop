@@ -1,5 +1,5 @@
-// Admin: alle Aufträge (Status, Nachricht, Verbrauch, Reihenfolge), Nutzerverwaltung, Speicher und Backups.
-// `requireAdmin` greift für /api/admin/* (src/worker/index.ts).
+// Admin: all jobs (status, message, consumption, order), user management, storage and backups.
+// `requireAdmin` applies to /api/admin/* (src/worker/index.ts).
 
 import { createRoute, z } from '@hono/zod-openapi';
 import { ADMIN_PIN_MIN } from '../../shared/jobs';
@@ -48,7 +48,7 @@ const app = createRouter();
 const errorContent = { 'application/json': { schema: ErrorResponseSchema } };
 const forbiddenResponse = { description: 'Not an admin (`forbidden`)', content: errorContent };
 
-// --- Aufträge --------------------------------------------------------------------------------------------
+// --- Jobs ------------------------------------------------------------------------------------------------
 
 const jobTags = ['Admin: Jobs'];
 
@@ -101,7 +101,7 @@ app.openapi(
     const patch = c.req.valid('json');
     let filament;
     if (patch.filament) {
-      // Vor dem Abziehen prüfen, damit nichts doppelt vom Inventar abgeht.
+      // Check before deducting so that nothing is deducted twice from the inventory.
       const job = await getJob(c.env.DB, actor.id, id);
       assertFilamentUsable(job, patch.filament);
       filament = await resolveFilamentUsage(c.env.DB, job.material, patch.filament);
@@ -162,7 +162,7 @@ app.openapi(
   },
 );
 
-// --- Speicher, Export und Backups --------------------------------------------------------------------------
+// --- Storage, export and backups ---------------------------------------------------------------------------
 
 const systemTags = ['Admin: Storage & backups'];
 
@@ -264,7 +264,7 @@ app.get('/api/admin/backups/:name', async (c) => {
   });
 });
 
-// --- Nutzer ----------------------------------------------------------------------------------------------
+// --- Users -----------------------------------------------------------------------------------------------
 
 const userTags = ['Admin: Users'];
 

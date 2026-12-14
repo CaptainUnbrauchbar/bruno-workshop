@@ -1,4 +1,4 @@
-// HTTP-Routen für Lagerorte. Nur für Admins (/api/admin/*).
+// HTTP routes for locations. Admins only (/api/admin/*).
 
 import { createRoute, z } from '@hono/zod-openapi';
 import {

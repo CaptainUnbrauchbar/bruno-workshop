@@ -1,17 +1,17 @@
-// Zahlen- und Textformatierung für UI und Suche. Was von der Sprache abhängt, bekommt sie als Parameter (der Client
-// setzt sie in client/lib/format.ts ein); Zahlen, Datum und relative Zeit liegen im gemeinsamen Kern i18n/core.
+// Formatting of numbers and text for UI and search. What depends on the language gets it as a parameter (the client
+// fills it in in client/lib/format.ts); numbers, dates and relative time are in the shared core i18n/core.
 
 import { formatNumber, type Language } from '../i18n/core';
 
 /**
- * Liest eine Zahl aus Benutzereingaben. Akzeptiert Komma und Punkt als Dezimaltrennzeichen sowie
- * Tausenderpunkte im deutschen Format ("1.234,5"). Liefert `null`, wenn keine gültige Zahl vorliegt.
+ * Reads a number from user input. Accepts comma and point as the decimal separator, and thousands points in the
+ * German format ("1.234,5"). Returns `null` when there is no valid number.
  */
 export function parseNumber(input: string): number | null {
   let s = input.trim().replace(/\s/g, '');
   if (s === '') return null;
   if (s.includes(',')) {
-    // Deutsches Format: Punkte sind Tausendertrenner, Komma ist Dezimaltrenner.
+    // German format: points separate thousands, the comma separates decimals.
     s = s.replace(/\./g, '').replace(',', '.');
   }
   if (!/^[-+]?(\d+\.?\d*|\.\d+)$/.test(s)) return null;
@@ -20,28 +20,28 @@ export function parseNumber(input: string): number | null {
 }
 
 /**
- * Zahl für ein Eingabefeld, ohne Tausendertrenner, damit `parseNumber` sie unverändert zurückliest: Deutsch mit
- * Dezimalkomma ("1,75"), Englisch mit Punkt ("1.75").
+ * Number for an input field, without thousands separators, so that `parseNumber` reads it back unchanged: German
+ * with a decimal comma ("1,75"), English with a point ("1.75").
  */
 export function toInputString(value: number, lang: Language): string {
   return lang === 'de' ? String(value).replace('.', ',') : String(value);
 }
 
-/** Mit Vorzeichen, z. B. "+10", "−5" (typografisches Minus). */
+/** With a sign, e.g. "+10", "−5" (typographic minus). */
 export function formatSigned(value: number, lang: Language): string {
   if (value > 0) return `+${formatNumber(value, lang)}`;
   if (value < 0) return `−${formatNumber(Math.abs(value), lang)}`;
   return formatNumber(0, lang);
 }
 
-/** "180 Stk", "930 g", "1,5 m" (Einheit ist Text aus den Daten). */
+/** "180 Stk", "930 g", "1,5 m" (the unit is text from the data). */
 export function formatQuantity(item: { quantity: number; unit: string }, lang: Language): string {
   return `${formatNumber(item.quantity, lang)} ${item.unit}`;
 }
 
 /**
- * Vereinheitlicht Text für die Suche: Kleinbuchstaben, "×" → "x", Dezimalkomma zwischen Ziffern → Punkt
- * (damit "1,75" den Attributwert 1.75 findet), Leerzeichen zusammengefasst.
+ * Normalises text for the search: lower case, "×" → "x", a decimal comma between digits → point
+ * (so that "1,75" finds the attribute value 1.75), runs of whitespace collapsed.
  */
 export function normalizeSearch(text: string): string {
   return text
@@ -53,7 +53,7 @@ export function normalizeSearch(text: string): string {
     .trim();
 }
 
-/** Zerlegt eine Suchanfrage in Wörter; jedes Wort muss im Treffer vorkommen. */
+/** Splits a search query into words; every word must occur in a match. */
 export function tokenizeSearch(query: string): string[] {
   const normalized = normalizeSearch(query);
   return normalized === '' ? [] : normalized.split(' ');

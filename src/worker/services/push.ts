@@ -1,5 +1,5 @@
-// Web Push: Abos der Geräte, VAPID-Schlüssel und Benachrichtigungen zu Aufträgen. Kein Hono-Import.
-// Jede Nachricht geht in der Sprache des Empfängers raus (Konto, sonst Standard der Instanz).
+// Web Push: device subscriptions, VAPID keys and notifications about jobs. No Hono import.
+// Every message goes out in the recipient's language (account, otherwise the instance default).
 
 import { API_MESSAGES, type ApiMessages } from '../../shared/i18n/api';
 import { isLanguage, type Language } from '../../shared/i18n/core';
@@ -16,7 +16,7 @@ function isVapidKeys(value: unknown): value is VapidKeys {
   return typeof v.publicKey === 'string' && typeof v.privateJwk === 'object' && v.privateJwk !== null;
 }
 
-/** VAPID-Schlüssel der App; beim ersten Bedarf erzeugt und in D1 gespeichert (kein Secret einzurichten). */
+/** VAPID keys of the app; created on first need and stored in D1 (no secret to set up). */
 export async function getVapidKeys(db: D1Database): Promise<VapidKeys> {
   const read = async () => {
     const row = await db
@@ -29,7 +29,7 @@ export async function getVapidKeys(db: D1Database): Promise<VapidKeys> {
   const existing = await read();
   if (existing) return existing;
   const keys = await generateVapidKeys();
-  // Bei gleichzeitigen Anfragen gewinnt der erste Eintrag; danach lesen alle denselben.
+  // With simultaneous requests the first entry wins; afterwards everyone reads the same one.
   await db
     .prepare('INSERT INTO app_settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO NOTHING')
     .bind(VAPID_SETTING, JSON.stringify(keys))
@@ -42,7 +42,7 @@ export async function saveSubscription(
   userId: number,
   sub: PushSubscriptionInput,
 ): Promise<void> {
-  // Ein Gerät gehört immer der zuletzt angemeldeten Person.
+  // A device always belongs to the person who signed in last.
   await db
     .prepare(
       `INSERT INTO push_subscriptions (user_id, endpoint, p256dh, auth, created_at) VALUES (?, ?, ?, ?, ?)
@@ -74,27 +74,27 @@ export async function countSubscriptions(db: D1Database, userId: number): Promis
 export interface PushMessage {
   title: string;
   body: string;
-  /** Pfad in der App, den ein Tipp auf die Benachrichtigung öffnet. */
+  /** Path in the app that a tap on the notification opens. */
   url: string;
-  /** Gleicher Tag ersetzt eine ältere Benachrichtigung auf dem Gerät. */
+  /** The same tag replaces an older notification on the device. */
   tag: string;
 }
 
 export interface PushContext {
   db: D1Database;
-  /** Origin der App, z. B. https://druck.example.workers.dev (VAPID-Kontakt). */
+  /** Origin of the app, e.g. https://druck.example.workers.dev (VAPID contact). */
   origin: string;
 }
 
-/** VAPID `sub`: Push-Dienste wie Apple verlangen eine https- oder mailto-Adresse. */
+/** VAPID `sub`: push services such as Apple require an https or mailto address. */
 function vapidSubject(origin: string): string {
   return origin.startsWith('https://') ? origin : 'mailto:druckwarteschlange@localhost';
 }
 
-/** Nachricht in einer Sprache; `notifyUsers` baut sie je Sprache der Empfänger einmal. */
+/** Message in one language; `notifyUsers` builds it once per language of the recipients. */
 export type PushText = (m: ApiMessages) => PushMessage;
 
-/** Schickt eine Nachricht an alle Geräte der Personen. Abgelaufene Abos (404/410) werden gelöscht. */
+/** Sends a message to all devices of the people. Expired subscriptions (404/410) are deleted. */
 export async function notifyUsers(
   ctx: PushContext,
   userIds: number[],
@@ -124,7 +124,7 @@ export async function notifyUsers(
     }
     return payload;
   };
-  // Der Tag (Ersetzen älterer Benachrichtigungen) hängt nicht von der Sprache ab.
+  // The tag (replacing older notifications) does not depend on the language.
   const topic = text(API_MESSAGES[DEFAULT_LANGUAGE])
     .tag.replace(/[^A-Za-z0-9_-]/g, '')
     .slice(0, 32);
@@ -172,7 +172,7 @@ const shorten = (text: string, max = 140) => (text.length > max ? `${text.slice(
 
 const jobPath = (job: Job, forAdmin: boolean) => (forAdmin ? `/admin/job/${job.id}` : `/job/${job.id}`);
 
-/** Neuer Auftrag → alle Admins außer der einreichenden Person. */
+/** New job → all admins except the submitting person. */
 export async function notifyNewJob(ctx: PushContext, job: Job): Promise<void> {
   const admins = await adminIds(ctx.db, job.user_id);
   await notifyUsers(ctx, admins, (m) => ({
@@ -183,7 +183,7 @@ export async function notifyNewJob(ctx: PushContext, job: Job): Promise<void> {
   }));
 }
 
-/** Statuswechsel → Besitzer, wenn jemand anderes ihn geändert hat. */
+/** Status change → the owner, if someone else changed it. */
 export async function notifyStatus(
   ctx: PushContext,
   job: Job,
@@ -202,7 +202,7 @@ export async function notifyStatus(
   });
 }
 
-/** Neue Nachricht → Besitzer und Admins, außer der schreibenden Person. */
+/** New message → owner and admins, except the writing person. */
 export async function notifyComment(
   ctx: PushContext,
   job: Job,

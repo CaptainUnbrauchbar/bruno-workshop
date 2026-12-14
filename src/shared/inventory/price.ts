@@ -1,21 +1,21 @@
-// Preis-Logik – einzige Stelle für diese Berechnungen (Client und Worker). Währung immer Euro.
+// Price logic – the only place for these calculations (client and Worker). The currency is always euro.
 //
-// Bauteil:  `price` = Preis je Einheit (`unit`).  Wert = price × quantity (nur gezählt).
-// Filament: `price` = Preis der ganzen Spule mit `nenngewicht_g` Filament.
-//           Preis je kg = price / nenngewicht_g × 1000, Wert des Rests = price × quantity / nenngewicht_g.
+// Part:     `price` = price per unit (`unit`).  Value = price × quantity (counted only).
+// Filament: `price` = price of the whole spool with `nenngewicht_g` of filament.
+//           Price per kg = price / nenngewicht_g × 1000, value of the rest = price × quantity / nenngewicht_g.
 
 import { numberAttribute } from './filament';
 import { LOCALES, type Language } from '../i18n/core';
 import type { Attributes, ItemType, StockLevel } from './schemas';
 
 export const PRICE_MAX = 1_000_000;
-/** Nachkommastellen, die gespeichert werden: Kleinteile aus Großpackungen kosten oft unter einem Cent. */
+/** Decimal places that are stored: small parts from bulk packs often cost less than a cent. */
 export const PRICE_DECIMALS = 4;
 
-/** Übliche Filamentmengen je Spule in g (Schnellwahl im Formular). */
+/** Usual amounts of filament per spool in g (quick choice in the form). */
 export const SPOOL_SIZES_G = [250, 500, 750, 800, 1000] as const;
 
-/** Rundet auf 4 Nachkommastellen (Gleitkomma-Reste, Eingaben wie 0,123456). */
+/** Rounds to 4 decimal places (floating-point residue, inputs such as 0,123456). */
 export function roundPrice(value: number): number {
   const factor = 10 ** PRICE_DECIMALS;
   return Math.round(value * factor) / factor;
@@ -23,7 +23,7 @@ export function roundPrice(value: number): number {
 
 const priceFormats = new Map<Language, Intl.NumberFormat>();
 
-/** 24.99 → "24,99 €" (de) bzw. "€24.99" (en); 0.012 → "0,012 €"; 25 → "25,00 €". */
+/** 24.99 → "24,99 €" (de) or "€24.99" (en); 0.012 → "0,012 €"; 25 → "25,00 €". */
 export function formatPrice(value: number, lang: Language): string {
   let format = priceFormats.get(lang);
   if (!format) {
@@ -40,7 +40,7 @@ export function formatPrice(value: number, lang: Language): string {
 
 const roundCents = (value: number) => Math.round(value * 100) / 100;
 
-/** Preis je kg Filament (auf Cent) oder `null`, wenn Preis oder Nenngewicht fehlen. */
+/** Price per kg of filament (to the cent), or `null` when the price or the nominal weight is missing. */
 export function pricePerKg(price: number | null, nenngewicht: number | undefined | null): number | null {
   if (price === null || nenngewicht === undefined || nenngewicht === null || !(nenngewicht > 0)) return null;
   return roundCents((price / nenngewicht) * 1000);
@@ -55,8 +55,8 @@ export interface PricedItem {
 }
 
 /**
- * Wert des aktuellen Bestands in Euro (auf Cent gerundet) oder `null`, wenn er sich nicht bestimmen lässt:
- * kein Preis, geschätzter Bestand, Filament ohne Nenngewicht.
+ * Value of the current stock in euros (rounded to the cent), or `null` when it cannot be determined:
+ * no price, estimated stock, filament without a nominal weight.
  */
 export function stockValue(item: PricedItem): number | null {
   if (item.price === null) return null;

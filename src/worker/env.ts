@@ -9,6 +9,6 @@ export type AuthMethod = 'session' | 'token';
 
 export type AppEnv = {
   Bindings: Bindings;
-  /** Setzt `requireAuth` für alle geschützten Routen. `sessionTokenHash` ist bei API-Tokens leer. */
+  /** Set by `requireAuth` for all protected routes. `sessionTokenHash` is empty for API tokens. */
   Variables: { user: SessionUser; sessionTokenHash: string; authMethod: AuthMethod };
 };

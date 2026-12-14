@@ -1,5 +1,5 @@
-// API-Texte, Englisch (Quelle; de.ts muss dieselbe Form haben). Der Worker bündelt alle Sprachen (Fehler,
-// Validierung, Push), der Client lädt nur die aktive (Status- und Druckernamen). Keine DOM- oder Workers-APIs.
+// API texts, English (the source; de.ts must have the same shape). The Worker bundles all languages (errors,
+// validation, push), the client loads only the active one (names of statuses and printers). No DOM or Workers APIs.
 
 import { formatBytes } from '../../format';
 import type { CategoryIssue } from '../../inventory/categories';
@@ -21,7 +21,7 @@ import {
 const plural = (n: number, one: string, other: string) => `${n} ${n === 1 ? one : other}`;
 
 export const en = {
-  /** Status der Aufträge. */
+  /** Statuses of the jobs. */
   status: {
     queued: 'Waiting',
     printing: 'Printing',
@@ -33,7 +33,7 @@ export const en = {
   colorMode: { bw: 'Black & white', color: 'Colour' },
   fileKind: { model: '3D model', image: 'Photo', document: 'PDF' },
 
-  /** Eigene Meldungen der zod-Schemas (Schlüssel in schemas.ts). */
+  /** Own messages of the zod schemas (keys in schemas.ts). */
   validation: {
     name_empty: 'Name must not be empty',
     name_too_long: `Name is too long (max. ${USER_NAME_MAX} characters)`,
@@ -75,7 +75,7 @@ export const en = {
     requestFailed: 'The request failed.',
     internal: 'Internal error. Details are in the worker log.',
 
-    // Anmeldung
+    // Sign-in
     loginRequired: 'Please sign in.',
     invalidToken: 'Invalid or revoked API token.',
     sessionOnly: 'This only works when signed in to the app, not with an API token.',
@@ -94,7 +94,7 @@ export const en = {
         : plural(minutes, 'minute', 'minutes');
     },
 
-    // Aufträge
+    // Jobs
     jobNotFound: (id: number) => `Job #${id} was not found.`,
     jobNotEditable:
       'The job is no longer waiting and can no longer be changed. Message the admin if something should change.',
@@ -110,7 +110,7 @@ export const en = {
     commentNotFound: (id: number) => `Message #${id} was not found.`,
     ownCommentsOnly: 'You can only delete your own messages.',
 
-    // Dateien
+    // Files
     fileNotFound: 'File was not found.',
     fileNotInJob: (fileId: number, jobId: number) => `File #${fileId} does not belong to job #${jobId}.`,
     fileDeleted: 'The file was deleted (retention period over or by hand). The job stays in the archive.',
@@ -124,7 +124,7 @@ export const en = {
     openJobFiles: 'Files of open jobs are still needed. Mark the job as done or reject it first.',
     backupNotFound: (name: string) => `Backup “${name}” was not found.`,
 
-    // Nutzer und Tokens
+    // Users and tokens
     userNotFound: (id: number) => `User #${id} was not found.`,
     nameTaken: (name: string) => `The name “${name}” already exists.`,
     cannotRemoveOwnAdmin: 'You cannot remove your own admin rights.',
@@ -134,7 +134,7 @@ export const en = {
     tooManyTokens: (max: number) => `At most ${max} tokens. Delete an old one first.`,
     tokenNotFound: (id: number) => `Token #${id} was not found.`,
 
-    // Inventar
+    // Inventory
     photoNotFound: 'Photo was not found.',
     inventoryUnavailable: 'Inventory not available.',
     chooseSpool: 'Please choose a spool to deduct from.',
@@ -143,8 +143,8 @@ export const en = {
   },
 
   /**
-   * Inventory (admin section, merged from inventory-app): errors of its services, the category checks the client
-   * shares, and the own zod messages of src/shared/inventory/schemas.ts (keys there carry the prefix `inventory.`).
+   * Inventory (admin section): errors of its services, the category checks the client shares, and the own zod
+   * messages of src/shared/inventory/schemas.ts (keys there carry the prefix `inventory.`).
    */
   inventory: {
     // Images
@@ -240,7 +240,7 @@ export const en = {
     },
   },
 
-  /** Push-Benachrichtigungen (in der Sprache der Empfänger). */
+  /** Push notifications (in the language of the recipients). */
   push: {
     newJob: (printer: string, viaApi: boolean) => `New job (${printer}${viaApi ? ', via API' : ''})`,
     statusText: {

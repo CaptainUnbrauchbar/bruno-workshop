@@ -1,13 +1,13 @@
-// Login-Sperre (wie in der Inventar-App gehärtet, angepasst an Name + PIN). Kein Hono-Import.
+// Login lockout (hardened and adapted to name + PIN). No Hono import.
 //
-// Gezählt wird in festen Fenstern je Schlüssel:
-// - `name:<name>`  5 Fehlversuche in 15 Minuten – schützt eine PIN auch gegen Versuche von vielen Adressen,
-// - `day:<name>`  20 in 24 Stunden – eine PIN ist kurz, ohne Tagesgrenze ließe sie sich in Tagen durchprobieren,
-// - `ip:<adresse>` 10 in 15 Minuten – bremst das Durchprobieren vieler Namen (IPv6 je /64-Netz),
-// - `*`           30 in 15 Minuten über alle zusammen – bremst verteilte Angriffe auf viele Namen.
-// Ein Versuch wird reserviert, bevor die PIN geprüft wird (eine Anweisung je Schlüssel, also atomar), und bei
-// Erfolg zurückgegeben: So kommen auch parallele Anfragen nicht über die Grenze. Unbekannte Namen zählen genauso,
-// damit die Antwort nicht verrät, welche Namen es gibt. Gilt für Login und PIN-Wechsel.
+// Counting happens in fixed windows per key:
+// - `name:<name>`  5 failed attempts in 15 minutes – protects a PIN also against attempts from many addresses,
+// - `day:<name>`  20 in 24 hours – a PIN is short, without a daily limit it could be brute-forced over days,
+// - `ip:<address>` 10 in 15 minutes – slows down trying many names (IPv6 per /64 network),
+// - `*`           30 in 15 minutes across all – slows distributed attacks on many names.
+// An attempt is reserved before the PIN is checked (one statement per key, so atomic) and returned on
+// success: this way even parallel requests do not get past the limit. Unknown names count the same,
+// so that the response does not reveal which names exist. Applies to login and PIN change.
 
 import { nowIso } from './common';
 
@@ -27,8 +27,8 @@ export interface AttemptKey {
 const GLOBAL_KEY: AttemptKey = { key: '*', max: MAX_FAILURES_GLOBAL, windowSeconds: LOGIN_WINDOW_SECONDS };
 
 /**
- * Adresse für die Sperre: IPv4 je Adresse, IPv6 je /64-Netz. Ein Anschluss bekommt ein ganzes /64; je voller
- * Adresse gezählt hätte ein Angreifer dort praktisch unbegrenzt viele Versuche.
+ * Address for the lockout: IPv4 per address, IPv6 per /64 network. One connection gets a whole /64; counting per full
+ * address would give an attacker practically unlimited attempts there.
  */
 export function loginRateKey(ip: string): string {
   const address = ip.trim().toLowerCase();
@@ -42,7 +42,7 @@ export function loginRateKey(ip: string): string {
   let groups = headGroups;
   if (tail !== undefined) {
     const tailGroups = tail === '' ? [] : tail.split(':');
-    // Eine IPv4-Endung (64:ff9b::192.0.2.1) belegt zwei Gruppen.
+    // An IPv4 ending (64:ff9b::192.0.2.1) occupies two groups.
     const tailLength = tailGroups.length + (tailGroups.at(-1)?.includes('.') ? 1 : 0);
     const zeros = 8 - headGroups.length - tailLength;
     if (zeros < 1) return address;
@@ -77,7 +77,7 @@ interface AttemptRow {
   window_start: string;
 }
 
-/** Sekunden bis zur Entsperrung, `null` wenn der Schlüssel nicht gesperrt ist. */
+/** Seconds until unlock, `null` if the key is not locked. */
 async function lockedFor(db: D1Database, k: AttemptKey, now: Date): Promise<number | null> {
   const row = await db
     .prepare('SELECT failures, window_start FROM login_attempts WHERE key = ? AND window_start >= ?')
@@ -87,8 +87,8 @@ async function lockedFor(db: D1Database, k: AttemptKey, now: Date): Promise<numb
 }
 
 /**
- * Zählt einen Versuch, sofern die Grenze im laufenden Fenster noch nicht erreicht ist (eine Anweisung, also
- * atomar). `null` = gesperrt, nichts gezählt. Ein abgelaufenes Fenster beginnt neu.
+ * Counts an attempt if the limit in the current window has not been reached yet (one statement, so
+ * atomic). `null` = locked, nothing counted. An expired window starts anew.
  */
 function countAttempt(db: D1Database, k: AttemptKey, now: Date): Promise<AttemptRow | null> {
   return db
@@ -113,19 +113,19 @@ function giveBack(db: D1Database, keys: AttemptKey[]): Promise<unknown> {
 }
 
 export type LoginAttempt =
-  /** Die PIN darf geprüft werden. `remaining`: Versuche danach; `retryAfter`: Sekunden bis zur Entsperrung danach. */
+  /** The PIN may be checked. `remaining`: attempts afterwards; `retryAfter`: seconds until unlock afterwards. */
   { allowed: true; remaining: number; retryAfter: number } | { allowed: false; retryAfter: number };
 
 /**
- * Reserviert einen Versuch für alle Schlüssel und den globalen Zähler. Stimmt die PIN, gibt
- * `releaseLoginAttempt` ihn zurück; sonst bleibt er als Fehlversuch stehen.
+ * Reserves an attempt for all keys and the global counter. If the PIN is right,
+ * `releaseLoginAttempt` returns it; otherwise it stays as a failed attempt.
  */
 export async function reserveLoginAttempt(
   db: D1Database,
   keys: AttemptKey[],
   now = new Date(),
 ): Promise<LoginAttempt> {
-  // Erst lesen: Solange alle gesperrt sind, schreibt eine Anfrage nichts in die DB.
+  // Read first: as long as all are locked, a request writes nothing to the DB.
   const globalLock = await lockedFor(db, GLOBAL_KEY, now);
   if (globalLock !== null) return { allowed: false, retryAfter: globalLock };
 
@@ -134,7 +134,7 @@ export async function reserveLoginAttempt(
   for (const k of [...keys, GLOBAL_KEY]) {
     const row = await countAttempt(db, k, now);
     if (!row) {
-      // Dieser Schlüssel ist gesperrt: die schon gezählten Versuche zurückgeben.
+      // This key is locked: give back the attempts already counted.
       await giveBack(db, counted);
       return { allowed: false, retryAfter: (await lockedFor(db, k, now)) ?? k.windowSeconds };
     }
@@ -148,8 +148,8 @@ export async function reserveLoginAttempt(
 }
 
 /**
- * Richtige PIN: Zähler des Namens löschen, den reservierten Versuch von Adresse und globalem Zähler
- * zurücknehmen (ein eigener Zugang hebt die Sperre einer Adresse nicht auf) und Abgelaufenes aufräumen.
+ * Right PIN: delete the counter of the name, take back the reserved attempt of the address and the global counter
+ * (an own account does not lift the lockout of an address) and clean up expired entries.
  */
 export async function releaseLoginAttempt(
   db: D1Database,
@@ -169,7 +169,7 @@ export async function releaseLoginAttempt(
   ]);
 }
 
-/** Admin hat eine neue PIN vergeben: Sperren des Namens aufheben. */
+/** An admin has assigned a new PIN: lift the lockouts of the name. */
 export function clearNameLockStatements(db: D1Database, ...names: string[]): D1PreparedStatement[] {
   const statement = db.prepare('DELETE FROM login_attempts WHERE key = ? OR key = ?');
   return [...new Set(names.map(normalizeName))].map((n) => statement.bind(`name:${n}`, `day:${n}`));

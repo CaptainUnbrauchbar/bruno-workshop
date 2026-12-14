@@ -1,7 +1,7 @@
-// Fachliche Fehler. Werden in Services geworfen und in `app.onError` zu `{ error: { code, message } }`.
-// Bewusst ohne Hono-Import, damit Services auch außerhalb von HTTP (z. B. MCP) nutzbar bleiben.
-// Statt eines fertigen Texts trägt der Fehler eine Funktion auf das Wörterbuch (`(m) => m.errors.jobNotFound(id)`);
-// den Text in der Sprache der Anfrage baut erst `toBody(m)`. `Error.message` (Logs) ist Englisch.
+// Domain errors. Thrown in services and turned into `{ error: { code, message } }` in `app.onError`.
+// Deliberately without a Hono import so that services stay usable outside HTTP (e.g. MCP).
+// Instead of a finished text the error carries a function on the dictionary (`(m) => m.errors.jobNotFound(id)`);
+// the text in the language of the request is only built by `toBody(m)`. `Error.message` (logs) is English.
 
 import { API_MESSAGES, type ApiMessages, type Msg } from '../../shared/i18n/api';
 import type { ErrorCode, ErrorResponse } from '../../shared/schemas';

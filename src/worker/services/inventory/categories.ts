@@ -1,5 +1,5 @@
-// Kategorien: Logik und SQL. Kein Hono-Import.
-// Teile verweisen über den Namen auf ihre Kategorie (items.category, ohne Beachtung der Groß-/Kleinschreibung).
+// Categories: logic and SQL. No Hono import.
+// Items refer to their category by name (items.category, case-insensitive).
 
 import {
   DEFAULT_CATEGORY,
@@ -48,7 +48,7 @@ function parseJsonArray(json: string): unknown[] {
 }
 
 function mapCategory(row: CategoryRow): Category {
-  // Defensiv: Ungültige Einträge (z. B. per SQL von Hand eingetragen) werden übersprungen statt zu scheitern.
+  // Defensive: invalid entries (e.g. entered by hand via SQL) are skipped instead of failing.
   const fields = parseJsonArray(row.fields).flatMap((f) => {
     const parsed = FieldDefSchema.safeParse(f);
     return parsed.success ? [parsed.data] : [];
@@ -86,7 +86,7 @@ export async function findCategoryByName(db: D1Database, name: string): Promise<
   return row ? mapCategory(row) : null;
 }
 
-/** Nur die Angaben, die die Teile-Logik braucht (ohne Zählung). */
+/** Only the details the item logic needs (without the count). */
 export async function lookupCategory(
   db: D1Database,
   name: string,
@@ -97,7 +97,7 @@ export async function lookupCategory(
     .first<Pick<Category, 'name' | 'item_type' | 'unit'>>();
 }
 
-/** Legt eine Kategorie ohne Felder an, falls es sie noch nicht gibt (für Teile mit neuer Kategorie). */
+/** Creates a category without fields if it does not exist yet (for items with a new category). */
 export function ensureCategoryStatement(
   db: D1Database,
   name: string,
@@ -112,7 +112,7 @@ export function ensureCategoryStatement(
     .bind(name, itemType, itemType === 'filament' ? 'g' : unit, now, now);
 }
 
-/** Einheit nur bei Zahlen, Auswahlwerte nur bei Auswahl, leere Vorbelegung weglassen. */
+/** Unit only for numbers, choice values only for choices, omit an empty preset. */
 function cleanField(field: FieldDef): FieldDef {
   const clean: FieldDef = { key: field.key, label: field.label, kind: field.kind };
   if (field.kind === 'number' && field.unit) clean.unit = field.unit;
@@ -182,7 +182,7 @@ export async function createCategory(
   }
 }
 
-/** Ändert eine Kategorie. Umbenennen ändert in einem Zug die Kategorie aller betroffenen Teile. */
+/** Changes a category. Renaming changes the category of all affected items in one go. */
 export async function updateCategory(db: D1Database, id: number, patch: CategoryPatch): Promise<Category> {
   const existing = await getCategory(db, id);
   if (Object.keys(patch).length === 0) return existing;
@@ -237,8 +237,8 @@ export async function updateCategory(db: D1Database, id: number, patch: Category
 }
 
 /**
- * Löscht eine Kategorie. Ihre Teile kommen nach „Sonstiges“ (Filament nach „Filament“); die Werte bleiben
- * in den Attributen erhalten und erscheinen dort als freie Attribute.
+ * Deletes a category. Its items move to "Sonstiges" (filament to "Filament"); the values stay
+ * in the attributes and show up there as free attributes.
  */
 export async function deleteCategory(db: D1Database, id: number): Promise<void> {
   const existing = await getCategory(db, id);

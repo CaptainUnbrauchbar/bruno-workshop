@@ -37,7 +37,7 @@ export async function readSequences(db: D1Database): Promise<InventorySequences>
   }
 }
 
-/** Alle Orte, Kategorien und Teile in einem Objekt. */
+/** All locations, categories and items in one object. */
 export async function buildInventoryExport(db: D1Database): Promise<InventoryExport> {
   const [locations, categories, items, sequences] = await Promise.all([
     listLocations(db),

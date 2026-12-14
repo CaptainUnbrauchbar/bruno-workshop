@@ -1,4 +1,4 @@
-// Lagerorte (Hierarchie Regal › Kiste › Fach): Logik und SQL. Kein Hono-Import.
+// Locations (hierarchy Shelf › Box › Compartment): logic and SQL. No Hono import.
 
 import type {
   Location,
@@ -42,7 +42,7 @@ export async function getLocation(db: D1Database, id: number): Promise<Location>
   return location;
 }
 
-/** Ort mit direkten Unterorten und Teilen; mit `recursive` auch Teile aus allen Unterorten. */
+/** Location with its direct sub-locations and items; with `recursive` also items from all sub-locations. */
 export async function getLocationDetail(
   db: D1Database,
   id: number,
@@ -74,7 +74,7 @@ async function assertParentExists(db: D1Database, parentId: number | null | unde
   }
 }
 
-/** true, wenn `candidateId` der Ort `id` selbst oder einer seiner (Unter-)Unterorte ist. */
+/** true if `candidateId` is the location `id` itself or one of its (sub-)sub-locations. */
 async function isSelfOrDescendant(db: D1Database, id: number, candidateId: number): Promise<boolean> {
   const row = await db
     .prepare(
@@ -131,7 +131,7 @@ export async function deleteLocation(db: D1Database, id: number): Promise<void> 
   try {
     await db.prepare('DELETE FROM locations WHERE id = ?').bind(id).run();
   } catch (err) {
-    // Fallback, falls zwischen Prüfung und Löschen etwas hinzukam (ON DELETE RESTRICT greift).
+    // Fallback in case something was added between the check and the delete (ON DELETE RESTRICT kicks in).
     if (err instanceof Error && /FOREIGN KEY/i.test(err.message)) {
       throw conflict((m) => m.inventory.locationNotEmptyShort(location.name));
     }

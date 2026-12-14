@@ -1,5 +1,5 @@
-// Worker-Einstieg: Hono-API unter /api/*. Alles andere liefert Workers Static Assets (SPA) aus.
-// `scheduled` läuft täglich per Cron-Trigger (wrangler.jsonc): Dateien nach Ablauf der Frist löschen, sonntags Backup.
+// Worker entry: Hono API under /api/*. Workers Static Assets (SPA) serve everything else.
+// `scheduled` runs daily by cron trigger (wrangler.jsonc): delete files after the retention period, backup on Sundays.
 
 import { HTTPException } from 'hono/http-exception';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
@@ -24,19 +24,19 @@ import push from './routes/push';
 import tokens from './routes/tokens';
 import { runScheduled } from './services/maintenance';
 
-// Eingebaute Meldungen von zod in der Standardsprache der Instanz (zod selbst ist englisch). Eigene Meldungen der
-// Schemas übersetzt zodToAppError je Anfrage.
+// zod's built-in messages in the default language of the instance (zod itself is English). zodToAppError translates
+// the schemas' own messages per request.
 if (DEFAULT_LANGUAGE === 'de') z.config(zodDe());
 
 const app = createRouter();
 
-// Vor allen Routen registrieren: Hono führt Middleware in Registrierungsreihenfolge aus.
+// Register before all routes: Hono runs middleware in the order of registration.
 app.use('/api/*', requireAuth);
 app.use('/api/admin/*', requireAdmin);
 app.use('/api/tokens', requireSession);
 app.use('/api/tokens/*', requireSession);
 app.use('/api/auth/pin', requireSession);
-// Status lesen geht ohne Anmeldung; ändern (Sprache) nur mit Session.
+// Reading the status works without sign-in; changing it (language) only with a session.
 app.use('/api/auth/me', async (c, next) => (c.req.method === 'GET' ? next() : requireSession(c, next)));
 
 app.route('/', auth);
@@ -82,16 +82,16 @@ app.onError((err, c) => {
     return c.json(err.toBody(m), err.status);
   }
   if (err instanceof HTTPException) {
-    // Fehler aus Hono selbst (z. B. Validator): auf das einheitliche Format und die Sprache der Anfrage abbilden.
+    // Errors from Hono itself (e.g. the validator): map them to the uniform format and the language of the request.
     const status = err.status as ContentfulStatusCode;
     if (status === 400) return c.json(errorJson('validation_error', m.errors.invalidJson), 400);
     if (status === 415) return c.json(errorJson('validation_error', m.errors.unsupportedContentType), 415);
-    // Hono-CSRF-Schutz: schreibende Anfrage mit Cookie von fremder Herkunft.
+    // Hono's CSRF protection: a writing request with a cookie from a foreign origin.
     if (status === 403) return c.json(errorJson('forbidden', m.errors.csrf), 403);
     const code = HTTP_ERROR_CODES[status] ?? 'internal';
     return c.json(errorJson(code, err.message || m.errors.requestFailed), status);
   }
-  console.error('Unerwarteter Fehler', err);
+  console.error('Unexpected error', err);
   return c.json(errorJson('internal', m.errors.internal), 500);
 });
 
@@ -100,8 +100,8 @@ export default {
   async scheduled(controller, env) {
     const { purged, backup } = await runScheduled(env.DB, env.FILES, new Date(controller.scheduledTime));
     console.log(
-      `Pflege: ${purged.files} Datei(en) gelöscht (${purged.bytes} Byte)` +
-        (backup ? `, Backup ${backup.name} (${backup.size} Byte)` : ''),
+      `Maintenance: ${purged.files} file(s) deleted (${purged.bytes} bytes)` +
+        (backup ? `, backup ${backup.name} (${backup.size} bytes)` : ''),
     );
   },
 } satisfies ExportedHandler<Bindings>;
