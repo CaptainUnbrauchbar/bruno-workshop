@@ -47,6 +47,7 @@ interface LabelData {
 }
 
 const EDGE_OFFSET_KEY = 'labelEdgeOffset';
+const CENTERED_KEY = 'labelCenterInCell';
 
 /** The setting “printer margin”: a property of the printer, so it is kept on this device, not in the address. */
 function useEdgeOffset(): [number, (value: number) => void] {
@@ -69,14 +70,38 @@ function useEdgeOffset(): [number, (value: number) => void] {
   return [value, set];
 }
 
+/** The switch “keep centred in the label” (default: on), kept on this device like the margin. */
+function useCentered(): [boolean, (value: boolean) => void] {
+  const [value, setValue] = useState(() => {
+    try {
+      return localStorage.getItem(CENTERED_KEY) !== '0';
+    } catch {
+      return true;
+    }
+  });
+  const set = (next: boolean) => {
+    setValue(next);
+    try {
+      localStorage.setItem(CENTERED_KEY, next ? '1' : '0');
+    } catch {
+      // Private mode: the value only lasts until the page is closed.
+    }
+  };
+  return [value, set];
+}
+
 /** Input for the printer margin; applies a valid number at once and shows the scale it leads to. */
 function EdgeOffsetField({
   value,
   onChange,
+  centered,
+  onCenteredChange,
   scale,
 }: {
   value: number;
   onChange: (value: number) => void;
+  centered: boolean;
+  onCenteredChange: (value: boolean) => void;
   scale: number;
 }) {
   const t = useT();
@@ -116,6 +141,34 @@ function EdgeOffsetField({
           {t.labels.edgeOffsetInvalid(MAX_EDGE_OFFSET)}
         </p>
       )}
+      <button
+        type="button"
+        role="switch"
+        aria-checked={centered}
+        onClick={() => onCenteredChange(!centered)}
+        className="flex min-h-14 w-full items-center gap-3 rounded-2xl border-2 border-stone-200 px-3 text-left dark:border-stone-700"
+      >
+        <span className="flex-1">
+          <span className="block font-medium">{t.labels.keepCentered}</span>
+          <span className="muted block text-xs">
+            {centered ? t.labels.keepCenteredOn : t.labels.keepCenteredOff}
+          </span>
+        </span>
+        <span
+          className={cn(
+            'relative h-7 w-12 shrink-0 rounded-full transition',
+            centered ? 'bg-accent-400' : 'bg-stone-300 dark:bg-stone-700',
+          )}
+          aria-hidden
+        >
+          <span
+            className={cn(
+              'absolute top-1 size-5 rounded-full bg-white shadow transition-all',
+              centered ? 'left-6' : 'left-1',
+            )}
+          />
+        </span>
+      </button>
       <p className="muted text-sm">{t.labels.contentScale(Math.round(scale * 100))}</p>
     </section>
   );
@@ -446,6 +499,7 @@ export function LabelsPage() {
   const categoryIndex = useCategoryIndex();
   const [picker, setPicker] = useState<'items' | 'locations' | null>(null);
   const [edgeOffset, setEdgeOffset] = useEdgeOffset();
+  const [centered, setCentered] = useCentered();
 
   const format = labelFormat(params.get('format'));
   const start = Math.max(0, Number(params.get('start')) || 0);
@@ -503,8 +557,8 @@ export function LabelsPage() {
   const ready = !status.isPending && labels.every((l) => codes.has(l.url));
   const perPage = slotsPerPage(format);
   const placement = useMemo(
-    () => placeContent(format, format.id === 'mini' ? 1 : layoutFor(format).padding, edgeOffset),
-    [format, edgeOffset],
+    () => placeContent(format, format.id === 'mini' ? 1 : layoutFor(format).padding, edgeOffset, centered),
+    [format, edgeOffset, centered],
   );
 
   return (
@@ -589,7 +643,13 @@ export function LabelsPage() {
             )}
 
             {perPage > 1 && (
-              <EdgeOffsetField value={edgeOffset} onChange={setEdgeOffset} scale={placement.scale} />
+              <EdgeOffsetField
+                value={edgeOffset}
+                onChange={setEdgeOffset}
+                centered={centered}
+                onCenteredChange={setCentered}
+                scale={placement.scale}
+              />
             )}
 
             <section className="card space-y-3 p-4" aria-labelledby="selection-heading">

@@ -128,11 +128,21 @@ export interface ContentPlacement {
 /**
  * Where the content of a label goes. The content is laid out in a box of the cell minus `padding` on each side
  * and then scaled, so that it stays inside the printable area (`offset` mm from every edge of the page) in
- * **every** cell – the scale is the smallest one any cell needs, which keeps all labels the same size. Each box
- * sits in the middle of its label (the part of the cell that is really a label: `sideTrim`), shifted inward
- * only as far as the printable area demands. Single-label formats have no margin to keep.
+ * **every** cell – the scale is the smallest one any cell needs, which keeps all labels the same size.
+ *
+ * - `centered`: the box sits in the middle of its label (the part of the cell that is really a label:
+ *   `sideTrim`) in every cell. Labels at the edge of the sheet then cost the scale of all labels.
+ * - Otherwise each box is shifted inward only as far as the printable area demands, which allows a larger scale
+ *   but moves the content of the edge labels.
+ *
+ * Single-label formats have no margin to keep.
  */
-export function placeContent(format: LabelFormat, padding: number, offset: number): ContentPlacement {
+export function placeContent(
+  format: LabelFormat,
+  padding: number,
+  offset: number,
+  centered = false,
+): ContentPlacement {
   const inset = slotsPerPage(format) > 1 ? Math.max(0, offset) : 0;
   const boxWidth = format.width - 2 * padding;
   const boxHeight = format.height - 2 * padding;
@@ -141,23 +151,33 @@ export function placeContent(format: LabelFormat, padding: number, offset: numbe
     const column = index % format.columns;
     const labelLeft = left + (column === 0 ? format.sideTrim : 0);
     const labelRight = left + format.width - (column === format.columns - 1 ? format.sideTrim : 0);
+    const labelTop = top;
+    const labelBottom = top + format.height;
+    const x0 = Math.max(labelLeft + padding, inset);
+    const x1 = Math.min(labelRight - padding, format.pageWidth - inset);
+    const y0 = Math.max(labelTop + padding, inset);
+    const y1 = Math.min(labelBottom - padding, format.pageHeight - inset);
+    const centerX = (labelLeft + labelRight) / 2;
+    const centerY = (labelTop + labelBottom) / 2;
+    // Centred: the room is what fits symmetrically around the middle of the label.
+    const room = (center: number, min: number, max: number) => 2 * Math.min(center - min, max - center);
     return {
       top,
       left,
-      labelLeft,
-      labelRight,
-      labelTop: top,
-      labelBottom: top + format.height,
-      x0: Math.max(labelLeft + padding, inset),
-      x1: Math.min(labelRight - padding, format.pageWidth - inset),
-      y0: Math.max(top + padding, inset),
-      y1: Math.min(top + format.height - padding, format.pageHeight - inset),
+      x0,
+      x1,
+      y0,
+      y1,
+      centerX,
+      centerY,
+      width: centered ? room(centerX, x0, x1) : x1 - x0,
+      height: centered ? room(centerY, y0, y1) : y1 - y0,
     };
   };
   let scale = 1;
   for (let i = 0; i < slotsPerPage(format); i++) {
     const a = area(i);
-    scale = Math.min(scale, (a.x1 - a.x0) / boxWidth, (a.y1 - a.y0) / boxHeight);
+    scale = Math.min(scale, a.width / boxWidth, a.height / boxHeight);
   }
   scale = Math.max(0.1, scale);
   const clamp = (value: number, min: number, max: number) =>
@@ -166,16 +186,10 @@ export function placeContent(format: LabelFormat, padding: number, offset: numbe
     scale,
     at: (index) => {
       const a = area(index);
-      const x = clamp(
-        (a.labelLeft + a.labelRight) / 2 - (scale * boxWidth) / 2,
-        a.x0,
-        a.x1 - scale * boxWidth,
-      );
-      const y = clamp(
-        (a.labelTop + a.labelBottom) / 2 - (scale * boxHeight) / 2,
-        a.y0,
-        a.y1 - scale * boxHeight,
-      );
+      const centeredX = a.centerX - (scale * boxWidth) / 2;
+      const centeredY = a.centerY - (scale * boxHeight) / 2;
+      const x = centered ? centeredX : clamp(centeredX, a.x0, a.x1 - scale * boxWidth);
+      const y = centered ? centeredY : clamp(centeredY, a.y0, a.y1 - scale * boxHeight);
       return { left: x - a.left, top: y - a.top };
     },
   };

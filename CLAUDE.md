@@ -323,7 +323,8 @@ so `git log` and `git blame` reach back to its beginnings.
   out in its cell minus the padding and scaled as a whole (`placeContent`): one scale for all labels of a sheet,
   the smallest any cell needs, so that nothing lands in the strip at the page edge that ordinary printers leave
   blank. The distance is the setting “Printer margin” in the print window (default 5.5 mm, kept in
-  `localStorage` as `labelEdgeOffset`); the 70 × 36 mm sheet also knows that the outer 1 mm of its left and right
+  `localStorage` as `labelEdgeOffset`); the switch “Keep centred in the label” (default on, `labelCenterInCell`)
+  keeps every box in the middle of its label and scales more, off shifts the edge labels inward and scales less; the 70 × 36 mm sheet also knows that the outer 1 mm of its left and right
   column carries no label (`sideTrim`). The title shrinks until its longest word fits (`fitFontSize`), because browsers on Windows
   do not hyphenate German.
 - **PWA and offline:** `vite-plugin-pwa` (`generateSW`, `registerType: 'prompt'`, active in the build only;

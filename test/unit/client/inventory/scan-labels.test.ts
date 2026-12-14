@@ -88,6 +88,30 @@ describe('label formats', () => {
     expect(placeContent(f, 2.5, 5.5).at(0).left).toBeCloseTo(5.5, 10);
   });
 
+  it('printer margin, centred: every label keeps its content in the middle, the scale is smaller', () => {
+    const f = labelFormat('a4-70x36');
+    const free = placeContent(f, 2.5, 5.5, false);
+    const centred = placeContent(f, 2.5, 5.5, true);
+    // Left column: the label is 1–70 mm, its middle 35.5 mm; 5.5 mm margin → at most 2 × 30 = 60 of the 65 mm.
+    expect(centred.scale).toBeCloseTo(60 / 65, 10);
+    expect(centred.scale).toBeLessThan(free.scale);
+    const w = 65 * centred.scale;
+    const h = 31 * centred.scale;
+    for (let i = 0; i < 24; i++) {
+      const { top, left } = slotPosition(f, i);
+      const column = i % 3;
+      const labelLeft = left + (column === 0 ? 1 : 0);
+      const labelRight = left + 70 - (column === 2 ? 1 : 0);
+      const p = centred.at(i);
+      expect(left + p.left + w / 2).toBeCloseTo((labelLeft + labelRight) / 2, 10);
+      expect(top + p.top + h / 2).toBeCloseTo(top + 18, 10);
+      expect(left + p.left).toBeGreaterThanOrEqual(5.5 - 1e-9);
+      expect(left + p.left + w).toBeLessThanOrEqual(210 - 5.5 + 1e-9);
+      expect(top + p.top).toBeGreaterThanOrEqual(5.5 - 1e-9);
+      expect(top + p.top + h).toBeLessThanOrEqual(297 - 5.5 + 1e-9);
+    }
+  });
+
   it('printer margin: no margin → no scaling (but the trimmed 1 mm of the sheet); a larger one scales more', () => {
     expect(placeContent(labelFormat('a4'), 2.5, 0).scale).toBe(1);
     const f = labelFormat('a4-70x36');
