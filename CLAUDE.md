@@ -315,13 +315,16 @@ so `git log` and `git blame` reach back to its beginnings.
   (`labelUrl`; the base comes as `public_base_url` from `GET /api/admin/inventory/status`). The scanner (`/scan`,
   the native BarcodeDetector or zxing-wasm from the own origin) evaluates only the path (`parseScanText`), so
   labels with an old address keep working. Labels under `/print-labels` (A4 sheet 3 × 8 with 70 × 37 mm
-  (Avery Zweckform 3474) or 70 × 36 mm (3475, 3490: measured grid, 4 mm above, 5 mm below, 1 mm at the sides), 62 × 29 mm, 30 × 15 mm) with `@page` CSS and `window.print()`; a warning when the base is an address a phone
+  (Avery Zweckform 3474) or 70 × 36 mm (3475, 3490: 4 mm above, 5 mm below), 62 × 29 mm, 30 × 15 mm) with `@page` CSS and `window.print()`; a warning when the base is an address a phone
   cannot reach. What a label says comes from `lib/inventory/labelContent.ts`: the number under the QR code;
   filament with a colour dot (`farbe_hex`, printed with `print-color-adjust: exact`), only what the name does not
   already say plus the manufacturer, and rows for nozzle, bed and spool (diameter, nominal weight); parts with
-  the chips of the card minus what the name says; locations with the parent path above the name. Labels at the edge of an A4 sheet get
-  more padding (`cellPadding`, `safeInset` 5.5 mm of the format), because ordinary printers leave about 5 mm of
-  the page edge blank. The title shrinks until its longest word fits (`fitFontSize`), because browsers on Windows
+  the chips of the card minus what the name says; locations with the parent path above the name. The content of every label is laid
+  out in its cell minus the padding and scaled as a whole (`placeContent`): one scale for all labels of a sheet,
+  the smallest any cell needs, so that nothing lands in the strip at the page edge that ordinary printers leave
+  blank. The distance is the setting “Printer margin” in the print window (default 5.5 mm, kept in
+  `localStorage` as `labelEdgeOffset`); the 70 × 36 mm sheet also knows that the outer 1 mm of its left and right
+  column carries no label (`sideTrim`). The title shrinks until its longest word fits (`fitFontSize`), because browsers on Windows
   do not hyphenate German.
 - **PWA and offline:** `vite-plugin-pwa` (`generateSW`, `registerType: 'prompt'`, active in the build only;
   `UpdatePrompt` shows new versions). The app shell is precached. `GET /api/jobs|admin/jobs` NetworkFirst

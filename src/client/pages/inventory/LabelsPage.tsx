@@ -3,7 +3,7 @@
 
 import { Check, MapPin, Package, Plus, Printer, TriangleExclamationPoint, X } from 'lucide-react';
 import QRCode from 'qrcode';
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router';
 import type { Item, Location } from '../../../shared/inventory/schemas';
 import { useCategoryIndex, useInventoryStatus, useItems, useLocations } from '../../api/inventory/queries';
@@ -18,9 +18,13 @@ import {
   labelUrl,
   paginate,
   parseIdList,
-  cellPadding,
+  DEFAULT_EDGE_OFFSET,
+  MAX_EDGE_OFFSET,
+  clampEdgeOffset,
+  placeContent,
   slotPosition,
   slotsPerPage,
+  type ContentPlacement,
   type LabelFormat,
 } from '../../lib/inventory/labels';
 import {
@@ -32,6 +36,7 @@ import {
 import { filterItems } from '../../lib/inventory/search';
 import { useLanguage, useT } from '../../i18n';
 import { appName } from '../../lib/appConfig';
+import { parseNumber, toInputString } from '../../../shared/inventory/format';
 
 interface LabelData {
   key: string;
@@ -39,6 +44,81 @@ interface LabelData {
   id: number;
   url: string;
   content: LabelContent;
+}
+
+const EDGE_OFFSET_KEY = 'labelEdgeOffset';
+
+/** The setting “printer margin”: a property of the printer, so it is kept on this device, not in the address. */
+function useEdgeOffset(): [number, (value: number) => void] {
+  const [value, setValue] = useState(() => {
+    try {
+      const stored = localStorage.getItem(EDGE_OFFSET_KEY);
+      return stored === null ? DEFAULT_EDGE_OFFSET : clampEdgeOffset(Number(stored));
+    } catch {
+      return DEFAULT_EDGE_OFFSET;
+    }
+  });
+  const set = (next: number) => {
+    setValue(next);
+    try {
+      localStorage.setItem(EDGE_OFFSET_KEY, String(next));
+    } catch {
+      // Private mode: the value only lasts until the page is closed.
+    }
+  };
+  return [value, set];
+}
+
+/** Input for the printer margin; applies a valid number at once and shows the scale it leads to. */
+function EdgeOffsetField({
+  value,
+  onChange,
+  scale,
+}: {
+  value: number;
+  onChange: (value: number) => void;
+  scale: number;
+}) {
+  const t = useT();
+  const language = useLanguage();
+  const id = useId();
+  const [text, setText] = useState(() => toInputString(value, language));
+  const parsed = parseNumber(text);
+  const valid = parsed !== null && parsed >= 0 && parsed <= MAX_EDGE_OFFSET;
+  return (
+    <section className="card space-y-3 p-4" aria-labelledby={`${id}-heading`}>
+      <h2
+        id={`${id}-heading`}
+        className="text-sm font-semibold tracking-wide text-stone-500 uppercase dark:text-stone-400"
+      >
+        {t.labels.edgeOffset}
+      </h2>
+      <p className="muted text-sm">{t.labels.edgeOffsetHint}</p>
+      <div className="flex items-center gap-2">
+        <input
+          id={id}
+          aria-labelledby={`${id}-heading`}
+          className={cn('input w-24 tabular-nums', !valid && 'input-invalid')}
+          inputMode="decimal"
+          value={text}
+          onChange={(e) => {
+            const next = e.target.value.replace(/[^\d.,]/g, '');
+            setText(next);
+            const n = parseNumber(next);
+            if (n !== null && n >= 0 && n <= MAX_EDGE_OFFSET) onChange(clampEdgeOffset(n));
+          }}
+          onBlur={() => setText(toInputString(value, language))}
+        />
+        <span className="muted text-sm">mm</span>
+      </div>
+      {!valid && (
+        <p className="text-sm text-red-700 dark:text-red-400">
+          {t.labels.edgeOffsetInvalid(MAX_EDGE_OFFSET)}
+        </p>
+      )}
+      <p className="muted text-sm">{t.labels.contentScale(Math.round(scale * 100))}</p>
+    </section>
+  );
 }
 
 const PX_PER_MM = 96 / 25.4;
@@ -77,8 +157,8 @@ interface LabelLayout {
   number: number;
 }
 
-const LAYOUTS: Record<'a4' | 'roll62', LabelLayout> = {
-  a4: { padding: 2.5, qr: 24, gap: 2.5, title: 12, small: 8, number: 10 },
+const LAYOUTS: Record<'sheet' | 'roll62', LabelLayout> = {
+  sheet: { padding: 2.5, qr: 24, gap: 2.5, title: 12, small: 8, number: 10 },
   roll62: { padding: 1.8, qr: 20, gap: 2, title: 10.5, small: 7.5, number: 9 },
 };
 
@@ -87,6 +167,10 @@ const INK = '#000';
 const MUTED = '#3f3f46';
 
 const exactColors: CSSProperties = { printColorAdjust: 'exact', WebkitPrintColorAdjust: 'exact' };
+
+/** Both A4 sheets share one layout. The mini label has its own and does not use it. */
+const layoutFor = (format: LabelFormat): LabelLayout =>
+  format.id === 'roll62' ? LAYOUTS.roll62 : LAYOUTS.sheet;
 
 /** The mini label has room for about 13 mm of number: the more digits, the smaller. */
 function miniNumberSize(id: number): number {
@@ -106,13 +190,15 @@ function Label({
   label,
   format,
   qr,
-  index,
+  scale,
+  at,
 }: {
   label: LabelData;
   format: LabelFormat;
   qr: string | undefined;
-  /** Cell on the page: labels at the edge of a sheet get more padding (see `cellPadding`). */
-  index: number;
+  /** Scale and position of the content in the cell (see `placeContent`): the same scale for every label. */
+  scale: number;
+  at: { left: number; top: number };
 }) {
   const t = useT();
   const language = useLanguage();
@@ -143,7 +229,7 @@ function Label({
     );
   }
 
-  const layout = format.id === 'roll62' ? LAYOUTS.roll62 : LAYOUTS.a4; // both A4 sheets share one layout
+  const layout = layoutFor(format);
   const { overline, title, swatch, subtitle, specs } = label.content;
   const pt = (size: number) => `${size}pt`;
   // With specs the header stays at the top and the specs at the bottom, so labels of a sheet line up;
@@ -151,9 +237,10 @@ function Label({
   const hasSpecs = specs.length > 0;
   const swatchSize = layout.title * 0.3; // ≈ the cap height of the title in mm
   // Width of the text column; the title shrinks until its longest word fits into it.
-  const pad = cellPadding(format, index, layout.padding);
-  const textWidth =
-    format.width - pad.left - pad.right - layout.qr - layout.gap - (swatch ? swatchSize + 1.2 : 0);
+  // The content is laid out in its box (the cell minus the padding) and scaled as a whole.
+  const boxWidth = format.width - 2 * layout.padding;
+  const boxHeight = format.height - 2 * layout.padding;
+  const textWidth = boxWidth - layout.qr - layout.gap - (swatch ? swatchSize + 1.2 : 0);
   const titleSize = fitFontSize(
     title,
     textWidth,
@@ -166,8 +253,16 @@ function Label({
       lang={language}
       className="flex items-stretch overflow-hidden"
       style={{
-        ...frame,
-        padding: `${mm(pad.top)} ${mm(pad.right)} ${mm(pad.bottom)} ${mm(pad.left)}`,
+        position: 'absolute',
+        left: mm(at.left),
+        top: mm(at.top),
+        width: mm(boxWidth),
+        height: mm(boxHeight),
+        color: INK,
+        background: '#fff',
+        hyphens: 'auto',
+        transform: scale === 1 ? undefined : `scale(${scale})`,
+        transformOrigin: '0 0',
         gap: mm(layout.gap),
       }}
     >
@@ -271,12 +366,14 @@ function Page({
   page,
   format,
   codes,
+  placement,
   last,
   outline,
 }: {
   page: (LabelData | null)[];
   format: LabelFormat;
   codes: Map<string, string>;
+  placement: ContentPlacement;
   last: boolean;
   outline?: boolean;
 }) {
@@ -302,7 +399,15 @@ function Page({
               height: mm(format.height),
             }}
           >
-            {label && <Label label={label} format={format} qr={codes.get(label.url)} index={index} />}
+            {label && (
+              <Label
+                label={label}
+                format={format}
+                qr={codes.get(label.url)}
+                scale={placement.scale}
+                at={placement.at(index)}
+              />
+            )}
           </div>
         );
       })}
@@ -340,6 +445,7 @@ export function LabelsPage() {
   const status = useInventoryStatus();
   const categoryIndex = useCategoryIndex();
   const [picker, setPicker] = useState<'items' | 'locations' | null>(null);
+  const [edgeOffset, setEdgeOffset] = useEdgeOffset();
 
   const format = labelFormat(params.get('format'));
   const start = Math.max(0, Number(params.get('start')) || 0);
@@ -396,6 +502,10 @@ export function LabelsPage() {
   // Not before the base address is known (or cannot be loaded: then the current address is the best guess).
   const ready = !status.isPending && labels.every((l) => codes.has(l.url));
   const perPage = slotsPerPage(format);
+  const placement = useMemo(
+    () => placeContent(format, format.id === 'mini' ? 1 : layoutFor(format).padding, edgeOffset),
+    [format, edgeOffset],
+  );
 
   return (
     <div className="mx-auto max-w-5xl">
@@ -476,6 +586,10 @@ export function LabelsPage() {
                   ))}
                 </div>
               </section>
+            )}
+
+            {perPage > 1 && (
+              <EdgeOffsetField value={edgeOffset} onChange={setEdgeOffset} scale={placement.scale} />
             )}
 
             <section className="card space-y-3 p-4" aria-labelledby="selection-heading">
@@ -563,7 +677,7 @@ export function LabelsPage() {
             <p className="muted text-xs">{t.labels.printHint}</p>
             {pages.slice(0, 2).map((page, i) => (
               <Preview key={i} format={format}>
-                <Page page={page} format={format} codes={codes} last outline />
+                <Page page={page} format={format} codes={codes} placement={placement} last outline />
               </Preview>
             ))}
             {pages.length > 2 && <p className="muted text-sm">{t.labels.morePages(pages.length - 2)}</p>}
@@ -574,7 +688,14 @@ export function LabelsPage() {
       {/* Only in print: the pages at their actual size. */}
       <div className="hidden print:block">
         {pages.map((page, i) => (
-          <Page key={i} page={page} format={format} codes={codes} last={i === pages.length - 1} />
+          <Page
+            key={i}
+            page={page}
+            format={format}
+            codes={codes}
+            placement={placement}
+            last={i === pages.length - 1}
+          />
         ))}
       </div>
 

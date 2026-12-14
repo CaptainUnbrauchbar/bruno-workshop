@@ -1033,6 +1033,11 @@ const labels = {
     roll62: { name: 'Label printer 62 × 29 mm', description: 'One label per page, e.g. Brother DK-11209' },
     mini: { name: 'Mini 30 × 15 mm', description: 'Only QR code and number, one label per page' },
   },
+  edgeOffset: 'Printer margin',
+  edgeOffsetHint:
+    'Most printers leave a strip at the edge of the page blank (about 5 mm). The content of all labels is scaled to stay out of it, so that they all look the same.',
+  edgeOffsetInvalid: (max: number) => `Enter a distance from 0 to ${max} mm.`,
+  contentScale: (percent: number) => `Content scaled to ${percent} %`,
   firstFree: 'First free slot',
   firstFreeHint: 'For partly used sheets: tap the slot to start with.',
   slot: (row: number, column: number) => `Row ${row}, column ${column}`,

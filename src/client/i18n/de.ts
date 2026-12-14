@@ -1014,6 +1014,11 @@ const labels = {
     },
     mini: { name: 'Mini 30 × 15 mm', description: 'Nur QR-Code und Nummer, ein Etikett pro Seite' },
   },
+  edgeOffset: 'Druckerrand',
+  edgeOffsetHint:
+    'Die meisten Drucker lassen am Seitenrand einen Streifen frei (etwa 5 mm). Der Inhalt aller Etiketten wird so skaliert, dass er außerhalb bleibt – dann sehen alle gleich aus.',
+  edgeOffsetInvalid: (max: number) => `Gib einen Abstand von 0 bis ${max} mm ein.`,
+  contentScale: (percent: number) => `Inhalt auf ${percent} % skaliert`,
   firstFree: 'Erstes freies Feld',
   firstFreeHint: 'Für angebrochene Bögen: Tippe auf das Feld, mit dem es losgehen soll.',
   slot: (row, column) => `Zeile ${row}, Spalte ${column}`,
