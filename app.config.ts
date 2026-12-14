@@ -31,12 +31,12 @@ const config: AppConfig = {
    * Accent colour for buttons, selections, symbols and the app icon – a colour name from the Tailwind palette
    * (preview: https://tailwindcss.com/docs/colors):
    *
-   *   red, orange, amber (default, yellow), yellow, lime, green, emerald, teal, cyan, sky, blue, indigo,
+   *   red, orange, amber, yellow, lime, green, emerald, teal, cyan, sky, blue (default), indigo,
    *   violet, purple, fuchsia, pink, rose
    *
    * So that the app icon gets the new colour as well, run `npm run pwa-assets` once afterwards.
    */
-  accentColor: 'amber',
+  accentColor: 'blue',
 };
 
 export default config;

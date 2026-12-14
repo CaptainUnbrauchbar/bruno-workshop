@@ -108,7 +108,7 @@ const config: AppConfig = {
   // shortName: 'Print', // name below the app icon on the home screen
   // queueTitle: 'Queue', // heading of the queue (admin)
   // inventoryTitle: 'Inventory', // heading of the inventory list (admin)
-  accentColor: 'amber', // accent colour
+  accentColor: 'blue', // accent colour
 };
 ```
 
@@ -123,8 +123,8 @@ const config: AppConfig = {
   `shortName` should have about 12 characters at most, otherwise the phone cuts it off. Title, name and
   description in the install dialog (manifest) and in `index.html` come from the default language.
 - **`accentColor`** – the accent colour of buttons, selections, highlights and the app icon. Allowed are the
-  colourful ones of the [Tailwind palette](https://tailwindcss.com/docs/colors): `red`, `orange`, `amber`
-  (default, yellow), `yellow`, `lime`, `green`, `emerald`, `teal`, `cyan`, `sky`, `blue`, `indigo`, `violet`,
+  colourful ones of the [Tailwind palette](https://tailwindcss.com/docs/colors): `red`, `orange`, `amber`,
+  `yellow`, `lime`, `green`, `emerald`, `teal`, `cyan`, `sky`, `blue` (default), `indigo`, `violet`,
   `purple`, `fuchsia`, `pink`, `rose`. The status colours (printing blue, ready for pickup green, rejected red),
   the badge “Running low” (red), yellow warnings and the traffic light of the estimated stock stay the same
   whatever you choose. For the app icon (home screen, favicon) run `npm run pwa-assets` once afterwards and
