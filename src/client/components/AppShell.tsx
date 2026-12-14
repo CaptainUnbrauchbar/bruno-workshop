@@ -9,7 +9,6 @@ import {
   Layers,
   LoaderCircle,
   Plus,
-  Printer,
   ShieldCheck,
   Users,
   type LucideIcon,
@@ -24,6 +23,7 @@ import { inventoryListUrl, isInventoryPath } from '../lib/inventory/routes';
 import { syncPush } from '../lib/push';
 import { preloadInventory } from '../pages/inventory/lazy';
 import { AdminOnlyNotice } from './AdminOnlyNotice';
+import { AppLogo } from './AppLogo';
 import { OfflineBanner, UpdatePrompt } from './AppBanners';
 import { useT } from '../i18n';
 import { appName } from '../lib/appConfig';
@@ -150,9 +150,7 @@ function Sidebar({ items, pathname, user }: { items: NavItem[]; pathname: string
   return (
     <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r border-stone-200 bg-white px-4 py-5 lg:flex print:hidden dark:border-stone-800 dark:bg-stone-900">
       <Link to={user.role === 'admin' ? '/admin' : '/'} className="mb-6 flex items-center gap-2.5 px-2">
-        <span className="flex size-9 items-center justify-center rounded-xl bg-accent-400 text-stone-950">
-          <Printer className="size-5" aria-hidden />
-        </span>
+        <AppLogo className="size-9" />
         <span className="text-lg leading-tight font-bold">{appName()}</span>
       </Link>
       <Link to="/job/new" className="btn btn-primary mb-4 w-full">
