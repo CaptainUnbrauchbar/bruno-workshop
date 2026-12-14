@@ -1,10 +1,11 @@
 // Sign-in with name and PIN. The PIN field shows a number keyboard, letters too through a toggle.
 
-import { Eye, EyeOff, Keyboard, LoaderCircle, Printer } from 'lucide-react';
+import { Eye, EyeOff, Keyboard, LoaderCircle } from 'lucide-react';
 import { useEffect, useId, useState, type FormEvent } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { errorMessage } from '../api/client';
 import { useAuthStatus, useLogin } from '../api/queries';
+import { AppLogo } from '../components/AppLogo';
 import { useT } from '../i18n';
 import { appName } from '../lib/appConfig';
 
@@ -76,9 +77,7 @@ export function LoginPage() {
       <title>{`${t.login.title} · ${appName()}`}</title>
       <div className="w-full max-w-sm">
         <div className="mb-8 flex flex-col items-center gap-3 text-center">
-          <span className="flex size-16 items-center justify-center rounded-2xl bg-accent-400 text-stone-950 shadow-sm">
-            <Printer className="size-8" aria-hidden />
-          </span>
+          <AppLogo className="size-16 drop-shadow-sm" />
           <h1 className="text-2xl font-bold">{appName()}</h1>
           <p className="muted text-sm">{t.login.tagline}</p>
         </div>
