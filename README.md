@@ -23,13 +23,13 @@ free plan.
 
 | My jobs | New job | History | Queue (admin) |
 | :---: | :---: | :---: | :---: |
-| <img src="docs/screenshots/my-jobs.png" alt="My jobs with the place in the queue and a hint about a job that is ready for pickup" width="200"> | <img src="docs/screenshots/new-job.png" alt="New job with an uploaded 3D model, the materials in stock and a cost estimate" width="200"> | <img src="docs/screenshots/history.png" alt="History of a job with messages between the admin and the person who ordered it, dark theme" width="200"> | <img src="docs/screenshots/queue.png" alt="The admin's queue with quick actions and the navigation of an admin, dark theme" width="200"> |
+| <img src="docs/screenshots/my-jobs.png" alt="My jobs with the place in the queue and a hint about a job that is ready for pickup" width="200"> | <img src="docs/screenshots/new-job.png" alt="New job with an uploaded 3D model, the choice of material with its pros and cons, and a cost estimate" width="200"> | <img src="docs/screenshots/history.png" alt="History of a job with messages between the admin and the person who ordered it, dark theme" width="200"> | <img src="docs/screenshots/queue.png" alt="The admin's queue with quick actions and the navigation of an admin, dark theme" width="200"> |
 
 **Inventory – for admins**
 
 | Inventory | Filament spool | Edit a spool | Location |
 | :---: | :---: | :---: | :---: |
-| <img src="docs/screenshots/inventory.png" alt="Inventory list with quick buttons for the quantity, the badge “Running low”, search and filters" width="200"> | <img src="docs/screenshots/spool.png" alt="Filament spool with remaining weight, fill level in the colour of the filament and its properties" width="200"> | <img src="docs/screenshots/edit-spool.png" alt="Form of a spool with purchase price, nominal weight and price per kg, dark theme" width="200"> | <img src="docs/screenshots/location.png" alt="Location with its sub-locations and the items in it, dark theme" width="200"> |
+| <img src="docs/screenshots/inventory.png" alt="Inventory list with quick buttons for the quantity, the badge “Running low”, search and filters" width="200"> | <img src="docs/screenshots/spool.png" alt="Filament spool with remaining weight, fill level in the colour of the filament and its properties" width="200"> | <img src="docs/screenshots/edit-spool.png" alt="Form of a spool with spool price, nominal weight, price per kg and empty spool weight, dark theme" width="200"> | <img src="docs/screenshots/location.png" alt="Location with its sub-locations and the items in it, dark theme" width="200"> |
 
 The screenshots show the sample data of the repo (`db/seed.sql`), plus a test cube uploaded and two messages
 written for the pictures. The names and texts of the sample data are German; the interface around them is the
