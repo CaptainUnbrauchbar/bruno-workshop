@@ -1,4 +1,4 @@
-// Kleiner Toast-Speicher außerhalb von React, damit auch Mutation-Callbacks Meldungen zeigen können.
+// Small toast store outside React so that mutation callbacks can show messages too.
 
 export interface ToastAction {
   label: string;
@@ -10,7 +10,7 @@ export interface Toast {
   message: string;
   tone: 'info' | 'success' | 'error';
   action?: ToastAction;
-  /** Anzeigedauer in ms. */
+  /** Display time in ms. */
   duration: number;
 }
 
@@ -33,15 +33,15 @@ export function dismissToast(id: string): void {
   const next = toasts.filter((t) => t.id !== id);
   if (next.length !== toasts.length) {
     toasts = next;
-    // Der Toast unter dem Zeiger ist weg – ohne pointerleave bliebe die Pause sonst hängen.
+    // The toast under the pointer is gone – without pointerleave the pause would otherwise hang.
     if (paused) resumeToasts();
     emit();
   }
 }
 
 /**
- * Zeigt einen Toast. Gleiche `id` ersetzt einen sichtbaren Toast und startet die Zeit neu
- * (z. B. mehrfaches −1 am selben Teil). Höchstens drei Toasts gleichzeitig.
+ * Shows a toast. The same `id` replaces a visible toast and restarts the timer
+ * (e.g. repeated −1 on the same item). At most three toasts at once.
  */
 export function showToast(input: Partial<Omit<Toast, 'message'>> & { message: string }): string {
   counter += 1;
@@ -65,14 +65,14 @@ export function showToast(input: Partial<Omit<Toast, 'message'>> & { message: st
   return toast.id;
 }
 
-/** Zeit anhalten, solange Zeiger oder Fokus auf den Toasts liegt (sonst verschwindet „Rückgängig“ unter der Hand). */
+/** Pause the timer while the pointer or focus is on the toasts (otherwise “Undo” vanishes from under your hand). */
 export function pauseToasts(): void {
   paused = true;
   timers.forEach((timer) => clearTimeout(timer));
   timers.clear();
 }
 
-/** Danach bekommt jeder Toast noch einmal etwas Zeit. */
+/** After that every toast gets a little time again. */
 export function resumeToasts(): void {
   paused = false;
   for (const t of toasts) {

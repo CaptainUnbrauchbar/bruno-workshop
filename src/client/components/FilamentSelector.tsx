@@ -1,7 +1,7 @@
-// Filamentauswahl im Auftragsformular. Material als Buttons – mit Inventar-App nur, was im Vorrat ist (auch
-// Mischungen wie PC-ABS oder Unbekanntes) – mit Vor- und Nachteilen und Kostenschätzung, darunter die Farbe mit den
-// vorrätigen Farben als Vorschlag. Wer eine bestimmte Rolle will, wählt „Vorhandene Filamentrolle wählen“: Dann
-// erscheint die Liste aller Spulen, und Material und Farbe ergeben sich aus der gewählten Spule.
+// Filament choice in the job form. Materials as buttons – with filament in the inventory only what is in stock
+// (also blends such as PC-ABS, or unknown ones) – with pros and cons and a cost estimate, below that the colour
+// with the colours in stock as suggestions. Whoever wants a particular spool chooses “Choose an existing filament
+// spool”: then the list of all spools appears, and material and colour follow from the chosen spool.
 
 import {
   ChevronDown,
@@ -49,14 +49,14 @@ export interface FilamentValue {
 interface FilamentSelectorProps {
   value: FilamentValue;
   onChange: (patch: Partial<FilamentValue>) => void;
-  /** Summe der Modellvolumen (cm³) für die Schätzung; `null` ohne auswertbares Modell. */
+  /** Sum of the model volumes (cm³) for the estimate; `null` without a model that can be evaluated. */
   volumeCm3: number | null;
   quantity: number;
 }
 
-// Wie die Eingabefelder (jobFields in schemas.ts)
+// As the input fields (jobFields in schemas.ts)
 const MAX_TEXT = 50;
-// „Egal“ als Farbe; gespeichert als Code, angezeigt übersetzt.
+// “Doesn't matter” as a colour; stored as a code, shown translated.
 const ANY_COLOR: ColorOption = { name: COLOR_ANY, hex: null };
 
 export function Swatch({ hex, className }: { hex: string | null; className?: string }) {
@@ -73,7 +73,7 @@ export function Swatch({ hex, className }: { hex: string | null; className?: str
   );
 }
 
-/** Kostenschätzung: aus dem Modellvolumen, sonst Preis je 10 g. */
+/** Cost estimate: from the model volume, otherwise the price per 10 g. */
 function CostBox({
   price,
   estimate,
@@ -131,12 +131,12 @@ export function FilamentSelector({ value, onChange, volumeCm3, quantity }: Filam
   const selectId = useId();
   const colorId = useId();
 
-  // Mit Inventar-App nur Materialien aus dem Vorrat, sonst der ganze Katalog; solange es lädt, noch keine.
+  // With filament in the inventory only materials in stock, otherwise the whole catalogue; none while loading.
   const options = !loaded ? [] : inStock ? stockMaterials(spools) : CATALOG_OPTIONS;
   const selected = spools.find((s) => s.id === value.spool_id) ?? null;
-  // Gespeicherte Spule ist nicht (mehr) im Vorrat: Material und Farbe bleiben als Wunsch stehen.
+  // The saved spool is not (or no longer) in stock: material and colour stay as a wish.
   const missing = value.spool_id !== null && !selected && inStock;
-  // Solange das Inventar lädt oder nicht erreichbar ist, gilt die gespeicherte Spule weiter.
+  // While the inventory loads or cannot be reached, the saved spool still applies.
   const spoolMode = value.spool_id !== null && !missing;
 
   const [editing, setEditing] = useState(false);
@@ -151,7 +151,7 @@ export function FilamentSelector({ value, onChange, volumeCm3, quantity }: Filam
   const otherActive = !pickingSpool && (editing || custom);
   const optionActive = (o: MaterialOption) => !editing && option === o;
 
-  // Aus dem Rollen-Modus heraus: Die Farbe gehörte zur Spule und passt nicht mehr.
+  // Leaving the spool mode: the colour belonged to the spool and no longer fits.
   const leaveSpool = (): Partial<FilamentValue> => (spoolMode ? { color: '' } : {});
 
   function pickMaterial(material: string) {
@@ -164,7 +164,7 @@ export function FilamentSelector({ value, onChange, volumeCm3, quantity }: Filam
     if (pickingSpool) return;
     setEditing(false);
     setPicking(true);
-    // Material und Farbe kommen aus der Spule; bis dahin nichts Unsichtbares mitschicken.
+    // Material and colour come from the spool; until then send nothing invisible along.
     onChange({ material: '', color: '', spool_id: null, color_hex: '' });
   }
 
@@ -204,7 +204,7 @@ export function FilamentSelector({ value, onChange, volumeCm3, quantity }: Filam
     : inStock
       ? [...stockColors(spools, option && !editing ? option : null), ANY_COLOR]
       : [...t.filament.colorSuggestions, ANY_COLOR];
-  // Codes wie „any“ übersetzt anzeigen; wer das übersetzte Wort tippt, speichert wieder den Code.
+  // Show codes such as “any” translated; whoever types the translated word stores the code again.
   const shownColor = value.color === COLOR_ANY ? t.filament.anyColor : value.color;
   const toColor = (text: string) =>
     text.trim().toLowerCase() === t.filament.anyColor.toLowerCase() ? COLOR_ANY : text;
@@ -373,11 +373,11 @@ export function FilamentSelector({ value, onChange, volumeCm3, quantity }: Filam
   );
 }
 
-/** Beschreibung des gewählten Materials mit Vor- und Nachteilen; Materialien außerhalb des Katalogs nur kurz. */
+/** Description of the chosen material with pros and cons; materials outside the catalogue only briefly. */
 function MaterialCard({ option, children }: { option: MaterialOption; children: ReactNode }) {
   const t = useT();
   const texts = option.info ? t.materials[option.info.key] : null;
-  // Varianten wie „PETG Matte“: Eigenschaften des Grundmaterials, dazu was der Zusatz bringt (vorne).
+  // Variants such as “PETG Matte”: the properties of the base material, plus what the addition brings (in front).
   const pros =
     option.info && texts
       ? [...variantPros(option.value, option.info).map((key) => t.filament.variant[key]), ...texts.pros]
@@ -413,7 +413,7 @@ function MaterialCard({ option, children }: { option: MaterialOption; children: 
   );
 }
 
-/** Farb-Vorschläge: aus dem Vorrat mit Farbtupfer, ohne Inventar-App feste Vorschläge. */
+/** Colour suggestions: from the stock with a colour dot, without filament in the inventory fixed suggestions. */
 function ColorChips({
   options,
   value,
@@ -452,7 +452,7 @@ function ColorChips({
   );
 }
 
-/** Gewählte Spule: Farbe, Material, Rest, Kosten und Foto. Aus den Formularwerten, solange das Inventar lädt. */
+/** The chosen spool: colour, material, rest, cost and photo. From the form values while the inventory loads. */
 function SpoolSummary({
   value,
   spool,
@@ -485,7 +485,7 @@ function SpoolSummary({
   );
 }
 
-/** Foto der Spule aus der Inventar-App; fällt weg, wenn es nicht lädt (z. B. offline). */
+/** Photo of the spool from the inventory; left out if it does not load (offline, for example). */
 function SpoolPhoto({ src, alt }: { src: string; alt: string }) {
   const [failed, setFailed] = useState(false);
   if (failed) return null;

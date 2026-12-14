@@ -1,4 +1,4 @@
-// Toasts unten (auf dem Handy über Suchleiste und Tab-Leiste, am Desktop rechts unten).
+// Toasts at the bottom (on a phone above the search bar and the tab bar, on the desktop bottom right).
 
 import { CircleAlert, CircleCheck, Info, X } from 'lucide-react';
 import { useSyncExternalStore } from 'react';

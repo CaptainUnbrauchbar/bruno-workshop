@@ -1,4 +1,4 @@
-// Füllstand einer Filament-Spule in ihrer Farbe, mit Prozent und Restgewicht.
+// Fill level of a filament spool in its colour, with the percentage and the weight left.
 
 import { fillPercent, numberAttribute } from '../../../shared/inventory/filament';
 import type { Attributes } from '../../../shared/inventory/schemas';

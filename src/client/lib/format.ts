@@ -1,4 +1,4 @@
-// Formatierung in der aktiven Sprache (Hüllen um src/shared/format.ts für Komponenten).
+// Formatting in the active language (wrappers around src/shared/format.ts for components).
 
 import * as shared from '../../shared/format';
 import { LOCALES, type Language } from '../../shared/i18n/core';

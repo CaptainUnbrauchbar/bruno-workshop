@@ -7,7 +7,7 @@ interface ColorSwatchProps {
   label?: string;
 }
 
-/** Farbfeld mit feinem Rand, damit Weiß auf Hell und Schwarz auf Dunkel sichtbar bleiben. */
+/** Colour swatch with a fine border, so that white on light and black on dark stay visible. */
 export function ColorSwatch({ color, className, label }: ColorSwatchProps) {
   const valid = color !== undefined && isValidHex(color);
   return (

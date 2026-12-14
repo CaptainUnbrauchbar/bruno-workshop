@@ -9,7 +9,7 @@ interface FormFieldProps {
   children: (props: { id: string; 'aria-invalid'?: boolean; 'aria-describedby'?: string }) => ReactNode;
 }
 
-/** Beschriftung, Eingabe und Fehlermeldung mit korrekten ARIA-Verknüpfungen. */
+/** Label, input and error message with correct ARIA links. */
 export function FormField({ label, error, hint, className, children }: FormFieldProps) {
   const id = useId();
   const messageId = `${id}-message`;
@@ -43,7 +43,7 @@ interface UnitInputProps extends InputHTMLAttributes<HTMLInputElement> {
   invalid?: boolean;
 }
 
-/** Textfeld mit Einheit rechts (z. B. „mm“). Zahlen werden als Text geführt und erst beim Speichern geparst. */
+/** Text field with the unit on the right (for example “mm”). Numbers are kept as text and parsed only on saving. */
 export function UnitInput({ unit, invalid, className, ...props }: UnitInputProps) {
   return (
     <div className="relative">
@@ -60,7 +60,7 @@ export function UnitInput({ unit, invalid, className, ...props }: UnitInputProps
   );
 }
 
-/** Vorschläge als antippbare Chips unter einem Eingabefeld (statt <datalist>, das am Handy hakelt). */
+/** Suggestions as tappable chips below an input field (instead of <datalist>, which is clumsy on a phone). */
 export function SuggestionChips({
   options,
   value,

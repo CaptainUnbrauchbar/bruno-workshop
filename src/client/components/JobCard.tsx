@@ -1,4 +1,4 @@
-// Card eines Auftrags in den Listen. Admins bekommen Schnellaktionen (nächster Status, verschieben).
+// Card of a job in the lists. Admins get quick actions (next status, moving).
 
 import { ArrowDown, ArrowUp, ChevronRight, LoaderCircle, MessageSquare, Paperclip, User } from 'lucide-react';
 import { memo } from 'react';
@@ -17,14 +17,14 @@ import { ApiLabel, DueLabel, PositionBox, PrinterLabel, STATUS_ICONS } from './J
 interface JobCardProps {
   job: Job;
   queues?: QueueSummary;
-  /** Ziel beim Antippen, z. B. `/job/7` oder `/admin/job/7`. */
+  /** Target on a tap, for example `/job/7` or `/admin/job/7`. */
   to: string;
   selected?: boolean;
-  /** Name der Person anzeigen (Admin-Liste). */
+  /** Show the name of the person (admin list). */
   showOwner?: boolean;
-  /** Schnellaktionen für Admins. */
+  /** Quick actions for admins. */
   adminActions?: boolean;
-  /** Erster/letzter wartender Auftrag (Pfeile deaktivieren). */
+  /** First/last waiting job (disables the arrows). */
   isFirst?: boolean;
   isLast?: boolean;
 }
@@ -152,7 +152,7 @@ export const JobCard = memo(function JobCard({
             <span>{formatRelative(job.created_at)}</span>
           </div>
         </div>
-        {/* Der Status steckt schon in der Box links und im Text darunter; rechts nur Foto und Pfeil. */}
+        {/* The status is already in the left box and the text below; the right has only photo and arrow. */}
         <div className="flex shrink-0 flex-col items-end justify-between gap-2">
           {thumb && (
             <img

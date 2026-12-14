@@ -1,7 +1,7 @@
-// Dateien im Auftragsformular: neue auswählen (3D-Modell, Foto, PDF) und vorhandene zum Entfernen markieren.
-// Fotos werden sofort verkleinert, damit Größe und Fehler schon vor dem Speichern feststehen.
-// Hochgeladen wird erst beim Speichern (JobFormPage). Bei 3D-Modellen rechnet der Browser Volumen und Maße aus
-// (Filament-Schätzung) und bietet eine 3D-Vorschau.
+// Files in the job form: choose new ones (3D model, photo, PDF) and mark existing ones for removal.
+// Photos are shrunk at once, so that size and errors are known before saving.
+// The upload happens only on saving (JobFormPage). For 3D models the browser computes volume and dimensions
+// (filament estimate) and offers a 3D preview.
 
 import { Box, Camera, FileBox, FileText, LoaderCircle, Undo2, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
@@ -29,11 +29,11 @@ export interface PendingFile {
   kind: FileKind;
   blob: Blob;
   name: string;
-  /** Nur Modelle: Volumen und Maße, falls auswertbar. */
+  /** Models only: volume and dimensions, if they can be evaluated. */
   stats?: MeshStats | null;
 }
 
-/** Volumen und Maße eines Modells; 3MF lädt dafür three.js nach. Fehler ergeben `null`. */
+/** Volume and dimensions of a model; for a 3MF this loads three.js. Errors give `null`. */
 async function modelStats(file: Blob, name: string): Promise<MeshStats | null> {
   const ext = previewExtension(name);
   if (!ext) return null;
@@ -54,9 +54,9 @@ interface FilePickerProps {
   pending: PendingFile[];
   onAdd: (files: PendingFile[]) => void;
   onRemove: (key: string) => void;
-  /** Bearbeiten: schon gespeicherte Dateien. */
+  /** Editing: files saved already. */
   existing?: JobFile[];
-  /** Farbe der gewählten Spule für die 3D-Vorschau. */
+  /** Colour of the chosen spool for the 3D preview. */
   color?: string | null;
   removedIds?: ReadonlySet<number>;
   onToggleExisting?: (id: number) => void;
@@ -95,7 +95,7 @@ export function FilePicker({
 
   async function handle(event: ChangeEvent<HTMLInputElement>, kind: FileKind) {
     const files = [...(event.target.files ?? [])];
-    event.target.value = ''; // dieselbe Datei erneut wählbar
+    event.target.value = ''; // the same file can be chosen again
     if (files.length === 0) return;
     if (files.length > free) {
       toast.error(t.files.tooMany(MAX_FILES_PER_JOB, Math.max(0, free)));
@@ -164,7 +164,7 @@ export function FilePicker({
       accept: 'application/pdf,.pdf',
     },
   ];
-  // Passende Datei-Art zuerst: beim 3D-Druck das Modell, beim Papierdruck das PDF.
+  // The fitting kind of file first: the model for 3D printing, the PDF for paper printing.
   const ordered = printer === '3d' ? buttons : [buttons[2], buttons[1], buttons[0]];
 
   return (

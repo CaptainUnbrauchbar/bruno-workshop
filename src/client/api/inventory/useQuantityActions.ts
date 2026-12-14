@@ -1,6 +1,6 @@
-// Mengenaktionen für Cards, Detailseite und Sheets: optimistisch, mit Toast und „Rückgängig“.
-// Mehrere schnelle Änderungen am selben Teil werden in einem Toast zusammengefasst; „Rückgängig“
-// sendet dann die Summe als inverses Delta.
+// Quantity actions for cards, the detail page and sheets: optimistic, with a toast and “Undo”.
+// Several quick changes to the same item are summed up in one toast; “Undo” then sends the sum as the
+// inverse delta.
 
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback } from 'react';
@@ -12,7 +12,7 @@ import { formatNumber, formatQuantity, formatSigned } from '../../lib/format';
 import { dismissToast, isToastVisible, showToast, toast } from '../../lib/toast';
 import { getCachedItem, useAdjust, useSetStockLevel, useWeigh } from './queries';
 
-/** Bisher zusammengefasste Änderung je Teil, solange dessen Toast sichtbar ist. */
+/** The change summed up so far per item, as long as its toast is visible. */
 const undoTotals = new Map<number, number>();
 
 const toastId = (id: number) => `quantity-${id}`;
@@ -23,7 +23,7 @@ function vibrate() {
 
 export function useQuantityActions() {
   const qc = useQueryClient();
-  // `mutate` ist stabil, das Rückgabeobjekt von useMutation nicht.
+  // `mutate` is stable, the object returned by useMutation is not.
   const { mutate: mutateAdjust, isPending: adjustPending } = useAdjust();
   const { mutate: mutateWeigh, isPending: weighPending } = useWeigh();
   const { mutate: mutateLevel, isPending: levelPending } = useSetStockLevel();
@@ -75,7 +75,7 @@ export function useQuantityActions() {
     [qc, mutateAdjust, undo],
   );
 
-  /** Menge direkt setzen – läuft als Delta über `adjust`, damit Atomarität und Filament-Regeln greifen. */
+  /** Sets the quantity directly – runs as a delta through `adjust`, so atomicity and the filament rules apply. */
   const setQuantity = useCallback(
     (item: Item, target: number) => {
       const current = getCachedItem(qc, item.id) ?? item;
@@ -116,7 +116,7 @@ export function useQuantityActions() {
     [qc, mutateWeigh, undo],
   );
 
-  /** Geschätzten Füllstand setzen, mit „Rückgängig“ zur vorherigen Stufe. */
+  /** Sets the estimated stock level, with “Undo” back to the previous level. */
   const setLevel = useCallback(
     (item: Item, level: StockLevel) => {
       const current = getCachedItem(qc, item.id) ?? item;

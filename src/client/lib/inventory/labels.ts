@@ -1,22 +1,22 @@
-// Etiketten: Formate in mm, Seitenaufteilung und QR-Inhalt. Rein funktional, damit es ohne DOM testbar ist.
+// Labels: formats in mm, page layout and QR content. Purely functional so that it is testable without a DOM.
 
 export type LabelFormatId = 'a4' | 'roll62' | 'mini';
 
-/** Name und Beschreibung stehen im Wörterbuch (`labels.formats`). */
+/** Name and description are in the dictionary (`labels.formats`). */
 export interface LabelFormat {
   id: LabelFormatId;
-  /** Etikett in mm. */
+  /** Label in mm. */
   width: number;
   height: number;
-  /** Seite in mm (für `@page size`). */
+  /** Page in mm (for `@page size`). */
   pageWidth: number;
   pageHeight: number;
-  /** Raster auf der Seite: Spalten × Zeilen, Abstand zum Rand in mm. */
+  /** Grid on the page: columns × rows, distance from the edge in mm. */
   columns: number;
   rows: number;
   marginTop: number;
   marginLeft: number;
-  /** Nur QR und Nummer (zu klein für Text). */
+  /** Only QR and number (too small for text). */
   compact: boolean;
 }
 
@@ -68,8 +68,8 @@ export function slotsPerPage(format: LabelFormat): number {
 }
 
 /**
- * Verteilt Etiketten auf Seiten. `start` (0-basiert) lässt auf der ersten Seite Felder frei, damit
- * angebrochene Bögen weiter nutzbar sind. Freie Felder sind `null`; die letzte Seite wird nicht aufgefüllt.
+ * Distributes labels over pages. `start` (0-based) leaves cells free on the first page so that
+ * partly used sheets stay usable. Free cells are `null`; the last page is not filled up.
  */
 export function paginate<T>(labels: readonly T[], format: LabelFormat, start = 0): (T | null)[][] {
   const perPage = slotsPerPage(format);
@@ -81,19 +81,19 @@ export function paginate<T>(labels: readonly T[], format: LabelFormat, start = 0
   return pages;
 }
 
-/** Position eines Felds auf der Seite in mm (Zeilen von oben nach unten, Spalten von links nach rechts). */
+/** Position of a cell on the page in mm (rows top to bottom, columns left to right). */
 export function slotPosition(format: LabelFormat, index: number): { top: number; left: number } {
   const column = index % format.columns;
   const row = Math.floor(index / format.columns);
   return { top: format.marginTop + row * format.height, left: format.marginLeft + column * format.width };
 }
 
-/** Inhalt des QR-Codes: `<Basis>/item/:id` bzw. `/location/:id`. */
+/** Content of the QR code: `<base>/item/:id` or `/location/:id`. */
 export function labelUrl(base: string, kind: 'item' | 'location', id: number): string {
   return `${base.replace(/\/+$/, '')}/${kind}/${id}`;
 }
 
-/** Basis-URLs, die ein Handy nicht erreicht (QR-Codes wären nutzlos). */
+/** Base URLs a phone cannot reach (QR codes would be useless). */
 export function isLocalBase(base: string): boolean {
   try {
     const host = new URL(base).hostname;
@@ -110,7 +110,7 @@ export function isLocalBase(base: string): boolean {
   }
 }
 
-/** `?items=1,2,3` → [1, 2, 3] (ungültige Werte und Doppelte werden ignoriert). */
+/** `?items=1,2,3` → [1, 2, 3] (invalid values and duplicates are ignored). */
 export function parseIdList(value: string | null): number[] {
   if (!value) return [];
   const ids = value

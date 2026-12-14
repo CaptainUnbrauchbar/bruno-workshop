@@ -22,10 +22,10 @@ const queryClient = new QueryClient({
       refetchOnWindowFocus: true,
       retry: (failures, error) =>
         failures < 1 && !(error instanceof ApiError && error.status >= 400 && error.status < 500),
-      // Auch offline anfragen: Der Service Worker antwortet dann aus seinem Cache.
+      // Request even when offline: the service worker then answers from its cache.
       networkMode: 'offlineFirst',
     },
-    // Schreiben braucht Netz: offline sofort scheitern (Toast) statt still zu warten.
+    // Writing needs the network: offline, fail at once (toast) instead of waiting silently.
     mutations: { retry: 0, networkMode: 'always' },
   },
   mutationCache: new MutationCache({
@@ -36,7 +36,7 @@ const queryClient = new QueryClient({
   }),
 });
 
-// 401 von der API (Session abgelaufen, PIN geändert, Zugang gesperrt): zur Anmeldung und danach zurück.
+// 401 from the API (session expired, PIN changed, access revoked): to the sign-in, then back.
 setUnauthorizedHandler(() => {
   const { pathname, search } = window.location;
   // The session is gone: no offline start with it either (lib/offlineAdmin.ts).
@@ -48,16 +48,16 @@ setUnauthorizedHandler(() => {
   void router.navigate(`/login?next=${encodeURIComponent(pathname + search)}`, { replace: true });
 });
 
-/** Bei einem Sprachwechsel alles neu aufbauen (auch Texte, die nicht über useT kommen). */
+/** Rebuild everything when the language changes (also texts that do not come through useT). */
 function Root() {
   const language = useLanguage();
   return <RouterProvider key={language} router={router} />;
 }
 
 const root = document.getElementById('root');
-if (!root) throw new Error('#root fehlt in index.html');
+if (!root) throw new Error('#root is missing in index.html');
 
-// Wörterbuch der zuletzt aktiven bzw. der Standardsprache vor dem ersten Rendern laden.
+// Load the catalog of the language last active (or the default language) before the first render.
 void i18n.init().then(() =>
   createRoot(root).render(
     <StrictMode>

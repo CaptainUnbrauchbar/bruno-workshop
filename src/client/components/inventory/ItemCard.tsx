@@ -13,7 +13,7 @@ import { StockLevelGauge } from './StockLevel';
 interface ItemCardProps {
   item: Item;
   selected?: boolean;
-  /** Aktuelle Such-Parameter, damit Liste und Filter beim Öffnen des Details erhalten bleiben. */
+  /** Current search parameters, so that list and filters stay when the detail opens. */
   search?: string;
 }
 

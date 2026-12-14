@@ -1,4 +1,4 @@
-// Länge beider Warteschlangen auf einen Blick.
+// Length of both queues at a glance.
 
 import { PRINTERS } from '../../shared/jobs';
 import type { QueueSummary } from '../../shared/schemas';

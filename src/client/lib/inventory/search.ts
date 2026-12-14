@@ -1,5 +1,5 @@
-// Suche, Filter und Sortierung im Client über die gecachte Gesamtliste (sofort, auch offline).
-// Gleiche Regeln wie `GET /api/items?q=`: jedes Wort muss vorkommen; Attribut-Keys zählen nicht.
+// Search, filter and sorting in the client over the cached full list (instant, also offline).
+// Same rules as `GET /api/items?q=`: every word must occur; attribute keys do not count.
 
 import { normalizeSearch, tokenizeSearch } from '../../../shared/inventory/format';
 import type { Item } from '../../../shared/inventory/schemas';
@@ -18,7 +18,7 @@ export interface InventoryQuery {
   sort: SortOption;
 }
 
-// Suchtext je Item-Objekt nur einmal berechnen. Neue Objekte (nach Änderungen) erhalten neuen Text.
+// Compute the search text per item object only once. New objects (after changes) get a new text.
 const haystackCache = new WeakMap<Item, string>();
 
 export function itemHaystack(item: Item): string {
@@ -53,7 +53,7 @@ function matchesFilter(item: Item, filter: QuickFilter): boolean {
 
 const LEVEL_RANK = { low: 0, medium: 1, high: 2 } as const;
 
-/** Bestand: „bald leer“ zuerst, dann gezählte Teile nach Menge, dann geschätzte nach Stufe. */
+/** Stock: “almost empty” first, then counted parts by quantity, then estimated ones by level. */
 function compareStock(a: Item, b: Item): number {
   if (a.is_low !== b.is_low) return a.is_low ? -1 : 1;
   const aEstimated = a.stock_level !== null;
@@ -88,7 +88,7 @@ export function filterItems(items: Item[], query: InventoryQuery): Item[] {
   return sortItems(result, query.sort);
 }
 
-// --- URL-Zustand (?q=&f=&cat=&sort=) ----------------------------------------------------------------------
+// --- URL state (?q=&f=&cat=&sort=) ----------------------------------------------------------------------
 
 export function parseInventoryQuery(params: URLSearchParams): InventoryQuery {
   const f = params.get('f');
@@ -101,7 +101,7 @@ export function parseInventoryQuery(params: URLSearchParams): InventoryQuery {
   };
 }
 
-/** Schreibt nur Abweichungen vom Standard in die URL, damit sie kurz bleibt. */
+/** Writes only deviations from the default into the URL so that it stays short. */
 export function inventoryQueryToParams(query: InventoryQuery): URLSearchParams {
   const params = new URLSearchParams();
   if (query.q) params.set('q', query.q);

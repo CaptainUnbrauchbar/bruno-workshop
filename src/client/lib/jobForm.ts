@@ -1,4 +1,4 @@
-// DOM-freie Logik des Auftragsformulars: Formularzustand ↔ API-Body, Prüfung, Fehler vom Server.
+// DOM-free logic of the request form: form state ↔ API body, validation, errors from the server.
 
 import { MAX_LINKS, MAX_QUANTITY, type ColorMode, type Printer } from '../../shared/jobs';
 import type { Job, JobCreateInput } from '../../shared/schemas';
@@ -8,19 +8,19 @@ export interface JobFormValues {
   printer: Printer;
   title: string;
   description: string;
-  /** Als Text, damit das Feld beim Tippen leer sein darf. */
+  /** As text, so the field may be empty while typing. */
   quantity: string;
   material: string;
   color: string;
-  /** Farbwert der gewählten Spule (#RRGGBB) oder leer. */
+  /** Colour value of the chosen spool (#RRGGBB) or empty. */
   color_hex: string;
-  /** Gewählte Spule aus der Inventar-App. */
+  /** Chosen spool from the inventory. */
   spool_id: number | null;
   paper_size: string;
   color_mode: ColorMode;
   duplex: boolean;
   needed_by: string;
-  /** Leere Einträge werden beim Speichern ignoriert. */
+  /** Empty entries are ignored on saving. */
   links: string[];
 }
 
@@ -60,7 +60,7 @@ export function formFromJob(job: Job): JobFormValues {
   };
 }
 
-/** Ergänzt fehlendes https:// ("printables.com/model/1" → "https://printables.com/model/1"). */
+/** Adds a missing https:// ("printables.com/model/1" → "https://printables.com/model/1"). */
 export function normalizeUrl(input: string): string {
   const value = input.trim();
   if (value === '' || /^[a-z][a-z0-9+.-]*:/i.test(value)) return value;
@@ -78,7 +78,7 @@ export function isHttpUrl(value: string): boolean {
 
 export type FormErrors = Partial<Record<string, string>>;
 
-/** Prüft das Formular und baut den API-Body. Fehler-Keys: Feldname bzw. `links.<index>`. */
+/** Validates the form and builds the API body. Error keys: field name or `links.<index>`. */
 export function buildJobBody(
   values: JobFormValues,
   t: Messages,
@@ -125,8 +125,8 @@ export function buildJobBody(
 }
 
 /**
- * Fehler vom Server (`details[].path`) auf Formularfelder abbilden. `links.2.url` gehört zum 3. nicht-leeren
- * Link; `linkIndexes` übersetzt das zurück auf die Zeile im Formular.
+ * Maps errors from the server (`details[].path`) to form fields. `links.2.url` belongs to the 3rd non-empty
+ * link; `linkIndexes` translates that back to the row in the form.
  */
 export function errorsFromDetails(
   details: { path: string; message: string }[],

@@ -1,5 +1,5 @@
-// fetch-Wrapper für die eigene API: JSON rein/raus, Fehler als ApiError mit Meldung in der aktiven Sprache
-// (`Accept-Language`). Dateien gehen per XMLHttpRequest hoch, weil fetch keinen Upload-Fortschritt meldet.
+// fetch wrapper for the app's own API: JSON in and out, errors as ApiError with the message in the active language
+// (`Accept-Language`). Files are uploaded with XMLHttpRequest, because fetch reports no upload progress.
 
 import type { FileKind } from '../../shared/jobs';
 import type {
@@ -66,7 +66,7 @@ function toApiError(status: number, data: unknown): ApiError {
 
 const networkError = () => new ApiError(getT().common.networkError, 0, 'network');
 
-// Wird bei 401 aufgerufen (außer für /api/auth/*): leitet zur Login-Seite um. Gesetzt in main.tsx.
+// Called on a 401 (except for /api/auth/*): redirects to the sign-in page. Set in main.tsx.
 let unauthorizedHandler: (() => void) | null = null;
 export function setUnauthorizedHandler(handler: () => void) {
   unauthorizedHandler = handler;
@@ -112,13 +112,13 @@ function uploadContentType(kind: FileKind, file: Blob): string {
   return 'application/octet-stream';
 }
 
-/** Vom Browser berechnete Eckdaten eines 3D-Modells (für die Filament-Schätzung). */
+/** Key figures of a 3D model, computed in the browser (for the filament estimate). */
 export interface ModelStats {
   volumeCm3: number;
   sizeMm: [number, number, number];
 }
 
-/** Lädt eine Datei hoch; `onProgress` bekommt den Anteil 0…1. */
+/** Uploads a file; `onProgress` receives the fraction 0…1. */
 export function uploadFile(
   jobId: number,
   kind: FileKind,
@@ -149,7 +149,7 @@ export function uploadFile(
       try {
         data = JSON.parse(xhr.responseText) as unknown;
       } catch {
-        // kein JSON
+        // not JSON
       }
       if (xhr.status === 401) unauthorizedHandler?.();
       if (xhr.status >= 200 && xhr.status < 300) resolve(data as JobFile);

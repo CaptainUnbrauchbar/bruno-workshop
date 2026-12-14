@@ -1,5 +1,5 @@
-// Interaktive 3D-Ansicht (three.js, nur per React.lazy geladen): drehen mit einem Finger, zoomen mit zwei.
-// Modelle aus dem 3D-Druck sind Z-oben; three.js ist Y-oben, deshalb wird das Modell um X gedreht.
+// Interactive 3D view (three.js, loaded only through React.lazy): rotate with one finger, zoom with two.
+// Models for 3D printing are Z-up; three.js is Y-up, so the model is rotated about X.
 
 import { useEffect, useRef, useState } from 'react';
 import {
@@ -24,7 +24,7 @@ import { loadModel, statsFromObject } from '../lib/three';
 export interface ModelViewerProps {
   buffer: ArrayBuffer;
   ext: PreviewExtension;
-  /** Farbe der Spule (#RRGGBB); sonst Bernstein wie die App. */
+  /** Colour of the spool (#RRGGBB); otherwise amber like the app. */
   color?: string | null;
   onStats?: (stats: MeshStats | null) => void;
 }
@@ -34,7 +34,7 @@ const DEFAULT_COLOR = '#f59e0b';
 export default function ModelViewer({ buffer, ext, color, onStats }: ModelViewerProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [error, setError] = useState<string | null>(null);
-  // onStats nicht als Abhängigkeit: Ein neuer Callback soll die Szene nicht neu aufbauen.
+  // onStats is not a dependency: a new callback must not rebuild the scene.
   const onStatsRef = useRef(onStats);
   onStatsRef.current = onStats;
 
@@ -46,7 +46,7 @@ export default function ModelViewer({ buffer, ext, color, onStats }: ModelViewer
     try {
       object = loadModel(ext, buffer);
     } catch (err) {
-      console.warn('Modell nicht lesbar', err);
+      console.warn('Model not readable', err);
       setError(getT().files.modelUnreadable);
       onStatsRef.current?.(null);
       return;
@@ -72,13 +72,13 @@ export default function ModelViewer({ buffer, ext, color, onStats }: ModelViewer
     });
     object.traverse((child) => {
       if (child instanceof Mesh) {
-        // Viele STL-Dateien enthalten Normalen 0,0,0 (dann wäre alles schwarz): immer selbst berechnen.
+        // Many STL files contain normals 0,0,0 (then everything would be black): always compute them.
         child.geometry.computeVertexNormals();
         child.material = material;
       }
     });
 
-    // Z-oben → Y-oben, auf die Platte stellen und mittig ausrichten.
+    // Z-up → Y-up, put it on the plate and centre it.
     object.rotation.x = -Math.PI / 2;
     object.updateMatrixWorld(true);
     const box = new Box3().setFromObject(object);

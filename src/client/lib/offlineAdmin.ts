@@ -1,8 +1,8 @@
 // An admin starts offline with the sign-in status this device saw last. The shell asks the server who is signed
 // in before it shows anything; without a connection there is no answer, and the app would end at the sign-in
-// page. The former inventory-app had no such question and could be opened without a connection (where is that
-// part?). So that the inventory stays readable offline as it was, the last status of an ADMIN is kept on the
-// device and used when the server gives no answer at all. Nothing changes for everybody else.
+// page. The inventory should stay readable offline, so the last status of an ADMIN is kept on the
+// device and used when the server gives no answer at all.
+// Nothing changes for everybody else.
 //
 // This is not a protection: what it opens is the data the service worker already holds on this device, and the
 // API checks every call as before. DOM-free; the store is the browser's localStorage unless a test passes one.

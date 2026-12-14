@@ -1,4 +1,4 @@
-// Felder der Kategorie-Vorlage (z. B. Gewinde, Länge, Material bei Schrauben).
+// Fields of the category template (for screws, for example: thread, length, material).
 
 import type { CategoryTemplate, FieldDef } from '../../../shared/inventory/schemas';
 import { useT } from '../../i18n';
@@ -12,9 +12,9 @@ interface CategoryFieldsProps {
   values: Record<string, string>;
   errors: FormErrors;
   onChange: (key: string, value: string) => void;
-  /** Felder, die das Formular selbst darstellt (z. B. Filament-Gewichte in eigenem Abschnitt). */
+  /** Fields the form shows itself (for example the filament weights in a section of their own). */
   exclude?: readonly string[];
-  /** Auswahlliste je Key für Textfelder (z. B. Hersteller, bereits benutzte Werte). */
+  /** List of choices per key for text fields (for example manufacturers, values used already). */
   suggestions?: Readonly<Record<string, readonly string[]>>;
 }
 
@@ -103,7 +103,7 @@ export function CategoryFields({
           suggestions={suggestions[field.key]}
           onChange={(value) => onChange(field.key, value)}
           onChangeOther={(key, value) => {
-            // Farbname nur vorbelegen, wenn noch keiner eingetragen ist.
+            // Pre-fill the colour name only if none has been entered yet.
             if (!(values[key] ?? '').trim()) onChange(key, value);
           }}
         />

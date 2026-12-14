@@ -1,5 +1,5 @@
-// Fotos im Browser verkleinern: längste Seite max. 1600 px, WebP (Fallback JPEG), Qualität absteigend bis
-// ca. 300 KB. Reicht das nicht, wird weiter verkleinert. Obergrenze im Worker: 1 MB.
+// Scale photos down in the browser: longest side max. 1600 px, WebP (fallback JPEG), quality decreasing until
+// about 300 KB. If that is not enough, scale down further. Upper limit in the worker: 1 MB.
 // These are the limits for photos of print requests; other photos pass their own (the inventory: 800 px wide,
 // 100 KB, see lib/inventory/photo.ts).
 
@@ -37,14 +37,14 @@ function toBlob(canvas: HTMLCanvasElement, type: string, quality: number): Promi
 
 export interface CompressedImage {
   blob: Blob;
-  /** Endung passend zum Format: `webp` oder `jpg`. */
+  /** Extension matching the format: `webp` or `jpg`. */
   ext: 'webp' | 'jpg';
 }
 
 export async function compressImage(file: Blob, limits: ImageLimits = JOB_PHOTO): Promise<CompressedImage> {
   let bitmap: ImageBitmap;
   try {
-    // Dreht Handyfotos anhand der EXIF-Ausrichtung richtig herum.
+    // Rotates phone photos the right way up using the EXIF orientation.
     bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
   } catch {
     throw new Error(getT().files.photoFormatUnsupported);
@@ -67,7 +67,7 @@ export async function compressImage(file: Blob, limits: ImageLimits = JOB_PHOTO)
       context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
 
       if (!type) {
-        // Ohne WebP-Unterstützung liefert toBlob PNG: dann JPEG nehmen.
+        // Without WebP support toBlob delivers PNG: then take JPEG.
         const probe = await toBlob(canvas, 'image/webp', QUALITIES[0] ?? 0.8);
         type = probe.type === 'image/webp' ? 'image/webp' : 'image/jpeg';
       }

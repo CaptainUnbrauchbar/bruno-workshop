@@ -18,12 +18,12 @@ export function SearchBar({ value: urlValue, onChange: onUrlChange, placeholder,
   const t = useT();
   const inputRef = useRef<HTMLInputElement>(null);
 
-  // Eigener Zustand fürs Eingabefeld: Die URL wird per Router-Navigation (Transition) verzögert aktualisiert;
-  // hinge das Feld direkt daran, gingen beim schnellen Tippen Zeichen verloren.
+  // The input field has its own state: the URL is updated with a delay through a router navigation (transition);
+  // if the field hung on it directly, characters would get lost when typing fast.
   const [value, setValue] = useState(urlValue);
   const lastSent = useRef(urlValue);
   useEffect(() => {
-    // Änderungen von außen übernehmen (Filter zurücksetzen, Zurück-Navigation).
+    // Take over changes from outside (filters reset, back navigation).
     if (urlValue !== lastSent.current) {
       lastSent.current = urlValue;
       setValue(urlValue);
@@ -35,7 +35,7 @@ export function SearchBar({ value: urlValue, onChange: onUrlChange, placeholder,
     onUrlChange(next);
   };
 
-  // Taste „/“ fokussiert die Suche (Desktop).
+  // The “/” key focuses the search (desktop).
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
       if (event.key !== '/' || event.ctrlKey || event.metaKey || event.altKey) return;

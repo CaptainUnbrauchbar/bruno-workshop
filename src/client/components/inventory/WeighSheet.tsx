@@ -1,4 +1,4 @@
-// Filament-Spule wiegen: Bruttogewicht eingeben, Restgewicht und Füllstand erscheinen schon beim Tippen.
+// Weighing a filament spool: enter the gross weight; the weight left and the fill level appear while typing.
 
 import { Link } from 'react-router';
 import { useId, useState, type FormEvent } from 'react';

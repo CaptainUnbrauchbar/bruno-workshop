@@ -1,4 +1,4 @@
-// Admin: Speicherbelegung, abgelaufene Dateien löschen, Backups und Export (Seite „Mehr“).
+// Admin: storage used, deleting expired files, backups and export (page “More”).
 
 import { DatabaseBackup, Download, HardDrive, LoaderCircle, Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';

@@ -1,5 +1,5 @@
-// Routen (React Router im Library-Modus mit createBrowserRouter). Formular, „Mehr“ und Nutzerverwaltung
-// kommen als eigene Chunks (der Service Worker hält sie trotzdem offline vor).
+// Routes (React Router in library mode with createBrowserRouter). The job form, “More” and the user management
+// come as chunks of their own (the service worker still keeps them available offline).
 //
 // Pages for admins (the queue of all requests, the users, the inventory section) need no wrapper here: the
 // shell asks lib/access.ts for every address and shows a notice instead of the page to everybody else.
@@ -102,8 +102,8 @@ function RouteErrorPage() {
 
 const lazyPage = (page: ReactNode) => <Lazy>{page}</Lazy>;
 
-// Inventory section (admins only, every page a lazy chunk). The list lives at /inventory; all other pages keep
-// the paths of the former inventory-app, because printed QR labels contain /item/:id and /location/:id.
+// Inventory section (admins only, every page a lazy chunk). The list lives at /inventory; the other pages have
+// short top-level paths that must not change, because printed QR labels contain /item/:id and /location/:id.
 const inventoryRoutes: RouteObject[] = [
   {
     // The item detail is a child of the list, so that both stand side by side on a desktop.

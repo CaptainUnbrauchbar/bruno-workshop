@@ -1,5 +1,5 @@
-// Verwaltung eines Auftrags auf der Detailseite (nur Admins): Status (Fertigmelden mit Filamentverbrauch,
-// Ablehnen mit Begründung), Reihenfolge, Dateien vorzeitig löschen. Nachrichten laufen über den Verlauf.
+// Management of a job on the detail page (admins only): status (marking as done with the filament used,
+// rejecting with a reason), order, deleting files early. Messages go through the history.
 
 import {
   ArrowDown,
@@ -44,7 +44,7 @@ const MOVES: { direction: MoveDirection; icon: typeof ArrowUp }[] = [
 
 type SheetMode = { kind: 'done' } | { kind: 'filament' } | { kind: 'rejected' };
 
-/** Fertigmelden (3D: mit Verbrauch) bzw. nur den Verbrauch erfassen, oder Ablehnen mit Begründung. */
+/** Marking as done (3D: with the usage) or only recording the usage, or rejecting with a reason. */
 function StatusSheet({ job, mode, onClose }: { job: Job; mode: SheetMode | null; onClose: () => void }) {
   const t = useT();
   const update = useAdminUpdateJob();
@@ -57,7 +57,7 @@ function StatusSheet({ job, mode, onClose }: { job: Job; mode: SheetMode | null;
   const selected = spools.find((s) => s.id === spoolId) ?? null;
   const price = priceOf(spools, selected, job.material);
   const volume = totalVolume(volumesOfFiles(job.files));
-  // Gramm brauchen nur die Dichte, keinen Preis (auch für Materialien außerhalb des Katalogs).
+  // Grams need only the density, no price (also for materials outside the catalogue).
   const suggestion =
     volume !== null
       ? suggestedGrams(estimateJob(volume, job.quantity, densityOf(selected?.material ?? job.material), null))
@@ -392,7 +392,7 @@ export function AdminJobPanel({ job, isFirst, isLast }: { job: Job; isFirst: boo
         </div>
       )}
 
-      {/* Neu aufbauen je Öffnen, damit Vorschläge zum aktuellen Stand passen. */}
+      {/* Rebuilt on every opening, so that the suggestions match the current state. */}
       {sheet && (
         <StatusSheet key={`${job.id}:${sheet.kind}`} job={job} mode={sheet} onClose={() => setSheet(null)} />
       )}

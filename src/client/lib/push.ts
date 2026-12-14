@@ -1,14 +1,14 @@
-// Web Push im Browser: Erlaubnis holen, Abo beim Push-Dienst anlegen und beim Server melden, abmelden.
-// Der Service Worker (public/push-sw.js) zeigt die Benachrichtigungen an.
+// Web Push in the browser: get permission, create the subscription at the push service and report it to the server, unsubscribe.
+// The service worker (public/push-sw.js) shows the notifications.
 
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../api/client';
 
 export type PushState =
-  | 'unsupported' // Browser kann kein Web Push
-  | 'ios-install' // iPhone/iPad: geht nur in der installierten App (Home-Bildschirm)
-  | 'no-worker' // Service Worker fehlt (z. B. im Entwicklungsmodus)
-  | 'denied' // Benachrichtigungen im Browser blockiert
+  | 'unsupported' // browser cannot do Web Push
+  | 'ios-install' // iPhone/iPad: only works in the installed app (home screen)
+  | 'no-worker' // service worker missing (e.g. in development mode)
+  | 'denied' // notifications blocked in the browser
   | 'off'
   | 'on';
 
@@ -53,7 +53,7 @@ function subscriptionBody(sub: PushSubscription) {
   return { endpoint: sub.endpoint, keys: { p256dh: json.keys?.p256dh ?? '', auth: json.keys?.auth ?? '' } };
 }
 
-/** Fragt nach der Erlaubnis (muss aus einem Klick heraus kommen) und meldet das Gerät an. */
+/** Asks for permission (must come from a click) and registers the device. */
 export async function enablePush(): Promise<PushState> {
   const reg = await registration();
   if (!reg) return 'no-worker';
@@ -80,8 +80,8 @@ export async function disablePush(): Promise<PushState> {
 }
 
 /**
- * Beim App-Start: Ein bestehendes Abo erneut melden (es gehört immer der angemeldeten Person, und der Server
- * könnte es nach einem Fehler entfernt haben). Fragt nie nach der Erlaubnis.
+ * On app start: report an existing subscription again (it always belongs to the signed-in person, and the server
+ * may have removed it after an error). Never asks for permission.
  */
 export async function syncPush(): Promise<void> {
   if (!('Notification' in window) || Notification.permission !== 'granted') return;
@@ -89,7 +89,7 @@ export async function syncPush(): Promise<void> {
   if (sub) await api.pushSubscribe(subscriptionBody(sub));
 }
 
-/** Abmelden der App: Gerät beim Server entfernen, damit die nächste Person keine fremden Nachrichten bekommt. */
+/** Signing out of the app: remove the device at the server so the next person does not get someone else's messages. */
 export async function forgetPushDevice(): Promise<void> {
   const sub = await (await registration())?.pushManager.getSubscription();
   if (sub) await api.pushUnsubscribe(sub.endpoint).catch(() => undefined);

@@ -1,4 +1,4 @@
-// Benachrichtigungen ein-/ausschalten (Seite „Mehr“) und Hinweis-Banner auf „Meine Aufträge“.
+// Switching notifications on/off (page “More”) and the hint banner on “My jobs”.
 
 import { Bell, BellOff, BellRing, LoaderCircle, Send, Share, X } from 'lucide-react';
 import { useState } from 'react';
@@ -98,7 +98,7 @@ export function PushSettings({ isAdmin }: { isAdmin: boolean }) {
 
 const DISMISS_KEY = 'pq-push-banner-dismissed';
 
-/** Einmaliger Hinweis auf „Meine Aufträge“, solange Benachrichtigungen aus, aber möglich sind. */
+/** One-time hint on “My jobs” while notifications are off but possible. */
 export function PushBanner() {
   const t = useT();
   const { state, busy, enable } = usePush();

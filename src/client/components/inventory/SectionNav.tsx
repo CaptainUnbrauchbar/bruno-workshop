@@ -1,6 +1,6 @@
-// Sub-navigation of the inventory section. In the former inventory-app these pages were tabs of the main
-// navigation (inventory, locations, scan) and entries under "More" (categories, labels). Here the section has
-// one entry in the app's main navigation, so its own pages are a row of tabs at the top of each of them.
+// Sub-navigation of the inventory section. The section has one entry in the app's main navigation (inventory,
+// locations, scan, categories, labels are its pages), so its own pages are
+// a row of tabs at the top of each of them.
 
 import { useEffect, useRef } from 'react';
 import { Link, useLocation } from 'react-router';

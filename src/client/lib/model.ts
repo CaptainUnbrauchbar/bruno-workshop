@@ -1,17 +1,17 @@
-// 3D-Modelle ohne three.js auswerten: STL (binär/ASCII) und OBJ zu Dreiecken, daraus Volumen und Maße.
-// Dient der Filament-Schätzung beim Hochladen. DOM-frei (testbar in Node). 3MF braucht three.js (lib/three.ts).
+// Evaluate 3D models without three.js: STL (binary/ASCII) and OBJ to triangles, from them volume and dimensions.
+// Serves the filament estimate on upload. DOM-free (testable in Node). 3MF needs three.js (lib/three.ts).
 
 import { LOCALES, type Language } from '../../shared/i18n/core';
 
 export interface MeshStats {
-  /** Volumen des geschlossenen Körpers in cm³ (massiv). */
+  /** Volume of the closed body in cm³ (solid). */
   volumeCm3: number;
-  /** Abmessungen X × Y × Z in mm. */
+  /** Dimensions X × Y × Z in mm. */
   sizeMm: [number, number, number];
   triangles: number;
 }
 
-/** Endungen, die die App in 3D anzeigen kann (STEP nicht: das braucht einen CAD-Kern). */
+/** Extensions the app can show in 3D (not STEP: that needs a CAD kernel). */
 export const PREVIEW_EXTENSIONS = ['stl', '3mf', 'obj'] as const;
 export type PreviewExtension = (typeof PREVIEW_EXTENSIONS)[number];
 
@@ -22,8 +22,8 @@ export function previewExtension(name: string): PreviewExtension | null {
 }
 
 /**
- * Volumen (Summe der vorzeichenbehafteten Tetraeder zum Ursprung) und Bounding Box aus Dreiecken.
- * `positions`: je Dreieck 9 Zahlen (x, y, z der drei Ecken), Einheit mm. `null` bei leerem Modell.
+ * Volume (sum of the signed tetrahedra to the origin) and bounding box from triangles.
+ * `positions`: 9 numbers per triangle (x, y, z of the three corners), unit mm. `null` for an empty model.
  */
 export function statsFromTriangles(positions: ArrayLike<number>): MeshStats | null {
   const count = Math.floor(positions.length / 9);
@@ -64,7 +64,7 @@ export function statsFromTriangles(positions: ArrayLike<number>): MeshStats | nu
   };
 }
 
-/** Binäre STL: 80 Byte Kopf, Anzahl Dreiecke (uint32), je Dreieck 50 Byte. */
+/** Binary STL: 80-byte header, number of triangles (uint32), 50 bytes per triangle. */
 function isBinaryStl(buffer: ArrayBuffer): boolean {
   if (buffer.byteLength < 84) return false;
   const count = new DataView(buffer).getUint32(80, true);
@@ -77,7 +77,7 @@ export function parseStl(buffer: ArrayBuffer): Float32Array {
     const count = view.getUint32(80, true);
     const out = new Float32Array(count * 9);
     for (let t = 0; t < count; t++) {
-      const base = 84 + t * 50 + 12; // Normale überspringen
+      const base = 84 + t * 50 + 12; // skip the normal
       for (let i = 0; i < 9; i++) out[t * 9 + i] = view.getFloat32(base + i * 4, true);
     }
     return out;
@@ -88,11 +88,11 @@ export function parseStl(buffer: ArrayBuffer): Float32Array {
   for (let m = vertex.exec(text); m; m = vertex.exec(text)) {
     values.push(Number(m[1]), Number(m[2]), Number(m[3]));
   }
-  // Nur vollständige Dreiecke
+  // Only complete triangles
   return new Float32Array(values.slice(0, values.length - (values.length % 9)));
 }
 
-/** OBJ: Ecken (`v`) und Flächen (`f`, auch Vielecke als Fächer; negative Indizes relativ). */
+/** OBJ: vertices (`v`) and faces (`f`, polygons too as a fan; negative indices relative). */
 export function parseObj(text: string): Float32Array {
   const vertices: number[][] = [];
   const out: number[] = [];
@@ -121,7 +121,7 @@ export function parseObj(text: string): Float32Array {
   return new Float32Array(out.slice(0, out.length - (out.length % 9)));
 }
 
-/** Volumen und Maße eines STL/OBJ-Modells; `null`, wenn das Format hier nicht auswertbar ist (3MF, STEP). */
+/** Volume and dimensions of an STL/OBJ model; `null` if the format cannot be evaluated here (3MF, STEP). */
 export function analyzeSimpleModel(name: string, buffer: ArrayBuffer): MeshStats | null {
   const ext = previewExtension(name);
   if (ext === 'stl') return statsFromTriangles(parseStl(buffer));
@@ -140,7 +140,7 @@ function decimals(lang: Language, digits: number): Intl.NumberFormat {
   return format;
 }
 
-/** [42, 18, 12.5] → "42 × 18 × 12,5 mm" (de) bzw. "42 × 18 × 12.5 mm" (en). */
+/** [42, 18, 12.5] → "42 × 18 × 12,5 mm" (de) or "42 × 18 × 12.5 mm" (en). */
 export function formatSize(size: readonly [number, number, number], lang: Language): string {
   return `${size.map((v) => decimals(lang, 1).format(v)).join(' × ')} mm`;
 }

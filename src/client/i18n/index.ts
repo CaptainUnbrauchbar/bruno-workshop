@@ -1,5 +1,5 @@
-// Sprache des Clients: verdrahtet den gemeinsamen Store (./store.ts) mit den Wörterbüchern dieser App.
-// Geladen wird nur die aktive Sprache (ui + api), jeweils als eigener Chunk; der Service Worker hält beide vor.
+// Language of the client: wires the shared store (./store.ts) to the dictionaries of this app.
+// Only the active language (ui + api) is loaded, each as its own chunk; the service worker keeps both ready.
 
 import type { ApiMessages } from '../../shared/i18n/api/en';
 import type { Language } from '../../shared/i18n/core';
@@ -7,7 +7,7 @@ import { DEFAULT_LANGUAGE } from '../../shared/i18n/instance';
 import type { UiMessages } from './en';
 import { createI18n } from './store';
 
-/** Wörterbuch im Client: UI-Texte plus die API-Texte (Status, Drucker …) unter `api`. */
+/** Dictionary in the client: UI texts plus the API texts (status, printers …) under `api`. */
 export type Messages = UiMessages & { api: ApiMessages };
 
 async function load(lang: Language): Promise<Messages> {

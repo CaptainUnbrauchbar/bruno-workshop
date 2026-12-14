@@ -1,4 +1,4 @@
-// UI-Texte, Deutsch in Du-Form (Form von en.ts; ein fehlender oder überzähliger Schlüssel ist ein Typfehler).
+// UI texts, German in the informal form (shape of en.ts; a missing or extra key is a type error).
 
 import type { UiMessages } from './en';
 import { formatNumber, plural } from '../../shared/i18n/core';
@@ -717,7 +717,7 @@ const form = {
   tooManyLinks: (max: number) => `Höchstens ${max} Links.`,
 } satisfies UiMessages['form'];
 
-// --- Inventory (admin section, merged from the former inventory-app) ---
+// --- Inventory (admin section) ---
 
 const item = {
   noLocation: 'Kein Lagerort',
@@ -1207,7 +1207,7 @@ const transfer = {
   offline: 'Offline – der Import braucht eine Verbindung.',
 } satisfies UiMessages['transfer'];
 
-// --- Ende der Abschnitte ---
+// --- End of the sections ---
 
 export const de = {
   common,

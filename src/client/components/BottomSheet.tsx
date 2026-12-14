@@ -1,5 +1,5 @@
-// Bottom-Sheet auf dem Handy, zentrierter Dialog am Desktop. Basiert auf <dialog> (Fokusfalle, Esc,
-// Hintergrund) – keine window.confirm/alert.
+// Bottom sheet on the phone, centred dialog on the desktop. Based on <dialog> (focus trap, Esc,
+// backdrop) – no window.confirm/alert.
 //
 // Rendered through a portal directly under <body>: a sheet with its own <form> often sits inside a form of
 // the page (for example "create a new location" in the item form of the inventory). The browser submits
@@ -29,8 +29,8 @@ export function BottomSheet({ open, onClose, title, description, children, foote
     if (!dialog) return;
     if (open && !dialog.open) {
       dialog.showModal();
-      // showModal() fokussiert das erste fokussierbare Element (den Schließen-Button). Eingabefelder mit
-      // data-autofocus bekommen den Fokus stattdessen – React schreibt autoFocus nicht ins DOM.
+      // showModal() focuses the first focusable element (the close button). Input fields with
+      // data-autofocus get the focus instead – React does not write autoFocus into the DOM.
       dialog.querySelector<HTMLElement>('[data-autofocus]')?.focus();
     } else if (!open && dialog.open) dialog.close();
   }, [open]);
@@ -44,7 +44,7 @@ export function BottomSheet({ open, onClose, title, description, children, foote
       // sheet away from a form around it.
       onSubmit={(event) => event.stopPropagation()}
       onClick={(event) => {
-        // Klick auf den abgedunkelten Hintergrund schließt.
+        // A click on the dimmed backdrop closes it.
         if (event.target === event.currentTarget) onClose();
       }}
       className="m-0 mt-auto max-h-[92dvh] w-full max-w-none overflow-hidden rounded-t-3xl border-0 bg-white p-0 text-stone-900 shadow-2xl dark:bg-stone-900 dark:text-stone-100 lg:m-auto lg:max-w-lg lg:rounded-3xl"

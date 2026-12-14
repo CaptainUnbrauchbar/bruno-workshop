@@ -1,16 +1,16 @@
 @import 'tailwindcss';
 
-/* Dark Mode über die Klasse `dark` auf <html> (gesetzt in index.html und lib/theme.ts). */
+/* Dark mode via the class `dark` on <html> (set in index.html and lib/theme.ts). */
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
   --font-sans:
     ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-  /* Höhe der unteren Tab-Leiste (ohne Safe Area) – Abstände der fixierten Elemente darüber. */
+  /* Height of the bottom tab bar (without safe area) – offsets of the fixed elements above it. */
   --spacing-nav: 4rem;
 }
 
-/* Akzentfarbe aus app.config.ts: die Werte --accent-50 … --accent-950 setzt vite.config.ts in index.html. */
+/* Accent colour from app.config.ts: vite.config.ts sets the values --accent-50 … --accent-950 in index.html. */
 @theme inline {
   --color-accent-50: var(--accent-50);
   --color-accent-100: var(--accent-100);
@@ -55,7 +55,7 @@
   .btn-primary {
     @apply bg-accent-400 text-stone-950 shadow-sm hover:bg-accent-300;
   }
-  /* Dezent in der Akzentfarbe, z. B. Schnellaktionen in der Warteschlange. */
+  /* Subtle in the accent colour, e.g. quick actions in the queue. */
   .btn-tonal {
     @apply bg-accent-100 text-accent-900 hover:bg-accent-200 dark:bg-accent-400/15 dark:text-accent-200
       dark:hover:bg-accent-400/25;
@@ -93,7 +93,7 @@
     @apply rounded-2xl bg-white shadow-sm ring-1 ring-stone-200 dark:bg-stone-900 dark:ring-stone-800;
   }
 
-  /* Chips sind 40 px hoch; ::after vergrößert die Trefferfläche unsichtbar auf 48 px. */
+  /* Chips are 40 px high; ::after enlarges the hit area invisibly to 48 px. */
   .chip {
     @apply relative inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-full border border-stone-300 bg-white px-3.5
       after:absolute after:inset-x-0 after:-inset-y-1 after:content-['']
@@ -126,7 +126,7 @@
   }
 }
 
-/* Status der Druckaufträge: gleiche Farbe für Badge, Card-Rand und Symbol. */
+/* Status of the print requests: same colour for badge, card border and icon. */
 @layer components {
   .badge {
     @apply inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold whitespace-nowrap;

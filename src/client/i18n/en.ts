@@ -1,6 +1,6 @@
-// UI-Texte, Englisch (Quelle; de.ts muss dieselbe Form haben). Werte sind Texte oder Funktionen mit typisierten
-// Parametern. Status-, Drucker- und andere Namen, die auch der Worker braucht, stehen in src/shared/i18n/api/
-// und kommen im Client unter `t.api` dazu (siehe ./index.ts).
+// UI texts, English (source; de.ts must have the same shape). Values are texts or functions with typed
+// parameters. Names of statuses, printers and others that the worker needs too are in src/shared/i18n/api/
+// and are added in the client under `t.api` (see ./index.ts).
 
 import type { MaterialKey } from '../../shared/filaments';
 import { formatNumber, plural } from '../../shared/i18n/core';
@@ -738,7 +738,7 @@ const form = {
   tooManyLinks: (max: number) => `At most ${max} links.`,
 };
 
-// --- Inventory (admin section, merged from the former inventory-app) ---
+// --- Inventory (admin section) ---
 
 const item = {
   noLocation: 'No location',
@@ -1227,7 +1227,7 @@ const transfer = {
   offline: 'Offline – the import needs a connection.',
 };
 
-// --- Ende der Abschnitte ---
+// --- End of the sections ---
 
 export const en = {
   common,

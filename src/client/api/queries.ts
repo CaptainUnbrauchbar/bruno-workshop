@@ -1,6 +1,6 @@
-// TanStack-Query-Hooks. Listen: eigene Aufträge (`['jobs', 'mine']`) und alle (`['jobs', 'all']`, nur Admin).
-// Ein einzelner Auftrag (`['job', id]`) startet mit dem Stand aus einer Liste und lädt dann frisch.
-// Nach jeder Änderung werden beide Listen neu geladen (Plätze in der Warteschlange verschieben sich).
+// TanStack Query hooks. Lists: one's own jobs (`['jobs', 'mine']`) and all (`['jobs', 'all']`, admins only).
+// A single job (`['job', id]`) starts with the state from a list and then loads afresh.
+// After every change both lists are loaded again (places in the queue shift).
 
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import type { Language } from '../../shared/i18n/core';
@@ -25,7 +25,7 @@ import { ApiError, api } from './client';
 declare module '@tanstack/react-query' {
   interface Register {
     mutationMeta: {
-      /** `false`: Fehler nicht als Toast zeigen (z. B. weil das Formular sie selbst anzeigt). */
+      /** `false`: do not show errors as a toast (for example because the form shows them itself). */
       errorToast?: boolean;
     };
   }
@@ -47,14 +47,14 @@ export const queryKeys = {
   inventory: ['inventory'] as const,
 };
 
-/** Warteschlangen ändern sich durch andere: sichtbare Listen alle 30 s auffrischen. */
+/** Others change the queues: refresh visible lists every 30 s. */
 const LIST_REFRESH_MS = 30_000;
 
-// --- Anmeldung --------------------------------------------------------------------------------------------
+// --- Sign-in ----------------------------------------------------------------------------------------------
 
 /**
- * Sprache des Kontos übernehmen (gewählt oder Standard der Instanz). Ohne Anmeldung bleibt die zuletzt aktive
- * Sprache dieses Geräts.
+ * Takes over the language of the account (chosen or the default of the instance). Without a sign-in, the
+ * language last active on this device stays.
  */
 async function applyLanguage(status: AuthStatus): Promise<AuthStatus> {
   if (status.authenticated) await i18n.setLanguage(status.language ?? status.default_language);
@@ -85,7 +85,7 @@ export function useAuthStatus() {
   });
 }
 
-/** Angemeldeter Nutzer (oder `null`, solange unbekannt). */
+/** The signed-in user (or `null` while unknown). */
 export function useCurrentUser() {
   return useAuthStatus().data?.user ?? null;
 }
@@ -96,7 +96,7 @@ export function useLogin() {
     meta: { errorToast: false },
     mutationFn: ({ name, pin }: { name: string; pin: string }) => api.login(name, pin).then(applyLanguage),
     onSuccess: (status) => {
-      // Daten einer vorher angemeldeten Person verwerfen.
+      // Discard the data of a person signed in before.
       qc.removeQueries({ predicate: (q) => q.queryKey[0] !== 'auth' });
       qc.setQueryData(queryKeys.auth, status);
       rememberAuthStatus(status);
@@ -104,12 +104,13 @@ export function useLogin() {
   });
 }
 
-/** Abmelden: Session beenden, Query-Cache und die API-Caches des Service Workers leeren. */
+/** Sign-out: end the session, clear the query cache and the API caches of the service worker. */
 export function useLogout() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async () => {
-      // Gerät vom Push abmelden, solange die Session noch gilt (sonst bekäme die nächste Person fremde Nachrichten).
+      // Unsubscribe the device from push while the session is still valid (otherwise the next person would get
+      // someone else's messages).
       await forgetPushDevice();
       await api.logout();
     },
@@ -125,7 +126,7 @@ export function useLogout() {
   });
 }
 
-/** Sprache im Konto ändern (`null` = Standard der Instanz); gilt sofort und auf allen Geräten. */
+/** Changes the language of the account (`null` = default of the instance); applies at once and on all devices. */
 export function useSetLanguage() {
   const qc = useQueryClient();
   return useMutation({
@@ -141,7 +142,7 @@ export function useChangePin() {
   return useMutation({ meta: { errorToast: false }, mutationFn: (body: PinChange) => api.changePin(body) });
 }
 
-// --- Aufträge lesen ---------------------------------------------------------------------------------------
+// --- Reading jobs -----------------------------------------------------------------------------------------
 
 export function useMyJobs() {
   return useQuery({ queryKey: queryKeys.myJobs, queryFn: api.myJobs, refetchInterval: LIST_REFRESH_MS });
@@ -174,9 +175,9 @@ export function useJob(id: number) {
   });
 }
 
-// --- Aufträge ändern --------------------------------------------------------------------------------------
+// --- Changing jobs ----------------------------------------------------------------------------------------
 
-/** Nach einer Änderung: Auftrag direkt übernehmen, Listen neu laden. */
+/** After a change: take over the job directly, reload the lists. */
 function afterJobChange(qc: QueryClient, job: Job) {
   qc.setQueryData(queryKeys.job(job.id), job);
   void qc.invalidateQueries({ queryKey: queryKeys.jobs });
@@ -217,7 +218,7 @@ export function useDeleteJob() {
   });
 }
 
-/** Nach Uploads und gelöschten Dateien: Auftrag und Listen neu laden. */
+/** After uploads and deleted files: reload the job and the lists. */
 export function useRefreshJob() {
   const qc = useQueryClient();
   return (id: number) =>
@@ -233,7 +234,7 @@ export function useAdminUpdateJob() {
     mutationFn: ({ id, patch }: { id: number; patch: AdminJobPatch }) => api.adminUpdateJob(id, patch),
     onSuccess: (job) => {
       afterJobChange(qc, job);
-      // Statuswechsel und Nachricht stehen im Verlauf; abgezogenes Filament ändert die Spulen.
+      // Status change and message are in the history; deducted filament changes the spools.
       void qc.invalidateQueries({ queryKey: queryKeys.events(job.id) });
       void qc.invalidateQueries({ queryKey: queryKeys.filaments });
       // A spool is an item of the inventory: its list (if an admin has it open) shows the new weight.
@@ -262,14 +263,14 @@ export function useMoveJob() {
   });
 }
 
-// --- Verlauf ----------------------------------------------------------------------------------------------
+// --- History ----------------------------------------------------------------------------------------------
 
 export function useJobEvents(id: number) {
   return useQuery({
     queryKey: queryKeys.events(id),
     queryFn: () => api.jobEvents(id),
     enabled: Number.isInteger(id) && id > 0,
-    // Antworten kommen von anderen: offen gehaltene Aufträge auffrischen.
+    // Replies come from others: refresh jobs that are kept open.
     refetchInterval: LIST_REFRESH_MS,
   });
 }
@@ -299,7 +300,7 @@ export function useDeleteComment(jobId: number) {
   });
 }
 
-/** Lesestand setzen und `unread_count` sofort lokal auf 0, damit Punkte und Zähler verschwinden. */
+/** Sets how far was read and `unread_count` locally to 0 at once, so that dots and counters disappear. */
 export function useMarkRead() {
   const qc = useQueryClient();
   return useMutation({
@@ -322,7 +323,7 @@ export function useFilaments(enabled = true) {
   return useQuery({ queryKey: queryKeys.filaments, queryFn: api.filaments, staleTime: 60_000, enabled });
 }
 
-// --- API-Tokens -------------------------------------------------------------------------------------------
+// --- API tokens -------------------------------------------------------------------------------------------
 
 export function useTokens() {
   return useQuery({ queryKey: queryKeys.tokens, queryFn: api.listTokens });
@@ -345,7 +346,7 @@ export function useDeleteToken() {
   });
 }
 
-// --- Speicher und Backups (Admin) ------------------------------------------------------------------------
+// --- Storage and backups (admin) -------------------------------------------------------------------------
 
 export function useStorage(enabled = true) {
   return useQuery({ queryKey: queryKeys.storage, queryFn: api.storage, enabled });
@@ -374,7 +375,7 @@ export function useCreateBackup() {
   });
 }
 
-// --- Nutzer -----------------------------------------------------------------------------------------------
+// --- Users ------------------------------------------------------------------------------------------------
 
 export function useUsers() {
   return useQuery({ queryKey: queryKeys.users, queryFn: api.listUsers });
@@ -396,7 +397,7 @@ export function useUpdateUser() {
     mutationFn: ({ id, patch }: { id: number; patch: UserPatch }) => api.updateUser(id, patch),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: queryKeys.users });
-      // Umbenennen ändert `user_name` in den Aufträgen.
+      // Renaming changes `user_name` in the jobs.
       void qc.invalidateQueries({ queryKey: queryKeys.jobs });
     },
   });

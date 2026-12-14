@@ -1,5 +1,5 @@
-// Dateien eines Auftrags auf der Detailseite: Fotos als Raster (antippen = groß), Modelle mit 3D-Vorschau,
-// Modelle und PDFs zum Download. Gelöschte Dateien (Aufbewahrungsfrist) bleiben ausgegraut sichtbar.
+// Files of a job on the detail page: photos as a grid (tap = large), models with a 3D preview, models and
+// PDFs for download. Deleted files (retention period) stay visible, greyed out.
 
 import { Box, Download, FileBox, FileText, ImageOff, Trash2 } from 'lucide-react';
 import { useState } from 'react';

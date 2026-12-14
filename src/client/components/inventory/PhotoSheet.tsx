@@ -1,4 +1,4 @@
-// Foto eines Teils ansehen, neu aufnehmen, aus der Galerie wählen oder entfernen (Detailseite).
+// Viewing the photo of an item, taking a new one, choosing one from the gallery or removing it (detail page).
 
 import { ImageOff, LoaderCircle, Trash } from 'lucide-react';
 import { useState } from 'react';
@@ -36,7 +36,7 @@ export function PhotoSheet({ item, open, onClose }: { item: Item; open: boolean;
       toast.success(t.photo.saved(formatBytes(image.size)));
       onClose();
     } catch {
-      // Den Fehler zeigt der globale Mutation-Toast.
+      // The global mutation toast shows the error.
     } finally {
       setBusy(null);
     }
