@@ -16,8 +16,9 @@ self.addEventListener('push', (event) => {
       tag: data.tag || undefined,
       // The same tag replaces the old notification; vibrate/ring again all the same.
       renotify: Boolean(data.tag),
-      icon: '/pwa-192x192.png',
-      badge: '/pwa-64x64.png',
+      // File names with the icon revision of scripts/icon-files.ts (the build checks that they exist).
+      icon: '/pwa-192x192-v2.png',
+      badge: '/pwa-64x64-v2.png',
       lang: data.lang || undefined,
       data: { url: data.url || '/' },
     }),

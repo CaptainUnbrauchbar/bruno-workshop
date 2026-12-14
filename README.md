@@ -132,7 +132,8 @@ const config: AppConfig = {
   `purple`, `fuchsia`, `pink`, `rose`. The status colours (printing blue, ready for pickup green, rejected red),
   the badge “Running low” (red), yellow warnings and the traffic light of the estimated stock stay the same
   whatever you choose. For the app icon (home screen, favicon) run `npm run pwa-assets` once afterwards and
-  commit the new icons in `public/`.
+  commit the new icons in `public/`. Phones that already installed the app keep the old icon unless the icon
+  file names change: raise `ICON_REVISION` in `scripts/icon-files.ts` before generating (see the comment there).
 
 **Own values that should not be in the repo** (personal names, for example) go into a file
 `app.config.local.json` next to `app.config.ts`. It is listed in `.gitignore` and overrides only the fields it

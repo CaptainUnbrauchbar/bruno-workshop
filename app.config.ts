@@ -37,7 +37,8 @@ const config: AppConfig = {
    *   red, orange, amber, yellow, lime, green, emerald, teal, cyan, sky, blue (default), indigo,
    *   violet, purple, fuchsia, pink, rose
    *
-   * So that the app icon gets the new colour as well, run `npm run pwa-assets` once afterwards.
+   * So that the app icon gets the new colour as well, run `npm run pwa-assets` once afterwards (for phones that
+   * installed the app already, raise ICON_REVISION in scripts/icon-files.ts first).
    */
   accentColor: 'blue',
 };
