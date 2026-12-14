@@ -1186,7 +1186,7 @@ const transfer = {
   locations: 'Locations',
   categories: 'Categories',
   items: 'Items',
-  import: 'Import or restore from a file',
+  import: 'Import from a file',
   importIntro:
     'Takes the JSON export of the former inventory app, or an export or backup of this app. Numbers and dates stay as they are in the file, so printed QR labels keep working. Photos are not in the file; they stay where they are.',
   chooseFile: 'Choose file',

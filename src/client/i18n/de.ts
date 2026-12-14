@@ -1168,7 +1168,7 @@ const transfer = {
   locations: 'Lagerorte',
   categories: 'Kategorien',
   items: 'Teile',
-  import: 'Aus einer Datei importieren oder wiederherstellen',
+  import: 'Aus einer Datei importieren',
   importIntro:
     'Nimmt den JSON-Export der früheren Inventar-App oder einen Export bzw. ein Backup dieser App. Nummern und Zeitangaben bleiben, wie sie in der Datei stehen, gedruckte QR-Etiketten gelten also weiter. Fotos stehen nicht in der Datei; sie bleiben, wo sie sind.',
   chooseFile: 'Datei wählen',
