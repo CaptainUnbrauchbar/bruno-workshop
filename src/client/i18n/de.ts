@@ -36,11 +36,11 @@ const common = {
 const nav = {
   main: 'Hauptnavigation',
   myJobs: 'Meine Aufträge',
-  mine: 'Meine',
+  mine: 'Eigene',
   new: 'Neu',
   newJob: 'Neuer Auftrag',
   queue: 'Warteschlange',
-  queueShort: 'Schlange',
+  queueShort: 'Queue',
   users: 'Nutzer',
   more: 'Mehr',
   inventory: 'Inventar',
