@@ -11,15 +11,16 @@ D1 (SQLite), files and photos in R2.
 The inventory was a separate app until version 1.0.0; version 1.1.0 brought it into this repo with its Git history,
 so `git log` and `git blame` reach back to its beginnings.
 
-> **Status (2026-12-14):** v1.2.0 is live on Cloudflare (history, web push, 3D preview, filament choice with spool
+> **Status (2026-12-14):** v1.2.1 is live on Cloudflare (history, web push, 3D preview, filament choice with spool
 > photos, retention + backups, API tokens, hardened sign-in lock, low-priority API jobs, choice of material by
 > stock). 1.1.0 was the first release with the two languages (English as the public default, German; a language
 > per account), the app names in `app.config.ts`, the inventory as an admin section with its data import, and the
 > longer secret for admins. 1.2.0 added the blue accent and the own app icon, swiping between tabs, an own colour
 > and temperature ranges for spools, the optional `adminName`, English sample data, and English code comments,
 > test names and developer messages; German is left in the German catalogs and in data (attribute keys, the
-> category `Sonstiges`). Public GitHub repo with CI, release workflow and Dependabot. Receiving push messages on real
-> devices is still untested.
+> category `Sonstiges`). 1.2.1 shows the app icon as the logo of the login page and the sidebar, and gives the icon
+> files a revision in their names, so that installed apps renew their icon. Public GitHub repo with CI, release
+> workflow and Dependabot. Receiving push messages on real devices is still untested.
 
 ## How to work here
 
