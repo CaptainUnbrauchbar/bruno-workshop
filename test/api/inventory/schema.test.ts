@@ -67,8 +67,12 @@ async function snapshot() {
 describe('migration 0005_inventory', () => {
   it('gives the same tables and starter categories as the migrations of the former inventory app', async () => {
     // setup.ts loaded the seed; the comparison is about what the migrations alone leave behind.
+    // Only up to 0005: later migrations change data of the starter categories on purpose (0006: temperature ranges).
     await reset();
-    await applyD1Migrations(env.DB, env.TEST_MIGRATIONS);
+    await applyD1Migrations(
+      env.DB,
+      env.TEST_MIGRATIONS.filter((m) => m.name <= '0005_inventory.sql'),
+    );
     const merged = await snapshot();
     // All starter categories are created in one instant and untouched: the import takes that for "no data yet".
     const stamps = await rows(
