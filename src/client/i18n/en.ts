@@ -1037,6 +1037,8 @@ const labels = {
   edgeOffsetHint:
     'Most printers leave a strip at the edge of the page blank (about 5 mm). The content of all labels is scaled to stay out of it, so that they all look the same.',
   edgeOffsetInvalid: (max: number) => `Enter a distance from 0 to ${max} mm.`,
+  keepCentered: 'Keep centred in the label',
+  keepCenteredHint: 'The content of the labels at the edge of the sheet is centred, the size stays uniform.',
   contentScale: (percent: number) => `Content scaled to ${percent} %`,
   firstFree: 'First free slot',
   firstFreeHint: 'For partly used sheets: tap the slot to start with.',

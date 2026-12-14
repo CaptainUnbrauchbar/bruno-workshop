@@ -1018,6 +1018,8 @@ const labels = {
   edgeOffsetHint:
     'Die meisten Drucker lassen am Seitenrand einen Streifen frei (etwa 5 mm). Der Inhalt aller Etiketten wird so skaliert, dass er außerhalb bleibt – dann sehen alle gleich aus.',
   edgeOffsetInvalid: (max: number) => `Gib einen Abstand von 0 bis ${max} mm ein.`,
+  keepCentered: 'Im Feld zentriert lassen',
+  keepCenteredHint: 'Der Inhalt der Etiketten am Bogenrand wird zentriert, die Größe bleibt uniform.',
   contentScale: (percent: number) => `Inhalt auf ${percent} % skaliert`,
   firstFree: 'Erstes freies Feld',
   firstFreeHint: 'Für angebrochene Bögen: Tippe auf das Feld, mit dem es losgehen soll.',
