@@ -314,7 +314,11 @@ so `git log` and `git blame` reach back to its beginnings.
   the native BarcodeDetector or zxing-wasm from the own origin) evaluates only the path (`parseScanText`), so
   labels with an old address keep working. Labels under `/print-labels` (A4 sheet 3 × 8 with 70 × 37 mm,
   62 × 29 mm, 30 × 15 mm) with `@page` CSS and `window.print()`; a warning when the base is an address a phone
-  cannot reach.
+  cannot reach. What a label says comes from `lib/inventory/labelContent.ts`: the number under the QR code;
+  filament with a colour dot (`farbe_hex`, printed with `print-color-adjust: exact`), only what the name does not
+  already say plus the manufacturer, and rows for nozzle, bed and spool (diameter, nominal weight); parts with
+  the chips of the card minus what the name says; locations with the parent path above the name. The title
+  shrinks until its longest word fits (`fitFontSize`), because browsers on Windows do not hyphenate German.
 - **PWA and offline:** `vite-plugin-pwa` (`generateSW`, `registerType: 'prompt'`, active in the build only;
   `UpdatePrompt` shows new versions). The app shell is precached. `GET /api/jobs|admin/jobs` NetworkFirst
   (cache `api-data`); photos of jobs and spool photos CacheFirst (`api-images`, only `.webp/.jpg`, no STL).
@@ -375,9 +379,9 @@ src/client/             main.tsx, App.tsx (routes), index.css (Tailwind componen
                         queries, inventory/: client, queries, useQuantityActions), i18n/ (store, index, en,
                         de), lib/ (DOM-free logic: jobs, jobForm, filament, model, access, pinRules,
                         offlineAdmin, inventory/: search, itemForm, categoryForm, categoryName, attributes,
-                        locations, scan, labels, routes, importPreview, photo; plus format, three (lazy),
-                        push, image, theme, toast, online, cn), components/ (inventory/ for the section),
-                        pages/ (inventory/)
+                        locations, scan, labels, labelContent, routes, importPreview, photo; plus format,
+                        three (lazy), push, image, theme, toast, online, cn), components/ (inventory/ for the
+                        section), pages/ (inventory/)
 test/unit/              Unit tests for src/shared/ (also i18n-core), pin/session, scripts/accent.ts +
                         app-config.ts and (in client/) the DOM-free client logic (catalogs from messages.ts)
 test/unit/inventory/    Unit tests of src/shared/inventory/, fixtures.ts (starter categories, sample items)

@@ -10,7 +10,6 @@ import { useCategoryIndex, useInventoryStatus, useItems, useLocations } from '..
 import { BottomSheet } from '../../components/BottomSheet';
 import { SectionNav } from '../../components/inventory/SectionNav';
 import { PageHeader } from '../../components/PageHeader';
-import { summaryChips } from '../../lib/inventory/attributes';
 import { cn } from '../../lib/cn';
 import {
   LABEL_FORMATS,
@@ -23,6 +22,12 @@ import {
   slotsPerPage,
   type LabelFormat,
 } from '../../lib/inventory/labels';
+import {
+  fitFontSize,
+  itemLabelContent,
+  locationLabelContent,
+  type LabelContent,
+} from '../../lib/inventory/labelContent';
 import { filterItems } from '../../lib/inventory/search';
 import { useLanguage, useT } from '../../i18n';
 import { appName } from '../../lib/appConfig';
@@ -31,9 +36,8 @@ interface LabelData {
   key: string;
   kind: 'item' | 'location';
   id: number;
-  title: string;
-  details: string;
   url: string;
+  content: LabelContent;
 }
 
 const PX_PER_MM = 96 / 25.4;
@@ -62,56 +66,186 @@ function useQrCodes(urls: string[]): Map<string, string> {
   return codes;
 }
 
+/** Sizes per format in mm (fonts in pt). The QR code stays at a size that scans reliably from a phone. */
+interface LabelLayout {
+  padding: number;
+  qr: number;
+  gap: number;
+  title: number;
+  small: number;
+  number: number;
+}
+
+const LAYOUTS: Record<Exclude<LabelFormat['id'], 'mini'>, LabelLayout> = {
+  a4: { padding: 2.5, qr: 24, gap: 2.5, title: 12, small: 8, number: 10 },
+  roll62: { padding: 1.8, qr: 20, gap: 2, title: 10.5, small: 7.5, number: 9 },
+};
+
+// Black on white for every printer; grey only for secondary text (thermal printers dither it, so not too light).
+const INK = '#000';
+const MUTED = '#3f3f46';
+
+const exactColors: CSSProperties = { printColorAdjust: 'exact', WebkitPrintColorAdjust: 'exact' };
+
+/** The mini label has room for about 13 mm of number: the more digits, the smaller. */
+function miniNumberSize(id: number): number {
+  const digits = String(id).length;
+  return digits <= 2 ? 15 : digits === 3 ? 12.5 : 10;
+}
+
+function QrImage({ qr, size }: { qr: string | undefined; size: number }) {
+  return (
+    <div style={{ width: mm(size), height: mm(size) }} className="shrink-0">
+      {qr && <img src={qr} alt="" style={{ width: '100%', height: '100%' }} />}
+    </div>
+  );
+}
+
 function Label({ label, format, qr }: { label: LabelData; format: LabelFormat; qr: string | undefined }) {
   const t = useT();
   const language = useLanguage();
-  const padding = format.compact ? 1 : 2.5;
-  // 24 mm scan reliably; larger only takes space away from the text.
-  const qrSize = Math.min(format.height - 2 * padding, format.compact ? Infinity : 24);
-  const gap = format.compact ? 1.5 : 2.5;
-  // Narrow text column (62 mm): a slightly smaller font, so that long words break less often.
-  const narrow = format.width - 2 * padding - qrSize - gap < 34;
-  const style: CSSProperties = {
+  const frame: CSSProperties = {
     width: mm(format.width),
     height: mm(format.height),
-    padding: mm(padding),
-    gap: mm(gap),
-    color: '#000',
+    color: INK,
     background: '#fff',
     hyphens: 'auto',
   };
-  return (
-    <div lang={language} className="flex items-center overflow-hidden" style={style}>
-      <div style={{ width: mm(qrSize), height: mm(qrSize) }} className="shrink-0">
-        {qr && <img src={qr} alt="" style={{ width: '100%', height: '100%' }} />}
-      </div>
-      {format.compact ? (
-        <p style={{ fontSize: '9pt', fontWeight: 700, lineHeight: 1.1 }} className="min-w-0 break-all">
+
+  if (format.id === 'mini') {
+    // Too small for text: QR code and the number, as large as it fits.
+    return (
+      <div
+        lang={language}
+        className="flex items-center overflow-hidden"
+        style={{ ...frame, padding: '1mm', gap: '1.5mm' }}
+      >
+        <QrImage qr={qr} size={format.height - 2} />
+        <p
+          style={{ fontSize: `${miniNumberSize(label.id)}pt`, fontWeight: 800, lineHeight: 1 }}
+          className="min-w-0 break-all"
+        >
           #{label.id}
         </p>
-      ) : (
-        <div className="flex h-full min-w-0 flex-1 flex-col justify-between">
-          <div className="min-w-0">
+      </div>
+    );
+  }
+
+  const layout = LAYOUTS[format.id];
+  const { overline, title, swatch, subtitle, specs } = label.content;
+  const pt = (size: number) => `${size}pt`;
+  // With specs the header stays at the top and the specs at the bottom, so labels of a sheet line up;
+  // without them the text is centred next to the QR code.
+  const hasSpecs = specs.length > 0;
+  const swatchSize = layout.title * 0.3; // ≈ the cap height of the title in mm
+  // Width of the text column; the title shrinks until its longest word fits into it.
+  const textWidth =
+    format.width - 2 * layout.padding - layout.qr - layout.gap - (swatch ? swatchSize + 1.2 : 0);
+  const titleSize = fitFontSize(
+    title,
+    textWidth,
+    label.kind === 'location' ? layout.title + 1.5 : layout.title,
+    7,
+  );
+
+  return (
+    <div
+      lang={language}
+      className="flex items-stretch overflow-hidden"
+      style={{ ...frame, padding: mm(layout.padding), gap: mm(layout.gap) }}
+    >
+      <div className="flex shrink-0 flex-col items-center justify-center" style={{ gap: '0.8mm' }}>
+        <QrImage qr={qr} size={layout.qr} />
+        <p
+          style={{ fontSize: pt(layout.number), fontWeight: 800, lineHeight: 1, letterSpacing: '0.02em' }}
+          className="tabular-nums whitespace-nowrap"
+        >
+          {label.kind === 'location' ? t.labels.locationNumber(label.id) : `#${label.id}`}
+        </p>
+      </div>
+
+      <div
+        className={cn('flex min-w-0 flex-1 flex-col', hasSpecs ? 'justify-between' : 'justify-center')}
+        style={{ gap: '1mm' }}
+      >
+        <div className="min-w-0">
+          {overline && (
             <p
-              style={{ fontSize: narrow ? '8.5pt' : '9.5pt', fontWeight: 700, lineHeight: 1.15 }}
-              className="line-clamp-2 break-words"
+              style={{
+                fontSize: pt(layout.small - 0.5),
+                lineHeight: 1.2,
+                color: MUTED,
+                marginBottom: '0.4mm',
+              }}
+              className="line-clamp-1 break-words"
             >
-              {label.title}
+              {overline} ›
             </p>
-            {label.details && (
-              <p
-                style={{ fontSize: '7pt', lineHeight: 1.2, marginTop: '1mm' }}
-                className="line-clamp-2 break-words"
-              >
-                {label.details}
-              </p>
+          )}
+          <div className="flex items-start" style={{ gap: '1.2mm' }}>
+            {swatch && (
+              <span
+                aria-hidden
+                className="shrink-0 rounded-full"
+                style={{
+                  ...exactColors,
+                  width: mm(swatchSize),
+                  height: mm(swatchSize),
+                  marginTop: mm(layout.title * 0.06),
+                  background: swatch,
+                  border: `0.25mm solid ${INK}`,
+                }}
+              />
             )}
+            <p
+              style={{
+                fontSize: pt(titleSize),
+                fontWeight: 800,
+                lineHeight: 1.12,
+              }}
+              className={cn('min-w-0 break-words', subtitle || hasSpecs ? 'line-clamp-2' : 'line-clamp-3')}
+            >
+              {title}
+            </p>
           </div>
-          <p style={{ fontSize: '8pt', fontWeight: 700 }}>
-            {label.kind === 'location' ? t.labels.locationNumber(label.id) : `#${label.id}`}
-          </p>
+          {subtitle && (
+            <p
+              style={{ fontSize: pt(layout.small), lineHeight: 1.2, fontWeight: 600, marginTop: '0.6mm' }}
+              className={cn('break-words', hasSpecs ? 'line-clamp-1' : 'line-clamp-3')}
+            >
+              {subtitle}
+            </p>
+          )}
         </div>
-      )}
+
+        {hasSpecs && (
+          <dl
+            className="grid items-baseline"
+            style={{
+              gridTemplateColumns: 'auto minmax(0, 1fr)',
+              columnGap: '1.5mm',
+              rowGap: '0.3mm',
+              borderTop: `0.2mm solid ${INK}`,
+              paddingTop: '0.8mm',
+              lineHeight: 1.15,
+            }}
+          >
+            {specs.map((spec) => (
+              <div key={spec.label} className="contents">
+                <dt
+                  style={{ fontSize: pt(layout.small - 1), color: MUTED, letterSpacing: '0.04em' }}
+                  className="uppercase"
+                >
+                  {spec.label}
+                </dt>
+                <dd style={{ fontSize: pt(layout.small), fontWeight: 700 }} className="truncate tabular-nums">
+                  {spec.value}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        )}
+      </div>
     </div>
   );
 }
@@ -218,14 +352,12 @@ export function LabelsPage() {
     for (const id of locationIds) {
       const loc = byLocation.get(id);
       if (!loc) continue;
-      const parent = loc.path.split(' › ').slice(0, -1).join(' › ');
       result.push({
         key: `l${id}`,
         kind: 'location',
         id,
-        title: loc.name,
-        details: parent || (loc.notes ?? ''),
         url: labelUrl(base, 'location', id),
+        content: locationLabelContent(loc),
       });
     }
     for (const id of itemIds) {
@@ -235,9 +367,8 @@ export function LabelsPage() {
         key: `i${id}`,
         kind: 'item',
         id,
-        title: item.name,
-        details: summaryChips(categoryIndex, item, 3).join(' · '),
         url: labelUrl(base, 'item', id),
+        content: itemLabelContent(categoryIndex, item),
       });
     }
     return result;
@@ -349,12 +480,12 @@ export function LabelsPage() {
                         <MapPin className="muted size-4 shrink-0" aria-hidden />
                       )}
                       <span className="min-w-0 flex-1 truncate text-sm">
-                        <span className="muted tabular-nums">#{label.id}</span> {label.title}
+                        <span className="muted tabular-nums">#{label.id}</span> {label.content.title}
                       </span>
                       <button
                         type="button"
                         className="btn btn-ghost btn-icon"
-                        aria-label={t.labels.remove(label.title)}
+                        aria-label={t.labels.remove(label.content.title)}
                         onClick={() =>
                           label.kind === 'item'
                             ? setIds(

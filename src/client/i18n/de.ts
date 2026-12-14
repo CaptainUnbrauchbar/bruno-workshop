@@ -1020,6 +1020,7 @@ const labels = {
   printHint: 'Im Druckdialog: Ränder „Keine“, Skalierung 100 % (nicht „An Seite anpassen“).',
   morePages: (n) => `… und ${plural('de', n, 'weitere Seite', 'weitere Seiten')}.`,
   locationNumber: (id) => `Ort #${id}`,
+  specs: { nozzle: 'Düse', bed: 'Bett', spool: 'Spule' },
   pickItems: 'Teile auswählen',
   pickLocations: 'Orte auswählen',
   done: (n) => `Fertig (${n})`,
