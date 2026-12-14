@@ -1,4 +1,4 @@
-// Import & restore (More › Inventory, admins only): the row counts of the inventory and the import of a
+// Import & restore (More › Administration, admins only): the row counts of the inventory and the import of a
 // file – one in the export format of the former inventory app (≤ 1.0.0), or an export or backup of this app
 // (restore). A lazy chunk.
 

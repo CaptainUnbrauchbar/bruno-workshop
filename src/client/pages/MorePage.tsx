@@ -6,12 +6,8 @@ import {
   KeyRound,
   Languages,
   LogOut,
-  Printer,
-  ScanQrCode,
   ShieldCheck,
-  Tags,
   Users,
-  type LucideIcon,
 } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router';
@@ -29,7 +25,7 @@ import { ThemeToggle } from '../components/ThemeToggle';
 import { useT } from '../i18n';
 import { appName } from '../lib/appConfig';
 import { cn } from '../lib/cn';
-import { INVENTORY_PATHS, TRANSFER_PATH } from '../lib/inventory/routes';
+import { TRANSFER_PATH } from '../lib/inventory/routes';
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -52,12 +48,6 @@ export function MorePage() {
   const rowClass =
     'flex min-h-14 w-full items-center gap-3 px-4 text-left hover:bg-stone-50 dark:hover:bg-stone-800/40';
   const iconClass = 'size-5 text-accent-600 dark:text-accent-400';
-  const inventoryLinks: { to: string; icon: LucideIcon; title: string; hint: string }[] = [
-    { to: INVENTORY_PATHS.categories, icon: Tags, title: t.categories.title, hint: t.more.categoriesHint },
-    { to: INVENTORY_PATHS.labels, icon: Printer, title: t.labels.title, hint: t.more.labelsHint },
-    { to: INVENTORY_PATHS.scan, icon: ScanQrCode, title: t.more.scan, hint: t.more.scanHint },
-    { to: TRANSFER_PATH, icon: DatabaseBackup, title: t.more.transfer, hint: t.more.transferHint },
-  ];
 
   return (
     <div className="mx-auto max-w-2xl">
@@ -143,6 +133,15 @@ export function MorePage() {
                 </span>
                 <ChevronRight className="muted size-5" aria-hidden />
               </button>
+              {/* The inventory's own pages are tabs of its section; only the import and restore lives here. */}
+              <Link to={TRANSFER_PATH} className={rowClass}>
+                <DatabaseBackup className={iconClass} aria-hidden />
+                <span className="flex-1">
+                  <span className="block font-medium">{t.more.transfer}</span>
+                  <span className="muted block text-xs">{t.more.transferHint}</span>
+                </span>
+                <ChevronRight className="muted size-5" aria-hidden />
+              </Link>
               <a href="/api/openapi.json" target="_blank" rel="noreferrer" className={rowClass}>
                 <Braces className={iconClass} aria-hidden />
                 <span className="flex-1">
@@ -150,25 +149,6 @@ export function MorePage() {
                   <span className="muted block text-xs">{t.more.apiDocsHint}</span>
                 </span>
               </a>
-            </div>
-          </Section>
-        )}
-
-        {user?.role === 'admin' && (
-          // Categories, labels and the scanner are also tabs of the inventory section; only this list leads
-          // to the import.
-          <Section title={t.more.inventory}>
-            <div className="card divide-y divide-stone-200 dark:divide-stone-800">
-              {inventoryLinks.map(({ to, icon: Icon, title, hint }) => (
-                <Link key={to} to={to} className={rowClass}>
-                  <Icon className={iconClass} aria-hidden />
-                  <span className="flex-1">
-                    <span className="block font-medium">{title}</span>
-                    <span className="muted block text-xs">{hint}</span>
-                  </span>
-                  <ChevronRight className="muted size-5" aria-hidden />
-                </Link>
-              ))}
             </div>
           </Section>
         )}
