@@ -5,7 +5,7 @@ and the photos of the inventory). The free Workers plan is enough for a group of
 project folder. The app needs no secrets: users and PINs are in D1, and it generates the keys for push
 notifications itself when they are first needed.
 
-If you already run version 1 together with the separate inventory app, read
+If you already run version 1.0.0 together with the separate inventory app, read
 [Coming from two apps](#coming-from-two-apps) first.
 
 ## First-time setup
@@ -104,7 +104,7 @@ npm run deploy
 
 Open apps then show “New version available – Reload”.
 
-Version 2 brings migration `0005_inventory`: it creates the tables of the inventory (`locations`, `categories`,
+Version 1.1.0 brings migration `0005_inventory`: it creates the tables of the inventory (`locations`, `categories`,
 `items`) with the starter categories and changes nothing in the existing data. Without it the inventory, the
 export and the weekly backup fail – so apply it before the deploy.
 
@@ -148,23 +148,23 @@ Forks do not get the secrets – their tags deploy nowhere.
 The version in `package.json` must match the tag, otherwise the workflow stops:
 
 ```bash
-npm version 2.1.0 --no-git-tag-version          # package.json + package-lock.json
-git commit -am "chore: version 2.1.0"
-git tag -a v2.1.0 -m "Short description of the changes"
-git push origin main v2.1.0
+npm version 1.2.0 --no-git-tag-version          # package.json + package-lock.json
+git commit -am "chore: version 1.2.0"
+git tag -a v1.2.0 -m "Short description of the changes"
+git push origin main v1.2.0
 ```
 
 The workflow applies new migrations before the deploy; check migrations that delete data beforehand.
 
 ## Coming from two apps
 
-This section is only for an installation that ran version 1 of the print queue next to the separate inventory
-app. Version 2 is one app at the address of the print queue; the inventory is a section of it that only admins
+This section is only for an installation that ran version 1.0.0 of the print queue next to the separate inventory
+app. Version 1.1.0 is one app at the address of the print queue; the inventory is a section of it that only admins
 see. The steps bring the data of the old inventory over; after them the old app is no longer needed.
 
 What changes:
 
-| | Before | With version 2 |
+| | Before | With version 1.1.0 |
 | --- | --- | --- |
 | Address of the inventory | its own | the address of the print queue, under **Inventory** |
 | Sign-in | a password of its own | the accounts of the print queue; the inventory is for admins |
@@ -175,7 +175,7 @@ What changes:
 
 **Before the release**
 
-- Version 2 is the first one with two languages, and the default is English. If the instance should stay German,
+- Version 1.1.0 is the first one with two languages, and the default is English. If the instance should stay German,
   set `"language": "de"` in the GitHub variable `APP_CONFIG_JSON` (see
   [Releases](#releases-automatically-by-tag)) before you push the tag.
 - The merged Worker binds the bucket of the old inventory app as `IMAGES`. It has to be in the same Cloudflare
@@ -187,7 +187,7 @@ What changes:
 
 **The steps**
 
-1. **Release version 2.** The workflow applies migration `0005_inventory` and deploys. The inventory of the
+1. **Release version 1.1.0.** The workflow applies migration `0005_inventory` and deploys. The inventory of the
    merged app is empty now, apart from the starter categories. Until the import, the filament choice of the job
    form therefore offers its basic materials with typical prices, and no spool can be chosen – so do not let
    much time pass between this step and the import.
