@@ -8,5 +8,7 @@ import { getLanguage } from '../i18n';
 export const appName = () => appNamesFor(INSTANCE, getLanguage()).appName;
 /** Heading of the queue (admin). */
 export const queueTitle = () => appNamesFor(INSTANCE, getLanguage()).queueTitle;
+/** Optional name of the admin for texts that mention them; `null` = the texts say “the admin”. */
+export const adminName = () => INSTANCE.adminName;
 /** Heading of the inventory list (admin section). */
 export const inventoryTitle = () => appNamesFor(INSTANCE, getLanguage()).inventoryTitle;

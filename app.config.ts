@@ -26,6 +26,9 @@ const config: AppConfig = {
   //
   // /** Heading of the inventory list (admin section). */
   // inventoryTitle: 'Inventory',
+  //
+  // /** Name of the admin in texts that mention them (job form: “… Alex picks a suitable material”). Left out: “the admin”. */
+  // adminName: 'Alex',
 
   /**
    * Accent colour for buttons, selections, symbols and the app icon – a colour name from the Tailwind palette

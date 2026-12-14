@@ -91,13 +91,14 @@ so `git log` and `git blame` reach back to its beginnings.
   environment variable `APP_CONFIG_JSON` (a GitHub variable in the release workflow). Loaded by
   `scripts/load-app-config.ts`, checked in `scripts/app-config.ts` (without Node APIs, tested; a fixed list of
   keys, because the names are optional). Do not write personal names into the repo. The names (`appName`,
-  `shortName`, `queueTitle`, `inventoryTitle`) are optional: left out, they follow the language
+  `shortName`, `queueTitle`, `inventoryTitle`, and `adminName` for texts that name the admin, so far only
+  `filament.undecidedHint`) are optional: left out, they follow the language
   (`DEFAULT_APP_NAMES` in `src/shared/i18n/appNames.ts`); set, they apply as they are. The Vite plugin
   `app-config` puts `<html lang>`, title, description and `<noscript>` into index.html (default language) and the
   accent shades as `--accent-50 … 950` in a `<style>`; `@theme inline` in index.css turns them into the Tailwind
   colour `accent`. Language and names reach client and Worker through `define` as `__APP_CONFIG__`
   (`InstanceConfig`; `src/shared/i18n/instance.ts`: `INSTANCE`, `DEFAULT_LANGUAGE`; `client/lib/appConfig.ts`:
-  `appName()`, `queueTitle()`, `inventoryTitle()` in the active language); the manifest uses the default
+  `appName()`, `queueTitle()`, `inventoryTitle()` in the active language, `adminName()`); the manifest uses the default
   language. `vitest.config.ts` defines `__APP_CONFIG__` for both test projects with `en`. `npm run pwa-assets`
   colours `public/icon.svg` first (`scripts/icons.ts`) and also uses the colour as the icon background.
 - **Languages (i18n):** English and German, a module of our own without a library. Core:

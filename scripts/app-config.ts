@@ -15,11 +15,15 @@ export interface AppConfig {
   queueTitle?: string;
   /** Fixed heading of the inventory list (admin section); left out, it follows the language. */
   inventoryTitle?: string;
+  /** Name of the admin in some texts (e.g. the job form); left out, the texts say “the admin”. */
+  adminName?: string;
   /** Accent colour (Tailwind palette), see app.config.ts. */
   accentColor: AccentColor;
 }
 
-const TEXT_KEYS = ['appName', 'shortName', 'queueTitle', 'inventoryTitle'] as const;
+const TEXT_KEYS = ['appName', 'shortName', 'queueTitle', 'inventoryTitle', 'adminName'] as const;
+/** Upper limit for the length of a name, so that a typo cannot fill the screen. */
+export const MAX_NAME_LENGTH = 60;
 /** All settings, including the optional ones that app.config.ts only shows as an example. */
 const KEYS = ['language', ...TEXT_KEYS, 'accentColor'] as const;
 
@@ -60,6 +64,9 @@ export function resolveAppConfig(defaults: AppConfig, overrides: ConfigOverride[
     if (typeof value !== 'string' || !value.trim()) {
       throw new Error(`app.config: "${key}" must be a non-empty text (or left out)`);
     }
+    if (value.trim().length > MAX_NAME_LENGTH) {
+      throw new Error(`app.config: "${key}" must be at most ${MAX_NAME_LENGTH} characters`);
+    }
   }
   accentPalette(String(config.accentColor));
   return config as unknown as AppConfig;
@@ -73,6 +80,7 @@ export function instanceConfig(config: AppConfig): InstanceConfig {
     shortName: config.shortName ?? null,
     queueTitle: config.queueTitle ?? null,
     inventoryTitle: config.inventoryTitle ?? null,
+    adminName: config.adminName?.trim() ?? null,
   };
 }
 

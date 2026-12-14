@@ -42,6 +42,11 @@ describe('settings (app.config.ts + overrides)', () => {
     expect(resolve('{"language": "fr"}')).toThrow('"language" must be one of these languages: en, de');
     expect(resolve('{"shortName": 3}')).toThrow('"shortName" must be a non-empty text');
     expect(resolve('{"inventoryTitle": " "}')).toThrow('"inventoryTitle" must be a non-empty text');
+    expect(resolve('{"adminName": ""}')).toThrow('"adminName" must be a non-empty text');
+    expect(resolve('{"adminName": 7}')).toThrow('"adminName" must be a non-empty text');
+    expect(resolve(`{"adminName": "${'x'.repeat(61)}"}`)).toThrow(
+      '"adminName" must be at most 60 characters',
+    );
     expect(resolve('{"accentColor": "gelb"}')).toThrow('unknown accent colour "gelb"');
   });
 
@@ -56,6 +61,7 @@ describe('settings (app.config.ts + overrides)', () => {
       shortName: 'Mein Drucker',
       queueTitle: null,
       inventoryTitle: null,
+      adminName: null,
     });
     expect(appNamesFor(instance, 'de')).toEqual({
       appName: 'Druckwarteschlange',
@@ -75,6 +81,13 @@ describe('settings (app.config.ts + overrides)', () => {
     const instance = instanceConfig({ language: 'en', inventoryTitle: 'Lager', accentColor: 'amber' });
     expect(appNamesFor(instance, 'en').inventoryTitle).toBe('Lager');
     expect(appNamesFor(instance, 'de').inventoryTitle).toBe('Lager');
+  });
+
+  it('adminName is optional, trimmed and the same in every language', () => {
+    const base = { language: 'en', accentColor: 'amber' } as const;
+    expect(instanceConfig(resolveAppConfig(base, [])).adminName).toBeNull();
+    const config = resolveAppConfig(base, [{ source: 'local', json: '{"adminName": " Alex "}' }]);
+    expect(instanceConfig(config).adminName).toBe('Alex');
   });
 
   it('escapes names for index.html', () => {

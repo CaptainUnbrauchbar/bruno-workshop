@@ -108,6 +108,7 @@ const config: AppConfig = {
   // shortName: 'Print', // name below the app icon on the home screen
   // queueTitle: 'Queue', // heading of the queue (admin)
   // inventoryTitle: 'Inventory', // heading of the inventory list (admin)
+  // adminName: 'Alex', // name of the admin in some texts (job form); left out: “the admin”
   accentColor: 'blue', // accent colour
 };
 ```
@@ -122,6 +123,9 @@ const config: AppConfig = {
   “Drucken”, “Queue” / “Warteschlange”, “Inventory” / “Inventar”); set, they apply as they are in every language.
   `shortName` should have about 12 characters at most, otherwise the phone cuts it off. Title, name and
   description in the install dialog (manifest) and in `index.html` come from the default language.
+- **`adminName`** – optional name of the admin. Set, the job form says “No problem – Alex picks a suitable
+  material.” / „Kein Problem – Alex sucht ein passendes Material aus.“ instead of “the admin” / „der Admin“. The
+  same in every language, at most 60 characters. Other texts still say “the admin”.
 - **`accentColor`** – the accent colour of buttons, selections, highlights and the app icon. Allowed are the
   colourful ones of the [Tailwind palette](https://tailwindcss.com/docs/colors): `red`, `orange`, `amber`,
   `yellow`, `lime`, `green`, `emerald`, `teal`, `cyan`, `sky`, `blue` (default), `indigo`, `violet`,

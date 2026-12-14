@@ -18,6 +18,7 @@ import { densityOf, formatEuro, formatEuroRange, formatGramRange, variantPros } 
 import { COLOR_ANY, MATERIAL_ANY, MATERIAL_UNDECIDED } from '../../shared/jobs';
 import type { Spool } from '../../shared/schemas';
 import { useFilaments } from '../api/queries';
+import { adminName } from '../lib/appConfig';
 import { getLanguage, useT } from '../i18n';
 import { cn } from '../lib/cn';
 import {
@@ -285,7 +286,7 @@ export function FilamentSelector({ value, onChange, volumeCm3, quantity }: Filam
         )}
         {isUndecided && !editing && !pickingSpool && (
           <p className="muted mt-2 text-sm" aria-live="polite">
-            {t.filament.undecidedHint}
+            {t.filament.undecidedHint(adminName())}
           </p>
         )}
         {missing && !picking && (
