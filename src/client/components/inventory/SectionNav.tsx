@@ -7,6 +7,7 @@ import { Link, useLocation } from 'react-router';
 import { useT } from '../../i18n';
 import { cn } from '../../lib/cn';
 import { INVENTORY_PATHS, inventoryListUrl } from '../../lib/inventory/routes';
+import { useSwipeTabs } from '../../lib/useSwipeTabs';
 
 export function SectionNav({ className }: { className?: string }) {
   const t = useT();
@@ -35,6 +36,12 @@ export function SectionNav({ className }: { className?: string }) {
       active: pathname.startsWith('/print-labels'),
     },
   ];
+
+  // On a phone a horizontal swipe on the page goes to the neighbouring tab (left = next).
+  useSwipeTabs(
+    tabs.map((tab) => tab.to),
+    tabs.findIndex((tab) => tab.active),
+  );
 
   // On a very narrow screen the row scrolls: bring the active tab into view (sideways only).
   useEffect(() => {
