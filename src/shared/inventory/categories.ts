@@ -3,6 +3,7 @@
 // Free attributes and categories without fields are still allowed at any time.
 
 import type { Language } from '../i18n/core';
+import { parseRange } from './range';
 import type { CategoryTemplate, FieldDef, ItemType } from './schemas';
 
 // “Sonstiges” is a value in D1 and in the API (agents send it like that); only its display is translated.
@@ -138,6 +139,7 @@ export type CategoryIssueCode =
   | 'duplicate_field'
   | 'builtin_weight_field'
   | 'default_not_number'
+  | 'default_not_range'
   | 'default_not_color'
   | 'default_not_text'
   | 'summary_not_field'
@@ -172,6 +174,11 @@ export function categoryIssues(
     if (value === undefined) return;
     if (field.kind === 'number' && typeof value !== 'number') {
       issues.push({ path: `fields.${i}.default`, code: 'default_not_number' });
+    } else if (
+      field.kind === 'range' &&
+      (typeof value === 'boolean' || parseRange(value, field.unit) === null)
+    ) {
+      issues.push({ path: `fields.${i}.default`, code: 'default_not_range' });
     } else if (field.kind === 'color' && !(typeof value === 'string' && HEX_PATTERN.test(value))) {
       issues.push({ path: `fields.${i}.default`, code: 'default_not_color' });
     } else if ((field.kind === 'text' || field.kind === 'select') && typeof value !== 'string') {

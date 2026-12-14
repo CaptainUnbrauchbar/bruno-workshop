@@ -378,13 +378,13 @@ export const CATEGORIES: CategoryTemplate[] = [
       {
         key: 'temp_duese',
         label: 'Düsentemperatur',
-        kind: 'number',
+        kind: 'range',
         unit: '°C',
       },
       {
         key: 'temp_bett',
         label: 'Betttemperatur',
-        kind: 'number',
+        kind: 'range',
         unit: '°C',
       },
     ],

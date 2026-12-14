@@ -917,8 +917,13 @@ const itemForm = {
   spoolWhich: 'Which spool? ',
   spoolListHint: 'Empty spool weight from the list, estimated. Most accurate: weigh an empty spool.',
   spoolListLabel: 'Empty spool weight from the spool list',
+  rangeFrom: 'From',
+  rangeTo: 'To',
+  rangeFromLabel: (label: string) => `${label}, from`,
+  rangeToLabel: (label: string) => `${label}, to (optional)`,
   errors: {
     number: 'Please enter a number',
+    range: 'Please enter a range like 230–250, or a single number',
     color: 'Colour value like #1A1A1A',
     attributeName: 'Please enter a name',
     attributeExists: (key: string) => `“${key}” already exists`,
@@ -967,6 +972,7 @@ const categoryForm = {
   placeholders: {
     text: 'optional',
     number: 'optional, e.g. 1.75',
+    range: 'optional, e.g. 230–250',
     select: 'optional, e.g. one of the values',
     color: 'optional, e.g. #1A1A1A',
   },
@@ -979,6 +985,7 @@ const categoryForm = {
     select: 'Values to tap; free input stays possible.',
     color: 'Colour picker with hex value, e.g. for filament.',
     number: 'Number, with comma or point; optionally with a unit.',
+    range: 'Two numbers, from and to (or just one), e.g. a temperature range; optionally with a unit.',
     text: 'Any text; values already used are suggested.',
   },
   unit: 'Unit',
@@ -998,7 +1005,7 @@ const categoryForm = {
   down: 'Down',
   removeField: 'Remove field',
   remove: 'Remove',
-  kinds: { text: 'Text', number: 'Number', select: 'Choice', color: 'Colour' },
+  kinds: { text: 'Text', number: 'Number', range: 'Range (from–to)', select: 'Choice', color: 'Colour' },
   errors: {
     labelRequired: 'Please enter a label',
     labelLetter: 'The label needs at least one letter',

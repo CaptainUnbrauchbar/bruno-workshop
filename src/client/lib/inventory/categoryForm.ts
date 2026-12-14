@@ -1,6 +1,7 @@
 // State and conversion of the category form. Purely functional so that it is testable without a DOM.
 
 import { DEFAULT_UNITS, MAX_SUMMARY_KEYS, categoryIssues } from '../../../shared/inventory/categories';
+import { formatRange, parseRange } from '../../../shared/inventory/range';
 import { parseNumber } from '../../../shared/inventory/format';
 import type {
   AttributeValue,
@@ -109,7 +110,10 @@ export function deriveFieldKey(label: string, unit = ''): string | null {
 
 /** Key under which the field is stored (fixed or derived). */
 export function fieldKey(draft: FieldDraft): string | null {
-  return draft.fixedKey ?? deriveFieldKey(draft.label, draft.kind === 'number' ? draft.unit : '');
+  return (
+    draft.fixedKey ??
+    deriveFieldKey(draft.label, draft.kind === 'number' || draft.kind === 'range' ? draft.unit : '')
+  );
 }
 
 export function updateField(
@@ -165,6 +169,10 @@ function parseDefault(draft: FieldDraft): { value?: AttributeValue; error?: stri
     const n = parseNumber(text);
     return n === null ? { error: getT().itemForm.errors.number } : { value: n };
   }
+  if (draft.kind === 'range') {
+    const range = parseRange(text, draft.unit.trim() || undefined);
+    return range ? { value: formatRange(range) } : { error: getT().itemForm.errors.range };
+  }
   if (draft.kind === 'color') {
     return isValidHex(text) ? { value: text.toUpperCase() } : { error: getT().itemForm.errors.color };
   }
@@ -200,7 +208,7 @@ export function formToCategory(state: CategoryFormState): {
     }
     const def: FieldDef = { key, label, kind: draft.kind };
     const unit = draft.unit.trim();
-    if (draft.kind === 'number' && unit !== '') def.unit = unit;
+    if ((draft.kind === 'number' || draft.kind === 'range') && unit !== '') def.unit = unit;
     if (draft.kind === 'select') {
       const options = parseOptions(draft.options);
       if (options.length > 0) def.options = options;

@@ -1,6 +1,7 @@
 // Display of attributes: label, unit, formatted value and chips for the card.
 
 import { templateForItem, type CategoryIndex } from '../../../shared/inventory/categories';
+import { displayRange } from '../../../shared/inventory/range';
 import { parseNumber } from '../../../shared/inventory/format';
 import type { AttributeValue, FieldDef, Item } from '../../../shared/inventory/schemas';
 import { getT } from '../../i18n';
@@ -46,6 +47,9 @@ export function attributeLabel(key: string, field?: FieldDef): string {
 /** Value with unit in the format of the language: 1.75 → “1.75 mm” or “1,75 mm”, true → “yes” or “ja”. */
 export function formatAttributeValue(key: string, value: AttributeValue, field?: FieldDef): string {
   if (typeof value === 'boolean') return value ? getT().common.yes : getT().common.no;
+  if (field?.kind === 'range' && value !== '') {
+    return displayRange(value, attributeUnit(key, field), formatNumber);
+  }
   if (typeof value === 'number') {
     const unit = attributeUnit(key, field);
     return unit ? `${formatNumber(value)} ${unit}` : formatNumber(value);

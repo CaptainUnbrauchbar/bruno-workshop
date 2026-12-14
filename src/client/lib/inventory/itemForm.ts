@@ -11,6 +11,7 @@ import {
 } from '../../../shared/inventory/categories';
 import { filamentName, numberAttribute } from '../../../shared/inventory/filament';
 import { parseNumber } from '../../../shared/inventory/format';
+import { formatRange, parseRangeInput } from '../../../shared/inventory/range';
 import { PRICE_MAX } from '../../../shared/inventory/price';
 import { SPOOL_BRANDS, spoolsFor } from '../../../shared/inventory/spools';
 import type {
@@ -293,6 +294,10 @@ function parseFieldValue(field: FieldDef, raw: string): { value?: AttributeValue
     case 'number': {
       const n = parseNumber(text);
       return n === null ? { error: getT().itemForm.errors.number } : { value: n };
+    }
+    case 'range': {
+      const range = parseRangeInput(text, field.unit);
+      return range ? { value: formatRange(range) } : { error: getT().itemForm.errors.range };
     }
     case 'color':
       return isValidHex(text) ? { value: text.toUpperCase() } : { error: getT().itemForm.errors.color };

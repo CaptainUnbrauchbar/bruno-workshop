@@ -238,7 +238,7 @@ else gets 403, without sign-in 401.
   "attributes": {
     "material": "PETG", "hersteller": "eSUN", "farbe_name": "Black", "farbe_hex": "#1A1A1A",
     "durchmesser_mm": 1.75, "nenngewicht_g": 1000, "leergewicht_g": 250, "bruttogewicht_g": 1180,
-    "temp_duese": 240, "temp_bett": 80
+    "temp_duese": "230–250", "temp_bett": "70–80"
   },
   "created_at": "2026-12-11T03:00:25Z",
   "updated_at": "2026-12-11T03:00:25Z",
@@ -248,7 +248,8 @@ else gets 403, without sign-in 401.
 ```
 
 - `item_type`: `part` or `filament`.
-- `attributes`: a flat object with values of type `string | number | boolean`. Keys: lower-case letters, digits
+- `attributes`: a flat object with values of type `string | number | boolean` (a `range` field of the category is
+  always a string such as `"230–250"`, see Categories). Keys: lower-case letters, digits
   and `_`, starting with a letter, the unit as a suffix (`laenge_mm`). At most 50 entries. The keys are German
   (`hersteller` = manufacturer, `farbe_name` = colour, `nenngewicht_g` / `leergewicht_g` / `bruttogewicht_g` =
   nominal / empty / gross weight in g, `zusatz` = variant).
@@ -452,10 +453,18 @@ as chips on the card. Items refer to their category by name (`items.category`, c
 | Field | Meaning |
 | --- | --- |
 | `estimate` | New items are estimated by default (Low / Medium / High) instead of counted |
-| `fields[].kind` | `text`, `number`, `select` (suggestions from `options`, free input stays possible), `color` |
-| `fields[].unit` | Only for `number` |
-| `fields[].default` | Preset of new items, matching the kind (a number, or `#RRGGBB`) |
+| `fields[].kind` | `text`, `number`, `range` (a numeric range, see below), `select` (suggestions from `options`, free input stays possible), `color` |
+| `fields[].unit` | Only for `number` and `range` |
+| `fields[].default` | Preset of new items, matching the kind (a number, a range text such as `"230–250"`, or `#RRGGBB`) |
 | `summary` | Up to 4 keys from `fields` for the chips on the card |
+
+**Ranges.** A field of the kind `range` holds a numeric range, for example the nozzle and bed temperature of a
+filament (`temp_duese`, `temp_bett` in the Filament category). The stored value is a text: `"230–250"` (en dash,
+min ≤ max) or `"240"` when both ends are the same. When you write an item (`POST`, `PATCH`) the server accepts
+a number (`240`), `"240"`, `"230-250"`, `"230 – 250"`, `"230 to 250"`, `"230 bis 250"`, a trailing `°C` and comma
+decimals, swaps a reversed pair, and stores the canonical text; reading always returns the canonical text. Split
+it at the en dash for min and max. Anything else (letters, negative numbers, more than two values, above 10 000)
+is `400` with the field in `details` (`attributes.temp_duese`). One decimal place at most.
 
 - `GET /api/admin/inventory/categories` – all categories alphabetically as `{ "categories": [...] }`.
 - `POST /api/admin/inventory/categories` – create (201). Only `name` is required. Defaults: `item_type` = `part`,

@@ -13,6 +13,7 @@ import {
 } from '../../../shared/inventory/filament';
 import { tokenizeSearch } from '../../../shared/inventory/format';
 import { roundPrice } from '../../../shared/inventory/price';
+import { normalizeRangeAttributes } from '../../../shared/inventory/range';
 import {
   NAME_MAX_LENGTH,
   type Attributes,
@@ -24,7 +25,7 @@ import {
 import type { Msg } from '../../../shared/i18n/api';
 import { notFound, validationError } from '../../lib/errors';
 import { nowIso } from '../common';
-import { ensureCategoryStatement, lookupCategory } from './categories';
+import { ensureCategoryStatement, lookupCategory, lookupCategoryFields } from './categories';
 import {
   IS_LOW_SQL,
   ITEM_COLUMNS,
@@ -162,12 +163,38 @@ function nameForCreate(input: ItemCreate, lang: Language): string {
   return name;
 }
 
+/**
+ * Values of `range` fields of the category: checked and written in the canonical form (`"230–250"`, `"240"`).
+ * An invalid value is a validation error with the field in `details`.
+ */
+async function normalizeRanges(
+  db: D1Database,
+  category: string,
+  attributes: Attributes,
+): Promise<Attributes> {
+  const fields = await lookupCategoryFields(db, category);
+  if (!fields.some((f) => f.kind === 'range')) return attributes;
+  const result = normalizeRangeAttributes(fields, attributes);
+  const [first] = result.invalid;
+  if (first) {
+    throw validationError(
+      (m) => m.inventory.rangeInvalid(first.label),
+      result.invalid.map((field) => ({
+        path: `attributes.${field.key}`,
+        message: (m) => m.inventory.rangeInvalidShort,
+      })),
+    );
+  }
+  return result.attributes;
+}
+
 /** `lang`: language of the request, for the filament name and the default unit. */
 export async function createItem(db: D1Database, input: ItemCreate, lang: Language): Promise<Item> {
   const name = nameForCreate(input, lang);
   await assertLocationExists(db, input.location_id);
 
   let { quantity, attributes } = input;
+  attributes = await normalizeRanges(db, input.category, attributes);
   // Known category: its spelling and unit; an unknown one is created below without fields.
   const category = await lookupCategory(db, input.category);
   const categoryName = category?.name ?? input.category;
@@ -222,7 +249,9 @@ export async function updateItem(db: D1Database, id: number, patch: ItemPatch): 
 
   const itemType = patch.item_type ?? existing.item_type;
   let quantity = patch.quantity ?? existing.quantity;
-  let attributes = patch.attributes ?? existing.attributes;
+  let attributes = patch.attributes
+    ? await normalizeRanges(db, patch.category ?? existing.category, patch.attributes)
+    : existing.attributes;
   let unit = patch.unit ?? existing.unit;
   let stockLevel = patch.stock_level !== undefined ? patch.stock_level : existing.stock_level;
 

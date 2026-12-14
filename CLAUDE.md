@@ -213,8 +213,8 @@ so `git log` and `git blame` reach back to its beginnings.
     the name is changed by hand (`autoName`, button “Automatic”); when editing, only if the name matches the
     rule. Names that differ are deliberate exceptions.
   - **Categories:** items refer to their category by name (`items.category`, case-insensitive), not by ID. A
-    category sets the fields of the form (`fields`: `key`, `label`, `kind` `text|number|select|color`, `unit` for
-    numbers, `options` for select, `default`), the unit of new items, whether new items are estimated
+    category sets the fields of the form (`fields`: `key`, `label`, `kind` `text|number|range|select|color`, `unit` for
+    numbers and ranges, `options` for select, `default`), the unit of new items, whether new items are estimated
     (`estimate`), and up to 4 keys for the chips on the card (`summary`). An item with an unknown category
     creates it without fields. “Filament” and “Sonstiges” are built in: they cannot be renamed or deleted, and
     “Sonstiges” stays the stored value in both languages. Filament categories always have `nenngewicht_g`,
@@ -222,6 +222,11 @@ so `git log` and `git blame` reach back to its beginnings.
     the active language) and must not list them in `fields`. Renaming a category renames it in all its items;
     deleting one moves its items to “Sonstiges” (filament to “Filament”). Removed fields delete no values (they
     then show up as free attributes).
+  - **Ranges:** the kind `range` (`src/shared/inventory/range.ts`, pure) stores a range as the canonical text
+    `"230–250"` (en dash) or `"240"`; the Worker checks and normalises it when an item is written (400 with
+    `details` otherwise), the form has two number inputs, display goes through `displayRange`. The nozzle and bed
+    temperature of filament (`temp_duese`, `temp_bett`) are ranges since migration 0006; the import converts
+    files from before (`upgradeFieldDef`, `upgradeAttributes`).
   - **Attribute keys:** `attributes` is a flat JSON object with values `string | number | boolean`. Keys are
     German, snake_case, without umlauts, the unit as a suffix (`gewinde`, `laenge_mm`, `kraft_kg`, `farbe_hex`,
     `temp_duese`). The keys a category knows are in the table `categories`; free keys are allowed.

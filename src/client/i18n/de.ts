@@ -896,7 +896,12 @@ const itemForm = {
   spoolWhich: 'Welche Spule? ',
   spoolListHint: 'Leergewicht laut Liste, geschätzt. Am genauesten: eine leere Spule wiegen.',
   spoolListLabel: 'Leergewicht laut Spulenliste',
+  rangeFrom: 'Von',
+  rangeTo: 'Bis',
+  rangeFromLabel: (label) => `${label}, von`,
+  rangeToLabel: (label) => `${label}, bis (optional)`,
   errors: {
+    range: 'Bitte einen Bereich wie 230–250 oder eine einzelne Zahl eingeben',
     number: 'Bitte eine Zahl eingeben',
     color: 'Farbwert wie #1A1A1A',
     attributeName: 'Bitte einen Namen angeben',
@@ -945,6 +950,7 @@ const categoryForm = {
   placeholders: {
     text: 'optional',
     number: 'optional, z. B. 1,75',
+    range: 'optional, z. B. 230–250',
     select: 'optional, z. B. einer der Werte',
     color: 'optional, z. B. #1A1A1A',
   },
@@ -957,6 +963,7 @@ const categoryForm = {
     select: 'Werte zum Antippen; freie Eingabe bleibt möglich.',
     color: 'Farbwähler mit Hex-Wert, z. B. für Filament.',
     number: 'Zahl, Komma oder Punkt; optional mit Einheit.',
+    range: 'Zwei Zahlen, von und bis (oder nur eine), z. B. ein Temperaturbereich; optional mit Einheit.',
     text: 'Beliebiger Text; schon benutzte Werte werden vorgeschlagen.',
   },
   unit: 'Einheit',
@@ -976,7 +983,7 @@ const categoryForm = {
   down: 'Nach unten',
   removeField: 'Feld entfernen',
   remove: 'Entfernen',
-  kinds: { text: 'Text', number: 'Zahl', select: 'Auswahl', color: 'Farbe' },
+  kinds: { text: 'Text', number: 'Zahl', range: 'Bereich (von–bis)', select: 'Auswahl', color: 'Farbe' },
   errors: {
     labelRequired: 'Bitte eine Bezeichnung angeben',
     labelLetter: 'Die Bezeichnung braucht mindestens einen Buchstaben',
