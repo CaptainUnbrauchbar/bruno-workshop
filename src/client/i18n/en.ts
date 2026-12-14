@@ -1025,10 +1025,19 @@ const labels = {
     `${plural('en', labels, 'label', 'labels')} · ${plural('en', pages, 'page', 'pages')}`,
   format: 'Format',
   formats: {
-    a4: { name: 'A4 sheet 70 × 37 mm', description: '24 labels (3 × 8), e.g. Avery Zweckform 3475' },
+    a4: { name: 'A4 sheet 70 × 37 mm', description: '24 labels (3 × 8), e.g. Avery Zweckform 3474' },
+    'a4-70x36': {
+      name: 'A4 sheet 70 × 36 mm',
+      description: '24 labels (3 × 8), e.g. Avery Zweckform 3475 or 3490',
+    },
     roll62: { name: 'Label printer 62 × 29 mm', description: 'One label per page, e.g. Brother DK-11209' },
     mini: { name: 'Mini 30 × 15 mm', description: 'Only QR code and number, one label per page' },
   },
+  edgeOffset: 'Printer margin',
+  edgeOffsetHint:
+    'Most printers leave a strip at the edge of the page blank (about 5 mm). The content of all labels is scaled to stay out of it, so that they all look the same.',
+  edgeOffsetInvalid: (max: number) => `Enter a distance from 0 to ${max} mm.`,
+  contentScale: (percent: number) => `Content scaled to ${percent} %`,
   firstFree: 'First free slot',
   firstFreeHint: 'For partly used sheets: tap the slot to start with.',
   slot: (row: number, column: number) => `Row ${row}, column ${column}`,

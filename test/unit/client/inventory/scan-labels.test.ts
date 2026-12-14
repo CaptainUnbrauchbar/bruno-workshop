@@ -7,7 +7,8 @@ import {
   labelUrl,
   paginate,
   parseIdList,
-  cellPadding,
+  clampEdgeOffset,
+  placeContent,
   slotPosition,
 } from '../../../../src/client/lib/inventory/labels';
 import { parseScanText, scanTargetPath } from '../../../../src/client/lib/inventory/scan';
@@ -46,35 +47,67 @@ describe('label formats', () => {
     expect(slotPosition(a4, 23)).toEqual({ top: 259.5, left: 140 });
   });
 
-  it('A4 sheet: content at the edge of the page keeps out of the strip the printer leaves blank', () => {
-    const a4 = labelFormat('a4');
-    const content = (index: number) => {
-      const { top, left } = slotPosition(a4, index);
-      const pad = cellPadding(a4, index, 2.5);
-      return {
-        top: top + pad.top,
-        left: left + pad.left,
-        right: a4.pageWidth - (left + a4.width - pad.right),
-        bottom: a4.pageHeight - (top + a4.height - pad.bottom),
-      };
-    };
-    // Corners and edges: at least `safeInset` from every side of the page.
-    for (const index of [0, 2, 21, 23, 1, 22, 9, 11]) {
-      const c = content(index);
-      expect(Math.min(c.top, c.left, c.right, c.bottom)).toBeGreaterThanOrEqual(a4.safeInset - 1e-9);
-    }
-    // Cells inside keep the ordinary padding.
-    expect(cellPadding(a4, 4, 2.5)).toEqual({ top: 2.5, right: 2.5, bottom: 2.5, left: 2.5 });
+  it('A4 sheet 70 × 36 mm (Avery 3475, 3490): measured grid, 4 mm above, 5 mm below, 1 mm trimmed at the sides', () => {
+    const f = labelFormat('a4-70x36');
+    expect(f.columns * f.width).toBe(f.pageWidth);
+    expect(slotPosition(f, 0)).toEqual({ top: 4, left: 0 });
+    expect(slotPosition(f, 4)).toEqual({ top: 40, left: 70 });
+    expect(slotPosition(f, 23)).toEqual({ top: 256, left: 140 });
+    expect(f.pageHeight - (f.marginTop + f.rows * f.height)).toBe(5);
+    expect(f.sideTrim).toBe(1);
   });
 
-  it('label printer and mini: no extra padding (they print to the edge)', () => {
-    expect(cellPadding(labelFormat('roll62'), 0, 1.8)).toEqual({
-      top: 1.8,
-      right: 1.8,
-      bottom: 1.8,
-      left: 1.8,
-    });
-    expect(cellPadding(labelFormat('mini'), 0, 1)).toEqual({ top: 1, right: 1, bottom: 1, left: 1 });
+  it('printer margin: every label gets the same scale and stays out of the blank strip', () => {
+    for (const id of ['a4', 'a4-70x36'] as const) {
+      const f = labelFormat(id);
+      const padding = 2.5;
+      const offset = 5.5;
+      const { scale, at } = placeContent(f, padding, offset);
+      expect(scale).toBeLessThan(1);
+      const w = (f.width - 2 * padding) * scale;
+      const h = (f.height - 2 * padding) * scale;
+      for (let i = 0; i < f.columns * f.rows; i++) {
+        const { top, left } = slotPosition(f, i);
+        const p = at(i);
+        expect(left + p.left).toBeGreaterThanOrEqual(offset - 1e-9);
+        expect(top + p.top).toBeGreaterThanOrEqual(offset - 1e-9);
+        expect(left + p.left + w).toBeLessThanOrEqual(f.pageWidth - offset + 1e-9);
+        expect(top + p.top + h).toBeLessThanOrEqual(f.pageHeight - offset + 1e-9);
+      }
+    }
+  });
+
+  it('printer margin: the 70 × 36 mm sheet only has to scale for the sides', () => {
+    const f = labelFormat('a4-70x36');
+    // Left column: the label starts at 1 mm, the content at 5.5 mm and ends 2.5 mm before 70 mm → 62 of 65 mm.
+    expect(placeContent(f, 2.5, 5.5).scale).toBeCloseTo(62 / 65, 10);
+    // Middle label: centred in its label, so the content is where it would be without a margin (scaled).
+    const middle = placeContent(f, 2.5, 5.5).at(1);
+    expect(middle.left).toBeCloseTo((70 - (62 / 65) * 65) / 2, 10);
+    // The label sits at the sheet's edge and not at the printer's: the first label is shifted inward by 0.5 mm.
+    expect(placeContent(f, 2.5, 5.5).at(0).left).toBeCloseTo(5.5, 10);
+  });
+
+  it('printer margin: no margin → no scaling (but the trimmed 1 mm of the sheet); a larger one scales more', () => {
+    expect(placeContent(labelFormat('a4'), 2.5, 0).scale).toBe(1);
+    const f = labelFormat('a4-70x36');
+    expect(placeContent(f, 2.5, 0).scale).toBeCloseTo(64 / 65, 10);
+    expect(placeContent(f, 2.5, 8).scale).toBeLessThan(placeContent(f, 2.5, 5.5).scale);
+  });
+
+  it('printer margin: single-label formats are not scaled and the content sits at the padding', () => {
+    const roll = placeContent(labelFormat('roll62'), 1.8, 5.5);
+    expect(roll.scale).toBe(1);
+    expect(roll.at(0).left).toBeCloseTo(1.8, 10);
+    expect(roll.at(0).top).toBeCloseTo(1.8, 10);
+    expect(placeContent(labelFormat('mini'), 1, 5.5).scale).toBe(1);
+  });
+
+  it('setting: steps of 0.5 mm between 0 and the maximum, otherwise the default', () => {
+    expect(clampEdgeOffset(5.3)).toBe(5.5);
+    expect(clampEdgeOffset(-2)).toBe(0);
+    expect(clampEdgeOffset(99)).toBe(15);
+    expect(clampEdgeOffset(Number.NaN)).toBe(5.5);
   });
 
   it('label printer and mini: one label per page at label size', () => {
@@ -86,7 +119,7 @@ describe('label formats', () => {
 
   it('unknown format → A4', () => {
     expect(labelFormat('quatsch').id).toBe('a4');
-    expect(LABEL_FORMATS.map((f) => f.id)).toEqual(['a4', 'roll62', 'mini']);
+    expect(LABEL_FORMATS.map((f) => f.id)).toEqual(['a4', 'a4-70x36', 'roll62', 'mini']);
   });
 });
 

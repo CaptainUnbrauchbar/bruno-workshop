@@ -1003,13 +1003,22 @@ const labels = {
     `${plural('de', labels, 'Etikett', 'Etiketten')} · ${plural('de', pages, 'Seite', 'Seiten')}`,
   format: 'Format',
   formats: {
-    a4: { name: 'A4-Bogen 70 × 37 mm', description: '24 Etiketten (3 × 8), z. B. Avery Zweckform 3475' },
+    a4: { name: 'A4-Bogen 70 × 37 mm', description: '24 Etiketten (3 × 8), z. B. Avery Zweckform 3474' },
+    'a4-70x36': {
+      name: 'A4-Bogen 70 × 36 mm',
+      description: '24 Etiketten (3 × 8), z. B. Avery Zweckform 3475 oder 3490',
+    },
     roll62: {
       name: 'Etikettendrucker 62 × 29 mm',
       description: 'Ein Etikett pro Seite, z. B. Brother DK-11209',
     },
     mini: { name: 'Mini 30 × 15 mm', description: 'Nur QR-Code und Nummer, ein Etikett pro Seite' },
   },
+  edgeOffset: 'Druckerrand',
+  edgeOffsetHint:
+    'Die meisten Drucker lassen am Seitenrand einen Streifen frei (etwa 5 mm). Der Inhalt aller Etiketten wird so skaliert, dass er außerhalb bleibt – dann sehen alle gleich aus.',
+  edgeOffsetInvalid: (max: number) => `Gib einen Abstand von 0 bis ${max} mm ein.`,
+  contentScale: (percent: number) => `Inhalt auf ${percent} % skaliert`,
   firstFree: 'Erstes freies Feld',
   firstFreeHint: 'Für angebrochene Bögen: Tippe auf das Feld, mit dem es losgehen soll.',
   slot: (row, column) => `Zeile ${row}, Spalte ${column}`,

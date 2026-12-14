@@ -1,6 +1,6 @@
 // Labels: formats in mm, page layout and QR content. Purely functional so that it is testable without a DOM.
 
-export type LabelFormatId = 'a4' | 'roll62' | 'mini';
+export type LabelFormatId = 'a4' | 'a4-70x36' | 'roll62' | 'mini';
 
 /** Name and description are in the dictionary (`labels.formats`). */
 export interface LabelFormat {
@@ -18,11 +18,8 @@ export interface LabelFormat {
   marginLeft: number;
   /** Only QR and number (too small for text). */
   compact: boolean;
-  /**
-   * Distance from the page edge in mm up to which an ordinary printer prints nothing (about 5 mm). Content of
-   * labels at the edge of a sheet keeps this distance; 0 for roll printers, which print to the edge.
-   */
-  safeInset: number;
+  /** Cut off the outer edge of the left and right column (mm): the label does not reach the edge of the sheet. */
+  sideTrim: number;
 }
 
 export const LABEL_FORMATS: readonly LabelFormat[] = [
@@ -37,7 +34,22 @@ export const LABEL_FORMATS: readonly LabelFormat[] = [
     marginTop: 0.5,
     marginLeft: 0,
     compact: false,
-    safeInset: 5.5,
+    sideTrim: 0,
+  },
+  {
+    // Avery Zweckform 3475, 3490 (measured): 70 × 36 mm cells without gaps, 4 mm above and 5 mm below; the outer
+    // 1 mm of the left and right column is the sheet's margin and carries no label.
+    id: 'a4-70x36',
+    width: 70,
+    height: 36,
+    pageWidth: 210,
+    pageHeight: 297,
+    columns: 3,
+    rows: 8,
+    marginTop: 4,
+    marginLeft: 0,
+    compact: false,
+    sideTrim: 1,
   },
   {
     id: 'roll62',
@@ -50,7 +62,7 @@ export const LABEL_FORMATS: readonly LabelFormat[] = [
     marginTop: 0,
     marginLeft: 0,
     compact: false,
-    safeInset: 0,
+    sideTrim: 0,
   },
   {
     id: 'mini',
@@ -63,7 +75,7 @@ export const LABEL_FORMATS: readonly LabelFormat[] = [
     marginTop: 0,
     marginLeft: 0,
     compact: true,
-    safeInset: 0,
+    sideTrim: 0,
   },
 ];
 
@@ -96,23 +108,76 @@ export function slotPosition(format: LabelFormat, index: number): { top: number;
   return { top: format.marginTop + row * format.height, left: format.marginLeft + column * format.width };
 }
 
+/** Default of the setting “printer margin”: the strip at the page edge an ordinary printer leaves blank. */
+export const DEFAULT_EDGE_OFFSET = 5.5;
+export const MAX_EDGE_OFFSET = 15;
+
+/** A valid setting: from 0 to `MAX_EDGE_OFFSET`, in steps of 0.5 mm. */
+export function clampEdgeOffset(value: number): number {
+  if (!Number.isFinite(value)) return DEFAULT_EDGE_OFFSET;
+  return Math.min(MAX_EDGE_OFFSET, Math.max(0, Math.round(value * 2) / 2));
+}
+
+export interface ContentPlacement {
+  /** Scale of the content of every label (≤ 1): the same for all, so that the labels look alike. */
+  scale: number;
+  /** Position of the scaled content in the cell in mm, for the cell with this index. */
+  at: (index: number) => { left: number; top: number };
+}
+
 /**
- * Padding of a cell per side in mm: `padding`, but at the edge of the page at least as much as it takes to keep
- * the content out of the strip the printer leaves blank (`safeInset`). Free cells count, too, so a label sits
- * the same way whether the sheet is new or partly used.
+ * Where the content of a label goes. The content is laid out in a box of the cell minus `padding` on each side
+ * and then scaled, so that it stays inside the printable area (`offset` mm from every edge of the page) in
+ * **every** cell – the scale is the smallest one any cell needs, which keeps all labels the same size. Each box
+ * sits in the middle of its label (the part of the cell that is really a label: `sideTrim`), shifted inward
+ * only as far as the printable area demands. Single-label formats have no margin to keep.
  */
-export function cellPadding(
-  format: LabelFormat,
-  index: number,
-  padding: number,
-): { top: number; right: number; bottom: number; left: number } {
-  const { top, left } = slotPosition(format, index);
-  const edge = (distance: number) => Math.max(padding, format.safeInset - distance);
+export function placeContent(format: LabelFormat, padding: number, offset: number): ContentPlacement {
+  const inset = slotsPerPage(format) > 1 ? Math.max(0, offset) : 0;
+  const boxWidth = format.width - 2 * padding;
+  const boxHeight = format.height - 2 * padding;
+  const area = (index: number) => {
+    const { top, left } = slotPosition(format, index);
+    const column = index % format.columns;
+    const labelLeft = left + (column === 0 ? format.sideTrim : 0);
+    const labelRight = left + format.width - (column === format.columns - 1 ? format.sideTrim : 0);
+    return {
+      top,
+      left,
+      labelLeft,
+      labelRight,
+      labelTop: top,
+      labelBottom: top + format.height,
+      x0: Math.max(labelLeft + padding, inset),
+      x1: Math.min(labelRight - padding, format.pageWidth - inset),
+      y0: Math.max(top + padding, inset),
+      y1: Math.min(top + format.height - padding, format.pageHeight - inset),
+    };
+  };
+  let scale = 1;
+  for (let i = 0; i < slotsPerPage(format); i++) {
+    const a = area(i);
+    scale = Math.min(scale, (a.x1 - a.x0) / boxWidth, (a.y1 - a.y0) / boxHeight);
+  }
+  scale = Math.max(0.1, scale);
+  const clamp = (value: number, min: number, max: number) =>
+    Math.min(Math.max(value, min), Math.max(min, max));
   return {
-    top: edge(top),
-    left: edge(left),
-    right: edge(format.pageWidth - left - format.width),
-    bottom: edge(format.pageHeight - top - format.height),
+    scale,
+    at: (index) => {
+      const a = area(index);
+      const x = clamp(
+        (a.labelLeft + a.labelRight) / 2 - (scale * boxWidth) / 2,
+        a.x0,
+        a.x1 - scale * boxWidth,
+      );
+      const y = clamp(
+        (a.labelTop + a.labelBottom) / 2 - (scale * boxHeight) / 2,
+        a.y0,
+        a.y1 - scale * boxHeight,
+      );
+      return { left: x - a.left, top: y - a.top };
+    },
   };
 }
 
