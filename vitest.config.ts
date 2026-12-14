@@ -4,7 +4,7 @@ import { defineConfig } from 'vitest/config';
 
 const fromRoot = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 
-// Tests laufen mit festen Einstellungen (Standard des Repos), unabhängig von app.config.local.json.
+// Tests run with fixed settings (the defaults of the repo), independent of app.config.local.json.
 const define = {
   __APP_CONFIG__: JSON.stringify({
     language: 'en',
@@ -19,12 +19,12 @@ export default defineConfig({
   test: {
     projects: [
       {
-        // Reine Logik aus src/shared/ und DOM-freie Client-Logik – schnell in Node.
+        // Pure logic from src/shared/ and DOM-free client logic – fast in Node.
         define,
         test: { name: 'unit', include: ['test/unit/**/*.test.ts'], environment: 'node' },
       },
       {
-        // API-Integrationstests im Workers-Runtime (workerd) mit lokaler D1/R2.
+        // API integration tests in the Workers runtime (workerd) with a local D1 and R2.
         define,
         plugins: [
           cloudflareTest(async () => ({

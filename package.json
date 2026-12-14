@@ -4,7 +4,7 @@
   "private": true,
   "license": "MIT",
   "type": "module",
-  "description": "Druckwarteschlange: Druckaufträge für 3D- und Papierdrucker auf Cloudflare Workers, D1 und R2",
+  "description": "Print Queue: print jobs for 3D and paper printers, with a workshop inventory, on Cloudflare Workers, D1 and R2",
   "scripts": {
     "dev": "npm run db:migrate && vite",
     "build": "tsc -b && vite build",

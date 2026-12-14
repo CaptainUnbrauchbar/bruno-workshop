@@ -1,10 +1,10 @@
-// App-Icons aus public/icon.svg erzeugen: `npm run pwa-assets` (färbt das SVG vorher per scripts/icons.ts in der
-// Akzentfarbe aus app.config.ts; Ergebnis wird eingecheckt).
+// Generates the app icons from public/icon.svg: `npm run pwa-assets` (colours the SVG first through scripts/icons.ts
+// in the accent colour of app.config.ts; the result is checked in).
 import { defineConfig, minimal2023Preset } from '@vite-pwa/assets-generator/config';
 import { accentHex } from './scripts/accent.ts';
 import { loadAppConfig } from './scripts/load-app-config.ts';
 
-// Maskierbare Icons und Apple-Touch-Icon bekommen die Akzentfarbe als Hintergrund statt Weiß.
+// Maskable icons and the Apple touch icon get the accent colour as their background instead of white.
 const background = { fit: 'contain', background: accentHex(loadAppConfig().accentColor) } as const;
 
 export default defineConfig({

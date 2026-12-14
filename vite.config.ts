@@ -8,14 +8,14 @@ import { escapeHtml, instanceConfig } from './scripts/app-config.ts';
 import { loadAppConfig } from './scripts/load-app-config.ts';
 import { INSTALL_TEXTS, appNamesFor } from './src/shared/i18n/appNames.ts';
 
-// app.config.ts samt app.config.local.json bzw. APP_CONFIG_JSON (siehe README, „Anpassen“).
+// app.config.ts together with app.config.local.json or APP_CONFIG_JSON (see README, “Configure”).
 const appConfig = loadAppConfig();
 const instance = instanceConfig(appConfig);
-// Manifest und index.html in der Standardsprache der Instanz (die App selbst folgt der Wahl im Konto).
+// Manifest and index.html in the default language of the instance (the app itself follows the account's choice).
 const names = appNamesFor(instance, instance.language);
 const install = INSTALL_TEXTS[instance.language];
 
-// Hintergrund der App (stone-100).
+// Background of the app (stone-100).
 const BACKGROUND = '#f5f5f4';
 
 // The inventory section is for admins only, and friends should not download it. Its pages are lazy chunks; but
@@ -56,19 +56,20 @@ const inventoryChunks: Plugin = {
 };
 
 export default defineConfig({
-  // Sprache und Namen für Client und Worker (src/shared/i18n/instance.ts).
+  // Language and names for client and Worker (src/shared/i18n/instance.ts).
   define: { __APP_CONFIG__: JSON.stringify(instance) },
   server: {
-    // 5173 belegt die Inventar-App; beide sollen gleichzeitig laufen können (Filamentauswahl).
+    // Not Vite's default 5173, which the former inventory-app used while both apps ran side by side; the docs
+    // refer to 5174.
     port: 5174,
-    // Handy-Test über einen Cloudflare-Quick-Tunnel (HTTPS, siehe docs/DEPLOY.md).
+    // Testing on a phone through a Cloudflare quick tunnel (HTTPS, see docs/DEPLOY.md).
     allowedHosts: ['.trycloudflare.com'],
   },
   preview: { port: 5174 },
   plugins: [
     {
-      // Aus app.config.ts: Sprache, App-Name als Seitentitel, Beschreibung, Akzentfarbe als CSS-Variablen
-      // (index.css macht daraus die Tailwind-Farbe `accent`).
+      // From app.config.ts: language, the app name as the page title, description, the accent colour as CSS
+      // variables (index.css turns them into the Tailwind colour `accent`).
       name: 'app-config',
       transformIndexHtml: (html) => ({
         html: html
@@ -87,7 +88,7 @@ export default defineConfig({
     inventoryChunks,
     VitePWA({
       registerType: 'prompt',
-      // Registrierung übernimmt UpdatePrompt (virtual:pwa-register/react).
+      // UpdatePrompt takes care of the registration (virtual:pwa-register/react).
       injectRegister: false,
       includeAssets: ['favicon.ico', 'apple-touch-icon-180x180.png', 'icon.svg'],
       manifest: {
@@ -122,7 +123,7 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html}'],
-        // three.js (3D-Vorschau) nicht vorab laden; beim ersten Öffnen landet es im Laufzeit-Cache.
+        // three.js (3D preview) is not precached; it lands in the runtime cache when first opened.
         // The zxing WASM of the scanner (about 1 MB) likewise: loaded when needed, then cached at runtime.
         globIgnores: ['**/assets/three-*.js', '**/assets/ModelViewer-*.js', '**/*.wasm'],
         // The chunks of the inventory section stay out of the precache (see inventoryChunks above).
@@ -132,14 +133,14 @@ export default defineConfig({
             warnings: [],
           }),
         ],
-        // Push-Benachrichtigungen (push, notificationclick) – public/push-sw.js
+        // Push notifications (push, notificationclick) – public/push-sw.js
         importScripts: ['/push-sw.js'],
         navigateFallback: '/index.html',
         navigateFallbackDenylist: [/^\/api\//],
         cleanupOutdatedCaches: true,
         runtimeCaching: [
           {
-            // Offline lesen: Listen kommen aus dem Netz, nach 3 s oder offline aus dem Cache.
+            // Reading offline: the lists come from the network, after 3 s or offline from the cache.
             urlPattern: ({ url, request }) =>
               request.method === 'GET' && /^\/api\/(jobs|admin\/jobs)$/.test(url.pathname),
             handler: 'NetworkFirst',
@@ -198,7 +199,7 @@ export default defineConfig({
             },
           },
           {
-            // Nur Fotos (Dateiname .webp/.jpg) cachen, keine großen STL-Dateien; dazu Spulenfotos aus dem Inventar.
+            // Cache only photos (file name .webp/.jpg), no large STL files; plus the spool photos of the inventory.
             urlPattern: ({ url }) =>
               /^\/api\/files\/\d+\/.+\.(webp|jpg)$/i.test(url.pathname) ||
               /^\/api\/filaments\/\d+\/image\//.test(url.pathname),

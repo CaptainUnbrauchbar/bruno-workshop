@@ -1,6 +1,6 @@
-// Lokale D1 und lokale Dateien (R2) löschen, Migrationen anwenden und Beispieldaten laden.
-// Plattformübergreifend (Windows/macOS/Linux): ruft wrangler direkt über Node auf, ohne Shell.
-// Achtung: Der Dev-Server (`npm run dev`) sollte dabei nicht laufen, da er die DB-Datei offen hält.
+// Deletes the local D1 and the local files (R2), applies the migrations and loads the sample data.
+// Cross-platform (Windows/macOS/Linux): calls wrangler directly through Node, without a shell.
+// Careful: the dev server (`npm run dev`) should not be running, because it keeps the database file open.
 
 import { spawnSync } from 'node:child_process';
 import { existsSync, rmSync } from 'node:fs';

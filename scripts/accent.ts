@@ -1,5 +1,5 @@
-// Akzentfarbe aus app.config.ts, nur zur Build-Zeit (Node): vite.config.ts schreibt die Tailwind-Palette als
-// CSS-Variablen in index.html, scripts/icons.ts und pwa-assets.config.ts färben damit das App-Icon.
+// Accent colour from app.config.ts, at build time only (Node): vite.config.ts writes the Tailwind palette as CSS
+// variables into index.html; scripts/icons.ts and pwa-assets.config.ts colour the app icon with it.
 import colors from 'tailwindcss/colors';
 
 /** Bunte Tailwind-Paletten; Grautöne fehlen, weil sie sich vom grauen Hintergrund nicht abheben. */
