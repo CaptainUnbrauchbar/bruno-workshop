@@ -1,9 +1,0 @@
-# Lokale Secrets und Variablen. Kopieren nach .dev.vars (wird nicht eingecheckt).
-# Lokal ohne Anmeldung arbeiten:
-AUTH_DISABLED=true
-# Pflicht-Secrets laut wrangler.jsonc (lokal nur nötig, wenn AUTH_DISABLED nicht gesetzt ist; sonst warnt
-# Wrangler beim Start, dass sie fehlen):
-APP_PASSWORD=1234-bitte-aendern
-# Mindestens 32 Zeichen. Erzeugen: node -e "console.log(crypto.randomBytes(32).toString('base64url'))"
-SESSION_SECRET=nur-lokal-bitte-durch-zufallswert-ersetzen
-# API-Tokens für Skripte und KI-Agenten legst du in der App an (Mehr › Für Skripte und KI-Agenten).
