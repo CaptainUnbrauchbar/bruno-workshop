@@ -1,24 +1,12 @@
 // Colour choice for filament: the system colour picker, a hex field and quick colours.
 
-import { useT, type Messages } from '../../i18n';
+import { useRef } from 'react';
+import { Pipette } from 'lucide-react';
+import { useT } from '../../i18n';
 import { isValidHex } from '../../lib/inventory/attributes';
 import { cn } from '../../lib/cn';
+import { QUICK_COLORS, isCustomColor } from '../../lib/inventory/colors';
 import { ColorSwatch } from './ColorSwatch';
-
-// Names in the active language: a quick colour pre-fills `farbe_name`, which then appears in the filament name.
-const QUICK_COLORS: { name: keyof Messages['colors']['names']; hex: string }[] = [
-  { name: 'black', hex: '#1A1A1A' },
-  { name: 'white', hex: '#F5F5F5' },
-  { name: 'grey', hex: '#9E9E9E' },
-  { name: 'natural', hex: '#EFE6D2' },
-  { name: 'red', hex: '#D32F2F' },
-  { name: 'orange', hex: '#F57C00' },
-  { name: 'yellow', hex: '#FBC02D' },
-  { name: 'green', hex: '#388E3C' },
-  { name: 'blue', hex: '#1976D2' },
-  { name: 'purple', hex: '#7B1FA2' },
-  { name: 'brown', hex: '#6D4C41' },
-];
 
 interface ColorFieldProps {
   id: string;
@@ -33,6 +21,8 @@ interface ColorFieldProps {
 export function ColorField({ id, value, invalid, onChange, onPickNamed, describedBy }: ColorFieldProps) {
   const t = useT();
   const valid = isValidHex(value);
+  const custom = isCustomColor(value);
+  const pickerRef = useRef<HTMLInputElement>(null);
   return (
     <div>
       <div className="flex gap-2">
@@ -62,7 +52,7 @@ export function ColorField({ id, value, invalid, onChange, onPickNamed, describe
           }}
         />
       </div>
-      <div className="mt-2 flex flex-wrap gap-1.5" role="group" aria-label={t.colors.quick}>
+      <div className="relative mt-2 flex flex-wrap gap-1.5" role="group" aria-label={t.colors.quick}>
         {QUICK_COLORS.map((color) => (
           <button
             key={color.hex}
@@ -82,6 +72,35 @@ export function ColorField({ id, value, invalid, onChange, onPickNamed, describe
             <ColorSwatch color={color.hex} className="size-7" />
           </button>
         ))}
+        <button
+          type="button"
+          title={t.colors.custom}
+          aria-label={t.colors.custom}
+          aria-pressed={custom}
+          onClick={() => pickerRef.current?.click()}
+          className={cn(
+            'relative flex size-10 items-center justify-center rounded-full',
+            custom && 'ring-2 ring-accent-500',
+          )}
+        >
+          <ColorSwatch color={custom ? value : undefined} className="size-7" />
+          <Pipette
+            aria-hidden="true"
+            className={cn(
+              'absolute size-4',
+              custom ? 'text-white mix-blend-difference' : 'text-stone-700 dark:text-stone-200',
+            )}
+          />
+        </button>
+        <input
+          ref={pickerRef}
+          type="color"
+          tabIndex={-1}
+          aria-hidden="true"
+          className="pointer-events-none absolute size-0 opacity-0"
+          value={custom ? value.toLowerCase() : '#000000'}
+          onChange={(e) => onChange(e.target.value.toUpperCase())}
+        />
       </div>
     </div>
   );

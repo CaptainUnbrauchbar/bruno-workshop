@@ -830,6 +830,7 @@ const combobox = {
 
 const colors = {
   pick: 'Pick a colour',
+  custom: 'Choose your own colour',
   quick: 'Quick colours',
   names: {
     black: 'Black',
