@@ -26,7 +26,7 @@ const schrauben: Category = {
 };
 
 describe('deriveFieldKey', () => {
-  it('bildet Keys aus Bezeichnung und Einheit', () => {
+  it('builds keys from label and unit', () => {
     expect(deriveFieldKey('Länge', 'mm')).toBe('laenge_mm');
     expect(deriveFieldKey('Länge (mm)', 'mm')).toBe('laenge_mm');
     expect(deriveFieldKey('Haftkraft', 'kg')).toBe('haftkraft_kg');
@@ -36,7 +36,7 @@ describe('deriveFieldKey', () => {
     expect(deriveFieldKey('123')).toBeNull();
   });
 
-  it('gespeicherte Felder behalten ihren Key, Einheit nur bei Zahlen', () => {
+  it('stored fields keep their key, unit only for numbers', () => {
     expect(
       fieldKey(newFieldDraft({ fixedKey: 'laenge_mm', label: 'Gesamtlänge', unit: 'cm', kind: 'number' })),
     ).toBe('laenge_mm');
@@ -46,7 +46,7 @@ describe('deriveFieldKey', () => {
 });
 
 describe('categoryToForm / formToCategory', () => {
-  it('ergibt unverändert gespeichert dieselbe Kategorie', () => {
+  it('saved unchanged gives the same category', () => {
     const { payload, errors } = formToCategory(categoryToForm(schrauben));
     expect(errors).toEqual({});
     expect(payload).toEqual({
@@ -59,22 +59,22 @@ describe('categoryToForm / formToCategory', () => {
     });
   });
 
-  it('behält die Reihenfolge der Karten-Chips und hängt neue hinten an', () => {
+  it('keeps the order of the card chips and appends new ones at the end', () => {
     let state = categoryToForm(schrauben);
     const norm = state.fields.find((f) => f.fixedKey === 'norm')!;
     const kopf = state.fields.find((f) => f.fixedKey === 'kopfform')!;
-    state = toggleSummary(state, kopf.id); // entfernen
-    state = toggleSummary(state, norm.id); // hinzufügen
+    state = toggleSummary(state, kopf.id); // remove
+    state = toggleSummary(state, norm.id); // add
     expect(formToCategory(state).payload.summary).toEqual(['gewinde', 'laenge_mm', 'material', 'norm']);
   });
 
-  it('höchstens vier Felder auf der Karte', () => {
+  it('at most four fields on the card', () => {
     const state = categoryToForm(schrauben);
     const norm = state.fields.find((f) => f.fixedKey === 'norm')!;
     expect(toggleSummary(state, norm.id)).toBe(state);
   });
 
-  it('neues Feld: Key aus Bezeichnung, Auswahlwerte und Vorbelegung', () => {
+  it('new field: key from label, options and preset', () => {
     let state: CategoryFormState = { ...emptyCategoryForm('part', 'Kabel'), unit: 'm' };
     const querschnitt = newFieldDraft({
       label: 'Querschnitt',
@@ -100,7 +100,7 @@ describe('categoryToForm / formToCategory', () => {
     });
   });
 
-  it('meldet fehlenden Namen, leere Bezeichnung, doppelte Keys und falsche Vorbelegung', () => {
+  it('reports missing name, empty label, duplicate keys and wrong preset', () => {
     const a = newFieldDraft({ label: 'Länge', kind: 'number', unit: 'mm' });
     const b = newFieldDraft({ label: 'Länge (mm)', kind: 'text' });
     const c = newFieldDraft({ label: '  ' });
@@ -114,7 +114,7 @@ describe('categoryToForm / formToCategory', () => {
     });
   });
 
-  it('Filament: Einheit g, nie geschätzt, Gewichtsfelder sind fest eingebaut', () => {
+  it('filament: unit g, never estimated, weight fields are built in', () => {
     const leer = newFieldDraft({ label: 'Leergewicht', kind: 'number', unit: 'g' });
     const state = { ...emptyCategoryForm('filament', 'Proben'), unit: 'Stk', estimate: true, fields: [leer] };
     const { payload, errors } = formToCategory(state);
@@ -123,23 +123,23 @@ describe('categoryToForm / formToCategory', () => {
   });
 });
 
-describe('Felder bearbeiten', () => {
+describe('editing fields', () => {
   const state = categoryToForm(schrauben);
   const [first, second] = state.fields;
 
-  it('verschiebt Felder und bleibt an den Rändern stehen', () => {
+  it('moves fields and stops at the edges', () => {
     const moved = moveField(state, first!.id, 1);
     expect(moved.fields.slice(0, 2).map((f) => f.fixedKey)).toEqual(['laenge_mm', 'gewinde']);
     expect(moveField(state, first!.id, -1)).toBe(state);
   });
 
-  it('entfernt Felder samt Karten-Chip', () => {
+  it('removes fields together with their card chip', () => {
     const removed = removeField(state, first!.id);
     expect(removed.fields).toHaveLength(state.fields.length - 1);
     expect(formToCategory(removed).payload.summary).toEqual(['laenge_mm', 'kopfform', 'material']);
   });
 
-  it('ändert einzelne Angaben', () => {
+  it('changes single entries', () => {
     const changed = updateField(state, second!.id, { label: 'Gesamtlänge' });
     expect(formToCategory(changed).payload.fields[1]).toMatchObject({
       key: 'laenge_mm',
@@ -147,7 +147,7 @@ describe('Felder bearbeiten', () => {
     });
   });
 
-  it('parseOptions: eine pro Zeile, ohne leere und doppelte', () => {
+  it('parseOptions: one per line, without empty and duplicate ones', () => {
     expect(parseOptions(' M3 \n\nM4\nm3\n')).toEqual(['M3', 'M4']);
   });
 });

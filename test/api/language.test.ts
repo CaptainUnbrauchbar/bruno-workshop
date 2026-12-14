@@ -1,4 +1,4 @@
-// Sprache: Fehlertexte nach Accept-Language, eigene Sprache je Konto (PATCH /api/auth/me).
+// Language: error texts by Accept-Language, a language of its own per account (PATCH /api/auth/me).
 import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 import type { ApiTokenCreated, AuthStatus, ErrorResponse } from '../../src/shared/schemas';
@@ -12,8 +12,8 @@ const setLanguage = (cookie: string, language: unknown, init: { token?: string }
     body: { language },
   });
 
-describe('Fehlertexte', () => {
-  it('folgen Accept-Language, sonst der Standardsprache der Instanz', async () => {
+describe('error texts', () => {
+  it('follow Accept-Language, otherwise the default language of the instance', async () => {
     const message = async (acceptLanguage?: string) => {
       const res = await call('/api/auth/login', {
         method: 'POST',
@@ -32,7 +32,7 @@ describe('Fehlertexte', () => {
     expect(fallback.code).toBe('unauthorized');
   });
 
-  it('Prüffehler der Schemas kommen übersetzt, auch in details', async () => {
+  it('validation errors of the schemas come translated, in details too', async () => {
     const cookie = await loginAs('max');
     const res = await call('/api/jobs', {
       method: 'POST',
@@ -57,7 +57,7 @@ describe('Fehlertexte', () => {
 });
 
 describe('PATCH /api/auth/me', () => {
-  it('speichert die eigene Sprache, null = Standard der Instanz', async () => {
+  it('stores the own language, null = default of the instance', async () => {
     const cookie = await loginAs('lea');
     const res = await setLanguage(cookie, 'de');
     expect(res.status).toBe(200);
@@ -68,7 +68,7 @@ describe('PATCH /api/auth/me', () => {
       default_language: 'en',
     });
     expect((await json<AuthStatus>(await call('/api/auth/me', { cookie }))).language).toBe('de');
-    // Auch der Login liefert die gespeicherte Sprache, damit das neue Gerät sie gleich übernimmt.
+    // The sign-in returns the stored language too, so that a new device takes it over at once.
     expect((await json<AuthStatus>(await loginRequest('Lea', '2222'))).language).toBe('de');
 
     expect((await json<AuthStatus>(await setLanguage(cookie, null))).language).toBeNull();
@@ -78,7 +78,7 @@ describe('PATCH /api/auth/me', () => {
     expect(row?.language).toBeNull();
   });
 
-  it('nur bekannte Sprachen, nur mit Session, nicht mit API-Token', async () => {
+  it('known languages only, with a session only, not with an API token', async () => {
     const cookie = await loginAs('max');
     expect((await setLanguage(cookie, 'fr')).status).toBe(400);
     expect((await call('/api/auth/me', { method: 'PATCH', body: { language: 'de' } })).status).toBe(401);

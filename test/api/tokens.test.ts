@@ -1,4 +1,4 @@
-// Persönliche API-Tokens: anlegen, nutzen (Bearer, ohne CSRF), widerrufen.
+// Personal API tokens: create, use (Bearer, without CSRF), revoke.
 import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 import type { ApiToken, ApiTokenCreated, AuthStatus, JobList } from '../../src/shared/schemas';
@@ -10,8 +10,8 @@ async function createToken(cookie: string, name = 'Skript'): Promise<ApiTokenCre
   return json<ApiTokenCreated>(res);
 }
 
-describe('API-Tokens', () => {
-  it('anlegen: Token nur einmal sichtbar, gespeichert nur als Hash', async () => {
+describe('API tokens', () => {
+  it('create: the token is visible once only, stored only as a hash', async () => {
     const cookie = await loginAs('max');
     const created = await createToken(cookie, 'Claude');
     expect(created.token).toMatch(/^pq_[A-Za-z0-9_-]{43}$/);
@@ -26,7 +26,7 @@ describe('API-Tokens', () => {
     expect(row?.token_hash).not.toContain(created.token.slice(3));
   });
 
-  it('Bearer: handelt als die Person, ohne Cookie und ohne Origin', async () => {
+  it('Bearer: acts as the person, without a cookie and without an Origin', async () => {
     const token = (await createToken(await loginAs('max'))).token;
     const list = await call('/api/jobs', { token, origin: null });
     expect(list.status).toBe(200);
@@ -49,14 +49,14 @@ describe('API-Tokens', () => {
     expect(tokens[0]?.last_used_at).toBeTruthy();
   });
 
-  it('Rechte wie die Person: Nutzer-Token kein Admin-Bereich, Admin-Token schon', async () => {
+  it('rights of the person: no admin area for a user token, but for an admin token', async () => {
     const userToken = (await createToken(await loginAs('max'))).token;
     expect((await call('/api/admin/jobs', { token: userToken })).status).toBe(403);
     const adminToken = (await createToken(await loginAs('admin'))).token;
     expect((await call('/api/admin/jobs', { token: adminToken })).status).toBe(200);
   });
 
-  it('Tokens verwalten und PIN ändern nur mit Session', async () => {
+  it('managing tokens and changing the PIN with a session only', async () => {
     const token = (await createToken(await loginAs('max'))).token;
     expect((await call('/api/tokens', { token })).status).toBe(403);
     expect((await call('/api/tokens', { method: 'POST', token, body: { name: 'Mehr' } })).status).toBe(403);
@@ -66,12 +66,12 @@ describe('API-Tokens', () => {
     ).toBe(403);
   });
 
-  it('ungültig, widerrufen oder Person deaktiviert → 401', async () => {
+  it('invalid, revoked or person deactivated → 401', async () => {
     const cookie = await loginAs('max');
     const created = await createToken(cookie);
     expect((await call('/api/jobs', { token: 'pq_' + 'x'.repeat(43) })).status).toBe(401);
     expect((await call('/api/jobs', { headers: { Authorization: 'Basic abc' } })).status).toBe(401);
-    // Ein falsches Token zählt, auch wenn ein gültiges Cookie dabei ist
+    // A wrong token counts, even when a valid cookie comes with it
     expect((await call('/api/jobs', { cookie, token: 'kaputt' })).status).toBe(401);
 
     expect((await call(`/api/tokens/${created.id}`, { method: 'DELETE', cookie })).status).toBe(204);
@@ -84,7 +84,7 @@ describe('API-Tokens', () => {
     expect((await call('/api/jobs', { token: second.token })).status).toBe(401);
   });
 
-  it('fremde Tokens lassen sich nicht löschen, höchstens 10 je Person', async () => {
+  it('tokens of others cannot be deleted, at most 10 per person', async () => {
     const created = await createToken(await loginAs('max'));
     const lea = await loginAs('lea');
     expect((await call(`/api/tokens/${created.id}`, { method: 'DELETE', cookie: lea })).status).toBe(404);

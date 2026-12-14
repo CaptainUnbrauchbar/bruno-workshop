@@ -16,24 +16,24 @@ import { AttributesSchema } from '../../../../src/shared/inventory/schemas';
 import { categoryIndex as index, makeItem } from '../../inventory/fixtures';
 
 describe('normalizeAttributeKey', () => {
-  it('macht aus freier Eingabe einen gültigen Key', () => {
+  it('turns free input into a valid key', () => {
     expect(normalizeAttributeKey('Länge (mm)')).toBe('laenge_mm');
     expect(normalizeAttributeKey('  Schlüsselweite (mm) ')).toBe('schluesselweite_mm');
     expect(normalizeAttributeKey('Größe')).toBe('groesse');
     expect(normalizeAttributeKey('Öl-Typ')).toBe('oel_typ');
   });
 
-  it('entfernt führende Ziffern, weil Keys mit einem Buchstaben beginnen', () => {
+  it('removes leading digits because keys begin with a letter', () => {
     expect(normalizeAttributeKey('3D Druck')).toBe('d_druck');
   });
 
-  it('liefert null, wenn nichts übrig bleibt', () => {
+  it('returns null if nothing is left', () => {
     expect(normalizeAttributeKey('!!!')).toBeNull();
     expect(normalizeAttributeKey('123')).toBeNull();
     expect(normalizeAttributeKey('')).toBeNull();
   });
 
-  it('Ergebnis besteht die Schema-Prüfung', () => {
+  it('result passes the schema check', () => {
     for (const input of ['Länge (mm)', 'Größe', '3D Druck', 'a'.repeat(100)]) {
       const key = normalizeAttributeKey(input);
       expect(key).not.toBeNull();
@@ -43,21 +43,21 @@ describe('normalizeAttributeKey', () => {
 });
 
 describe('coerceAttributeValue', () => {
-  it('reine Zahlen werden zu Zahlen, mit Komma oder Punkt', () => {
+  it('plain numbers become numbers, with comma or point', () => {
     expect(coerceAttributeValue('10')).toBe(10);
     expect(coerceAttributeValue('1,75')).toBe(1.75);
     expect(coerceAttributeValue(' -2.5 ')).toBe(-2.5);
   });
 
-  it('alles andere bleibt (getrimmter) Text', () => {
+  it('everything else stays (trimmed) text', () => {
     expect(coerceAttributeValue(' M3 ')).toBe('M3');
     expect(coerceAttributeValue('608ZZ')).toBe('608ZZ');
     expect(coerceAttributeValue('1.234,5')).toBe('1.234,5');
   });
 });
 
-describe('Einheit, Beschriftung, Wert', () => {
-  it('Einheit aus Felddefinition, sonst aus dem Key', () => {
+describe('unit, label, value', () => {
+  it('unit from the field definition, otherwise from the key', () => {
     expect(attributeUnit('laenge_mm')).toBe('mm');
     expect(attributeUnit('kraft_kg')).toBe('kg');
     expect(attributeUnit('temp_duese')).toBe('°C');
@@ -67,17 +67,17 @@ describe('Einheit, Beschriftung, Wert', () => {
     ).toBe('mm');
   });
 
-  it('Beschriftung aus der Vorlage, sonst aus dem Key', () => {
+  it('label from the template, otherwise from the key', () => {
     expect(attributeLabel('laenge_mm', fieldFor(index, 'laenge_mm', 'Schrauben'))).toBe('Länge');
     expect(attributeLabel('kabel_laenge_m')).toBe('Kabel laenge');
   });
 
-  it('fieldFor findet Felder auch außerhalb der eigenen Kategorie', () => {
+  it('fieldFor finds fields outside the own category too', () => {
     expect(fieldFor(index, 'kraft_kg', 'Eigene Kategorie')?.label).toBe('Haftkraft');
     expect(fieldFor(index, 'gibt_es_nicht')).toBeUndefined();
   });
 
-  it('formatiert Werte deutsch mit Einheit', () => {
+  it('formats values in German with unit', () => {
     expect(formatAttributeValue('durchmesser_mm', 1.75)).toBe('1,75 mm');
     expect(formatAttributeValue('anzahl', 3)).toBe('3');
     expect(formatAttributeValue('magnetisch', true)).toBe('ja');
@@ -87,7 +87,7 @@ describe('Einheit, Beschriftung, Wert', () => {
 });
 
 describe('summaryChips', () => {
-  it('folgt der Reihenfolge der Vorlage und lässt leere Werte aus', () => {
+  it('follows the order of the template and omits empty values', () => {
     const item = makeItem({
       id: 1,
       name: 'Zylinderkopfschraube',
@@ -98,7 +98,7 @@ describe('summaryChips', () => {
     expect(summaryChips(index, item, 2)).toEqual(['M3', '10 mm']);
   });
 
-  it('Filament ohne eigene Filament-Kategorie nutzt „Filament“', () => {
+  it('filament without a filament category of its own uses "Filament"', () => {
     const item = makeItem({
       id: 2,
       name: 'PLA',
@@ -109,7 +109,7 @@ describe('summaryChips', () => {
     expect(summaryChips(index, item)).toEqual(['PLA', 'Orange', '1,75 mm']);
   });
 
-  it('ohne Vorlage: die ersten Attribute, technische Filament-Werte ausgeblendet', () => {
+  it('without a template: the first attributes, technical filament values hidden', () => {
     const item = makeItem({
       id: 3,
       name: 'Kabel',
@@ -121,7 +121,7 @@ describe('summaryChips', () => {
 });
 
 describe('attributeRows', () => {
-  it('erst Vorlagenfelder in Vorlagenreihenfolge, dann freie Attribute', () => {
+  it('template fields first in template order, then free attributes', () => {
     const item = makeItem({
       id: 1,
       name: 'Schraube',
@@ -136,15 +136,15 @@ describe('attributeRows', () => {
   });
 });
 
-describe('Farben', () => {
-  it('erkennt helle Farben', () => {
+describe('colours', () => {
+  it('recognises light colours', () => {
     expect(isLightColor('#FFFFFF')).toBe(true);
     expect(isLightColor('#f5e663')).toBe(true);
     expect(isLightColor('#1A1A1A')).toBe(false);
     expect(isLightColor('kaputt')).toBe(false);
   });
 
-  it('prüft Hex-Farbwerte', () => {
+  it('checks hex colour values', () => {
     expect(isValidHex('#1a1A1a')).toBe(true);
     expect(isValidHex('1A1A1A')).toBe(false);
     expect(isValidHex('#FFF')).toBe(false);

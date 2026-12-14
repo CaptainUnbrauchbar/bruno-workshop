@@ -1,4 +1,4 @@
-// Nutzerverwaltung durch den Admin.
+// User management by the admin.
 import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 import type { ErrorResponse, User, UserList } from '../../src/shared/schemas';
@@ -8,7 +8,7 @@ const patchUser = (cookie: string, id: number, body: unknown) =>
   call(`/api/admin/users/${id}`, { method: 'PATCH', cookie, body });
 
 describe('GET /api/admin/users', () => {
-  it('alle Nutzer mit Auftragszahlen, aktive zuerst', async () => {
+  it('all users with job counts, active ones first', async () => {
     const res = await call('/api/admin/users', { cookie: await loginAs('admin') });
     const { users } = await json<UserList>(res);
     expect(users.map((u) => u.name)).toEqual(['Admin', 'Lea', 'Max', 'Tom']);
@@ -19,7 +19,7 @@ describe('GET /api/admin/users', () => {
 });
 
 describe('POST /api/admin/users', () => {
-  it('legt einen Nutzer an, der sich danach anmelden kann', async () => {
+  it('creates a user who can sign in afterwards', async () => {
     const res = await call('/api/admin/users', {
       method: 'POST',
       cookie: await loginAs('admin'),
@@ -34,7 +34,7 @@ describe('POST /api/admin/users', () => {
     expect(row?.pin_hash).toMatch(/^pbkdf2-sha256\$10000\$/);
   });
 
-  it('Name eindeutig (ohne Groß-/Kleinschreibung), PIN mindestens 4 Zeichen', async () => {
+  it('name unique (regardless of case), PIN at least 4 characters', async () => {
     const cookie = await loginAs('admin');
     const duplicate = await call('/api/admin/users', {
       method: 'POST',
@@ -59,17 +59,17 @@ describe('POST /api/admin/users', () => {
 });
 
 describe('PATCH /api/admin/users/:id', () => {
-  it('umbenennen; vergebener Name → 409', async () => {
+  it('rename; a name already taken → 409', async () => {
     const cookie = await loginAs('admin');
     expect(await json<User>(await patchUser(cookie, 2, { name: 'Maximilian' }))).toMatchObject({
       name: 'Maximilian',
     });
     expect((await patchUser(cookie, 2, { name: 'lea' })).status).toBe(409);
-    // Nur andere Schreibweise des eigenen Namens ist erlaubt.
+    // Only a different spelling of the own name is allowed.
     expect((await patchUser(cookie, 3, { name: 'LEA' })).status).toBe(200);
   });
 
-  it('neue PIN meldet alle Geräte der Person ab', async () => {
+  it('a new PIN signs out all devices of the person', async () => {
     const admin = await loginAs('admin');
     const max = await loginAs('max');
     expect((await patchUser(admin, 2, { pin: '777777' })).status).toBe(200);
@@ -78,7 +78,7 @@ describe('PATCH /api/admin/users/:id', () => {
     expect((await loginRequest('Max', '777777')).status).toBe(200);
   });
 
-  it('eigene PIN über die Nutzerverwaltung: dieses Gerät bleibt angemeldet', async () => {
+  it('own PIN through the user management: this device stays signed in', async () => {
     const admin = await loginAs('admin');
     const otherDevice = await loginAs('admin');
     expect((await patchUser(admin, 1, { pin: '99999999' })).status).toBe(200);
@@ -86,7 +86,7 @@ describe('PATCH /api/admin/users/:id', () => {
     expect((await call('/api/jobs', { cookie: otherDevice })).status).toBe(401);
   });
 
-  it('deaktivieren sperrt den Zugang, aktivieren gibt ihn frei', async () => {
+  it('deactivating blocks access, activating allows it again', async () => {
     const admin = await loginAs('admin');
     const lea = await loginAs('lea');
     expect(await json<User>(await patchUser(admin, 3, { active: false }))).toMatchObject({ active: false });
@@ -97,7 +97,7 @@ describe('PATCH /api/admin/users/:id', () => {
     expect((await loginRequest('Tom', '3333')).status).toBe(200);
   });
 
-  it('Rollenwechsel: neuer Admin sieht den Admin-Bereich nach erneutem Login', async () => {
+  it('change of role: a new admin sees the admin area after signing in again', async () => {
     const admin = await loginAs('admin');
     const before = await loginAs('lea');
     expect(await json<User>(await patchUser(admin, 3, { role: 'admin', pin: 'lea-admin-22' }))).toMatchObject(
@@ -108,14 +108,14 @@ describe('PATCH /api/admin/users/:id', () => {
     expect((await call('/api/admin/users', { cookie: after })).status).toBe(200);
   });
 
-  it('niemand entzieht sich selbst die Rechte oder deaktiviert sich', async () => {
+  it('nobody takes away their own rights or deactivates themselves', async () => {
     const admin = await loginAs('admin');
     expect((await patchUser(admin, 1, { role: 'user' })).status).toBe(403);
     expect((await patchUser(admin, 1, { active: false })).status).toBe(403);
     expect((await call('/api/admin/users/1', { method: 'DELETE', cookie: admin })).status).toBe(403);
   });
 
-  it('unbekannter Nutzer → 404', async () => {
+  it('unknown user → 404', async () => {
     expect((await patchUser(await loginAs('admin'), 99, { name: 'X' })).status).toBe(404);
   });
 });
@@ -209,7 +209,7 @@ describe('admin secret: at least 8 characters wherever an admin PIN is set', () 
 });
 
 describe('DELETE /api/admin/users/:id', () => {
-  it('löscht die Person mit Aufträgen, Sessions und Dateien', async () => {
+  it('deletes the person with jobs, sessions and files', async () => {
     const lea = await loginAs('lea');
     const uploaded = await upload(2, lea, 'model', 'clip.stl', SAMPLE.stl);
     expect(uploaded.status).toBe(201);

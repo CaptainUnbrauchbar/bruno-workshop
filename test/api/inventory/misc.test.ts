@@ -6,7 +6,7 @@ import { api, json } from './helpers';
 const text = (value: string) => new TextEncoder().encode(value);
 
 describe('GET /api/openapi.json', () => {
-  it('beschreibt alle Endpunkte des Inventars unter /api/admin/inventory', async () => {
+  it('describes all inventory endpoints under /api/admin/inventory', async () => {
     const doc = await json<{ openapi: string; info: { version: string }; paths: Record<string, unknown> }>(
       await api('/api/openapi.json'),
     );
@@ -30,7 +30,7 @@ describe('GET /api/openapi.json', () => {
     );
   });
 
-  it('die Pfade der früheren Inventar-App gibt es nicht mehr', async () => {
+  it('the paths of the former inventory app no longer exist', async () => {
     for (const path of [
       '/api/items',
       '/api/items/1',
@@ -47,14 +47,14 @@ describe('GET /api/openapi.json', () => {
   });
 });
 
-describe('Fehlerformat', () => {
-  it('unbekannter Pfad im Inventar → 404 JSON', async () => {
+describe('error format', () => {
+  it('unknown path in the inventory → 404 JSON', async () => {
     const res = await api('/api/admin/inventory/gibt-es-nicht');
     expect(res.status).toBe(404);
     expect((await json<ErrorResponse>(res)).error.code).toBe('not_found');
   });
 
-  it('kaputtes JSON → 400 validation_error', async () => {
+  it('broken JSON → 400 validation_error', async () => {
     const res = await api('/api/admin/inventory/items', {
       method: 'POST',
       raw: { data: text('{"name":'), type: 'application/json' },
@@ -63,7 +63,7 @@ describe('Fehlerformat', () => {
     expect((await json<ErrorResponse>(res)).error.code).toBe('validation_error');
   });
 
-  it('falscher Content-Type → 415', async () => {
+  it('wrong Content-Type → 415', async () => {
     const res = await api('/api/admin/inventory/items/1/adjust', {
       method: 'POST',
       raw: { data: text('{"delta":1}'), type: 'text/plain' },
@@ -72,7 +72,7 @@ describe('Fehlerformat', () => {
     expect((await json<ErrorResponse>(res)).error.message).toContain('application/json');
   });
 
-  it('ungültige ID → 400', async () => {
+  it('invalid ID → 400', async () => {
     expect((await api('/api/admin/inventory/items/abc')).status).toBe(400);
   });
 });

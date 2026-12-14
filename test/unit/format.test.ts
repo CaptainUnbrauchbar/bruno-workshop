@@ -11,7 +11,7 @@ import {
   tokenizeSearch,
 } from '../../src/shared/format';
 
-const NOW = new Date(2026, 11, 12, 15, 30); // 12.12.2026, 15:30 lokale Zeit
+const NOW = new Date(2026, 11, 12, 15, 30); // 12.12.2026, 15:30 local time
 
 describe('formatBytes', () => {
   it('B, KB, MB', () => {
@@ -23,13 +23,13 @@ describe('formatBytes', () => {
   });
 });
 
-describe('Kalenderdaten', () => {
-  it('parseDateOnly in lokaler Zeit', () => {
+describe('calendar dates', () => {
+  it('parseDateOnly in local time', () => {
     expect(parseDateOnly('2026-12-20')?.getDate()).toBe(20);
     expect(parseDateOnly('20.12.2026')).toBeNull();
   });
 
-  it('Datumsformat TT-MM-JJJJ', () => {
+  it('date format DD-MM-YYYY', () => {
     expect(formatDate('2026-12-20')).toBe('20-12-2026');
     expect(formatDate('2027-01-05')).toBe('05-01-2027');
     expect(formatDate('kein Datum')).toBe('kein Datum');
@@ -46,7 +46,7 @@ describe('Kalenderdaten', () => {
 });
 
 describe('formatRelative', () => {
-  it('Minuten, Stunden, Tage', () => {
+  it('minutes, hours, days', () => {
     const now = new Date('2026-12-12T14:30:00Z');
     expect(formatRelative('2026-12-12T14:29:50Z', 'de', now)).toBe('gerade eben');
     expect(formatRelative('2026-12-12T14:20:00Z', 'de', now)).toBe('vor 10 Minuten');
@@ -56,7 +56,7 @@ describe('formatRelative', () => {
   });
 });
 
-describe('Text', () => {
+describe('text', () => {
   it('linkHost', () => {
     expect(linkHost('https://www.printables.com/model/1')).toBe('printables.com');
     expect(linkHost('http://makerworld.com:8080/x')).toBe('makerworld.com');

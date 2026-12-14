@@ -9,7 +9,7 @@ import {
   statsFromTriangles,
 } from '../../../src/client/lib/model';
 
-// Würfel 10 × 20 × 30 mm aus 12 Dreiecken (nach außen orientiert).
+// Cuboid 10 × 20 × 30 mm from 12 triangles (oriented outwards).
 const V = [
   [0, 0, 0],
   [10, 0, 0],
@@ -61,28 +61,28 @@ function asciiStl(positions: number[]): ArrayBuffer {
 }
 
 describe('statsFromTriangles', () => {
-  it('Volumen und Maße eines Quaders', () => {
+  it('volume and dimensions of a cuboid', () => {
     const stats = statsFromTriangles(triangles);
     expect(stats?.volumeCm3).toBeCloseTo(6);
     expect(stats?.sizeMm).toEqual([10, 20, 30]);
     expect(stats?.triangles).toBe(12);
   });
 
-  it('Orientierung egal, leer = null', () => {
+  it('orientation does not matter, empty = null', () => {
     const flipped = FACES.flatMap((f) => [f[0], f[2], f[1]].flatMap((i) => V[i ?? 0] ?? []));
     expect(statsFromTriangles(flipped)?.volumeCm3).toBeCloseTo(6);
     expect(statsFromTriangles([])).toBeNull();
   });
 });
 
-describe('STL und OBJ', () => {
-  it('binär und ASCII ergeben dasselbe', () => {
+describe('STL and OBJ', () => {
+  it('binary and ASCII give the same result', () => {
     expect([...parseStl(binaryStl(triangles))]).toEqual(triangles);
     expect([...parseStl(asciiStl(triangles))]).toEqual(triangles);
     expect(analyzeSimpleModel('Teil.STL', binaryStl(triangles))?.volumeCm3).toBeCloseTo(6);
   });
 
-  it('OBJ mit Vierecken, Texturindizes und negativen Indizes', () => {
+  it('OBJ with quads, texture indices and negative indices', () => {
     const obj = [
       '# Würfel',
       ...V.map(([x, y, z]) => `v ${x} ${y} ${z}`),
@@ -99,15 +99,15 @@ describe('STL und OBJ', () => {
     expect(stats?.sizeMm).toEqual([10, 20, 30]);
   });
 
-  it('3MF und STEP rechnet dieses Modul nicht', () => {
+  it('this module does not compute 3MF and STEP', () => {
     expect(analyzeSimpleModel('a.3mf', new ArrayBuffer(10))).toBeNull();
     expect(previewExtension('a.3MF')).toBe('3mf');
     expect(previewExtension('a.step')).toBeNull();
   });
 });
 
-describe('Formatierung', () => {
-  it('Maße und Volumen auf Deutsch', () => {
+describe('formatting', () => {
+  it('dimensions and volume in German', () => {
     expect(formatSize([42, 18, 12.54], 'de')).toBe('42 × 18 × 12,5 mm');
     expect(formatSize([42, 18, 12.54], 'en')).toBe('42 × 18 × 12.5 mm');
     expect(formatVolume(6, 'de')).toBe('6 cm³');

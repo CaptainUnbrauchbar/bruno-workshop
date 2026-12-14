@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-// Zahlen, Datum und relative Zeit: test/unit/i18n-core.test.ts.
+// Numbers, date and relative time: test/unit/i18n-core.test.ts.
 import {
   formatQuantity,
   formatSigned,
@@ -10,7 +10,7 @@ import {
 } from '../../../src/shared/inventory/format';
 
 describe('parseNumber', () => {
-  it('akzeptiert Komma und Punkt', () => {
+  it('accepts comma and point', () => {
     expect(parseNumber('1,75')).toBe(1.75);
     expect(parseNumber('1.75')).toBe(1.75);
     expect(parseNumber(' 42 ')).toBe(42);
@@ -18,11 +18,11 @@ describe('parseNumber', () => {
     expect(parseNumber(',5')).toBe(0.5);
   });
 
-  it('versteht Tausenderpunkte im deutschen Format', () => {
+  it('understands thousands points in the German format', () => {
     expect(parseNumber('1.234,5')).toBe(1234.5);
   });
 
-  it('liefert null bei ungültiger Eingabe', () => {
+  it('returns null for invalid input', () => {
     expect(parseNumber('')).toBeNull();
     expect(parseNumber('abc')).toBeNull();
     expect(parseNumber('1,2,3')).toBeNull();
@@ -31,7 +31,7 @@ describe('parseNumber', () => {
 });
 
 describe('formatQuantity', () => {
-  it('hängt die Einheit an', () => {
+  it('appends the unit', () => {
     expect(formatQuantity({ quantity: 180, unit: 'Stk' }, 'de')).toBe('180 Stk');
     expect(formatQuantity({ quantity: 930, unit: 'g' }, 'en')).toBe('930 g');
     expect(formatQuantity({ quantity: 1.5, unit: 'm' }, 'de')).toBe('1,5 m');
@@ -40,33 +40,33 @@ describe('formatQuantity', () => {
 });
 
 describe('normalizeSearch / tokenizeSearch', () => {
-  it('macht Kleinbuchstaben, × → x und fasst Leerzeichen zusammen', () => {
+  it('lowercases, × → x and collapses whitespace', () => {
     expect(normalizeSearch('  Zylinderkopfschraube   M3×10 ')).toBe('zylinderkopfschraube m3x10');
   });
 
-  it('wandelt Dezimalkomma zwischen Ziffern in Punkt', () => {
+  it('turns a decimal comma between digits into a point', () => {
     expect(normalizeSearch('PLA 1,75 mm')).toBe('pla 1.75 mm');
     expect(normalizeSearch('Schrauben, Muttern')).toBe('schrauben, muttern');
   });
 
-  it('zerlegt in Wörter', () => {
+  it('splits into words', () => {
     expect(tokenizeSearch('M3  Messing')).toEqual(['m3', 'messing']);
     expect(tokenizeSearch('   ')).toEqual([]);
   });
 
-  it('m3x10 trifft M3×10', () => {
+  it('m3x10 matches M3×10', () => {
     expect(normalizeSearch('Zylinderkopfschraube M3×10')).toContain(tokenizeSearch('m3x10')[0]);
   });
 });
 
 describe('toInputString', () => {
-  it('ohne Tausendertrenner: Deutsch mit Dezimalkomma, Englisch mit Punkt', () => {
+  it('without thousands separator: German with decimal comma, English with point', () => {
     expect(toInputString(1.75, 'de')).toBe('1,75');
     expect(toInputString(1.75, 'en')).toBe('1.75');
     expect(toInputString(1000, 'de')).toBe('1000');
   });
 
-  it('liest parseNumber unverändert zurück', () => {
+  it('parseNumber reads it back unchanged', () => {
     for (const lang of ['de', 'en'] as const) {
       for (const n of [0, 1.75, 1000, 1234.5, 0.05]) expect(parseNumber(toInputString(n, lang))).toBe(n);
     }
@@ -74,7 +74,7 @@ describe('toInputString', () => {
 });
 
 describe('formatSigned', () => {
-  it('zeigt Vorzeichen mit typografischem Minus', () => {
+  it('shows the sign with a typographic minus', () => {
     expect(formatSigned(10, 'de')).toBe('+10');
     expect(formatSigned(-5, 'de')).toBe('−5');
     expect(formatSigned(-0.5, 'de')).toBe('−0,5');

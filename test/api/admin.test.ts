@@ -1,4 +1,4 @@
-// Admin: alle Aufträge, Status mit Zeitstempeln, Nachricht im Verlauf, Reihenfolge.
+// Admin: all jobs, status with timestamps, message in the history, order.
 import { describe, expect, it } from 'vitest';
 import type { ErrorResponse, Job, JobEvent, JobList } from '../../src/shared/schemas';
 import { call, json, loginAs } from './helpers';
@@ -19,7 +19,7 @@ async function positions(cookie: string, printer = '3d'): Promise<number[]> {
 }
 
 describe('GET /api/admin/jobs', () => {
-  it('alle Aufträge, filterbar', async () => {
+  it('all jobs, filterable', async () => {
     const cookie = await loginAs('admin');
     expect((await adminJobs(cookie)).jobs).toHaveLength(8);
     expect((await adminJobs(cookie, '?status=queued')).jobs.map((j) => j.id)).toEqual([5, 4, 3, 2]);
@@ -30,7 +30,7 @@ describe('GET /api/admin/jobs', () => {
 });
 
 describe('PATCH /api/admin/jobs/:id', () => {
-  it('Statusablauf mit Zeitstempeln und Warteschlange', async () => {
+  it('status flow with timestamps and queue', async () => {
     const cookie = await loginAs('admin');
     const printing = await json<Job>(await patch(cookie, 2, { status: 'printing' }));
     expect(printing.status).toBe('printing');
@@ -46,7 +46,7 @@ describe('PATCH /api/admin/jobs/:id', () => {
     const pickedUp = await json<Job>(await patch(cookie, 2, { status: 'picked_up' }));
     expect(pickedUp.finished_at).toBe(done.finished_at);
 
-    // Gleicher Status mit Nachricht → normale Nachricht, kein Statuswechsel
+    // Same status with a message → an ordinary message, no status change
     const commented = await json<Job>(await patch(cookie, 2, { status: 'picked_up', comment: 'Danke!' }));
     expect(commented.status_changed_at).toBe(pickedUp.status_changed_at);
 
@@ -61,7 +61,7 @@ describe('PATCH /api/admin/jobs/:id', () => {
     expect(events.slice(1).every((e) => e.user_name === 'Admin')).toBe(true);
   });
 
-  it('zurück auf „wartet“: aus dem Druck an die Spitze, sonst ans Ende', async () => {
+  it('back to “waiting”: from printing to the front, otherwise to the end', async () => {
     const cookie = await loginAs('admin');
     const fromPrinting = await json<Job>(await patch(cookie, 1, { status: 'queued' }));
     expect(fromPrinting.queue_position).toBe(1);
@@ -73,7 +73,7 @@ describe('PATCH /api/admin/jobs/:id', () => {
     expect(reopened.finished_at).toBeNull();
   });
 
-  it('abgelehnt mit Begründung, Besitzer sieht sie', async () => {
+  it('rejected with a reason, the owner sees it', async () => {
     const admin = await loginAs('admin');
     await patch(admin, 3, { status: 'rejected', comment: 'Bitte als STL hochladen.' });
     const max = await loginAs('max');
@@ -87,17 +87,17 @@ describe('PATCH /api/admin/jobs/:id', () => {
     expect(job.finished_at).toBeTruthy();
     const { events } = await json<{ events: JobEvent[] }>(await call('/api/jobs/3/events', { cookie: max }));
     expect(events).toMatchObject([{ kind: 'status', status: 'rejected', body: 'Bitte als STL hochladen.' }]);
-    // Für den Admin selbst ist die eigene Nachricht nicht ungelesen
+    // For the admin, the admin's own message is not unread
     expect((await json<Job>(await call('/api/jobs/3', { cookie: admin }))).unread_count).toBe(0);
   });
 
-  it('nur für Admins', async () => {
+  it('admins only', async () => {
     expect((await patch(await loginAs('max'), 3, { status: 'printing' })).status).toBe(403);
   });
 });
 
 describe('POST /api/admin/jobs/:id/move', () => {
-  it('nach oben, unten, an die Spitze und ans Ende', async () => {
+  it('up, down, to the top and to the bottom', async () => {
     const cookie = await loginAs('admin');
     expect(await positions(cookie)).toEqual([2, 3, 4]);
 
@@ -113,14 +113,14 @@ describe('POST /api/admin/jobs/:id/move', () => {
     await move(cookie, 4, 'bottom');
     expect(await positions(cookie)).toEqual([2, 3, 4]);
 
-    // Am Rand bleibt alles, wie es ist.
+    // At the edge everything stays as it is.
     await move(cookie, 2, 'up');
     expect(await positions(cookie)).toEqual([2, 3, 4]);
-    // Die andere Warteschlange bleibt unberührt.
+    // The other queue stays untouched.
     expect(await positions(cookie, 'paper')).toEqual([5]);
   });
 
-  it('nur wartende Aufträge, nur Admins, gültige Richtung', async () => {
+  it('waiting jobs only, admins only, a valid direction', async () => {
     const cookie = await loginAs('admin');
     const res = await move(cookie, 1, 'up');
     expect(res.status).toBe(400);

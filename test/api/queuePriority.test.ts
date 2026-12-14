@@ -1,5 +1,5 @@
-// Nachrangige Warteschlange: Aufträge per API-Token stehen hinten, neue App-Aufträge reihen sich davor ein.
-// Seed: 3D wartet 2 (Lea), 3 (Max), 4 (Admin); Papier wartet 5 (Lea).
+// Low-priority queue: jobs submitted with an API token stay at the end, new jobs from the app line up in front of
+// them. Seed: 3D waiting 2 (Lea), 3 (Max), 4 (Admin); paper waiting 5 (Lea).
 import { describe, expect, it } from 'vitest';
 import type { ApiTokenCreated, Job, JobList } from '../../src/shared/schemas';
 import { call, json, loginAs } from './helpers';
@@ -21,7 +21,7 @@ async function submit(auth: Auth, title: string, printer: '3d' | 'paper' = '3d')
   return json<Job>(res);
 }
 
-/** Wartende Aufträge eines Druckers in Reihenfolge (Titel bzw. Seed-ID). */
+/** Waiting jobs of a printer in order (title, or the seed ID). */
 async function queue(admin: string, printer: '3d' | 'paper'): Promise<string[]> {
   const { jobs } = await json<JobList>(
     await call(`/api/admin/jobs?status=queued&printer=${printer}`, { cookie: admin }),
@@ -31,8 +31,8 @@ async function queue(admin: string, printer: '3d' | 'paper'): Promise<string[]> 
     .map((j) => (j.id <= 8 ? `#${j.id}` : j.title));
 }
 
-describe('Nachrangige API-Aufträge', () => {
-  it('API ans Ende, App-Aufträge hinter den letzten App-Auftrag, vor die API-Aufträge', async () => {
+describe('low-priority API jobs', () => {
+  it('API to the end, app jobs behind the last app job, in front of the API jobs', async () => {
     const admin = await loginAs('admin');
     const max = await loginAs('max');
     const lea = await loginAs('lea');
@@ -46,7 +46,7 @@ describe('Nachrangige API-Aufträge', () => {
     expect(h1).toMatchObject({ via_api: false, queue_position: 4 });
     expect(await queue(admin, '3d')).toEqual(['#2', '#3', '#4', 'H1', 'A1', 'A2']);
 
-    // Vom Admin verschoben: bleibt, wo er ist; der nächste App-Auftrag kommt hinter H1.
+    // Moved by the admin: stays where it is; the next app job goes behind H1.
     const a2 = (await json<JobList>(await call('/api/jobs', { token: agent }))).jobs.find(
       (j) => j.title === 'A2',
     );
@@ -59,7 +59,7 @@ describe('Nachrangige API-Aufträge', () => {
     expect(await queue(admin, '3d')).toEqual(['A2', '#2', '#3', '#4', 'H1', 'H2', 'A1']);
   });
 
-  it('ohne wartenden App-Auftrag direkt auf Platz 1', async () => {
+  it('without a waiting app job straight to place 1', async () => {
     const admin = await loginAs('admin');
     const agent = await tokenFor(await loginAs('max'));
     await submit({ token: agent }, 'PA1', 'paper');
@@ -70,25 +70,25 @@ describe('Nachrangige API-Aufträge', () => {
     expect(ph1.queue_position).toBe(1);
     expect(await queue(admin, 'paper')).toEqual(['PH1', 'PA1']);
 
-    // Aus dem Druck zurück: weiterhin an die Spitze
+    // Back from printing: still to the front
     await call('/api/admin/jobs/5', { method: 'PATCH', cookie: admin, body: { status: 'queued' } });
     expect(await queue(admin, 'paper')).toEqual(['#5', 'PH1', 'PA1']);
   });
 
-  it('Druckerwechsel und Wiedereinreihen behalten den Rang', async () => {
+  it('changing the printer and queueing again keep the rank', async () => {
     const admin = await loginAs('admin');
     const max = await loginAs('max');
     const agent = await tokenFor(max);
     const api3d = await submit({ token: agent }, 'A3D');
     await submit({ token: agent }, 'APAPER', 'paper');
 
-    // App-Auftrag wechselt auf Papier: vor den API-Auftrag; API-Auftrag wechselt: ans Ende
+    // An app job changes to paper: in front of the API job; an API job changes: to the end
     await call('/api/jobs/3', { method: 'PATCH', cookie: max, body: { printer: 'paper', paper_size: 'A4' } });
     expect(await queue(admin, 'paper')).toEqual(['#5', '#3', 'APAPER']);
     await call(`/api/jobs/${api3d.id}`, { method: 'PATCH', token: agent, body: { printer: 'paper' } });
     expect(await queue(admin, 'paper')).toEqual(['#5', '#3', 'APAPER', 'A3D']);
 
-    // Fertiger App-Auftrag kommt zurück in die Schlange: hinter die App-Aufträge
+    // A finished app job comes back into the queue: behind the app jobs
     await call('/api/admin/jobs/6', { method: 'PATCH', cookie: admin, body: { status: 'queued' } });
     expect(await queue(admin, 'paper')).toEqual(['#5', '#3', '#6', 'APAPER', 'A3D']);
   });

@@ -8,7 +8,7 @@ import {
   vapidAuthorization,
 } from '../../src/worker/lib/webpush';
 
-// Testvektor aus RFC 8291, Anhang A.
+// Test vector from RFC 8291, appendix A.
 const RFC = {
   plaintext: 'When I grow up, I want to be a watermelon',
   asPrivate: 'yfWPiYE-n46HLnH0KqZOF1fJJU3MYrct3AELtAQ-oRw',
@@ -38,7 +38,7 @@ async function hkdf(
   );
 }
 
-/** Entschlüsseln wie ein Browser (Gegenprobe zu encryptPayload). */
+/** Decrypt like a browser (counter-check to encryptPayload). */
 async function decrypt(
   body: Uint8Array<ArrayBuffer>,
   uaPrivate: string,
@@ -79,7 +79,7 @@ async function decrypt(
 }
 
 describe('base64url', () => {
-  it('kodiert ohne Padding und mit URL-sicheren Zeichen', () => {
+  it('encodes without padding and with URL-safe characters', () => {
     const bytes = new Uint8Array([251, 255, 191, 0]);
     expect(base64UrlEncode(bytes)).toBe('-_-_AA');
     expect([...base64UrlDecode('-_-_AA')]).toEqual([...bytes]);
@@ -87,7 +87,7 @@ describe('base64url', () => {
 });
 
 describe('encryptPayload', () => {
-  it('ergibt den Testvektor aus RFC 8291', async () => {
+  it('gives the test vector from RFC 8291', async () => {
     const asPublic = base64UrlDecode(RFC.asPublic);
     const body = await encryptPayload(
       encoder.encode(RFC.plaintext),
@@ -100,12 +100,12 @@ describe('encryptPayload', () => {
     expect(base64UrlEncode(body)).toBe(RFC.body);
   });
 
-  it('lässt sich mit zufälligen Schlüsseln vom Browser entschlüsseln', async () => {
+  it('can be decrypted by the browser with random keys', async () => {
     const body = await encryptPayload(encoder.encode('{"title":"Abholbereit"}'), {
       p256dh: RFC.uaPublic,
       auth: RFC.auth,
     });
-    // Header: Salt (16) + Record-Größe 4096 + Länge der Schlüssel-ID (65)
+    // Header: salt (16) + record size 4096 + length of the key ID (65)
     expect(new DataView(body.buffer).getUint32(16)).toBe(4096);
     expect(body[20]).toBe(65);
     expect(await decrypt(body, RFC.uaPrivate, RFC.uaPublic, RFC.auth)).toBe('{"title":"Abholbereit"}');
@@ -113,7 +113,7 @@ describe('encryptPayload', () => {
 });
 
 describe('vapidAuthorization', () => {
-  it('erzeugt ein gültiges ES256-JWT für die Origin des Push-Dienstes', async () => {
+  it('creates a valid ES256 JWT for the origin of the push service', async () => {
     const keys = await generateVapidKeys();
     expect(base64UrlDecode(keys.publicKey)).toHaveLength(65);
     const now = Date.parse('2026-12-12T12:00:00Z');

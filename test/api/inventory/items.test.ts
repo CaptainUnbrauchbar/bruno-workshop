@@ -7,7 +7,7 @@ import { api, json } from './helpers';
 const names = (items: Item[]) => items.map((i) => i.name).sort();
 
 describe('GET /api/admin/inventory/items', () => {
-  it('liefert alle 8 Seed-Teile mit Ortspfad und is_low', async () => {
+  it('returns all 8 seed items with location path and is_low', async () => {
     const res = await api('/api/admin/inventory/items');
     expect(res.status).toBe(200);
     const { items } = await json<{ items: Item[] }>(res);
@@ -18,17 +18,17 @@ describe('GET /api/admin/inventory/items', () => {
     expect(schraube?.is_low).toBe(false);
   });
 
-  it('Suche „m3“ trifft Schraube und Einschmelzgewinde', async () => {
+  it('search "m3" matches screw and heat-set insert', async () => {
     const { items } = await json<{ items: Item[] }>(await api('/api/admin/inventory/items?q=m3'));
     expect(names(items)).toEqual(['Einschmelzgewinde M3', 'Zylinderkopfschraube M3×10']);
   });
 
-  it('Suche „PETG“ trifft nur das PETG-Filament', async () => {
+  it('search "PETG" matches only the PETG filament', async () => {
     const { items } = await json<{ items: Item[] }>(await api('/api/admin/inventory/items?q=PETG'));
     expect(names(items)).toEqual(['PETG Schwarz']);
   });
 
-  it('jedes Wort muss vorkommen; m3x10 trifft M3×10', async () => {
+  it('every word must occur; m3x10 matches M3×10', async () => {
     const both = await json<{ items: Item[] }>(
       await api(`/api/admin/inventory/items?q=${encodeURIComponent('m3 messing')}`),
     );
@@ -37,20 +37,20 @@ describe('GET /api/admin/inventory/items', () => {
     expect(names(x.items)).toEqual(['Zylinderkopfschraube M3×10']);
   });
 
-  it('sucht im Ortspfad und in Attributwerten, nicht in Attribut-Keys', async () => {
+  it('searches the location path and attribute values, not attribute keys', async () => {
     const byPath = await json<{ items: Item[] }>(await api('/api/admin/inventory/items?q=trockenbox'));
     expect(names(byPath.items)).toEqual(['PETG Schwarz', 'PLA Orange']);
     const byKey = await json<{ items: Item[] }>(await api('/api/admin/inventory/items?q=laenge_mm'));
     expect(byKey.items).toHaveLength(0);
   });
 
-  it('low=1 liefert Einschmelzgewinde und PLA', async () => {
+  it('low=1 returns heat-set insert and PLA', async () => {
     const { items } = await json<{ items: Item[] }>(await api('/api/admin/inventory/items?low=1'));
     expect(names(items)).toEqual(['Einschmelzgewinde M3', 'PLA Orange']);
     expect(items.every((i) => i.is_low)).toBe(true);
   });
 
-  it('filtert nach Typ, Kategorie und Ort', async () => {
+  it('filters by type, category and location', async () => {
     const filament = await json<{ items: Item[] }>(await api('/api/admin/inventory/items?type=filament'));
     expect(filament.items).toHaveLength(2);
     const lager = await json<{ items: Item[] }>(await api('/api/admin/inventory/items?category=lager'));
@@ -59,7 +59,7 @@ describe('GET /api/admin/inventory/items', () => {
     expect(ort.items).toHaveLength(3);
   });
 
-  it('behandelt % und _ in der Suche als normale Zeichen', async () => {
+  it('treats % and _ in the search as ordinary characters', async () => {
     const { items } = await json<{ items: Item[] }>(
       await api(`/api/admin/inventory/items?q=${encodeURIComponent('%')}`),
     );
@@ -68,7 +68,7 @@ describe('GET /api/admin/inventory/items', () => {
 });
 
 describe('CRUD /api/admin/inventory/items', () => {
-  it('legt ein Teil an, liest, ändert und löscht es', async () => {
+  it('creates an item, reads, changes and deletes it', async () => {
     const created = await api('/api/admin/inventory/items', {
       method: 'POST',
       body: {
@@ -108,7 +108,7 @@ describe('CRUD /api/admin/inventory/items', () => {
     expect((await api('/api/admin/inventory/items/9')).status).toBe(404);
   });
 
-  it('PATCH ersetzt attributes komplett und lässt fehlende Felder unverändert', async () => {
+  it('PATCH replaces attributes completely and leaves missing fields unchanged', async () => {
     const res = await api('/api/admin/inventory/items/1', {
       method: 'PATCH',
       body: { attributes: { gewinde: 'M3' } },
@@ -119,7 +119,7 @@ describe('CRUD /api/admin/inventory/items', () => {
     expect(item.min_quantity).toBe(50);
   });
 
-  it('vergibt IDs nie neu (AUTOINCREMENT)', async () => {
+  it('never reuses IDs (AUTOINCREMENT)', async () => {
     await api('/api/admin/inventory/items/8', { method: 'DELETE' });
     const item = await json<Item>(
       await api('/api/admin/inventory/items', { method: 'POST', body: { name: 'Neu' } }),
@@ -127,7 +127,7 @@ describe('CRUD /api/admin/inventory/items', () => {
     expect(item.id).toBe(9);
   });
 
-  it('übernimmt die Einheit der Vorlage bzw. Stk', async () => {
+  it('takes the unit of the template, or Stk', async () => {
     const item = await json<Item>(
       await api('/api/admin/inventory/items', { method: 'POST', body: { name: 'Kabel', unit: 'm' } }),
     );
@@ -135,7 +135,7 @@ describe('CRUD /api/admin/inventory/items', () => {
     expect(item.category).toBe('Sonstiges');
   });
 
-  it('lehnt ungültige Eingaben ab, Meldung in der Sprache der Anfrage', async () => {
+  it('rejects invalid input, message in the language of the request', async () => {
     const res = await api('/api/admin/inventory/items', {
       method: 'POST',
       body: { name: '', quantity: -1 },
@@ -148,7 +148,7 @@ describe('CRUD /api/admin/inventory/items', () => {
     expect(error.details?.map((d) => d.path)).toEqual(['name', 'quantity']);
   });
 
-  it('lehnt unbekannte Lagerorte ab', async () => {
+  it('rejects unknown storage locations', async () => {
     const res = await api('/api/admin/inventory/items', {
       method: 'POST',
       body: { name: 'X', location_id: 99 },
@@ -157,7 +157,7 @@ describe('CRUD /api/admin/inventory/items', () => {
     expect((await json<ErrorResponse>(res)).error.message).toContain('Location #99');
   });
 
-  it('antwortet in der Sprache aus Accept-Language, sonst im Standard der Instanz', async () => {
+  it('answers in the language from Accept-Language, otherwise in the instance default', async () => {
     const message = async (lang?: string) =>
       (
         await json<ErrorResponse>(
@@ -171,7 +171,7 @@ describe('CRUD /api/admin/inventory/items', () => {
     expect(await message('fr,de;q=0.8,en;q=0.5')).toBe('Teil #999 wurde nicht gefunden.');
   });
 
-  it('meldet 404 als einheitlichen Fehler', async () => {
+  it('reports 404 as a uniform error', async () => {
     const res = await api('/api/admin/inventory/items/999');
     expect(res.status).toBe(404);
     expect(await res.json()).toEqual({
@@ -180,8 +180,8 @@ describe('CRUD /api/admin/inventory/items', () => {
   });
 });
 
-describe('Preis', () => {
-  it('Seed: Preise je Stk und je Spule, sonst null', async () => {
+describe('price', () => {
+  it('seed: prices per Stk and per spool, otherwise null', async () => {
     const { items } = await json<{ items: Item[] }>(await api('/api/admin/inventory/items'));
     const price = (id: number) => items.find((i) => i.id === id)?.price;
     expect(price(1)).toBe(0.08);
@@ -189,7 +189,7 @@ describe('Preis', () => {
     expect(price(2)).toBeNull();
   });
 
-  it('anlegen, ändern, per null löschen; PATCH ohne price lässt ihn stehen', async () => {
+  it('create, change, delete via null; PATCH without price leaves it alone', async () => {
     const created = await json<Item>(
       await api('/api/admin/inventory/items', { method: 'POST', body: { name: 'Mutter M4', price: 0.04 } }),
     );
@@ -216,14 +216,14 @@ describe('Preis', () => {
     expect(cleared.price).toBeNull();
   });
 
-  it('Filament: Preis der Spule bleibt beim Wiegen und Anpassen erhalten', async () => {
+  it('filament: the spool price is kept when weighing and adjusting', async () => {
     await api('/api/admin/inventory/items/7/weigh', { method: 'POST', body: { bruttogewicht_g: 800 } });
     await api('/api/admin/inventory/items/7/adjust', { method: 'POST', body: { delta: -50 } });
     const item = await json<Item>(await api('/api/admin/inventory/items/7'));
     expect(item).toMatchObject({ price: 22.99, quantity: 500 });
   });
 
-  it('rundet auf 4 Nachkommastellen, negativ oder zu hoch → 400', async () => {
+  it('rounds to 4 decimal places, negative or too high → 400', async () => {
     const rounded = await json<Item>(
       await api('/api/admin/inventory/items/2', { method: 'PATCH', body: { price: 0.123456 } }),
     );
@@ -242,21 +242,21 @@ describe('Preis', () => {
     expect(huge.status).toBe(400);
   });
 
-  it('steht im Export', async () => {
+  it('is part of the export', async () => {
     const exported = await json<Export>(await api('/api/admin/export'));
     expect(exported.inventory.items.find((i) => i.id === 8)?.price).toBe(24.99);
   });
 });
 
 describe('POST /api/admin/inventory/items/:id/adjust', () => {
-  it('ändert die Menge um delta', async () => {
+  it('changes the quantity by delta', async () => {
     const item = await json<Item>(
       await api('/api/admin/inventory/items/1/adjust', { method: 'POST', body: { delta: -5 } }),
     );
     expect(item.quantity).toBe(175);
   });
 
-  it('geht nie unter 0', async () => {
+  it('never goes below 0', async () => {
     const item = await json<Item>(
       await api('/api/admin/inventory/items/3/adjust', { method: 'POST', body: { delta: -1000 } }),
     );
@@ -264,7 +264,7 @@ describe('POST /api/admin/inventory/items/:id/adjust', () => {
     expect(item.is_low).toBe(true);
   });
 
-  it('führt bei Filament das Bruttogewicht mit', async () => {
+  it('carries the gross weight along for filament', async () => {
     const item = await json<Item>(
       await api('/api/admin/inventory/items/8/adjust', { method: 'POST', body: { delta: -15 } }),
     );
@@ -272,7 +272,7 @@ describe('POST /api/admin/inventory/items/:id/adjust', () => {
     expect(item.attributes.bruttogewicht_g).toBe(380);
   });
 
-  it('aktualisiert updated_at', async () => {
+  it('updates updated_at', async () => {
     await env.DB.prepare("UPDATE items SET updated_at = '2020-01-01T00:00:00Z' WHERE id = 1").run();
     const item = await json<Item>(
       await api('/api/admin/inventory/items/1/adjust', { method: 'POST', body: { delta: 1 } }),
@@ -280,7 +280,7 @@ describe('POST /api/admin/inventory/items/:id/adjust', () => {
     expect(item.updated_at > '2020-01-01T00:00:00Z').toBe(true);
   });
 
-  it('bleibt bei parallelen Aufrufen konsistent', async () => {
+  it('stays consistent under parallel calls', async () => {
     await Promise.all(
       Array.from({ length: 10 }, () =>
         api('/api/admin/inventory/items/7/adjust', { method: 'POST', body: { delta: -10 } }),
@@ -293,7 +293,7 @@ describe('POST /api/admin/inventory/items/:id/adjust', () => {
 });
 
 describe('POST /api/admin/inventory/items/:id/weigh', () => {
-  it('PETG mit 800 g brutto ergibt 550 g netto', async () => {
+  it('PETG at 800 g gross gives 550 g net', async () => {
     const res = await api('/api/admin/inventory/items/7/weigh', {
       method: 'POST',
       body: { bruttogewicht_g: 800 },
@@ -304,7 +304,7 @@ describe('POST /api/admin/inventory/items/:id/weigh', () => {
     expect(item.attributes.bruttogewicht_g).toBe(800);
   });
 
-  it('wird bei Bauteilen mit 400 abgelehnt', async () => {
+  it('is rejected with 400 for components', async () => {
     const res = await api('/api/admin/inventory/items/1/weigh', {
       method: 'POST',
       body: { bruttogewicht_g: 10 },
@@ -313,7 +313,7 @@ describe('POST /api/admin/inventory/items/:id/weigh', () => {
     expect((await json<ErrorResponse>(res)).error.code).toBe('validation_error');
   });
 
-  it('braucht ein Leergewicht', async () => {
+  it('needs an empty weight', async () => {
     await api('/api/admin/inventory/items/8', { method: 'PATCH', body: { attributes: { material: 'PLA' } } });
     const res = await api('/api/admin/inventory/items/8/weigh', {
       method: 'POST',
@@ -324,8 +324,8 @@ describe('POST /api/admin/inventory/items/:id/weigh', () => {
   });
 });
 
-describe('Name beim Anlegen', () => {
-  it('Filament ohne Namen: aus Material, Zusatz und Farbe', async () => {
+describe('name on creation', () => {
+  it('filament without a name: from material, Zusatz and colour', async () => {
     const res = await api('/api/admin/inventory/items', {
       method: 'POST',
       body: {
@@ -337,7 +337,7 @@ describe('Name beim Anlegen', () => {
     expect((await json<Item>(res)).name).toBe('PLA Basic Weiß');
   });
 
-  it('ein angegebener Name hat Vorrang', async () => {
+  it('a given name takes precedence', async () => {
     const item = await json<Item>(
       await api('/api/admin/inventory/items', {
         method: 'POST',
@@ -347,7 +347,7 @@ describe('Name beim Anlegen', () => {
     expect(item.name).toBe('TPU for AMS (68D)');
   });
 
-  it('ohne Namen und ohne Material/Farbe bzw. bei Bauteilen: 400 am Namen', async () => {
+  it('without a name and without material/colour, or for components: 400 on the name', async () => {
     for (const body of [{ item_type: 'filament', attributes: { hersteller: 'eSUN' } }, { quantity: 5 }]) {
       const res = await api('/api/admin/inventory/items', { method: 'POST', body });
       expect(res.status).toBe(400);
@@ -358,7 +358,7 @@ describe('Name beim Anlegen', () => {
   });
 });
 
-describe('Filament anlegen und bearbeiten', () => {
+describe('creating and editing filament', () => {
   const spule = {
     item_type: 'filament',
     name: 'PLA Weiß',
@@ -367,7 +367,7 @@ describe('Filament anlegen und bearbeiten', () => {
     attributes: { material: 'PLA', nenngewicht_g: 1000, leergewicht_g: 200, bruttogewicht_g: 1150 },
   };
 
-  it('berechnet quantity aus Brutto- und Leergewicht und setzt Einheit g', async () => {
+  it('computes quantity from gross and empty weight and sets unit g', async () => {
     const item = await json<Item>(
       await api('/api/admin/inventory/items', { method: 'POST', body: { ...spule, unit: 'Stk' } }),
     );
@@ -375,7 +375,7 @@ describe('Filament anlegen und bearbeiten', () => {
     expect(item.unit).toBe('g');
   });
 
-  it('PATCH: neues Bruttogewicht bestimmt die Menge', async () => {
+  it('PATCH: a new gross weight determines the quantity', async () => {
     const item = await json<Item>(
       await api('/api/admin/inventory/items/7', {
         method: 'PATCH',
@@ -385,7 +385,7 @@ describe('Filament anlegen und bearbeiten', () => {
     expect(item.quantity).toBe(400);
   });
 
-  it('PATCH: ausdrücklich gesetzte Menge gewinnt bei unverändertem Bruttogewicht', async () => {
+  it('PATCH: an explicitly set quantity wins when the gross weight is unchanged', async () => {
     const before = await json<Item>(await api('/api/admin/inventory/items/7'));
     const item = await json<Item>(
       await api('/api/admin/inventory/items/7', {
@@ -397,7 +397,7 @@ describe('Filament anlegen und bearbeiten', () => {
     expect(item.attributes.bruttogewicht_g).toBe(750);
   });
 
-  it('PATCH: geändertes Leergewicht rechnet die Menge neu', async () => {
+  it('PATCH: a changed empty weight recomputes the quantity', async () => {
     const before = await json<Item>(await api('/api/admin/inventory/items/7'));
     const item = await json<Item>(
       await api('/api/admin/inventory/items/7', {
@@ -409,22 +409,22 @@ describe('Filament anlegen und bearbeiten', () => {
   });
 });
 
-describe('Geschätzter Bestand (stock_level)', () => {
+describe('estimated stock (stock_level)', () => {
   const schraube = { name: 'Linsenkopfschraube M3×8', category: 'Schrauben', stock_level: 'medium' };
 
-  it('Seed-Teile sind gezählt (stock_level null)', async () => {
+  it('seed items are counted (stock_level null)', async () => {
     const { items } = await json<{ items: Item[] }>(await api('/api/admin/inventory/items'));
     expect(items.every((i) => i.stock_level === null)).toBe(true);
   });
 
-  it('legt ein geschätztes Teil an; Mittel ist nicht „bald leer“', async () => {
+  it('creates an estimated item; medium is not "running low"', async () => {
     const res = await api('/api/admin/inventory/items', { method: 'POST', body: schraube });
     expect(res.status).toBe(201);
     const item = await json<Item>(res);
     expect(item).toMatchObject({ stock_level: 'medium', is_low: false, quantity: 0 });
   });
 
-  it('„Wenig“ gilt als bald leer und erscheint bei low=1', async () => {
+  it('"low" counts as running low and appears with low=1', async () => {
     const { id } = await json<Item>(
       await api('/api/admin/inventory/items', { method: 'POST', body: schraube }),
     );
@@ -436,7 +436,7 @@ describe('Geschätzter Bestand (stock_level)', () => {
     expect(names(items)).toEqual(['Einschmelzgewinde M3', 'Linsenkopfschraube M3×8', 'PLA Orange']);
   });
 
-  it('min_quantity zählt bei geschätztem Bestand nicht', async () => {
+  it('min_quantity does not count for estimated stock', async () => {
     const item = await json<Item>(
       await api('/api/admin/inventory/items/2', { method: 'PATCH', body: { stock_level: 'high' } }),
     );
@@ -445,7 +445,7 @@ describe('Geschätzter Bestand (stock_level)', () => {
     expect(item.is_low).toBe(false);
   });
 
-  it('adjust auf geschätztes Teil → 400 mit Hinweis, unbekanntes Teil weiterhin 404', async () => {
+  it('adjust on an estimated item → 400 with a hint, unknown item still 404', async () => {
     const { id } = await json<Item>(
       await api('/api/admin/inventory/items', { method: 'POST', body: schraube }),
     );
@@ -457,7 +457,7 @@ describe('Geschätzter Bestand (stock_level)', () => {
     ).toBe(404);
   });
 
-  it('zurück aufs Zählen mit stock_level null und Menge', async () => {
+  it('back to counting with stock_level null and a quantity', async () => {
     const { id } = await json<Item>(
       await api('/api/admin/inventory/items', { method: 'POST', body: schraube }),
     );
@@ -474,7 +474,7 @@ describe('Geschätzter Bestand (stock_level)', () => {
     expect(adjusted).toMatchObject({ quantity: 20, is_low: true });
   });
 
-  it('Filament wird nie geschätzt', async () => {
+  it('filament is never estimated', async () => {
     const created = await json<Item>(
       await api('/api/admin/inventory/items', {
         method: 'POST',
@@ -493,7 +493,7 @@ describe('Geschätzter Bestand (stock_level)', () => {
     expect(patched.stock_level).toBeNull();
   });
 
-  it('lehnt unbekannte Stufen ab', async () => {
+  it('rejects unknown levels', async () => {
     const res = await api('/api/admin/inventory/items', {
       method: 'POST',
       body: { ...schraube, stock_level: 'egal' },

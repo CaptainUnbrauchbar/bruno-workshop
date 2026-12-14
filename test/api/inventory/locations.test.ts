@@ -4,7 +4,7 @@ import type { ErrorResponse } from '../../../src/shared/schemas';
 import { api, json } from './helpers';
 
 describe('GET /api/admin/inventory/locations', () => {
-  it('liefert alle Orte in Baumreihenfolge mit Pfad, Tiefe und Anzahl', async () => {
+  it('returns all locations in tree order with path, depth and count', async () => {
     const { locations } = await json<{ locations: Location[] }>(await api('/api/admin/inventory/locations'));
     expect(locations.map((l) => [l.name, l.depth, l.item_count, l.child_count])).toEqual([
       ['Filament-Trockenbox', 0, 2, 0],
@@ -14,7 +14,7 @@ describe('GET /api/admin/inventory/locations', () => {
     expect(locations[2]?.path).toBe('Werkstattregal › Sortimentskasten Schrauben');
   });
 
-  it('sortiert Unterorte direkt unter ihren Elternort', async () => {
+  it('sorts sub-locations directly under their parent', async () => {
     await api('/api/admin/inventory/locations', { method: 'POST', body: { name: 'Werkstattregal B' } });
     await api('/api/admin/inventory/locations', { method: 'POST', body: { name: 'Fach A1', parent_id: 2 } });
     const { locations } = await json<{ locations: Location[] }>(await api('/api/admin/inventory/locations'));
@@ -29,24 +29,24 @@ describe('GET /api/admin/inventory/locations', () => {
 });
 
 describe('GET /api/admin/inventory/locations/:id', () => {
-  it('liefert Unterorte und direkte Teile', async () => {
+  it('returns sub-locations and direct items', async () => {
     const detail = await json<LocationDetail>(await api('/api/admin/inventory/locations/1'));
     expect(detail.children.map((c) => c.name)).toEqual(['Sortimentskasten Schrauben']);
     expect(detail.items).toHaveLength(3);
   });
 
-  it('mit recursive=1 auch Teile aus Unterorten', async () => {
+  it('with recursive=1 also items from sub-locations', async () => {
     const detail = await json<LocationDetail>(await api('/api/admin/inventory/locations/1?recursive=1'));
     expect(detail.items).toHaveLength(6);
   });
 
-  it('404 für unbekannte Orte', async () => {
+  it('404 for unknown locations', async () => {
     expect((await api('/api/admin/inventory/locations/99')).status).toBe(404);
   });
 });
 
 describe('POST/PATCH/DELETE /api/admin/inventory/locations', () => {
-  it('legt einen Ort an, benennt ihn um und löscht ihn', async () => {
+  it('creates a location, renames and deletes it', async () => {
     const created = await api('/api/admin/inventory/locations', {
       method: 'POST',
       body: { name: 'Kiste Elektronik', parent_id: 1, notes: 'Unten links' },
@@ -66,7 +66,7 @@ describe('POST/PATCH/DELETE /api/admin/inventory/locations', () => {
     expect((await api('/api/admin/inventory/locations/4')).status).toBe(404);
   });
 
-  it('verschiebt einen Ort und aktualisiert die Pfade der Teile', async () => {
+  it('moves a location and updates the paths of the items', async () => {
     const moved = await json<Location>(
       await api('/api/admin/inventory/locations/2', { method: 'PATCH', body: { parent_id: 3 } }),
     );
@@ -75,14 +75,14 @@ describe('POST/PATCH/DELETE /api/admin/inventory/locations', () => {
     expect(item.location_path).toBe('Filament-Trockenbox › Sortimentskasten Schrauben');
   });
 
-  it('kann einen Ort zur Wurzel machen', async () => {
+  it('can make a location a root', async () => {
     const moved = await json<Location>(
       await api('/api/admin/inventory/locations/2', { method: 'PATCH', body: { parent_id: null } }),
     );
     expect(moved).toMatchObject({ parent_id: null, depth: 0, path: 'Sortimentskasten Schrauben' });
   });
 
-  it('Ort mit Inhalt löschen → 409', async () => {
+  it('deleting a location with content → 409', async () => {
     const res = await api('/api/admin/inventory/locations/1', { method: 'DELETE' });
     expect(res.status).toBe(409);
     const { error } = await json<ErrorResponse>(res);
@@ -91,29 +91,29 @@ describe('POST/PATCH/DELETE /api/admin/inventory/locations', () => {
     expect((await api('/api/admin/inventory/locations/1')).status).toBe(200);
   });
 
-  it('Ort nur mit Teilen löschen → 409', async () => {
+  it('deleting a location with only items → 409', async () => {
     const res = await api('/api/admin/inventory/locations/3', { method: 'DELETE' });
     expect(res.status).toBe(409);
   });
 
-  it('Zyklusschutz: Ort nicht in eigenen Unterort verschieben', async () => {
+  it('cycle protection: do not move a location into its own sub-location', async () => {
     const res = await api('/api/admin/inventory/locations/1', { method: 'PATCH', body: { parent_id: 2 } });
     expect(res.status).toBe(409);
     expect((await json<ErrorResponse>(res)).error.code).toBe('conflict');
   });
 
-  it('Zyklusschutz: Ort nicht in sich selbst verschieben', async () => {
+  it('cycle protection: do not move a location into itself', async () => {
     const res = await api('/api/admin/inventory/locations/2', { method: 'PATCH', body: { parent_id: 2 } });
     expect(res.status).toBe(409);
   });
 
-  it('Zyklusschutz über mehrere Ebenen', async () => {
+  it('cycle protection across several levels', async () => {
     await api('/api/admin/inventory/locations', { method: 'POST', body: { name: 'Fach A1', parent_id: 2 } });
     const res = await api('/api/admin/inventory/locations/1', { method: 'PATCH', body: { parent_id: 4 } });
     expect(res.status).toBe(409);
   });
 
-  it('lehnt unbekannte Elternorte und leere Namen ab', async () => {
+  it('rejects unknown parent locations and empty names', async () => {
     expect(
       (await api('/api/admin/inventory/locations', { method: 'POST', body: { name: 'X', parent_id: 99 } }))
         .status,

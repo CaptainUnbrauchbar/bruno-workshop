@@ -17,15 +17,15 @@ const owner = { id: 2, role: 'user' as const };
 const other = { id: 3, role: 'user' as const };
 const admin = { id: 1, role: 'admin' as const };
 
-describe('Rechte', () => {
-  it('ansehen: Besitzer und Admins', () => {
+describe('permissions', () => {
+  it('view: owner and admins', () => {
     const job = { user_id: 2, status: 'printing' as const };
     expect(canViewJob(owner, job)).toBe(true);
     expect(canViewJob(admin, job)).toBe(true);
     expect(canViewJob(other, job)).toBe(false);
   });
 
-  it('ändern: Besitzer nur wartend, Admin immer', () => {
+  it('change: owner only while waiting, admin always', () => {
     expect(canEditJob(owner, { user_id: 2, status: 'queued' })).toBe(true);
     for (const status of ['printing', 'done', 'picked_up', 'rejected'] as const) {
       expect(canEditJob(owner, { user_id: 2, status }), status).toBe(false);
@@ -34,7 +34,7 @@ describe('Rechte', () => {
     expect(canEditJob(other, { user_id: 2, status: 'queued' })).toBe(false);
   });
 
-  it('löschen: Besitzer nur wartend (zurückziehen), danach bleibt der Auftrag im Archiv', () => {
+  it('delete: owner only while waiting (withdraw), afterwards the job stays in the archive', () => {
     const allowed = {
       queued: true,
       printing: false,
@@ -53,7 +53,7 @@ describe('Rechte', () => {
 });
 
 describe('canCommentJob', () => {
-  it('Besitzer und Admins in jedem Status, sonst niemand', () => {
+  it('owner and admins in every status, nobody else', () => {
     for (const status of ['queued', 'printing', 'done', 'picked_up', 'rejected'] as const) {
       expect(canCommentJob(owner, { user_id: 2, status })).toBe(true);
       expect(canCommentJob(admin, { user_id: 2, status })).toBe(true);
@@ -63,7 +63,7 @@ describe('canCommentJob', () => {
 });
 
 describe('filePurgeDate', () => {
-  it('90 Tage nach Abschluss, offene Aufträge nie', () => {
+  it('90 days after completion, open jobs never', () => {
     expect(
       filePurgeDate({ status: 'picked_up', status_changed_at: '2026-12-04T17:00:00Z' })?.toISOString(),
     ).toBe('2027-03-04T17:00:00.000Z');
@@ -74,7 +74,7 @@ describe('filePurgeDate', () => {
 });
 
 describe('nextStatus', () => {
-  it('folgt dem normalen Ablauf', () => {
+  it('follows the normal flow', () => {
     expect(nextStatus('queued')).toBe('printing');
     expect(nextStatus('printing')).toBe('done');
     expect(nextStatus('done')).toBe('picked_up');
@@ -83,7 +83,7 @@ describe('nextStatus', () => {
   });
 });
 
-describe('Dateinamen', () => {
+describe('file names', () => {
   it('fileExtension', () => {
     expect(fileExtension('Halter.STL')).toBe('stl');
     expect(fileExtension('modell.v2.3mf')).toBe('3mf');
@@ -101,7 +101,7 @@ describe('Dateinamen', () => {
     expect(fileKindForName('a.exe')).toBeNull();
   });
 
-  it('sanitizeFilename entfernt Pfade, Steuer- und Sonderzeichen und kürzt mit Endung', () => {
+  it('sanitizeFilename removes paths, control and special characters and shortens keeping the extension', () => {
     expect(sanitizeFilename('../../etc/passwd')).toBe('passwd');
     expect(sanitizeFilename('C:\\temp\\Mein "Teil".stl')).toBe('Mein Teil.stl');
     expect(sanitizeFilename('a\u0000b\nc.stl')).toBe('abc.stl');
@@ -118,7 +118,7 @@ describe('Dateinamen', () => {
     expect(replaceExtension('', 'jpg')).toBe('foto.jpg');
   });
 
-  it('fileUrl kodiert den Namen', () => {
+  it('fileUrl encodes the name', () => {
     expect(fileUrl({ id: 3, filename: 'Mein Teil #2.stl' })).toBe('/api/files/3/Mein%20Teil%20%232.stl');
   });
 });

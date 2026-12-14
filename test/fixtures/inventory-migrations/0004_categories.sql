@@ -1,7 +1,7 @@
--- Migration 0004: Kategorien in der DB, damit man sie in der App anlegen und ändern kann.
--- Teile verweisen weiter über den Namen (items.category, ohne Beachtung der Groß-/Kleinschreibung).
--- `fields`: Felder im Formular (FieldDef-Objekte). Bei Filament-Kategorien kommen Nenn-, Leer- und
--- Bruttogewicht immer dazu (fest im Code, nicht in dieser Tabelle). `summary`: Keys für die Chips der Card.
+-- Migration 0004: categories in the DB so that they can be created and changed in the app.
+-- Items keep referring to them by name (items.category, case-insensitive).
+-- `fields`: fields in the form (FieldDef objects). For filament categories nominal, empty and
+-- gross weight are always added (fixed in code, not in this table). `summary`: keys for the chips of the card.
 
 CREATE TABLE categories (
   id         INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -16,7 +16,7 @@ CREATE TABLE categories (
   CHECK (item_type <> 'filament' OR (unit = 'g' AND estimate = 0))
 );
 
--- Startbestand: die bisherigen Vorlagen aus src/shared/categories.ts.
+-- Starter set: the previous templates from src/shared/categories.ts.
 INSERT INTO categories (name, item_type, unit, estimate, fields, summary) VALUES
   ('Schrauben', 'part', 'Stk', 1,
    '[{"key":"gewinde","label":"Gewinde","kind":"select","options":["M2","M2.5","M3","M4","M5","M6","M8"]},{"key":"laenge_mm","label":"Länge","kind":"number","unit":"mm"},{"key":"kopfform","label":"Kopfform","kind":"select","options":["Zylinderkopf","Senkkopf","Linsenkopf","Flachkopf","Sechskant"]},{"key":"antrieb","label":"Antrieb","kind":"select","options":["Innensechskant","Torx","Kreuzschlitz"]},{"key":"norm","label":"Norm","kind":"text"},{"key":"material","label":"Material","kind":"select","options":["Edelstahl A2","Edelstahl A4","Stahl verzinkt","Stahl 12.9 schwarz","Messing","Nylon"]}]',
@@ -49,7 +49,7 @@ INSERT INTO categories (name, item_type, unit, estimate, fields, summary) VALUES
    '[]',
    '[]');
 
--- Kategorien, die Teile schon benutzen, ohne Felder übernehmen.
+-- Adopt categories that items already use, without fields.
 INSERT OR IGNORE INTO categories (name, item_type, unit)
 SELECT min(category),
        CASE WHEN min(item_type) = 'filament' AND max(item_type) = 'filament' THEN 'filament' ELSE 'part' END,

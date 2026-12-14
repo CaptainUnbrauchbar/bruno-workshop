@@ -7,7 +7,7 @@ import {
 } from '../../../../src/client/lib/inventory/locations';
 import { makeItem, makeLocation } from '../../inventory/fixtures';
 
-// Baumreihenfolge wie GET /api/locations: Regal › Kiste › Fach, daneben Box.
+// Tree order as in GET /api/locations: Regal › Kiste › Fach, next to it Box.
 const locations = [
   makeLocation({ id: 1, name: 'Regal' }),
   makeLocation({ id: 2, name: 'Kiste', parent_id: 1, depth: 1 }),
@@ -20,24 +20,24 @@ const ids = (list: Iterable<{ id: number } | number>) =>
 describe('buildLocationIndex', () => {
   const index = buildLocationIndex(locations);
 
-  it('kennt Kinder je Ort und die Wurzeln', () => {
+  it('knows the children per location and the roots', () => {
     expect(ids(index.children.get(null) ?? [])).toEqual([1, 4]);
     expect(ids(index.children.get(2) ?? [])).toEqual([3]);
     expect(index.children.get(3)).toBeUndefined();
   });
 
-  it('ancestors: Kette von der Wurzel bis zum Ort', () => {
+  it('ancestors: chain from the root to the location', () => {
     expect(index.ancestors(3).map((l) => l.name)).toEqual(['Regal', 'Kiste', 'Fach']);
     expect(index.ancestors(4).map((l) => l.name)).toEqual(['Box']);
     expect(index.ancestors(99)).toEqual([]);
   });
 
-  it('subtreeIds: Ort samt allen Unterorten', () => {
+  it('subtreeIds: location with all its sub-locations', () => {
     expect(ids(index.subtreeIds(1))).toEqual([1, 2, 3]);
     expect(ids(index.subtreeIds(3))).toEqual([3]);
   });
 
-  it('hängt bei kaputten Daten (Zyklus) nicht', () => {
+  it('does not hang on broken data (cycle)', () => {
     const cyclic = buildLocationIndex([
       makeLocation({ id: 1, name: 'A', parent_id: 2 }),
       makeLocation({ id: 2, name: 'B', parent_id: 1 }),
@@ -48,7 +48,7 @@ describe('buildLocationIndex', () => {
 });
 
 describe('subtreeItemCounts', () => {
-  it('zählt Teile inklusive Unterorte, Teile ohne Ort zählen nirgends', () => {
+  it('counts items including sub-locations, items without a location count nowhere', () => {
     const items = [
       makeItem({ id: 1, name: 'a', location_id: 3 }),
       makeItem({ id: 2, name: 'b', location_id: 3 }),
@@ -61,7 +61,7 @@ describe('subtreeItemCounts', () => {
 });
 
 describe('moveTargets', () => {
-  it('schließt den Ort selbst und seine Unterorte aus', () => {
+  it('excludes the location itself and its sub-locations', () => {
     expect(ids(moveTargets(locations, 1))).toEqual([4]);
     expect(ids(moveTargets(locations, 2))).toEqual([1, 4]);
     expect(ids(moveTargets(locations, 4))).toEqual([1, 2, 3]);

@@ -1,4 +1,4 @@
-// Anmeldung, Sessions, Login-Sperre, CSRF und Admin-Bereich.
+// Sign-in, sessions, sign-in lock, CSRF and the admin area.
 import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 import type { AuthStatus, ErrorResponse } from '../../src/shared/schemas';
@@ -7,8 +7,8 @@ import { call, json, loginAs, loginRequest, sessionCookie } from './helpers';
 const past = (minutes: number) =>
   new Date(Date.now() - minutes * 60 * 1000).toISOString().replace(/\.\d{3}Z$/, 'Z');
 
-describe('Zugriffsschutz', () => {
-  it('ohne Anmeldung 401, auch für Dateien und OpenAPI', async () => {
+describe('access protection', () => {
+  it('401 without sign-in, for files and OpenAPI too', async () => {
     for (const path of [
       '/api/jobs',
       '/api/jobs/1',
@@ -22,7 +22,7 @@ describe('Zugriffsschutz', () => {
     }
   });
 
-  it('Admin-Bereich nur für Admins', async () => {
+  it('admin area for admins only', async () => {
     const max = await loginAs('max');
     for (const path of ['/api/admin/jobs', '/api/admin/users']) {
       const res = await call(path, { cookie: max });
@@ -33,7 +33,7 @@ describe('Zugriffsschutz', () => {
     expect((await call('/api/admin/jobs', { cookie: admin })).status).toBe(200);
   });
 
-  it('OpenAPI ist für angemeldete Nutzer erreichbar', async () => {
+  it('OpenAPI is available to signed-in users', async () => {
     const res = await call('/api/openapi.json', { cookie: await loginAs('lea') });
     expect(res.status).toBe(200);
     const doc = await json<{ paths: Record<string, unknown> }>(res);
@@ -48,8 +48,8 @@ describe('Zugriffsschutz', () => {
   });
 });
 
-describe('Login und Session', () => {
-  it('richtige PIN setzt ein sicheres Cookie und liefert den Nutzer', async () => {
+describe('sign-in and session', () => {
+  it('the right PIN sets a secure cookie and returns the user', async () => {
     const res = await loginRequest('Max', '1111');
     expect(res.status).toBe(200);
     expect(await json<AuthStatus>(res)).toEqual({
@@ -73,11 +73,11 @@ describe('Login und Session', () => {
     expect(row?.last_login_at).toBeTruthy();
   });
 
-  it('Name ohne Groß-/Kleinschreibung und mit Leerzeichen', async () => {
+  it('name regardless of case and with whitespace', async () => {
     expect((await loginRequest('  mAx ', '1111')).status).toBe(200);
   });
 
-  it('GET /api/auth/me ohne Anmeldung', async () => {
+  it('GET /api/auth/me without sign-in', async () => {
     expect(await json<AuthStatus>(await call('/api/auth/me'))).toEqual({
       authenticated: false,
       user: null,
@@ -87,12 +87,12 @@ describe('Login und Session', () => {
     });
   });
 
-  it('setup_required, solange es keinen Nutzer gibt', async () => {
+  it('setup_required as long as there is no user', async () => {
     await env.DB.batch([env.DB.prepare('DELETE FROM jobs'), env.DB.prepare('DELETE FROM users')]);
     expect((await json<AuthStatus>(await call('/api/auth/me'))).setup_required).toBe(true);
   });
 
-  it('falsche PIN und unbekannter Name antworten gleich', async () => {
+  it('a wrong PIN and an unknown name get the same answer', async () => {
     const wrongPin = await loginRequest('Max', '9999');
     const unknown = await loginRequest('Niemand', '9999', '198.51.100.20');
     expect(wrongPin.status).toBe(401);
@@ -101,7 +101,7 @@ describe('Login und Session', () => {
     expect((await json<ErrorResponse>(unknown)).error.message).toBe('Wrong name or PIN. 4 attempts left.');
   });
 
-  it('nach 5 Fehlversuchen je Name gesperrt – auch von anderen IPs, andere Namen nicht', async () => {
+  it('locked after 5 failed attempts per name – from other IPs too, other names not', async () => {
     for (let i = 1; i <= 4; i++)
       expect((await loginRequest('Max', '0000', `198.51.100.${i}`)).status).toBe(401);
     const fifth = await loginRequest('Max', '0000', '198.51.100.5');
@@ -112,7 +112,7 @@ describe('Login und Session', () => {
     expect((await loginRequest('Lea', '2222', '198.51.100.1')).status).toBe(200);
   });
 
-  it('nach 10 Fehlversuchen je IP gesperrt, egal welcher Name', async () => {
+  it('locked after 10 failed attempts per IP, whatever the name', async () => {
     const ip = '203.0.113.50';
     for (let i = 0; i < 9; i++) expect((await loginRequest(`Gast${i}`, '0000', ip)).status).toBe(401);
     expect((await loginRequest('Gast9', '0000', ip)).status).toBe(429);
@@ -120,7 +120,7 @@ describe('Login und Session', () => {
     expect((await loginRequest('Lea', '2222', '203.0.113.51')).status).toBe(200);
   });
 
-  it('Sperre endet nach 15 Minuten; Erfolg setzt den Namenszähler zurück', async () => {
+  it('the lock ends after 15 minutes; success resets the counter of the name', async () => {
     for (let i = 0; i < 5; i++) await loginRequest('Lea', '0000');
     expect((await loginRequest('Lea', '2222')).status).toBe(429);
     await env.DB.prepare('UPDATE login_attempts SET window_start = ?').bind(past(16)).run();
@@ -129,7 +129,7 @@ describe('Login und Session', () => {
     expect(row).toBeNull();
   });
 
-  it('deaktivierter Nutzer: mit richtiger PIN 403, mit falscher 401', async () => {
+  it('deactivated user: 403 with the right PIN, 401 with a wrong one', async () => {
     const ok = await loginRequest('Tom', '3333');
     expect(ok.status).toBe(403);
     expect((await json<ErrorResponse>(ok)).error.message).toContain('deactivated');
@@ -137,7 +137,7 @@ describe('Login und Session', () => {
     expect((await loginRequest('Tom', '0000')).status).toBe(401);
   });
 
-  it('Logout beendet die Session dieses Geräts', async () => {
+  it('sign-out ends the session of this device', async () => {
     const cookie = await loginAs('max');
     const other = await loginAs('max');
     const res = await call('/api/auth/logout', { method: 'POST', cookie });
@@ -147,7 +147,7 @@ describe('Login und Session', () => {
     expect((await call('/api/jobs', { cookie: other })).status).toBe(200);
   });
 
-  it('manipuliertes oder abgelaufenes Cookie wird abgelehnt', async () => {
+  it('a tampered or expired cookie is refused', async () => {
     const cookie = await loginAs('max');
     const forged = cookie.slice(0, -1) + (cookie.endsWith('A') ? 'B' : 'A');
     expect((await call('/api/jobs', { cookie: forged })).status).toBe(401);
@@ -157,7 +157,7 @@ describe('Login und Session', () => {
     expect((await call('/api/jobs', { cookie })).status).toBe(401);
   });
 
-  it('Session älter als ein Tag wird verlängert, frische nicht', async () => {
+  it('a session older than a day is renewed, a fresh one is not', async () => {
     const cookie = await loginAs('lea');
     const fresh = await call('/api/jobs', { cookie });
     expect(fresh.headers.get('Set-Cookie')).toBeNull();
@@ -173,7 +173,7 @@ describe('Login und Session', () => {
   });
 });
 
-describe('Eigene PIN ändern', () => {
+describe('changing the own PIN', () => {
   const changePin = (cookie: string, current_pin: string, new_pin: string, ip = '203.0.113.7') =>
     call('/api/auth/pin', {
       method: 'POST',
@@ -182,7 +182,7 @@ describe('Eigene PIN ändern', () => {
       headers: { 'CF-Connecting-IP': ip },
     });
 
-  it('braucht die aktuelle PIN, beendet alle Sessions und gibt diesem Gerät ein neues Cookie', async () => {
+  it('needs the current PIN, ends all sessions and gives this device a new cookie', async () => {
     const cookie = await loginAs('max');
     const otherDevice = await loginAs('max');
 
@@ -208,20 +208,20 @@ describe('Eigene PIN ändern', () => {
     expect((await loginRequest('Max', '424242')).status).toBe(200);
   });
 
-  it('falsche aktuelle PIN zählt wie ein Login und sperrt', async () => {
+  it('a wrong current PIN counts like a sign-in and locks', async () => {
     const cookie = await loginAs('max');
     for (let i = 0; i < 4; i++) expect((await changePin(cookie, '0000', '424242')).status).toBe(400);
     const locked = await changePin(cookie, '0000', '424242');
     expect(locked.status).toBe(429);
     expect(locked.headers.get('Retry-After')).toBeTruthy();
-    // Auch die richtige PIN und der Login sind jetzt gesperrt
+    // The right PIN and the sign-in are locked now as well
     expect((await changePin(cookie, '1111', '424242')).status).toBe(429);
     expect((await loginRequest('Max', '1111', '198.51.100.77')).status).toBe(429);
   });
 });
 
-describe('Login-Sperre (gehärtet)', () => {
-  it('parallele Fehlversuche kommen nicht über die Grenze', async () => {
+describe('sign-in lock (hardened)', () => {
+  it('parallel failed attempts do not get past the limit', async () => {
     const results = await Promise.all(
       Array.from({ length: 10 }, (_, i) => loginRequest('Max', '0000', `198.51.100.${i + 1}`)),
     );
@@ -234,7 +234,7 @@ describe('Login-Sperre (gehärtet)', () => {
     expect(row?.failures).toBe(5);
   });
 
-  it('IPv6: gezählt je /64-Netz', async () => {
+  it('IPv6: counted per /64 network', async () => {
     for (let i = 1; i <= 9; i++) {
       expect((await loginRequest(`Gast${i}`, '0000', `2001:db8:1:2::${i}`)).status).toBe(401);
     }
@@ -243,13 +243,13 @@ describe('Login-Sperre (gehärtet)', () => {
     expect((await loginRequest('Lea', '2222', '2001:db8:1:3::1')).status).toBe(200);
   });
 
-  it('global: höchstens 30 Fehlversuche über alle Adressen und Namen', async () => {
+  it('global: at most 30 failed attempts across all addresses and names', async () => {
     for (let i = 0; i < 30; i++) {
       await loginRequest(`Gast${i}`, '0000', `198.51.${Math.floor(i / 10)}.${i % 10}`);
     }
     const res = await loginRequest('Lea', '2222', '192.0.2.200');
     expect(res.status).toBe(429);
-    // Bestehende Sessions bleiben gültig
+    // Existing sessions stay valid
     expect(
       (
         await env.DB.prepare("SELECT failures FROM login_attempts WHERE key = '*'").first<{
@@ -259,10 +259,10 @@ describe('Login-Sperre (gehärtet)', () => {
     ).toBe(30);
   });
 
-  it('Tagesgrenze je Name: 20 Fehlversuche in 24 Stunden', async () => {
+  it('daily limit per name: 20 failed attempts in 24 hours', async () => {
     for (let round = 0; round < 4; round++) {
       for (let i = 0; i < 5; i++) await loginRequest('Max', '0000', `198.51.100.${round * 5 + i + 1}`);
-      // 15-Minuten-Fenster des Namens abgelaufen, das Tagesfenster nicht
+      // The 15-minute window of the name has expired, the daily window has not
       await env.DB.prepare("UPDATE login_attempts SET window_start = ? WHERE key <> 'day:max'")
         .bind(past(16))
         .run();
@@ -273,7 +273,7 @@ describe('Login-Sperre (gehärtet)', () => {
     expect((await json<ErrorResponse>(res)).error.message).toContain('hours');
   });
 
-  it('neue PIN vom Admin hebt die Sperre des Namens auf', async () => {
+  it('a new PIN from the admin lifts the lock of the name', async () => {
     for (let i = 0; i < 5; i++) await loginRequest('Max', '0000', `198.51.100.${i + 1}`);
     expect((await loginRequest('Max', '1111', '192.0.2.1')).status).toBe(429);
     const admin = await loginAs('admin');
@@ -282,8 +282,8 @@ describe('Login-Sperre (gehärtet)', () => {
   });
 });
 
-describe('CSRF-Schutz', () => {
-  it('Anfrage von fremder Herkunft → 403, gleiche Herkunft per Sec-Fetch-Site ok', async () => {
+describe('CSRF protection', () => {
+  it('request from a foreign origin → 403, same origin by Sec-Fetch-Site is fine', async () => {
     const cookie = await loginAs('lea');
     const foreign = await call('/api/jobs/2', {
       method: 'DELETE',

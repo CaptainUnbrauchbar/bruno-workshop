@@ -16,8 +16,8 @@ import {
 import { SPOOL_BRANDS, SPOOL_WEIGHTS, spoolsFor } from '../../../src/shared/inventory/spools';
 import { CATEGORIES, categoryIndex } from './fixtures';
 
-describe('Startbestand der Kategorien', () => {
-  it('ist gültig laut Schema und ohne Fehler laut categoryIssues', () => {
+describe('starter set of the categories', () => {
+  it('is valid per schema and free of errors per categoryIssues', () => {
     for (const category of CATEGORIES) {
       for (const field of category.fields) expect(() => FieldDefSchema.parse(field)).not.toThrow();
       expect(categoryIssues(category.item_type, category.fields, category.summary), category.name).toEqual(
@@ -26,42 +26,42 @@ describe('Startbestand der Kategorien', () => {
     }
   });
 
-  it('hat eindeutige Namen', () => {
+  it('has unique names', () => {
     const names = CATEGORIES.map((c) => c.name.toLowerCase());
     expect(new Set(names).size).toBe(names.length);
   });
 });
 
-describe('Kategorie-Index', () => {
-  it('findet Kategorien ohne Beachtung der Groß-/Kleinschreibung', () => {
+describe('category index', () => {
+  it('finds categories case-insensitively', () => {
     expect(categoryIndex.find(' schrauben ')?.name).toBe('Schrauben');
     expect(categoryIndex.find('Gibt es nicht')).toBeUndefined();
   });
 
-  it('kennt Felder aus allen Kategorien und die festen Filament-Gewichte', () => {
+  it('knows fields of all categories and the fixed filament weights', () => {
     expect(categoryIndex.knownField('kraft_kg')?.label).toBe('Haftkraft');
     expect(categoryIndex.knownField('leergewicht_g')?.unit).toBe('g');
   });
 });
 
 describe('templateForItem', () => {
-  it('Bauteil: nur Bauteil-Kategorien', () => {
+  it('component: component categories only', () => {
     expect(templateForItem(categoryIndex, 'part', 'Schrauben')?.name).toBe('Schrauben');
     expect(templateForItem(categoryIndex, 'part', 'Filament')).toBeUndefined();
     expect(templateForItem(categoryIndex, 'part', 'Eigene')).toBeUndefined();
   });
 
-  it('Filament: immer mit den festen Gewichtsfeldern, sonst die Kategorie „Filament“', () => {
+  it('filament: always with the fixed weight fields, otherwise the category "Filament"', () => {
     const template = templateForItem(categoryIndex, 'filament', 'Schrauben');
     expect(template?.name).toBe('Filament');
     const keys = template?.fields.map((f) => f.key) ?? [];
     expect(keys.slice(-3)).toEqual([...FILAMENT_WEIGHT_KEYS]);
     expect(keys).toContain('hersteller');
-    // Stabil: gleiche Eingabe, gleiches Objekt.
+    // Stable: same input, same object.
     expect(templateForItem(categoryIndex, 'filament', 'Filament')).toBe(template);
   });
 
-  it('Filament: eigene Filament-Kategorie, auch ohne gespeicherte Kategorie „Filament“', () => {
+  it('filament: own filament category, even without a stored category "Filament"', () => {
     const resin: CategoryTemplate = {
       name: 'Proben',
       item_type: 'filament',
@@ -82,7 +82,7 @@ describe('templateForItem', () => {
 });
 
 describe('defaultUnit', () => {
-  it('Filament immer g, sonst die der Kategorie oder die der Sprache', () => {
+  it('filament always g, otherwise that of the category or that of the language', () => {
     const kabel = { item_type: 'part' as const, unit: 'm' };
     expect(defaultUnit('filament', kabel, 'de')).toBe('g');
     expect(defaultUnit('part', kabel, 'en')).toBe('m');
@@ -92,8 +92,8 @@ describe('defaultUnit', () => {
   });
 });
 
-describe('Gewichtsfelder', () => {
-  it('Beschriftung in der Sprache des Index, Keys fest', () => {
+describe('weight fields', () => {
+  it('label in the language of the index, keys fixed', () => {
     const en = buildCategoryIndex([], 'en');
     expect(templateForItem(en, 'filament', 'Filament')?.fields.map((f) => f.label)).toEqual([
       'Nominal weight (full spool)',
@@ -105,7 +105,7 @@ describe('Gewichtsfelder', () => {
 });
 
 describe('isProtectedCategory', () => {
-  it('schützt „Filament“ und „Sonstiges“', () => {
+  it('protects "Filament" and "Sonstiges"', () => {
     expect(isProtectedCategory('filament')).toBe(true);
     expect(isProtectedCategory(' Sonstiges ')).toBe(true);
     expect(isProtectedCategory('Schrauben')).toBe(false);
@@ -113,7 +113,7 @@ describe('isProtectedCategory', () => {
 });
 
 describe('categoryIssues', () => {
-  it('meldet doppelte Keys, feste Filament-Keys und unpassende Vorbelegung', () => {
+  it('reports duplicate keys, fixed filament keys and unsuitable presets', () => {
     const issues = categoryIssues(
       'filament',
       [
@@ -133,7 +133,7 @@ describe('categoryIssues', () => {
     ]);
   });
 
-  it('prüft die Chips auf der Karte', () => {
+  it('checks the chips on the card', () => {
     const fields = [{ key: 'gewinde', label: 'Gewinde', kind: 'text' as const }];
     expect(categoryIssues('part', fields, ['gewinde', 'gewinde', 'laenge_mm']).map((i) => i.path)).toEqual([
       'summary.1',
@@ -143,7 +143,7 @@ describe('categoryIssues', () => {
 });
 
 describe('CategoryCreateSchema', () => {
-  it('setzt Standardwerte und prüft Länge und Anzahl', () => {
+  it('sets defaults and checks length and count', () => {
     expect(CategoryCreateSchema.parse({ name: ' Kabel ' })).toEqual({
       name: 'Kabel',
       item_type: 'part',
@@ -164,8 +164,8 @@ describe('CategoryCreateSchema', () => {
   });
 });
 
-describe('Spulen-Leergewichte', () => {
-  it('findet Hersteller unabhängig von Schreibweise, Leerzeichen und Klammerzusatz', () => {
+describe('spool empty weights', () => {
+  it('finds manufacturers regardless of spelling, spaces and bracket suffix', () => {
     expect(spoolsFor('bambu lab').map((s) => s.leergewicht_g)).toEqual([256]);
     expect(spoolsFor('eSUN').map((s) => s.leergewicht_g)).toEqual([224]);
     expect(spoolsFor('MatterHackers')).toHaveLength(2);
@@ -175,7 +175,7 @@ describe('Spulen-Leergewichte', () => {
     expect(spoolsFor('  ')).toEqual([]);
   });
 
-  it('Herstellerliste ist eindeutig und alphabetisch', () => {
+  it('manufacturer list is unique and alphabetical', () => {
     expect(new Set(SPOOL_BRANDS).size).toBe(SPOOL_BRANDS.length);
     expect(SPOOL_BRANDS).toContain('Inland');
     expect(SPOOL_WEIGHTS.every((s) => s.leergewicht_g > 0)).toBe(true);
@@ -183,18 +183,18 @@ describe('Spulen-Leergewichte', () => {
 });
 
 describe('AttributesSchema', () => {
-  it('akzeptiert flache Werte mit gültigen Keys', () => {
+  it('accepts flat values with valid keys', () => {
     expect(AttributesSchema.safeParse({ gewinde: 'M3', laenge_mm: 10, rostfrei: true }).success).toBe(true);
   });
 
-  it('lehnt ungültige Keys und verschachtelte Werte ab', () => {
+  it('rejects invalid keys and nested values', () => {
     expect(AttributesSchema.safeParse({ 'Länge mm': 10 }).success).toBe(false);
     expect(AttributesSchema.safeParse({ '1abc': 1 }).success).toBe(false);
     expect(AttributesSchema.safeParse({ masse: { a: 1 } }).success).toBe(false);
     expect(AttributesSchema.safeParse({ wert: null }).success).toBe(false);
   });
 
-  it('meldet ungültige Keys mit Schlüssel der Meldung (übersetzt der Worker je Anfrage) und Pfad', () => {
+  it('reports invalid keys with the message key (the worker translates per request) and path', () => {
     const issue = AttributesSchema.safeParse({ 'Länge mm': 10 }).error?.issues[0];
     expect(issue?.message).toBe('inventory.attribute_key');
     expect(issue?.path).toEqual(['Länge mm']);

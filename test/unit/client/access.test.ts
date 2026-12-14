@@ -15,7 +15,7 @@ const FRIEND_PAGES = ['/', '/job/5', '/job/new', '/job/5/edit', '/more', '/login
 const QUEUE_ADMIN_PAGES = ['/admin', '/admin/job/5', '/admin/users'];
 
 describe('admins only (one rule for the client)', () => {
-  it('the list lives at /inventory, every other page keeps its path of the former inventory-app', () => {
+  it('the list lives at /inventory, every other page keeps the path it had in the former inventory app', () => {
     expect(INVENTORY_PATHS).toEqual({
       list: '/inventory',
       itemNew: '/item/new',

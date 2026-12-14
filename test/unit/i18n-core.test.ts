@@ -10,15 +10,15 @@ import {
   weekdayDayMonthYear,
 } from '../../src/shared/i18n/core';
 
-describe('Sprache wählen', () => {
-  it('erkennt unterstützte Sprachen', () => {
+describe('choosing the language', () => {
+  it('recognises supported languages', () => {
     expect(isLanguage('de')).toBe(true);
     expect(isLanguage('en')).toBe(true);
     expect(isLanguage('fr')).toBe(false);
     expect(isLanguage(null)).toBe(false);
   });
 
-  it('nimmt die erste unterstützte Sprache aus Accept-Language', () => {
+  it('takes the first supported language from Accept-Language', () => {
     expect(pickLanguage('de-DE,de;q=0.9,en;q=0.8', 'en')).toBe('de');
     expect(pickLanguage('fr-FR, en-US;q=0.5', 'de')).toBe('en');
     expect(pickLanguage('en;q=0.4, de;q=0.9', 'en')).toBe('de');
@@ -26,7 +26,7 @@ describe('Sprache wählen', () => {
     expect(pickLanguage('DE-at', 'en')).toBe('de');
   });
 
-  it('fällt ohne passenden Header auf den Standard zurück', () => {
+  it('falls back to the default without a matching header', () => {
     expect(pickLanguage(undefined, 'de')).toBe('de');
     expect(pickLanguage('', 'en')).toBe('en');
     expect(pickLanguage('fr, es;q=0.8', 'de')).toBe('de');
@@ -34,34 +34,34 @@ describe('Sprache wählen', () => {
   });
 });
 
-describe('Formatierung je Sprache', () => {
-  it('formatiert Zahlen', () => {
+describe('formatting per language', () => {
+  it('formats numbers', () => {
     expect(formatNumber(1234.5, 'en')).toBe('1,234.5');
     expect(formatNumber(1234.5, 'de')).toBe('1.234,5');
     expect(formatNumber(1.755, 'de')).toBe('1,76');
   });
 
-  it('wählt die Pluralform', () => {
+  it('chooses the plural form', () => {
     expect(plural('en', 1, 'item', 'items')).toBe('1 item');
     expect(plural('en', 0, 'item', 'items')).toBe('0 items');
     expect(plural('de', 1, 'Teil', 'Teile')).toBe('1 Teil');
     expect(plural('de', 1200, 'Teil', 'Teile')).toBe('1.200 Teile');
   });
 
-  it('zeigt Datum und Uhrzeit in jeder Sprache als TT-MM-JJJJ', () => {
+  it('shows date and time in every language as DD-MM-YYYY', () => {
     const iso = new Date(2026, 11, 11, 15, 3).toISOString();
     expect(formatDateTime(iso)).toBe('11-12-2026, 15:03');
     expect(formatDateTime('kein Datum')).toBe('kein Datum');
   });
 
-  it('stellt dem Datum den Wochentag der Sprache voran', () => {
+  it('puts the weekday of the language before the date', () => {
     const sunday = new Date(2026, 11, 20);
     expect(weekdayDayMonthYear(sunday, 'en')).toBe('Sun, 20-12-2026');
     expect(weekdayDayMonthYear(sunday, 'de')).toBe('So., 20-12-2026');
     expect(weekdayDayMonthYear(new Date(2026, 11, 14), 'de')).toBe('Mo., 14-12-2026');
   });
 
-  it('formatiert relative Zeiten', () => {
+  it('formats relative times', () => {
     const now = new Date(2026, 11, 13, 12, 0);
     const ago = (seconds: number) => new Date(now.getTime() - seconds * 1000).toISOString();
     expect(formatRelative(ago(10), 'en', now)).toBe('just now');
@@ -74,10 +74,10 @@ describe('Formatierung je Sprache', () => {
   });
 });
 
-describe('Sprach-Store', () => {
+describe('language store', () => {
   const dictionaries = { en: { hello: 'Hello' }, de: { hello: 'Hallo' } };
 
-  it('lädt beim Start den Standard und wechselt auf Wunsch', async () => {
+  it('loads the default at start and switches on request', async () => {
     const loaded: string[] = [];
     const i18n = createI18n({
       defaultLanguage: 'en',
@@ -96,7 +96,7 @@ describe('Sprach-Store', () => {
     expect(loaded).toEqual(['en', 'de']);
   });
 
-  it('lässt sich in Tests synchron setzen', () => {
+  it('can be set synchronously in tests', () => {
     const i18n = createI18n({ defaultLanguage: 'en', load: async (lang) => dictionaries[lang] });
     i18n.use('de', dictionaries.de);
     expect(i18n.getLanguage()).toBe('de');

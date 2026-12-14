@@ -10,12 +10,12 @@ const defaults: AppConfig = {
   accentColor: 'amber',
 };
 
-describe('Einstellungen (app.config.ts + Überschreibungen)', () => {
-  it('nimmt ohne Überschreibung die Standardwerte', () => {
+describe('settings (app.config.ts + overrides)', () => {
+  it('takes the defaults without an override', () => {
     expect(resolveAppConfig(defaults, [{ source: 'leer', json: '  ' }])).toEqual(defaults);
   });
 
-  it('überschreibt einzelne Werte, spätere Quellen gewinnen', () => {
+  it('overrides single values, later sources win', () => {
     const config = resolveAppConfig(defaults, [
       {
         source: 'app.config.local.json',
@@ -33,7 +33,7 @@ describe('Einstellungen (app.config.ts + Überschreibungen)', () => {
     });
   });
 
-  it('meldet Fehler mit Herkunft und Hinweis', () => {
+  it('reports errors with origin and hint', () => {
     const resolve = (json: string) => () => resolveAppConfig(defaults, [{ source: 'lokal', json }]);
     expect(resolve('{shortName: x}')).toThrow('lokal: kein gültiges JSON');
     expect(resolve('["x"]')).toThrow('lokal: erwartet ein Objekt');
@@ -45,7 +45,7 @@ describe('Einstellungen (app.config.ts + Überschreibungen)', () => {
     expect(resolve('{"accentColor": "gelb"}')).toThrow('Unbekannte Akzentfarbe "gelb"');
   });
 
-  it('Namen sind optional und folgen dann der Sprache', () => {
+  it('names are optional and then follow the language', () => {
     const config = resolveAppConfig({ language: 'en', accentColor: 'amber' }, [
       { source: 'lokal', json: '{"language": "de", "shortName": "Mein Drucker"}' },
     ]);
@@ -77,7 +77,7 @@ describe('Einstellungen (app.config.ts + Überschreibungen)', () => {
     expect(appNamesFor(instance, 'de').inventoryTitle).toBe('Lager');
   });
 
-  it('maskiert Namen für index.html', () => {
+  it('escapes names for index.html', () => {
     expect(escapeHtml(`Tom & Lea's <Drucker>`)).toBe('Tom &#38; Lea&#39;s &#60;Drucker&#62;');
   });
 });
