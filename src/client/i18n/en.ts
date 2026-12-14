@@ -833,6 +833,13 @@ const colors = {
   pick: 'Pick a colour',
   custom: 'Choose your own colour',
   quick: 'Quick colours',
+  hue: 'Hue',
+  saturation: 'Saturation',
+  lightness: 'Lightness',
+  degrees: (value: number) => `${value}°`,
+  percent: (value: number) => `${value}%`,
+  preview: (hex: string) => `New colour: ${hex}`,
+  apply: 'Apply',
   names: {
     black: 'Black',
     white: 'White',
