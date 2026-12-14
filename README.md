@@ -6,17 +6,15 @@
 [![Node.js ≥ 24](https://img.shields.io/badge/Node.js-%E2%89%A5%2024-5fa04e?logo=nodedotjs&logoColor=white)](https://nodejs.org)
 [![Cloudflare Workers](https://img.shields.io/badge/Cloudflare-Workers-f38020?logo=cloudflare&logoColor=white)](https://developers.cloudflare.com/workers/)
 [![TypeScript strict](https://img.shields.io/badge/TypeScript-strict-3178c6?logo=typescript&logoColor=white)](tsconfig.base.json)
-[![AI-assisted: Claude Code](https://img.shields.io/badge/AI--assisted-Claude%20Code-d97757?logo=claude&logoColor=white)](#ai-note)
 
 Mobile-first web app (PWA) for print jobs on a 3D printer and a paper printer, with a workshop inventory behind
-it. Friends sign in with a name and a PIN, submit jobs and see their place in the queue; the admin prints, marks
-jobs as done and manages the accounts. Admins also get the inventory: parts and filament spools, what is where,
-how much is left and what is running low. The job form offers exactly the filament that is in stock.
+it. Friends sign in with a name and a PIN, submit jobs and see their place in the queue. The admin prints, marks
+jobs as done and manages the accounts. Admins also get access to the inventory database: parts and filament spools, what is where,
+how much is left and what is running low. The print job form offers exactly the filament that is in stock.
 
-The interface comes in English and German; every person chooses their language in the account, and push
-notifications arrive in that language.
+The interface comes in English and German; every person chooses their language in the account, and push notifications arrive in that language.
 
-It runs as a single Cloudflare Worker (API + app) with D1 as the database and R2 for files and photos – on the
+It runs as a single Cloudflare Worker (API + app) with D1 as the database and R2 for files and photos, everything on the
 free plan.
 
 **Jobs – for everyone**
@@ -66,7 +64,7 @@ English one.
 
 **For both**
 
-- **Bilingual** (English, German): a default language per instance, an own choice per account, error messages of
+- **Languages** (English, German): a default language per instance, an own choice per account, error messages of
   the API by `Accept-Language`
 - **Admin**: status, order of the queue, accounts, storage overview, export and weekly backups of jobs and
   inventory
