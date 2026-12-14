@@ -1,27 +1,30 @@
 // Inventarliste mit Suche und Filtern. Auf dem Handy liegen Suche und Filter unten im Daumenbereich;
 // am Desktop stehen Liste und Detail (Kind-Route /item/:id) nebeneinander.
+// In the printing queue the list lives at /inventory; the detail keeps /item/:id (printed QR labels).
 
 import { PackageSearch, Plus, SearchX } from 'lucide-react';
 import { useEffect, useMemo, useRef, type ReactNode, type RefObject } from 'react';
 import { Link, Outlet, useLocation, useMatch, useSearchParams } from 'react-router';
-import { useCategories, useItems } from '../api/queries';
-import { rememberInventorySearch } from '../components/AppShell';
-import { EmptyState } from '../components/EmptyState';
-import { FilterChips } from '../components/FilterChips';
-import { ItemCard } from '../components/ItemCard';
-import { PageHeader } from '../components/PageHeader';
-import { CardSkeletons, ErrorState } from '../components/QueryState';
-import { SearchBar } from '../components/SearchBar';
-import { cn } from '../lib/cn';
+import { useCategories, useItems } from '../../api/inventory/queries';
+import { EmptyState } from '../../components/EmptyState';
+import { FilterChips } from '../../components/inventory/FilterChips';
+import { ItemCard } from '../../components/inventory/ItemCard';
+import { SectionNav } from '../../components/inventory/SectionNav';
+import { PageHeader } from '../../components/PageHeader';
+import { CardSkeletons, ErrorState } from '../../components/QueryState';
+import { SearchBar } from '../../components/SearchBar';
+import { cn } from '../../lib/cn';
+import { INVENTORY_PATHS, rememberInventorySearch } from '../../lib/inventory/routes';
 import {
   filterItems,
   inventoryQueryToParams,
   isDefaultQuery,
   parseInventoryQuery,
   type InventoryQuery,
-} from '../lib/search';
-import { appName, inventoryTitle, useT } from '../i18n';
-import { formatNumber } from '../lib/format';
+} from '../../lib/inventory/search';
+import { useT } from '../../i18n';
+import { appName, inventoryTitle } from '../../lib/appConfig';
+import { formatNumber } from '../../lib/format';
 
 /** Hält `--bottom-panel` auf der Höhe des unteren Suchbereichs, damit Toasts und FAB darüber liegen. */
 function useBottomPanelHeight(ref: RefObject<HTMLElement | null>) {
@@ -49,7 +52,7 @@ export function InventoryPage() {
   const t = useT();
   const [params, setParams] = useSearchParams();
   const location = useLocation();
-  const detail = useMatch('/item/:id');
+  const detail = useMatch(INVENTORY_PATHS.item);
   const selectedId = detail?.params.id;
   const { data: items, isPending, isError, error, refetch } = useItems();
   const { entries } = useCategories();
@@ -79,7 +82,7 @@ export function InventoryPage() {
       : t.inventory.filtered(formatNumber(filtered.length), formatNumber(total));
 
   let content: ReactNode;
-  if (isPending) content = <CardSkeletons />;
+  if (isPending) content = <CardSkeletons count={6} tall label={t.inventory.loading} />;
   else if (isError) content = <ErrorState error={error} onRetry={() => void refetch()} />;
   else if (total === 0)
     content = (
@@ -88,7 +91,7 @@ export function InventoryPage() {
           icon={PackageSearch}
           title={t.inventory.emptyTitle}
           action={
-            <Link to="/item/new" className="btn btn-primary">
+            <Link to={INVENTORY_PATHS.itemNew} className="btn btn-primary">
               <Plus className="size-5" aria-hidden />
               {t.inventory.emptyAction}
             </Link>
@@ -133,7 +136,19 @@ export function InventoryPage() {
       <section className={cn('min-w-0 flex-1', detail && 'hidden lg:block')} aria-label={inventoryTitle()}>
         <title>{`${inventoryTitle()} · ${appName()}`}</title>
         <div className="lg:sticky lg:top-0 lg:z-20 lg:bg-stone-100/90 lg:pb-3 lg:backdrop-blur-md dark:lg:bg-stone-950/90">
-          <PageHeader title={inventoryTitle()} subtitle={subtitle} sticky={false} />
+          <PageHeader
+            title={inventoryTitle()}
+            subtitle={subtitle}
+            sticky={false}
+            actions={
+              // The phone has the round button at the bottom right instead.
+              <Link to={INVENTORY_PATHS.itemNew} className="btn btn-primary hidden lg:inline-flex">
+                <Plus className="size-5" aria-hidden />
+                {t.nav.newItem}
+              </Link>
+            }
+          />
+          <SectionNav className="mb-2 lg:mb-3" />
           <div
             ref={panelRef}
             className={cn(
@@ -142,7 +157,12 @@ export function InventoryPage() {
               detail && 'hidden lg:block',
             )}
           >
-            <SearchBar value={q} onChange={(value) => update({ q: value })} />
+            <SearchBar
+              value={q}
+              onChange={(value) => update({ q: value })}
+              placeholder={t.inventory.searchPlaceholder}
+              label={t.inventory.searchLabel}
+            />
             <FilterChips query={query} lowCount={lowCount} categories={categories} onChange={update} />
           </div>
         </div>
@@ -152,7 +172,7 @@ export function InventoryPage() {
         </div>
 
         <Link
-          to="/item/new"
+          to={INVENTORY_PATHS.itemNew}
           className="btn btn-primary btn-icon fixed right-4 bottom-[calc(var(--spacing-nav)+env(safe-area-inset-bottom)+var(--bottom-panel,0px)+0.75rem)] z-20 size-14 rounded-2xl shadow-lg lg:hidden"
           aria-label={t.inventory.newItem}
         >

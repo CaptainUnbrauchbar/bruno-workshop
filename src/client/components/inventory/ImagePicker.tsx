@@ -2,8 +2,8 @@
 
 import { Camera, Images } from 'lucide-react';
 import { useRef, type ChangeEvent } from 'react';
-import { useT } from '../i18n';
-import { cn } from '../lib/cn';
+import { useT } from '../../i18n';
+import { cn } from '../../lib/cn';
 
 interface ImagePickerProps {
   onPick: (file: File) => void;

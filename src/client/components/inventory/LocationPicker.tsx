@@ -2,11 +2,11 @@
 
 import { Check, ChevronRight, MapPin, Plus, Search } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { tokenizeSearch, normalizeSearch } from '../../shared/format';
-import { useLocations } from '../api/queries';
-import { useT } from '../i18n';
-import { cn } from '../lib/cn';
-import { BottomSheet } from './BottomSheet';
+import { tokenizeSearch, normalizeSearch } from '../../../shared/inventory/format';
+import { useLocations } from '../../api/inventory/queries';
+import { useT } from '../../i18n';
+import { cn } from '../../lib/cn';
+import { BottomSheet } from '../BottomSheet';
 import { LocationSheet } from './LocationSheet';
 
 interface LocationPickerProps {

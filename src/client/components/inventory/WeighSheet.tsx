@@ -2,13 +2,13 @@
 
 import { Link } from 'react-router';
 import { useId, useState, type FormEvent } from 'react';
-import { fillPercent, netWeight, numberAttribute } from '../../shared/filament';
-import { parseNumber } from '../../shared/format';
-import type { Item } from '../../shared/schemas';
-import { useT } from '../i18n';
-import { cn } from '../lib/cn';
-import { formatNumber, formatQuantity } from '../lib/format';
-import { BottomSheet } from './BottomSheet';
+import { fillPercent, netWeight, numberAttribute } from '../../../shared/inventory/filament';
+import { parseNumber } from '../../../shared/inventory/format';
+import type { Item } from '../../../shared/inventory/schemas';
+import { useT } from '../../i18n';
+import { cn } from '../../lib/cn';
+import { formatNumber, formatQuantity } from '../../lib/format';
+import { BottomSheet } from '../BottomSheet';
 import { FillBar } from './FillBar';
 
 interface WeighSheetProps {

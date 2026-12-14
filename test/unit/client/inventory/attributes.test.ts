@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import './setup';
 import {
   attributeLabel,
   attributeRows,
@@ -10,9 +11,9 @@ import {
   isValidHex,
   normalizeAttributeKey,
   summaryChips,
-} from '../../../src/client/lib/attributes';
-import { AttributesSchema } from '../../../src/shared/schemas';
-import { categoryIndex as index, makeItem } from '../fixtures';
+} from '../../../../src/client/lib/inventory/attributes';
+import { AttributesSchema } from '../../../../src/shared/inventory/schemas';
+import { categoryIndex as index, makeItem } from '../../inventory/fixtures';
 
 describe('normalizeAttributeKey', () => {
   it('macht aus freier Eingabe einen gültigen Key', () => {

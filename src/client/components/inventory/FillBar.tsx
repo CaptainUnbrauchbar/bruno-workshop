@@ -1,11 +1,11 @@
 // Füllstand einer Filament-Spule in ihrer Farbe, mit Prozent und Restgewicht.
 
-import { fillPercent, numberAttribute } from '../../shared/filament';
-import type { Attributes } from '../../shared/schemas';
-import { useT } from '../i18n';
-import { isValidHex } from '../lib/attributes';
-import { cn } from '../lib/cn';
-import { formatNumber } from '../lib/format';
+import { fillPercent, numberAttribute } from '../../../shared/inventory/filament';
+import type { Attributes } from '../../../shared/inventory/schemas';
+import { useT } from '../../i18n';
+import { isValidHex } from '../../lib/inventory/attributes';
+import { cn } from '../../lib/cn';
+import { formatNumber } from '../../lib/format';
 
 interface FillBarProps {
   quantity: number;

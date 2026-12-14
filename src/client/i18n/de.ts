@@ -1,7 +1,7 @@
 // UI-Texte, Deutsch in Du-Form (Form von en.ts; ein fehlender oder überzähliger Schlüssel ist ein Typfehler).
 
 import type { UiMessages } from './en';
-import { formatNumber } from '../../shared/i18n/core';
+import { formatNumber, plural } from '../../shared/i18n/core';
 import { ADMIN_PIN_MIN, FILE_RETENTION_DAYS, PIN_MAX, PIN_MIN } from '../../shared/jobs';
 
 const common = {
@@ -11,6 +11,13 @@ const common = {
   back: 'Zurück',
   save: 'Speichern',
   delete: 'Löschen',
+  edit: 'Bearbeiten',
+  label: 'Etikett',
+  deleted: (name: string) => `„${name}“ gelöscht.`,
+  yes: 'ja',
+  no: 'nein',
+  saving: 'Speichere …',
+  checkFields: 'Bitte prüfe die markierten Felder.',
   pleaseWait: 'Bitte warten …',
   later: 'Später',
   retry: 'Erneut versuchen',
@@ -33,8 +40,11 @@ const nav = {
   new: 'Neu',
   newJob: 'Neuer Auftrag',
   queue: 'Warteschlange',
+  queueShort: 'Schlange',
   users: 'Nutzer',
   more: 'Mehr',
+  inventory: 'Inventar',
+  newItem: 'Neues Teil',
 } satisfies UiMessages['nav'];
 
 const app = {
@@ -42,7 +52,7 @@ const app = {
   notFoundText: 'Diese Adresse gibt es in der App nicht.',
   toMyJobs: 'Zu meinen Aufträgen',
   adminOnlyTitle: 'Nur für Admins',
-  adminOnlyText: 'Dieser Bereich ist für die Verwaltung der Warteschlange.',
+  adminOnlyText: 'Dieser Bereich ist für die Verwaltung der Warteschlange und des Inventars.',
   errorTitle: 'Da ist etwas schiefgegangen',
   reload: 'App neu laden',
   updateAvailable: 'Neue Version verfügbar',
@@ -186,6 +196,11 @@ const more = {
   storageHint: 'Dateien aufräumen, Backups herunterladen',
   apiDocs: 'API-Beschreibung',
   apiDocsHint: 'OpenAPI für Skripte und KI-Agenten',
+  inventory: 'Inventar',
+  categoriesHint: 'Felder für neue Teile anlegen und ändern',
+  labelsHint: 'QR-Etiketten für Teile und Orte, A4 oder Etikettendrucker',
+  scan: 'QR-Code scannen',
+  scanHint: 'Etikett scannen und Teil oder Ort öffnen',
   appearance: 'Darstellung',
   howItWorks: 'So läuft’s',
   statusHelp: {
@@ -286,7 +301,7 @@ const maintenance = {
   backupNow: 'Jetzt sichern',
   backupCreated: 'Backup angelegt.',
   backupInfo:
-    'Jeden Sonntag automatisch, die letzten 5 bleiben. Enthalten: Nutzer (ohne PINs), Aufträge und Verlauf – keine Dateien.',
+    'Jeden Sonntag automatisch, die letzten 5 bleiben. Enthalten: Nutzer (ohne PINs), Aufträge, Verlauf und das Inventar – keine Dateien oder Fotos.',
   noBackups: 'Noch keine Backups.',
   download: 'Herunterladen',
   exportJson: 'Aktuellen Stand als JSON herunterladen',
@@ -705,6 +720,445 @@ const form = {
   tooManyLinks: (max: number) => `Höchstens ${max} Links.`,
 } satisfies UiMessages['form'];
 
+// --- Inventory (admin section, merged from the former inventory-app) ---
+
+const item = {
+  noLocation: 'Kein Lagerort',
+  lowBadge: 'Bald leer',
+  properties: 'Eigenschaften',
+} satisfies UiMessages['item'];
+
+const fill = {
+  label: 'Füllstand',
+  percent: (percent) => `${percent} %`,
+  left: (grams) => `${grams} g übrig`,
+  leftPercent: (percent, grams) => `${percent} % (${grams} g) übrig`,
+} satisfies UiMessages['fill'];
+
+const stock = {
+  levels: { low: 'Wenig', medium: 'Mittel', high: 'Viel' },
+  gaugeLabel: (level) => `Bestand geschätzt: ${level}`,
+  estimate: 'Bestand schätzen',
+  estimateFor: (name) => `Bestand von ${name} schätzen`,
+} satisfies UiMessages['stock'];
+
+const quantity = {
+  weigh: 'Wiegen',
+  change: 'Menge ändern',
+  enter: 'Menge eingeben',
+  take: (n) => `${n} entnehmen`,
+  add: (n) => `${n} hinzufügen`,
+  current: (name, quantity) => `${name} · aktuell ${quantity}`,
+  modeLabel: 'Art der Änderung',
+  modeDelta: '± ändern',
+  modeSet: 'Menge setzen',
+  negative: 'Die Menge kann nicht negativ sein.',
+  changePreview: (change) => `Änderung: ${change}`,
+  newPreview: (quantity) => `Neu: ${quantity}`,
+  newQuantity: 'Neue Menge',
+  deltaLabel: 'Änderung (negativ = Entnahme)',
+  deltaPlaceholder: 'z. B. -12 oder 25',
+  invalidNumber: 'Bitte eine Zahl eingeben, z. B. 12 oder 1,5.',
+  apply: 'Übernehmen',
+  undo: 'Rückgängig',
+  undone: (quantity) => `Rückgängig: ${quantity}`,
+  alreadyZero: (name) => `${name}: Bestand ist schon 0.`,
+  tareMissing: 'Für dieses Filament fehlt das Leergewicht der Spule.',
+  levelToast: (name, level, low) => `${name}: ${level}${low ? ' – bald nachkaufen' : ''}`,
+} satisfies UiMessages['quantity'];
+
+const filter = {
+  label: 'Filter',
+  quick: { all: 'Alle', part: 'Bauteile', filament: 'Filamente', low: 'Bald leer' },
+  category: 'Kategorie',
+  removeCategory: (name) => `Kategorie ${name} entfernen`,
+  byCategory: 'Nach Kategorie filtern',
+  allCategories: 'Alle Kategorien',
+  noCategories: 'Noch keine Kategorien.',
+  sort: 'Sortieren',
+  sortBy: 'Sortieren nach',
+  sortCurrent: (label) => `Sortierung: ${label}`,
+  sortOrder: 'Sortierung',
+  sortOptions: { name: 'Name', updated: 'Zuletzt geändert', quantity: 'Bestand (knapp zuerst)' },
+} satisfies UiMessages['filter'];
+
+const locations = {
+  itemCount: (n) => plural('de', n, 'Teil', 'Teile'),
+  total: (count) => `${count} gesamt`,
+  choose: 'Lagerort wählen',
+  search: 'Ort suchen',
+  listLabel: 'Lagerorte',
+  noMatch: (query) => `Kein Ort passt zu „${query}“.`,
+  createNamed: (name) => `„${name}“ als neuen Ort anlegen`,
+  create: 'Neuen Ort anlegen',
+  createTitle: 'Neuer Lagerort',
+  editTitle: 'Lagerort bearbeiten',
+  nameRequired: 'Bitte einen Namen eingeben.',
+  name: 'Name',
+  namePlaceholder: 'z. B. Kiste Elektronik',
+  parent: 'Liegt in',
+  parentHint: 'Leer lassen für einen eigenständigen Ort (z. B. Regal oder Raum).',
+  noParent: '– kein übergeordneter Ort –',
+  notes: 'Notiz',
+  notesPlaceholder: 'z. B. Fächer A1–D6',
+  createButton: 'Anlegen',
+} satisfies UiMessages['locations'];
+
+const combobox = {
+  suggestions: (label) => `Vorschläge ${label}`,
+  toggleList: (label, open) => `${label}: Liste ${open ? 'schließen' : 'öffnen'}`,
+} satisfies UiMessages['combobox'];
+
+const colors = {
+  pick: 'Farbe auswählen',
+  quick: 'Schnellfarben',
+  names: {
+    black: 'Schwarz',
+    white: 'Weiß',
+    grey: 'Grau',
+    natural: 'Natur',
+    red: 'Rot',
+    orange: 'Orange',
+    yellow: 'Gelb',
+    green: 'Grün',
+    blue: 'Blau',
+    purple: 'Lila',
+    brown: 'Braun',
+  },
+} satisfies UiMessages['colors'];
+
+const attributes = {
+  namePlaceholder: 'Name, z. B. Länge (mm)',
+  nameLabel: 'Attributname',
+  valuePlaceholder: 'Wert',
+  valueFor: (key) => `Wert für ${key || 'neues Attribut'}`,
+  remove: (key) => `Attribut ${key} entfernen`,
+  savedAs: 'Wird gespeichert als',
+  add: 'Attribut hinzufügen',
+} satisfies UiMessages['attributes'];
+
+const photo = {
+  title: 'Foto',
+  camera: 'Kamera',
+  gallery: 'Galerie',
+  take: 'Foto aufnehmen',
+  choose: 'Foto wählen',
+  none: 'Noch kein Foto',
+  remove: 'Foto entfernen',
+  removed: 'Foto entfernt.',
+  saved: (size) => `Foto gespeichert (${size}).`,
+  shrinking: 'Verkleinere Foto …',
+  uploading: (size) => `Lade hoch (${size}) …`,
+} satisfies UiMessages['photo'];
+
+const itemForm = {
+  editTitle: 'Teil bearbeiten',
+  duplicateTitle: 'Teil duplizieren',
+  nameHintAuto: 'Entsteht aus Material, Zusatz und Farbe. Für eine Ausnahme einfach überschreiben.',
+  nameHintCustom: 'Eigener Name, folgt nicht mehr Material, Zusatz und Farbe.',
+  savedNext: (name) => `„${name}“ gespeichert. Weiter mit dem nächsten Teil.`,
+  properties: (category) => `Eigenschaften · ${category}`,
+  namePlaceholderFilament: 'Entsteht aus Material, Zusatz und Farbe',
+  namePlaceholder: 'z. B. Zylinderkopfschraube M3×10',
+  auto: (name) => `Automatisch: ${name}`,
+  categoryNewHint:
+    'Neue Kategorie – wird beim Speichern angelegt. Felder dafür legst du unter Inventar › Kategorien fest.',
+  categoryPlaceholder: 'z. B. Schrauben',
+  categorySuggestions: 'Kategorie-Vorschläge',
+  location: 'Lagerort',
+  preview: 'Vorschau',
+  noPhoto: 'Kein Foto',
+  uploadOnSave: (size) => `Wird beim Speichern hochgeladen (${size}).`,
+  purchase: 'Kauf',
+  spoolPriceHint: 'Was die ganze Spule gekostet hat.',
+  nominalHint: 'Filament laut Packung, ohne Spule.',
+  spoolSizes: 'Übliche Spulengrößen',
+  perKg: 'pro kg',
+  restValue: 'Rest der Spule ≈',
+  weight: 'Gewicht',
+  remainingHint: 'Oder Leer- und Bruttogewicht eintragen, dann wird es berechnet.',
+  minStock: 'Mindestbestand',
+  minStockFilamentHint: 'Darunter gilt die Spule als „bald leer“.',
+  stockMode: 'Bestand erfassen',
+  count: 'Zählen',
+  estimate: 'Schätzen',
+  estimatedStock: 'Geschätzter Bestand',
+  estimateHint: 'Für Teile, die du nicht zählen willst. Bei „Wenig“ erscheint das Teil unter „Bald leer“.',
+  quantity: 'Menge',
+  stockValue: 'Bestand ≈',
+  priceHint: 'Optional. Bei Packungen: Preis ÷ Anzahl, z. B. 12 € für 100 Stk = 0,12.',
+  extras: 'Weitere Attribute',
+  extrasHint: 'Alles, was die Vorlage nicht abdeckt, z. B. „Farbe“ oder „Länge (mm)“.',
+  notesPlaceholder: 'z. B. Bezugsquelle, Verwendung',
+  saveNext: 'Speichern & nächstes',
+  spoolChooseBrand: 'Wähle oben den Hersteller, dann wird das Leergewicht der Spule vorgeschlagen.',
+  spoolUnknown: (name) =>
+    `Für „${name}“ ist kein Leergewicht hinterlegt. Am genauesten: eine leere Spule wiegen.`,
+  spoolWhich: 'Welche Spule? ',
+  spoolListHint: 'Leergewicht laut Liste, geschätzt. Am genauesten: eine leere Spule wiegen.',
+  spoolListLabel: 'Leergewicht laut Spulenliste',
+  errors: {
+    number: 'Bitte eine Zahl eingeben',
+    color: 'Farbwert wie #1A1A1A',
+    attributeName: 'Bitte einen Namen angeben',
+    attributeExists: (key) => `„${key}“ gibt es schon`,
+    nameFromFilament: 'Material oder Farbe eintragen, daraus entsteht der Name',
+  },
+} satisfies UiMessages['itemForm'];
+
+const categoryForm = {
+  editTitle: 'Kategorie bearbeiten',
+  notFound: (id) => `Kategorie #${id} nicht gefunden`,
+  toList: 'Zu den Kategorien',
+  maybeDeleted: 'Vielleicht wurde sie gelöscht.',
+  saved: (name) => `Kategorie „${name}“ gespeichert.`,
+  typePart: 'Bauteil',
+  typeFilament: 'Filament',
+  basics: 'Grunddaten',
+  name: 'Name',
+  fixedName: 'Standardkategorie – der Name ist fest.',
+  renameOne: 'Umbenennen ändert auch die Kategorie des zugehörigen Teils.',
+  renameMany: (n) => `Umbenennen ändert auch die Kategorie der ${n} zugehörigen Teile.`,
+  namePlaceholder: 'z. B. Kabel',
+  type: 'Art',
+  typeLabel: 'Art:',
+  typeFixed: '· nach dem Anlegen fest',
+  filamentInfo:
+    'Filament wird in g geführt und gewogen. Nenngewicht, Leergewicht und Bruttogewicht sind immer dabei und ' +
+    'stehen deshalb nicht in der Liste unten.',
+  defaultUnit: 'Standard-Einheit',
+  defaultUnitHint: 'Für neue Teile dieser Kategorie.',
+  units: 'Einheiten',
+  estimate: 'Neue Teile schätzen statt zählen',
+  estimateHint: 'Für Kleinteile, die du nicht zählst (Wenig / Mittel / Viel).',
+  fields: (n) => `Felder · ${n}`,
+  fieldsHint:
+    'Erscheinen in dieser Reihenfolge beim Anlegen eines Teils. Entfernst du ein Feld, bleiben vorhandene ' +
+    'Werte bei den Teilen als weitere Attribute erhalten.',
+  addField: 'Feld hinzufügen',
+  delete: 'Kategorie löschen',
+  deleteTitle: (name) => `„${name}“ löschen?`,
+  deleteItems: (n) =>
+    `${n === 1 ? 'Das Teil darin kommt' : `Die ${n} Teile darin kommen`} nach „Sonstiges“ (Filament nach ` +
+    '„Filament“). Ihre Werte bleiben als weitere Attribute erhalten.',
+  unused: 'Kein Teil benutzt diese Kategorie.',
+  deleted: (name) => `Kategorie „${name}“ gelöscht.`,
+  placeholders: {
+    text: 'optional',
+    number: 'optional, z. B. 1,75',
+    select: 'optional, z. B. einer der Werte',
+    color: 'optional, z. B. #1A1A1A',
+  },
+  onCard: 'auf der Karte',
+  newField: 'Neues Feld',
+  check: 'Bitte prüfen',
+  label: 'Bezeichnung',
+  labelPlaceholder: 'z. B. Länge',
+  kindHints: {
+    select: 'Werte zum Antippen; freie Eingabe bleibt möglich.',
+    color: 'Farbwähler mit Hex-Wert, z. B. für Filament.',
+    number: 'Zahl, Komma oder Punkt; optional mit Einheit.',
+    text: 'Beliebiger Text; schon benutzte Werte werden vorgeschlagen.',
+  },
+  unit: 'Einheit',
+  optional: 'optional',
+  options: 'Auswahlwerte',
+  optionsHint: 'Einer pro Zeile.',
+  optionsPlaceholder: 'z. B.\nEdelstahl A2\nMessing',
+  default: 'Vorbelegung',
+  defaultHint: 'Wird bei neuen Teilen schon eingetragen.',
+  showOnCard: 'Auf der Karte zeigen',
+  cardFull: (n) => `Schon ${n} Felder auf der Karte.`,
+  key: 'Schlüssel:',
+  keyFixed: ' · bleibt fest, damit vorhandene Werte zugeordnet bleiben',
+  moveUp: 'Feld nach oben',
+  up: 'Nach oben',
+  moveDown: 'Feld nach unten',
+  down: 'Nach unten',
+  removeField: 'Feld entfernen',
+  remove: 'Entfernen',
+  kinds: { text: 'Text', number: 'Zahl', select: 'Auswahl', color: 'Farbe' },
+  errors: {
+    labelRequired: 'Bitte eine Bezeichnung angeben',
+    labelLetter: 'Die Bezeichnung braucht mindestens einen Buchstaben',
+  },
+} satisfies UiMessages['categoryForm'];
+
+const labels = {
+  title: 'Etiketten drucken',
+  summary: (labels, pages) =>
+    `${plural('de', labels, 'Etikett', 'Etiketten')} · ${plural('de', pages, 'Seite', 'Seiten')}`,
+  format: 'Format',
+  formats: {
+    a4: { name: 'A4-Bogen 70 × 37 mm', description: '24 Etiketten (3 × 8), z. B. Avery Zweckform 3475' },
+    roll62: {
+      name: 'Etikettendrucker 62 × 29 mm',
+      description: 'Ein Etikett pro Seite, z. B. Brother DK-11209',
+    },
+    mini: { name: 'Mini 30 × 15 mm', description: 'Nur QR-Code und Nummer, ein Etikett pro Seite' },
+  },
+  firstFree: 'Erstes freies Feld',
+  firstFreeHint: 'Für angebrochene Bögen: Tippe auf das Feld, mit dem es losgehen soll.',
+  slot: (row, column) => `Zeile ${row}, Spalte ${column}`,
+  selection: 'Auswahl',
+  nothingSelected: 'Noch nichts ausgewählt.',
+  remove: (title) => `${title} entfernen`,
+  items: 'Teile',
+  locations: 'Orte',
+  localWarning: [
+    'Die QR-Codes zeigen auf ',
+    ' – das erreicht ein Handy nicht. Drucke von der veröffentlichten App aus oder setze ',
+    '.',
+  ],
+  print: 'Drucken / Als PDF speichern',
+  printHint: 'Im Druckdialog: Ränder „Keine“, Skalierung 100 % (nicht „An Seite anpassen“).',
+  morePages: (n) => `… und ${plural('de', n, 'weitere Seite', 'weitere Seiten')}.`,
+  locationNumber: (id) => `Ort #${id}`,
+  pickItems: 'Teile auswählen',
+  pickLocations: 'Orte auswählen',
+  done: (n) => `Fertig (${n})`,
+  searchPlaceholder: 'Suchen, z. B. „m3“',
+  searchLabel: 'Teile suchen',
+  deselectMatches: 'Treffer abwählen',
+  selectMatches: (n) => `Alle ${n} Treffer auswählen`,
+} satisfies UiMessages['labels'];
+
+const scan = {
+  title: 'Scannen',
+  httpsOnly: 'Die Kamera funktioniert nur über HTTPS (oder localhost). Gib die Nummer unten von Hand ein.',
+  denied: 'Kein Zugriff auf die Kamera. Erlaube ihn in den Website-Einstellungen des Browsers.',
+  noCamera: 'Keine Kamera gefunden. Gib die Nummer unten von Hand ein.',
+  detectorFailed: 'Der QR-Erkenner konnte nicht geladen werden.',
+  starting: 'Starte Kamera …',
+  torchOn: 'Taschenlampe an',
+  torchOff: 'Taschenlampe aus',
+  hint: 'Halte den QR-Code eines Etiketts in den Rahmen.',
+  foreign: 'Kein Etikett dieser App',
+  continue: 'Weiter scannen',
+  numberRequired: 'Bitte eine Nummer wie 12 eingeben.',
+  enterNumber: 'Nummer eingeben',
+  kind: 'Art',
+  item: 'Teil',
+  location: 'Ort',
+  numberPlaceholder: 'z. B. 12',
+  open: 'Öffnen',
+} satisfies UiMessages['scan'];
+
+const categories = {
+  other: 'Sonstiges',
+  title: 'Kategorien',
+  count: (n) => plural('de', n, 'Kategorie', 'Kategorien'),
+  new: 'Neue Kategorie',
+  intro:
+    'Eine Kategorie legt fest, welche Felder beim Anlegen eines Teils erscheinen und welche Werte auf der Karte stehen.',
+  loading: 'Lade Kategorien …',
+  emptyTitle: 'Noch keine Kategorien',
+  emptyText: 'Lege die erste Kategorie an, z. B. „Schrauben“ mit Gewinde und Länge.',
+  parts: 'Bauteile',
+  filament: 'Filament',
+  fields: (n) => plural('de', n, 'Feld', 'Felder'),
+  notCreated: 'noch nicht angelegt',
+  estimated: 'geschätzt',
+  unit: (unit) => `Einheit ${unit}`,
+  builtin: 'Standard',
+} satisfies UiMessages['categories'];
+
+const inventory = {
+  loading: 'Lade Inventar …',
+  searchPlaceholder: 'Suchen, z. B. „m3 messing“',
+  searchLabel: 'Inventar durchsuchen',
+  filtered: (shown, total) => `${shown} von ${total}`,
+  emptyTitle: 'Noch keine Teile',
+  emptyAction: 'Erstes Teil anlegen',
+  emptyText: 'Lege Schrauben, Filamente und alles andere an, um den Überblick zu behalten.',
+  noMatchTitle: 'Nichts gefunden',
+  resetFilters: 'Filter zurücksetzen',
+  noMatchQuery: (query) => `Kein Teil passt zu „${query}“.`,
+  noMatchFilters: 'Kein Teil passt zu den gewählten Filtern.',
+  newItem: 'Neues Teil anlegen',
+} satisfies UiMessages['inventory'];
+
+const locationsPage = {
+  title: 'Lagerorte',
+  tab: 'Orte',
+  count: (n) => plural('de', n, 'Ort', 'Orte'),
+  new: 'Neuer Ort',
+  loading: 'Lade Orte …',
+  emptyTitle: 'Noch keine Lagerorte',
+  emptyAction: 'Ersten Ort anlegen',
+  emptyText: 'Lege Regale, Kisten und Fächer an – Orte lassen sich beliebig verschachteln.',
+  withoutLocation: (n) => (n === 1 ? '1 Teil hat keinen Lagerort.' : `${n} Teile haben keinen Lagerort.`),
+} satisfies UiMessages['locationsPage'];
+
+const locationDetail = {
+  title: 'Lagerort',
+  notFound: (id) => `Ort #${id} nicht gefunden`,
+  all: 'Alle Orte',
+  edit: 'Ort bearbeiten',
+  path: 'Pfad',
+  addItem: 'Teil hier anlegen',
+  child: 'Unterort',
+  children: 'Unterorte',
+  items: (count) => `Teile · ${count}`,
+  recursive: 'inkl. Unterorte',
+  noItems: 'Hier liegen keine Teile.',
+  noDirectItems: 'Direkt hier liegen keine Teile.',
+  deleteTitle: 'Ort löschen?',
+  deleteMessage: (name) => `„${name}“ wird gelöscht.`,
+  notEmptyTitle: 'Ort ist nicht leer',
+  understood: 'Verstanden',
+} satisfies UiMessages['locationDetail'];
+
+const itemDetail = {
+  close: 'Detail schließen',
+  notFound: (id) => `Teil #${id} nicht gefunden`,
+  toList: 'Zur Liste',
+  maybeDeleted: 'Vielleicht wurde es gelöscht.',
+  photoChange: 'Foto ansehen oder ändern',
+  photoAdd: 'Foto hinzufügen',
+  stock: 'Bestand',
+  stockEstimated: 'Bestand (geschätzt)',
+  min: (quantity) => `Mindestens ${quantity}`,
+  costs: 'Kosten',
+  notes: 'Notizen',
+  duplicate: 'Duplizieren',
+  meta: (id, category, created, updated) =>
+    `#${id} · ${category} · angelegt ${created} · geändert ${updated}`,
+  deleteTitle: 'Teil löschen?',
+  deleteMessage: (name, id) =>
+    `„${name}“ wird endgültig gelöscht. Die Nummer #${id} wird nicht neu vergeben, gedruckte Etiketten zeigen dann ins Leere.`,
+  spoolPrice: 'Preis der Spule',
+  priceFor: (price, grams) => `${price} für ${grams} g`,
+  perKg: 'Preis je kg',
+  remainingValue: 'Wert des Rests',
+  perUnit: (unit) => `Preis pro ${unit}`,
+  stockValue: 'Wert des Bestands',
+} satisfies UiMessages['itemDetail'];
+
+const weigh = {
+  title: 'Spule wiegen',
+  noTare:
+    'Für diese Spule ist kein Leergewicht hinterlegt. Ohne Leergewicht lässt sich aus dem Bruttogewicht kein ' +
+    'Restgewicht berechnen.',
+  addTare: 'Leergewicht eintragen',
+  intro: 'Lege die Spule samt Filament auf die Waage und trage das Gewicht ein.',
+  grossLabel: 'Bruttogewicht (Spule + Filament)',
+  grossPlaceholder: 'z. B. 812',
+  invalidWeight: 'Bitte ein Gewicht in Gramm eingeben.',
+  tare: 'Leergewicht Spule',
+  net: 'Restgewicht',
+  noNominal: 'Ohne Nenngewicht kein Füllstand in Prozent.',
+} satisfies UiMessages['weigh'];
+
+const inventoryNav = {
+  label: 'Bereiche des Inventars',
+  items: 'Teile',
+  locations: 'Orte',
+  scan: 'Scannen',
+  categories: 'Kategorien',
+  labels: 'Etiketten',
+} satisfies UiMessages['inventoryNav'];
+
 // --- Ende der Abschnitte ---
 
 export const de = {
@@ -730,4 +1184,26 @@ export const de = {
   detail,
   adminJob,
   form,
+  // Inventory
+  item,
+  fill,
+  stock,
+  quantity,
+  filter,
+  locations,
+  combobox,
+  colors,
+  attributes,
+  photo,
+  itemForm,
+  categoryForm,
+  labels,
+  scan,
+  categories,
+  inventory,
+  inventoryNav,
+  locationsPage,
+  locationDetail,
+  itemDetail,
+  weigh,
 } satisfies UiMessages;

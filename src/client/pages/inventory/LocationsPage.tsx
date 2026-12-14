@@ -1,13 +1,15 @@
 import { MapPinPlus, Plus } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { useItems, useLocations } from '../api/queries';
-import { EmptyState } from '../components/EmptyState';
-import { LocationSheet } from '../components/LocationSheet';
-import { LocationTree } from '../components/LocationTree';
-import { PageHeader } from '../components/PageHeader';
-import { ErrorState } from '../components/QueryState';
-import { subtreeItemCounts } from '../lib/locations';
-import { appName, useT } from '../i18n';
+import { useItems, useLocations } from '../../api/inventory/queries';
+import { EmptyState } from '../../components/EmptyState';
+import { LocationSheet } from '../../components/inventory/LocationSheet';
+import { LocationTree } from '../../components/inventory/LocationTree';
+import { SectionNav } from '../../components/inventory/SectionNav';
+import { PageHeader } from '../../components/PageHeader';
+import { ErrorState } from '../../components/QueryState';
+import { subtreeItemCounts } from '../../lib/inventory/locations';
+import { useT } from '../../i18n';
+import { appName } from '../../lib/appConfig';
 
 export function LocationsPage() {
   const t = useT();
@@ -30,6 +32,7 @@ export function LocationsPage() {
           </button>
         }
       />
+      <SectionNav className="mb-4" />
       <div className="space-y-3 px-3 pb-6 lg:px-6">
         {isPending ? (
           <div className="card h-48 animate-pulse" aria-label={t.locationsPage.loading} />

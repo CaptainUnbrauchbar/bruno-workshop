@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import './setup';
 import {
   LABEL_FORMATS,
   isLocalBase,
@@ -7,8 +8,8 @@ import {
   paginate,
   parseIdList,
   slotPosition,
-} from '../../../src/client/lib/labels';
-import { parseScanText, scanTargetPath } from '../../../src/client/lib/scan';
+} from '../../../../src/client/lib/inventory/labels';
+import { parseScanText, scanTargetPath } from '../../../../src/client/lib/inventory/scan';
 
 describe('parseScanText', () => {
   it('erkennt Teile und Orte unabhängig vom Host', () => {

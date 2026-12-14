@@ -1,10 +1,10 @@
 // Freie Attribute als Name/Wert-Zeilen. Namen werden beim Speichern normalisiert („Länge (mm)“ → laenge_mm).
 
 import { Plus, X } from 'lucide-react';
-import { useT } from '../i18n';
-import { normalizeAttributeKey } from '../lib/attributes';
-import { cn } from '../lib/cn';
-import { newExtra, type ExtraAttribute, type FormErrors } from '../lib/itemForm';
+import { useT } from '../../i18n';
+import { normalizeAttributeKey } from '../../lib/inventory/attributes';
+import { cn } from '../../lib/cn';
+import { newExtra, type ExtraAttribute, type FormErrors } from '../../lib/inventory/itemForm';
 
 interface AttributeEditorProps {
   rows: ExtraAttribute[];

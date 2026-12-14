@@ -1,15 +1,35 @@
 // Routen (React Router im Library-Modus mit createBrowserRouter). Formular, „Mehr“ und Nutzerverwaltung
 // kommen als eigene Chunks (der Service Worker hält sie trotzdem offline vor).
+//
+// Pages for admins (the queue of all requests, the users, the inventory section) need no wrapper here: the
+// shell asks lib/access.ts for every address and shows a notice instead of the page to everybody else.
 
-import { LoaderCircle, MapPinOff, ShieldCheck, TriangleExclamationPoint } from 'lucide-react';
+import { LoaderCircle, MapPinOff, TriangleExclamationPoint } from 'lucide-react';
 import { Suspense, lazy, type ReactNode } from 'react';
-import { createBrowserRouter, isRouteErrorResponse, Link, useRouteError } from 'react-router';
-import { useCurrentUser } from './api/queries';
+import {
+  createBrowserRouter,
+  isRouteErrorResponse,
+  Link,
+  useRouteError,
+  type RouteObject,
+} from 'react-router';
 import { useT } from './i18n';
 import { appName } from './lib/appConfig';
+import { INVENTORY_PATHS } from './lib/inventory/routes';
 import { AppShell } from './components/AppShell';
 import { EmptyState } from './components/EmptyState';
 import { AdminQueuePage } from './pages/AdminQueuePage';
+import {
+  CategoriesPage,
+  CategoryFormPage,
+  InventoryPage,
+  ItemDetailPage,
+  ItemFormPage,
+  LabelsPage,
+  LocationDetailPage,
+  LocationsPage,
+  ScanPage,
+} from './pages/inventory/lazy';
 import { JobDetailPage } from './pages/JobDetailPage';
 import { LoginPage } from './pages/LoginPage';
 import { MyJobsPage } from './pages/MyJobsPage';
@@ -54,26 +74,6 @@ function NotFoundPage() {
   );
 }
 
-/** Admin-Seiten: Die API prüft ohnehin; hier nur eine verständliche Meldung statt leerer Listen. */
-function AdminOnly({ children }: { children: ReactNode }) {
-  const t = useT();
-  const user = useCurrentUser();
-  if (user?.role === 'admin') return children;
-  return (
-    <EmptyState
-      icon={ShieldCheck}
-      title={t.app.adminOnlyTitle}
-      action={
-        <Link to="/" className="btn btn-primary">
-          {t.app.toMyJobs}
-        </Link>
-      }
-    >
-      {t.app.adminOnlyText}
-    </EmptyState>
-  );
-}
-
 function RouteErrorPage() {
   const t = useT();
   const error = useRouteError();
@@ -98,6 +98,30 @@ function RouteErrorPage() {
     </div>
   );
 }
+
+const lazyPage = (page: ReactNode) => <Lazy>{page}</Lazy>;
+
+// Inventory section (admins only, every page a lazy chunk). The list lives at /inventory; all other pages keep
+// the paths of the former inventory-app, because printed QR labels contain /item/:id and /location/:id.
+const inventoryRoutes: RouteObject[] = [
+  {
+    // The item detail is a child of the list, so that both stand side by side on a desktop.
+    element: lazyPage(<InventoryPage />),
+    children: [
+      { path: INVENTORY_PATHS.list, element: null },
+      { path: INVENTORY_PATHS.item, element: lazyPage(<ItemDetailPage />) },
+    ],
+  },
+  { path: INVENTORY_PATHS.itemNew, element: lazyPage(<ItemFormPage mode="create" />) },
+  { path: INVENTORY_PATHS.itemEdit, element: lazyPage(<ItemFormPage mode="edit" />) },
+  { path: INVENTORY_PATHS.locations, element: lazyPage(<LocationsPage />) },
+  { path: INVENTORY_PATHS.location, element: lazyPage(<LocationDetailPage />) },
+  { path: INVENTORY_PATHS.scan, element: lazyPage(<ScanPage />) },
+  { path: INVENTORY_PATHS.labels, element: lazyPage(<LabelsPage />) },
+  { path: INVENTORY_PATHS.categories, element: lazyPage(<CategoriesPage />) },
+  { path: INVENTORY_PATHS.categoryNew, element: lazyPage(<CategoryFormPage mode="create" />) },
+  { path: INVENTORY_PATHS.category, element: lazyPage(<CategoryFormPage mode="edit" />) },
+];
 
 export const router = createBrowserRouter([
   { path: '/login', element: <LoginPage />, errorElement: <RouteErrorPage /> },
@@ -128,21 +152,15 @@ export const router = createBrowserRouter([
       },
       {
         path: '/admin',
-        element: (
-          <AdminOnly>
-            <AdminQueuePage />
-          </AdminOnly>
-        ),
+        element: <AdminQueuePage />,
         children: [{ path: 'job/:id', element: <JobDetailPage /> }],
       },
       {
         path: '/admin/users',
         element: (
-          <AdminOnly>
-            <Lazy>
-              <UsersPage />
-            </Lazy>
-          </AdminOnly>
+          <Lazy>
+            <UsersPage />
+          </Lazy>
         ),
       },
       {
@@ -153,6 +171,7 @@ export const router = createBrowserRouter([
           </Lazy>
         ),
       },
+      ...inventoryRoutes,
       { path: '*', element: <NotFoundPage /> },
     ],
   },

@@ -1,6 +1,6 @@
 // Abgeleitete Sichten auf die flache Ortsliste (Baum, Pfade, Unterbäume) – ohne extra Requests.
 
-import type { Item, Location } from '../../shared/schemas';
+import type { Item, Location } from '../../../shared/inventory/schemas';
 
 export interface LocationIndex {
   byId: Map<number, Location>;

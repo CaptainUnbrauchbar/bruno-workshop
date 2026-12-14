@@ -2,11 +2,12 @@
 
 import { ArrowUpDown, Check, ChevronDown, Tag, X } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
-import { categoryName, useT } from '../i18n';
-import { cn } from '../lib/cn';
-import { formatNumber } from '../lib/format';
-import { QUICK_FILTERS, SORT_OPTIONS, type InventoryQuery } from '../lib/search';
-import { BottomSheet } from './BottomSheet';
+import { useT } from '../../i18n';
+import { categoryName } from '../../lib/inventory/categoryName';
+import { cn } from '../../lib/cn';
+import { formatNumber } from '../../lib/format';
+import { QUICK_FILTERS, SORT_OPTIONS, type InventoryQuery } from '../../lib/inventory/search';
+import { BottomSheet } from '../BottomSheet';
 
 interface FilterChipsProps {
   query: InventoryQuery;

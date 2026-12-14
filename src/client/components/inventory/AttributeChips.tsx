@@ -1,7 +1,7 @@
-import type { Item } from '../../shared/schemas';
-import { useCategoryIndex } from '../api/queries';
-import { useT } from '../i18n';
-import { summaryChips } from '../lib/attributes';
+import type { Item } from '../../../shared/inventory/schemas';
+import { useCategoryIndex } from '../../api/inventory/queries';
+import { useT } from '../../i18n';
+import { summaryChips } from '../../lib/inventory/attributes';
 
 export function AttributeChips({ item }: { item: Item }) {
   const t = useT();

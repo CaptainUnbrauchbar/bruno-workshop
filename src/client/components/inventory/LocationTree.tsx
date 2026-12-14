@@ -2,8 +2,8 @@
 
 import { ChevronRight, MapPin } from 'lucide-react';
 import { Link } from 'react-router';
-import type { Location } from '../../shared/schemas';
-import { useT } from '../i18n';
+import type { Location } from '../../../shared/inventory/schemas';
+import { useT } from '../../i18n';
 
 interface LocationTreeProps {
   locations: Location[];

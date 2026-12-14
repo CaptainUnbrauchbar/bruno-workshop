@@ -1,14 +1,14 @@
 // Lagerort anlegen, umbenennen oder verschieben.
 
 import { useMemo, useState, type FormEvent } from 'react';
-import type { Location } from '../../shared/schemas';
-import { ApiError, errorMessage } from '../api/client';
-import { useCreateLocation, useLocations, useUpdateLocation } from '../api/queries';
-import { moveTargets } from '../lib/locations';
-import { useT } from '../i18n';
-import { useOnline } from '../lib/online';
-import { BottomSheet } from './BottomSheet';
-import { FormField } from './FormField';
+import type { Location } from '../../../shared/inventory/schemas';
+import { ApiError, errorMessage } from '../../api/client';
+import { useCreateLocation, useLocations, useUpdateLocation } from '../../api/inventory/queries';
+import { moveTargets } from '../../lib/inventory/locations';
+import { useT } from '../../i18n';
+import { useOnline } from '../../lib/online';
+import { BottomSheet } from '../BottomSheet';
+import { FormField } from '../FormField';
 
 type LocationSheetProps = {
   open: boolean;

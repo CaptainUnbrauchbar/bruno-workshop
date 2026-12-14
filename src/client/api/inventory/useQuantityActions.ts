@@ -4,12 +4,12 @@
 
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback } from 'react';
-import { fillPercent, netWeight, numberAttribute } from '../../shared/filament';
-import type { Item, StockLevel } from '../../shared/schemas';
-import { applyDelta } from '../../shared/stock';
-import { getT } from '../i18n';
-import { formatNumber, formatQuantity, formatSigned } from '../lib/format';
-import { dismissToast, isToastVisible, showToast, toast } from '../lib/toast';
+import { fillPercent, netWeight, numberAttribute } from '../../../shared/inventory/filament';
+import type { Item, StockLevel } from '../../../shared/inventory/schemas';
+import { applyDelta } from '../../../shared/inventory/stock';
+import { getT } from '../../i18n';
+import { formatNumber, formatQuantity, formatSigned } from '../../lib/format';
+import { dismissToast, isToastVisible, showToast, toast } from '../../lib/toast';
 import { getCachedItem, useAdjust, useSetStockLevel, useWeigh } from './queries';
 
 /** Bisher zusammengefasste Änderung je Teil, solange dessen Toast sichtbar ist. */

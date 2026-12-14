@@ -3,18 +3,19 @@
 import { ChevronRight, MapPinOff, MapPinPlus, Pencil, Plus, Printer, Trash } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
-import { useDeleteLocation, useItems, useLocationIndex, useLocations } from '../api/queries';
-import { ConfirmDialog } from '../components/ConfirmDialog';
-import { EmptyState } from '../components/EmptyState';
-import { ItemCard } from '../components/ItemCard';
-import { LocationSheet } from '../components/LocationSheet';
-import { PageHeader } from '../components/PageHeader';
-import { ErrorState } from '../components/QueryState';
-import { appName, useT } from '../i18n';
-import { formatNumber } from '../lib/format';
-import { useOnline } from '../lib/online';
-import { sortItems } from '../lib/search';
-import { toast } from '../lib/toast';
+import { useDeleteLocation, useItems, useLocationIndex, useLocations } from '../../api/inventory/queries';
+import { ConfirmDialog } from '../../components/ConfirmDialog';
+import { EmptyState } from '../../components/EmptyState';
+import { ItemCard } from '../../components/inventory/ItemCard';
+import { LocationSheet } from '../../components/inventory/LocationSheet';
+import { PageHeader } from '../../components/PageHeader';
+import { ErrorState } from '../../components/QueryState';
+import { useT } from '../../i18n';
+import { appName } from '../../lib/appConfig';
+import { formatNumber } from '../../lib/format';
+import { useOnline } from '../../lib/online';
+import { sortItems } from '../../lib/inventory/search';
+import { toast } from '../../lib/toast';
 
 export function LocationDetailPage() {
   const t = useT();
@@ -226,7 +227,7 @@ export function LocationDetailPage() {
           open={sheet === 'delete'}
           title={t.locationDetail.notEmptyTitle}
           tone="primary"
-          message={t.api.locationNotEmpty(location.name, children.length, directItems)}
+          message={t.api.inventory.locationNotEmpty(location.name, children.length, directItems)}
           confirmLabel={t.locationDetail.understood}
           onClose={close}
           onConfirm={close}

@@ -1,13 +1,13 @@
 // Menge exakt setzen oder um einen Betrag ändern (Zahlenfeld mit Komma oder Punkt).
 
 import { useId, useState, type FormEvent } from 'react';
-import { parseNumber } from '../../shared/format';
-import type { Item } from '../../shared/schemas';
-import { applyDelta } from '../../shared/stock';
-import { useT } from '../i18n';
-import { cn } from '../lib/cn';
-import { formatQuantity, formatSigned, toInputString } from '../lib/format';
-import { BottomSheet } from './BottomSheet';
+import { parseNumber } from '../../../shared/inventory/format';
+import type { Item } from '../../../shared/inventory/schemas';
+import { applyDelta } from '../../../shared/inventory/stock';
+import { useT } from '../../i18n';
+import { cn } from '../../lib/cn';
+import { formatQuantity, formatSigned, toInputString } from '../../lib/format';
+import { BottomSheet } from '../BottomSheet';
 
 type Mode = 'set' | 'delta';
 

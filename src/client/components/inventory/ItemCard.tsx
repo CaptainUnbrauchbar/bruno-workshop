@@ -1,10 +1,10 @@
 import { MapPin } from 'lucide-react';
 import { memo } from 'react';
 import { Link } from 'react-router';
-import type { Item } from '../../shared/schemas';
-import { useT } from '../i18n';
-import { cn } from '../lib/cn';
-import { formatNumber } from '../lib/format';
+import type { Item } from '../../../shared/inventory/schemas';
+import { useT } from '../../i18n';
+import { cn } from '../../lib/cn';
+import { formatNumber } from '../../lib/format';
 import { AttributeChips } from './AttributeChips';
 import { ItemThumb } from './ItemThumb';
 import { QuantityControls } from './QuantityControls';

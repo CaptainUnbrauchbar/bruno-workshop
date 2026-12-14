@@ -2,14 +2,15 @@
 
 import { ImageOff, LoaderCircle, Trash } from 'lucide-react';
 import { useState } from 'react';
-import { imageUrl } from '../../shared/images';
-import type { Item } from '../../shared/schemas';
-import { useDeleteImage, useUploadImage } from '../api/queries';
-import { useT } from '../i18n';
-import { compressImage, formatKb } from '../lib/image';
-import { useOnline } from '../lib/online';
-import { toast } from '../lib/toast';
-import { BottomSheet } from './BottomSheet';
+import { imageUrl } from '../../../shared/inventory/images';
+import type { Item } from '../../../shared/inventory/schemas';
+import { useDeleteImage, useUploadImage } from '../../api/inventory/queries';
+import { useT } from '../../i18n';
+import { formatBytes } from '../../lib/format';
+import { compressItemPhoto } from '../../lib/inventory/photo';
+import { useOnline } from '../../lib/online';
+import { toast } from '../../lib/toast';
+import { BottomSheet } from '../BottomSheet';
 import { ImagePicker } from './ImagePicker';
 
 export function PhotoSheet({ item, open, onClose }: { item: Item; open: boolean; onClose: () => void }) {
@@ -23,16 +24,16 @@ export function PhotoSheet({ item, open, onClose }: { item: Item; open: boolean;
     setBusy(t.photo.shrinking);
     let image: Blob;
     try {
-      image = await compressImage(file);
+      image = await compressItemPhoto(file);
     } catch (err) {
       setBusy(null);
-      toast.error(err instanceof Error ? err.message : t.photo.processFailed);
+      toast.error(err instanceof Error ? err.message : t.files.photoProcessFailed);
       return;
     }
-    setBusy(t.photo.uploading(formatKb(image.size)));
+    setBusy(t.photo.uploading(formatBytes(image.size)));
     try {
       await upload.mutateAsync({ id: item.id, image });
-      toast.success(t.photo.saved(formatKb(image.size)));
+      toast.success(t.photo.saved(formatBytes(image.size)));
       onClose();
     } catch {
       // Den Fehler zeigt der globale Mutation-Toast.

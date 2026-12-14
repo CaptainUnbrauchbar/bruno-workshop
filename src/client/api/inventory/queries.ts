@@ -1,14 +1,17 @@
 // TanStack-Query-Hooks. Die Gesamtliste der Teile ist die einzige Quelle für Teile im Client:
 // Detailseite, Ortsansicht und die Anzahl Teile je Kategorie leiten sich daraus ab, optimistische Updates
 // ändern nur sie. Kategorien (Felder, Einheit, Chips) kommen als eigene Liste.
+//
+// Inventory section of the printing queue (admins only). Every key starts with `inventory`
+// (`queryKeys.inventory` in ../queries.ts), so none collides with the keys of the requests. Spools are items:
+// what changes them also refreshes the filament picker of the request form (`queryKeys.filaments`).
 
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useCallback, useMemo } from 'react';
-import { buildCategoryIndex, type CategoryIndex } from '../../shared/categories';
-import { netWeight, numberAttribute, syncFilament } from '../../shared/filament';
-import type { Language } from '../../shared/i18n/core';
+import type { Language } from '../../../shared/i18n/core';
+import { buildCategoryIndex, type CategoryIndex } from '../../../shared/inventory/categories';
+import { netWeight, numberAttribute, syncFilament } from '../../../shared/inventory/filament';
 import type {
-  AuthStatus,
   Category,
   CategoryCreateInput,
   CategoryPatch,
@@ -19,47 +22,44 @@ import type {
   Location,
   LocationCreate,
   LocationPatch,
-  PasswordChange,
   StockLevel,
-} from '../../shared/schemas';
-import { applyDelta, isLowStock } from '../../shared/stock';
-import { i18n, useLanguage } from '../i18n';
-import { compareText } from '../lib/format';
-import { buildLocationIndex } from '../lib/locations';
-import { api } from './client';
+} from '../../../shared/inventory/schemas';
+import { applyDelta, isLowStock } from '../../../shared/inventory/stock';
+import { useLanguage } from '../../i18n';
+import { compareText } from '../../lib/format';
+import { buildLocationIndex } from '../../lib/inventory/locations';
+import { queryKeys } from '../queries';
+import { inventoryApi as api } from './client';
 
-declare module '@tanstack/react-query' {
-  interface Register {
-    mutationMeta: {
-      /** `false`: Fehler nicht als Toast zeigen (z. B. weil das Formular sie selbst anzeigt). */
-      errorToast?: boolean;
-    };
-  }
-}
-
-export const queryKeys = {
-  items: ['items'] as const,
-  locations: ['locations'] as const,
-  categories: ['categories'] as const,
-  backups: ['backups'] as const,
-  tokens: ['tokens'] as const,
-  auth: ['auth'] as const,
+export const inventoryKeys = {
+  items: [...queryKeys.inventory, 'items'] as const,
+  locations: [...queryKeys.inventory, 'locations'] as const,
+  categories: [...queryKeys.inventory, 'categories'] as const,
+  status: [...queryKeys.inventory, 'status'] as const,
 };
+
+/** As in the former inventory-app: the lists count as fresh for half a minute. */
+const STALE_MS = 30_000;
+
+/** Spools changed (quantity, material, colour, photo …): the filament picker of the request form reads them. */
+function refreshFilamentPicker(qc: QueryClient) {
+  void qc.invalidateQueries({ queryKey: queryKeys.filaments });
+}
 
 // --- Lesen ------------------------------------------------------------------------------------------------
 
 export function useItems() {
-  return useQuery({ queryKey: queryKeys.items, queryFn: api.listItems });
+  return useQuery({ queryKey: inventoryKeys.items, queryFn: api.listItems, staleTime: STALE_MS });
 }
 
 /** Ein Teil aus der gecachten Gesamtliste (`null`, wenn es nicht existiert). */
 export function useItem(id: number) {
   const select = useCallback((items: Item[]) => items.find((i) => i.id === id) ?? null, [id]);
-  return useQuery({ queryKey: queryKeys.items, queryFn: api.listItems, select });
+  return useQuery({ queryKey: inventoryKeys.items, queryFn: api.listItems, staleTime: STALE_MS, select });
 }
 
 export function useLocations() {
-  return useQuery({ queryKey: queryKeys.locations, queryFn: api.listLocations });
+  return useQuery({ queryKey: inventoryKeys.locations, queryFn: api.listLocations, staleTime: STALE_MS });
 }
 
 export function useLocationIndex() {
@@ -68,7 +68,7 @@ export function useLocationIndex() {
 }
 
 export function useCategoryList() {
-  return useQuery({ queryKey: queryKeys.categories, queryFn: api.listCategories });
+  return useQuery({ queryKey: inventoryKeys.categories, queryFn: api.listCategories, staleTime: STALE_MS });
 }
 
 // Ein Index je geladener Liste, gemeinsam für alle Komponenten (z. B. jede Card).
@@ -138,11 +138,11 @@ function nowIso(): string {
 }
 
 export function getCachedItem(qc: QueryClient, id: number): Item | undefined {
-  return qc.getQueryData<Item[]>(queryKeys.items)?.find((i) => i.id === id);
+  return qc.getQueryData<Item[]>(inventoryKeys.items)?.find((i) => i.id === id);
 }
 
 function upsertItem(qc: QueryClient, item: Item): void {
-  qc.setQueryData<Item[]>(queryKeys.items, (items) => {
+  qc.setQueryData<Item[]>(inventoryKeys.items, (items) => {
     if (!items) return items;
     const index = items.findIndex((i) => i.id === item.id);
     if (index === -1) return [...items, item];
@@ -153,7 +153,7 @@ function upsertItem(qc: QueryClient, item: Item): void {
 }
 
 function removeItem(qc: QueryClient, id: number): void {
-  qc.setQueryData<Item[]>(queryKeys.items, (items) => items?.filter((i) => i.id !== id));
+  qc.setQueryData<Item[]>(inventoryKeys.items, (items) => items?.filter((i) => i.id !== id));
 }
 
 /** Optimistische Kopie mit neuer Menge – gleiche Regeln wie der Server (is_low, Filament-Brutto). */
@@ -167,12 +167,12 @@ export function withQuantity(item: Item, quantity: number): Item {
   };
 }
 
-const QUANTITY_KEY = 'quantity';
+const QUANTITY_KEY = [...queryKeys.inventory, 'quantity'] as const;
 
 /** Laufende Mengen-Mutationen (adjust/weigh) für ein Teil, inkl. der gerade abschließenden. */
 function pendingQuantityMutations(qc: QueryClient, id: number): number {
   return qc.isMutating({
-    mutationKey: [QUANTITY_KEY],
+    mutationKey: QUANTITY_KEY,
     predicate: (mutation) => (mutation.state.variables as { id?: number } | undefined)?.id === id,
   });
 }
@@ -185,21 +185,22 @@ type QuantityContext = { previous?: Item };
 export function useAdjust() {
   const qc = useQueryClient();
   return useMutation({
-    mutationKey: [QUANTITY_KEY],
+    mutationKey: QUANTITY_KEY,
     mutationFn: ({ id, delta }: { id: number; delta: number }) => api.adjust(id, delta),
     onMutate: async ({ id, delta }): Promise<QuantityContext> => {
-      await qc.cancelQueries({ queryKey: queryKeys.items });
+      await qc.cancelQueries({ queryKey: inventoryKeys.items });
       const previous = getCachedItem(qc, id);
       if (previous) upsertItem(qc, withQuantity(previous, applyDelta(previous.quantity, delta)));
       return { previous };
     },
     onError: (_error, { id }, context) => {
       if (context?.previous && pendingQuantityMutations(qc, id) <= 1) upsertItem(qc, context.previous);
-      void qc.invalidateQueries({ queryKey: queryKeys.items });
+      void qc.invalidateQueries({ queryKey: inventoryKeys.items });
     },
     onSuccess: (item) => {
       // Bei schnellen Mehrfach-Tipps erst die letzte Antwort übernehmen, sonst springt die Zahl zurück.
       if (pendingQuantityMutations(qc, item.id) <= 1) upsertItem(qc, item);
+      if (item.item_type === 'filament') refreshFilamentPicker(qc);
     },
   });
 }
@@ -208,10 +209,10 @@ export function useAdjust() {
 export function useWeigh() {
   const qc = useQueryClient();
   return useMutation({
-    mutationKey: [QUANTITY_KEY],
+    mutationKey: QUANTITY_KEY,
     mutationFn: ({ id, brutto }: { id: number; brutto: number }) => api.weigh(id, brutto),
     onMutate: async ({ id, brutto }): Promise<QuantityContext> => {
-      await qc.cancelQueries({ queryKey: queryKeys.items });
+      await qc.cancelQueries({ queryKey: inventoryKeys.items });
       const previous = getCachedItem(qc, id);
       const leer = previous ? numberAttribute(previous.attributes, 'leergewicht_g') : undefined;
       if (previous && leer !== undefined) {
@@ -222,10 +223,11 @@ export function useWeigh() {
     },
     onError: (_error, { id }, context) => {
       if (context?.previous && pendingQuantityMutations(qc, id) <= 1) upsertItem(qc, context.previous);
-      void qc.invalidateQueries({ queryKey: queryKeys.items });
+      void qc.invalidateQueries({ queryKey: inventoryKeys.items });
     },
     onSuccess: (item) => {
       if (pendingQuantityMutations(qc, item.id) <= 1) upsertItem(qc, item);
+      refreshFilamentPicker(qc);
     },
   });
 }
@@ -234,11 +236,11 @@ export function useWeigh() {
 export function useSetStockLevel() {
   const qc = useQueryClient();
   return useMutation({
-    mutationKey: [QUANTITY_KEY],
+    mutationKey: QUANTITY_KEY,
     mutationFn: ({ id, level }: { id: number; level: StockLevel }) =>
       api.updateItem(id, { stock_level: level }),
     onMutate: async ({ id, level }): Promise<QuantityContext> => {
-      await qc.cancelQueries({ queryKey: queryKeys.items });
+      await qc.cancelQueries({ queryKey: inventoryKeys.items });
       const previous = getCachedItem(qc, id);
       if (previous) {
         upsertItem(qc, {
@@ -252,7 +254,7 @@ export function useSetStockLevel() {
     },
     onError: (_error, { id }, context) => {
       if (context?.previous && pendingQuantityMutations(qc, id) <= 1) upsertItem(qc, context.previous);
-      void qc.invalidateQueries({ queryKey: queryKeys.items });
+      void qc.invalidateQueries({ queryKey: inventoryKeys.items });
     },
     onSuccess: (item) => {
       if (pendingQuantityMutations(qc, item.id) <= 1) upsertItem(qc, item);
@@ -269,8 +271,9 @@ export function useCreateItem() {
     mutationFn: (body: ItemCreateInput) => api.createItem(body),
     onSuccess: (item) => {
       upsertItem(qc, item);
-      void qc.invalidateQueries({ queryKey: queryKeys.locations });
-      void qc.invalidateQueries({ queryKey: queryKeys.categories });
+      void qc.invalidateQueries({ queryKey: inventoryKeys.locations });
+      void qc.invalidateQueries({ queryKey: inventoryKeys.categories });
+      if (item.item_type === 'filament') refreshFilamentPicker(qc);
     },
   });
 }
@@ -282,8 +285,9 @@ export function useUpdateItem() {
     mutationFn: ({ id, patch }: { id: number; patch: ItemPatch }) => api.updateItem(id, patch),
     onSuccess: (item) => {
       upsertItem(qc, item);
-      void qc.invalidateQueries({ queryKey: queryKeys.locations });
-      void qc.invalidateQueries({ queryKey: queryKeys.categories });
+      void qc.invalidateQueries({ queryKey: inventoryKeys.locations });
+      void qc.invalidateQueries({ queryKey: inventoryKeys.categories });
+      if (item.item_type === 'filament') refreshFilamentPicker(qc);
     },
   });
 }
@@ -294,7 +298,8 @@ export function useDeleteItem() {
     mutationFn: (id: number) => api.deleteItem(id),
     onSuccess: (_result, id) => {
       removeItem(qc, id);
-      void qc.invalidateQueries({ queryKey: queryKeys.locations });
+      void qc.invalidateQueries({ queryKey: inventoryKeys.locations });
+      refreshFilamentPicker(qc);
     },
   });
 }
@@ -303,8 +308,8 @@ export function useDeleteItem() {
 
 /** Nach Umbenennen oder Löschen ändern sich Kategorien von Teilen: beide Listen neu laden. */
 function refreshAfterCategoryChange(qc: QueryClient) {
-  void qc.invalidateQueries({ queryKey: queryKeys.categories });
-  void qc.invalidateQueries({ queryKey: queryKeys.items });
+  void qc.invalidateQueries({ queryKey: inventoryKeys.categories });
+  void qc.invalidateQueries({ queryKey: inventoryKeys.items });
 }
 
 export function useCreateCategory() {
@@ -312,7 +317,7 @@ export function useCreateCategory() {
   return useMutation({
     meta: { errorToast: false },
     mutationFn: (body: CategoryCreateInput) => api.createCategory(body),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: queryKeys.categories }),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: inventoryKeys.categories }),
   });
 }
 
@@ -333,52 +338,16 @@ export function useDeleteCategory() {
   });
 }
 
-// --- Backups ---------------------------------------------------------------------------------------------
-
-/** Gespeicherte Backups; nur laden, wenn die Liste sichtbar ist. */
-export function useBackups(enabled: boolean) {
-  return useQuery({ queryKey: queryKeys.backups, queryFn: api.listBackups, enabled });
-}
-
-export function useCreateBackup() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: () => api.createBackup(),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: queryKeys.backups }),
-  });
-}
-
-// --- API-Tokens -------------------------------------------------------------------------------------------
-
-export function useTokens() {
-  return useQuery({ queryKey: queryKeys.tokens, queryFn: api.listTokens });
-}
-
-export function useCreateToken() {
-  const qc = useQueryClient();
-  return useMutation({
-    // Fehler zeigt das Formular selbst.
-    meta: { errorToast: false },
-    mutationFn: (name: string) => api.createToken(name),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: queryKeys.tokens }),
-  });
-}
-
-export function useDeleteToken() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (id: number) => api.deleteToken(id),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: queryKeys.tokens }),
-  });
-}
-
 // --- Fotos ------------------------------------------------------------------------------------------------
 
 export function useUploadImage() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ id, image }: { id: number; image: Blob }) => api.uploadImage(id, image),
-    onSuccess: (item) => upsertItem(qc, item),
+    onSuccess: (item) => {
+      upsertItem(qc, item);
+      if (item.item_type === 'filament') refreshFilamentPicker(qc);
+    },
   });
 }
 
@@ -386,58 +355,9 @@ export function useDeleteImage() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (id: number) => api.deleteImage(id),
-    onSuccess: (item) => upsertItem(qc, item),
-  });
-}
-
-// --- Anmeldung --------------------------------------------------------------------------------------------
-
-export function useAuthStatus() {
-  return useQuery({ queryKey: queryKeys.auth, queryFn: api.authStatus, staleTime: 5 * 60_000 });
-}
-
-export function useLogin() {
-  const qc = useQueryClient();
-  return useMutation({
-    meta: { errorToast: false },
-    mutationFn: (password: string) => api.login(password),
-    onSuccess: async () => {
-      await qc.invalidateQueries();
-    },
-  });
-}
-
-/** Sprache des Kontos setzen (`null` = Standard der Instanz) und sofort anwenden. */
-export function useSetAccountLanguage() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (language: Language | null) => api.setAccountLanguage(language),
-    onSuccess: async (status) => {
-      qc.setQueryData<AuthStatus>(queryKeys.auth, status);
-      await i18n.setLanguage(status.language ?? status.default_language);
-    },
-  });
-}
-
-/** Passwort ändern. Dieses Gerät bleibt angemeldet (die Antwort setzt ein neues Cookie). */
-export function useChangePassword() {
-  return useMutation({
-    meta: { errorToast: false },
-    mutationFn: (body: PasswordChange) => api.changePassword(body),
-  });
-}
-
-/** Abmelden: Cookie löschen, Query-Cache und die API-Caches des Service Workers leeren. */
-export function useLogout() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: () => api.logout(),
-    onSettled: async () => {
-      qc.clear();
-      if ('caches' in window) {
-        const names = await caches.keys();
-        await Promise.all(names.filter((n) => n.startsWith('api-')).map((n) => caches.delete(n)));
-      }
+    onSuccess: (item) => {
+      upsertItem(qc, item);
+      if (item.item_type === 'filament') refreshFilamentPicker(qc);
     },
   });
 }
@@ -445,7 +365,7 @@ export function useLogout() {
 // --- Orte -------------------------------------------------------------------------------------------------
 
 function upsertLocation(qc: QueryClient, location: Location): void {
-  qc.setQueryData<Location[]>(queryKeys.locations, (locations) => {
+  qc.setQueryData<Location[]>(inventoryKeys.locations, (locations) => {
     if (!locations) return locations;
     const index = locations.findIndex((l) => l.id === location.id);
     if (index === -1) return [...locations, location];
@@ -457,8 +377,8 @@ function upsertLocation(qc: QueryClient, location: Location): void {
 
 /** Nach Änderungen an Orten: Liste (Reihenfolge, Zähler) und Ortspfade der Teile neu laden. */
 function refreshAfterLocationChange(qc: QueryClient) {
-  void qc.invalidateQueries({ queryKey: queryKeys.locations });
-  void qc.invalidateQueries({ queryKey: queryKeys.items });
+  void qc.invalidateQueries({ queryKey: inventoryKeys.locations });
+  void qc.invalidateQueries({ queryKey: inventoryKeys.items });
 }
 
 export function useCreateLocation() {
@@ -490,8 +410,17 @@ export function useDeleteLocation() {
   return useMutation({
     mutationFn: (id: number) => api.deleteLocation(id),
     onSuccess: (_result, id) => {
-      qc.setQueryData<Location[]>(queryKeys.locations, (locations) => locations?.filter((l) => l.id !== id));
+      qc.setQueryData<Location[]>(inventoryKeys.locations, (locations) =>
+        locations?.filter((l) => l.id !== id),
+      );
       refreshAfterLocationChange(qc);
     },
   });
+}
+
+// --- Status -------------------------------------------------------------------------------------------------
+
+/** Among other things the base address of the QR labels (`public_base_url`). */
+export function useInventoryStatus() {
+  return useQuery({ queryKey: inventoryKeys.status, queryFn: api.status, staleTime: STALE_MS });
 }

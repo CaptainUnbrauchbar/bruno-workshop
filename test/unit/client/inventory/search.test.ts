@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import './setup';
 import {
   filterItems,
   inventoryQueryToParams,
@@ -6,8 +7,8 @@ import {
   parseInventoryQuery,
   sortItems,
   type InventoryQuery,
-} from '../../../src/client/lib/search';
-import { makeItem } from '../fixtures';
+} from '../../../../src/client/lib/inventory/search';
+import { makeItem } from '../../inventory/fixtures';
 
 const zylinder = makeItem({
   id: 1,

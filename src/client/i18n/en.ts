@@ -3,7 +3,7 @@
 // und kommen im Client unter `t.api` dazu (siehe ./index.ts).
 
 import type { MaterialKey } from '../../shared/filaments';
-import { formatNumber } from '../../shared/i18n/core';
+import { formatNumber, plural } from '../../shared/i18n/core';
 import { ADMIN_PIN_MIN, FILE_RETENTION_DAYS, PIN_MAX, PIN_MIN } from '../../shared/jobs';
 
 const common = {
@@ -13,6 +13,13 @@ const common = {
   back: 'Back',
   save: 'Save',
   delete: 'Delete',
+  edit: 'Edit',
+  label: 'Label',
+  deleted: (name: string) => `“${name}” deleted.`,
+  yes: 'yes',
+  no: 'no',
+  saving: 'Saving …',
+  checkFields: 'Please check the marked fields.',
   pleaseWait: 'Please wait …',
   later: 'Later',
   retry: 'Try again',
@@ -35,8 +42,12 @@ const nav = {
   new: 'New',
   newJob: 'New job',
   queue: 'Queue',
+  /** Label in the tab bar of the phone, where five entries share the width. */
+  queueShort: 'Queue',
   users: 'Users',
   more: 'More',
+  inventory: 'Inventory',
+  newItem: 'New item',
 };
 
 const app = {
@@ -44,7 +55,7 @@ const app = {
   notFoundText: 'This address does not exist in the app.',
   toMyJobs: 'To my jobs',
   adminOnlyTitle: 'Admins only',
-  adminOnlyText: 'This area is for managing the queue.',
+  adminOnlyText: 'This area is for managing the queue and the inventory.',
   errorTitle: 'Something went wrong',
   reload: 'Reload app',
   updateAvailable: 'New version available',
@@ -195,6 +206,11 @@ const more = {
   storageHint: 'Clean up files, download backups',
   apiDocs: 'API description',
   apiDocsHint: 'OpenAPI for scripts and AI agents',
+  inventory: 'Inventory',
+  categoriesHint: 'Create and change fields for new items',
+  labelsHint: 'QR labels for items and locations, A4 or label printer',
+  scan: 'Scan QR code',
+  scanHint: 'Scan a label and open the item or location',
   appearance: 'Appearance',
   howItWorks: 'How it works',
   statusHelp: {
@@ -293,7 +309,7 @@ const maintenance = {
   backupNow: 'Back up now',
   backupCreated: 'Backup created.',
   backupInfo:
-    'Automatically every Sunday, the last 5 are kept. Contains: users (without PINs), jobs and history – no files.',
+    'Automatically every Sunday, the last 5 are kept. Contains: users (without PINs), jobs, history and the inventory – no files or photos.',
   noBackups: 'No backups yet.',
   download: 'Download',
   exportJson: 'Download current state as JSON',
@@ -725,6 +741,442 @@ const form = {
   tooManyLinks: (max: number) => `At most ${max} links.`,
 };
 
+// --- Inventory (admin section, merged from the former inventory-app) ---
+
+const item = {
+  noLocation: 'No location',
+  lowBadge: 'Running low',
+  properties: 'Properties',
+};
+
+const fill = {
+  label: 'Fill level',
+  percent: (percent: string) => `${percent}%`,
+  left: (grams: string) => `${grams} g left`,
+  leftPercent: (percent: string, grams: string) => `${percent}% (${grams} g) left`,
+};
+
+const stock = {
+  levels: { low: 'Low', medium: 'Medium', high: 'High' },
+  gaugeLabel: (level: string) => `Estimated stock: ${level}`,
+  estimate: 'Estimate stock',
+  estimateFor: (name: string) => `Estimate stock of ${name}`,
+};
+
+const quantity = {
+  weigh: 'Weigh',
+  change: 'Change quantity',
+  enter: 'Enter quantity',
+  take: (n: number) => `Take ${n}`,
+  add: (n: number) => `Add ${n}`,
+  current: (name: string, quantity: string) => `${name} · currently ${quantity}`,
+  modeLabel: 'Type of change',
+  modeDelta: '± change',
+  modeSet: 'Set quantity',
+  negative: 'The quantity cannot be negative.',
+  changePreview: (change: string) => `Change: ${change}`,
+  newPreview: (quantity: string) => `New: ${quantity}`,
+  newQuantity: 'New quantity',
+  deltaLabel: 'Change (negative = take out)',
+  deltaPlaceholder: 'e.g. -12 or 25',
+  invalidNumber: 'Please enter a number, e.g. 12 or 1.5.',
+  apply: 'Apply',
+  undo: 'Undo',
+  undone: (quantity: string) => `Undone: ${quantity}`,
+  alreadyZero: (name: string) => `${name}: stock is already 0.`,
+  tareMissing: 'The empty spool weight is missing for this filament.',
+  levelToast: (name: string, level: string, low: boolean) =>
+    `${name}: ${level}${low ? ' – buy more soon' : ''}`,
+};
+
+const filter = {
+  label: 'Filter',
+  quick: { all: 'All', part: 'Parts', filament: 'Filaments', low: 'Running low' },
+  category: 'Category',
+  removeCategory: (name: string) => `Remove category ${name}`,
+  byCategory: 'Filter by category',
+  allCategories: 'All categories',
+  noCategories: 'No categories yet.',
+  sort: 'Sort',
+  sortBy: 'Sort by',
+  sortCurrent: (label: string) => `Sort order: ${label}`,
+  sortOrder: 'Sort order',
+  sortOptions: { name: 'Name', updated: 'Recently changed', quantity: 'Stock (lowest first)' },
+};
+
+const locations = {
+  itemCount: (n: number) => plural('en', n, 'item', 'items'),
+  total: (count: string) => `${count} total`,
+  choose: 'Choose location',
+  search: 'Search location',
+  listLabel: 'Locations',
+  noMatch: (query: string) => `No location matches “${query}”.`,
+  createNamed: (name: string) => `Create “${name}” as a new location`,
+  create: 'Create new location',
+  createTitle: 'New location',
+  editTitle: 'Edit location',
+  nameRequired: 'Please enter a name.',
+  name: 'Name',
+  namePlaceholder: 'e.g. Electronics box',
+  parent: 'Inside',
+  parentHint: 'Leave empty for a standalone location (e.g. a shelf or room).',
+  noParent: '– no parent location –',
+  notes: 'Note',
+  notesPlaceholder: 'e.g. compartments A1–D6',
+  createButton: 'Create',
+};
+
+const combobox = {
+  suggestions: (label: string) => `Suggestions for ${label}`,
+  toggleList: (label: string, open: boolean) => `${label}: ${open ? 'close' : 'open'} list`,
+};
+
+const colors = {
+  pick: 'Pick a colour',
+  quick: 'Quick colours',
+  names: {
+    black: 'Black',
+    white: 'White',
+    grey: 'Grey',
+    natural: 'Natural',
+    red: 'Red',
+    orange: 'Orange',
+    yellow: 'Yellow',
+    green: 'Green',
+    blue: 'Blue',
+    purple: 'Purple',
+    brown: 'Brown',
+  },
+};
+
+const attributes = {
+  namePlaceholder: 'Name, e.g. Length (mm)',
+  nameLabel: 'Attribute name',
+  valuePlaceholder: 'Value',
+  valueFor: (key: string) => `Value for ${key || 'new attribute'}`,
+  remove: (key: string) => `Remove attribute ${key}`,
+  savedAs: 'Saved as',
+  add: 'Add attribute',
+};
+
+const photo = {
+  title: 'Photo',
+  camera: 'Camera',
+  gallery: 'Gallery',
+  take: 'Take photo',
+  choose: 'Choose photo',
+  none: 'No photo yet',
+  remove: 'Remove photo',
+  removed: 'Photo removed.',
+  saved: (size: string) => `Photo saved (${size}).`,
+  shrinking: 'Shrinking photo …',
+  uploading: (size: string) => `Uploading (${size}) …`,
+};
+
+const itemForm = {
+  editTitle: 'Edit item',
+  duplicateTitle: 'Duplicate item',
+  nameHintAuto: 'Built from material, variant and colour. To make an exception, just overwrite it.',
+  nameHintCustom: 'Custom name, no longer follows material, variant and colour.',
+  savedNext: (name: string) => `“${name}” saved. On to the next item.`,
+  properties: (category: string) => `Properties · ${category}`,
+  namePlaceholderFilament: 'Built from material, variant and colour',
+  namePlaceholder: 'e.g. Socket head screw M3×10',
+  auto: (name: string) => `Automatic: ${name}`,
+  categoryNewHint: 'New category – created when you save. Set up its fields under Inventory › Categories.',
+  categoryPlaceholder: 'e.g. Screws',
+  categorySuggestions: 'Category suggestions',
+  location: 'Location',
+  preview: 'Preview',
+  noPhoto: 'No photo',
+  uploadOnSave: (size: string) => `Uploaded when you save (${size}).`,
+  purchase: 'Purchase',
+  spoolPriceHint: 'What the whole spool cost.',
+  nominalHint: 'Filament according to the package, without the spool.',
+  spoolSizes: 'Common spool sizes',
+  perKg: 'per kg',
+  restValue: 'Rest of the spool ≈',
+  weight: 'Weight',
+  remainingHint: 'Or enter the empty and gross weight, then it is calculated.',
+  minStock: 'Minimum stock',
+  minStockFilamentHint: 'Below this the spool counts as “running low”.',
+  stockMode: 'Track stock',
+  count: 'Count',
+  estimate: 'Estimate',
+  estimatedStock: 'Estimated stock',
+  estimateHint: 'For items you do not want to count. With “Low” the item shows up under “Running low”.',
+  quantity: 'Quantity',
+  stockValue: 'Stock ≈',
+  priceHint: 'Optional. For packs: price ÷ count, e.g. €12 for 100 pcs = 0.12.',
+  extras: 'More attributes',
+  extrasHint: 'Everything the template does not cover, e.g. “Colour” or “Length (mm)”.',
+  notesPlaceholder: 'e.g. source, use',
+  saveNext: 'Save & next',
+  spoolChooseBrand: 'Choose the manufacturer above, then the empty spool weight is suggested.',
+  spoolUnknown: (name: string) =>
+    `No empty spool weight is stored for “${name}”. Most accurate: weigh an empty spool.`,
+  spoolWhich: 'Which spool? ',
+  spoolListHint: 'Empty spool weight from the list, estimated. Most accurate: weigh an empty spool.',
+  spoolListLabel: 'Empty spool weight from the spool list',
+  errors: {
+    number: 'Please enter a number',
+    color: 'Colour value like #1A1A1A',
+    attributeName: 'Please enter a name',
+    attributeExists: (key: string) => `“${key}” already exists`,
+    nameFromFilament: 'Enter a material or colour, the name is built from them',
+  },
+};
+
+const categoryForm = {
+  editTitle: 'Edit category',
+  notFound: (id: string) => `Category #${id} not found`,
+  toList: 'Go to categories',
+  maybeDeleted: 'Maybe it was deleted.',
+  saved: (name: string) => `Category “${name}” saved.`,
+  typePart: 'Part',
+  typeFilament: 'Filament',
+  basics: 'Basics',
+  name: 'Name',
+  fixedName: 'Built-in category – the name cannot be changed.',
+  renameOne: 'Renaming also changes the category of the item in it.',
+  renameMany: (n: number) => `Renaming also changes the category of the ${n} items in it.`,
+  namePlaceholder: 'e.g. Cables',
+  type: 'Type',
+  typeLabel: 'Type:',
+  typeFixed: '· fixed once created',
+  filamentInfo:
+    'Filament is kept in g and weighed. Nominal weight, empty spool weight and gross weight are always ' +
+    'included, so they are not in the list below.',
+  defaultUnit: 'Default unit',
+  defaultUnitHint: 'For new items of this category.',
+  units: 'Units',
+  estimate: 'Estimate new items instead of counting',
+  estimateHint: 'For small parts you do not count (Low / Medium / High).',
+  fields: (n: number) => `Fields · ${n}`,
+  fieldsHint:
+    'They appear in this order when you add an item. If you remove a field, existing values stay with the ' +
+    'items as further attributes.',
+  addField: 'Add field',
+  delete: 'Delete category',
+  deleteTitle: (name: string) => `Delete “${name}”?`,
+  deleteItems: (n: number) =>
+    n === 1
+      ? 'The item in it moves to “Other” (filament to “Filament”). Its values stay as further attributes.'
+      : `The ${n} items in it move to “Other” (filament to “Filament”). Their values stay as further attributes.`,
+  unused: 'No item uses this category.',
+  deleted: (name: string) => `Category “${name}” deleted.`,
+  placeholders: {
+    text: 'optional',
+    number: 'optional, e.g. 1.75',
+    select: 'optional, e.g. one of the values',
+    color: 'optional, e.g. #1A1A1A',
+  },
+  onCard: 'on the card',
+  newField: 'New field',
+  check: 'Please check',
+  label: 'Label',
+  labelPlaceholder: 'e.g. Length',
+  kindHints: {
+    select: 'Values to tap; free input stays possible.',
+    color: 'Colour picker with hex value, e.g. for filament.',
+    number: 'Number, with comma or point; optionally with a unit.',
+    text: 'Any text; values already used are suggested.',
+  },
+  unit: 'Unit',
+  optional: 'optional',
+  options: 'Choice values',
+  optionsHint: 'One per line.',
+  optionsPlaceholder: 'e.g.\nStainless steel A2\nBrass',
+  default: 'Default',
+  defaultHint: 'Already filled in for new items.',
+  showOnCard: 'Show on the card',
+  cardFull: (n: number) => `Already ${n} fields on the card.`,
+  key: 'Key:',
+  keyFixed: ' · stays fixed so existing values stay assigned',
+  moveUp: 'Move field up',
+  up: 'Up',
+  moveDown: 'Move field down',
+  down: 'Down',
+  removeField: 'Remove field',
+  remove: 'Remove',
+  kinds: { text: 'Text', number: 'Number', select: 'Choice', color: 'Colour' },
+  errors: {
+    labelRequired: 'Please enter a label',
+    labelLetter: 'The label needs at least one letter',
+  },
+};
+
+const labels = {
+  title: 'Print labels',
+  summary: (labels: number, pages: number) =>
+    `${plural('en', labels, 'label', 'labels')} · ${plural('en', pages, 'page', 'pages')}`,
+  format: 'Format',
+  formats: {
+    a4: { name: 'A4 sheet 70 × 37 mm', description: '24 labels (3 × 8), e.g. Avery Zweckform 3475' },
+    roll62: { name: 'Label printer 62 × 29 mm', description: 'One label per page, e.g. Brother DK-11209' },
+    mini: { name: 'Mini 30 × 15 mm', description: 'Only QR code and number, one label per page' },
+  },
+  firstFree: 'First free slot',
+  firstFreeHint: 'For partly used sheets: tap the slot to start with.',
+  slot: (row: number, column: number) => `Row ${row}, column ${column}`,
+  selection: 'Selection',
+  nothingSelected: 'Nothing selected yet.',
+  remove: (title: string) => `Remove ${title}`,
+  items: 'Items',
+  locations: 'Locations',
+  localWarning: [
+    'The QR codes point to ',
+    ' – a phone cannot reach that. Print from the published app or set ',
+    '.',
+  ] as [string, string, string],
+  print: 'Print / save as PDF',
+  printHint: 'In the print dialog: margins “None”, scale 100% (not “Fit to page”).',
+  morePages: (n: number) => `… and ${plural('en', n, 'more page', 'more pages')}.`,
+  locationNumber: (id: number) => `Location #${id}`,
+  pickItems: 'Select items',
+  pickLocations: 'Select locations',
+  done: (n: number) => `Done (${n})`,
+  searchPlaceholder: 'Search, e.g. “m3”',
+  searchLabel: 'Search items',
+  deselectMatches: 'Deselect matches',
+  selectMatches: (n: number) => `Select all ${n} matches`,
+};
+
+const scan = {
+  title: 'Scan',
+  httpsOnly: 'The camera only works over HTTPS (or localhost). Enter the number below by hand.',
+  denied: 'No access to the camera. Allow it in the site settings of your browser.',
+  noCamera: 'No camera found. Enter the number below by hand.',
+  detectorFailed: 'The QR reader could not be loaded.',
+  starting: 'Starting camera …',
+  torchOn: 'Turn torch on',
+  torchOff: 'Turn torch off',
+  hint: 'Hold the QR code of a label inside the frame.',
+  foreign: 'Not a label from this app',
+  continue: 'Keep scanning',
+  numberRequired: 'Please enter a number like 12.',
+  enterNumber: 'Enter number',
+  kind: 'Type',
+  item: 'Item',
+  location: 'Location',
+  numberPlaceholder: 'e.g. 12',
+  open: 'Open',
+};
+
+const categories = {
+  other: 'Other',
+  title: 'Categories',
+  count: (n: number) => plural('en', n, 'category', 'categories'),
+  new: 'New category',
+  intro: 'A category defines which fields appear when you add an item and which values show on its card.',
+  loading: 'Loading categories …',
+  emptyTitle: 'No categories yet',
+  emptyText: 'Create the first category, e.g. “Screws” with thread and length.',
+  parts: 'Parts',
+  filament: 'Filament',
+  fields: (n: number) => plural('en', n, 'field', 'fields'),
+  notCreated: 'not created yet',
+  estimated: 'estimated',
+  unit: (unit: string) => `Unit ${unit}`,
+  builtin: 'Built-in',
+};
+
+const inventory = {
+  loading: 'Loading inventory …',
+  searchPlaceholder: 'Search, e.g. “m3 brass”',
+  searchLabel: 'Search inventory',
+  filtered: (shown: string, total: string) => `${shown} of ${total}`,
+  emptyTitle: 'No items yet',
+  emptyAction: 'Add first item',
+  emptyText: 'Add screws, filaments and everything else to keep track.',
+  noMatchTitle: 'Nothing found',
+  resetFilters: 'Reset filters',
+  noMatchQuery: (query: string) => `No item matches “${query}”.`,
+  noMatchFilters: 'No item matches the selected filters.',
+  newItem: 'Add new item',
+};
+
+const locationsPage = {
+  title: 'Locations',
+  tab: 'Locations',
+  count: (n: number) => plural('en', n, 'location', 'locations'),
+  new: 'New location',
+  loading: 'Loading locations …',
+  emptyTitle: 'No locations yet',
+  emptyAction: 'Create first location',
+  emptyText: 'Create shelves, boxes and compartments – locations can be nested as deep as you like.',
+  withoutLocation: (n: number) => (n === 1 ? '1 item has no location.' : `${n} items have no location.`),
+};
+
+const locationDetail = {
+  title: 'Location',
+  notFound: (id: number) => `Location #${id} not found`,
+  all: 'All locations',
+  edit: 'Edit location',
+  path: 'Path',
+  addItem: 'Add item here',
+  child: 'Sub-location',
+  children: 'Sub-locations',
+  items: (count: string) => `Items · ${count}`,
+  recursive: 'incl. sub-locations',
+  noItems: 'There are no items here.',
+  noDirectItems: 'There are no items directly here.',
+  deleteTitle: 'Delete location?',
+  deleteMessage: (name: string) => `“${name}” will be deleted.`,
+  notEmptyTitle: 'Location is not empty',
+  understood: 'Got it',
+};
+
+const itemDetail = {
+  close: 'Close detail',
+  notFound: (id: string) => `Item #${id} not found`,
+  toList: 'Back to list',
+  maybeDeleted: 'Maybe it was deleted.',
+  photoChange: 'View or change photo',
+  photoAdd: 'Add photo',
+  stock: 'Stock',
+  stockEstimated: 'Stock (estimated)',
+  min: (quantity: string) => `At least ${quantity}`,
+  costs: 'Costs',
+  notes: 'Notes',
+  duplicate: 'Duplicate',
+  meta: (id: number, category: string, created: string, updated: string) =>
+    `#${id} · ${category} · created ${created} · changed ${updated}`,
+  deleteTitle: 'Delete item?',
+  deleteMessage: (name: string, id: number) =>
+    `“${name}” will be deleted permanently. Number #${id} is never reused, so printed labels will point nowhere.`,
+  spoolPrice: 'Spool price',
+  priceFor: (price: string, grams: string) => `${price} for ${grams} g`,
+  perKg: 'Price per kg',
+  remainingValue: 'Value of the rest',
+  perUnit: (unit: string) => `Price per ${unit}`,
+  stockValue: 'Value of the stock',
+};
+
+const weigh = {
+  title: 'Weigh spool',
+  noTare:
+    'No empty spool weight is stored for this spool. Without it, the remaining weight cannot be calculated ' +
+    'from the gross weight.',
+  addTare: 'Add empty spool weight',
+  intro: 'Put the spool with its filament on the scale and enter the weight.',
+  grossLabel: 'Gross weight (spool + filament)',
+  grossPlaceholder: 'e.g. 812',
+  invalidWeight: 'Please enter a weight in grams.',
+  tare: 'Empty spool weight',
+  net: 'Remaining weight',
+  noNominal: 'Without a nominal weight there is no fill level in percent.',
+};
+
+const inventoryNav = {
+  label: 'Sections of the inventory',
+  items: 'Items',
+  locations: 'Locations',
+  scan: 'Scan',
+  categories: 'Categories',
+  labels: 'Labels',
+};
+
 // --- Ende der Abschnitte ---
 
 export const en = {
@@ -750,6 +1202,28 @@ export const en = {
   detail,
   adminJob,
   form,
+  // Inventory
+  item,
+  fill,
+  stock,
+  quantity,
+  filter,
+  locations,
+  combobox,
+  colors,
+  attributes,
+  photo,
+  itemForm,
+  categoryForm,
+  labels,
+  scan,
+  categories,
+  inventory,
+  inventoryNav,
+  locationsPage,
+  locationDetail,
+  itemDetail,
+  weigh,
 };
 
 export type UiMessages = typeof en;

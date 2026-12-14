@@ -9,16 +9,21 @@ import {
   isProtectedCategory,
   sameCategory,
   unitSuggestions,
-} from '../../shared/categories';
-import { CATEGORY_NAME_MAX_LENGTH } from '../../shared/limits';
-import type { Category, CategoryPatch, FieldKind, ItemType } from '../../shared/schemas';
-import { ApiError, errorMessage } from '../api/client';
-import { useCategories, useCreateCategory, useDeleteCategory, useUpdateCategory } from '../api/queries';
-import { ConfirmDialog } from '../components/ConfirmDialog';
-import { EmptyState } from '../components/EmptyState';
-import { FormField, SuggestionChips } from '../components/FormField';
-import { PageHeader } from '../components/PageHeader';
-import { ErrorState } from '../components/QueryState';
+} from '../../../shared/inventory/categories';
+import { CATEGORY_NAME_MAX_LENGTH } from '../../../shared/inventory/limits';
+import type { Category, CategoryPatch, FieldKind, ItemType } from '../../../shared/inventory/schemas';
+import { ApiError, errorMessage } from '../../api/client';
+import {
+  useCategories,
+  useCreateCategory,
+  useDeleteCategory,
+  useUpdateCategory,
+} from '../../api/inventory/queries';
+import { ConfirmDialog } from '../../components/ConfirmDialog';
+import { EmptyState } from '../../components/EmptyState';
+import { FormField, SuggestionChips } from '../../components/FormField';
+import { PageHeader } from '../../components/PageHeader';
+import { ErrorState } from '../../components/QueryState';
 import {
   FIELD_UNIT_SUGGESTIONS,
   categoryToForm,
@@ -32,12 +37,14 @@ import {
   updateField,
   type CategoryFormState,
   type FieldDraft,
-} from '../lib/categoryForm';
-import { cn } from '../lib/cn';
-import { hasErrors, type FormErrors } from '../lib/itemForm';
-import { appName, categoryName, useLanguage, useT } from '../i18n';
-import { useOnline } from '../lib/online';
-import { toast } from '../lib/toast';
+} from '../../lib/inventory/categoryForm';
+import { cn } from '../../lib/cn';
+import { hasErrors, type FormErrors } from '../../lib/inventory/itemForm';
+import { useLanguage, useT } from '../../i18n';
+import { appName } from '../../lib/appConfig';
+import { categoryName } from '../../lib/inventory/categoryName';
+import { useOnline } from '../../lib/online';
+import { toast } from '../../lib/toast';
 
 type Mode = 'create' | 'edit';
 

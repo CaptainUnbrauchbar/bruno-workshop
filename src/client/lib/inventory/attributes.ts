@@ -1,10 +1,10 @@
 // Anzeige von Attributen: Beschriftung, Einheit, formatierter Wert und Chips für die Card.
 
-import { templateForItem, type CategoryIndex } from '../../shared/categories';
-import { parseNumber } from '../../shared/format';
-import type { AttributeValue, FieldDef, Item } from '../../shared/schemas';
-import { getT } from '../i18n';
-import { formatNumber } from './format';
+import { templateForItem, type CategoryIndex } from '../../../shared/inventory/categories';
+import { parseNumber } from '../../../shared/inventory/format';
+import type { AttributeValue, FieldDef, Item } from '../../../shared/inventory/schemas';
+import { getT } from '../../i18n';
+import { formatNumber } from '../format';
 
 const UNIT_SUFFIXES: [suffix: string, unit: string][] = [
   ['_mm', 'mm'],

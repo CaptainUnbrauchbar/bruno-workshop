@@ -1,9 +1,9 @@
 // Suche, Filter und Sortierung im Client über die gecachte Gesamtliste (sofort, auch offline).
 // Gleiche Regeln wie `GET /api/items?q=`: jedes Wort muss vorkommen; Attribut-Keys zählen nicht.
 
-import { normalizeSearch, tokenizeSearch } from '../../shared/format';
-import type { Item } from '../../shared/schemas';
-import { compareText } from './format';
+import { normalizeSearch, tokenizeSearch } from '../../../shared/inventory/format';
+import type { Item } from '../../../shared/inventory/schemas';
+import { compareText } from '../format';
 
 export const QUICK_FILTERS = ['all', 'part', 'filament', 'low'] as const;
 export type QuickFilter = (typeof QUICK_FILTERS)[number];

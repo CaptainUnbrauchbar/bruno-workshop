@@ -1,7 +1,9 @@
 // Rahmen der App: Tab-Leiste unten (Handy), Seitenleiste links (Desktop), Toasts, Scroll-Wiederherstellung,
 // Update- und Offline-Hinweis. Die Navigation hängt von der Rolle ab; ohne Anmeldung geht es zum Login.
+// Pages for admins (lib/access.ts) show a notice to everybody else instead of the page.
 
 import {
+  Boxes,
   Ellipsis,
   Inbox,
   Layers,
@@ -16,8 +18,12 @@ import { useEffect } from 'react';
 import { Link, Navigate, Outlet, ScrollRestoration, useLocation } from 'react-router';
 import type { SessionUser } from '../../shared/schemas';
 import { useAllJobs, useAuthStatus, useMyJobs } from '../api/queries';
+import { canOpen } from '../lib/access';
 import { cn } from '../lib/cn';
+import { inventoryListUrl, isInventoryPath } from '../lib/inventory/routes';
 import { syncPush } from '../lib/push';
+import { preloadInventory } from '../pages/inventory/lazy';
+import { AdminOnlyNotice } from './AdminOnlyNotice';
 import { OfflineBanner, UpdatePrompt } from './AppBanners';
 import { useT } from '../i18n';
 import { appName } from '../lib/appConfig';
@@ -58,10 +64,12 @@ function useNavItems(user: SessionUser): NavItem[] {
       more,
     ];
   }
+  // Five entries: that is what still fits the tab bar of a phone.
   return [
     {
       to: '/admin',
-      label: t.nav.queue,
+      label: t.nav.queueShort,
+      longLabel: t.nav.queue,
       icon: Layers,
       match: (p) => p === '/admin' || p.startsWith('/admin/job'),
       badge: waiting,
@@ -74,6 +82,8 @@ function useNavItems(user: SessionUser): NavItem[] {
       match: isMine,
       badge: readyForPickup,
     },
+    // Leads back to the search and filters last used; the section has its own tabs (SectionNav).
+    { to: inventoryListUrl(), label: t.nav.inventory, icon: Boxes, match: isInventoryPath },
     { to: '/admin/users', label: t.nav.users, icon: Users, match: (p) => p.startsWith('/admin/users') },
     more,
   ];
@@ -107,7 +117,7 @@ function BottomNav({ items, pathname }: { items: NavItem[]; pathname: string }) 
         {items.map(({ to, label, icon: Icon, match, badge }) => {
           const active = match(pathname);
           return (
-            <li key={to}>
+            <li key={label}>
               <Link
                 to={to}
                 aria-current={active ? 'page' : undefined}
@@ -156,7 +166,7 @@ function Sidebar({ items, pathname, user }: { items: NavItem[]; pathname: string
             .map(({ to, label, longLabel, icon: Icon, match, badge }) => {
               const active = match(pathname);
               return (
-                <li key={to}>
+                <li key={label}>
                   <Link
                     to={to}
                     aria-current={active ? 'page' : undefined}
@@ -205,12 +215,22 @@ function SignedInShell({ user }: { user: SessionUser }) {
   useEffect(() => {
     void syncPush().catch(() => undefined);
   }, [user.id]);
+  // Admins get the screens of the inventory in the background, a moment after the start: they then open at once
+  // and, once the service worker has seen them, offline too.
+  const isAdmin = user.role === 'admin';
+  useEffect(() => {
+    if (!isAdmin) return;
+    const timer = window.setTimeout(() => {
+      if (navigator.onLine) preloadInventory();
+    }, 3000);
+    return () => window.clearTimeout(timer);
+  }, [isAdmin]);
   return (
     <div className="min-h-dvh lg:pl-64 print:min-h-0 print:pl-0">
       <Sidebar items={items} pathname={pathname} user={user} />
       <OfflineBanner />
       <main className="pb-[calc(var(--spacing-nav)+env(safe-area-inset-bottom))] lg:pb-0 print:pb-0">
-        <Outlet />
+        {canOpen(user.role, pathname) ? <Outlet /> : <AdminOnlyNotice />}
       </main>
       <BottomNav items={items} pathname={pathname} />
       <div className="print:hidden">

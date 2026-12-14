@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { buildLocationIndex, moveTargets, subtreeItemCounts } from '../../../src/client/lib/locations';
-import { makeItem, makeLocation } from '../fixtures';
+import './setup';
+import {
+  buildLocationIndex,
+  moveTargets,
+  subtreeItemCounts,
+} from '../../../../src/client/lib/inventory/locations';
+import { makeItem, makeLocation } from '../../inventory/fixtures';
 
 // Baumreihenfolge wie GET /api/locations: Regal › Kiste › Fach, daneben Box.
 const locations = [

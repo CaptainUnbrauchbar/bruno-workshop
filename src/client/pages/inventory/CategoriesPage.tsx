@@ -2,13 +2,16 @@
 
 import { ChevronRight, Cylinder, Boxes, Plus, Tags } from 'lucide-react';
 import { Link } from 'react-router';
-import { DEFAULT_UNITS, isProtectedCategory } from '../../shared/categories';
-import type { ItemType } from '../../shared/schemas';
-import { useCategories, type CategoryEntry } from '../api/queries';
-import { EmptyState } from '../components/EmptyState';
-import { PageHeader } from '../components/PageHeader';
-import { ErrorState } from '../components/QueryState';
-import { appName, categoryName, useT } from '../i18n';
+import { DEFAULT_UNITS, isProtectedCategory } from '../../../shared/inventory/categories';
+import type { ItemType } from '../../../shared/inventory/schemas';
+import { useCategories, type CategoryEntry } from '../../api/inventory/queries';
+import { EmptyState } from '../../components/EmptyState';
+import { SectionNav } from '../../components/inventory/SectionNav';
+import { PageHeader } from '../../components/PageHeader';
+import { ErrorState } from '../../components/QueryState';
+import { useT } from '../../i18n';
+import { appName } from '../../lib/appConfig';
+import { categoryName } from '../../lib/inventory/categoryName';
 
 function entryType(entry: CategoryEntry): ItemType {
   if (entry.category) return entry.category.item_type;
@@ -74,7 +77,6 @@ export function CategoriesPage() {
       <PageHeader
         title={t.categories.title}
         subtitle={list.data ? t.categories.count(entries.length) : undefined}
-        back="/more"
         actions={
           <Link to="/categories/new" className="btn btn-primary">
             <Plus className="size-5" aria-hidden />
@@ -82,6 +84,7 @@ export function CategoriesPage() {
           </Link>
         }
       />
+      <SectionNav className="mb-4" />
       <div className="space-y-6 px-3 pb-8 lg:px-6">
         <p className="muted px-1 text-sm">{t.categories.intro}</p>
         {list.isPending ? (

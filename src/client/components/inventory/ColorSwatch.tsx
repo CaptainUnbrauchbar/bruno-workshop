@@ -1,5 +1,5 @@
-import { isValidHex } from '../lib/attributes';
-import { cn } from '../lib/cn';
+import { isValidHex } from '../../lib/inventory/attributes';
+import { cn } from '../../lib/cn';
 
 interface ColorSwatchProps {
   color: string | undefined;

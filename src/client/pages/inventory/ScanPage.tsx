@@ -4,10 +4,12 @@
 import { CameraOff, Flashlight, FlashlightOff, Hash, LoaderCircle, ScanQrCode } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router';
-import { PageHeader } from '../components/PageHeader';
-import { cn } from '../lib/cn';
-import { appName, getT, useT } from '../i18n';
-import { parseScanText, scanTargetPath } from '../lib/scan';
+import { SectionNav } from '../../components/inventory/SectionNav';
+import { PageHeader } from '../../components/PageHeader';
+import { cn } from '../../lib/cn';
+import { getT, useT } from '../../i18n';
+import { appName } from '../../lib/appConfig';
+import { parseScanText, scanTargetPath } from '../../lib/inventory/scan';
 
 interface QrDetector {
   detect(source: HTMLVideoElement): Promise<{ rawValue: string }[]>;
@@ -116,7 +118,9 @@ export function ScanPage() {
             const [code] = await detector.detect(video);
             if (code?.rawValue && !cancelled) {
               const target = parseScanText(code.rawValue);
-              navigator.vibrate?.(30);
+              // Chrome refuses to vibrate before the first tap on the page and logs that as an error (the
+              // scanner opened by its address, a code right in front of the camera).
+              if (navigator.userActivation?.hasBeenActive ?? true) navigator.vibrate?.(30);
               if (target) {
                 cancelled = true;
                 void navigate(scanTargetPath(target));
@@ -158,6 +162,7 @@ export function ScanPage() {
     <div className="mx-auto max-w-xl">
       <title>{`${t.scan.title} · ${appName()}`}</title>
       <PageHeader title={t.scan.title} />
+      <SectionNav className="mb-4" />
       <div className="space-y-4 px-3 pb-6 lg:px-6">
         <div className="relative aspect-square overflow-hidden rounded-3xl bg-stone-900 sm:aspect-[4/3]">
           <video

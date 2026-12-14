@@ -1,11 +1,11 @@
 // Felder der Kategorie-Vorlage (z. B. Gewinde, Länge, Material bei Schrauben).
 
-import type { CategoryTemplate, FieldDef } from '../../shared/schemas';
-import { useT } from '../i18n';
-import type { FormErrors } from '../lib/itemForm';
+import type { CategoryTemplate, FieldDef } from '../../../shared/inventory/schemas';
+import { useT } from '../../i18n';
+import type { FormErrors } from '../../lib/inventory/itemForm';
 import { ColorField } from './ColorField';
 import { Combobox } from './Combobox';
-import { FormField, SuggestionChips, UnitInput } from './FormField';
+import { FormField, SuggestionChips, UnitInput } from '../FormField';
 
 interface CategoryFieldsProps {
   template: CategoryTemplate;
@@ -69,7 +69,7 @@ function FieldInput({
             />
             {field.kind === 'select' && field.options && (
               <SuggestionChips
-                label={t.form.suggestions(field.label)}
+                label={t.combobox.suggestions(field.label)}
                 options={field.options}
                 value={value}
                 onPick={onChange}

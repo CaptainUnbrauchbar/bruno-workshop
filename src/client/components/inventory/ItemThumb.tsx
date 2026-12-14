@@ -1,9 +1,9 @@
 // Vorschaubild einer Card: Foto, sonst Farbfeld bei Filament, sonst Kategorie-Symbol.
 
 import { Package } from 'lucide-react';
-import { imageUrl } from '../../shared/images';
-import type { Item } from '../../shared/schemas';
-import { cn } from '../lib/cn';
+import { imageUrl } from '../../../shared/inventory/images';
+import type { Item } from '../../../shared/inventory/schemas';
+import { cn } from '../../lib/cn';
 import { ColorSwatch } from './ColorSwatch';
 
 export function ItemThumb({ item, className }: { item: Item; className?: string }) {

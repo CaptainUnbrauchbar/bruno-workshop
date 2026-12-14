@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import './setup';
 import {
   categoryToForm,
   deriveFieldKey,
@@ -12,9 +13,9 @@ import {
   toggleSummary,
   updateField,
   type CategoryFormState,
-} from '../../../src/client/lib/categoryForm';
-import type { Category } from '../../../src/shared/schemas';
-import { CATEGORIES } from '../fixtures';
+} from '../../../../src/client/lib/inventory/categoryForm';
+import type { Category } from '../../../../src/shared/inventory/schemas';
+import { CATEGORIES } from '../../inventory/fixtures';
 
 const schrauben: Category = {
   ...CATEGORIES.find((c) => c.name === 'Schrauben')!,

@@ -3,24 +3,27 @@
 import { Camera, Copy, MapPin, PackageX, Pencil, Printer, Trash, X } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
-import { numberAttribute } from '../../shared/filament';
-import { pricePerKg, stockValue } from '../../shared/price';
-import type { Item } from '../../shared/schemas';
-import { useCategoryIndex, useDeleteItem, useItem } from '../api/queries';
-import { ColorSwatch } from '../components/ColorSwatch';
-import { ConfirmDialog } from '../components/ConfirmDialog';
-import { EmptyState } from '../components/EmptyState';
-import { ItemThumb } from '../components/ItemThumb';
-import { BackButton } from '../components/PageHeader';
-import { PhotoSheet } from '../components/PhotoSheet';
-import { QuantityControls } from '../components/QuantityControls';
-import { StockLevelGauge } from '../components/StockLevel';
-import { ErrorState } from '../components/QueryState';
-import { attributeRows, isValidHex } from '../lib/attributes';
-import { appName, categoryName, useT, type Messages } from '../i18n';
-import { formatDateTime, formatNumber, formatPrice, formatQuantity } from '../lib/format';
-import { useOnline } from '../lib/online';
-import { toast } from '../lib/toast';
+import { numberAttribute } from '../../../shared/inventory/filament';
+import { pricePerKg, stockValue } from '../../../shared/inventory/price';
+import type { Item } from '../../../shared/inventory/schemas';
+import { useCategoryIndex, useDeleteItem, useItem } from '../../api/inventory/queries';
+import { ColorSwatch } from '../../components/inventory/ColorSwatch';
+import { ConfirmDialog } from '../../components/ConfirmDialog';
+import { EmptyState } from '../../components/EmptyState';
+import { ItemThumb } from '../../components/inventory/ItemThumb';
+import { BackButton } from '../../components/PageHeader';
+import { PhotoSheet } from '../../components/inventory/PhotoSheet';
+import { QuantityControls } from '../../components/inventory/QuantityControls';
+import { StockLevelGauge } from '../../components/inventory/StockLevel';
+import { ErrorState } from '../../components/QueryState';
+import { attributeRows, isValidHex } from '../../lib/inventory/attributes';
+import { INVENTORY_PATHS } from '../../lib/inventory/routes';
+import { useT, type Messages } from '../../i18n';
+import { appName } from '../../lib/appConfig';
+import { categoryName } from '../../lib/inventory/categoryName';
+import { formatDateTime, formatNumber, formatPrice, formatQuantity } from '../../lib/format';
+import { useOnline } from '../../lib/online';
+import { toast } from '../../lib/toast';
 
 /** Zeilen für „Kosten“: Preis, bei Filament Preis je kg, und der Wert des Bestands. */
 function costRows(t: Messages, item: Item): { label: string; value: string }[] {
@@ -59,7 +62,7 @@ export function ItemDetailPage() {
   const [photoOpen, setPhotoOpen] = useState(false);
   const online = useOnline();
   const categoryIndex = useCategoryIndex();
-  const listUrl = `/${location.search}`;
+  const listUrl = `${INVENTORY_PATHS.list}${location.search}`;
 
   const header = (title?: string) => (
     <header className="sticky top-0 z-10 flex min-h-14 items-center gap-1 bg-stone-100/90 px-2 backdrop-blur-md lg:bg-white/90 dark:bg-stone-950/90 dark:lg:bg-stone-900/90">

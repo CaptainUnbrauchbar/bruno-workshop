@@ -2,11 +2,11 @@
 
 import { Pencil, Scale } from 'lucide-react';
 import { useState } from 'react';
-import type { Item } from '../../shared/schemas';
-import { useQuantityActions } from '../api/useQuantityActions';
-import { useT } from '../i18n';
-import { cn } from '../lib/cn';
-import { useOnline } from '../lib/online';
+import type { Item } from '../../../shared/inventory/schemas';
+import { useQuantityActions } from '../../api/inventory/useQuantityActions';
+import { useT } from '../../i18n';
+import { cn } from '../../lib/cn';
+import { useOnline } from '../../lib/online';
 import { FillBar } from './FillBar';
 import { QuantitySheet } from './QuantitySheet';
 import { StockLevelButtons } from './StockLevel';

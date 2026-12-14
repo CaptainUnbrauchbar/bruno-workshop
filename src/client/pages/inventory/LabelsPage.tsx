@@ -5,12 +5,13 @@ import { Check, MapPin, Package, Plus, Printer, TriangleExclamationPoint, X } fr
 import QRCode from 'qrcode';
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router';
-import type { Item, Location } from '../../shared/schemas';
-import { useAuthStatus, useCategoryIndex, useItems, useLocations } from '../api/queries';
-import { BottomSheet } from '../components/BottomSheet';
-import { PageHeader } from '../components/PageHeader';
-import { summaryChips } from '../lib/attributes';
-import { cn } from '../lib/cn';
+import type { Item, Location } from '../../../shared/inventory/schemas';
+import { useCategoryIndex, useInventoryStatus, useItems, useLocations } from '../../api/inventory/queries';
+import { BottomSheet } from '../../components/BottomSheet';
+import { SectionNav } from '../../components/inventory/SectionNav';
+import { PageHeader } from '../../components/PageHeader';
+import { summaryChips } from '../../lib/inventory/attributes';
+import { cn } from '../../lib/cn';
 import {
   LABEL_FORMATS,
   isLocalBase,
@@ -21,9 +22,10 @@ import {
   slotPosition,
   slotsPerPage,
   type LabelFormat,
-} from '../lib/labels';
-import { filterItems } from '../lib/search';
-import { appName, useLanguage, useT } from '../i18n';
+} from '../../lib/inventory/labels';
+import { filterItems } from '../../lib/inventory/search';
+import { useLanguage, useT } from '../../i18n';
+import { appName } from '../../lib/appConfig';
 
 interface LabelData {
   key: string;
@@ -184,7 +186,7 @@ export function LabelsPage() {
   const [params, setParams] = useSearchParams();
   const { data: items = [] } = useItems();
   const { data: locations = [] } = useLocations();
-  const { data: auth } = useAuthStatus();
+  const status = useInventoryStatus();
   const categoryIndex = useCategoryIndex();
   const [picker, setPicker] = useState<'items' | 'locations' | null>(null);
 
@@ -192,7 +194,8 @@ export function LabelsPage() {
   const start = Math.max(0, Number(params.get('start')) || 0);
   const itemIds = parseIdList(params.get('items'));
   const locationIds = parseIdList(params.get('locations'));
-  const base = auth?.public_base_url ?? window.location.origin;
+  // New labels carry the address of this app: PUBLIC_BASE_URL if set, else the address it is opened at.
+  const base = status.data?.public_base_url ?? window.location.origin;
 
   const update = (changes: Record<string, string | null>) =>
     setParams(
@@ -242,7 +245,8 @@ export function LabelsPage() {
 
   const codes = useQrCodes(labels.map((l) => l.url));
   const pages = paginate(labels, format, start);
-  const ready = labels.every((l) => codes.has(l.url));
+  // Not before the base address is known (or cannot be loaded: then the current address is the best guess).
+  const ready = !status.isPending && labels.every((l) => codes.has(l.url));
   const perPage = slotsPerPage(format);
 
   return (
@@ -253,8 +257,9 @@ export function LabelsPage() {
 
       <div className="print:hidden">
         <PageHeader title={t.labels.title} subtitle={t.labels.summary(labels.length, pages.length)} />
+        <SectionNav className="mb-4" />
         <div className="grid gap-5 px-3 pb-8 lg:grid-cols-[minmax(0,22rem)_1fr] lg:px-6">
-          <div className="space-y-5">
+          <div className="min-w-0 space-y-5">
             <section className="card space-y-3 p-4" aria-labelledby="format-heading">
               <h2
                 id="format-heading"
@@ -381,7 +386,8 @@ export function LabelsPage() {
             </section>
           </div>
 
-          <div className="space-y-4">
+          {/* min-w-0: the preview is as wide as its zoom makes it; without it a narrow phone scrolls sideways. */}
+          <div className="min-w-0 space-y-4">
             {isLocalBase(base) && (
               <p
                 role="alert"

@@ -9,14 +9,14 @@ import {
   FILAMENT_WEIGHT_KEYS,
   unitSuggestions,
   type CategoryIndex,
-} from '../../shared/categories';
-import { fillPercent, netWeight, numberAttribute } from '../../shared/filament';
-import { parseNumber } from '../../shared/format';
-import { imageUrl } from '../../shared/images';
-import { SPOOL_SIZES_G, pricePerKg, stockValue } from '../../shared/price';
-import { spoolsFor } from '../../shared/spools';
-import type { Item, ItemType } from '../../shared/schemas';
-import { ApiError, errorMessage } from '../api/client';
+} from '../../../shared/inventory/categories';
+import { fillPercent, netWeight, numberAttribute } from '../../../shared/inventory/filament';
+import { parseNumber } from '../../../shared/inventory/format';
+import { imageUrl } from '../../../shared/inventory/images';
+import { SPOOL_SIZES_G, pricePerKg, stockValue } from '../../../shared/inventory/price';
+import { spoolsFor } from '../../../shared/inventory/spools';
+import type { Item, ItemType } from '../../../shared/inventory/schemas';
+import { ApiError, errorMessage } from '../../api/client';
 import {
   useCategories,
   useCreateItem,
@@ -24,19 +24,20 @@ import {
   useItems,
   useUpdateItem,
   useUploadImage,
-} from '../api/queries';
-import { AttributeEditor } from '../components/AttributeEditor';
-import { CategoryFields } from '../components/CategoryFields';
-import { EmptyState } from '../components/EmptyState';
-import { FillBar } from '../components/FillBar';
-import { FormField, SuggestionChips, UnitInput } from '../components/FormField';
-import { ImagePicker } from '../components/ImagePicker';
-import { LocationPicker } from '../components/LocationPicker';
-import { PageHeader } from '../components/PageHeader';
-import { StockLevelButtons } from '../components/StockLevel';
-import { ErrorState } from '../components/QueryState';
-import { cn } from '../lib/cn';
-import { compressImage, formatKb } from '../lib/image';
+} from '../../api/inventory/queries';
+import { AttributeEditor } from '../../components/inventory/AttributeEditor';
+import { CategoryFields } from '../../components/inventory/CategoryFields';
+import { EmptyState } from '../../components/EmptyState';
+import { FillBar } from '../../components/inventory/FillBar';
+import { FormField, SuggestionChips, UnitInput } from '../../components/FormField';
+import { ImagePicker } from '../../components/inventory/ImagePicker';
+import { LocationPicker } from '../../components/inventory/LocationPicker';
+import { PageHeader } from '../../components/PageHeader';
+import { StockLevelButtons } from '../../components/inventory/StockLevel';
+import { ErrorState } from '../../components/QueryState';
+import { cn } from '../../lib/cn';
+import { compressItemPhoto } from '../../lib/inventory/photo';
+import { inventoryListUrl } from '../../lib/inventory/routes';
 import {
   changeCategory,
   changeField,
@@ -56,11 +57,13 @@ import {
   templateFor,
   type FormErrors,
   type ItemFormState,
-} from '../lib/itemForm';
-import { appName, categoryName, categoryValue, useLanguage, useT } from '../i18n';
-import { compareText, formatNumber, formatPrice } from '../lib/format';
-import { useOnline } from '../lib/online';
-import { toast } from '../lib/toast';
+} from '../../lib/inventory/itemForm';
+import { useLanguage, useT } from '../../i18n';
+import { appName } from '../../lib/appConfig';
+import { categoryName, categoryValue } from '../../lib/inventory/categoryName';
+import { compareText, formatBytes, formatNumber, formatPrice } from '../../lib/format';
+import { useOnline } from '../../lib/online';
+import { toast } from '../../lib/toast';
 
 type Mode = 'create' | 'edit';
 
@@ -78,7 +81,7 @@ export function ItemFormPage({ mode }: { mode: Mode }) {
 
   const title =
     mode === 'edit' ? t.itemForm.editTitle : duplicateId ? t.itemForm.duplicateTitle : t.nav.newItem;
-  const back = mode === 'edit' && editId ? `/item/${editId}` : '/';
+  const back = mode === 'edit' && editId ? `/item/${editId}` : inventoryListUrl();
 
   // Ohne Kategorien fehlen Felder und Standardwerte. Schlägt das Laden fehl (offline ohne Cache), geht es ohne.
   if (isPending || categories.isLoading) return <PageHeader title={title} back={back} />;
@@ -92,12 +95,12 @@ export function ItemFormPage({ mode }: { mode: Mode }) {
   if (sourceId !== null && !source) {
     return (
       <>
-        <PageHeader title={title} back="/" />
+        <PageHeader title={title} back={inventoryListUrl()} />
         <EmptyState
           icon={PackageX}
           title={t.itemDetail.notFound(String(sourceId))}
           action={
-            <Link to="/" className="btn btn-secondary">
+            <Link to={inventoryListUrl()} className="btn btn-secondary">
               {t.itemDetail.toList}
             </Link>
           }
@@ -193,11 +196,11 @@ function ItemForm({ mode, title, back, initial, original }: ItemFormProps) {
   async function pickPhoto(file: File) {
     setPhotoBusy(true);
     try {
-      const blob = await compressImage(file);
+      const blob = await compressItemPhoto(file);
       setPhoto({ blob, url: URL.createObjectURL(blob) });
       setRemovePhoto(false);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : t.photo.processFailed);
+      toast.error(err instanceof Error ? err.message : t.files.photoProcessFailed);
     } finally {
       setPhotoBusy(false);
     }
@@ -488,7 +491,7 @@ function ItemForm({ mode, title, back, initial, original }: ItemFormProps) {
               )}
             </div>
           </div>
-          {photo && <p className="muted text-xs">{t.itemForm.uploadOnSave(formatKb(photo.blob.size))}</p>}
+          {photo && <p className="muted text-xs">{t.itemForm.uploadOnSave(formatBytes(photo.blob.size))}</p>}
         </Section>
 
         {isFilament && properties}

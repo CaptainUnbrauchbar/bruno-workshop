@@ -1,9 +1,9 @@
 // Geschätzter Bestand: Anzeige (drei Balken + Wort) und Auswahl Wenig/Mittel/Viel.
 
-import type { StockLevel } from '../../shared/schemas';
-import { STOCK_LEVELS } from '../../shared/stock';
-import { useT } from '../i18n';
-import { cn } from '../lib/cn';
+import type { StockLevel } from '../../../shared/inventory/schemas';
+import { STOCK_LEVELS } from '../../../shared/inventory/stock';
+import { useT } from '../../i18n';
+import { cn } from '../../lib/cn';
 
 const FILLED: Record<StockLevel, number> = { low: 1, medium: 2, high: 3 };
 

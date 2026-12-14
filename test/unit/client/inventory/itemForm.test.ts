@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import './setup';
 import {
   changeCategory,
   changeField,
@@ -18,8 +19,8 @@ import {
   setStockMode,
   templateFor,
   type ItemFormState,
-} from '../../../src/client/lib/itemForm';
-import { categoryIndex as index, makeItem } from '../fixtures';
+} from '../../../../src/client/lib/inventory/itemForm';
+import { categoryIndex as index, makeItem } from '../../inventory/fixtures';
 
 const form = (overrides: Partial<ItemFormState> = {}): ItemFormState => ({
   ...emptyForm(index),

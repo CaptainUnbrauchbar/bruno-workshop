@@ -8,11 +8,11 @@ import {
   sameCategory,
   templateForItem,
   type CategoryIndex,
-} from '../../shared/categories';
-import { filamentName, numberAttribute } from '../../shared/filament';
-import { parseNumber } from '../../shared/format';
-import { PRICE_MAX } from '../../shared/price';
-import { SPOOL_BRANDS, spoolsFor } from '../../shared/spools';
+} from '../../../shared/inventory/categories';
+import { filamentName, numberAttribute } from '../../../shared/inventory/filament';
+import { parseNumber } from '../../../shared/inventory/format';
+import { PRICE_MAX } from '../../../shared/inventory/price';
+import { SPOOL_BRANDS, spoolsFor } from '../../../shared/inventory/spools';
 import type {
   AttributeValue,
   Attributes,
@@ -23,10 +23,10 @@ import type {
   ItemPatch,
   ItemType,
   StockLevel,
-} from '../../shared/schemas';
-import { getLanguage, getT } from '../i18n';
+} from '../../../shared/inventory/schemas';
+import { getLanguage, getT } from '../../i18n';
 import { coerceAttributeValue, isValidHex, normalizeAttributeKey } from './attributes';
-import { compareText, toInputString } from './format';
+import { compareText, toInputString } from '../format';
 
 export interface ExtraAttribute {
   /** Stabile ID für React-Keys, unabhängig vom (editierbaren) Attribut-Key. */
@@ -337,7 +337,7 @@ function parseAmount(raw: string, required: boolean): { value: number | null; er
   if (raw.trim() === '') return required ? { value: 0 } : { value: null };
   const n = parseNumber(raw);
   if (n === null) return { value: null, error: getT().itemForm.errors.number };
-  if (n < 0) return { value: null, error: getT().api.validation.not_negative };
+  if (n < 0) return { value: null, error: getT().api.inventory.validation.not_negative };
   return { value: n };
 }
 
@@ -367,7 +367,7 @@ export function formToPayload(index: CategoryIndex, state: ItemFormState, origin
     errors.name =
       state.item_type === 'filament' && state.autoName
         ? getT().itemForm.errors.nameFromFilament
-        : getT().api.validation.name_empty;
+        : getT().api.inventory.validation.name_empty;
   }
 
   const estimated = state.item_type === 'part' && state.stock_level !== null;
@@ -380,7 +380,7 @@ export function formToPayload(index: CategoryIndex, state: ItemFormState, origin
   const price = parseAmount(state.price, false);
   if (price.error) errors.price = price.error;
   else if (price.value !== null && price.value > PRICE_MAX)
-    errors.price = getT().api.validation.price_too_high;
+    errors.price = getT().api.inventory.validation.price_too_high;
 
   const { attributes, errors: attributeErrors } = collectAttributes(index, state);
   Object.assign(errors, attributeErrors);

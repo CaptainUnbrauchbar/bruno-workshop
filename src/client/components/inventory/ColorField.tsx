@@ -1,8 +1,8 @@
 // Farbwahl für Filament: System-Farbwähler, Hex-Feld und Schnellfarben.
 
-import { useT, type Messages } from '../i18n';
-import { isValidHex } from '../lib/attributes';
-import { cn } from '../lib/cn';
+import { useT, type Messages } from '../../i18n';
+import { isValidHex } from '../../lib/inventory/attributes';
+import { cn } from '../../lib/cn';
 import { ColorSwatch } from './ColorSwatch';
 
 // Namen in der aktiven Sprache: Eine Schnellfarbe belegt `farbe_name` vor, der dann im Filament-Namen steht.

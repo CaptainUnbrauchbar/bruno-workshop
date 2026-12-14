@@ -98,6 +98,7 @@ export function useLogout() {
     onSettled: async () => {
       qc.clear();
       if ('caches' in window) {
+        // Every cache with data of a person starts with `api-` (vite.config.ts), the inventory's too.
         const names = await caches.keys();
         await Promise.all(names.filter((n) => n.startsWith('api-')).map((n) => caches.delete(n)));
       }
@@ -213,6 +214,8 @@ export function useAdminUpdateJob() {
       // Statuswechsel und Nachricht stehen im Verlauf; abgezogenes Filament ändert die Spulen.
       void qc.invalidateQueries({ queryKey: queryKeys.events(job.id) });
       void qc.invalidateQueries({ queryKey: queryKeys.filaments });
+      // A spool is an item of the inventory: its list (if an admin has it open) shows the new weight.
+      void qc.invalidateQueries({ queryKey: queryKeys.inventory });
     },
   });
 }

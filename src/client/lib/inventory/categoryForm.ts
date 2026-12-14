@@ -1,7 +1,7 @@
 // Zustand und Umwandlung des Kategorie-Formulars. Rein funktional, damit es ohne DOM testbar ist.
 
-import { DEFAULT_UNITS, MAX_SUMMARY_KEYS, categoryIssues } from '../../shared/categories';
-import { parseNumber } from '../../shared/format';
+import { DEFAULT_UNITS, MAX_SUMMARY_KEYS, categoryIssues } from '../../../shared/inventory/categories';
+import { parseNumber } from '../../../shared/inventory/format';
 import type {
   AttributeValue,
   Category,
@@ -9,10 +9,10 @@ import type {
   FieldDef,
   FieldKind,
   ItemType,
-} from '../../shared/schemas';
-import { getLanguage, getT } from '../i18n';
+} from '../../../shared/inventory/schemas';
+import { getLanguage, getT } from '../../i18n';
 import { isValidHex, normalizeAttributeKey } from './attributes';
-import { toInputString } from './format';
+import { toInputString } from '../format';
 import type { FormErrors } from './itemForm';
 
 export interface FieldDraft {
@@ -182,7 +182,7 @@ export function formToCategory(state: CategoryFormState): {
   const t = getT();
   const errors: FormErrors = {};
   const name = state.name.trim();
-  if (name === '') errors.name = t.api.validation.name_empty;
+  if (name === '') errors.name = t.api.inventory.validation.name_empty;
 
   const fields: FieldDef[] = [];
   const draftIds: string[] = [];
@@ -217,7 +217,7 @@ export function formToCategory(state: CategoryFormState): {
   for (const issue of categoryIssues(state.item_type, fields, summary)) {
     const [head, index, part] = issue.path.split('.');
     const id = head === 'fields' ? draftIds[Number(index)] : undefined;
-    const message = t.api.categoryIssue(issue);
+    const message = t.api.inventory.categoryIssue(issue);
     if (id) errors[`field.${id}.${part === 'default' ? 'default' : 'label'}`] ??= message;
     else errors.summary ??= message;
   }
