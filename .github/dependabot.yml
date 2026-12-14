@@ -10,7 +10,7 @@ updates:
       npm-minor-patch:
         update-types: [minor, patch]
     ignore:
-      # Deliberately on 1.x: from 2.x on the plugin only reads cloudflare.config.ts (see CLAUDE.md).
+      # Deliberately on 1.x: from 2.x on the plugin only reads cloudflare.config.ts (see docs/ARCHITECTURE.md).
       - dependency-name: '@cloudflare/vite-plugin'
         update-types: ['version-update:semver-major']
     commit-message:

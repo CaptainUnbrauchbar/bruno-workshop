@@ -171,7 +171,8 @@ the QR labels point to it ([docs/DEPLOY.md](docs/DEPLOY.md#the-address-in-the-qr
   troubleshooting
 - [docs/API.md](docs/API.md) – the API with curl examples; complete as OpenAPI at `GET /api/openapi.json`
 - [docs/AGENT.md](docs/AGENT.md) – instructions to hand to an AI agent together with an API token
-- [CLAUDE.md](CLAUDE.md) – architecture, data model and conventions in detail
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) – architecture, data model and conventions in detail
+- [CLAUDE.md](CLAUDE.md) – rules for AI agents
 
 ## Structure
 
