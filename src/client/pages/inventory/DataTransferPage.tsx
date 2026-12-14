@@ -1,5 +1,6 @@
-// Import & restore (More › Inventory, admins only): the row counts of the inventory and the import of an export
-// file – the export of the former inventory-app, or an export or backup of this app (restore). A lazy chunk.
+// Import & restore (More › Inventory, admins only): the row counts of the inventory and the import of a
+// file – one in the export format of the former inventory app (≤ 1.0.0), or an export or backup of this app
+// (restore). A lazy chunk.
 
 import { CircleAlert, CircleCheck, FileJson, LoaderCircle, Upload } from 'lucide-react';
 import { useRef, useState, type ChangeEvent, type ReactNode } from 'react';

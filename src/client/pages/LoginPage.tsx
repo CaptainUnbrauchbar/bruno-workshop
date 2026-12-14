@@ -1,4 +1,4 @@
-// Anmeldung mit Name und PIN. Das PIN-Feld zeigt eine Zahlentastatur, per Umschalter auch Buchstaben.
+// Sign-in with name and PIN. The PIN field shows a number keyboard, letters too through a toggle.
 
 import { Eye, EyeOff, Keyboard, LoaderCircle, Printer } from 'lucide-react';
 import { useEffect, useId, useState, type FormEvent } from 'react';
@@ -8,7 +8,7 @@ import { useAuthStatus, useLogin } from '../api/queries';
 import { useT } from '../i18n';
 import { appName } from '../lib/appConfig';
 
-/** Nur interne Pfade als Rücksprungziel zulassen (kein Open Redirect). */
+/** Allow only internal paths as the return target (no open redirect). */
 function safeNext(value: string | null): string | null {
   return value && value.startsWith('/') && !value.startsWith('//') && !value.startsWith('/login')
     ? value
@@ -41,7 +41,7 @@ export function LoginPage() {
   const pinId = useId();
 
   const user = status.data?.user;
-  // Schon angemeldet: direkt weiter (Admins zur Warteschlange).
+  // Already signed in: go straight on (admins to the queue).
   useEffect(() => {
     if (user) void navigate(next ?? (user.role === 'admin' ? '/admin' : '/'), { replace: true });
   }, [user, navigate, next]);
@@ -60,7 +60,7 @@ export function LoginPage() {
           try {
             localStorage.setItem(LAST_NAME_KEY, name.trim());
           } catch {
-            // egal
+            // does not matter
           }
         },
         onError: (err) => {

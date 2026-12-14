@@ -1,4 +1,4 @@
-// Kategorien verwalten (/categories): Liste nach Art, mit Anzahl Felder und Teile.
+// Manage categories (/categories): a list by type, with the number of fields and items.
 
 import { ChevronRight, Cylinder, Boxes, Plus, Tags } from 'lucide-react';
 import { Link } from 'react-router';

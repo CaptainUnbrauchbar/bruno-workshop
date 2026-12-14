@@ -1,5 +1,5 @@
-// Eigene Aufträge mit Platz in der Warteschlange. Auf dem Desktop stehen Liste und Detail (Kind-Route
-// /job/:id) nebeneinander.
+// One's own jobs with their place in the queue. On the desktop, list and detail (child route /job/:id) stand
+// side by side.
 
 import { Inbox, PackageCheck, Plus } from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';

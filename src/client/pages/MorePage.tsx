@@ -155,7 +155,8 @@ export function MorePage() {
         )}
 
         {user?.role === 'admin' && (
-          // What the former inventory-app had under "More": the same pages are tabs of the inventory section.
+          // Categories, labels and the scanner are also tabs of the inventory section; only this list leads
+          // to the import.
           <Section title={t.more.inventory}>
             <div className="card divide-y divide-stone-200 dark:divide-stone-800">
               {inventoryLinks.map(({ to, icon: Icon, title, hint }) => (

@@ -1,5 +1,5 @@
-// Teil anlegen, bearbeiten oder duplizieren (/item/new, /item/new?duplicate=:id, /item/:id/edit).
-// Weitere Parameter beim Anlegen: ?type=filament, ?location=:id.
+// Create, edit or duplicate an item (/item/new, /item/new?duplicate=:id, /item/:id/edit).
+// Further parameters when creating: ?type=filament, ?location=:id.
 
 import { Boxes, Cylinder, LoaderCircle, PackageX, Trash, WandSparkles } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
@@ -83,7 +83,8 @@ export function ItemFormPage({ mode }: { mode: Mode }) {
     mode === 'edit' ? t.itemForm.editTitle : duplicateId ? t.itemForm.duplicateTitle : t.nav.newItem;
   const back = mode === 'edit' && editId ? `/item/${editId}` : inventoryListUrl();
 
-  // Ohne Kategorien fehlen Felder und Standardwerte. Schlägt das Laden fehl (offline ohne Cache), geht es ohne.
+  // Without the categories, fields and default values are missing. If loading them fails (offline without a
+  // cache), the form works without them.
   if (isPending || categories.isLoading) return <PageHeader title={title} back={back} />;
   if (isError)
     return (
@@ -142,7 +143,7 @@ function Section({ title, children, className }: { title: string; children: Reac
   );
 }
 
-/** Fehler des Servers (details[].path) den Formularfeldern zuordnen. */
+/** Map the server's errors (details[].path) to the form fields. */
 function mapServerErrors(index: CategoryIndex, error: ApiError, state: ItemFormState): FormErrors {
   const errors: FormErrors = {};
   const templateKeys = new Set(templateFor(index, state)?.fields.map((f) => f.key));
@@ -179,7 +180,7 @@ function ItemForm({ mode, title, back, initial, original }: ItemFormProps) {
   const { entries, index } = useCategories();
   const { data: items } = useItems();
   const online = useOnline();
-  // Foto: wird beim Auswählen verkleinert und erst nach dem Speichern des Teils hochgeladen.
+  // Photo: shrunk when it is chosen and uploaded only after the item has been saved.
   const [photo, setPhoto] = useState<{ blob: Blob; url: string } | null>(null);
   const [removePhoto, setRemovePhoto] = useState(false);
   const [photoBusy, setPhotoBusy] = useState(false);
@@ -213,7 +214,7 @@ function ItemForm({ mode, title, back, initial, original }: ItemFormProps) {
   const isFilament = state.item_type === 'filament';
   const isNewCategory = state.category.trim() !== '' && !index.find(state.category);
   const hasManufacturer = template?.fields.some((f) => f.key === 'hersteller') ?? false;
-  // Filament: Name aus Material, Zusatz und Farbe, solange man ihn nicht selbst ändert.
+  // Filament: the name is built from material, variant and colour, as long as nobody changes it by hand.
   const builtName = generatedName(state);
   const offerAutoName = isFilament && !state.autoName && builtName !== '' && builtName !== state.name.trim();
   const nameHint = !isFilament
@@ -228,7 +229,7 @@ function ItemForm({ mode, title, back, initial, original }: ItemFormProps) {
     setState((s) => ({ ...s, [key]: value }));
   const setField = (key: string, value: string) => setState((s) => changeField(s, key, value));
 
-  // Passende Kategorien: meistbenutzte zuerst, dann alphabetisch.
+  // Matching categories: the most used first, then alphabetically.
   const categorySuggestions = useMemo(() => {
     const needle = categoryName(state.category).trim().toLowerCase();
     return entries
@@ -244,7 +245,7 @@ function ItemForm({ mode, title, back, initial, original }: ItemFormProps) {
     [items, template, state.item_type],
   );
 
-  // Filament: Restgewicht und Füllstand live aus den Gewichtsfeldern.
+  // Filament: the weight left and the fill level, live from the weight fields.
   const { attributes: liveAttributes } = collectAttributes(index, state);
   const leer = numberAttribute(liveAttributes, 'leergewicht_g');
   const brutto = numberAttribute(liveAttributes, 'bruttogewicht_g');
@@ -252,7 +253,7 @@ function ItemForm({ mode, title, back, initial, original }: ItemFormProps) {
   const computedNet =
     isFilament && leer !== undefined && brutto !== undefined ? netWeight(brutto, leer) : undefined;
 
-  // Kosten live: Preis je kg (Filament) und Wert des Bestands.
+  // Costs, live: price per kg (filament) and the value of the stock.
   const livePrice = parseNumber(state.price);
   const priceValid = livePrice !== null && livePrice >= 0 ? livePrice : null;
   const perKg = isFilament ? pricePerKg(priceValid, nenn) : null;
@@ -285,14 +286,14 @@ function ItemForm({ mode, title, back, initial, original }: ItemFormProps) {
     </FormField>
   );
 
-  /** Nach dem Speichern: Foto hochladen bzw. entfernen. Fehler dabei zeigt der Mutation-Toast. */
+  /** After saving: upload or remove the photo. Errors in doing so are shown by the mutation's toast. */
   async function finishSave(item: Item, next: boolean) {
     setFinishing(true);
     try {
       if (photo) await uploadImage.mutateAsync({ id: item.id, image: photo.blob });
       else if (removePhoto && original?.image_key) await deleteImage.mutateAsync(item.id);
     } catch {
-      // Das Teil ist gespeichert; nur das Foto fehlt. Der Toast nennt den Grund.
+      // The item is saved; only the photo is missing. The toast names the reason.
     } finally {
       setFinishing(false);
     }
@@ -304,7 +305,7 @@ function ItemForm({ mode, title, back, initial, original }: ItemFormProps) {
   function afterSave(item: Item, next: boolean) {
     if (next) {
       toast.success(t.itemForm.savedNext(item.name));
-      // Gleiche Kategorie, gleicher Ort, gleiche Einheit und Bestandsart – nur Name und Werte leeren.
+      // Same category, same location, same unit and kind of stock – only clear the name and the values.
       setState((s) => ({
         ...emptyForm(index, { item_type: s.item_type, category: s.category, location_id: s.location_id }),
         unit: s.unit,
@@ -313,7 +314,7 @@ function ItemForm({ mode, title, back, initial, original }: ItemFormProps) {
       }));
       setErrors({});
       window.scrollTo({ top: 0 });
-      // Filament benennt sich selbst; dort geht es bei den Eigenschaften weiter.
+      // Filament names itself; there the user carries on with the properties.
       if (item.item_type !== 'filament') nameRef.current?.focus();
       return;
     }
@@ -786,7 +787,7 @@ function ItemForm({ mode, title, back, initial, original }: ItemFormProps) {
   );
 }
 
-/** Leergewicht-Vorschläge zum gewählten Hersteller (Schätzwerte aus `src/shared/spools.ts`). */
+/** Empty-weight suggestions for the chosen manufacturer (estimates from `src/shared/inventory/spools.ts`). */
 function SpoolSuggestions({
   hersteller,
   value,

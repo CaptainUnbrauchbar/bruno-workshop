@@ -1,5 +1,5 @@
-// QR-Scanner: Rückkamera, native BarcodeDetector-API oder zxing-wasm (lokal ausgeliefert), Taschenlampe,
-// Fallback zur Eingabe der Nummer. Wird per lazy() geladen, damit das Haupt-Bundle klein bleibt.
+// QR scanner: rear camera, the native BarcodeDetector API or zxing-wasm (served locally), torch, and as a
+// fallback entering the number. Loaded through lazy(), so that the main bundle stays small.
 
 import { CameraOff, Flashlight, FlashlightOff, Hash, LoaderCircle, ScanQrCode } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
@@ -27,14 +27,14 @@ async function createDetector(): Promise<QrDetector> {
       if ((await Native.getSupportedFormats()).includes('qr_code'))
         return new Native({ formats: ['qr_code'] });
     } catch {
-      // weiter mit zxing
+      // go on with zxing
     }
   }
   const [{ BarcodeDetector, prepareZXingModule }, { default: wasmUrl }] = await Promise.all([
     import('barcode-detector/ponyfill'),
     import('zxing-wasm/reader/zxing_reader.wasm?url'),
   ]);
-  // WASM von der eigenen Origin statt vom CDN (offline-fähig, keine Drittanbieter).
+  // The WASM from our own origin instead of the CDN (works offline, no third parties).
   prepareZXingModule({
     overrides: {
       locateFile: (path: string, prefix: string) => (path.endsWith('.wasm') ? wasmUrl : prefix + path),
@@ -45,7 +45,7 @@ async function createDetector(): Promise<QrDetector> {
 
 type TorchTrack = MediaStreamTrack;
 
-/** Taschenlampe ist (noch) nicht in den DOM-Typen; Chrome auf Android meldet sie als Fähigkeit. */
+/** The torch is not in the DOM types (yet); Chrome on Android reports it as a capability. */
 function supportsTorch(track: MediaStreamTrack | undefined): boolean {
   const capabilities = track?.getCapabilities?.() as
     (MediaTrackCapabilities & { torch?: boolean }) | undefined;
@@ -130,7 +130,7 @@ export function ScanPage() {
               setForeign(code.rawValue);
             }
           } catch {
-            // einzelner Frame fehlgeschlagen: beim nächsten erneut versuchen
+            // a single frame failed: try again with the next one
           }
         }
         timer = window.setTimeout(() => void tick(), 200);

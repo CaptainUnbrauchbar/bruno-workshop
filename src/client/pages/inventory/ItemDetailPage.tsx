@@ -1,4 +1,4 @@
-// Detail eines Teils. Mobile: Vollbild. Desktop: rechte Spalte neben der Liste.
+// Detail of an item. Mobile: full screen. Desktop: right-hand column next to the list.
 
 import { Camera, Copy, MapPin, PackageX, Pencil, Printer, Trash, X } from 'lucide-react';
 import { useState } from 'react';
@@ -25,7 +25,7 @@ import { formatDateTime, formatNumber, formatPrice, formatQuantity } from '../..
 import { useOnline } from '../../lib/online';
 import { toast } from '../../lib/toast';
 
-/** Zeilen für „Kosten“: Preis, bei Filament Preis je kg, und der Wert des Bestands. */
+/** Rows for "Costs": the price, for filament the price per kg, and the value of the stock. */
 function costRows(t: Messages, item: Item): { label: string; value: string }[] {
   if (item.price === null) return [];
   const value = stockValue(item);
