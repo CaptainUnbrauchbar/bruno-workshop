@@ -1,4 +1,4 @@
-// Vorschaubild einer Card: Foto, sonst Farbfeld bei Filament, sonst Kategorie-Symbol.
+// Thumbnail of a card: the photo, otherwise a colour swatch for filament, otherwise the category icon.
 
 import { Package } from 'lucide-react';
 import { imageUrl } from '../../../shared/inventory/images';

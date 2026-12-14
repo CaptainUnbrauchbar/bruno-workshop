@@ -1,4 +1,4 @@
-// Persönliche API-Tokens für Skripte und KI-Agenten (Seite „Mehr“): anlegen, einmal anzeigen, widerrufen.
+// Personal API tokens for scripts and AI agents (page “More”): create, show once, revoke.
 
 import { Bot, Check, Copy, KeyRound, LoaderCircle, Plus, Trash2 } from 'lucide-react';
 import { useState, type FormEvent } from 'react';

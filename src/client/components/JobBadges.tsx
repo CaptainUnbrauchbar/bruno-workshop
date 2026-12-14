@@ -1,4 +1,4 @@
-// Kleine Bausteine für Aufträge: Status, Drucker, Wunschtermin, Platz in der Warteschlange.
+// Small building blocks for jobs: status, printer, wanted-by date, place in the queue.
 
 import {
   Ban,
@@ -50,7 +50,7 @@ export function PrinterLabel({ printer, className }: { printer: PrinterType; cla
   );
 }
 
-/** Über ein API-Token eingereicht (nachrangig in der Warteschlange). */
+/** Submitted with an API token (lower priority in the queue). */
 export function ApiLabel({ className }: { className?: string }) {
   const t = useT();
   return (
@@ -80,7 +80,7 @@ export function DueLabel({ job, long = false }: { job: Pick<Job, 'needed_by' | '
   );
 }
 
-/** Großes Kästchen links in der Card: Platz in der Schlange oder Status-Symbol. */
+/** Large box on the left of the card: place in the queue or the status icon. */
 export function PositionBox({ job, className }: { job: Job; className?: string }) {
   const t = useT();
   const base = 'flex shrink-0 flex-col items-center justify-center rounded-xl text-center';

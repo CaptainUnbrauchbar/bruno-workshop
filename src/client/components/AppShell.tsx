@@ -1,5 +1,5 @@
-// Rahmen der App: Tab-Leiste unten (Handy), Seitenleiste links (Desktop), Toasts, Scroll-Wiederherstellung,
-// Update- und Offline-Hinweis. Die Navigation hängt von der Rolle ab; ohne Anmeldung geht es zum Login.
+// Frame of the app: tab bar at the bottom (phone), sidebar on the left (desktop), toasts, scroll restoration,
+// update and offline notices. The navigation depends on the role; without a sign-in it goes to the login.
 // Pages for admins (lib/access.ts) show a notice to everybody else instead of the page.
 
 import {
@@ -32,11 +32,11 @@ import { Toaster } from './Toaster';
 interface NavItem {
   to: string;
   label: string;
-  /** Längere Beschriftung für die Seitenleiste (Desktop). */
+  /** Longer label for the sidebar (desktop). */
   longLabel?: string;
   icon: LucideIcon;
   match: (pathname: string) => boolean;
-  /** Zahl am Symbol (z. B. wartende Aufträge). */
+  /** Number on the icon (waiting jobs, for example). */
   badge?: number;
 }
 
@@ -47,7 +47,7 @@ function useNavItems(user: SessionUser): NavItem[] {
   const isAdmin = user.role === 'admin';
   const { data: mine } = useMyJobs();
   const { data: all } = useAllJobs(isAdmin);
-  // Braucht Aufmerksamkeit: abholbereit oder ungelesene Nachrichten.
+  // Needs attention: ready for pickup or unread messages.
   const readyForPickup = mine?.jobs.filter((j) => j.status === 'done' || j.unread_count > 0).length ?? 0;
   const waiting = all ? all.queues['3d'].waiting + all.queues.paper.waiting : 0;
 
@@ -211,7 +211,7 @@ function Sidebar({ items, pathname, user }: { items: NavItem[]; pathname: string
 function SignedInShell({ user }: { user: SessionUser }) {
   const { pathname } = useLocation();
   const items = useNavItems(user);
-  // Bestehendes Push-Abo dieses Geräts der angemeldeten Person zuordnen (fragt nie nach der Erlaubnis).
+  // Assign an existing push subscription of this device to the signed-in person (never asks for permission).
   useEffect(() => {
     void syncPush().catch(() => undefined);
   }, [user.id]);

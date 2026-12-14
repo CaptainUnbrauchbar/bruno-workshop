@@ -1,5 +1,5 @@
-// Addresses of the inventory section (docs/MIGRATION.md in the main repo, decision 7). The list lives at
-// /inventory; every other page keeps the path it had in the former inventory-app, because printed QR labels
+// Addresses of the inventory section. The list lives at
+// /inventory; every other page keeps the path it had in the former inventory app (≤ 1.0.0), because printed QR labels
 // contain /item/:id and /location/:id. DOM-free: the route table (App.tsx), the navigation and the rule "admins
 // only" (lib/access.ts) all read this list, so a page added here is protected without further ado.
 

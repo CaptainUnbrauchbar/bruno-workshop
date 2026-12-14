@@ -1,5 +1,5 @@
-// DOM-freie Logik der Filamentauswahl: Preis je kg bestimmen, Verbrauch und Kosten eines Auftrags schätzen,
-// Spulen für die Auswahlliste aufbereiten.
+// DOM-free logic of the filament selection: determine the price per kg, estimate consumption and cost of a request,
+// prepare spools for the selection list.
 
 import {
   DEFAULT_DENSITY,
@@ -17,7 +17,7 @@ import type { JobFile, Spool } from '../../shared/schemas';
 
 export interface PriceInfo {
   eurPerKg: number;
-  /** Woher der Preis stammt – für den Hinweis in der Oberfläche. */
+  /** Where the price comes from – for the hint in the UI. */
   source: 'spool' | 'inventory' | 'typical';
 }
 
@@ -28,7 +28,7 @@ function median(values: number[]): number | null {
   return sorted.length % 2 ? (sorted[mid] ?? null) : ((sorted[mid - 1] ?? 0) + (sorted[mid] ?? 0)) / 2;
 }
 
-/** Preis je kg: gewählte Spule → Median der Spulen dieses Materials im Inventar → typischer Preis. */
+/** Price per kg: chosen spool → median of the spools of this material in stock → typical price. */
 export function priceFor(material: MaterialInfo, spools: Spool[], selected: Spool | null): PriceInfo {
   if (selected?.price_per_kg != null) return { eurPerKg: selected.price_per_kg, source: 'spool' };
   const fromInventory = median(
@@ -41,8 +41,8 @@ export function priceFor(material: MaterialInfo, spools: Spool[], selected: Spoo
 }
 
 /**
- * Preis je kg für eine Spule oder, ohne Spule, für einen Materialnamen. Eine Spule ohne Preis nimmt den Preis
- * ihres eigenen Materials; ist das nicht im Katalog (z. B. PEEK), gibt es keinen Preis.
+ * Price per kg for a spool or, without a spool, for a material name. A spool without a price takes the price
+ * of its own material; if that is not in the catalogue (e.g. PEEK), there is no price.
  */
 export function priceOf(
   spools: Spool[],
@@ -55,29 +55,29 @@ export function priceOf(
 }
 
 // ---------------------------------------------------------------------------------------------------------
-// Material- und Farbauswahl aus dem Vorrat
+// Material and colour selection from the stock
 // ---------------------------------------------------------------------------------------------------------
 
-/** Ein Material-Button im Formular. */
+/** One material button in the form. */
 export interface MaterialOption {
-  /** Wert für `material` im Auftrag, genau wie im Inventar: „PETG“, „PETG Matte“, „PPA-CF“. */
+  /** Value for `material` in the request, exactly as in the stock: “PETG”, “PETG Matte”, “PPA-CF”. */
   value: string;
   /**
-   * Katalogeintrag des Grundmaterials (Beschreibung, Dichte, typischer Preis), bei „PETG Matte“ also PETG;
-   * `null` bei Materialien außerhalb des Katalogs.
+   * Catalogue entry of the base material (description, density, typical price), so PETG for “PETG Matte”;
+   * `null` for materials outside the catalogue.
    */
   info: MaterialInfo | null;
 }
 
-/** Grundauswahl ohne Inventar-App: nur die gängigen Materialien, keine Faserverstärkten und Mischungen. */
+/** Basic selection without stock data: only the common materials, no fibre-reinforced ones and no blends. */
 export const CATALOG_OPTIONS: MaterialOption[] = MATERIALS.filter((m) => m.basic).map((m) => ({
   value: m.key,
   info: m,
 }));
 
 /**
- * Beschriftung eines Material-Buttons: genau ein Katalogmaterial mit seinem Namen aus dem Wörterbuch („TPU
- * (flexibel)“), Aliasse, Varianten und Unbekannte so wie im Inventar.
+ * Label of a material button: exactly one catalogue material with its name from the dictionary (“TPU
+ * (flexible)”); aliases, variants and unknown ones as in the stock.
  */
 export function materialLabel(option: MaterialOption, names: Record<MaterialKey, { name: string }>): string {
   return option.info && materialKey(option.value) === materialKey(option.info.key)
@@ -85,18 +85,18 @@ export function materialLabel(option: MaterialOption, names: Record<MaterialKey,
     : option.value;
 }
 
-/** Eine Variante wie „PETG Matte“ (eigener Button, Eigenschaften vom Grundmaterial)? */
+/** A variant such as “PETG Matte” (own button, properties of the base material)? */
 export const isVariant = (option: MaterialOption): boolean =>
   option.info !== null && !isBaseName(option.value, option.info);
 
-/** Gehört die Spule zu diesem Material? Genau derselbe Materialwert: „PETG Matte“ ist nicht „PETG“. */
+/** Does the spool belong to this material? Exactly the same material value: “PETG Matte” is not “PETG”. */
 export function spoolMatches(option: MaterialOption, spool: Spool): boolean {
   return spool.material !== null && materialKey(spool.material) === materialKey(option.value);
 }
 
 /**
- * Materialien, die im Vorrat sind, je Materialwert ein Button: Katalogmaterialien in Katalogreihenfolge, das
- * Grundmaterial vor seinen Varianten („PETG“, „PETG Matte“), danach Unbekannte (z. B. PEEK).
+ * Materials that are in stock, one button per material value: catalogue materials in catalogue order, the
+ * base material before its variants (“PETG”, “PETG Matte”), then unknown ones (e.g. PEEK).
  */
 export function stockMaterials(spools: Spool[]): MaterialOption[] {
   const names = new Map<string, string>();
@@ -107,7 +107,7 @@ export function stockMaterials(spools: Spool[]): MaterialOption[] {
   return [...names.values()]
     .map((name): MaterialOption => {
       const info = findMaterial(name) ?? null;
-      // Genau der Katalogname: dessen Schreibweise und Bezeichnung; Aliasse und Varianten wie im Inventar.
+      // Exactly the catalogue name: its spelling and label; aliases and variants as in the stock.
       const exact = info !== null && materialKey(name) === materialKey(info.key);
       return exact ? { value: info.key, info } : { value: name, info };
     })
@@ -121,7 +121,7 @@ export function stockMaterials(spools: Spool[]): MaterialOption[] {
     });
 }
 
-/** Der Button mit genau diesem Materialwert, sonst `null` (dann gilt der Wert als „Anderes“). */
+/** The button with exactly this material value, otherwise `null` (then the value counts as “Other”). */
 export function matchOption(options: MaterialOption[], value: string): MaterialOption | null {
   const key = materialKey(value);
   if (!key) return null;
@@ -133,7 +133,7 @@ export interface ColorOption {
   hex: string | null;
 }
 
-/** Farben im Vorrat (nur des gewählten Materials, sonst alle), ohne Doppelte, alphabetisch. */
+/** Colours in stock (only of the chosen material, otherwise all), without duplicates, alphabetical. */
 export function stockColors(spools: Spool[], option: MaterialOption | null): ColorOption[] {
   const colors = new Map<string, ColorOption>();
   for (const spool of spools) {
@@ -145,8 +145,8 @@ export function stockColors(spools: Spool[], option: MaterialOption | null): Col
 }
 
 /**
- * Preis je kg für einen Material-Button: Median der Spulen genau dieses Materials, sonst wie `priceFor` über das
- * Grundmaterial (Inventar, dann typischer Preis), außerhalb des Katalogs `null`.
+ * Price per kg for a material button: median of the spools of exactly this material, otherwise as in `priceFor` via
+ * the base material (stock, then typical price), `null` outside the catalogue.
  */
 export function priceForOption(option: MaterialOption, spools: Spool[]): PriceInfo | null {
   const fromInventory = median(
@@ -159,21 +159,21 @@ export function priceForOption(option: MaterialOption, spools: Spool[]): PriceIn
 export const densityForOption = (option: MaterialOption): number => option.info?.density ?? DEFAULT_DENSITY;
 
 // ---------------------------------------------------------------------------------------------------------
-// Auswahlliste der Spulen
+// Selection list of the spools
 // ---------------------------------------------------------------------------------------------------------
 
 export interface SpoolGroup {
-  /** `null` = Spulen ohne Material. */
+  /** `null` = spools without a material. */
   material: string | null;
   spools: Spool[];
 }
 
 /**
- * Spulen nach Material gruppiert, Reihenfolge wie geliefert (der Server sortiert nach Material und Farbe).
- * Spulen ohne Material kommen ans Ende.
+ * Spools grouped by material, in the order delivered (the server sorts by material and colour).
+ * Spools without a material come last.
  */
 export function groupSpools(spools: Spool[]): SpoolGroup[] {
-  // Gleiche Materialien in einer Gruppe (`materialKey`), angezeigt wird die erste Schreibweise.
+  // Equal materials in one group (`materialKey`), the first spelling is shown.
   const groups = new Map<string | null, SpoolGroup>();
   for (const spool of spools) {
     const key = spool.material === null ? null : materialKey(spool.material);
@@ -184,7 +184,7 @@ export function groupSpools(spools: Spool[]): SpoolGroup[] {
   return [...groups.values()].sort((a, b) => Number(a.material === null) - Number(b.material === null));
 }
 
-/** Summe der Volumen aller Modelle (cm³); `null`, wenn kein Modell ein Volumen hat. */
+/** Sum of the volumes of all models (cm³); `null` if no model has a volume. */
 export function totalVolume(volumes: (number | null | undefined)[]): number | null {
   const known = volumes.filter((v): v is number => typeof v === 'number' && v > 0);
   return known.length > 0 ? known.reduce((a, b) => a + b, 0) : null;
@@ -196,11 +196,11 @@ export function volumesOfFiles(files: JobFile[]): (number | null)[] {
 
 export interface JobEstimate {
   grams: Range;
-  /** `null` ohne bekannten Preis. */
+  /** `null` without a known price. */
   cost: Range | null;
 }
 
-/** Verbrauch (und mit Preis die Kosten) für `quantity` Stück eines Modells mit `volumeCm3` (massiv). */
+/** Consumption (and with a price the cost) for `quantity` pieces of a model with `volumeCm3` (solid). */
 export function estimateJob(
   volumeCm3: number,
   quantity: number,
@@ -212,18 +212,18 @@ export function estimateJob(
   return { grams, cost: eurPerKg !== null ? estimateCost(grams, eurPerKg) : null };
 }
 
-/** Vorschlag für das Fertigmelden: Mitte der Schätzung, auf ganze Gramm. */
+/** Suggestion for marking as done: middle of the estimate, rounded to whole grams. */
 export function suggestedGrams(estimate: JobEstimate | null): number | null {
   if (!estimate) return null;
   return Math.max(1, Math.round((estimate.grams.min + estimate.grams.max) / 2));
 }
 
-/** Farbe der Spule, sonst ihr Name: "Schwarz". */
+/** Colour of the spool, otherwise its name: "Black". */
 export function spoolLabel(spool: Spool): string {
   return spool.color_name ?? spool.name;
 }
 
-/** Eintrag in der Auswahlliste: "Schwarz · Prusament · 812 g". */
+/** Entry in the selection list: "Black · Prusament · 812 g". */
 export function spoolOptionLabel(spool: Spool): string {
   return [spoolLabel(spool), spool.manufacturer, `${spool.remaining_g} g`].filter(Boolean).join(' · ');
 }

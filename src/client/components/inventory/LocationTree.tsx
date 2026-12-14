@@ -1,4 +1,4 @@
-// Ortsbaum als eingerückte Liste mit Anzahl Teile (inkl. Unterorte).
+// Tree of locations as an indented list with the number of items (including sub-locations).
 
 import { ChevronRight, MapPin } from 'lucide-react';
 import { Link } from 'react-router';

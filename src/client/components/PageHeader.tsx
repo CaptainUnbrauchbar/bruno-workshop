@@ -7,7 +7,7 @@ import { cn } from '../lib/cn';
 interface PageHeaderProps {
   title: ReactNode;
   subtitle?: ReactNode;
-  /** Zurück-Ziel, falls es keinen Verlauf innerhalb der App gibt (z. B. nach Deep Link). */
+  /** Target of “back” if there is no history within the app (after a deep link, for example). */
   back?: string;
   actions?: ReactNode;
   sticky?: boolean;
@@ -24,7 +24,7 @@ export function BackButton({ fallback, className }: { fallback: string; classNam
       className={cn('btn btn-ghost btn-icon', className)}
       aria-label={t.common.back}
       onClick={() => {
-        // `default` = erster Eintrag dieser App-Sitzung: dann nicht aus der App heraus navigieren.
+        // `default` = first entry of this app session: then do not navigate out of the app.
         if (location.key !== 'default') void navigate(-1);
         else void navigate(fallback, { replace: true });
       }}

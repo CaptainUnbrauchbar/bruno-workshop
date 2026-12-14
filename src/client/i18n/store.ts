@@ -7,28 +7,28 @@ import { isLanguage, type Language } from '../../shared/i18n/core';
 const STORAGE_KEY = 'language';
 
 export interface I18nOptions<M> {
-  /** Standard der Instanz aus app.config.ts. */
+  /** Default of the instance from app.config.ts. */
   defaultLanguage: Language;
-  /** Lädt das Wörterbuch einer Sprache (dynamischer Import, damit nur die aktive im Bundle landet). */
+  /** Loads the dictionary of a language (dynamic import so that only the active one ends up in the bundle). */
   load: (lang: Language) => Promise<M>;
 }
 
 export interface I18n<M> {
-  /** Vor dem ersten Rendern: zuletzt aktive Sprache dieses Geräts bzw. den Standard der Instanz laden. */
+  /** Before the first render: load the language last active on this device or the default of the instance. */
   init(): Promise<void>;
-  /** Sprache wechseln (Kontoeinstellung) und auf dem Gerät merken, damit Login und Offline-Start sie kennen. */
+  /** Switch language (account setting) and remember it on the device so that sign-in and offline start know it. */
   setLanguage(lang: Language): Promise<void>;
   getLanguage(): Language;
-  /** Wörterbuch der aktiven Sprache, auch außerhalb von React (Toasts, lib/). */
+  /** Dictionary of the active language, also outside React (toasts, lib/). */
   getT(): M;
-  /** Wörterbuch in Komponenten; rendert bei einem Sprachwechsel neu. */
+  /** Dictionary in components; re-renders on a language change. */
   useT(): M;
   useLanguage(): Language;
-  /** Für Tests: Sprache und Wörterbuch synchron setzen. */
+  /** For tests: set language and dictionary synchronously. */
   use(lang: Language, messages: M): void;
 }
 
-// Browser-Objekte über globalThis: Der Store läuft auch in Unit-Tests unter Node (ohne DOM-Typen und -Objekte).
+// Browser objects via globalThis: the store also runs in unit tests under Node (without DOM types and objects).
 interface BrowserGlobals {
   localStorage?: { getItem(key: string): string | null; setItem(key: string, value: string): void };
   document?: { documentElement: { lang: string } };
@@ -62,7 +62,7 @@ export function createI18n<M>({ defaultLanguage, load }: I18nOptions<M>): I18n<M
   }
 
   function getT(): M {
-    if (messages === undefined) throw new Error('i18n: init() wurde nicht aufgerufen');
+    if (messages === undefined) throw new Error('i18n: init() was not called');
     return messages;
   }
 
@@ -76,7 +76,7 @@ export function createI18n<M>({ defaultLanguage, load }: I18nOptions<M>): I18n<M
       try {
         browser.localStorage?.setItem(STORAGE_KEY, lang);
       } catch {
-        // Privater Modus o. Ä.: gilt dann nur bis zum Neuladen.
+        // Private mode or similar: then it only applies until reload.
       }
     },
     getLanguage: () => language,

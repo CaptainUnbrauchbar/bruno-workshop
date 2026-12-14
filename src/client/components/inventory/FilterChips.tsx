@@ -1,4 +1,4 @@
-// Schnellfilter (Alle/Bauteile/Filamente/Bald leer) plus Kategorie und Sortierung im Bottom-Sheet.
+// Quick filters (All/Parts/Filaments/Running low) plus category and sorting in the bottom sheet.
 
 import { ArrowUpDown, Check, ChevronDown, Tag, X } from 'lucide-react';
 import { useState, type ReactNode } from 'react';

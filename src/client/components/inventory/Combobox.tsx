@@ -1,5 +1,5 @@
-// Eingabefeld mit Auswahlliste (z. B. Hersteller): Vorschläge antippen oder frei tippen.
-// Eigene Umsetzung statt <datalist>, das am Handy unzuverlässig aufklappt.
+// Input field with a list of choices (manufacturers, for example): tap a suggestion or type freely.
+// Our own implementation instead of <datalist>, which opens unreliably on a phone.
 
 import { ChevronDown } from 'lucide-react';
 import { useId, useMemo, useState, type KeyboardEvent } from 'react';
@@ -11,14 +11,14 @@ interface ComboboxProps {
   value: string;
   options: readonly string[];
   onChange: (value: string) => void;
-  /** Beschriftung der Liste für Screenreader, z. B. „Hersteller“. */
+  /** Label of the list for screen readers, for example “Manufacturer”. */
   label: string;
   invalid?: boolean;
   placeholder?: string;
   describedBy?: string;
 }
 
-/** Treffer für die Eingabe; bei genauem Treffer alle, damit man zu einem anderen Wert wechseln kann. */
+/** Matches for the input; on an exact match all of them, so that one can switch to another value. */
 function filterOptions(options: readonly string[], value: string): string[] {
   const needle = value.trim().toLowerCase();
   if (needle === '' || options.some((o) => o.toLowerCase() === needle)) return [...options];
@@ -59,7 +59,7 @@ export function Combobox({
       const step = e.key === 'ArrowDown' ? 1 : -1;
       setActive((i) => (i + step + matches.length) % matches.length);
     } else if (e.key === 'Enter' && expanded && active >= 0) {
-      // Auswahl übernehmen statt das Formular abzuschicken.
+      // Take over the choice instead of submitting the form.
       e.preventDefault();
       const option = matches[active];
       if (option !== undefined) pick(option);
@@ -98,7 +98,7 @@ export function Combobox({
         tabIndex={-1}
         aria-label={t.combobox.toggleList(label, expanded)}
         className="muted absolute inset-y-0 right-0 flex w-12 items-center justify-center"
-        // Fokus im Eingabefeld lassen, sonst schließt onBlur die Liste sofort wieder.
+        // Keep the focus in the input field, otherwise onBlur closes the list again at once.
         onMouseDown={(e) => e.preventDefault()}
         onClick={() => {
           setOpen((o) => !o);

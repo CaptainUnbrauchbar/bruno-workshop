@@ -1,4 +1,4 @@
-// DOM-freie Logik für die Auftragslisten: Gruppieren, Sortieren, Filtern, Texte zum Warteschlangenplatz.
+// DOM-free logic for the request lists: grouping, sorting, filtering, texts about the queue position.
 
 import { daysUntil, tokenizeSearch } from '../../shared/format';
 import {
@@ -16,7 +16,7 @@ const OPEN_ORDER: Record<JobStatus, number> = { done: 0, printing: 1, queued: 2,
 
 const byTime = (a: string | null, b: string | null) => (a ?? '').localeCompare(b ?? '');
 
-/** Eigene Aufträge: offene (abholbereit → im Druck → wartend nach Platz) und erledigte (neueste zuerst). */
+/** Own requests: open ones (ready for pickup → printing → waiting by position) and finished ones (newest first). */
 export function groupMyJobs(jobs: Job[]): { open: Job[]; closed: Job[] } {
   const open = jobs
     .filter((j) => !CLOSED_STATUSES.includes(j.status))
@@ -35,8 +35,8 @@ export function groupMyJobs(jobs: Job[]): { open: Job[]; closed: Job[] } {
 const QUEUE_ORDER: Record<JobStatus, number> = { printing: 0, queued: 1, done: 2, picked_up: 3, rejected: 3 };
 
 /**
- * Admin-Reihenfolge: im Druck → wartend nach Platz → abholbereit (am längsten wartend zuerst) → Archiv
- * (neueste zuerst).
+ * Admin order: printing → waiting by position → ready for pickup (waiting longest first) → archive
+ * (newest first).
  */
 export function sortForQueue(jobs: Job[]): Job[] {
   return [...jobs].sort((a, b) => {
@@ -99,7 +99,7 @@ export function filterAdminJobs(jobs: Job[], query: AdminJobQuery): Job[] {
   );
 }
 
-/** Anzahl je Statusfilter (für die Chips), bezogen auf den gewählten Drucker. */
+/** Count per status filter (for the chips), for the chosen printer. */
 export function countByStatusFilter(
   jobs: Job[],
   printer: Printer | 'all',
@@ -113,7 +113,7 @@ export function countByStatusFilter(
   return counts;
 }
 
-/** Kurzer Text zum Stand: „Platz 2 von 5“, „Wird gerade gedruckt“ … */
+/** Short text about the state: “Position 2 of 5”, “Printing now” … */
 export function positionText(job: Job, queues: QueueSummary | undefined, t: Messages): string {
   switch (job.status) {
     case 'queued': {
@@ -134,7 +134,7 @@ export function positionText(job: Job, queues: QueueSummary | undefined, t: Mess
   }
 }
 
-/** Ausführlicher Satz für die Detailseite (`own`: aus Sicht der Person, der der Auftrag gehört). */
+/** Longer sentence for the detail page (`own`: from the view of the person the request belongs to). */
 export function positionSentence(
   job: Job,
   queues: QueueSummary | undefined,
@@ -152,7 +152,7 @@ export function positionSentence(
   });
 }
 
-/** Text zum Wunschtermin: „heute“, „morgen“, „in 5 Tagen“, „seit 2 Tagen überfällig“. */
+/** Text about the desired date: “today”, “tomorrow”, “in 5 days”, “2 days overdue”. */
 export function describeDue(value: string, t: Messages, now = new Date()): string {
   const days = daysUntil(value, now);
   return days === null ? value : t.jobs.due(days);
@@ -160,7 +160,7 @@ export function describeDue(value: string, t: Messages, now = new Date()): strin
 
 export type DueTone = 'overdue' | 'soon' | 'normal';
 
-/** Wie dringend ist der Wunschtermin? Nur für offene Aufträge. */
+/** How urgent is the desired date? Only for open requests. */
 export function dueTone(job: Pick<Job, 'needed_by' | 'status'>, now = new Date()): DueTone | null {
   if (!job.needed_by || CLOSED_STATUSES.includes(job.status) || job.status === 'done') return null;
   const days = daysUntil(job.needed_by, now);
@@ -170,13 +170,13 @@ export function dueTone(job: Pick<Job, 'needed_by' | 'status'>, now = new Date()
   return 'normal';
 }
 
-/** Material eines Auftrags zum Anzeigen: Codes („undecided“, „any“) übersetzt, sonst wie eingegeben. */
+/** Material of a request for display: codes (“undecided”, “any”) translated, otherwise as entered. */
 export function displayMaterial(value: string, t: Messages): string {
   const key = value.trim().toLowerCase();
   return key === MATERIAL_UNDECIDED ? t.filament.undecided : key === MATERIAL_ANY ? t.filament.any : value;
 }
 
-/** Farbe eines Auftrags zum Anzeigen: Code „any“ übersetzt. */
+/** Colour of a request for display: code “any” translated. */
 export function displayColor(value: string, t: Messages): string {
   return value.trim().toLowerCase() === COLOR_ANY ? t.filament.anyColor : value;
 }

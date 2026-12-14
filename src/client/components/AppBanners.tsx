@@ -1,4 +1,4 @@
-// Hinweise am oberen Rand: „Neue Version verfügbar“ (Service Worker) und „Offline“.
+// Notices at the top edge: “New version available” (service worker) and “Offline”.
 
 import { RefreshCw, WifiOff, X } from 'lucide-react';
 import { useRegisterSW } from 'virtual:pwa-register/react';
@@ -14,7 +14,7 @@ export function UpdatePrompt() {
     updateServiceWorker,
   } = useRegisterSW({
     onRegisteredSW(_url, registration) {
-      // Läuft die App lange offen (installierte PWA), stündlich nach Updates sehen.
+      // If the app stays open for long (installed PWA), check for updates every hour.
       if (registration) window.setInterval(() => void registration.update(), HOUR);
     },
   });

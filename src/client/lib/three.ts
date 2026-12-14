@@ -1,5 +1,5 @@
-// three.js-Teil der 3D-Vorschau. Wird nur per dynamischem Import geladen (eigener Chunk), damit three.js nicht im
-// Haupt-Bundle landet.
+// three.js part of the 3D preview. Only loaded by dynamic import (own chunk) so that three.js is not in the
+// main bundle.
 
 import { BufferGeometry, Group, Mesh, type Object3D, Vector3 } from 'three';
 import { OBJLoader } from 'three/addons/loaders/OBJLoader.js';
@@ -7,7 +7,7 @@ import { STLLoader } from 'three/addons/loaders/STLLoader.js';
 import { ThreeMFLoader } from 'three/addons/loaders/3MFLoader.js';
 import { statsFromTriangles, type MeshStats, type PreviewExtension } from './model';
 
-/** Liest ein Modell in eine three.js-Gruppe (Geometrie ohne Material; das setzt der Viewer). */
+/** Reads a model into a three.js group (geometry without material; the viewer sets that). */
 export function loadModel(ext: PreviewExtension, buffer: ArrayBuffer): Object3D {
   if (ext === 'stl') {
     const group = new Group();
@@ -18,7 +18,7 @@ export function loadModel(ext: PreviewExtension, buffer: ArrayBuffer): Object3D 
   return new ThreeMFLoader().parse(buffer);
 }
 
-/** Alle Dreiecke in Weltkoordinaten (für Volumen und Maße, z. B. bei 3MF mit Transformationen). */
+/** All triangles in world coordinates (for volume and dimensions, e.g. for 3MF with transformations). */
 export function trianglePositions(object: Object3D): Float32Array {
   object.updateMatrixWorld(true);
   const chunks: Float32Array[] = [];
@@ -52,7 +52,7 @@ export function statsFromObject(object: Object3D): MeshStats | null {
   return statsFromTriangles(trianglePositions(object));
 }
 
-/** 3MF auswerten (STL/OBJ geht ohne three.js, siehe lib/model.ts). */
+/** Evaluate 3MF (STL/OBJ work without three.js, see lib/model.ts). */
 export function analyze3mf(buffer: ArrayBuffer): MeshStats | null {
   try {
     return statsFromObject(loadModel('3mf', buffer));

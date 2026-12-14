@@ -1,5 +1,5 @@
-// Darstellung System/Hell/Dunkel. Das Inline-Skript in index.html setzt die Klasse schon vor dem ersten
-// Zeichnen; dieses Modul hält sie danach aktuell (auch wenn das System umschaltet).
+// Appearance system/light/dark. The inline script in index.html sets the class before the first
+// paint; this module keeps it up to date afterwards (also when the system switches).
 
 export type ThemePreference = 'system' | 'light' | 'dark';
 
@@ -27,7 +27,7 @@ export function setThemePreference(pref: ThemePreference): void {
     if (pref === 'system') localStorage.removeItem(STORAGE_KEY);
     else localStorage.setItem(STORAGE_KEY, pref);
   } catch {
-    // Privater Modus o. Ä.: Einstellung gilt dann nur für diese Sitzung.
+    // Private mode or similar: the setting then only applies to this session.
   }
   applyTheme(pref);
   listeners.forEach((listener) => listener());

@@ -5,7 +5,7 @@
 import type { InventoryCounts } from '../../../shared/inventory/schemas';
 
 /**
- * Where a file comes from: the former inventory-app has the three lists at the top level, an export or backup of
+ * Where a file comes from: the export format of the former inventory app (≤ 1.0.0) has the three lists at the top level, an export or backup of
  * this app has them under `inventory`.
  */
 export type ImportOrigin = 'inventory-app' | 'this-app';

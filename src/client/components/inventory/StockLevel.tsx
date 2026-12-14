@@ -1,4 +1,4 @@
-// Geschätzter Bestand: Anzeige (drei Balken + Wort) und Auswahl Wenig/Mittel/Viel.
+// Estimated stock: display (three bars + word) and the choice Low/Medium/High.
 
 import type { StockLevel } from '../../../shared/inventory/schemas';
 import { STOCK_LEVELS } from '../../../shared/inventory/stock';
@@ -19,7 +19,7 @@ const BAR_CLASSES: Record<StockLevel, string> = {
   high: 'bg-emerald-600 dark:bg-emerald-500',
 };
 
-/** Kompakte Anzeige wie eine Akku-Leiste, z. B. ▮▮▯ „Mittel“. */
+/** Compact display like a battery bar, for example ▮▮▯ “Medium”. */
 export function StockLevelGauge({ level, size = 'sm' }: { level: StockLevel; size?: 'sm' | 'lg' }) {
   const t = useT();
   return (
@@ -52,11 +52,11 @@ interface StockLevelButtonsProps {
   onChange: (level: StockLevel) => void;
   large?: boolean;
   label?: string;
-  /** Grund, warum die Tasten gesperrt sind (z. B. offline). */
+  /** Reason why the buttons are disabled (offline, for example). */
   disabledReason?: string;
 }
 
-/** Drei große Tasten – ein Tipp setzt die Stufe. */
+/** Three large buttons – one tap sets the level. */
 export function StockLevelButtons({
   value,
   onChange,

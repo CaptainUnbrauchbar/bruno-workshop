@@ -1,4 +1,4 @@
-// Menge exakt setzen oder um einen Betrag ändern (Zahlenfeld mit Komma oder Punkt).
+// Setting the quantity exactly or changing it by an amount (number field with comma or point).
 
 import { useId, useState, type FormEvent } from 'react';
 import { parseNumber } from '../../../shared/inventory/format';

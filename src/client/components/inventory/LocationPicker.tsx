@@ -1,4 +1,4 @@
-// Lagerort im Teile-Formular wählen: Suche über Pfade, „Kein Ort“ und „Neuen Ort anlegen“.
+// Choosing the location in the item form: search over paths, “No location” and “Create a new location”.
 
 import { Check, ChevronRight, MapPin, Plus, Search } from 'lucide-react';
 import { useMemo, useState } from 'react';

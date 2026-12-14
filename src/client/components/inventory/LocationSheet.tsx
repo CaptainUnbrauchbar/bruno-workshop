@@ -1,4 +1,4 @@
-// Lagerort anlegen, umbenennen oder verschieben.
+// Creating, renaming or moving a location.
 
 import { useMemo, useState, type FormEvent } from 'react';
 import type { Location } from '../../../shared/inventory/schemas';

@@ -1,5 +1,5 @@
-// Eigene PIN ändern (Mehr › Konto): aktuelle PIN bestätigen, neue zweimal eingeben. Aufbau wie der
-// Passwort-Dialog der Inventar-App, aber bewusst mit PIN (einfach auf dem Handy).
+// Changing one's own PIN (More › Account): confirm the current PIN, enter the new one twice. Deliberately a PIN
+// rather than a password (simple on a phone).
 // Admins need a longer secret (ADMIN_PIN_MIN): for them the hint and the check say so, and the keyboard offers
 // letters. Nothing changes for everybody else.
 
@@ -18,7 +18,7 @@ import { BottomSheet } from './BottomSheet';
 type FieldName = 'current' | 'next' | 'repeat';
 type FormError = { field: FieldName | null; message: string };
 
-// Feldnamen der API auf die Felder des Formulars.
+// Field names of the API mapped to the fields of the form.
 const API_FIELDS: Record<string, FieldName> = { current_pin: 'current', new_pin: 'next' };
 
 export function PinSheet({ open, onClose }: { open: boolean; onClose: () => void }) {

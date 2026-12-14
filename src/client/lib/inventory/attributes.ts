@@ -1,4 +1,4 @@
-// Anzeige von Attributen: Beschriftung, Einheit, formatierter Wert und Chips für die Card.
+// Display of attributes: label, unit, formatted value and chips for the card.
 
 import { templateForItem, type CategoryIndex } from '../../../shared/inventory/categories';
 import { parseNumber } from '../../../shared/inventory/format';
@@ -20,20 +20,20 @@ const UNIT_SUFFIXES: [suffix: string, unit: string][] = [
   ['_nm', 'Nm'],
 ];
 
-/** Felddefinition aus der Kategorie, sonst aus irgendeiner Kategorie (für freie Attribute). */
+/** Field definition from the category, otherwise from any category (for free attributes). */
 export function fieldFor(index: CategoryIndex, key: string, category?: string): FieldDef | undefined {
   const template = category ? index.find(category) : undefined;
   return template?.fields.find((f) => f.key === key) ?? index.knownField(key);
 }
 
-/** Einheit aus der Felddefinition, sonst aus dem Key-Suffix (`laenge_mm` → mm, `temp_*` → °C). */
+/** Unit from the field definition, otherwise from the key suffix (`laenge_mm` → mm, `temp_*` → °C). */
 export function attributeUnit(key: string, field?: FieldDef): string | undefined {
   if (field?.unit) return field.unit;
   if (key.startsWith('temp_')) return '°C';
   return UNIT_SUFFIXES.find(([suffix]) => key.endsWith(suffix))?.[1];
 }
 
-/** Beschriftung aus der Felddefinition, sonst aus dem Key abgeleitet (`kabel_laenge_m` → „Kabel laenge“). */
+/** Label from the field definition, otherwise derived from the key (`kabel_laenge_m` → “Kabel laenge”). */
 export function attributeLabel(key: string, field?: FieldDef): string {
   if (field) return field.label;
   let base = key;
@@ -43,7 +43,7 @@ export function attributeLabel(key: string, field?: FieldDef): string {
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
-/** Wert mit Einheit im Format der Sprache: 1.75 → „1.75 mm“ bzw. „1,75 mm“, true → „yes“ bzw. „ja“. */
+/** Value with unit in the format of the language: 1.75 → “1.75 mm” or “1,75 mm”, true → “yes” or “ja”. */
 export function formatAttributeValue(key: string, value: AttributeValue, field?: FieldDef): string {
   if (typeof value === 'boolean') return value ? getT().common.yes : getT().common.no;
   if (typeof value === 'number') {
@@ -53,12 +53,12 @@ export function formatAttributeValue(key: string, value: AttributeValue, field?:
   return value;
 }
 
-// Keys, die nie als Chip erscheinen (technische Filament-Werte stehen im Füllstand).
+// Keys that never appear as a chip (technical filament values are shown in the fill level).
 const HIDDEN_IN_SUMMARY = new Set(['farbe_hex', 'nenngewicht_g', 'leergewicht_g', 'bruttogewicht_g']);
 
 /**
- * Chips für die Card, z. B. ["M3", "10 mm", "Zylinderkopf", "Edelstahl A2"]. Reihenfolge laut `summary`
- * der Kategorie; ohne Kategorie bzw. ohne `summary` die ersten Attribute.
+ * Chips for the card, e.g. ["M3", "10 mm", "Cylinder head", "Stainless A2"]. Order as in the category's `summary`;
+ * without a category or without `summary` the first attributes.
  */
 export function summaryChips(index: CategoryIndex, item: Item, max = 4): string[] {
   const template = templateForItem(index, item.item_type, item.category);
@@ -76,7 +76,7 @@ export function summaryChips(index: CategoryIndex, item: Item, max = 4): string[
   return chips;
 }
 
-/** Alle Attribute für die Detailansicht: erst Felder der Kategorie in deren Reihenfolge, dann der Rest. */
+/** All attributes for the detail view: first the fields of the category in their order, then the rest. */
 export function attributeRows(
   index: CategoryIndex,
   item: Item,
@@ -92,8 +92,8 @@ export function attributeRows(
 }
 
 /**
- * Macht aus einer freien Eingabe einen gültigen Attribut-Key: „Länge (mm)“ → „laenge_mm“.
- * Liefert `null`, wenn nichts Brauchbares übrig bleibt.
+ * Turns free input into a valid attribute key: “Länge (mm)” → “laenge_mm”.
+ * Returns `null` if nothing usable is left.
  */
 export function normalizeAttributeKey(input: string): string | null {
   const key = input
@@ -109,7 +109,7 @@ export function normalizeAttributeKey(input: string): string | null {
   return key === '' ? null : key.slice(0, 64);
 }
 
-/** Freier Attributwert: reine Zahlen ("10", "1,75") werden zu Zahlen, alles andere bleibt Text. */
+/** Free attribute value: plain numbers ("10", "1,75") become numbers, everything else stays text. */
 export function coerceAttributeValue(input: string): AttributeValue {
   const trimmed = input.trim();
   if (/^[-+]?\d+([.,]\d+)?$/.test(trimmed)) {
@@ -119,7 +119,7 @@ export function coerceAttributeValue(input: string): AttributeValue {
   return trimmed;
 }
 
-/** Ist der Hex-Farbwert hell? Für Rahmen um helle Farbfelder und lesbaren Text darauf. */
+/** Is the hex colour light? For borders around light colour swatches and readable text on them. */
 export function isLightColor(hex: string): boolean {
   const m = /^#?([0-9a-f]{6})$/i.exec(hex.trim());
   if (!m?.[1]) return false;

@@ -1,4 +1,4 @@
-// Zustand und Umwandlung des Kategorie-Formulars. Rein funktional, damit es ohne DOM testbar ist.
+// State and conversion of the category form. Purely functional so that it is testable without a DOM.
 
 import { DEFAULT_UNITS, MAX_SUMMARY_KEYS, categoryIssues } from '../../../shared/inventory/categories';
 import { parseNumber } from '../../../shared/inventory/format';
@@ -16,14 +16,14 @@ import { toInputString } from '../format';
 import type { FormErrors } from './itemForm';
 
 export interface FieldDraft {
-  /** Stabile ID für React-Keys und Fehler, unabhängig vom Attribut-Key. */
+  /** Stable ID for React keys and errors, independent of the attribute key. */
   id: string;
-  /** Key eines gespeicherten Feldes – bleibt fest, damit vorhandene Werte zugeordnet bleiben. */
+  /** Key of a saved field – stays fixed so that existing values stay assigned. */
   fixedKey: string | null;
   label: string;
   kind: FieldKind;
   unit: string;
-  /** Auswahlwerte, einer pro Zeile. */
+  /** Choice values, one per line. */
   options: string;
   defaultValue: string;
 }
@@ -34,7 +34,7 @@ export interface CategoryFormState {
   unit: string;
   estimate: boolean;
   fields: FieldDraft[];
-  /** IDs der Felder, die als Chip auf der Karte erscheinen, in dieser Reihenfolge. */
+  /** IDs of the fields that appear as a chip on the card, in this order. */
   summary: string[];
 }
 
@@ -95,10 +95,10 @@ export function categoryToForm(category: Category): CategoryFormState {
   };
 }
 
-// Einheiten, die als Key-Suffix taugen (wie in `attributeUnit` beim Lesen).
+// Units that work as a key suffix (as in `attributeUnit` when reading).
 const KEY_SUFFIXES = new Set(['mm', 'cm', 'm', 'g', 'kg', 'ml', 'l', 'v', 'a', 'w', 'nm']);
 
-/** Key aus Bezeichnung und Einheit: „Länge“ + mm → `laenge_mm`, „Gewinde“ → `gewinde`. */
+/** Key from label and unit: “Länge” + mm → `laenge_mm`, “Gewinde” → `gewinde`. */
 export function deriveFieldKey(label: string, unit = ''): string | null {
   const base = normalizeAttributeKey(label);
   if (!base) return null;
@@ -107,7 +107,7 @@ export function deriveFieldKey(label: string, unit = ''): string | null {
   return `${base}_${suffix}`.slice(0, 64);
 }
 
-/** Key, unter dem das Feld gespeichert wird (fest oder abgeleitet). */
+/** Key under which the field is stored (fixed or derived). */
 export function fieldKey(draft: FieldDraft): string | null {
   return draft.fixedKey ?? deriveFieldKey(draft.label, draft.kind === 'number' ? draft.unit : '');
 }
@@ -138,14 +138,14 @@ export function removeField(state: CategoryFormState, id: string): CategoryFormS
   };
 }
 
-/** Feld auf der Karte zeigen oder nicht. Mehr als vier gehen nicht. */
+/** Show a field on the card or not. No more than four. */
 export function toggleSummary(state: CategoryFormState, id: string): CategoryFormState {
   if (state.summary.includes(id)) return { ...state, summary: state.summary.filter((s) => s !== id) };
   if (state.summary.length >= MAX_SUMMARY_KEYS) return state;
   return { ...state, summary: [...state.summary, id] };
 }
 
-/** Auswahlwerte: eine pro Zeile, ohne leere und doppelte. */
+/** Choice values: one per line, without empty and duplicate ones. */
 export function parseOptions(text: string): string[] {
   const seen = new Set<string>();
   const result: string[] = [];
@@ -172,7 +172,7 @@ function parseDefault(draft: FieldDraft): { value?: AttributeValue; error?: stri
 }
 
 /**
- * Formular → Request-Body. Fehler nach Feld: `name`, `field.<id>.label`, `field.<id>.default`,
+ * Form → request body. Errors by field: `name`, `field.<id>.label`, `field.<id>.default`,
  * `field.<id>.options`, `summary`.
  */
 export function formToCategory(state: CategoryFormState): {

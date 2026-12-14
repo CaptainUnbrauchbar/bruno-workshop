@@ -1,4 +1,4 @@
-// Zustand und Umwandlung des Teile-Formulars. Rein funktional, damit es ohne DOM testbar ist.
+// State and conversion of the item form. Purely functional so that it is testable without a DOM.
 
 import {
   DEFAULT_CATEGORY,
@@ -29,7 +29,7 @@ import { coerceAttributeValue, isValidHex, normalizeAttributeKey } from './attri
 import { compareText, toInputString } from '../format';
 
 export interface ExtraAttribute {
-  /** Stabile ID für React-Keys, unabhängig vom (editierbaren) Attribut-Key. */
+  /** Stable ID for React keys, independent of the (editable) attribute key. */
   id: string;
   key: string;
   value: string;
@@ -37,27 +37,27 @@ export interface ExtraAttribute {
 
 export interface ItemFormState {
   item_type: ItemType;
-  /** Getippter Name. Bei Filament mit `autoName` gilt stattdessen der gebaute (`effectiveName`). */
+  /** Typed name. For filament with `autoName` the built one (`effectiveName`) applies instead. */
   name: string;
-  /** Filament: Name folgt Material, Zusatz und Farbe, bis man ihn selbst ändert. */
+  /** Filament: the name follows material, addition and colour until you change it yourself. */
   autoName: boolean;
   category: string;
   location_id: number | null;
   quantity: string;
   min_quantity: string;
-  /** `null` = gezählt, sonst geschätzter Füllstand (nur Bauteile). */
+  /** `null` = counted, otherwise estimated fill level (parts only). */
   stock_level: StockLevel | null;
-  /** Zählen/Schätzen folgt noch der Vorlage (bis man selbst umschaltet oder ein Teil bearbeitet). */
+  /** Counting/estimating still follows the template (until you switch it yourself or edit an item). */
   autoStockMode: boolean;
   unit: string;
-  /** Kaufpreis in Euro als Eingabetext: Bauteil je Einheit, Filament je Spule. Leer = unbekannt. */
+  /** Purchase price in euros as input text: part per unit, filament per spool. Empty = unknown. */
   price: string;
   notes: string;
-  /** Werte der Vorlagenfelder (als Text, wie im Eingabefeld). */
+  /** Values of the template fields (as text, as in the input field). */
   fields: Record<string, string>;
-  /** Freie Attribute außerhalb der Vorlage. */
+  /** Free attributes outside the template. */
   extras: ExtraAttribute[];
-  /** Leergewicht, das aus der Spulenliste vorbelegt wurde (`null` = keins oder von Hand geändert). */
+  /** Empty weight that was pre-filled from the spool list (`null` = none or changed by hand). */
   autoSpoolWeight: string | null;
 }
 
@@ -82,12 +82,12 @@ export function templateFor(
   return templateForItem(index, state.item_type, state.category);
 }
 
-/** Standard-Einheit für Art und Kategorie (Filament g, sonst die der Kategorie oder die der Sprache). */
+/** Default unit for kind and category (filament g, otherwise that of the category or that of the language). */
 function unitFor(index: CategoryIndex, item_type: ItemType, category: string): string {
   return defaultUnit(item_type, templateForItem(index, item_type, category), getLanguage());
 }
 
-/** Vorlagenfelder samt Standardwerten (z. B. Durchmesser 1,75 und Nenngewicht 1000 bei Filament). */
+/** Template fields with default values (e.g. diameter 1.75 and nominal weight 1000 for filament). */
 function defaultFieldValues(template: CategoryTemplate | undefined): Record<string, string> {
   const fields: Record<string, string> = {};
   for (const field of template?.fields ?? []) {
@@ -96,7 +96,7 @@ function defaultFieldValues(template: CategoryTemplate | undefined): Record<stri
   return fields;
 }
 
-/** Standard-Bestandsart einer Vorlage: Kleinteile (estimate) werden geschätzt, Rest gezählt. */
+/** Default stock kind of a template: small parts (estimate) are estimated, the rest counted. */
 function defaultStockLevel(item_type: ItemType, template: CategoryTemplate | undefined): StockLevel | null {
   return item_type === 'part' && template?.estimate ? 'medium' : null;
 }
@@ -128,7 +128,7 @@ export function emptyForm(
   return state;
 }
 
-/** Formular aus einem bestehenden Teil (Bearbeiten oder Duplizieren). */
+/** Form from an existing item (editing or duplicating). */
 export function itemToForm(index: CategoryIndex, item: Item): ItemFormState {
   const template = templateForItem(index, item.item_type, item.category);
   const templateKeys = new Set(template?.fields.map((f) => f.key));
@@ -141,7 +141,7 @@ export function itemToForm(index: CategoryIndex, item: Item): ItemFormState {
   return {
     item_type: item.item_type,
     name: item.name,
-    // Entspricht der Name der Regel, folgt er weiter (z. B. beim Duplizieren mit anderer Farbe).
+    // If the name matches the rule it keeps following it (e.g. when duplicating with another colour).
     autoName: item.item_type === 'filament' && item.name === filamentName(item.attributes, getLanguage()),
     category: item.category,
     location_id: item.location_id,
@@ -159,9 +159,9 @@ export function itemToForm(index: CategoryIndex, item: Item): ItemFormState {
 }
 
 /**
- * Kategorie (und ggf. Typ) wechseln: Werte von Feldern, die die neue Vorlage nicht kennt, wandern zu den
- * freien Attributen statt zu verschwinden – außer unveränderte Standardwerte der alten Vorlage.
- * Neue Vorlagenfelder übernehmen passende freie Attribute.
+ * Change category (and possibly type): values of fields the new template does not know move to the
+ * free attributes instead of disappearing – except unchanged default values of the old template.
+ * New template fields adopt matching free attributes.
  */
 export function changeCategory(
   index: CategoryIndex,
@@ -188,7 +188,7 @@ export function changeCategory(
     if (!(key in fields) || fields[key] === '') fields[key] = value;
   }
 
-  // Einheit nur anpassen, wenn sie noch der Standard der alten Kategorie war.
+  // Only adjust the unit if it was still the default of the old category.
   const oldDefault = unitFor(index, state.item_type, state.category);
   const unit =
     state.unit === oldDefault || state.unit === '' ? unitFor(index, item_type, category) : state.unit;
@@ -200,7 +200,7 @@ export function changeCategory(
   return { ...state, item_type, category, fields, extras, unit, stock_level };
 }
 
-/** Umschalten Zählen/Schätzen durch den Nutzer – danach folgt der Modus nicht mehr der Vorlage. */
+/** The user switches counting/estimating – after that the mode no longer follows the template. */
 export function setStockMode(state: ItemFormState, mode: 'count' | 'estimate'): ItemFormState {
   return {
     ...state,
@@ -209,7 +209,7 @@ export function setStockMode(state: ItemFormState, mode: 'count' | 'estimate'): 
   };
 }
 
-/** Umschalten Bauteil/Filament. Filament bekommt Einheit g und eine Filament-Kategorie. */
+/** Switch part/filament. Filament gets the unit g and a filament category. */
 export function changeItemType(
   index: CategoryIndex,
   state: ItemFormState,
@@ -226,7 +226,7 @@ export function changeItemType(
   const next = changeCategory(index, state, keep ? state.category : '', 'part');
   return {
     ...next,
-    // Ein Bauteil baut keinen Namen: den bisher angezeigten behalten.
+    // A part does not build a name: keep the one shown so far.
     name: effectiveName(state),
     unit: next.unit === 'g' ? DEFAULT_UNITS[getLanguage()] : next.unit,
     autoSpoolWeight: null,
@@ -234,8 +234,8 @@ export function changeItemType(
 }
 
 /**
- * Name aus Material, Zusatz und Farbe (nur Filament, sonst `''`). Hat die Vorlage eines der Felder nicht,
- * zählt ein freies Attribut mit diesem Namen.
+ * Name from material, addition and colour (filament only, otherwise `''`). If the template lacks one of the fields,
+ * a free attribute with that name counts.
  */
 export function generatedName(state: Pick<ItemFormState, 'item_type' | 'fields' | 'extras'>): string {
   if (state.item_type !== 'filament') return '';
@@ -247,24 +247,24 @@ export function generatedName(state: Pick<ItemFormState, 'item_type' | 'fields' 
   return filamentName({ ...values, ...state.fields }, getLanguage());
 }
 
-/** Angezeigter und gespeicherter Name: bei Filament im Automatik-Modus der gebaute, sonst der getippte. */
+/** Displayed and saved name: for filament in automatic mode the built one, otherwise the typed one. */
 export function effectiveName(state: ItemFormState): string {
   return state.item_type === 'filament' && state.autoName ? generatedName(state) : state.name;
 }
 
-/** Name von Hand geändert: ab jetzt eine Ausnahme, die nicht mehr Material, Zusatz und Farbe folgt. */
+/** Name changed by hand: from now on an exception that no longer follows material, addition and colour. */
 export function changeName(state: ItemFormState, name: string): ItemFormState {
   return { ...state, name, autoName: false };
 }
 
-/** Zurück zum gebauten Namen. */
+/** Back to the built name. */
 export function resetAutoName(state: ItemFormState): ItemFormState {
   return { ...state, name: generatedName(state), autoName: true };
 }
 
 /**
- * Feldwert ändern. Beim Filament-Hersteller wird das Leergewicht aus der Spulenliste vorbelegt, wenn der
- * Hersteller genau eine bekannte Spule hat und das Leergewicht leer ist oder selbst vorbelegt war.
+ * Change a field value. For the filament manufacturer the empty weight is pre-filled from the spool list if the
+ * manufacturer has exactly one known spool and the empty weight is empty or was pre-filled itself.
  */
 export function changeField(state: ItemFormState, key: string, value: string): ItemFormState {
   const next = { ...state, fields: { ...state.fields, [key]: value } };
@@ -280,7 +280,7 @@ export function changeField(state: ItemFormState, key: string, value: string): I
   };
 }
 
-/** Leergewicht aus der Spulenliste gewählt (Hersteller mit mehreren Spulenarten). */
+/** Empty weight chosen from the spool list (manufacturer with several spool types). */
 export function pickSpoolWeight(state: ItemFormState, grams: number): ItemFormState {
   const value = toInputString(grams);
   return { ...state, fields: { ...state.fields, leergewicht_g: value }, autoSpoolWeight: value };
@@ -301,7 +301,7 @@ function parseFieldValue(field: FieldDef, raw: string): { value?: AttributeValue
   }
 }
 
-/** Attribute aus Vorlagenfeldern und freien Zeilen. Fehler nach Feld: `fields.<key>` bzw. `extras.<id>`. */
+/** Attributes from template fields and free rows. Errors by field: `fields.<key>` or `extras.<id>`. */
 export function collectAttributes(
   index: CategoryIndex,
   state: ItemFormState,
@@ -341,7 +341,7 @@ function parseAmount(raw: string, required: boolean): { value: number | null; er
   return { value: n };
 }
 
-/** Berechnet Filament die Menge aus den Gewichten? Dann wird `quantity` nicht mitgeschickt. */
+/** Does filament compute the quantity from the weights? Then `quantity` is not sent. */
 export function quantityFromWeights(index: CategoryIndex, state: ItemFormState): boolean {
   if (state.item_type !== 'filament') return false;
   const { attributes } = collectAttributes(index, state);
@@ -357,8 +357,8 @@ export interface FormResult {
 }
 
 /**
- * Formular → Request-Body für POST bzw. PATCH. `original` (beim Bearbeiten) sorgt dafür, dass eine
- * unveränderte Menge nicht mitgeschickt wird und so kein paralleles Adjust überschreibt.
+ * Form → request body for POST or PATCH. `original` (when editing) makes sure an
+ * unchanged quantity is not sent and so does not overwrite a parallel adjust.
  */
 export function formToPayload(index: CategoryIndex, state: ItemFormState, original?: Item): FormResult {
   const errors: FormErrors = {};
@@ -371,7 +371,7 @@ export function formToPayload(index: CategoryIndex, state: ItemFormState, origin
   }
 
   const estimated = state.item_type === 'part' && state.stock_level !== null;
-  // Beim Schätzen sind Menge und Mindestbestand ausgeblendet: nicht prüfen, Menge nicht senden.
+  // When estimating, quantity and minimum stock are hidden: do not validate, do not send the quantity.
   const quantity = estimated ? { value: null } : parseAmount(state.quantity, true);
   if (quantity.error) errors.quantity = quantity.error;
   const minQuantity = parseAmount(state.min_quantity, false);
@@ -416,8 +416,8 @@ export function hasErrors(errors: FormErrors): boolean {
 }
 
 /**
- * Auswahllisten für Textfelder: bereits benutzte Werte derselben Kategorie (bei Filament: aller Filamente),
- * beim Filament-Hersteller zusätzlich die Hersteller aus der Spulenliste. Alphabetisch, ohne Doppelte.
+ * Choice lists for text fields: values already used in the same category (for filament: of all filaments),
+ * for the filament manufacturer also the manufacturers from the spool list. Alphabetical, without duplicates.
  */
 export function fieldSuggestions(
   items: readonly Item[],

@@ -1,5 +1,5 @@
-// 3D-Vorschau im Bottom-Sheet. Lädt three.js erst beim Öffnen (eigener Chunk) und das Modell aus der URL
-// (hochgeladen) oder direkt aus der Datei (noch nicht hochgeladen).
+// 3D preview in the bottom sheet. Loads three.js only when it opens (a chunk of its own) and the model from the
+// URL (uploaded) or directly from the file (not uploaded yet).
 
 import { Box, LoaderCircle } from 'lucide-react';
 import { Suspense, lazy, useEffect, useState } from 'react';
@@ -18,7 +18,7 @@ interface ModelPreviewSheetProps {
   name: string;
   source: ModelSource | null;
   color?: string | null;
-  /** Schon bekannte Werte (vom Upload), sonst rechnet der Viewer selbst. */
+  /** Values known already (from the upload), otherwise the viewer computes them itself. */
   stats?: Pick<MeshStats, 'volumeCm3' | 'sizeMm'> | null;
   footer?: React.ReactNode;
 }

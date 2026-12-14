@@ -1,5 +1,5 @@
-// Verlauf eines Auftrags: Nachrichten zwischen Besitzer und Admin, dazwischen die Statuswechsel. Wer den Verlauf
-// sieht, hat ihn gelesen (Punkt/Zähler in den Listen verschwindet).
+// History of a job: messages between the owner and the admin, with the status changes in between. Whoever sees
+// the history has read it (the dot/counter in the lists disappears).
 
 import { LoaderCircle, MessageCircle, Send, Trash2, Upload } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
@@ -104,14 +104,14 @@ export function ActivityThread({ job, user }: { job: Job; user: SessionUser }) {
   const inputId = useId();
   const markedRef = useRef(0);
 
-  // Gelesen bis zum neuesten Eintrag, sobald er angezeigt wird.
+  // Read up to the newest entry as soon as it is shown.
   const lastId = events?.at(-1)?.id ?? 0;
   useEffect(() => {
     if (lastId > markedRef.current && (job.unread_count > 0 || markedRef.current === 0)) {
       markedRef.current = lastId;
       markRead.mutate({ jobId: job.id, lastEventId: lastId });
     }
-    // Absichtlich ohne `markRead`: nur bei neuen Einträgen oder neuer Ungelesen-Zahl auslösen.
+    // Deliberately without `markRead`: fire only on new entries or a new unread count.
   }, [lastId, job.id, job.unread_count]);
 
   const trimmed = text.trim();
@@ -178,7 +178,7 @@ export function ActivityThread({ job, user }: { job: Job; user: SessionUser }) {
           value={text}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
-            // Strg/⌘ + Enter schickt ab, Enter allein macht eine neue Zeile.
+            // Ctrl/⌘ + Enter sends, Enter alone makes a new line.
             if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
               e.preventDefault();
               send();

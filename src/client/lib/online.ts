@@ -1,4 +1,4 @@
-// Online-Status des Browsers als React-Hook. Schreib-Aktionen sind offline deaktiviert.
+// Online status of the browser as a React hook. Write actions are disabled offline.
 
 import { useSyncExternalStore } from 'react';
 
@@ -19,4 +19,4 @@ export function useOnline(): boolean {
   );
 }
 
-// Tooltip/Erklärung für deaktivierte Schreib-Buttons: t.common.offlineHint.
+// Tooltip/explanation for disabled write buttons: t.common.offlineHint.

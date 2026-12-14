@@ -1,4 +1,4 @@
-// Quick-Actions: Bauteile −1/−5/+10/✎, Filament Füllstand + Wiegen + ✎.
+// Quick actions: parts −1/−5/+10/✎, filament fill level + weighing + ✎.
 
 import { Pencil, Scale } from 'lucide-react';
 import { useState } from 'react';
@@ -16,7 +16,7 @@ const PART_STEPS = [-1, -5, 10] as const;
 
 interface QuantityControlsProps {
   item: Item;
-  /** Größer auf der Detailseite. */
+  /** Larger on the detail page. */
   large?: boolean;
 }
 
@@ -25,7 +25,7 @@ export function QuantityControls({ item, large = false }: QuantityControlsProps)
   const { adjust, setQuantity, weigh, setLevel } = useQuantityActions();
   const [sheet, setSheet] = useState<'quantity' | 'weigh' | null>(null);
   const close = () => setSheet(null);
-  // Offline: Tasten sperren (Schreiben braucht Netz), Tooltip erklärt warum.
+  // Offline: disable the buttons (writing needs the network), a tooltip explains why.
   const online = useOnline();
   const offline = online ? {} : { disabled: true, title: t.common.offlineHint };
 

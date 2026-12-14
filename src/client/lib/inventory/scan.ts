@@ -1,5 +1,5 @@
-// Auswertung gescannter QR-Inhalte. Etiketten dieser App enthalten `<Basis-URL>/item/:id` bzw. `/location/:id`;
-// der Host spielt keine Rolle, damit auch Etiketten mit alter Adresse funktionieren.
+// Evaluation of scanned QR contents. Labels of this app contain `<base URL>/item/:id` or `/location/:id`;
+// the host does not matter, so labels with an old address work too.
 
 export interface ScanTarget {
   kind: 'item' | 'location';
@@ -14,7 +14,7 @@ export function parseScanText(text: string): ScanTarget | null {
   try {
     path = new URL(trimmed).pathname;
   } catch {
-    // Kein absoluter URL: als Pfad prüfen (z. B. "/item/12").
+    // Not an absolute URL: check as a path (e.g. "/item/12").
   }
   const match = TARGET_PATH.exec(path);
   if (!match) return null;

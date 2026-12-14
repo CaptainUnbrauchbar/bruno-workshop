@@ -1,4 +1,4 @@
-// Freie Attribute als Name/Wert-Zeilen. Namen werden beim Speichern normalisiert („Länge (mm)“ → laenge_mm).
+// Free attributes as name/value rows. Names are normalised on saving (“Länge (mm)” → laenge_mm).
 
 import { Plus, X } from 'lucide-react';
 import { useT } from '../../i18n';

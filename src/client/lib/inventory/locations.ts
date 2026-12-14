@@ -1,17 +1,17 @@
-// Abgeleitete Sichten auf die flache Ortsliste (Baum, Pfade, Unterbäume) – ohne extra Requests.
+// Derived views of the flat location list (tree, paths, subtrees) – without extra requests.
 
 import type { Item, Location } from '../../../shared/inventory/schemas';
 
 export interface LocationIndex {
   byId: Map<number, Location>;
   children: Map<number | null, Location[]>;
-  /** Kette von der Wurzel bis einschließlich `id`. */
+  /** Chain from the root up to and including `id`. */
   ancestors(id: number): Location[];
-  /** `id` selbst und alle (Unter-)Unterorte. */
+  /** `id` itself and all (sub-)sublocations. */
   subtreeIds(id: number): Set<number>;
 }
 
-/** Erwartet die Liste in Baumreihenfolge, wie `GET /api/locations` sie liefert. */
+/** Expects the list in tree order, as `GET /api/locations` delivers it. */
 export function buildLocationIndex(locations: Location[]): LocationIndex {
   const byId = new Map(locations.map((l) => [l.id, l]));
   const children = new Map<number | null, Location[]>();
@@ -53,7 +53,7 @@ export function buildLocationIndex(locations: Location[]): LocationIndex {
   };
 }
 
-/** Anzahl Teile je Ort inklusive aller Unterorte. */
+/** Number of items per location including all sublocations. */
 export function subtreeItemCounts(locations: Location[], items: Item[]): Map<number, number> {
   const index = buildLocationIndex(locations);
   const direct = new Map<number, number>();
@@ -69,7 +69,7 @@ export function subtreeItemCounts(locations: Location[], items: Item[]): Map<num
   return totals;
 }
 
-/** Ziele für „Verschieben“: alle Orte außer `id` selbst und seinen Unterorten. */
+/** Targets for “Move”: all locations except `id` itself and its sublocations. */
 export function moveTargets(locations: Location[], id: number): Location[] {
   const excluded = buildLocationIndex(locations).subtreeIds(id);
   return locations.filter((l) => !excluded.has(l.id));

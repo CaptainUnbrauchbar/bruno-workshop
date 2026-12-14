@@ -1,11 +1,11 @@
-// Farbwahl für Filament: System-Farbwähler, Hex-Feld und Schnellfarben.
+// Colour choice for filament: the system colour picker, a hex field and quick colours.
 
 import { useT, type Messages } from '../../i18n';
 import { isValidHex } from '../../lib/inventory/attributes';
 import { cn } from '../../lib/cn';
 import { ColorSwatch } from './ColorSwatch';
 
-// Namen in der aktiven Sprache: Eine Schnellfarbe belegt `farbe_name` vor, der dann im Filament-Namen steht.
+// Names in the active language: a quick colour pre-fills `farbe_name`, which then appears in the filament name.
 const QUICK_COLORS: { name: keyof Messages['colors']['names']; hex: string }[] = [
   { name: 'black', hex: '#1A1A1A' },
   { name: 'white', hex: '#F5F5F5' },
@@ -25,7 +25,7 @@ interface ColorFieldProps {
   value: string;
   invalid?: boolean;
   onChange: (hex: string) => void;
-  /** Schnellfarbe gewählt: Name mitliefern, damit das Formular `farbe_name` vorbelegen kann. */
+  /** A quick colour was chosen: pass its name along, so that the form can pre-fill `farbe_name`. */
   onPickNamed?: (name: string) => void;
   describedBy?: string;
 }

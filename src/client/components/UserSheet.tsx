@@ -1,5 +1,5 @@
-// Nutzer anlegen oder bearbeiten (Admin). Nach dem Anlegen bzw. einer neuen PIN zeigt das Sheet die
-// Zugangsdaten zum Weitergeben – die PIN ist danach nirgends mehr sichtbar.
+// Creating or editing a user (admin). After creating an account or setting a new PIN, the sheet shows the
+// sign-in details to pass on – after that the PIN is visible nowhere.
 // Admins need a longer secret (ADMIN_PIN_MIN): the form says so and checks it before sending, also when an
 // account becomes an admin (that needs a new PIN in the same step).
 
@@ -159,14 +159,14 @@ function RoleSwitch({
 interface UserSheetProps {
   open: boolean;
   onClose: () => void;
-  /** `null` = neuen Nutzer anlegen. */
+  /** `null` = create a new user. */
   user: User | null;
   currentUserId: number;
 }
 
 export function UserSheet({ open, onClose, user, currentUserId }: UserSheetProps) {
   const t = useT();
-  // Neu aufbauen bei jedem Öffnen, damit kein alter Zustand stehen bleibt.
+  // Rebuilt on every opening, so that no old state is left over.
   return (
     <BottomSheet open={open} onClose={onClose} title={user ? user.name : t.users.newUser}>
       {open && (

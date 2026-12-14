@@ -1,6 +1,6 @@
-// TanStack-Query-Hooks. Die Gesamtliste der Teile ist die einzige Quelle für Teile im Client:
-// Detailseite, Ortsansicht und die Anzahl Teile je Kategorie leiten sich daraus ab, optimistische Updates
-// ändern nur sie. Kategorien (Felder, Einheit, Chips) kommen als eigene Liste.
+// TanStack Query hooks. The full list of items is the single source for items in the client: the detail page,
+// the location view and the number of items per category are derived from it, and optimistic updates change
+// only that list. Categories (fields, unit, chips) come as a list of their own.
 //
 // Inventory section of the printing queue (admins only). Every key starts with `inventory`
 // (`queryKeys.inventory` in ../queries.ts), so none collides with the keys of the requests. Spools are items:
@@ -38,7 +38,7 @@ export const inventoryKeys = {
   status: [...queryKeys.inventory, 'status'] as const,
 };
 
-/** As in the former inventory-app: the lists count as fresh for half a minute. */
+/** The lists count as fresh for half a minute. */
 const STALE_MS = 30_000;
 
 /** Spools changed (quantity, material, colour, photo …): the filament picker of the request form reads them. */
@@ -46,13 +46,13 @@ function refreshFilamentPicker(qc: QueryClient) {
   void qc.invalidateQueries({ queryKey: queryKeys.filaments });
 }
 
-// --- Lesen ------------------------------------------------------------------------------------------------
+// --- Reading ----------------------------------------------------------------------------------------------
 
 export function useItems() {
   return useQuery({ queryKey: inventoryKeys.items, queryFn: api.listItems, staleTime: STALE_MS });
 }
 
-/** Ein Teil aus der gecachten Gesamtliste (`null`, wenn es nicht existiert). */
+/** One item from the cached full list (`null` if it does not exist). */
 export function useItem(id: number) {
   const select = useCallback((items: Item[]) => items.find((i) => i.id === id) ?? null, [id]);
   return useQuery({ queryKey: inventoryKeys.items, queryFn: api.listItems, staleTime: STALE_MS, select });
@@ -71,15 +71,15 @@ export function useCategoryList() {
   return useQuery({ queryKey: inventoryKeys.categories, queryFn: api.listCategories, staleTime: STALE_MS });
 }
 
-// Ein Index je geladener Liste, gemeinsam für alle Komponenten (z. B. jede Card).
+// One index per loaded list, shared by all components (each card, for example).
 const indexCache = new WeakMap<Category[], CategoryIndex & { language: Language }>();
 
 const EMPTY: Category[] = [];
 
-/** Kategorien nach Name, für Vorlagenfelder, Einheiten und Chips. Leer, solange nichts geladen ist. */
+/** Categories by name, for the template fields, units and chips. Empty while nothing is loaded. */
 export function useCategoryIndex(): CategoryIndex {
   const { data = EMPTY } = useCategoryList();
-  // Neu je Sprache (Beschriftung der Filament-Gewichtsfelder); ein Sprachwechsel baut die Seiten ohnehin neu auf.
+  // New per language (labels of the filament weight fields); a change of language rebuilds the pages anyway.
   const language = useLanguage();
   let index = indexCache.get(data);
   if (!index || index.language !== language) {
@@ -91,15 +91,15 @@ export function useCategoryIndex(): CategoryIndex {
 
 export interface CategoryEntry {
   name: string;
-  /** Definition vom Server; `null` = nur von Teilen benutzt (noch nicht in der Kategorienliste). */
+  /** Definition from the server; `null` = only used by items (not yet in the list of categories). */
   category: Category | null;
-  /** Anzahl Teile laut gecachter Teileliste. */
+  /** Number of items according to the cached list of items. */
   count: number;
-  /** Arten der Teile in dieser Kategorie (für passende Vorschläge im Formular). */
+  /** Types of the items in this category (for fitting suggestions in the form). */
   types: Set<ItemType>;
 }
 
-/** Alle Kategorien (definiert oder benutzt) mit Anzahl Teile aus der Teileliste, alphabetisch. */
+/** All categories (defined or used) with the number of items from the list of items, alphabetical. */
 export function useCategories() {
   const { data: items } = useItems();
   const list = useCategoryList();
@@ -131,7 +131,7 @@ export function useCategories() {
   return { entries, index, list };
 }
 
-// --- Cache-Helfer -----------------------------------------------------------------------------------------
+// --- Cache helpers ----------------------------------------------------------------------------------------
 
 function nowIso(): string {
   return new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
@@ -156,7 +156,7 @@ function removeItem(qc: QueryClient, id: number): void {
   qc.setQueryData<Item[]>(inventoryKeys.items, (items) => items?.filter((i) => i.id !== id));
 }
 
-/** Optimistische Kopie mit neuer Menge – gleiche Regeln wie der Server (is_low, Filament-Brutto). */
+/** Optimistic copy with a new quantity – the same rules as the server (is_low, filament gross weight). */
 export function withQuantity(item: Item, quantity: number): Item {
   return {
     ...item,
@@ -169,7 +169,7 @@ export function withQuantity(item: Item, quantity: number): Item {
 
 const QUANTITY_KEY = [...queryKeys.inventory, 'quantity'] as const;
 
-/** Laufende Mengen-Mutationen (adjust/weigh) für ein Teil, inkl. der gerade abschließenden. */
+/** Running quantity mutations (adjust/weigh) for an item, including the one that is just finishing. */
 function pendingQuantityMutations(qc: QueryClient, id: number): number {
   return qc.isMutating({
     mutationKey: QUANTITY_KEY,
@@ -177,11 +177,11 @@ function pendingQuantityMutations(qc: QueryClient, id: number): number {
   });
 }
 
-// --- Menge ändern -----------------------------------------------------------------------------------------
+// --- Changing the quantity --------------------------------------------------------------------------------
 
 type QuantityContext = { previous?: Item };
 
-/** Mengenänderung ±delta, sofort sichtbar; bei Fehler zurückgerollt. */
+/** Change of quantity by ±delta, visible at once; rolled back on an error. */
 export function useAdjust() {
   const qc = useQueryClient();
   return useMutation({
@@ -198,14 +198,14 @@ export function useAdjust() {
       void qc.invalidateQueries({ queryKey: inventoryKeys.items });
     },
     onSuccess: (item) => {
-      // Bei schnellen Mehrfach-Tipps erst die letzte Antwort übernehmen, sonst springt die Zahl zurück.
+      // With quick repeated taps, take over only the last answer, otherwise the number jumps back.
       if (pendingQuantityMutations(qc, item.id) <= 1) upsertItem(qc, item);
       if (item.item_type === 'filament') refreshFilamentPicker(qc);
     },
   });
 }
 
-/** Filament wiegen: Netto-Gewicht sofort aus Brutto − Leer, Server bestätigt. */
+/** Weighing filament: the net weight at once from gross − empty, the server confirms. */
 export function useWeigh() {
   const qc = useQueryClient();
   return useMutation({
@@ -232,7 +232,7 @@ export function useWeigh() {
   });
 }
 
-/** Geschätzten Füllstand setzen (Wenig/Mittel/Viel) – sofort sichtbar, per PATCH gespeichert. */
+/** Sets the estimated stock level (Low/Medium/High) – visible at once, saved with a PATCH. */
 export function useSetStockLevel() {
   const qc = useQueryClient();
   return useMutation({
@@ -262,7 +262,7 @@ export function useSetStockLevel() {
   });
 }
 
-// --- Teile anlegen, ändern, löschen -----------------------------------------------------------------------
+// --- Creating, changing, deleting items -------------------------------------------------------------------
 
 export function useCreateItem() {
   const qc = useQueryClient();
@@ -304,9 +304,9 @@ export function useDeleteItem() {
   });
 }
 
-// --- Kategorien -------------------------------------------------------------------------------------------
+// --- Categories -------------------------------------------------------------------------------------------
 
-/** Nach Umbenennen oder Löschen ändern sich Kategorien von Teilen: beide Listen neu laden. */
+/** Renaming or deleting changes the categories of items: reload both lists. */
 function refreshAfterCategoryChange(qc: QueryClient) {
   void qc.invalidateQueries({ queryKey: inventoryKeys.categories });
   void qc.invalidateQueries({ queryKey: inventoryKeys.items });
@@ -338,7 +338,7 @@ export function useDeleteCategory() {
   });
 }
 
-// --- Fotos ------------------------------------------------------------------------------------------------
+// --- Photos -----------------------------------------------------------------------------------------------
 
 export function useUploadImage() {
   const qc = useQueryClient();
@@ -362,7 +362,7 @@ export function useDeleteImage() {
   });
 }
 
-// --- Orte -------------------------------------------------------------------------------------------------
+// --- Locations --------------------------------------------------------------------------------------------
 
 function upsertLocation(qc: QueryClient, location: Location): void {
   qc.setQueryData<Location[]>(inventoryKeys.locations, (locations) => {
@@ -375,7 +375,7 @@ function upsertLocation(qc: QueryClient, location: Location): void {
   });
 }
 
-/** Nach Änderungen an Orten: Liste (Reihenfolge, Zähler) und Ortspfade der Teile neu laden. */
+/** After changes to locations: reload the list (order, counters) and the location paths of the items. */
 function refreshAfterLocationChange(qc: QueryClient) {
   void qc.invalidateQueries({ queryKey: inventoryKeys.locations });
   void qc.invalidateQueries({ queryKey: inventoryKeys.items });

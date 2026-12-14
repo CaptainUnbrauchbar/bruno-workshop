@@ -1,4 +1,4 @@
-// Zwei Wege zum Foto: Kamera (Rückkamera direkt öffnen) oder Galerie.
+// Two ways to a photo: the camera (opens the rear camera directly) or the gallery.
 
 import { Camera, Images } from 'lucide-react';
 import { useRef, type ChangeEvent } from 'react';
@@ -9,7 +9,7 @@ interface ImagePickerProps {
   onPick: (file: File) => void;
   disabled?: boolean;
   disabledReason?: string;
-  /** Untereinander statt nebeneinander (für schmale Spalten). */
+  /** Stacked instead of side by side (for narrow columns). */
   stacked?: boolean;
   className?: string;
 }
@@ -21,7 +21,7 @@ export function ImagePicker({ onPick, disabled, disabledReason, stacked, classNa
 
   function handle(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
-    event.target.value = ''; // dieselbe Datei erneut wählbar
+    event.target.value = ''; // the same file can be chosen again
     if (file) onPick(file);
   }
 
