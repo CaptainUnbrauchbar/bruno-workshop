@@ -1,13 +1,21 @@
 import { CircleAlert } from 'lucide-react';
 import { errorMessage } from '../api/client';
 import { useT } from '../i18n';
+import { cn } from '../lib/cn';
 
-export function CardSkeletons({ count = 4, label }: { count?: number; label?: string }) {
+interface CardSkeletonsProps {
+  count?: number;
+  label?: string;
+  /** Taller cards with a row of controls below the text, as in the inventory list. */
+  tall?: boolean;
+}
+
+export function CardSkeletons({ count = 4, label, tall = false }: CardSkeletonsProps) {
   const t = useT();
   return (
     <>
       {Array.from({ length: count }, (_, i) => (
-        <div key={i} className="card h-28 animate-pulse p-3" aria-hidden>
+        <div key={i} className={cn('card animate-pulse p-3', tall ? 'h-40' : 'h-28')} aria-hidden>
           <div className="flex gap-3">
             <div className="size-14 rounded-xl bg-stone-200 dark:bg-stone-800" />
             <div className="flex-1 space-y-2 pt-1">
@@ -15,6 +23,7 @@ export function CardSkeletons({ count = 4, label }: { count?: number; label?: st
               <div className="h-3 w-1/2 rounded bg-stone-200 dark:bg-stone-800" />
             </div>
           </div>
+          {tall && <div className="mt-6 h-12 rounded-xl bg-stone-100 dark:bg-stone-800/60" />}
         </div>
       ))}
       <span className="sr-only">{label ?? t.app.loadingJobs}</span>

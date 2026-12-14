@@ -10,11 +10,18 @@ export interface AppNames {
   shortName: string;
   /** Überschrift der Warteschlange (Admin). */
   queueTitle: string;
+  /** Heading of the inventory list (admin section). */
+  inventoryTitle: string;
 }
 
 export const DEFAULT_APP_NAMES: Record<Language, AppNames> = {
-  en: { appName: 'Print Queue', shortName: 'Print', queueTitle: 'Queue' },
-  de: { appName: 'Druckwarteschlange', shortName: 'Drucken', queueTitle: 'Warteschlange' },
+  en: { appName: 'Print Queue', shortName: 'Print', queueTitle: 'Queue', inventoryTitle: 'Inventory' },
+  de: {
+    appName: 'Druckwarteschlange',
+    shortName: 'Drucken',
+    queueTitle: 'Warteschlange',
+    inventoryTitle: 'Inventar',
+  },
 };
 
 /** Was der Build aus app.config.ts an Client und Worker weitergibt. `null` = Name folgt der Sprache. */
@@ -23,6 +30,7 @@ export interface InstanceConfig {
   appName: string | null;
   shortName: string | null;
   queueTitle: string | null;
+  inventoryTitle: string | null;
 }
 
 /** Feste Namen der Instanz, sonst die Standardnamen der Sprache. */
@@ -32,6 +40,7 @@ export function appNamesFor(config: InstanceConfig, lang: Language): AppNames {
     appName: config.appName ?? defaults.appName,
     shortName: config.shortName ?? defaults.shortName,
     queueTitle: config.queueTitle ?? defaults.queueTitle,
+    inventoryTitle: config.inventoryTitle ?? defaults.inventoryTitle,
   };
 }
 

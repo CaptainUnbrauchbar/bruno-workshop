@@ -42,6 +42,8 @@ export const queryKeys = {
   tokens: ['tokens'] as const,
   storage: ['storage'] as const,
   backups: ['backups'] as const,
+  /** Root of every key of the inventory section (api/inventory/queries.ts): none collides with the above. */
+  inventory: ['inventory'] as const,
 };
 
 /** Warteschlangen ändern sich durch andere: sichtbare Listen alle 30 s auffrischen. */

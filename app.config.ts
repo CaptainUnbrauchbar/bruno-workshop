@@ -23,6 +23,9 @@ const config: AppConfig = {
   //
   // /** Überschrift der Warteschlange, die der Admin sieht. */
   // queueTitle: 'Queue',
+  //
+  // /** Heading of the inventory list (admin section). */
+  // inventoryTitle: 'Inventory',
 
   /**
    * Akzentfarbe für Buttons, Auswahl, Symbole und das App-Icon – ein Farbname aus der Tailwind-Palette

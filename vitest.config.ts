@@ -6,7 +6,13 @@ const fromRoot = (path: string) => fileURLToPath(new URL(path, import.meta.url))
 
 // Tests laufen mit festen Einstellungen (Standard des Repos), unabhängig von app.config.local.json.
 const define = {
-  __APP_CONFIG__: JSON.stringify({ language: 'en', appName: null, shortName: null, queueTitle: null }),
+  __APP_CONFIG__: JSON.stringify({
+    language: 'en',
+    appName: null,
+    shortName: null,
+    queueTitle: null,
+    inventoryTitle: null,
+  }),
 };
 
 export default defineConfig({

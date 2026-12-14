@@ -8,3 +8,5 @@ import { getLanguage } from '../i18n';
 export const appName = () => appNamesFor(INSTANCE, getLanguage()).appName;
 /** Überschrift der Warteschlange (Admin). */
 export const queueTitle = () => appNamesFor(INSTANCE, getLanguage()).queueTitle;
+/** Heading of the inventory list (admin section). */
+export const inventoryTitle = () => appNamesFor(INSTANCE, getLanguage()).inventoryTitle;
