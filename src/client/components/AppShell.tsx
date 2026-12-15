@@ -1,9 +1,8 @@
-// Frame of the app: tab bar at the bottom (phone), sidebar on the left (desktop), toasts, scroll restoration,
+// Frame of the app: the dark tab bar at the bottom (phone), the dark rail on the left (desktop), toasts, scroll restoration,
 // update and offline notices. The navigation depends on the role and the permissions; without a sign-in it goes to
 // the login. Pages for admins (lib/access.ts) show a notice to everybody else instead of the page.
 
 import {
-  Boxes,
   Ellipsis,
   Inbox,
   Layers,
@@ -28,6 +27,7 @@ import { AppLogo } from './AppLogo';
 import { OfflineBanner, UpdatePrompt } from './AppBanners';
 import { useT } from '../i18n';
 import { appName } from '../lib/appConfig';
+import { Shelf } from './icons';
 import { Toaster } from './Toaster';
 
 interface NavItem {
@@ -62,7 +62,7 @@ function useNavItems(user: SessionUser): NavItem[] {
   const inventory: NavItem = {
     to: inventoryListUrl(),
     label: t.nav.inventory,
-    icon: Boxes,
+    icon: Shelf,
     match: isInventoryPath,
   };
   if (!isAdmin) {
@@ -103,7 +103,7 @@ function CountBadge({ count, className }: { count: number | undefined; className
   return (
     <span
       className={cn(
-        'min-w-5 rounded-full bg-red-600 px-1.5 text-center text-[0.7rem] leading-5 font-bold text-white tabular-nums',
+        'figure min-w-5 rounded-full bg-accent px-1.5 text-center text-[11px] leading-5 font-semibold text-white',
         className,
       )}
     >
@@ -117,7 +117,7 @@ function BottomNav({ items, pathname }: { items: NavItem[]; pathname: string }) 
   return (
     <nav
       aria-label={t.nav.main}
-      className="pb-safe fixed inset-x-0 bottom-0 z-30 border-t border-stone-200 bg-white/95 backdrop-blur-md lg:hidden print:hidden dark:border-stone-800 dark:bg-stone-900/95"
+      className="pb-safe fixed inset-x-0 bottom-0 z-30 bg-rail lg:hidden print:hidden"
     >
       <ul
         className="mx-auto grid h-nav max-w-md"
@@ -125,24 +125,29 @@ function BottomNav({ items, pathname }: { items: NavItem[]; pathname: string }) 
       >
         {items.map(({ to, label, icon: Icon, match, badge }) => {
           const active = match(pathname);
+          // “New” (friends) is the one accent square of the bar.
+          const isNew = to === '/job/new';
           return (
             <li key={label}>
               <Link
                 to={to}
                 aria-current={active ? 'page' : undefined}
                 className={cn(
-                  'flex h-full flex-col items-center justify-center gap-0.5 text-xs font-medium',
-                  active ? 'text-stone-950 dark:text-white' : 'text-stone-500 dark:text-stone-400',
+                  'relative flex h-full flex-col items-center justify-center gap-1 text-xs font-medium',
+                  active || isNew ? 'text-rail-ink' : 'text-rail-muted hover:text-rail-ink',
+                  active &&
+                    !isNew &&
+                    "before:absolute before:inset-x-[28%] before:top-0 before:h-[3px] before:rounded-b-[3px] before:bg-accent before:content-['']",
                 )}
               >
                 <span
                   className={cn(
-                    'relative flex h-8 w-14 items-center justify-center rounded-full transition',
-                    active && 'bg-accent-400 text-stone-950',
+                    'relative flex h-[34px] items-center justify-center',
+                    isNew && 'w-[52px] rounded-lg bg-accent text-white',
                   )}
                 >
                   <Icon className="size-5" aria-hidden />
-                  <CountBadge count={badge} className="absolute -top-1 right-1" />
+                  <CountBadge count={badge} className="absolute -top-0.5 left-[calc(50%+6px)]" />
                 </span>
                 <span className="max-w-full truncate px-1">{label}</span>
               </Link>
@@ -157,17 +162,19 @@ function BottomNav({ items, pathname }: { items: NavItem[]; pathname: string }) 
 function Sidebar({ items, pathname, user }: { items: NavItem[]; pathname: string; user: SessionUser }) {
   const t = useT();
   return (
-    <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r border-stone-200 bg-white px-4 py-5 lg:flex print:hidden dark:border-stone-800 dark:bg-stone-900">
-      <Link to={user.role === 'admin' ? '/admin' : '/'} className="mb-6 flex items-center gap-2.5 px-2">
-        <AppLogo className="size-9" />
-        <span className="text-lg leading-tight font-bold">{appName()}</span>
+    <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col gap-6 bg-rail px-4 py-6 text-rail-ink lg:flex print:hidden">
+      <Link to={user.role === 'admin' ? '/admin' : '/'} className="flex items-center gap-2.5 px-1.5">
+        <AppLogo className="size-[30px]" />
+        <span className="font-display text-[15px] leading-tight font-semibold tracking-tight">
+          {appName()}
+        </span>
       </Link>
-      <Link to="/job/new" className="btn btn-primary mb-4 w-full">
+      <Link to="/job/new" className="btn btn-primary w-full">
         <Plus className="size-5" aria-hidden />
         {t.nav.newJob}
       </Link>
       <nav aria-label={t.nav.main}>
-        <ul className="space-y-1">
+        <ul className="flex flex-col gap-0.5 pl-3">
           {items
             .filter((item) => item.to !== '/job/new')
             .map(({ to, label, longLabel, icon: Icon, match, badge }) => {
@@ -178,13 +185,13 @@ function Sidebar({ items, pathname, user }: { items: NavItem[]; pathname: string
                     to={to}
                     aria-current={active ? 'page' : undefined}
                     className={cn(
-                      'flex min-h-11 items-center gap-3 rounded-xl px-3 font-medium',
+                      'relative flex min-h-11 items-center gap-3 rounded-lg px-3 text-[15px] font-medium',
                       active
-                        ? 'bg-stone-100 text-stone-950 dark:bg-stone-800 dark:text-white'
-                        : 'text-stone-600 hover:bg-stone-50 dark:text-stone-400 dark:hover:bg-stone-800/50',
+                        ? "bg-rail-2 text-rail-ink before:absolute before:inset-y-2.5 before:-left-3 before:w-[3px] before:rounded-r-[3px] before:bg-accent before:content-['']"
+                        : 'text-rail-muted hover:bg-rail-2 hover:text-rail-ink',
                     )}
                   >
-                    <Icon className={cn('size-5', active && 'text-accent-ink')} aria-hidden />
+                    <Icon className="size-5" aria-hidden />
                     <span className="flex-1">{longLabel ?? label}</span>
                     <CountBadge count={badge} />
                   </Link>
@@ -195,14 +202,14 @@ function Sidebar({ items, pathname, user }: { items: NavItem[]; pathname: string
       </nav>
       <Link
         to="/more"
-        className="mt-auto flex items-center gap-3 rounded-xl px-3 py-2 hover:bg-stone-50 dark:hover:bg-stone-800/50"
+        className="mt-auto flex min-h-13 items-center gap-3 rounded-lg border-t border-rail-2 px-2 pt-3 hover:bg-rail-2"
       >
-        <span className="flex size-9 items-center justify-center rounded-full bg-stone-200 font-bold dark:bg-stone-800">
+        <span className="figure flex size-9 items-center justify-center rounded-full bg-rail-2 font-semibold">
           {user.name.slice(0, 1).toUpperCase()}
         </span>
         <span className="min-w-0 flex-1">
-          <span className="block truncate font-medium">{user.name}</span>
-          <span className="muted flex items-center gap-1 text-xs">
+          <span className="block truncate font-semibold">{user.name}</span>
+          <span className="flex items-center gap-1 text-[13px] text-rail-muted">
             {user.role === 'admin' && <ShieldCheck className="size-3.5" aria-hidden />}
             {user.role === 'admin' ? t.common.admin : t.common.signedIn}
           </span>

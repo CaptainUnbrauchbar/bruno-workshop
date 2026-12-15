@@ -2,7 +2,7 @@
 // People who may only read the inventory see every field, but no actions: no photo change, no quick actions, no
 // link to the location page, no edit, duplicate, label or delete.
 
-import { Camera, Copy, MapPin, PackageX, Pencil, Printer, Trash, X } from 'lucide-react';
+import { Camera, Copy, MapPin, PackageX, Pencil, Tag, Trash, X } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { numberAttribute } from '../../../shared/inventory/filament';
@@ -260,7 +260,7 @@ export function ItemDetailPage() {
               {t.itemDetail.duplicate}
             </Link>
             <Link to={`/print-labels?items=${item.id}`} className="btn btn-secondary">
-              <Printer className="size-5" aria-hidden />
+              <Tag className="size-5" aria-hidden />
               {t.common.label}
             </Link>
             <button

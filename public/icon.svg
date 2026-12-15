@@ -1,14 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect width="512" height="512" rx="112" fill="#51a2ff"/>
-  <!-- A print head on its rail lays down the top layer of a part; the stacked layers double as a queue. -->
-  <g fill="#1c1917">
-    <rect x="96" y="118" width="320" height="20" rx="10"/>
-    <rect x="236" y="92" width="96" height="76" rx="18"/>
-    <path d="M258 168h52l-16 32h-20z"/>
-    <rect x="276" y="196" width="16" height="44" rx="4"/>
-    <rect x="128" y="232" width="164" height="40" rx="12"/>
-    <rect x="128" y="286" width="256" height="40" rx="12"/>
-    <rect x="128" y="340" width="256" height="40" rx="12"/>
-    <rect x="96" y="398" width="320" height="18" rx="9"/>
-  </g>
+  <rect width="512" height="512" rx="112" fill="#ca3500"/>
+  <!-- The logo mark of the design "Werkbank": three layer lines of a print, the top one still growing. -->
+  <path d="M144 344h224M144 264h224M184 184h144" fill="none" stroke="#fff" stroke-width="42" stroke-linecap="round"/>
 </svg>

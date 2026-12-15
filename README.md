@@ -107,7 +107,7 @@ const config: AppConfig = {
   // queueTitle: 'Queue', // heading of the queue (admin)
   // inventoryTitle: 'Inventory', // heading of the inventory list (admin)
   // adminName: 'Alex', // name of the admin in some texts (job form); left out: “the admin”
-  accentColor: 'blue', // accent colour
+  accentColor: 'orange', // accent colour
 };
 ```
 
@@ -126,10 +126,10 @@ const config: AppConfig = {
   same in every language, at most 60 characters. Other texts still say “the admin”.
 - **`accentColor`** – the accent colour of buttons, selections, highlights and the app icon. Allowed are the
   colourful ones of the [Tailwind palette](https://tailwindcss.com/docs/colors): `red`, `orange`, `amber`,
-  `yellow`, `lime`, `green`, `emerald`, `teal`, `cyan`, `sky`, `blue` (default), `indigo`, `violet`,
-  `purple`, `fuchsia`, `pink`, `rose`. The status colours (printing blue, ready for pickup green, rejected red),
-  the badge “Running low” (red), yellow warnings and the traffic light of the estimated stock stay the same
-  whatever you choose. For the app icon (home screen, favicon) run `npm run pwa-assets` once afterwards and
+  `yellow`, `lime`, `green`, `emerald`, `teal`, `cyan`, `sky`, `blue`, `indigo`, `violet`, `purple`, `fuchsia`,
+  `pink`, `rose`; the default `orange` is the rust of the design. The UI uses its shade 700 with white text. The
+  status colours (ready for pickup green, rejected red; printing takes the accent), the badge “Running low”
+  (red), the warnings and the traffic light of the estimated stock stay the same whatever you choose. For the app icon (home screen, favicon) run `npm run pwa-assets` once afterwards and
   commit the new icons in `public/`. Phones that already installed the app keep the old icon unless the icon
   file names change: raise `ICON_REVISION` in `scripts/icon-files.ts` before generating (see the comment there).
 

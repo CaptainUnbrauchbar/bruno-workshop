@@ -14,7 +14,7 @@ describe('accent colour (app.config.ts)', () => {
     const css = accentCss('amber');
     expect(css.startsWith(':root{--accent-50:oklch(')).toBe(true);
     expect(css.match(/--accent-\d+:/g)).toHaveLength(11);
-    expect(accentHex('amber')).toBe('#ffb900');
+    expect(accentHex('amber')).toBe('#bb4d00');
     for (const name of ACCENT_COLORS) expect(accentHex(name)).toMatch(/^#[\da-f]{6}$/);
   });
 

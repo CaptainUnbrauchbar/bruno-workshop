@@ -8,7 +8,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import type { IconResource } from 'vite-plugin-pwa';
 
-export const ICON_REVISION = 2;
+export const ICON_REVISION = 3;
 
 type IconType = 'transparent' | 'maskable' | 'apple';
 
@@ -18,7 +18,7 @@ const PREFIX: Record<IconType, string> = {
   apple: 'apple-touch-icon',
 };
 
-/** For example `pwa-192x192-v2.png`. */
+/** For example `pwa-192x192-v3.png`. */
 export function iconFile(type: IconType, width: number, height = width): string {
   return `${PREFIX[type]}-${width}x${height}-v${ICON_REVISION}.png`;
 }

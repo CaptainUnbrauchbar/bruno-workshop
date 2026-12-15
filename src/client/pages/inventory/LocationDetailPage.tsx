@@ -1,7 +1,7 @@
 // Location detail: path, sub-locations, items (optionally including those of the sub-locations),
 // create/edit/delete.
 
-import { ChevronRight, MapPinOff, MapPinPlus, Pencil, Plus, Printer, Trash } from 'lucide-react';
+import { ChevronRight, MapPinOff, MapPinPlus, Pencil, Plus, Tag, Trash } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { useDeleteLocation, useItems, useLocationIndex, useLocations } from '../../api/inventory/queries';
@@ -122,7 +122,7 @@ export function LocationDetailPage() {
             {t.locationDetail.child}
           </button>
           <Link to={`/print-labels?locations=${location.id}`} className="btn btn-secondary">
-            <Printer className="size-5" aria-hidden />
+            <Tag className="size-5" aria-hidden />
             {t.common.label}
           </Link>
           <button
