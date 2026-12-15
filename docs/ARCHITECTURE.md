@@ -522,7 +522,7 @@ GET    /api/admin/inventory/status                         row counts, ID counte
   the desktop the width is used: lists and sections go into columns (More in two or three columns, people,
   places and categories as card grids, Scan with the camera beside the number entry, Labels with the settings
   beside the preview); single forms keep a readable width. A button that creates something sits with its list:
-  at the top of it, or next to the search (items), never alone in a corner of the head.
+  at the top of it, or at the start of the search row (items), never alone in a corner of the head.
 - Dark mode through the Tailwind variant `dark:` (class on `<html>`, setting System/Light/Dark).
 - The accent colour only through the accent tokens, never `amber-*`/`orange-*` directly; `warn` is for warnings
   only (wanted-by date soon, spool no longer in stock, change of printer, spool without an empty weight, QR codes

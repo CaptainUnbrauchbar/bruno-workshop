@@ -151,8 +151,15 @@ export function InventoryPage() {
               detail && 'hidden lg:block',
             )}
           >
-            {/* Creating sits with the search, where the list is worked on; on the phone as an icon. */}
+            {/* Creating sits with the search, where the list is worked on, at its start like the create buttons
+                of the other pages; on the phone as an icon. */}
             <div className="flex gap-2">
+              {canEdit && (
+                <Link to={INVENTORY_PATHS.itemNew} className="btn btn-ink shrink-0 max-lg:px-0">
+                  <Plus className="size-5" aria-hidden />
+                  <span className="max-lg:sr-only">{t.nav.newItem}</span>
+                </Link>
+              )}
               <SearchBar
                 value={q}
                 onChange={(value) => update({ q: value })}
@@ -160,12 +167,6 @@ export function InventoryPage() {
                 label={t.inventory.searchLabel}
                 className="min-w-0 flex-1"
               />
-              {canEdit && (
-                <Link to={INVENTORY_PATHS.itemNew} className="btn btn-ink shrink-0 max-lg:px-0">
-                  <Plus className="size-5" aria-hidden />
-                  <span className="max-lg:sr-only">{t.nav.newItem}</span>
-                </Link>
-              )}
             </div>
             <FilterChips
               query={query}
