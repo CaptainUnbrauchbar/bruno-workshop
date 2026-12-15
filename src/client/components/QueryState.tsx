@@ -35,7 +35,7 @@ export function ErrorState({ error, onRetry }: { error: unknown; onRetry?: () =>
   const t = useT();
   return (
     <div role="alert" className="flex flex-col items-center px-6 py-14 text-center">
-      <CircleAlert className="mb-3 size-10 text-red-600 dark:text-red-400" aria-hidden />
+      <CircleAlert className="mb-3 size-10 text-bad" aria-hidden />
       <h2 className="text-lg font-semibold">{t.common.loadFailed}</h2>
       <p className="muted mt-1 max-w-sm text-sm">{errorMessage(error)}</p>
       {onRetry && (

@@ -194,16 +194,11 @@ function JobForm({ mode, job }: { mode: 'create' | 'edit'; job?: Job }) {
                 onClick={() => set('printer', printer)}
                 className={cn(
                   'card flex min-h-20 flex-col items-start gap-1 p-3 text-left transition',
-                  active
-                    ? 'ring-2 ring-accent-400 dark:ring-accent-400'
-                    : 'hover:bg-stone-50 dark:hover:bg-stone-800/40',
+                  active ? 'ring-2 ring-accent' : 'hover:bg-stone-50 dark:hover:bg-stone-800/40',
                 )}
               >
                 <span className="flex items-center gap-2 font-semibold">
-                  <Icon
-                    className={cn('size-5', active && 'text-accent-600 dark:text-accent-400')}
-                    aria-hidden
-                  />
+                  <Icon className={cn('size-5', active && 'text-accent-ink')} aria-hidden />
                   {t.api.printer[printer]}
                 </span>
                 <span className="muted text-xs">{t.form.printerHints[printer]}</span>
@@ -212,7 +207,7 @@ function JobForm({ mode, job }: { mode: 'create' | 'edit'; job?: Job }) {
           })}
         </div>
         {mode === 'edit' && job && job.printer !== values.printer && job.status === 'queued' && (
-          <p className="text-sm text-amber-700 dark:text-amber-400">{t.form.printerSwitch}</p>
+          <p className="text-sm text-warn">{t.form.printerSwitch}</p>
         )}
       </Section>
 

@@ -19,8 +19,8 @@ const install = INSTALL_TEXTS[instance.language];
 // The icons in public/ must fit the names of scripts/icon-files.ts (stops here otherwise).
 checkIconFiles(new URL('./public/', import.meta.url));
 
-// Background of the app (stone-100).
-const BACKGROUND = '#f5f5f4';
+// Background of the app (--ground of the light mode in index.css).
+const BACKGROUND = '#eeeeeb';
 
 // The inventory section is for admins (and, read-only, people with an inventory permission, who load its everyday
 // chunk when they open it); everybody else should not download it. Its pages are lazy chunks; but
@@ -125,7 +125,8 @@ export default defineConfig({
         ],
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html}'],
+        // Fonts: the Latin subsets (German included) are precached, the rest is cached when a text needs it.
+        globPatterns: ['**/*.{js,css,html}', '**/*-latin-{wght,wdth}-normal-*.woff2'],
         // three.js (3D preview) is not precached; it lands in the runtime cache when first opened.
         // The zxing WASM of the scanner (about 1 MB) likewise: loaded when needed, then cached at runtime.
         globIgnores: ['**/assets/three-*.js', '**/assets/ModelViewer-*.js', '**/*.wasm'],
@@ -151,6 +152,15 @@ export default defineConfig({
               cacheName: 'api-data',
               networkTimeoutSeconds: 3,
               cacheableResponse: { statuses: [200] },
+            },
+          },
+          {
+            urlPattern: ({ url }) => /^\/assets\/[\w-]+\.woff2$/.test(url.pathname),
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'fonts',
+              cacheableResponse: { statuses: [200] },
+              expiration: { maxEntries: 20 },
             },
           },
           {

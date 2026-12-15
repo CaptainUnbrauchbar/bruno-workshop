@@ -28,7 +28,7 @@ export const ItemCard = memo(function ItemCard({
   const t = useT();
   return (
     <article
-      className={cn('card flex flex-col', selected && 'ring-2 ring-accent-400 dark:ring-accent-400')}
+      className={cn('card flex flex-col', selected && 'ring-2 ring-accent')}
       aria-current={selected ? 'true' : undefined}
     >
       <Link

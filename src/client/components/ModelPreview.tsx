@@ -92,7 +92,7 @@ export function ModelPreviewSheet({
           {t.files.noPreview}
         </p>
       ) : error ? (
-        <p className="py-6 text-sm text-red-700 dark:text-red-400">{error}</p>
+        <p className="py-6 text-sm text-bad">{error}</p>
       ) : !buffer ? (
         <Loading text={t.files.loadingModel} />
       ) : (

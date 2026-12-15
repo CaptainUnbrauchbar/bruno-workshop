@@ -1,16 +1,99 @@
 @import 'tailwindcss';
 
-/* Dark mode via the class `dark` on <html> (set in index.html and lib/theme.ts). */
+/* Design "Werkbank" (umbrella repo, docs/DESIGN.md): stone ground, ink, one accent; queue tickets, status lights,
+   progress in layers. Dark mode via the class `dark` on <html> (set in index.html and lib/theme.ts). */
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
-  --font-sans:
-    ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  /* The three faces come from npm (@fontsource-variable, imported in main.tsx): no font CDN, works offline. */
+  --font-sans: 'Figtree Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-display: 'Sora Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: 'Martian Mono Variable', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   /* Height of the bottom tab bar (without safe area) – offsets of the fixed elements above it. */
   --spacing-nav: 4rem;
 }
 
-/* Accent colour from app.config.ts: vite.config.ts sets the values --accent-50 … --accent-950 in index.html. */
+/* The colours of both modes. Semantic names (`bg-surface`, `text-ink`, `border-line` …) follow the mode by
+   themselves; prefer them in new code. The Tailwind scale `stone` is mapped onto the same palette (neutral in the
+   light mode, green-black in the dark one), so the existing `stone-*`/`dark:stone-*` pairs match the design. */
+@layer base {
+  :root {
+    --ground: #eeeeeb;
+    --surface: #fafaf8;
+    --sunk: #e4e4e0;
+    --line: #d5d5cf;
+    --line-strong: #b4b4ad;
+    --ink: #1c1d1f;
+    --ink-2: #45474b;
+    --muted: #5f6066;
+    --ok: #276b44;
+    --ok-soft: #dfece2;
+    --warn: #8a5a00;
+    --warn-soft: #f6ead2;
+    --bad: #b3261e;
+    --bad-soft: #f7e1de;
+    /* Filled danger buttons keep this red in both modes (white text on it). */
+    --bad-fill: #b3261e;
+    /* Navigation rail (desktop) and tab bar (phone): dark in both modes. */
+    --rail: #1c1d1f;
+    --rail-2: #2a2b2e;
+    --rail-ink: #f1f1ec;
+    --rail-muted: #9a9b96;
+
+    /* Accent from app.config.ts (vite.config.ts writes --accent-50 … 950): the 700 shade carries white text. */
+    --accent: var(--accent-700);
+    --accent-hover: color-mix(in oklab, var(--accent) 85%, black);
+    --accent-ink: color-mix(in oklab, var(--accent) 80%, black);
+    --accent-soft: color-mix(in oklab, var(--accent) 13%, var(--surface));
+    --accent-soft-hover: color-mix(in oklab, var(--accent) 22%, var(--surface));
+
+    --stone-50: #fafaf8;
+    --stone-100: #eeeeeb;
+    --stone-200: #e2e2dd;
+    --stone-300: #d5d5cf;
+    --stone-400: #a8a8a1;
+    --stone-500: #5f6066;
+    --stone-600: #505156;
+    --stone-700: #45474b;
+    --stone-800: #2a2b2e;
+    --stone-900: #1c1d1f;
+    --stone-950: #131416;
+  }
+  .dark {
+    --ground: #161c1a;
+    --surface: #1f2725;
+    --sunk: #131816;
+    --line: #2f3936;
+    --line-strong: #4a5652;
+    --ink: #e3e2da;
+    --ink-2: #c4c5bd;
+    --muted: #9aa29e;
+    --ok: #8fd0ae;
+    --ok-soft: #1f3a2d;
+    --warn: #e3b55b;
+    --warn-soft: #3a3020;
+    --bad: #f2a49c;
+    --bad-soft: #3e2422;
+    --rail: #101513;
+    --rail-2: #1b2220;
+    --accent-ink: color-mix(in oklab, var(--accent) 55%, white);
+    --accent-soft: color-mix(in oklab, var(--accent) 24%, var(--surface));
+    --accent-soft-hover: color-mix(in oklab, var(--accent) 34%, var(--surface));
+
+    --stone-50: #f1f1ec;
+    --stone-100: #e3e2da;
+    --stone-200: #d3d3cb;
+    --stone-300: #c4c5bd;
+    --stone-400: #9aa29e;
+    --stone-500: #7d8682;
+    --stone-600: #5e6864;
+    --stone-700: #4a5652;
+    --stone-800: #2f3936;
+    --stone-900: #1f2725;
+    --stone-950: #161c1a;
+  }
+}
+
 @theme inline {
   --color-accent-50: var(--accent-50);
   --color-accent-100: var(--accent-100);
@@ -23,6 +106,40 @@
   --color-accent-800: var(--accent-800);
   --color-accent-900: var(--accent-900);
   --color-accent-950: var(--accent-950);
+  --color-accent: var(--accent);
+  --color-accent-ink: var(--accent-ink);
+  --color-accent-soft: var(--accent-soft);
+
+  --color-ground: var(--ground);
+  --color-surface: var(--surface);
+  --color-sunk: var(--sunk);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-muted: var(--muted);
+  --color-ok: var(--ok);
+  --color-ok-soft: var(--ok-soft);
+  --color-warn: var(--warn);
+  --color-warn-soft: var(--warn-soft);
+  --color-bad: var(--bad);
+  --color-bad-soft: var(--bad-soft);
+  --color-rail: var(--rail);
+  --color-rail-2: var(--rail-2);
+  --color-rail-ink: var(--rail-ink);
+  --color-rail-muted: var(--rail-muted);
+
+  --color-stone-50: var(--stone-50);
+  --color-stone-100: var(--stone-100);
+  --color-stone-200: var(--stone-200);
+  --color-stone-300: var(--stone-300);
+  --color-stone-400: var(--stone-400);
+  --color-stone-500: var(--stone-500);
+  --color-stone-600: var(--stone-600);
+  --color-stone-700: var(--stone-700);
+  --color-stone-800: var(--stone-800);
+  --color-stone-900: var(--stone-900);
+  --color-stone-950: var(--stone-950);
 }
 
 @layer base {
@@ -31,87 +148,108 @@
     scrollbar-gutter: stable;
   }
   body {
-    @apply bg-stone-100 text-stone-900 antialiased dark:bg-stone-950 dark:text-stone-100;
+    @apply bg-ground text-ink antialiased;
+  }
+  h1,
+  h2 {
+    @apply font-display tracking-tight;
   }
   :focus-visible {
-    @apply outline-2 outline-offset-2 outline-accent-500;
+    @apply outline-2 outline-offset-2 outline-accent;
   }
   input[type='search']::-webkit-search-cancel-button {
     display: none;
   }
   dialog::backdrop {
-    background: rgb(12 10 9 / 0.55);
+    background: rgb(16 21 19 / 0.6);
   }
 }
 
 @layer components {
+  /* Flat, 8 px radius; presses down by 1 px. One `btn-primary` per screen at most. */
   .btn {
-    @apply inline-flex min-h-12 min-w-12 items-center justify-center gap-2 rounded-xl px-4 text-base font-medium
-      whitespace-nowrap transition select-none active:scale-[0.97] disabled:pointer-events-none disabled:opacity-40;
+    @apply inline-flex min-h-12 min-w-12 items-center justify-center gap-2 rounded-lg border border-transparent px-4
+      text-base font-semibold whitespace-nowrap transition select-none active:translate-y-px
+      disabled:pointer-events-none disabled:opacity-40;
   }
   .btn-sm {
-    @apply min-h-10 min-w-10 rounded-lg px-3 text-sm;
+    @apply min-h-10 min-w-10 px-3 text-sm;
   }
   .btn-primary {
-    @apply bg-accent-400 text-stone-950 shadow-sm hover:bg-accent-300;
+    @apply bg-accent text-white hover:bg-(--accent-hover);
+  }
+  /* Dark, for the main action where the accent is taken (e.g. “New item” next to the accent “New job”). */
+  .btn-ink {
+    @apply bg-ink text-surface hover:bg-ink-2;
   }
   /* Subtle in the accent colour, e.g. quick actions in the queue. */
   .btn-tonal {
-    @apply bg-accent-100 text-accent-900 hover:bg-accent-200 dark:bg-accent-400/15 dark:text-accent-200
-      dark:hover:bg-accent-400/25;
+    @apply bg-accent-soft text-accent-ink hover:bg-(--accent-soft-hover);
   }
+  /* Outlined. */
   .btn-secondary {
-    @apply bg-stone-200 text-stone-900 hover:bg-stone-300 dark:bg-stone-800 dark:text-stone-100 dark:hover:bg-stone-700;
+    @apply border-line-strong bg-surface text-ink hover:border-ink;
   }
   .btn-ghost {
-    @apply text-stone-700 hover:bg-stone-200 dark:text-stone-300 dark:hover:bg-stone-800;
+    @apply text-ink-2 hover:bg-sunk;
   }
   .btn-danger {
-    @apply bg-red-600 text-white hover:bg-red-500;
+    @apply bg-(--bad-fill) text-white hover:brightness-110;
+  }
+  .btn-danger-line {
+    @apply border-bad/50 bg-surface text-bad hover:border-bad;
   }
   .btn-icon {
     @apply px-0;
   }
 
   .input {
-    @apply min-h-12 w-full rounded-xl border border-stone-300 bg-white px-3 text-base text-stone-900
-      placeholder:text-stone-400 focus:border-accent-500 focus:outline-none focus-visible:outline-none
-      focus:ring-2 focus:ring-accent-400/40 disabled:opacity-60 dark:border-stone-700 dark:bg-stone-900
-      dark:text-stone-100 dark:placeholder:text-stone-500;
+    @apply min-h-12 w-full rounded-lg border border-line-strong bg-surface px-3 text-base text-ink
+      placeholder:text-muted/75 focus:border-accent focus:ring-2 focus:ring-accent/30 focus:outline-none
+      focus-visible:outline-none disabled:opacity-60;
   }
   .input-invalid {
-    @apply border-red-500 focus:border-red-500 focus:ring-red-400/40 dark:border-red-500;
+    @apply border-bad focus:border-bad focus:ring-bad/30;
   }
   .label {
-    @apply mb-1 block text-sm font-medium text-stone-700 dark:text-stone-300;
+    @apply mb-1 block text-sm font-semibold text-ink;
   }
   .field-error {
-    @apply mt-1 text-sm text-red-700 dark:text-red-400;
+    @apply mt-1 text-sm text-bad;
   }
 
+  /* Flat surface with a hairline, no shadow. */
   .card {
-    @apply rounded-2xl bg-white shadow-sm ring-1 ring-stone-200 dark:bg-stone-900 dark:ring-stone-800;
+    @apply rounded-[10px] bg-surface ring-1 ring-line;
   }
 
-  /* Chips are 40 px high; ::after enlarges the hit area invisibly to 48 px. */
+  /* Chips are 40 px high; ::after enlarges the hit area invisibly to 48 px. The selected chip is ink. */
   .chip {
-    @apply relative inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-full border border-stone-300 bg-white px-3.5
-      after:absolute after:inset-x-0 after:-inset-y-1 after:content-['']
-      text-sm font-medium text-stone-700 transition select-none hover:bg-stone-100 dark:border-stone-700
-      dark:bg-stone-900 dark:text-stone-300 dark:hover:bg-stone-800;
+    @apply relative inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-full border border-line-strong
+      bg-surface px-3.5 text-sm font-medium text-ink transition select-none
+      after:absolute after:inset-x-0 after:-inset-y-1 after:content-[''] hover:bg-sunk;
   }
   .chip-active {
-    @apply border-accent-400 bg-accent-400 text-stone-950 hover:bg-accent-300 dark:border-accent-400 dark:bg-accent-400
-      dark:text-stone-950 dark:hover:bg-accent-300;
+    @apply border-ink bg-ink text-surface hover:bg-ink-2;
   }
 
   .badge-low {
-    @apply inline-flex items-center rounded-full bg-red-100 px-2 py-0.5 text-xs font-semibold text-red-800
-      dark:bg-red-950 dark:text-red-300;
+    @apply inline-flex items-center rounded-full bg-bad-soft px-2 py-0.5 text-xs font-semibold text-bad;
   }
 
   .muted {
-    @apply text-stone-500 dark:text-stone-400;
+    @apply text-muted;
+  }
+
+  /* Label in the monospaced face: capitals, a little letter spacing (sections, facts, units). */
+  .lbl {
+    @apply font-mono text-[11px] leading-tight font-medium tracking-[0.07em] text-muted uppercase;
+    font-stretch: 87.5%;
+  }
+  /* Figures (places, grams, temperatures, times) in the monospaced face. */
+  .figure {
+    @apply font-mono tabular-nums;
+    font-stretch: 87.5%;
   }
 
   /* Slider of the colour picker: 48 px high to hit, a gradient track (--track from the style attribute) and a
@@ -134,10 +272,10 @@
     @apply size-7 rounded-full border-2 border-stone-900 bg-white shadow-md;
   }
   .color-slider:focus-visible::-webkit-slider-thumb {
-    @apply outline-2 outline-offset-2 outline-accent-500;
+    @apply outline-2 outline-offset-2 outline-accent;
   }
   .color-slider:focus-visible::-moz-range-thumb {
-    @apply outline-2 outline-offset-2 outline-accent-500;
+    @apply outline-2 outline-offset-2 outline-accent;
   }
 }
 
@@ -152,27 +290,69 @@
   }
 }
 
-/* Status of the print requests: same colour for badge, card border and icon. */
+/* Status of the print requests. `led-*`: the status light (dot and word); `badge-*`: the same colours as a filled
+   pill or box (badge, card border, icon box). */
 @layer components {
+  .led {
+    @apply inline-flex items-center gap-[7px] font-mono text-[11px] leading-tight font-medium tracking-[0.07em]
+      whitespace-nowrap uppercase;
+    font-stretch: 87.5%;
+  }
+  .led::before {
+    content: '';
+    @apply size-2 shrink-0 rounded-full bg-current;
+    box-shadow: 0 0 0 3px color-mix(in oklab, currentColor 20%, transparent);
+  }
+  .led-live::before {
+    animation: led-pulse 1.6s ease-in-out infinite;
+  }
+  .led-queued {
+    @apply text-ink-2;
+  }
+  .led-printing {
+    @apply text-accent-ink;
+  }
+  .led-done {
+    @apply text-ok;
+  }
+  .led-picked_up {
+    @apply text-muted;
+  }
+  .led-rejected {
+    @apply text-bad;
+  }
   .badge {
     @apply inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold whitespace-nowrap;
   }
   .badge-queued {
-    @apply bg-stone-200 text-stone-700 dark:bg-stone-800 dark:text-stone-300;
+    @apply bg-sunk text-ink-2;
   }
   .badge-printing {
-    @apply bg-sky-100 text-sky-800 dark:bg-sky-950 dark:text-sky-300;
+    @apply bg-accent-soft text-accent-ink;
   }
   .badge-done {
-    @apply bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300;
+    @apply bg-ok-soft text-ok;
   }
   .badge-picked_up {
-    @apply bg-stone-100 text-stone-500 dark:bg-stone-900 dark:text-stone-500;
+    @apply bg-sunk text-muted;
   }
   .badge-rejected {
-    @apply bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300;
+    @apply bg-bad-soft text-bad;
   }
   .section-title {
-    @apply px-1 text-sm font-semibold tracking-wide text-stone-500 uppercase dark:text-stone-400;
+    @apply px-1 font-mono text-[11px] leading-tight font-medium tracking-[0.07em] text-ink uppercase;
+    font-stretch: 87.5%;
+  }
+}
+
+@keyframes led-pulse {
+  50% {
+    opacity: 0.3;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .led-live::before {
+    animation: none;
   }
 }

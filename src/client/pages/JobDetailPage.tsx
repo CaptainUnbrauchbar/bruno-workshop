@@ -181,12 +181,7 @@ export function JobDetailPage() {
           )}
         </div>
 
-        <div
-          className={cn(
-            'card flex items-center gap-3 p-3',
-            job.status === 'done' && 'ring-2 ring-emerald-400/70 dark:ring-emerald-600/70',
-          )}
-        >
+        <div className={cn('card flex items-center gap-3 p-3', job.status === 'done' && 'ring-2 ring-ok/60')}>
           <PositionBox job={job} className="size-14" />
           <p className="font-medium">{positionSentence(job, queues, t, isOwner)}</p>
         </div>
@@ -225,7 +220,7 @@ export function JobDetailPage() {
                     rel="noopener noreferrer"
                     className="flex min-h-12 items-center gap-3 px-4 py-2 hover:bg-stone-50 dark:hover:bg-stone-800/40"
                   >
-                    <Link2 className="size-5 shrink-0 text-accent-600 dark:text-accent-400" aria-hidden />
+                    <Link2 className="size-5 shrink-0 text-accent-ink" aria-hidden />
                     <span className="min-w-0 flex-1">
                       <span className="block truncate font-medium">{link.label ?? linkHost(link.url)}</span>
                       <span className="muted block truncate text-xs">{link.url}</span>
@@ -268,7 +263,7 @@ export function JobDetailPage() {
             {deletable && (
               <button
                 type="button"
-                className={cn('btn btn-secondary text-red-700 dark:text-red-400', !editable && 'col-span-2')}
+                className={cn('btn btn-secondary text-bad', !editable && 'col-span-2')}
                 onClick={() => setConfirmDelete(true)}
                 disabled={!online}
                 title={online ? undefined : t.common.offlineHint}

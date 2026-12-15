@@ -64,9 +64,9 @@ function ImportResult({ result }: { result: InventoryImportResult }) {
   const texts = useCountTexts();
   const replacedAny = result.replaced.locations > 0 || result.replaced.items > 0;
   return (
-    <div role="status" className="card space-y-2 border-l-4 border-emerald-500 p-4 text-sm">
+    <div role="status" className="card space-y-2 border-l-4 border-ok p-4 text-sm">
       <p className="flex items-center gap-2 text-base font-semibold">
-        <CircleCheck className="size-5 text-emerald-600 dark:text-emerald-400" aria-hidden />
+        <CircleCheck className="size-5 text-ok" aria-hidden />
         {t.transfer.done}
       </p>
       <p>{t.transfer.imported(...texts(result.imported))}</p>
@@ -88,9 +88,9 @@ function ImportFailure({ error }: { error: unknown }) {
   const t = useT();
   const details = error instanceof ApiError ? error.details.slice(0, MAX_SHOWN_ISSUES) : [];
   return (
-    <div role="alert" className="card space-y-2 border-l-4 border-red-500 p-4 text-sm">
+    <div role="alert" className="card space-y-2 border-l-4 border-bad p-4 text-sm">
       <p className="flex items-center gap-2 text-base font-semibold">
-        <CircleAlert className="size-5 text-red-600 dark:text-red-400" aria-hidden />
+        <CircleAlert className="size-5 text-bad" aria-hidden />
         {t.transfer.failed}
       </p>
       {details.length > 0 ? (

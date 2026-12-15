@@ -42,9 +42,7 @@ function WeighForm({ item, onClose, onWeigh }: Omit<WeighSheetProps, 'open'>) {
   if (leer === undefined) {
     return (
       <div className="space-y-4">
-        <p className="rounded-xl bg-amber-100 p-3 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-200">
-          {t.weigh.noTare}
-        </p>
+        <p className="rounded-lg bg-warn-soft p-3 text-sm text-ink">{t.weigh.noTare}</p>
         <Link to={`/item/${item.id}/edit`} className="btn btn-primary w-full" onClick={onClose}>
           {t.weigh.addTare}
         </Link>

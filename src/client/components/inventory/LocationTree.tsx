@@ -24,9 +24,7 @@ export function LocationTree({ locations, totals }: LocationTreeProps) {
               style={{ paddingLeft: `${0.75 + location.depth * 1.5}rem` }}
             >
               <MapPin
-                className={
-                  location.depth === 0 ? 'size-5 text-accent-600 dark:text-accent-400' : 'muted size-4'
-                }
+                className={location.depth === 0 ? 'size-5 text-accent-ink' : 'muted size-4'}
                 aria-hidden
               />
               <span className="min-w-0 flex-1">

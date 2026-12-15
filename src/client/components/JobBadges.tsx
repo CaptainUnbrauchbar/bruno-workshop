@@ -69,8 +69,8 @@ export function DueLabel({ job, long = false }: { job: Pick<Job, 'needed_by' | '
     <span
       className={cn(
         'inline-flex items-center gap-1',
-        tone === 'overdue' && 'font-semibold text-red-700 dark:text-red-400',
-        tone === 'soon' && 'font-semibold text-amber-700 dark:text-amber-400',
+        tone === 'overdue' && 'font-semibold text-bad',
+        tone === 'soon' && 'font-semibold text-warn',
       )}
     >
       <CalendarClock className="size-3.5 shrink-0" aria-hidden />
@@ -86,13 +86,7 @@ export function PositionBox({ job, className }: { job: Job; className?: string }
   const base = 'flex shrink-0 flex-col items-center justify-center rounded-xl text-center';
   if (job.status === 'queued' && job.queue_position !== null) {
     return (
-      <div
-        className={cn(
-          base,
-          'bg-accent-100 text-accent-900 dark:bg-accent-950 dark:text-accent-200',
-          className,
-        )}
-      >
+      <div className={cn(base, 'bg-accent-soft text-accent-ink', className)}>
         <span className="text-[0.65rem] leading-none font-semibold tracking-wide uppercase opacity-70">
           {t.jobs.placeShort}
         </span>

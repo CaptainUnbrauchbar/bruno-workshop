@@ -121,7 +121,7 @@ function QuantityForm({ item, onClose, onSet, onAdjust }: Omit<QuantitySheetProp
             {item.unit}
           </span>
         </div>
-        <p className={cn('mt-1.5 min-h-5 text-sm', invalid ? 'text-red-700 dark:text-red-400' : 'muted')}>
+        <p className={cn('mt-1.5 min-h-5 text-sm', invalid ? 'text-bad' : 'muted')}>
           {invalid ? t.quantity.invalidNumber : preview}
         </p>
       </div>

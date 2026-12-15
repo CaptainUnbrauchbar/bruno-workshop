@@ -184,7 +184,7 @@ function PermissionsField({
               <label key={permission} className="flex min-h-14 cursor-pointer items-center gap-3 px-4 py-2">
                 <input
                   type="checkbox"
-                  className="size-5 shrink-0 accent-accent-500"
+                  className="size-5 shrink-0 accent-accent"
                   checked={value.includes(permission)}
                   onChange={(e) =>
                     onChange(
@@ -201,9 +201,7 @@ function PermissionsField({
               </label>
             ))}
           </div>
-          {tokensWillBeDeleted && (
-            <p className="mt-1 text-sm text-amber-700 dark:text-amber-400">{t.users.tokensWillBeDeleted}</p>
-          )}
+          {tokensWillBeDeleted && <p className="mt-1 text-sm text-warn">{t.users.tokensWillBeDeleted}</p>}
         </>
       )}
     </fieldset>
@@ -391,9 +389,9 @@ function UserForm({
           className="card flex min-h-14 w-full items-center gap-3 px-4 text-left disabled:opacity-50"
         >
           {active ? (
-            <UserCheck className="size-5 text-emerald-600 dark:text-emerald-400" aria-hidden />
+            <UserCheck className="size-5 text-ok" aria-hidden />
           ) : (
-            <UserX className="size-5 text-red-600 dark:text-red-400" aria-hidden />
+            <UserX className="size-5 text-bad" aria-hidden />
           )}
           <span className="flex-1">
             <span className="block font-medium">{active ? t.users.active : t.users.deactivated}</span>
@@ -404,7 +402,7 @@ function UserForm({
           <span
             className={cn(
               'relative h-7 w-12 rounded-full transition',
-              active ? 'bg-accent-400' : 'bg-stone-300 dark:bg-stone-700',
+              active ? 'bg-accent' : 'bg-stone-300 dark:bg-stone-700',
             )}
             aria-hidden
           >
@@ -426,7 +424,7 @@ function UserForm({
       {user && !isSelf && (
         <button
           type="button"
-          className="btn btn-ghost w-full text-red-700 dark:text-red-400"
+          className="btn btn-ghost w-full text-bad"
           onClick={() => setConfirmDelete(true)}
         >
           <Trash className="size-5" aria-hidden />

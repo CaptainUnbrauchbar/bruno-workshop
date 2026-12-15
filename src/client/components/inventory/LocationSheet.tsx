@@ -113,10 +113,7 @@ function LocationForm(props: LocationSheetProps) {
         )}
       </FormField>
       {error && name.trim() !== '' && (
-        <p
-          role="alert"
-          className="rounded-xl bg-red-50 p-3 text-sm text-red-800 dark:bg-red-950 dark:text-red-300"
-        >
+        <p role="alert" className="rounded-lg bg-bad-soft p-3 text-sm text-bad">
           {error}
         </p>
       )}
