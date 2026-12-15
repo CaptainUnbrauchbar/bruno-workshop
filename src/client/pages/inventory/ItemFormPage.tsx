@@ -378,7 +378,7 @@ function ItemForm({ mode, title, back, initial, original }: ItemFormProps) {
         <div
           role="radiogroup"
           aria-label={t.categoryForm.type}
-          className="grid grid-cols-2 gap-1 rounded-2xl bg-stone-200 p-1 dark:bg-stone-800"
+          className="grid grid-cols-2 gap-0.5 rounded-[9px] bg-sunk p-[3px]"
         >
           {typeOptions.map(({ value, label, icon: Icon }) => (
             <button
@@ -388,9 +388,9 @@ function ItemForm({ mode, title, back, initial, original }: ItemFormProps) {
               aria-checked={state.item_type === value}
               onClick={() => setState((s) => changeItemType(index, s, value))}
               className={cn(
-                'btn min-h-12 rounded-xl',
+                'btn min-h-12 rounded-[7px]',
                 state.item_type === value
-                  ? 'bg-white text-stone-900 shadow-sm dark:bg-stone-950 dark:text-stone-100'
+                  ? 'bg-surface text-ink shadow-[0_1px_0_var(--line-strong)]'
                   : 'text-stone-600 dark:text-stone-400',
               )}
             >
@@ -634,7 +634,7 @@ function ItemForm({ mode, title, back, initial, original }: ItemFormProps) {
             <div
               role="radiogroup"
               aria-label={t.itemForm.stockMode}
-              className="grid grid-cols-2 gap-1 rounded-2xl bg-stone-100 p-1 dark:bg-stone-800"
+              className="grid grid-cols-2 gap-0.5 rounded-[9px] bg-sunk p-[3px]"
             >
               {(
                 [
@@ -651,8 +651,10 @@ function ItemForm({ mode, title, back, initial, original }: ItemFormProps) {
                     aria-checked={active}
                     onClick={() => setState((s) => setStockMode(s, mode))}
                     className={cn(
-                      'btn btn-sm min-h-12 rounded-xl',
-                      active ? 'bg-white shadow-sm dark:bg-stone-950' : 'text-stone-600 dark:text-stone-400',
+                      'btn btn-sm min-h-12 rounded-[7px]',
+                      active
+                        ? 'bg-surface text-ink shadow-[0_1px_0_var(--line-strong)]'
+                        : 'text-stone-600 dark:text-stone-400',
                     )}
                   >
                     {label}

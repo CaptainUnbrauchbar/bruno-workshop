@@ -182,7 +182,7 @@ export function AdminQueuePage() {
           <div
             role="radiogroup"
             aria-label={t.queue.printer}
-            className="grid grid-cols-3 gap-1 rounded-2xl bg-stone-200 p-1 dark:bg-stone-800"
+            className="grid grid-cols-3 gap-0.5 rounded-[9px] bg-sunk p-[3px]"
           >
             {PRINTER_TABS.map((value) => {
               const active = printer === value;
@@ -195,10 +195,10 @@ export function AdminQueuePage() {
                   aria-checked={active}
                   onClick={() => update({ printer: value })}
                   className={cn(
-                    'btn btn-sm min-h-11 rounded-xl px-2',
+                    'btn btn-sm min-h-11 rounded-[7px] px-2',
                     active
-                      ? 'bg-white text-stone-900 shadow-sm dark:bg-stone-950 dark:text-stone-100'
-                      : 'text-stone-600 hover:bg-white/50 dark:text-stone-400 dark:hover:bg-stone-900/50',
+                      ? 'bg-surface text-ink shadow-[0_1px_0_var(--line-strong)]'
+                      : 'text-ink-2 hover:bg-surface/50',
                   )}
                 >
                   <span className="truncate">{value === 'all' ? t.queue.all : t.api.printer[value]}</span>

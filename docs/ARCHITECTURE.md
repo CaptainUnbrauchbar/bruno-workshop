@@ -509,6 +509,11 @@ GET    /api/admin/inventory/status                         row counts, ID counte
   in large figures, the build plate while printing, otherwise the status) and a status light (`StatusLight`);
   the title link covers the whole ticket, the admin's quick actions sit below it. Closed jobs are plain rows. The
   notches of the stub take `--notch` (default the page ground; the detail pane on the desktop sets the surface).
+- Inventory: a filament without a photo shows as a spool in its colour (`spool` with `--c`, also the colour
+  swatches of the job form), a part as a nut; fill bars are ink, red below the minimum. Buttons that create
+  something on a page (new item, location, category) are `btn-ink`: on the desktop the rail's “New job” is
+  the accent of every screen. Segmented controls: the track `bg-sunk`, the chosen one `bg-surface` with a
+  hairline below; floating things (toasts, dropdowns) keep their shadow, everything else is flat.
 - Dark mode through the Tailwind variant `dark:` (class on `<html>`, setting System/Light/Dark).
 - The accent colour only through the accent tokens, never `amber-*`/`orange-*` directly; `warn` is for warnings
   only (wanted-by date soon, spool no longer in stock, change of printer, spool without an empty weight, QR codes

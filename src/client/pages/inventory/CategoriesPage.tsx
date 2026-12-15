@@ -78,7 +78,7 @@ export function CategoriesPage() {
         title={t.categories.title}
         subtitle={list.data ? t.categories.count(entries.length) : undefined}
         actions={
-          <Link to="/categories/new" className="btn btn-primary">
+          <Link to="/categories/new" className="btn btn-ink">
             <Plus className="size-5" aria-hidden />
             <span className="max-sm:sr-only">{t.categories.new}</span>
           </Link>

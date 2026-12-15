@@ -34,8 +34,8 @@ export const ItemCard = memo(function ItemCard({
       <Link
         to={{ pathname: `/item/${item.id}`, search }}
         className={cn(
-          'flex flex-1 gap-3 p-3 hover:bg-stone-50 dark:hover:bg-stone-800/40',
-          readOnly ? 'rounded-2xl' : 'rounded-t-2xl pb-2',
+          'flex flex-1 gap-3 p-3 hover:bg-sunk/50',
+          readOnly ? 'rounded-[10px]' : 'rounded-t-[10px] pb-2',
         )}
       >
         <ItemThumb item={item} className="size-14" />
@@ -52,7 +52,7 @@ export const ItemCard = memo(function ItemCard({
             <StockLevelGauge level={item.stock_level} />
           ) : (
             <>
-              <span className="text-2xl leading-tight font-bold tabular-nums">
+              <span className="figure text-xl leading-tight font-semibold">
                 {formatNumber(item.quantity)}
               </span>
               <span className="muted text-xs">{item.unit}</span>

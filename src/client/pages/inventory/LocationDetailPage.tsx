@@ -113,7 +113,7 @@ export function LocationDetailPage() {
         )}
 
         <div className="flex flex-wrap gap-2">
-          <Link to={`/item/new?location=${location.id}`} className="btn btn-primary">
+          <Link to={`/item/new?location=${location.id}`} className="btn btn-ink">
             <Plus className="size-5" aria-hidden />
             {t.locationDetail.addItem}
           </Link>

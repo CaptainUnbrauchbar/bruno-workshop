@@ -260,7 +260,7 @@ function ManualEntry({ onOpen }: { onOpen: (path: string) => void }) {
       <div
         role="radiogroup"
         aria-label={t.scan.kind}
-        className="grid grid-cols-2 gap-1 rounded-2xl bg-stone-200 p-1 dark:bg-stone-800"
+        className="grid grid-cols-2 gap-0.5 rounded-[9px] bg-sunk p-[3px]"
       >
         {(['item', 'location'] as const).map((k) => (
           <button
@@ -270,9 +270,9 @@ function ManualEntry({ onOpen }: { onOpen: (path: string) => void }) {
             aria-checked={kind === k}
             onClick={() => setKind(k)}
             className={cn(
-              'btn btn-sm min-h-12 rounded-xl',
+              'btn btn-sm min-h-12 rounded-[7px]',
               kind === k
-                ? 'bg-white text-stone-900 shadow-sm dark:bg-stone-950 dark:text-stone-100'
+                ? 'bg-surface text-ink shadow-[0_1px_0_var(--line-strong)]'
                 : 'text-stone-600 dark:text-stone-400',
             )}
           >

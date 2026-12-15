@@ -26,7 +26,7 @@ export function LocationsPage() {
         title={t.locationsPage.title}
         subtitle={locations ? t.locationsPage.count(locations.length) : undefined}
         actions={
-          <button type="button" className="btn btn-primary" onClick={() => setCreating(true)}>
+          <button type="button" className="btn btn-ink" onClick={() => setCreating(true)}>
             <Plus className="size-5" aria-hidden />
             <span className="max-sm:sr-only">{t.locationsPage.new}</span>
           </button>
@@ -43,7 +43,7 @@ export function LocationsPage() {
             icon={MapPinPlus}
             title={t.locationsPage.emptyTitle}
             action={
-              <button type="button" className="btn btn-primary" onClick={() => setCreating(true)}>
+              <button type="button" className="btn btn-ink" onClick={() => setCreating(true)}>
                 {t.locationsPage.emptyAction}
               </button>
             }
