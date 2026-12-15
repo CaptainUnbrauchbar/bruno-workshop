@@ -451,6 +451,18 @@ const queueCards = {
   idle: 'Drucker frei',
 } satisfies UiMessages['queueCards'];
 
+const cost = {
+  title: 'Was kostet das?',
+  weight: (grams: string) => `Modell ca. ${grams}`,
+  forRequest: (n: number) => `Für ${n} Stück`,
+  per10g: 'Preis für 10 g Filament',
+  fromModel: (n: number) => `Geschätzt aus dem Modell mit üblicher Füllung, für ${n} Stück.`,
+  noModel: 'Mit einem 3D-Modell schätzen wir das ganze Teil.',
+  sources: 'Preise: die Spulen im Vorrat, sonst typischer Marktpreis.',
+  waiting: (n: number) => (n === 1 ? '1 wartet' : `${n} warten`),
+  per10gValue: (price: string) => `${price} / 10 g`,
+} satisfies UiMessages['cost'];
+
 const materials = {
   PLA: {
     name: 'PLA',
@@ -584,19 +596,7 @@ const filament = {
   remaining: (grams: number) => `${grams} g übrig`,
   spoolFallback: 'Spule aus dem Inventar',
   spoolPhoto: (name: string) => `Foto: ${name}`,
-  priceSource: {
-    spool: 'Preis der gewählten Spule',
-    inventory: 'Preis aus dem Inventar',
-    typical: 'typischer Marktpreis',
-  },
   approx: (text: string) => `ca. ${text}`,
-  forQuantity: (n: number) => ` für ${n} Stück`,
-  per10g: (price: string) => `ca. ${price} je 10 g`,
-  smallPart: ' – ein kleines Teil wiegt 5–30 g.',
-  perKg: (price: string, source: string) => `${price}/kg (${source}). `,
-  noPrice: 'Kein Preis im Inventar hinterlegt. ',
-  estimated: 'Geschätzt aus dem Modellvolumen mit üblicher Füllung.',
-  betterEstimate: 'Mit einem STL-, 3MF- oder OBJ-Modell wird die Schätzung genauer.',
 } satisfies UiMessages['filament'];
 
 const detail = {
@@ -1280,6 +1280,7 @@ export const de = {
   queue,
   files,
   queueCards,
+  cost,
   materials,
   filament,
   detail,

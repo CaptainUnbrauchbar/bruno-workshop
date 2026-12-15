@@ -245,8 +245,12 @@ they need it. Read the section of the area you change; keep it current in the sa
   per job, `filament_deducted`).
   Price per kg from the price of the spool and `nenngewicht_g`, otherwise the typical price from `filaments.ts`.
   Without any filament item the overview says `connected: false` and the form offers its basic materials.
-  Job form: the files directly below the quantity, the filament choice below them (it estimates from the
-  models). `FilamentSelector`: material chips “No idea” (stores the code `undecided`: the admin chooses), then
+  Job form: the files directly below the quantity, the filament choice below them. What it costs stands
+  right above the submit button (`CostComparison`, design “Werkbank”): the same request in every material of
+  the choice that has a price, with a bar and the middle of the estimate from the models (without a model the
+  price of 10 g); a tap on a row chooses that material (the filament choice remounts through a `key`, so it
+  leaves “Other” or the spool list). Next to the submit button `CostSummary`: the estimate of the chosen
+  material (with a chosen spool from its price) and how many wait in that queue. `FilamentSelector`: material chips “No idea” (stores the code `undecided`: the admin chooses), then
   one chip per material value in stock (`stockMaterials`: “PETG” and “PETG Matte” separately, in the order of
   the catalogue, the base material before its variants, then unknown ones; density and fallback price from the
   base material through `findMaterial`; name, description, pros and cons from the catalog `materials[key]`, with
