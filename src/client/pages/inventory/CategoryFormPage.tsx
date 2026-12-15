@@ -310,7 +310,7 @@ function CategoryForm({ title, initial, category, itemCount }: CategoryFormProps
               <label className="flex min-h-12 cursor-pointer items-start gap-3 py-1">
                 <input
                   type="checkbox"
-                  className="mt-0.5 size-5 shrink-0 accent-accent-500"
+                  className="mt-0.5 size-5 shrink-0 accent-accent"
                   checked={state.estimate}
                   onChange={(e) => setState((s) => ({ ...s, estimate: e.target.checked }))}
                 />
@@ -357,7 +357,7 @@ function CategoryForm({ title, initial, category, itemCount }: CategoryFormProps
         {category && !fixedName && (
           <button
             type="button"
-            className="btn btn-ghost w-full text-red-700 dark:text-red-400"
+            className="btn btn-ghost w-full text-bad"
             disabled={!online}
             onClick={() => setConfirmDelete(true)}
           >
@@ -369,7 +369,7 @@ function CategoryForm({ title, initial, category, itemCount }: CategoryFormProps
 
       <div className="sticky bottom-[calc(var(--spacing-nav)+env(safe-area-inset-bottom))] z-10 border-t border-stone-200 bg-stone-100/95 px-3 py-3 backdrop-blur-md lg:bottom-0 lg:px-6 dark:border-stone-800 dark:bg-stone-950/95">
         {serverError && (
-          <p role="alert" className="mb-2 text-sm font-medium text-red-700 dark:text-red-400">
+          <p role="alert" className="mb-2 text-sm font-medium text-bad">
             {serverError}
           </p>
         )}
@@ -458,12 +458,7 @@ function FieldEditor({
         <span className="muted w-5 shrink-0 text-right text-sm tabular-nums">{index + 1}.</span>
         <span className="min-w-0 flex-1">
           <span className="block truncate font-medium">{draft.label.trim() || t.categoryForm.newField}</span>
-          <span
-            className={cn(
-              'block truncate text-xs',
-              labelError || defaultError ? 'text-red-700 dark:text-red-400' : 'muted',
-            )}
-          >
+          <span className={cn('block truncate text-xs', labelError || defaultError ? 'text-bad' : 'muted')}>
             {labelError || defaultError ? t.categoryForm.check : meta}
           </span>
         </span>
@@ -575,7 +570,7 @@ function FieldEditor({
           <label className="flex min-h-12 cursor-pointer items-center gap-3">
             <input
               type="checkbox"
-              className="size-5 shrink-0 accent-accent-500"
+              className="size-5 shrink-0 accent-accent"
               checked={inSummary}
               disabled={!inSummary && summaryFull}
               onChange={onToggleSummary}
@@ -616,7 +611,7 @@ function FieldEditor({
             </button>
             <button
               type="button"
-              className="btn btn-ghost px-2 text-red-700 dark:text-red-400"
+              className="btn btn-ghost px-2 text-bad"
               onClick={onRemove}
               aria-label={t.categoryForm.removeField}
             >

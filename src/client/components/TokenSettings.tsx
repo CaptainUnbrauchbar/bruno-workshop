@@ -114,7 +114,7 @@ export function TokenSettings() {
   return (
     <div className="card divide-y divide-stone-200 dark:divide-stone-800">
       <div className="flex min-h-16 items-center gap-3 px-4 py-3">
-        <Bot className="size-5 shrink-0 text-accent-600 dark:text-accent-400" aria-hidden />
+        <Bot className="size-5 shrink-0 text-accent-ink" aria-hidden />
         <span className="min-w-0 flex-1">
           <span className="block font-medium">{t.tokens.title}</span>
           <span className="muted block text-xs">{t.tokens.intro}</span>

@@ -37,7 +37,7 @@ function UserRow({ user, isSelf, onOpen }: { user: User; isSelf: boolean; onOpen
             <span className="truncate font-semibold">{user.name}</span>
             {isSelf && <span className="muted text-xs">{t.users.you}</span>}
             {user.role === 'admin' && (
-              <span className="badge bg-accent-100 text-accent-900 dark:bg-accent-950 dark:text-accent-200">
+              <span className="badge bg-accent-soft text-accent-ink">
                 <ShieldCheck className="size-3.5" aria-hidden />
                 {t.common.admin}
               </span>

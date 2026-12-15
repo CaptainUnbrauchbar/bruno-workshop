@@ -221,10 +221,7 @@ export function FilePicker({
                     className={cn('size-10 rounded-lg object-cover', removed && 'opacity-40')}
                   />
                 ) : (
-                  <FileKindIcon
-                    kind={file.kind}
-                    className="size-6 shrink-0 text-accent-600 dark:text-accent-400"
-                  />
+                  <FileKindIcon kind={file.kind} className="size-6 shrink-0 text-accent-ink" />
                 )}
                 <span className={cn('min-w-0 flex-1', removed && 'line-through opacity-60')}>
                   <span className="block truncate text-sm font-medium">{file.filename}</span>
@@ -272,10 +269,7 @@ export function FilePicker({
               {file.kind === 'image' ? (
                 <Thumbnail blob={file.blob} />
               ) : (
-                <FileKindIcon
-                  kind={file.kind}
-                  className="size-6 shrink-0 text-accent-600 dark:text-accent-400"
-                />
+                <FileKindIcon kind={file.kind} className="size-6 shrink-0 text-accent-ink" />
               )}
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-sm font-medium">{file.name}</span>

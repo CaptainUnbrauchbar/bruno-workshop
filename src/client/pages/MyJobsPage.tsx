@@ -50,10 +50,7 @@ export function MyJobsPage() {
     content = (
       <>
         {readyCount > 0 && (
-          <div
-            role="status"
-            className="flex items-center gap-3 rounded-2xl bg-emerald-100 p-3 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200"
-          >
+          <div role="status" className="flex items-center gap-3 rounded-[10px] bg-ok-soft p-3 text-ink">
             <PackageCheck className="size-6 shrink-0" aria-hidden />
             <p className="text-sm font-medium">{t.myJobs.ready(readyCount)}</p>
           </div>

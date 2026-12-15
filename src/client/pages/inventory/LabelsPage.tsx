@@ -161,11 +161,7 @@ function EdgeOffsetField({
         />
         <span className="muted text-sm">mm</span>
       </div>
-      {!valid && (
-        <p className="text-sm text-red-700 dark:text-red-400">
-          {t.labels.edgeOffsetInvalid(MAX_EDGE_OFFSET)}
-        </p>
-      )}
+      {!valid && <p className="text-sm text-bad">{t.labels.edgeOffsetInvalid(MAX_EDGE_OFFSET)}</p>}
       <button
         type="button"
         role="switch"
@@ -180,7 +176,7 @@ function EdgeOffsetField({
         <span
           className={cn(
             'relative h-7 w-12 shrink-0 rounded-full transition',
-            centered ? 'bg-accent-400' : 'bg-stone-300 dark:bg-stone-700',
+            centered ? 'bg-accent' : 'bg-stone-300 dark:bg-stone-700',
           )}
           aria-hidden
         >
@@ -618,7 +614,7 @@ export function LabelsPage() {
                     className={cn(
                       'flex min-h-14 w-full items-center gap-3 rounded-2xl border-2 px-3 py-2 text-left',
                       f.id === format.id
-                        ? 'border-accent-400 bg-accent-50 dark:bg-accent-950/40'
+                        ? 'border-accent bg-accent-soft'
                         : 'border-stone-200 dark:border-stone-700',
                     )}
                   >
@@ -626,9 +622,7 @@ export function LabelsPage() {
                       <span className="block font-semibold">{t.labels.formats[f.id].name}</span>
                       <span className="muted block text-xs">{t.labels.formats[f.id].description}</span>
                     </span>
-                    {f.id === format.id && (
-                      <Check className="size-5 text-accent-600 dark:text-accent-400" aria-hidden />
-                    )}
+                    {f.id === format.id && <Check className="size-5 text-accent-ink" aria-hidden />}
                   </button>
                 ))}
               </div>
@@ -662,7 +656,7 @@ export function LabelsPage() {
                         i < start
                           ? 'border-stone-200 bg-stone-200 dark:border-stone-700 dark:bg-stone-700'
                           : 'border-stone-300 dark:border-stone-600',
-                        i === Math.min(start, perPage - 1) && 'border-accent-500 bg-accent-400',
+                        i === Math.min(start, perPage - 1) && 'border-accent bg-accent',
                       )}
                     />
                   ))}
@@ -739,10 +733,7 @@ export function LabelsPage() {
           {/* min-w-0: the preview is as wide as its zoom makes it; without it a narrow phone scrolls sideways. */}
           <div className="min-w-0 space-y-4">
             {isLocalBase(base) && (
-              <p
-                role="alert"
-                className="flex gap-2 rounded-2xl bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-950/50 dark:text-amber-200"
-              >
+              <p role="alert" className="flex gap-2 rounded-lg bg-warn-soft p-3 text-sm text-ink">
                 <TriangleExclamationPoint className="size-5 shrink-0" aria-hidden />
                 <span>
                   {t.labels.localWarning[0]}
@@ -821,7 +812,7 @@ function CheckRow({
       <label className="flex min-h-12 cursor-pointer items-center gap-3 rounded-xl px-2 hover:bg-stone-100 dark:hover:bg-stone-800">
         <input
           type="checkbox"
-          className="size-5 shrink-0 accent-accent-500"
+          className="size-5 shrink-0 accent-accent"
           checked={checked}
           onChange={onToggle}
         />

@@ -22,7 +22,7 @@ export function QueueSummaryCards({
         return (
           <div key={printer} className="card flex items-center gap-3 p-3">
             <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-stone-100 dark:bg-stone-800">
-              <Icon className="size-5 text-accent-600 dark:text-accent-400" aria-hidden />
+              <Icon className="size-5 text-accent-ink" aria-hidden />
             </span>
             <div className="min-w-0">
               <p className="muted truncate text-xs font-medium">{t.api.printer[printer]}</p>

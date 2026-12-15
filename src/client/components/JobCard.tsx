@@ -109,7 +109,7 @@ export const JobCard = memo(function JobCard({
       className={cn(
         'card flex flex-col overflow-hidden',
         done && 'ring-2 ring-emerald-400/70 dark:ring-emerald-600/70',
-        selected && 'ring-2 ring-accent-400 dark:ring-accent-400',
+        selected && 'ring-2 ring-accent',
         (job.status === 'picked_up' || job.status === 'rejected') && 'opacity-80',
       )}
       aria-current={selected ? 'true' : undefined}

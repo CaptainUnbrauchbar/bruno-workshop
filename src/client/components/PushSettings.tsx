@@ -42,10 +42,7 @@ export function PushSettings({ isAdmin }: { isAdmin: boolean }) {
   return (
     <div className="card divide-y divide-stone-200 dark:divide-stone-800">
       <div className="flex min-h-16 items-center gap-3 px-4 py-3">
-        <Icon
-          className={cn('size-5 shrink-0', on ? 'text-accent-600 dark:text-accent-400' : 'muted')}
-          aria-hidden
-        />
+        <Icon className={cn('size-5 shrink-0', on ? 'text-accent-ink' : 'muted')} aria-hidden />
         <span className="min-w-0 flex-1">
           <span className="block font-medium">{t.push.title}</span>
           <span className="muted block text-xs">
@@ -63,7 +60,7 @@ export function PushSettings({ isAdmin }: { isAdmin: boolean }) {
             onClick={() => void toggle()}
             className={cn(
               'relative inline-flex h-8 w-14 shrink-0 items-center rounded-full transition',
-              on ? 'bg-accent-500' : 'bg-stone-300 dark:bg-stone-700',
+              on ? 'bg-accent' : 'bg-stone-300 dark:bg-stone-700',
             )}
           >
             <span
@@ -113,9 +110,9 @@ export function PushBanner() {
   return (
     <div className="card flex items-start gap-3 p-3" role="note">
       {state === 'ios-install' ? (
-        <Share className="mt-0.5 size-5 shrink-0 text-accent-600 dark:text-accent-400" aria-hidden />
+        <Share className="mt-0.5 size-5 shrink-0 text-accent-ink" aria-hidden />
       ) : (
-        <BellRing className="mt-0.5 size-5 shrink-0 text-accent-600 dark:text-accent-400" aria-hidden />
+        <BellRing className="mt-0.5 size-5 shrink-0 text-accent-ink" aria-hidden />
       )}
       <div className="min-w-0 flex-1">
         <p className="text-sm font-medium">

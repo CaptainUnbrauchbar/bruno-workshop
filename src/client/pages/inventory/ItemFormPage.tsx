@@ -480,7 +480,7 @@ function ItemForm({ mode, title, back, initial, original }: ItemFormProps) {
               {(photo || existingPhoto) && (
                 <button
                   type="button"
-                  className="btn btn-ghost btn-sm w-full text-red-700 dark:text-red-400"
+                  className="btn btn-ghost btn-sm w-full text-bad"
                   onClick={() => {
                     setPhoto(null);
                     setRemovePhoto(true);
@@ -762,7 +762,7 @@ function ItemForm({ mode, title, back, initial, original }: ItemFormProps) {
 
       <div className="sticky bottom-[calc(var(--spacing-nav)+env(safe-area-inset-bottom))] z-10 border-t border-stone-200 bg-stone-100/95 px-3 py-3 backdrop-blur-md lg:bottom-0 lg:px-6 dark:border-stone-800 dark:bg-stone-950/95">
         {serverError && (
-          <p role="alert" className="mb-2 text-sm font-medium text-red-700 dark:text-red-400">
+          <p role="alert" className="mb-2 text-sm font-medium text-bad">
             {serverError}
           </p>
         )}

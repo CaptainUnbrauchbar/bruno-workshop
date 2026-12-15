@@ -486,11 +486,22 @@ GET    /api/admin/inventory/status                         row counts, ID counte
   below `<body>` and stops `submit` – otherwise the form of a sheet sits inside the form of the page, and the
   browser submits it natively (the page reloads, nothing is saved). Focus in a dialog through `data-autofocus`
   (React does not write `autoFocus` into the DOM).
+- **Design “Werkbank”** (`docs/DESIGN.md` in the umbrella repo `bye-bye-bambu`: colours, type, building blocks,
+  screens). The fonts come from npm (`@fontsource-variable`: Figtree for text, Sora for headings `font-display`,
+  Martian Mono for figures and labels `font-mono`, imported in `main.tsx`); the service worker precaches their
+  Latin subsets. Flat surfaces with hairlines, no shadows; at most one `btn-primary` per screen.
+- Colours through the tokens of `index.css`, which follow the mode by themselves: `bg-ground` (page),
+  `bg-surface` (cards), `bg-sunk`, `border-line`/`line-strong`, `text-ink`/`ink-2`/`muted`, `ok`/`warn`/`bad`
+  (each with `-soft`), `rail` for the dark navigation, and the accent as `bg-accent` (white text on it),
+  `text-accent-ink` (as text) and `bg-accent-soft`. The Tailwind scale `stone-*` is mapped onto the same palette
+  in both modes (neutral light, green-black dark), so existing `stone-*`/`dark:stone-*` pairs still fit; new code
+  takes the tokens. Labels in capitals with `lbl`, figures with `figure`, status lights with `led led-<status>`.
 - Dark mode through the Tailwind variant `dark:` (class on `<html>`, setting System/Light/Dark).
-- The accent colour only as `accent-*`, never `amber-*` directly; `amber` is for warnings only (wanted-by date
-  soon, spool no longer in stock, change of printer, spool without an empty weight, QR codes that point to a
-  local address). The one documented exception: “Medium” of the estimated stock in the inventory, a traffic
-  light together with red and green. Main action `btn-primary`, quick actions discreetly with `btn-tonal`.
+- The accent colour only through the accent tokens, never `amber-*`/`orange-*` directly; `warn` is for warnings
+  only (wanted-by date soon, spool no longer in stock, change of printer, spool without an empty weight, QR codes
+  that point to a local address). The one documented exception: “Medium” of the estimated stock in the
+  inventory, a traffic light together with red and green. Main action `btn-primary`, a second main action
+  `btn-ink`, quick actions discreetly with `btn-tonal`, outlined `btn-secondary`, cancel `btn-danger-line`.
 - No secrets in the repo (`.dev.vars` is ignored, `.dev.vars.example` is checked in). No personal names, account
   names or addresses of real instances in docs and examples.
 - API tests call the Worker directly with `createExecutionContext` and wait for `waitUntil`; they intercept

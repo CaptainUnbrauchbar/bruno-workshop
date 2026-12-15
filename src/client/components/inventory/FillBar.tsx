@@ -51,7 +51,7 @@ export function FillBar({ quantity, attributes, low = false, size = 'sm', classN
       <span
         className={cn(
           'shrink-0 text-sm font-semibold tabular-nums',
-          low ? 'text-red-700 dark:text-red-400' : 'text-stone-700 dark:text-stone-300',
+          low ? 'text-bad' : 'text-stone-700 dark:text-stone-300',
         )}
       >
         {percentText === null ? `${grams} g` : t.fill.percent(percentText)}

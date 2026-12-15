@@ -254,7 +254,7 @@ function ManualEntry({ onOpen }: { onOpen: (path: string) => void }) {
   return (
     <form onSubmit={submit} className="card space-y-3 p-4" noValidate>
       <label htmlFor={inputId} className="flex items-center gap-2 font-semibold">
-        <Hash className="size-5 text-accent-600 dark:text-accent-400" aria-hidden />
+        <Hash className="size-5 text-accent-ink" aria-hidden />
         {t.scan.enterNumber}
       </label>
       <div

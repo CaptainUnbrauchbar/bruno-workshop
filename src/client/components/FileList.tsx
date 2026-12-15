@@ -64,10 +64,7 @@ export function FileList({ files, color }: { files: JobFile[]; color?: string | 
                 download={file.filename}
                 className="flex min-h-14 min-w-0 flex-1 items-center gap-3 py-2 pr-2 pl-4 hover:bg-stone-50 dark:hover:bg-stone-800/40"
               >
-                <FileKindIcon
-                  kind={file.kind}
-                  className="size-6 shrink-0 text-accent-600 dark:text-accent-400"
-                />
+                <FileKindIcon kind={file.kind} className="size-6 shrink-0 text-accent-ink" />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-medium">{file.filename}</span>
                   <span className="muted block text-xs">{fileDetails(file)}</span>
@@ -82,7 +79,7 @@ export function FileList({ files, color }: { files: JobFile[]; color?: string | 
                   aria-label={t.files.previewOf(file.filename)}
                   title={t.files.preview}
                 >
-                  <Box className="size-5 text-accent-600 dark:text-accent-400" />
+                  <Box className="size-5 text-accent-ink" />
                 </button>
               )}
             </li>

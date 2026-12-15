@@ -36,7 +36,7 @@ function StatusRow({ event }: { event: JobEvent }) {
         </span>
       </p>
       {event.body && (
-        <p className="max-w-[85%] rounded-2xl bg-accent-100 px-3.5 py-2 text-sm break-words whitespace-pre-wrap text-accent-950 dark:bg-accent-950/60 dark:text-accent-100">
+        <p className="max-w-[85%] rounded-2xl bg-accent-soft px-3.5 py-2 text-sm break-words whitespace-pre-wrap text-ink">
           {event.body}
         </p>
       )}
@@ -63,7 +63,7 @@ function CommentRow({
           className={cn(
             'rounded-2xl px-3.5 py-2 text-sm break-words whitespace-pre-wrap',
             own
-              ? 'rounded-br-md bg-accent-500 text-stone-950'
+              ? 'rounded-br-md bg-accent text-white'
               : 'rounded-bl-md bg-white ring-1 ring-stone-200 dark:bg-stone-800 dark:ring-stone-700',
           )}
         >
@@ -141,9 +141,7 @@ export function ActivityThread({ job, user }: { job: Job; user: SessionUser }) {
             <LoaderCircle className="size-5 animate-spin" aria-label={t.activity.loading} />
           </li>
         )}
-        {isError && (
-          <li className="text-center text-sm text-red-700 dark:text-red-400">{t.activity.loadFailed}</li>
-        )}
+        {isError && <li className="text-center text-sm text-bad">{t.activity.loadFailed}</li>}
         {events?.map((event) =>
           event.kind === 'status' ? (
             <StatusRow key={event.id} event={event} />
@@ -186,7 +184,7 @@ export function ActivityThread({ job, user }: { job: Job; user: SessionUser }) {
           }}
           disabled={add.isPending}
         />
-        {add.isError && <p className="text-sm text-red-700 dark:text-red-400">{errorMessage(add.error)}</p>}
+        {add.isError && <p className="text-sm text-bad">{errorMessage(add.error)}</p>}
         <div className="flex items-center justify-between gap-2">
           <p className="muted text-xs">
             {isOwner ? t.activity.notifiesAdmin : t.activity.notifiesUser(job.user_name)}

@@ -184,10 +184,7 @@ function Sidebar({ items, pathname, user }: { items: NavItem[]; pathname: string
                         : 'text-stone-600 hover:bg-stone-50 dark:text-stone-400 dark:hover:bg-stone-800/50',
                     )}
                   >
-                    <Icon
-                      className={cn('size-5', active && 'text-accent-600 dark:text-accent-400')}
-                      aria-hidden
-                    />
+                    <Icon className={cn('size-5', active && 'text-accent-ink')} aria-hidden />
                     <span className="flex-1">{longLabel ?? label}</span>
                     <CountBadge count={badge} />
                   </Link>

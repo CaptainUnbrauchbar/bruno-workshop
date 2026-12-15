@@ -71,7 +71,7 @@ export function PhotoSheet({ item, open, onClose }: { item: Item; open: boolean;
             {item.image_key && (
               <button
                 type="button"
-                className="btn btn-ghost w-full text-red-700 dark:text-red-400"
+                className="btn btn-ghost w-full text-bad"
                 disabled={!online || remove.isPending}
                 title={online ? undefined : t.common.offlineHint}
                 onClick={() =>

@@ -90,7 +90,7 @@ function CostBox({
   const forQuantity = quantity > 1 ? t.filament.forQuantity(quantity) : '';
   return (
     <div className="flex gap-2 rounded-xl bg-stone-100 p-3 text-sm dark:bg-stone-800/70">
-      <Coins className="mt-0.5 size-4 shrink-0 text-accent-600 dark:text-accent-400" aria-hidden />
+      <Coins className="mt-0.5 size-4 shrink-0 text-accent-ink" aria-hidden />
       <div>
         {estimate ? (
           <p>
@@ -289,9 +289,7 @@ export function FilamentSelector({ value, onChange, volumeCm3, quantity }: Filam
             {t.filament.undecidedHint(adminName())}
           </p>
         )}
-        {missing && !picking && (
-          <p className="mt-2 text-xs text-amber-700 dark:text-amber-400">{t.filament.missing}</p>
-        )}
+        {missing && !picking && <p className="mt-2 text-xs text-warn">{t.filament.missing}</p>}
         {overview && !overview.connected && overview.error && (
           <p className="muted mt-2 flex items-center gap-1.5 text-xs">
             <CircleAlert className="size-3.5 shrink-0" aria-hidden />
@@ -391,10 +389,7 @@ function MaterialCard({ option, children }: { option: MaterialOption; children: 
           <ul className="space-y-1 text-sm" aria-label={t.filament.pros}>
             {pros.map((pro) => (
               <li key={pro} className="flex gap-2">
-                <ThumbsUp
-                  className="mt-0.5 size-4 shrink-0 text-emerald-600 dark:text-emerald-400"
-                  aria-hidden
-                />
+                <ThumbsUp className="mt-0.5 size-4 shrink-0 text-ok" aria-hidden />
                 {pro}
               </li>
             ))}
@@ -402,7 +397,7 @@ function MaterialCard({ option, children }: { option: MaterialOption; children: 
           <ul className="space-y-1 text-sm" aria-label={t.filament.cons}>
             {texts.cons.map((con) => (
               <li key={con} className="flex gap-2">
-                <ThumbsDown className="mt-0.5 size-4 shrink-0 text-red-600 dark:text-red-400" aria-hidden />
+                <ThumbsDown className="mt-0.5 size-4 shrink-0 text-bad" aria-hidden />
                 {con}
               </li>
             ))}

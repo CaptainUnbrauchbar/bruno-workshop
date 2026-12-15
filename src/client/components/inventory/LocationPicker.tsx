@@ -81,9 +81,7 @@ export function LocationPicker({ id, value, onChange }: LocationPickerProps) {
                 onClick={() => pick(null)}
               >
                 <span className="muted flex-1 italic">{t.item.noLocation}</span>
-                {value === null && (
-                  <Check className="size-5 text-accent-600 dark:text-accent-400" aria-hidden />
-                )}
+                {value === null && <Check className="size-5 text-accent-ink" aria-hidden />}
               </button>
             </li>
           )}
@@ -101,9 +99,7 @@ export function LocationPicker({ id, value, onChange }: LocationPickerProps) {
                     <span className="muted block truncate text-xs">{l.path}</span>
                   )}
                 </span>
-                {value === l.id && (
-                  <Check className="size-5 shrink-0 text-accent-600 dark:text-accent-400" aria-hidden />
-                )}
+                {value === l.id && <Check className="size-5 shrink-0 text-accent-ink" aria-hidden />}
               </button>
             </li>
           ))}

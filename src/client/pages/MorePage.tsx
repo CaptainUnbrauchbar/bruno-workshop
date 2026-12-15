@@ -48,7 +48,7 @@ export function MorePage() {
   const [maintenanceOpen, setMaintenanceOpen] = useState(false);
   const rowClass =
     'flex min-h-14 w-full items-center gap-3 px-4 text-left hover:bg-stone-50 dark:hover:bg-stone-800/40';
-  const iconClass = 'size-5 text-accent-600 dark:text-accent-400';
+  const iconClass = 'size-5 text-accent-ink';
 
   return (
     <div className="mx-auto max-w-2xl">
@@ -98,7 +98,7 @@ export function MorePage() {
                 logout.mutate(undefined, { onSettled: () => void navigate('/login', { replace: true }) })
               }
             >
-              <LogOut className="size-5 text-red-600 dark:text-red-400" aria-hidden />
+              <LogOut className="size-5 text-bad" aria-hidden />
               <span className="flex-1">
                 <span className="block font-medium">{t.more.logout}</span>
                 <span className="muted block text-xs">{t.more.logoutHint}</span>

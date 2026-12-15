@@ -23,7 +23,7 @@ function ToastView({ toast }: { toast: Toast }) {
       className={cn(
         'pointer-events-auto flex min-h-12 items-center gap-2 rounded-2xl py-1.5 pr-1.5 pl-3.5 text-sm shadow-lg',
         toast.tone === 'error'
-          ? 'bg-red-700 text-white'
+          ? 'bg-(--bad-fill) text-white'
           : 'bg-stone-900 text-stone-50 dark:bg-stone-100 dark:text-stone-900',
       )}
     >

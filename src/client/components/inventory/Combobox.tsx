@@ -125,7 +125,7 @@ export function Combobox({
                 className={cn(
                   'flex min-h-12 cursor-pointer items-center px-4',
                   i === active && 'bg-stone-100 dark:bg-stone-800',
-                  selected && 'font-semibold text-accent-700 dark:text-accent-400',
+                  selected && 'font-semibold text-accent-ink',
                 )}
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => pick(option)}

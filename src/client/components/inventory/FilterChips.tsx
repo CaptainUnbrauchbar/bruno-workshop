@@ -40,7 +40,7 @@ function OptionButton({
       )}
     >
       <span className="min-w-0 flex-1">{children}</span>
-      {selected && <Check className="size-5 text-accent-600 dark:text-accent-400" aria-hidden />}
+      {selected && <Check className="size-5 text-accent-ink" aria-hidden />}
     </button>
   );
 }
@@ -76,9 +76,7 @@ export function FilterChips({ query, lowCount, categories, types, onChange }: Fi
               <span
                 className={cn(
                   'rounded-full px-1.5 text-xs font-bold tabular-nums',
-                  query.filter === 'low'
-                    ? 'bg-stone-950/15'
-                    : 'bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300',
+                  query.filter === 'low' ? 'bg-stone-950/15' : 'bg-bad-soft text-bad',
                 )}
               >
                 {formatNumber(lowCount)}

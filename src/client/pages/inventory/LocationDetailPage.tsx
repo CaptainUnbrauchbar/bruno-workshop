@@ -127,7 +127,7 @@ export function LocationDetailPage() {
           </Link>
           <button
             type="button"
-            className="btn btn-secondary text-red-700 dark:text-red-400"
+            className="btn btn-secondary text-bad"
             onClick={() => setSheet('delete')}
             disabled={!online}
             title={online ? undefined : t.common.offlineHint}
@@ -179,7 +179,7 @@ export function LocationDetailPage() {
               <label className="flex min-h-12 cursor-pointer items-center gap-2 text-sm font-medium">
                 <input
                   type="checkbox"
-                  className="size-5 accent-accent-500"
+                  className="size-5 accent-accent"
                   checked={recursive}
                   onChange={(e) => setRecursive(e.target.checked)}
                 />
