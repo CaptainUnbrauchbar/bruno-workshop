@@ -93,6 +93,14 @@ const jobs = {
   place: (position: number) => `Platz ${position}`,
   placeOf: (position: number, total: number) => `Platz ${position} von ${total}`,
   placeShort: 'Platz',
+  ofTotal: (total: number) => `von ${total}`,
+  stub: {
+    queued: 'Wartet',
+    printing: 'Druckt',
+    done: 'Fertig',
+    picked_up: 'Abgeholt',
+    rejected: 'Abgelehnt',
+  },
   printingNow: 'Wird gerade gedruckt',
   readyNow: 'Fertig – bereit zum Abholen',
   sentence: (p: {

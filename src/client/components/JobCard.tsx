@@ -1,18 +1,31 @@
-// Card of a job in the lists. Admins get quick actions (next status, moving).
+// A job in the lists: an open one as a queue ticket (stub with the place, status light), a closed one as a plain
+// row. Admins get quick actions (next status, moving). The title link covers the whole ticket.
 
-import { ArrowDown, ArrowUp, ChevronRight, LoaderCircle, MessageSquare, Paperclip, User } from 'lucide-react';
+import {
+  ArrowDown,
+  ArrowUp,
+  Check,
+  ChevronRight,
+  LoaderCircle,
+  MessageSquare,
+  PackageCheck,
+  Paperclip,
+  Play,
+  User,
+  type LucideIcon,
+} from 'lucide-react';
 import { memo } from 'react';
 import { Link } from 'react-router';
-import { fileUrl, nextStatus } from '../../shared/jobs';
+import { fileUrl, nextStatus, type JobStatus } from '../../shared/jobs';
 import type { Job, QueueSummary } from '../../shared/schemas';
 import { useAdminUpdateJob, useMoveJob } from '../api/queries';
 import { useT } from '../i18n';
 import { cn } from '../lib/cn';
 import { formatRelative } from '../lib/format';
-import { positionText } from '../lib/jobs';
+import { displayColor, displayMaterial } from '../lib/jobs';
 import { useOnline } from '../lib/online';
 import { toast } from '../lib/toast';
-import { ApiLabel, DueLabel, PositionBox, PrinterLabel, STATUS_ICONS } from './JobBadges';
+import { ApiLabel, DueLabel, PrinterLabel, StatusLight, TicketStub } from './JobBadges';
 
 interface JobCardProps {
   job: Job;
@@ -29,18 +42,25 @@ interface JobCardProps {
   isLast?: boolean;
 }
 
+/** Icon of the quick action that leads to this status. */
+const NEXT_ICONS: Partial<Record<JobStatus, LucideIcon>> = {
+  printing: Play,
+  done: Check,
+  picked_up: PackageCheck,
+};
+
 function AdminActions({ job, isFirst, isLast }: { job: Job; isFirst?: boolean; isLast?: boolean }) {
   const t = useT();
   const update = useAdminUpdateJob();
   const move = useMoveJob();
   const online = useOnline();
   const next = nextStatus(job.status);
-  const NextIcon = next ? STATUS_ICONS[next] : null;
+  const NextIcon = next ? NEXT_ICONS[next] : null;
   const busy = update.isPending || move.isPending;
   const title = online ? undefined : t.common.offlineHint;
 
   return (
-    <div className="flex items-center gap-2 border-t border-stone-200 px-3 py-2 dark:border-stone-800">
+    <div className="relative flex items-center gap-2 border-t border-line px-3 py-2">
       {next && NextIcon && (
         <button
           type="button"
@@ -103,70 +123,105 @@ export const JobCard = memo(function JobCard({
   const t = useT();
   const thumb = job.files.find((f) => f.kind === 'image' && !f.deleted_at);
   const liveFiles = job.files.filter((f) => !f.deleted_at).length;
-  const done = job.status === 'done';
+  const material =
+    job.printer === '3d'
+      ? [job.material && displayMaterial(job.material, t), job.color && displayColor(job.color, t)]
+          .filter(Boolean)
+          .join(' · ')
+      : '';
+
+  if (job.status === 'picked_up' || job.status === 'rejected') {
+    return (
+      <article className={cn('card overflow-hidden', selected && 'ring-2 ring-accent')}>
+        <Link
+          to={to}
+          aria-current={selected ? 'true' : undefined}
+          className="flex min-h-15 items-center gap-3 px-4 py-2.5 hover:bg-sunk/50"
+        >
+          <span className="flex min-w-0 flex-1 flex-col gap-1">
+            <span className="truncate font-medium">{job.title}</span>
+            <StatusLight status={job.status} />
+          </span>
+          {showOwner && <span className="muted shrink-0 text-sm">{job.user_name}</span>}
+          <span className="figure muted shrink-0 text-xs">{formatRelative(job.status_changed_at)}</span>
+          <ChevronRight className="muted size-5 shrink-0" aria-hidden />
+        </Link>
+      </article>
+    );
+  }
+
   return (
     <article
       className={cn(
-        'card flex flex-col overflow-hidden',
-        done && 'ring-2 ring-emerald-400/70 dark:ring-emerald-600/70',
+        'ticket relative transition-colors hover:border-line-strong has-[a:focus-visible]:ring-2 has-[a:focus-visible]:ring-accent',
+        job.status === 'printing' && 'border-[color-mix(in_oklab,var(--accent)_45%,var(--line))]',
+        job.status === 'done' && 'border-ok/60',
         selected && 'ring-2 ring-accent',
-        (job.status === 'picked_up' || job.status === 'rejected') && 'opacity-80',
       )}
-      aria-current={selected ? 'true' : undefined}
     >
-      <Link to={to} className="flex flex-1 gap-3 p-3 hover:bg-stone-50 dark:hover:bg-stone-800/40">
-        <PositionBox job={job} className="size-14" />
-        <div className="min-w-0 flex-1">
-          <h3 className="line-clamp-2 leading-snug font-semibold break-words hyphens-auto">{job.title}</h3>
-          <p className="muted mt-0.5 text-sm">{positionText(job, queues, t)}</p>
-          <div className="muted mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
-            {showOwner && (
-              <span className="inline-flex items-center gap-1 font-semibold text-stone-700 dark:text-stone-300">
-                <User className="size-3.5" aria-hidden />
-                {job.user_name}
-              </span>
-            )}
-            <PrinterLabel printer={job.printer} />
-            {job.via_api && <ApiLabel />}
-            {job.quantity > 1 && <span className="font-semibold">× {job.quantity}</span>}
-            {liveFiles > 0 && (
-              <span className="inline-flex items-center gap-1">
-                <Paperclip className="size-3.5" aria-hidden />
-                {liveFiles}
-              </span>
-            )}
-            <DueLabel job={job} />
-            {job.unread_count > 0 ? (
-              <span className="inline-flex items-center gap-1 rounded-full bg-accent-400 px-2 py-0.5 font-semibold text-stone-950">
-                <MessageSquare className="size-3.5" aria-hidden />
-                {t.jobs.newMessages(job.unread_count)}
-              </span>
-            ) : (
-              job.comment_count > 0 && (
-                <span className="inline-flex items-center gap-1">
-                  <MessageSquare className="size-3.5" aria-hidden />
-                  {job.comment_count}
+      <TicketStub job={job} queues={queues} />
+      <div className="flex min-w-0 flex-1 flex-col">
+        <div className="flex flex-1 gap-3 py-3 pr-3 pl-3.5">
+          <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+            <StatusLight status={job.status} />
+            <h3 className="line-clamp-2 leading-snug font-semibold break-words hyphens-auto">
+              <Link
+                to={to}
+                aria-current={selected ? 'true' : undefined}
+                className="after:absolute after:inset-0 after:content-[''] focus-visible:outline-none"
+              >
+                {job.title}
+              </Link>
+            </h3>
+            <div className="muted flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px]">
+              {showOwner && (
+                <span className="inline-flex items-center gap-1 font-semibold text-ink-2">
+                  <User className="size-3.5" aria-hidden />
+                  {job.user_name}
                 </span>
-              )
+              )}
+              <PrinterLabel printer={job.printer} />
+              {material && <span>{material}</span>}
+              {job.via_api && <ApiLabel />}
+              {job.quantity > 1 && <span className="figure font-semibold">× {job.quantity}</span>}
+              {liveFiles > 0 && (
+                <span className="inline-flex items-center gap-1">
+                  <Paperclip className="size-3.5" aria-hidden />
+                  {liveFiles}
+                </span>
+              )}
+              <DueLabel job={job} />
+              {job.unread_count > 0 ? (
+                <span className="inline-flex items-center gap-1 rounded-full bg-accent-soft px-2 py-0.5 font-semibold text-accent-ink">
+                  <MessageSquare className="size-3.5" aria-hidden />
+                  {t.jobs.newMessages(job.unread_count)}
+                </span>
+              ) : (
+                job.comment_count > 0 && (
+                  <span className="inline-flex items-center gap-1">
+                    <MessageSquare className="size-3.5" aria-hidden />
+                    {job.comment_count}
+                  </span>
+                )
+              )}
+              <span>{formatRelative(job.created_at)}</span>
+            </div>
+          </div>
+          <div className="flex shrink-0 flex-col items-end justify-between gap-2">
+            {thumb && (
+              <img
+                src={fileUrl(thumb)}
+                alt=""
+                loading="lazy"
+                decoding="async"
+                className="size-12 rounded-lg bg-sunk object-cover"
+              />
             )}
-            <span>{formatRelative(job.created_at)}</span>
+            <ChevronRight className="muted mt-auto size-5" aria-hidden />
           </div>
         </div>
-        {/* The status is already in the left box and the text below; the right has only photo and arrow. */}
-        <div className="flex shrink-0 flex-col items-end justify-between gap-2">
-          {thumb && (
-            <img
-              src={fileUrl(thumb)}
-              alt=""
-              loading="lazy"
-              decoding="async"
-              className="size-12 rounded-lg bg-stone-200 object-cover dark:bg-stone-800"
-            />
-          )}
-          <ChevronRight className="muted mt-auto size-5" aria-hidden />
-        </div>
-      </Link>
-      {adminActions && <AdminActions job={job} isFirst={isFirst} isLast={isLast} />}
+        {adminActions && <AdminActions job={job} isFirst={isFirst} isLast={isLast} />}
+      </div>
     </article>
   );
 });

@@ -345,6 +345,67 @@
   }
 }
 
+/* Queue ticket: a card with a stub on the left behind a dashed perforation with two notches (the notches take the
+   colour behind the ticket: --notch, by default the page ground). */
+@layer components {
+  .ticket {
+    @apply flex overflow-hidden rounded-[10px] border border-line bg-surface;
+  }
+  .ticket-stub {
+    @apply relative flex w-[72px] shrink-0 flex-col items-center justify-center gap-0.5 border-r-[1.5px]
+      border-dashed border-line-strong px-1 py-3 text-center;
+  }
+  .ticket-stub::before,
+  .ticket-stub::after {
+    content: '';
+    @apply absolute -right-[9px] size-4 rounded-full border border-line;
+    background: var(--notch, var(--ground));
+  }
+  .ticket-stub::before {
+    top: -9px;
+    clip-path: inset(50% 0 0 0);
+  }
+  .ticket-stub::after {
+    bottom: -9px;
+    clip-path: inset(0 0 50% 0);
+  }
+  /* The place in the queue, in large figures. */
+  .place {
+    @apply font-mono text-[28px] leading-none font-semibold tracking-[-0.02em] text-accent-ink tabular-nums;
+    font-stretch: 87.5%;
+  }
+  /* Build plate: fills with layer lines while a request prints (--p: height). */
+  .plate {
+    @apply relative h-[34px] w-10 overflow-hidden border-b-[3px] border-ink-2;
+  }
+  .plate > i {
+    @apply absolute inset-x-[5px] bottom-0;
+    height: var(--p, 60%);
+    background: repeating-linear-gradient(to top, var(--accent) 0 2px, transparent 2px 4px);
+  }
+  .plate-run > i {
+    animation: plate-build 4s steps(12) infinite;
+  }
+  /* Progress in layers: a track with accent segments (--p: width). */
+  .layer-bar {
+    @apply h-2.5 overflow-hidden rounded-[2px] bg-sunk;
+  }
+  .layer-bar > i {
+    @apply block h-full;
+    width: var(--p, 50%);
+    background: repeating-linear-gradient(90deg, var(--accent) 0 4px, transparent 4px 6px);
+  }
+}
+
+@keyframes plate-build {
+  from {
+    height: 0;
+  }
+  to {
+    height: 100%;
+  }
+}
+
 @keyframes led-pulse {
   50% {
     opacity: 0.3;
@@ -352,7 +413,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .led-live::before {
+  .led-live::before,
+  .plate-run > i {
     animation: none;
   }
 }

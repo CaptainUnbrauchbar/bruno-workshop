@@ -51,12 +51,15 @@ function toParams(query: AdminJobQuery): URLSearchParams {
 
 function JobGroup({
   title,
+  meta,
   jobs,
   queues,
   selectedId,
   search,
 }: {
   title?: ReactNode;
+  /** Small figure next to the title (waiting jobs). */
+  meta?: ReactNode;
   jobs: Job[];
   queues: QueueSummary;
   selectedId: string | undefined;
@@ -64,7 +67,12 @@ function JobGroup({
 }) {
   return (
     <section className="space-y-2">
-      {title && <h2 className="section-title flex items-center gap-2">{title}</h2>}
+      {title && (
+        <div className="flex items-center gap-2.5 border-b-2 border-ink px-1 pb-1.5">
+          <h2 className="flex flex-1 items-center gap-2 text-lg font-semibold">{title}</h2>
+          {meta && <span className="figure muted text-xs">{meta}</span>}
+        </div>
+      )}
       <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
         {jobs.map((job) => (
           <JobCard
@@ -148,10 +156,11 @@ export function AdminQueuePage() {
           key={p}
           title={
             <>
-              <Icon className="size-4" aria-hidden />
+              <Icon className="size-5" aria-hidden />
               {t.api.printer[p]}
             </>
           }
+          meta={`${data.queues[p].waiting} ${t.queueCards.waiting(data.queues[p].waiting)}`}
           jobs={jobs}
           queues={data.queues}
           selectedId={selectedId}
@@ -222,7 +231,7 @@ export function AdminQueuePage() {
       </section>
 
       {detail && (
-        <aside className="lg:sticky lg:top-0 lg:h-dvh lg:w-[30rem] lg:shrink-0 lg:overflow-y-auto lg:border-l lg:border-stone-200 lg:bg-white dark:lg:border-stone-800 dark:lg:bg-stone-900">
+        <aside className="lg:sticky lg:top-0 lg:h-dvh lg:w-[30rem] lg:shrink-0 lg:overflow-y-auto lg:border-l lg:border-line lg:bg-surface">
           <Outlet />
         </aside>
       )}

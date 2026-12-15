@@ -501,6 +501,10 @@ GET    /api/admin/inventory/status                         row counts, ID counte
 - Icons from lucide-react, plus our own pictograms in `components/icons.ts`: `Printer3D` (the 3D printer and the
   status “printing”), `Shelf` (inventory), `Nut` (parts). Paper printing gets `FileText`, never a printer
   symbol. The app icon and the logo are the logo mark of the design (`public/icon.svg`).
+- Jobs in the lists are queue tickets (`JobCard`): a stub behind a dashed perforation (`TicketStub`: the place
+  in large figures, the build plate while printing, otherwise the status) and a status light (`StatusLight`);
+  the title link covers the whole ticket, the admin's quick actions sit below it. Closed jobs are plain rows. The
+  notches of the stub take `--notch` (default the page ground; the detail pane on the desktop sets the surface).
 - Dark mode through the Tailwind variant `dark:` (class on `<html>`, setting System/Light/Dark).
 - The accent colour only through the accent tokens, never `amber-*`/`orange-*` directly; `warn` is for warnings
   only (wanted-by date soon, spool no longer in stock, change of printer, spool without an empty weight, QR codes
