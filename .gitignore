@@ -20,3 +20,6 @@ app.config.local.json
 # Operating system
 .DS_Store
 Thumbs.db
+
+# Crash dumps of Git Bash on Windows
+*.stackdump

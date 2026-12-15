@@ -6,8 +6,7 @@ import { DEFAULT_UNITS, isProtectedCategory } from '../../../shared/inventory/ca
 import type { ItemType } from '../../../shared/inventory/schemas';
 import { useCategories, type CategoryEntry } from '../../api/inventory/queries';
 import { EmptyState } from '../../components/EmptyState';
-import { SectionNav } from '../../components/inventory/SectionNav';
-import { PageHeader } from '../../components/PageHeader';
+import { InventoryHeader } from '../../components/inventory/SectionNav';
 import { ErrorState } from '../../components/QueryState';
 import { useT } from '../../i18n';
 import { appName } from '../../lib/appConfig';
@@ -72,10 +71,9 @@ export function CategoriesPage() {
   }));
 
   return (
-    <div className="mx-auto max-w-2xl">
+    <div>
       <title>{`${t.categories.title} · ${appName()}`}</title>
-      <PageHeader
-        title={t.categories.title}
+      <InventoryHeader
         subtitle={list.data ? t.categories.count(entries.length) : undefined}
         actions={
           <Link to="/categories/new" className="btn btn-ink">
@@ -84,8 +82,7 @@ export function CategoriesPage() {
           </Link>
         }
       />
-      <SectionNav className="mb-4" />
-      <div className="space-y-6 px-3 pb-8 lg:px-6">
+      <div className="max-w-2xl space-y-6 px-3 pb-8 lg:px-6">
         <p className="muted px-1 text-sm">{t.categories.intro}</p>
         {list.isPending ? (
           <div className="card h-64 animate-pulse" aria-label={t.categories.loading} />

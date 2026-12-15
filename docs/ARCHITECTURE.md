@@ -58,8 +58,11 @@ they need it. Read the section of the area you change; keep it current in the sa
   Users, More. On the phone a dark tab bar, on the desktop a dark rail with the app's logo and the “New job”
   button; the active entry has an accent mark, counts sit in an accent badge. The friends' “New” is the accent
   square of the tab bar, so My jobs shows its own new-job button only to admins. The inventory has one entry
-  there; its own pages (Items, Locations, Scan, Categories, Labels) are a row of tabs at the top of each of them
-  (`SectionNav`). The import (“Import & restore”) is a row under More › Administration.
+  there; its own pages (Items, Locations, Scan, Categories, Labels) share one head (`InventoryHeader` in
+  `SectionNav.tsx`): the title of the section, a line for the page that is reserved while it loads, the page's
+  action and a fixed row of five equal tabs. It has the same size and place on every page; the accent line under
+  the tabs slides from the page shown before to the new one (the index of the previous tab is kept in the module,
+  as every page mounts its own head). The queue's printer switch is a pill that slides on its track. The import (“Import & restore”) is a row under More › Administration.
 - **Settings of the instance:** `app.config.ts` (in the repo: `language: 'en'`, `accentColor`, the names only as a
   commented-out example), overridden by `app.config.local.json` (not in the repo, for personal values) and by the
   environment variable `APP_CONFIG_JSON` (a GitHub variable in the release workflow). Loaded by

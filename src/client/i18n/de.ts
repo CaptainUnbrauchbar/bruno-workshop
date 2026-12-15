@@ -1074,6 +1074,7 @@ const labels = {
 
 const scan = {
   title: 'Scannen',
+  subtitle: 'Ein Teil über sein Etikett finden',
   httpsOnly: 'Die Kamera funktioniert nur über HTTPS (oder localhost). Gib die Nummer unten von Hand ein.',
   denied: 'Kein Zugriff auf die Kamera. Erlaube ihn in den Website-Einstellungen des Browsers.',
   noCamera: 'Keine Kamera gefunden. Gib die Nummer unten von Hand ein.',

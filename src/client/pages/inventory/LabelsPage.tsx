@@ -8,8 +8,7 @@ import { useSearchParams } from 'react-router';
 import type { Item, Location } from '../../../shared/inventory/schemas';
 import { useCategoryIndex, useInventoryStatus, useItems, useLocations } from '../../api/inventory/queries';
 import { BottomSheet } from '../../components/BottomSheet';
-import { SectionNav } from '../../components/inventory/SectionNav';
-import { PageHeader } from '../../components/PageHeader';
+import { InventoryHeader } from '../../components/inventory/SectionNav';
 import { cn } from '../../lib/cn';
 import {
   LABEL_FORMATS,
@@ -583,15 +582,14 @@ export function LabelsPage() {
   );
 
   return (
-    <div className="mx-auto max-w-5xl">
+    <div>
       <title>{`${t.labels.title} · ${appName()}`}</title>
       {/* Page size and margins for printing, matching the format. */}
       <style>{`@page { size: ${format.pageWidth}mm ${format.pageHeight}mm; margin: 0; }`}</style>
 
       <div className="print:hidden">
-        <PageHeader title={t.labels.title} subtitle={t.labels.summary(labels.length, pages.length)} />
-        <SectionNav className="mb-4" />
-        <div className="grid gap-5 px-3 pb-8 lg:grid-cols-[minmax(0,22rem)_1fr] lg:px-6">
+        <InventoryHeader subtitle={t.labels.summary(labels.length, pages.length)} />
+        <div className="grid max-w-5xl gap-5 px-3 pb-8 lg:grid-cols-[minmax(0,22rem)_1fr] lg:px-6">
           <div className="min-w-0 space-y-5">
             <section className="card space-y-3 p-4" aria-labelledby="format-heading">
               <h2

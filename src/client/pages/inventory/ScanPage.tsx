@@ -4,8 +4,7 @@
 import { CameraOff, Flashlight, FlashlightOff, Hash, LoaderCircle, ScanQrCode } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router';
-import { SectionNav } from '../../components/inventory/SectionNav';
-import { PageHeader } from '../../components/PageHeader';
+import { InventoryHeader } from '../../components/inventory/SectionNav';
 import { cn } from '../../lib/cn';
 import { getT, useT } from '../../i18n';
 import { appName } from '../../lib/appConfig';
@@ -159,11 +158,10 @@ export function ScanPage() {
   }
 
   return (
-    <div className="mx-auto max-w-xl">
+    <div>
       <title>{`${t.scan.title} · ${appName()}`}</title>
-      <PageHeader title={t.scan.title} />
-      <SectionNav className="mb-4" />
-      <div className="space-y-4 px-3 pb-6 lg:px-6">
+      <InventoryHeader subtitle={t.scan.subtitle} />
+      <div className="max-w-xl space-y-4 px-3 pb-6 lg:px-6">
         <div className="relative aspect-square overflow-hidden rounded-3xl bg-stone-900 sm:aspect-[4/3]">
           <video
             ref={videoRef}
