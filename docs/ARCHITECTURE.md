@@ -523,6 +523,9 @@ GET    /api/admin/inventory/status                         row counts, ID counte
   places and categories as card grids, Scan with the camera beside the number entry, Labels with the settings
   beside the preview); single forms keep a readable width. A button that creates something sits with its list:
   at the top of it, or at the start of the search row (items), never alone in a corner of the head.
+- Sign-in: a dark panel in the colour of the navigation beside the form (above it on the phone) with layer lines,
+  the logo, the app's name and its tagline; on the desktop a small queue of three tickets as decoration, built
+  from figures and status words of the catalogs only (no invented jobs).
 - Dark mode through the Tailwind variant `dark:` (class on `<html>`, setting System/Light/Dark).
 - The accent colour only through the accent tokens, never `amber-*`/`orange-*` directly; `warn` is for warnings
   only (wanted-by date soon, spool no longer in stock, change of printer, spool without an empty weight, QR codes
