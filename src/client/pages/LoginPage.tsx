@@ -10,7 +10,7 @@ import { useAuthStatus, useLogin } from '../api/queries';
 import { AppLogo } from '../components/AppLogo';
 import { StatusLight } from '../components/JobBadges';
 import { useT } from '../i18n';
-import { appName } from '../lib/appConfig';
+import { appName, loginTexts } from '../lib/appConfig';
 import { cn } from '../lib/cn';
 
 /** Allow only internal paths as the return target (no open redirect). */
@@ -79,6 +79,7 @@ export function LoginPage() {
   const [visible, setVisible] = useState(false);
   const [numeric, setNumeric] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const texts = loginTexts();
   const nameId = useId();
   const pinId = useId();
 
@@ -124,14 +125,21 @@ export function LoginPage() {
         />
         <p className="relative flex items-center gap-3">
           <AppLogo className="size-10" />
-          <span className="font-display text-lg leading-tight font-semibold tracking-tight">{appName()}</span>
+          <span className="font-display text-lg leading-tight font-semibold tracking-tight">
+            {texts.title}
+          </span>
         </p>
         <div className="relative hidden justify-center lg:flex">
           <QueueArt />
         </div>
-        <p className="relative mt-6 max-w-md font-display text-[1.625rem] leading-tight font-semibold tracking-tight lg:mt-0 lg:text-4xl">
-          {t.login.tagline}
-        </p>
+        <div className="relative mt-6 max-w-xl lg:mt-0">
+          <p className="font-display text-[1.625rem] leading-tight font-semibold tracking-tight lg:text-4xl">
+            {texts.tagline ?? t.login.tagline}
+          </p>
+          {texts.footer && (
+            <p className="mt-3 text-sm text-rail-muted lg:mt-4 lg:text-base">{texts.footer}</p>
+          )}
+        </div>
       </aside>
 
       <main className="flex flex-1 items-center justify-center px-4 py-8 lg:px-12">

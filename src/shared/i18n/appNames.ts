@@ -33,6 +33,10 @@ export interface InstanceConfig {
   inventoryTitle: string | null;
   /** Name of the admin in texts that mention them; `null` = “the admin”. Not an app name, same in every language. */
   adminName: string | null;
+  /** Texts of the sign-in page, the same in every language; `null` = the name of the app / the tagline / none. */
+  loginTitle: string | null;
+  loginTagline: string | null;
+  loginFooter: string | null;
 }
 
 /** Fixed names of the instance, otherwise the default names of the language. */

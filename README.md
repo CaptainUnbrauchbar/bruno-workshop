@@ -107,6 +107,9 @@ const config: AppConfig = {
   // queueTitle: 'Queue', // heading of the queue (admin)
   // inventoryTitle: 'Inventory', // heading of the inventory list (admin)
   // adminName: 'Alex', // name of the admin in some texts (job form); left out: “the admin”
+  // loginTitle: 'Workshop', // heading of the sign-in page; left out: the app name
+  // loginTagline: 'Submit and track print jobs', // line under it; left out: the tagline of the language
+  // loginFooter: 'Ask Alex for an account', // small extra line on the sign-in page; left out: none
   accentColor: 'orange', // accent colour
 };
 ```
@@ -124,6 +127,11 @@ const config: AppConfig = {
 - **`adminName`** – optional name of the admin. Set, the job form says “No problem – Alex picks a suitable
   material.” / „Kein Problem – Alex sucht ein passendes Material aus.“ instead of “the admin” / „der Admin“. The
   same in every language, at most 60 characters. Other texts still say “the admin”.
+- **`loginTitle`, `loginTagline`, `loginFooter`** – optional texts of the sign-in page: the heading beside the
+  logo (left out: the app name), the large line under it (left out: “Submit and track 3D and paper print jobs”
+  in the language of the visitor) and a small extra line below it (left out: none). The same in every language,
+  at most 160 characters each. Personal texts belong in `app.config.local.json` or `APP_CONFIG_JSON`, not into
+  the repo.
 - **`accentColor`** – the accent colour of buttons, selections, highlights and the app icon. Allowed are the
   colourful ones of the [Tailwind palette](https://tailwindcss.com/docs/colors): `red`, `orange`, `amber`,
   `yellow`, `lime`, `green`, `emerald`, `teal`, `cyan`, `sky`, `blue`, `indigo`, `violet`, `purple`, `fuchsia`,

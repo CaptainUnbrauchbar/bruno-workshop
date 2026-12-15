@@ -5,7 +5,7 @@ workshop inventory (parts, filament spools, locations, QR labels). One Cloudflar
 files in R2. Submodule of `bye-bye-bambu` (`../`): its `CLAUDE.md` has the agent workflow (to-do list, worktrees in
 `../.work/`).
 
-> **Status (2026-12-15):** v1.2.5 is live on Cloudflare, main is at 1.3.0 (not released); versions and changes:
+> **Status (2026-12-15):** v1.3.1 is live on Cloudflare (the design “Werkbank”); versions and changes:
 > the GitHub releases. Push messages on real devices are still untested.
 
 **Details live in `docs/ARCHITECTURE.md`** (architecture, folder structure, data model, API short reference, all

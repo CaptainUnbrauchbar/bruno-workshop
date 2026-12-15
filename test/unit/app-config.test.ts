@@ -50,6 +50,29 @@ describe('settings (app.config.ts + overrides)', () => {
     expect(resolve('{"accentColor": "gelb"}')).toThrow('unknown accent colour "gelb"');
   });
 
+  it('takes the texts of the sign-in page, trimmed, sentences up to 160 characters', () => {
+    const config = resolveAppConfig(defaults, [
+      {
+        source: 'local',
+        json: JSON.stringify({
+          loginTitle: ' Werkstatt ',
+          loginTagline: 'Druckaufträge einreichen und verfolgen',
+          loginFooter: 'x'.repeat(120),
+        }),
+      },
+    ]);
+    expect(instanceConfig(config)).toMatchObject({
+      loginTitle: 'Werkstatt',
+      loginTagline: 'Druckaufträge einreichen und verfolgen',
+      loginFooter: 'x'.repeat(120),
+    });
+    const resolve = (json: string) => () => resolveAppConfig(defaults, [{ source: 'local', json }]);
+    expect(resolve('{"loginFooter": ""}')).toThrow('"loginFooter" must be a non-empty text');
+    expect(resolve(`{"loginTagline": "${'x'.repeat(161)}"}`)).toThrow(
+      '"loginTagline" must be at most 160 characters',
+    );
+  });
+
   it('names are optional and then follow the language', () => {
     const config = resolveAppConfig({ language: 'en', accentColor: 'amber' }, [
       { source: 'local', json: '{"language": "de", "shortName": "Mein Drucker"}' },
@@ -62,6 +85,9 @@ describe('settings (app.config.ts + overrides)', () => {
       queueTitle: null,
       inventoryTitle: null,
       adminName: null,
+      loginTitle: null,
+      loginTagline: null,
+      loginFooter: null,
     });
     expect(appNamesFor(instance, 'de')).toEqual({
       appName: 'Druckwarteschlange',

@@ -17,6 +17,12 @@ export interface AppConfig {
   inventoryTitle?: string;
   /** Name of the admin in some texts (e.g. the job form); left out, the texts say “the admin”. */
   adminName?: string;
+  /** Heading of the sign-in page; left out, the name of the app. */
+  loginTitle?: string;
+  /** Line under it on the sign-in page; left out, the tagline of the language. */
+  loginTagline?: string;
+  /** Small extra line on the sign-in page (below the tagline); left out, none. */
+  loginFooter?: string;
   /** Accent colour (Tailwind palette), see app.config.ts. */
   accentColor: AccentColor;
 }
@@ -24,8 +30,11 @@ export interface AppConfig {
 const TEXT_KEYS = ['appName', 'shortName', 'queueTitle', 'inventoryTitle', 'adminName'] as const;
 /** Upper limit for the length of a name, so that a typo cannot fill the screen. */
 export const MAX_NAME_LENGTH = 60;
+/** Texts of the sign-in page: sentences rather than names, so a little longer. */
+const LOGIN_KEYS = ['loginTitle', 'loginTagline', 'loginFooter'] as const;
+export const MAX_LOGIN_TEXT_LENGTH = 160;
 /** All settings, including the optional ones that app.config.ts only shows as an example. */
-const KEYS = ['language', ...TEXT_KEYS, 'accentColor'] as const;
+const KEYS = ['language', ...TEXT_KEYS, ...LOGIN_KEYS, 'accentColor'] as const;
 
 export interface ConfigOverride {
   /** Origin for error messages, e.g. “app.config.local.json”. */
@@ -58,14 +67,20 @@ export function resolveAppConfig(defaults: AppConfig, overrides: ConfigOverride[
   if (!isLanguage(config.language)) {
     throw new Error(`app.config: "language" must be one of these languages: ${LANGUAGES.join(', ')}`);
   }
-  for (const key of TEXT_KEYS) {
-    const value = config[key];
-    if (value === undefined) continue;
-    if (typeof value !== 'string' || !value.trim()) {
-      throw new Error(`app.config: "${key}" must be a non-empty text (or left out)`);
-    }
-    if (value.trim().length > MAX_NAME_LENGTH) {
-      throw new Error(`app.config: "${key}" must be at most ${MAX_NAME_LENGTH} characters`);
+  const limits: [readonly string[], number][] = [
+    [TEXT_KEYS, MAX_NAME_LENGTH],
+    [LOGIN_KEYS, MAX_LOGIN_TEXT_LENGTH],
+  ];
+  for (const [keys, limit] of limits) {
+    for (const key of keys) {
+      const value = config[key];
+      if (value === undefined) continue;
+      if (typeof value !== 'string' || !value.trim()) {
+        throw new Error(`app.config: "${key}" must be a non-empty text (or left out)`);
+      }
+      if (value.trim().length > limit) {
+        throw new Error(`app.config: "${key}" must be at most ${limit} characters`);
+      }
     }
   }
   accentPalette(String(config.accentColor));
@@ -81,6 +96,9 @@ export function instanceConfig(config: AppConfig): InstanceConfig {
     queueTitle: config.queueTitle ?? null,
     inventoryTitle: config.inventoryTitle ?? null,
     adminName: config.adminName?.trim() ?? null,
+    loginTitle: config.loginTitle?.trim() ?? null,
+    loginTagline: config.loginTagline?.trim() ?? null,
+    loginFooter: config.loginFooter?.trim() ?? null,
   };
 }
 

@@ -29,6 +29,12 @@ const config: AppConfig = {
   //
   // /** Name of the admin in texts that mention them (job form: “… Alex picks a suitable material”). Left out: “the admin”. */
   // adminName: 'Alex',
+  //
+  // /** Sign-in page: heading beside the logo (left out: the app name), the large line under it (left out: the
+  //  *  tagline of the language) and a small extra line (left out: none). Up to 160 characters each. */
+  // loginTitle: 'Workshop',
+  // loginTagline: 'Submit and track print jobs',
+  // loginFooter: 'Ask Alex for an account',
 
   /**
    * Accent colour for buttons, selections, symbols and the app icon – a colour name from the Tailwind palette
