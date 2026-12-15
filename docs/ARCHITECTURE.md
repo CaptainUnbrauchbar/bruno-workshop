@@ -517,6 +517,12 @@ GET    /api/admin/inventory/status                         row counts, ID counte
   something on a page (new item, location, category) are `btn-ink`: on the desktop the rail's “New job” is
   the accent of every screen. Segmented controls: the track `bg-sunk`, the chosen one `bg-surface` with a
   hairline below; floating things (toasts, dropdowns) keep their shadow, everything else is flat.
+- Page layout: every page starts at the same left edge (no centred containers); pages of the main navigation
+  (no back button) keep the line under the title even without a subtitle, so their titles stand at one height. On
+  the desktop the width is used: lists and sections go into columns (More in two or three columns, people,
+  places and categories as card grids, Scan with the camera beside the number entry, Labels with the settings
+  beside the preview); single forms keep a readable width. A button that creates something sits with its list:
+  at the top of it, or at the start of the search row (items), never alone in a corner of the head.
 - Dark mode through the Tailwind variant `dark:` (class on `<html>`, setting System/Light/Dark).
 - The accent colour only through the accent tokens, never `amber-*`/`orange-*` directly; `warn` is for warnings
   only (wanted-by date soon, spool no longer in stock, change of printer, spool without an empty weight, QR codes

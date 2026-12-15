@@ -1126,7 +1126,6 @@ const inventory = {
   resetFilters: 'Filter zurücksetzen',
   noMatchQuery: (query) => `Kein Teil passt zu „${query}“.`,
   noMatchFilters: 'Kein Teil passt zu den gewählten Filtern.',
-  newItem: 'Neues Teil anlegen',
 } satisfies UiMessages['inventory'];
 
 const locationsPage = {

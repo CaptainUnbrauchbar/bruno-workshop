@@ -135,9 +135,7 @@ export function ItemFormPage({ mode }: { mode: Mode }) {
 function Section({ title, children, className }: { title: string; children: ReactNode; className?: string }) {
   return (
     <section className={cn('card space-y-4 p-4', className)}>
-      <h2 className="text-sm font-semibold tracking-wide text-stone-500 uppercase dark:text-stone-400">
-        {title}
-      </h2>
+      <h2 className="section-title px-0">{title}</h2>
       {children}
     </section>
   );
@@ -369,7 +367,7 @@ function ItemForm({ mode, title, back, initial, original }: ItemFormProps) {
         save(false);
       }}
       noValidate
-      className="mx-auto max-w-3xl"
+      className="max-w-3xl"
     >
       <title>{`${title} · ${appName()}`}</title>
       <PageHeader title={title} back={back} />

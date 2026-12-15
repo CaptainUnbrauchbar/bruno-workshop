@@ -28,7 +28,7 @@ import { useT } from '../../i18n';
 import { appName, inventoryTitle } from '../../lib/appConfig';
 import { formatNumber } from '../../lib/format';
 
-/** Keeps `--bottom-panel` at the height of the bottom search area, so toasts and the FAB sit above it. */
+/** Keeps `--bottom-panel` at the height of the bottom search area, so toasts sit above it. */
 function useBottomPanelHeight(ref: RefObject<HTMLElement | null>) {
   useEffect(() => {
     const element = ref.current;
@@ -142,20 +142,7 @@ export function InventoryPage() {
       <section className={cn('min-w-0 flex-1', detail && 'hidden lg:block')} aria-label={inventoryTitle()}>
         <title>{`${inventoryTitle()} · ${appName()}`}</title>
         <div className="lg:sticky lg:top-0 lg:z-20 lg:bg-ground/90 lg:pb-3 lg:backdrop-blur-md">
-          <InventoryHeader
-            subtitle={subtitle}
-            sticky={false}
-            nav={canEdit}
-            actions={
-              // The phone has the round button at the bottom right instead.
-              canEdit && (
-                <Link to={INVENTORY_PATHS.itemNew} className="btn btn-ink hidden lg:inline-flex">
-                  <Plus className="size-5" aria-hidden />
-                  {t.nav.newItem}
-                </Link>
-              )
-            }
-          />
+          <InventoryHeader subtitle={subtitle} sticky={false} nav={canEdit} />
           <div
             ref={panelRef}
             className={cn(
@@ -164,12 +151,23 @@ export function InventoryPage() {
               detail && 'hidden lg:block',
             )}
           >
-            <SearchBar
-              value={q}
-              onChange={(value) => update({ q: value })}
-              placeholder={t.inventory.searchPlaceholder}
-              label={t.inventory.searchLabel}
-            />
+            {/* Creating sits with the search, where the list is worked on, at its start like the create buttons
+                of the other pages; on the phone as an icon. */}
+            <div className="flex gap-2">
+              {canEdit && (
+                <Link to={INVENTORY_PATHS.itemNew} className="btn btn-ink shrink-0 max-lg:px-0">
+                  <Plus className="size-5" aria-hidden />
+                  <span className="max-lg:sr-only">{t.nav.newItem}</span>
+                </Link>
+              )}
+              <SearchBar
+                value={q}
+                onChange={(value) => update({ q: value })}
+                placeholder={t.inventory.searchPlaceholder}
+                label={t.inventory.searchLabel}
+                className="min-w-0 flex-1"
+              />
+            </div>
             <FilterChips
               query={query}
               lowCount={lowCount}
@@ -183,16 +181,6 @@ export function InventoryPage() {
         <div className="grid grid-cols-1 gap-3 px-3 pt-1 pb-40 sm:grid-cols-2 lg:grid-cols-[repeat(auto-fill,minmax(20rem,1fr))] lg:px-6 lg:pb-8">
           {content}
         </div>
-
-        {canEdit && (
-          <Link
-            to={INVENTORY_PATHS.itemNew}
-            className="btn btn-ink btn-icon fixed right-4 bottom-[calc(var(--spacing-nav)+env(safe-area-inset-bottom)+var(--bottom-panel,0px)+0.75rem)] z-20 size-14 rounded-[10px] ring-4 ring-ground lg:hidden"
-            aria-label={t.inventory.newItem}
-          >
-            <Plus className="size-7" />
-          </Link>
-        )}
       </section>
 
       {detail && (

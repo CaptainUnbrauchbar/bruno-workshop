@@ -20,12 +20,12 @@ function UserRow({ user, isSelf, onOpen }: { user: User; isSelf: boolean; onOpen
   const inventoryTypes = user.role === 'admin' ? [] : readableItemTypes(user);
   const tokens = user.role !== 'admin' && user.permissions.includes('api_tokens');
   return (
-    <li>
+    <li className="card overflow-hidden">
       <button
         type="button"
         onClick={onOpen}
         className={cn(
-          'flex min-h-16 w-full items-center gap-3 px-4 py-2 text-left hover:bg-stone-50 dark:hover:bg-stone-800/40',
+          'flex min-h-16 w-full items-center gap-3 px-4 py-2 text-left hover:bg-sunk/50',
           !user.active && 'opacity-60',
         )}
       >
@@ -77,19 +77,17 @@ export function UsersPage() {
   const [sheet, setSheet] = useState<{ user: User | null } | null>(null);
 
   return (
-    <div className="mx-auto max-w-2xl">
+    <div>
       <title>{`${t.users.title} · ${appName()}`}</title>
       <PageHeader
         title={t.users.title}
         subtitle={users ? t.users.activeCount(users.filter((u) => u.active).length) : undefined}
-        actions={
-          <button type="button" className="btn btn-primary btn-sm" onClick={() => setSheet({ user: null })}>
-            <UserPlus className="size-4" aria-hidden />
-            {t.users.new}
-          </button>
-        }
       />
       <div className="space-y-3 px-3 pb-8 lg:px-6">
+        <button type="button" className="btn btn-ink" onClick={() => setSheet({ user: null })}>
+          <UserPlus className="size-5" aria-hidden />
+          {t.users.new}
+        </button>
         {isPending ? (
           <div className="card h-48 animate-pulse" aria-label={t.users.loading} />
         ) : isError ? (
@@ -97,7 +95,7 @@ export function UsersPage() {
         ) : users.length === 0 ? (
           <EmptyState icon={Users} title={t.users.empty} />
         ) : (
-          <ul className="card divide-y divide-stone-200 overflow-hidden dark:divide-stone-800">
+          <ul className="grid items-start gap-2 lg:grid-cols-2 lg:gap-3 2xl:grid-cols-3">
             {users.map((user) => (
               <UserRow
                 key={user.id}
@@ -108,7 +106,7 @@ export function UsersPage() {
             ))}
           </ul>
         )}
-        <p className="muted px-1 text-sm">{t.users.intro}</p>
+        <p className="muted max-w-3xl px-1 text-sm">{t.users.intro}</p>
       </div>
       <UserSheet
         open={sheet !== null}

@@ -105,9 +105,7 @@ export function CategoryFormPage({ mode }: { mode: Mode }) {
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="card space-y-4 p-4">
-      <h2 className="text-sm font-semibold tracking-wide text-stone-500 uppercase dark:text-stone-400">
-        {title}
-      </h2>
+      <h2 className="section-title px-0">{title}</h2>
       {children}
     </section>
   );
@@ -211,7 +209,7 @@ function CategoryForm({ title, initial, category, itemCount }: CategoryFormProps
         save();
       }}
       noValidate
-      className="mx-auto max-w-3xl"
+      className="max-w-3xl"
     >
       <title>{`${title} · ${appName()}`}</title>
       <PageHeader title={title} subtitle={category && categoryName(category.name)} back="/categories" />

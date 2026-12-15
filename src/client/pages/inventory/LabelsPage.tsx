@@ -136,10 +136,7 @@ function EdgeOffsetField({
   const valid = parsed !== null && parsed >= 0 && parsed <= MAX_EDGE_OFFSET;
   return (
     <section className="card space-y-3 p-4" aria-labelledby={`${id}-heading`}>
-      <h2
-        id={`${id}-heading`}
-        className="text-sm font-semibold tracking-wide text-stone-500 uppercase dark:text-stone-400"
-      >
+      <h2 id={`${id}-heading`} className="section-title px-0">
         {t.labels.edgeOffset}
       </h2>
       <p className="muted text-sm">{t.labels.edgeOffsetHint}</p>
@@ -589,13 +586,10 @@ export function LabelsPage() {
 
       <div className="print:hidden">
         <InventoryHeader subtitle={t.labels.summary(labels.length, pages.length)} />
-        <div className="grid max-w-5xl gap-5 px-3 pb-8 lg:grid-cols-[minmax(0,22rem)_1fr] lg:px-6">
+        <div className="grid gap-5 px-3 pb-8 lg:grid-cols-[minmax(0,22rem)_1fr] lg:gap-6 lg:px-6 xl:grid-cols-[minmax(0,26rem)_1fr]">
           <div className="min-w-0 space-y-5">
             <section className="card space-y-3 p-4" aria-labelledby="format-heading">
-              <h2
-                id="format-heading"
-                className="text-sm font-semibold tracking-wide text-stone-500 uppercase dark:text-stone-400"
-              >
+              <h2 id="format-heading" className="section-title px-0">
                 {t.labels.format}
               </h2>
               <div role="radiogroup" aria-labelledby="format-heading" className="space-y-2">
@@ -628,10 +622,7 @@ export function LabelsPage() {
 
             {perPage > 1 && (
               <section className="card space-y-3 p-4" aria-labelledby="start-heading">
-                <h2
-                  id="start-heading"
-                  className="text-sm font-semibold tracking-wide text-stone-500 uppercase dark:text-stone-400"
-                >
+                <h2 id="start-heading" className="section-title px-0">
                   {t.labels.firstFree}
                 </h2>
                 <p className="muted text-sm">{t.labels.firstFreeHint}</p>
@@ -673,10 +664,7 @@ export function LabelsPage() {
             )}
 
             <section className="card space-y-3 p-4" aria-labelledby="selection-heading">
-              <h2
-                id="selection-heading"
-                className="text-sm font-semibold tracking-wide text-stone-500 uppercase dark:text-stone-400"
-              >
+              <h2 id="selection-heading" className="section-title px-0">
                 {t.labels.selection}
               </h2>
               {labels.length === 0 ? (

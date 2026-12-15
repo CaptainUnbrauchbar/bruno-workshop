@@ -72,7 +72,7 @@ export function LocationDetailPage() {
   const deletable = children.length === 0 && directItems === 0;
 
   return (
-    <div className="mx-auto max-w-5xl">
+    <div className="max-w-5xl">
       <title>{`${location.name} · ${appName()}`}</title>
       <PageHeader
         title={location.name}
@@ -139,10 +139,7 @@ export function LocationDetailPage() {
 
         {children.length > 0 && (
           <section aria-labelledby="children-heading">
-            <h2
-              id="children-heading"
-              className="mb-2 text-sm font-semibold tracking-wide text-stone-500 uppercase dark:text-stone-400"
-            >
+            <h2 id="children-heading" className="section-title mb-2 px-0">
               {t.locationDetail.children}
             </h2>
             <ul className="card divide-y divide-stone-200 overflow-hidden dark:divide-stone-800">
@@ -169,10 +166,7 @@ export function LocationDetailPage() {
 
         <section aria-labelledby="items-heading">
           <div className="mb-2 flex items-center justify-between gap-3">
-            <h2
-              id="items-heading"
-              className="text-sm font-semibold tracking-wide text-stone-500 uppercase dark:text-stone-400"
-            >
+            <h2 id="items-heading" className="section-title px-0">
               {t.locationDetail.items(formatNumber(shownItems.length))}
             </h2>
             {children.length > 0 && (

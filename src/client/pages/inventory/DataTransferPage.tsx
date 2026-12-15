@@ -264,7 +264,7 @@ export function DataTransferPage() {
   const { data: status, isPending, isError, error, refetch } = useInventoryStatus();
 
   return (
-    <div className="mx-auto max-w-2xl">
+    <div className="max-w-2xl">
       <title>{`${t.transfer.title} · ${appName()}`}</title>
       <PageHeader title={t.transfer.title} back="/more" />
       <div className="space-y-6 px-3 pb-8 lg:px-6">

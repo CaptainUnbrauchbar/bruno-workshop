@@ -73,17 +73,15 @@ export function CategoriesPage() {
   return (
     <div>
       <title>{`${t.categories.title} · ${appName()}`}</title>
-      <InventoryHeader
-        subtitle={list.data ? t.categories.count(entries.length) : undefined}
-        actions={
+      <InventoryHeader subtitle={list.data ? t.categories.count(entries.length) : undefined} />
+      <div className="space-y-6 px-3 pb-8 lg:px-6">
+        <div className="space-y-3">
           <Link to="/categories/new" className="btn btn-ink">
             <Plus className="size-5" aria-hidden />
-            <span className="max-sm:sr-only">{t.categories.new}</span>
+            {t.categories.new}
           </Link>
-        }
-      />
-      <div className="max-w-2xl space-y-6 px-3 pb-8 lg:px-6">
-        <p className="muted px-1 text-sm">{t.categories.intro}</p>
+          <p className="muted max-w-3xl px-1 text-sm">{t.categories.intro}</p>
+        </div>
         {list.isPending ? (
           <div className="card h-64 animate-pulse" aria-label={t.categories.loading} />
         ) : list.isError && !list.data ? (
@@ -93,24 +91,23 @@ export function CategoriesPage() {
             {t.categories.emptyText}
           </EmptyState>
         ) : (
-          groups
-            .filter((g) => g.entries.length > 0)
-            .map(({ type, title, icon: Icon, entries: groupEntries }) => (
-              <section key={type} className="space-y-2" aria-labelledby={`categories-${type}`}>
-                <h2
-                  id={`categories-${type}`}
-                  className="flex items-center gap-2 px-1 text-sm font-semibold tracking-wide text-stone-500 uppercase dark:text-stone-400"
-                >
-                  <Icon className="size-4" aria-hidden />
-                  {title}
-                </h2>
-                <ul className="card divide-y divide-stone-200 overflow-hidden dark:divide-stone-800">
-                  {groupEntries.map((entry) => (
-                    <CategoryRow key={entry.name} entry={entry} />
-                  ))}
-                </ul>
-              </section>
-            ))
+          <div className="grid items-start gap-6 lg:grid-cols-2">
+            {groups
+              .filter((g) => g.entries.length > 0)
+              .map(({ type, title, icon: Icon, entries: groupEntries }) => (
+                <section key={type} className="space-y-2" aria-labelledby={`categories-${type}`}>
+                  <h2 id={`categories-${type}`} className="section-title flex items-center gap-2">
+                    <Icon className="size-4" aria-hidden />
+                    {title}
+                  </h2>
+                  <ul className="card divide-y divide-line overflow-hidden">
+                    {groupEntries.map((entry) => (
+                      <CategoryRow key={entry.name} entry={entry} />
+                    ))}
+                  </ul>
+                </section>
+              ))}
+          </div>
         )}
       </div>
     </div>

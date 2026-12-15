@@ -161,72 +161,76 @@ export function ScanPage() {
     <div>
       <title>{`${t.scan.title} · ${appName()}`}</title>
       <InventoryHeader subtitle={t.scan.subtitle} />
-      <div className="max-w-xl space-y-4 px-3 pb-6 lg:px-6">
-        <div className="relative aspect-square overflow-hidden rounded-3xl bg-stone-900 sm:aspect-[4/3]">
-          <video
-            ref={videoRef}
-            className={cn('size-full object-cover', status.state === 'unavailable' && 'hidden')}
-            playsInline
-            muted
-          />
-          {status.state === 'scanning' && (
-            <div
-              className="pointer-events-none absolute inset-0 flex items-center justify-center"
-              aria-hidden
-            >
-              <div className="size-3/5 rounded-3xl border-4 border-accent-400/90 shadow-[0_0_0_100vmax_rgba(0,0,0,0.35)]" />
-            </div>
-          )}
-          {status.state === 'starting' && (
-            <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-stone-200">
-              <LoaderCircle className="size-8 animate-spin" aria-hidden />
-              {t.scan.starting}
-            </div>
-          )}
-          {status.state === 'unavailable' && (
-            <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 p-6 text-center text-stone-200">
-              <CameraOff className="size-10" aria-hidden />
-              <p>{status.message}</p>
-            </div>
-          )}
-          {torch.available && (
-            <button
-              type="button"
-              className="btn btn-icon absolute right-3 bottom-3 bg-black/50 text-white backdrop-blur"
-              onClick={() => void toggleTorch()}
-              aria-label={torch.on ? t.scan.torchOff : t.scan.torchOn}
-              aria-pressed={torch.on}
-            >
-              {torch.on ? <FlashlightOff className="size-5" /> : <Flashlight className="size-5" />}
-            </button>
+      <div className="grid items-start gap-4 px-3 pb-6 lg:grid-cols-[minmax(0,3fr)_minmax(18rem,2fr)] lg:gap-6 lg:px-6">
+        <div className="space-y-4">
+          <div className="relative aspect-square overflow-hidden rounded-[10px] bg-[#0e1110] sm:aspect-[4/3]">
+            <video
+              ref={videoRef}
+              className={cn('size-full object-cover', status.state === 'unavailable' && 'hidden')}
+              playsInline
+              muted
+            />
+            {status.state === 'scanning' && (
+              <div
+                className="pointer-events-none absolute inset-0 flex items-center justify-center"
+                aria-hidden
+              >
+                <div className="size-3/5 rounded-3xl border-4 border-accent-400/90 shadow-[0_0_0_100vmax_rgba(0,0,0,0.35)]" />
+              </div>
+            )}
+            {status.state === 'starting' && (
+              <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-stone-200">
+                <LoaderCircle className="size-8 animate-spin" aria-hidden />
+                {t.scan.starting}
+              </div>
+            )}
+            {status.state === 'unavailable' && (
+              <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 p-6 text-center text-stone-200">
+                <CameraOff className="size-10" aria-hidden />
+                <p>{status.message}</p>
+              </div>
+            )}
+            {torch.available && (
+              <button
+                type="button"
+                className="btn btn-icon absolute right-3 bottom-3 bg-black/50 text-white backdrop-blur"
+                onClick={() => void toggleTorch()}
+                aria-label={torch.on ? t.scan.torchOff : t.scan.torchOn}
+                aria-pressed={torch.on}
+              >
+                {torch.on ? <FlashlightOff className="size-5" /> : <Flashlight className="size-5" />}
+              </button>
+            )}
+          </div>
+
+          {status.state === 'scanning' && !foreign && (
+            <p className="muted flex items-center justify-center gap-2 text-sm" role="status">
+              <ScanQrCode className="size-4" aria-hidden />
+              {t.scan.hint}
+            </p>
           )}
         </div>
 
-        {status.state === 'scanning' && !foreign && (
-          <p className="muted flex items-center justify-center gap-2 text-sm" role="status">
-            <ScanQrCode className="size-4" aria-hidden />
-            {t.scan.hint}
-          </p>
-        )}
+        <div className="space-y-4">
+          {foreign && (
+            <div role="alert" className="card space-y-3 p-4">
+              <p className="font-semibold">{t.scan.foreign}</p>
+              <p className="muted text-sm break-all">{foreign}</p>
+              <button
+                type="button"
+                className="btn btn-secondary w-full"
+                onClick={() => {
+                  setForeign(null);
+                  pausedRef.current = false;
+                }}
+              >
+                {t.scan.continue}
+              </button>
+            </div>
+          )}
 
-        {foreign && (
-          <div role="alert" className="card space-y-3 p-4">
-            <p className="font-semibold">{t.scan.foreign}</p>
-            <p className="muted text-sm break-all">{foreign}</p>
-            <button
-              type="button"
-              className="btn btn-secondary w-full"
-              onClick={() => {
-                setForeign(null);
-                pausedRef.current = false;
-              }}
-            >
-              {t.scan.continue}
-            </button>
-          </div>
-        )}
-
-        <ManualEntry onOpen={(path) => void navigate(path)} />
+          <ManualEntry onOpen={(path) => void navigate(path)} />
+        </div>
       </div>
     </div>
   );
@@ -269,9 +273,7 @@ function ManualEntry({ onOpen }: { onOpen: (path: string) => void }) {
             onClick={() => setKind(k)}
             className={cn(
               'btn btn-sm min-h-12 rounded-[7px]',
-              kind === k
-                ? 'bg-surface text-ink shadow-[0_1px_0_var(--line-strong)]'
-                : 'text-stone-600 dark:text-stone-400',
+              kind === k ? 'bg-surface text-ink shadow-[0_1px_0_var(--line-strong)]' : 'text-ink-2',
             )}
           >
             {k === 'item' ? t.scan.item : t.scan.location}
