@@ -11,8 +11,7 @@ import { useCategories, useItems } from '../../api/inventory/queries';
 import { EmptyState } from '../../components/EmptyState';
 import { FilterChips } from '../../components/inventory/FilterChips';
 import { ItemCard } from '../../components/inventory/ItemCard';
-import { SectionNav } from '../../components/inventory/SectionNav';
-import { PageHeader } from '../../components/PageHeader';
+import { InventoryHeader } from '../../components/inventory/SectionNav';
 import { CardSkeletons, ErrorState } from '../../components/QueryState';
 import { SearchBar } from '../../components/SearchBar';
 import { cn } from '../../lib/cn';
@@ -142,11 +141,11 @@ export function InventoryPage() {
     <div className="lg:flex lg:items-start">
       <section className={cn('min-w-0 flex-1', detail && 'hidden lg:block')} aria-label={inventoryTitle()}>
         <title>{`${inventoryTitle()} · ${appName()}`}</title>
-        <div className="lg:sticky lg:top-0 lg:z-20 lg:bg-stone-100/90 lg:pb-3 lg:backdrop-blur-md dark:lg:bg-stone-950/90">
-          <PageHeader
-            title={inventoryTitle()}
+        <div className="lg:sticky lg:top-0 lg:z-20 lg:bg-ground/90 lg:pb-3 lg:backdrop-blur-md">
+          <InventoryHeader
             subtitle={subtitle}
             sticky={false}
+            nav={canEdit}
             actions={
               // The phone has the round button at the bottom right instead.
               canEdit && (
@@ -157,7 +156,6 @@ export function InventoryPage() {
               )
             }
           />
-          {canEdit ? <SectionNav className="mb-2 lg:mb-3" /> : <div className="mb-2 lg:mb-3" />}
           <div
             ref={panelRef}
             className={cn(

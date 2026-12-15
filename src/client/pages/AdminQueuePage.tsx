@@ -182,8 +182,17 @@ export function AdminQueuePage() {
           <div
             role="radiogroup"
             aria-label={t.queue.printer}
-            className="grid grid-cols-3 gap-0.5 rounded-[9px] bg-sunk p-[3px]"
+            className="relative grid grid-cols-3 gap-0.5 rounded-[9px] bg-sunk p-[3px]"
           >
+            {/* One pill under the chosen printer that slides over to the next choice. */}
+            <span
+              aria-hidden
+              className="absolute inset-y-[3px] left-[3px] rounded-[7px] bg-surface shadow-[0_1px_0_var(--line-strong)] motion-safe:transition-transform motion-safe:duration-300 motion-safe:ease-out"
+              style={{
+                width: `calc((100% - 10px) / ${PRINTER_TABS.length})`,
+                transform: `translateX(calc(${PRINTER_TABS.indexOf(printer)} * (100% + 2px)))`,
+              }}
+            />
             {PRINTER_TABS.map((value) => {
               const active = printer === value;
               const count = value === 'all' ? waiting : queues ? queues[value as Printer].waiting : 0;
@@ -195,10 +204,8 @@ export function AdminQueuePage() {
                   aria-checked={active}
                   onClick={() => update({ printer: value })}
                   className={cn(
-                    'btn btn-sm min-h-11 rounded-[7px] px-2',
-                    active
-                      ? 'bg-surface text-ink shadow-[0_1px_0_var(--line-strong)]'
-                      : 'text-ink-2 hover:bg-surface/50',
+                    'btn btn-sm relative min-h-11 rounded-[7px] px-2',
+                    active ? 'text-ink' : 'text-ink-2 hover:text-ink',
                   )}
                 >
                   <span className="truncate">{value === 'all' ? t.queue.all : t.api.printer[value]}</span>

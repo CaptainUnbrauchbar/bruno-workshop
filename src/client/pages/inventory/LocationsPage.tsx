@@ -4,8 +4,7 @@ import { useItems, useLocations } from '../../api/inventory/queries';
 import { EmptyState } from '../../components/EmptyState';
 import { LocationSheet } from '../../components/inventory/LocationSheet';
 import { LocationTree } from '../../components/inventory/LocationTree';
-import { SectionNav } from '../../components/inventory/SectionNav';
-import { PageHeader } from '../../components/PageHeader';
+import { InventoryHeader } from '../../components/inventory/SectionNav';
 import { ErrorState } from '../../components/QueryState';
 import { subtreeItemCounts } from '../../lib/inventory/locations';
 import { useT } from '../../i18n';
@@ -20,10 +19,9 @@ export function LocationsPage() {
   const withoutLocation = items.filter((i) => i.location_id === null).length;
 
   return (
-    <div className="mx-auto max-w-3xl">
+    <div>
       <title>{`${t.locationsPage.tab} · ${appName()}`}</title>
-      <PageHeader
-        title={t.locationsPage.title}
+      <InventoryHeader
         subtitle={locations ? t.locationsPage.count(locations.length) : undefined}
         actions={
           <button type="button" className="btn btn-ink" onClick={() => setCreating(true)}>
@@ -32,8 +30,7 @@ export function LocationsPage() {
           </button>
         }
       />
-      <SectionNav className="mb-4" />
-      <div className="space-y-3 px-3 pb-6 lg:px-6">
+      <div className="max-w-3xl space-y-3 px-3 pb-6 lg:px-6">
         {isPending ? (
           <div className="card h-48 animate-pulse" aria-label={t.locationsPage.loading} />
         ) : isError ? (
