@@ -13,6 +13,9 @@ const define = {
     queueTitle: null,
     inventoryTitle: null,
     adminName: null,
+    loginTitle: null,
+    loginTagline: null,
+    loginFooter: null,
   }),
 };
 

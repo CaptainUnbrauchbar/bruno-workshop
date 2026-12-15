@@ -69,7 +69,8 @@ they need it. Read the section of the area you change; keep it current in the sa
   `scripts/load-app-config.ts`, checked in `scripts/app-config.ts` (without Node APIs, tested; a fixed list of
   keys, because the names are optional). Do not write personal names into the repo. The names (`appName`,
   `shortName`, `queueTitle`, `inventoryTitle`, and `adminName` for texts that name the admin, so far only
-  `filament.undecidedHint`) are optional: left out, they follow the language
+  `filament.undecidedHint`; plus `loginTitle`, `loginTagline`, `loginFooter` for the sign-in page, up to 160
+  characters, through `loginTexts()`) are optional: left out, they follow the language
   (`DEFAULT_APP_NAMES` in `src/shared/i18n/appNames.ts`); set, they apply as they are. The Vite plugin
   `app-config` puts `<html lang>`, title, description and `<noscript>` into index.html (default language) and the
   accent shades as `--accent-50 … 950` in a `<style>`; `@theme inline` in index.css turns them into the Tailwind

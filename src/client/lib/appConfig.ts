@@ -12,3 +12,9 @@ export const queueTitle = () => appNamesFor(INSTANCE, getLanguage()).queueTitle;
 export const adminName = () => INSTANCE.adminName;
 /** Heading of the inventory list (admin section). */
 export const inventoryTitle = () => appNamesFor(INSTANCE, getLanguage()).inventoryTitle;
+/** Texts of the sign-in page set for the instance (`null` = the defaults: the app's name, the tagline, none). */
+export const loginTexts = () => ({
+  title: INSTANCE.loginTitle ?? appName(),
+  tagline: INSTANCE.loginTagline,
+  footer: INSTANCE.loginFooter,
+});
