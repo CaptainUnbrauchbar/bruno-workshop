@@ -69,9 +69,14 @@ function mapCategory(row: CategoryRow): Category {
   };
 }
 
-export async function listCategories(db: D1Database): Promise<Category[]> {
+/** All categories, or only those for the kinds of items given (what a person may read). */
+export async function listCategories(db: D1Database, types?: readonly ItemType[]): Promise<Category[]> {
+  const where = types
+    ? `WHERE ${types.length ? `c.item_type IN (${types.map(() => '?').join(', ')})` : '0'}`
+    : '';
   const { results } = await db
-    .prepare(`${CATEGORY_SELECT} ORDER BY c.name COLLATE NOCASE`)
+    .prepare(`${CATEGORY_SELECT} ${where} ORDER BY c.name COLLATE NOCASE`)
+    .bind(...(types ?? []))
     .all<CategoryRow>();
   return results.map(mapCategory);
 }

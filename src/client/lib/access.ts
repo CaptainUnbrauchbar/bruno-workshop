@@ -1,9 +1,9 @@
-// Which pages only admins may open. One rule for the whole client, as `app.use('/api/admin/*', requireAdmin)` is
+// Which pages a person may open. One rule for the whole client, as `requireAdmin` and `requireInventoryRead` are
 // for the API: the shell (AppShell) asks it for every address before it shows a page. The API checks anyway;
 // this is about a clear message instead of empty lists – and about friends not loading the admin screens.
 // DOM-free.
 
-import type { Role } from '../../shared/jobs';
+import { canReadInventory, type PermissionHolder } from '../../shared/permissions';
 import { INVENTORY_SEGMENTS, TRANSFER_PATH } from './inventory/routes';
 
 const firstSegment = (pathname: string): string => pathname.split('/')[1] ?? '';
@@ -18,6 +18,16 @@ export function isAdminPath(pathname: string): boolean {
   return segment === 'admin' || INVENTORY_SEGMENTS.has(segment) || isAt(pathname, TRANSFER_PATH);
 }
 
-export function canOpen(role: Role, pathname: string): boolean {
-  return role === 'admin' || !isAdminPath(pathname);
+/**
+ * The pages of the inventory that only read: the list and the detail of an item (`/item/7`, also the address in
+ * the printed QR labels). People with an inventory permission open these, and nothing else of the section.
+ */
+export function isInventoryReadPath(pathname: string): boolean {
+  const path = pathname.replace(/\/$/, '');
+  return path === '/inventory' || /^\/item\/\d+$/.test(path);
+}
+
+export function canOpen(user: PermissionHolder, pathname: string): boolean {
+  if (user.role === 'admin' || !isAdminPath(pathname)) return true;
+  return canReadInventory(user) && isInventoryReadPath(pathname);
 }

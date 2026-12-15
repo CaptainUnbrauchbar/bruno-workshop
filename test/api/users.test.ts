@@ -223,9 +223,74 @@ describe('DELETE /api/admin/users/:id', () => {
       `SELECT (SELECT count(*) FROM jobs WHERE user_id = 3) AS jobs,
               (SELECT count(*) FROM job_files) AS files,
               (SELECT count(*) FROM sessions WHERE user_id = 3) AS sessions,
+              (SELECT count(*) FROM user_permissions WHERE user_id = 3) AS permissions,
               (SELECT count(*) FROM users WHERE id = 3) AS users`,
     ).first();
-    expect(counts).toEqual({ jobs: 0, files: 0, sessions: 0, users: 0 });
+    expect(counts).toEqual({ jobs: 0, files: 0, sessions: 0, permissions: 0, users: 0 });
     expect((await call('/api/jobs', { cookie: lea })).status).toBe(401);
+  });
+});
+
+describe('permissions', () => {
+  it('the list carries them; the seed gives Max API tokens and Lea filament', async () => {
+    const { users } = await json<UserList>(
+      await call('/api/admin/users', { cookie: await loginAs('admin') }),
+    );
+    const byName = Object.fromEntries(users.map((u) => [u.name, u.permissions]));
+    expect(byName).toEqual({ Admin: [], Lea: ['inventory.filament'], Max: ['api_tokens'], Tom: [] });
+  });
+
+  it('set when creating, unique and in a fixed order', async () => {
+    const res = await call('/api/admin/users', {
+      method: 'POST',
+      cookie: await loginAs('admin'),
+      body: { name: 'Jana', pin: '135790', permissions: ['api_tokens', 'inventory.part', 'api_tokens'] },
+    });
+    expect(res.status).toBe(201);
+    expect((await json<User>(res)).permissions).toEqual(['inventory.part', 'api_tokens']);
+  });
+
+  it('without permissions by default', async () => {
+    const res = await call('/api/admin/users', {
+      method: 'POST',
+      cookie: await loginAs('admin'),
+      body: { name: 'Jana', pin: '135790' },
+    });
+    expect((await json<User>(res)).permissions).toEqual([]);
+  });
+
+  it('PATCH replaces them as a whole; without the field they stay', async () => {
+    const admin = await loginAs('admin');
+    let res = await patchUser(admin, 3, { permissions: ['inventory.part', 'inventory.filament'] });
+    expect((await json<User>(res)).permissions).toEqual(['inventory.part', 'inventory.filament']);
+    res = await patchUser(admin, 3, { name: 'Lea B.' });
+    expect((await json<User>(res)).permissions).toEqual(['inventory.part', 'inventory.filament']);
+    res = await patchUser(admin, 3, { permissions: [] });
+    expect((await json<User>(res)).permissions).toEqual([]);
+  });
+
+  it('a changed permission applies to the running session at once, without signing in again', async () => {
+    const lea = await loginAs('lea');
+    await patchUser(await loginAs('admin'), 3, { permissions: ['inventory.part'] });
+    const me = await json<{ user: User }>(await call('/api/auth/me', { cookie: lea }));
+    expect(me.user.permissions).toEqual(['inventory.part']);
+  });
+
+  it('unknown permissions are refused (400)', async () => {
+    const admin = await loginAs('admin');
+    const res = await patchUser(admin, 3, { permissions: ['inventory.everything'] });
+    expect(res.status).toBe(400);
+    expect((await json<ErrorResponse>(res)).error.code).toBe('validation_error');
+    const created = await call('/api/admin/users', {
+      method: 'POST',
+      cookie: admin,
+      body: { name: 'Jana', pin: '135790', permissions: 'api_tokens' },
+    });
+    expect(created.status).toBe(400);
+  });
+
+  it('only admins grant them', async () => {
+    const res = await patchUser(await loginAs('max'), 2, { permissions: ['inventory.part'] });
+    expect(res.status).toBe(403);
   });
 });

@@ -2,10 +2,13 @@
 // sign-in details to pass on – after that the PIN is visible nowhere.
 // Admins need a longer secret (ADMIN_PIN_MIN): the form says so and checks it before sending, also when an
 // account becomes an admin (that needs a new PIN in the same step).
+// Permissions (inventory read-only per kind, API tokens) are set here for people who are not admins; admins have
+// all of them anyway.
 
 import { Copy, Dices, Eye, EyeOff, LoaderCircle, ShieldCheck, Trash, UserCheck, UserX } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { ADMIN_PIN_MIN, PIN_MAX } from '../../shared/jobs';
+import { PERMISSIONS, normalizePermissions, type Permission } from '../../shared/permissions';
 import type { Role, User } from '../../shared/schemas';
 import { ApiError, errorMessage } from '../api/client';
 import { useCreateUser, useDeleteUser, useUpdateUser } from '../api/queries';
@@ -156,6 +159,57 @@ function RoleSwitch({
   );
 }
 
+function PermissionsField({
+  value,
+  onChange,
+  role,
+  tokensWillBeDeleted,
+}: {
+  value: readonly Permission[];
+  onChange: (permissions: Permission[]) => void;
+  role: Role;
+  /** The person had the permission `api_tokens` and is about to lose it. */
+  tokensWillBeDeleted: boolean;
+}) {
+  const t = useT();
+  return (
+    <fieldset>
+      <legend className="label">{t.users.permissions}</legend>
+      {role === 'admin' ? (
+        <p className="muted text-sm">{t.users.adminHasAllPermissions}</p>
+      ) : (
+        <>
+          <div className="card divide-y divide-stone-200 dark:divide-stone-800">
+            {PERMISSIONS.map((permission) => (
+              <label key={permission} className="flex min-h-14 cursor-pointer items-center gap-3 px-4 py-2">
+                <input
+                  type="checkbox"
+                  className="size-5 shrink-0 accent-accent-500"
+                  checked={value.includes(permission)}
+                  onChange={(e) =>
+                    onChange(
+                      normalizePermissions(
+                        e.target.checked ? [...value, permission] : value.filter((p) => p !== permission),
+                      ),
+                    )
+                  }
+                />
+                <span className="flex-1">
+                  <span className="block font-medium">{t.users.permissionLabels[permission]}</span>
+                  <span className="muted block text-xs">{t.users.permissionHints[permission]}</span>
+                </span>
+              </label>
+            ))}
+          </div>
+          {tokensWillBeDeleted && (
+            <p className="mt-1 text-sm text-amber-700 dark:text-amber-400">{t.users.tokensWillBeDeleted}</p>
+          )}
+        </>
+      )}
+    </fieldset>
+  );
+}
+
 interface UserSheetProps {
   open: boolean;
   onClose: () => void;
@@ -193,6 +247,7 @@ function UserForm({
   const [pinSuggested, setPinSuggested] = useState(!user);
   const [role, setRole] = useState<Role>(user?.role ?? 'user');
   const [active, setActive] = useState(user?.active ?? true);
+  const [permissions, setPermissions] = useState<Permission[]>(user?.permissions ?? []);
   const [errors, setErrors] = useState<Partial<Record<'name' | 'pin', string>>>({});
   const [credentials, setCredentials] = useState<Credentials | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -214,6 +269,11 @@ function UserForm({
 
   /** The account is about to become an admin: that needs a new PIN. */
   const promoted = user !== null && user.role !== 'admin' && role === 'admin';
+  /** Could create API tokens until now and will not after saving: the server deletes the tokens. */
+  const hadTokens = user !== null && (user.role === 'admin' || user.permissions.includes('api_tokens'));
+  const tokensWillBeDeleted = hadTokens && role !== 'admin' && !permissions.includes('api_tokens');
+  const permissionsChanged =
+    user !== null && role !== 'admin' && permissions.join(',') !== user.permissions.join(',');
 
   function changeRole(next: Role) {
     setRole(next);
@@ -243,7 +303,7 @@ function UserForm({
 
     if (!user) {
       create.mutate(
-        { name: trimmed, pin, role },
+        { name: trimmed, pin, role, permissions: role === 'admin' ? [] : permissions },
         { onSuccess: (created) => setCredentials({ name: created.name, pin, created: true }), onError },
       );
       return;
@@ -253,6 +313,7 @@ function UserForm({
       ...(pin !== '' ? { pin } : {}),
       ...(role !== user.role ? { role } : {}),
       ...(active !== user.active ? { active } : {}),
+      ...(permissionsChanged ? { permissions } : {}),
     };
     if (Object.keys(patch).length === 0) {
       onClose();
@@ -314,6 +375,12 @@ function UserForm({
           {isSelf ? t.users.ownRole : role === 'admin' ? t.users.adminRoleHint : t.users.userRoleHint}
         </p>
       </div>
+      <PermissionsField
+        value={permissions}
+        onChange={setPermissions}
+        role={role}
+        tokensWillBeDeleted={tokensWillBeDeleted}
+      />
       {user && (
         <button
           type="button"

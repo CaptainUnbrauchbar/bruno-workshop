@@ -136,16 +136,18 @@ app.openAPIRegistry.registerPath({
   },
 });
 
-app.get('/api/admin/inventory/images/:key{.+}', async (c) => {
-  const key = c.req.param('key');
+/** Answers with the photo stored under `key` (404 for a key of the wrong shape or a missing object). */
+export async function servePhoto(bucket: R2Bucket, key: string): Promise<Response> {
   if (!IMAGE_KEY_PATTERN.test(key)) throw notFound((m) => m.inventory.imageNotFound);
-  const object = await c.env.IMAGES.get(key);
+  const object = await bucket.get(key);
   if (!object) throw notFound((m) => m.inventory.imageNotFound);
   const headers = new Headers();
   object.writeHttpMetadata(headers);
   headers.set('ETag', object.httpEtag);
   headers.set('Cache-Control', 'private, max-age=31536000, immutable');
   return new Response(object.body, { headers });
-});
+}
+
+app.get('/api/admin/inventory/images/:key{.+}', (c) => servePhoto(c.env.IMAGES, c.req.param('key')));
 
 export default app;

@@ -5,7 +5,7 @@ workshop inventory (parts, filament spools, locations, QR labels). One Cloudflar
 files in R2. Submodule of `bye-bye-bambu` (`../`): its `CLAUDE.md` has the agent workflow (to-do list, worktrees in
 `../.work/`).
 
-> **Status (2026-12-14):** v1.2.5 is live on Cloudflare, main is at 1.2.6 (not released); versions and changes:
+> **Status (2026-12-15):** v1.2.5 is live on Cloudflare, main is at 1.3.0 (not released); versions and changes:
 > the GitHub releases. Push messages on real devices are still untested.
 
 **Details live in `docs/ARCHITECTURE.md`** (architecture, folder structure, data model, API short reference, all
@@ -53,5 +53,6 @@ npm run cf-typegen   Generate worker-configuration.d.ts from wrangler.jsonc
 npm run format       Prettier (Markdown is excluded); `npm run format:check` only checks (CI)
 ```
 
-Local accounts (seed): Admin / 1234, Max / 1111, Lea / 2222, Tom / 3333 (deactivated). The admin's PIN is from
-before admins needed 8 characters: signing in works, a new one must be longer.
+Local accounts (seed): Admin / 1234, Max / 1111 (may create API tokens), Lea / 2222 (reads the filament of the
+inventory), Tom / 3333 (deactivated). The admin's PIN is from before admins needed 8 characters: signing in works,
+a new one must be longer.

@@ -34,13 +34,28 @@ they need it. Read the section of the area you change; keep it current in the sa
   preview opens or a 3MF is uploaded). Every page of the inventory is a lazy chunk, too (see “Inventory in the
   client”).
 - **Pages for admins:** `client/lib/access.ts` is the one rule of the client, as `requireAdmin` is for the API:
-  the shell (`AppShell`) asks `canOpen(role, pathname)` for every address and shows `AdminOnlyNotice` to everybody
+  the shell (`AppShell`) asks `canOpen(user, pathname)` for every address and shows `AdminOnlyNotice` to everybody
   else instead of the page. Admin pages are `/admin…`, every path of the inventory section (`INVENTORY_PATHS` in
   `client/lib/inventory/routes.ts`) and `/more/data-transfer`. A page added to `INVENTORY_PATHS` is protected
-  without further ado. The API checks anyway; this is about a clear message and about friends not loading the
-  admin screens.
-- **Navigation:** friends have three entries (My jobs, New, More). Admins have five, which is what still fits
-  the tab bar of a phone: Queue, Mine, Inventory, Users, More. The inventory has one entry there; its own pages
+  without further ado. The one exception: people with an inventory permission open the list and the item detail
+  (`isInventoryReadPath`: `/inventory`, `/item/:id`), read-only. The API checks anyway; this is about a clear
+  message and about friends not loading the admin screens.
+- **Permissions** (`src/shared/permissions.ts`, table `user_permissions`): beyond the role an admin grants single
+  people `inventory.part` / `inventory.filament` (read the items of that kind) and `api_tokens` (create API
+  tokens), in the user sheet when creating or editing. Admins have every permission without a row. The session
+  user (`SessionUser.permissions`, also in `GET /api/auth/me`) carries them; sessions and tokens read them on
+  every request, so a change applies at once. Rules in shared code (`hasPermission`, `readableItemTypes`,
+  `canReadInventory`, `canEditInventory`, `canUseApiTokens`), the same in client and Worker. Worker:
+  `requireInventoryRead` for `/api/inventory/*` (routes in `routes/inventory/read.ts`, filtered by kind through
+  `listItems({ types })` and `listCategories(types)`; an item or photo of another kind is 404) and
+  `requireTokenPermission` for `/api/tokens*`. Client: `useInventoryAccess()` (`canEdit`, `types`) hides the
+  tabs of the section, “new item”, the quick actions, the photo sheet, the link to the location and the actions
+  of the detail; the filter chips Parts/Filaments only show with both kinds. The list and the categories come
+  from `/api/inventory/…` for admins as well, and so do the photos (`imageUrl`); everything that changes stays
+  under `/api/admin/inventory/`.
+- **Navigation:** friends have three entries (My jobs, New, More), four with an inventory permission (Inventory
+  before More). Admins have five, which is what still fits the tab bar of a phone: Queue, Mine, Inventory,
+  Users, More. The inventory has one entry there; its own pages
   (Items, Locations, Scan, Categories, Labels) are a row of tabs at the top of each of them (`SectionNav`). The
   import (“Import & restore”) is a row under More › Administration.
 - **Settings of the instance:** `app.config.ts` (in the repo: `language: 'en'`, `accentColor`, the names only as a
@@ -109,7 +124,11 @@ they need it. Read the section of the area you change; keep it current in the sa
   success (`releaseLoginAttempt`). It applies to sign-in and to the PIN change (wrong current PIN → 400 with
   `details`, then 429). Unknown names count the same and cost the same computing time. A new PIN from the admin or
   from `user:create` lifts the lock of that name.
-- **API tokens:** `pq_` + 43 characters base64url; `api_tokens` only holds the SHA-256 and a prefix. A token acts
+- **API tokens:** only admins and people with the permission `api_tokens` manage them (`/api/tokens*`, 403
+  otherwise; “More” hides the section). Taking the permission away (or demoting an admin without it) deletes the
+  person's tokens in the same batch, and `findApiTokenUser` refuses a token of a person without it all the same.
+  Migration 0007 deleted the tokens of every non-admin (owner's decision, 2026-12-15). `pq_` + 43 characters
+  base64url; `api_tokens` only holds the SHA-256 and a prefix. A token acts
   with the rights of its person – the token of an admin reaches `/api/admin/*` including the inventory – and
   only works for active accounts; `last_used_at` is updated once an hour at most. At most 10 per person. Jobs
   submitted with a token have lower priority (see “Queue”).
@@ -327,13 +346,13 @@ docs/                   DEPLOY.md (Cloudflare, phone, updates, coming from two a
                         API changes), screenshots/ (README images, phone 390 × 844 at double resolution,
                         English UI, sample data)
 public/                 icon.svg, PWA icons (`npm run pwa-assets`), push-sw.js (push in the service worker)
-src/shared/             schemas.ts, jobs.ts, filaments.ts, format.ts, i18n/ (core, appNames, instance,
+src/shared/             schemas.ts, jobs.ts, permissions.ts, filaments.ts, format.ts, i18n/ (core, appNames, instance,
                         api/ – the catalog of the Worker), inventory/ (schemas, categories, filament, stock,
                         price, spools, images, limits, format)
 src/worker/             index.ts, env.ts, lib/ (auth, session, pin, errors, openapi, webpush, background,
                         language),
                         routes/ (auth, jobs, files, admin, push, tokens, filaments, inventory/: items,
-                        images, locations, categories, transfer = import + status),
+                        images, locations, categories, transfer = import + status, read = /api/inventory/),
                         services/ (users, sessions, loginAttempts, jobs, events, files, push, apiTokens,
                         maintenance, common, inventory/: items, locations, categories, common, export,
                         import, spools, status)
@@ -341,7 +360,8 @@ src/client/             main.tsx, App.tsx (routes), index.css (Tailwind componen
                         queries, inventory/: client, queries, useQuantityActions), i18n/ (store, index, en,
                         de), lib/ (DOM-free logic: jobs, jobForm, filament, model, access, pinRules,
                         offlineAdmin, inventory/: search, itemForm, categoryForm, categoryName, attributes,
-                        locations, scan, labels, labelContent, routes, importPreview, photo; plus format,
+                        locations, scan, labels, labelContent, routes, importPreview, photo,
+                        useInventoryAccess; plus format,
                         three (lazy), push, image, theme, toast, online, cn), components/ (inventory/ for the
                         section), pages/ (inventory/)
 test/unit/              Unit tests for src/shared/ (also i18n-core), pin/session, scripts/accent.ts +
@@ -360,6 +380,8 @@ test/fixtures/          inventory-migrations/: the nine migrations of the former
 
 - `users(id, name UNIQUE NOCASE, pin_hash, role 'admin'|'user', active, language 'en'|'de'|NULL, created_at,
   updated_at, last_login_at)` – `language` NULL = default language of the instance.
+- `user_permissions(user_id → users CASCADE, permission 'inventory.part'|'inventory.filament'|'api_tokens',
+  PK (user_id, permission))` – permissions beyond the role; admins need no rows.
 - `sessions(token_hash PK, user_id → users, created_at, renewed_at, expires_at)`
 - `login_attempts(key PK, failures, window_start)` – keys `name:`, `day:`, `ip:` (address or IPv6 /64) and `*`.
 - `jobs(id, user_id → users, printer '3d'|'paper', status, title, description, links JSON, quantity, material,
@@ -413,9 +435,13 @@ GET    /api/tokens     POST /api/tokens { name }   DELETE /api/tokens/:id       
 GET    /api/admin/jobs?status=&printer=&user_id=
 PATCH  /api/admin/jobs/:id { status?, comment?, filament?: { spool_id, grams, deduct } }
 POST   /api/admin/jobs/:id/move { direction: top|up|down|bottom }   DELETE /api/admin/jobs/:id/files
-GET    /api/admin/users   POST /api/admin/users   PATCH/DELETE /api/admin/users/:id
+GET    /api/admin/users   POST /api/admin/users   PATCH/DELETE /api/admin/users/:id   (permissions: [...])
 GET    /api/admin/storage   POST /api/admin/storage/purge   GET /api/admin/export
 GET    /api/admin/backups   POST /api/admin/backups   GET /api/admin/backups/:name
+
+Inventory, reading (admins and people with inventory.part / inventory.filament, only those kinds):
+GET    /api/inventory/items?q=&type=&category=&location_id=&low=1    GET /api/inventory/items/:id
+GET    /api/inventory/categories                                     GET /api/inventory/images/:key
 
 Inventory, admins only:
 GET    /api/admin/inventory/items?q=&type=&category=&location_id=&low=1    POST /api/admin/inventory/items

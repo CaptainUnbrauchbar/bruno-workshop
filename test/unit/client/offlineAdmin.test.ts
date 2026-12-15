@@ -19,12 +19,16 @@ function memoryStore(initial: Record<string, string> = {}): StatusStore & { data
 
 const admin: AuthStatus = {
   authenticated: true,
-  user: { id: 1, name: 'Admin', role: 'admin' },
+  user: { id: 1, name: 'Admin', role: 'admin', permissions: [] },
   setup_required: false,
   language: 'de',
   default_language: 'en',
 };
-const friend: AuthStatus = { ...admin, user: { id: 2, name: 'Max', role: 'user' }, language: null };
+const friend: AuthStatus = {
+  ...admin,
+  user: { id: 2, name: 'Max', role: 'user', permissions: [] },
+  language: null,
+};
 const signedOut: AuthStatus = { ...admin, authenticated: false, user: null, language: null };
 
 describe('offline start for admins', () => {

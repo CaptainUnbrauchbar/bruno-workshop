@@ -1,7 +1,7 @@
 # API – Print Queue
 
 REST API of the Worker under `/api/*`: print jobs for everyone with an account, and the workshop inventory for
-admins under `/api/admin/inventory/…`. The machine-readable description (OpenAPI 3.1) is at
+admins under `/api/admin/inventory/…` (read-only under `/api/inventory/…` for people an admin allowed to). The machine-readable description (OpenAPI 3.1) is at
 `GET /api/openapi.json` (after sign-in). This document explains the behaviour and shows the most important calls
 with curl. Instructions written for AI agents are in [AGENT.md](AGENT.md).
 
@@ -19,10 +19,12 @@ with curl. Instructions written for AI agents are in [AGENT.md](AGENT.md).
 
 Two ways:
 
-- **API token** (for scripts and AI agents): create it in the app under **More › For scripts and AI agents**. The
+- **API token** (for scripts and AI agents): admins, and people an admin gave the permission `api_tokens`,
+  create it in the app under **More › For scripts and AI agents** (everybody else gets 403 on `/api/tokens`). The
   token (`pq_…`) is shown only once and acts with the rights of the person who created it: the token of a friend
-  reaches that person's jobs, the token of an admin also everything under `/api/admin/…`, including the
-  inventory. No cookie and no CSRF header needed. Managing tokens, changing the PIN and changing the language
+  reaches that person's jobs (and the inventory as far as they may read it), the token of an admin also
+  everything under `/api/admin/…`, including the inventory. Taking the permission away deletes the person's
+  tokens. No cookie and no CSRF header needed. Managing tokens, changing the PIN and changing the language
   only work signed in in the app (403 with a token). Jobs submitted with a token have **lower priority**
   (`via_api: true`): they go to the end of the queue, and new jobs from the app line up in front of them. Their
   place can therefore move back.
@@ -41,9 +43,13 @@ curl -c jar.txt -H "$J" -d '{"name":"Admin","pin":"1234"}' $BASE/api/auth/login
 H=(-b jar.txt -H "Origin: $BASE")
 
 curl "${H[@]}" $BASE/api/auth/me
-# {"authenticated":true,"user":{"id":1,"name":"Admin","role":"admin"},"setup_required":false,
+# {"authenticated":true,"user":{"id":1,"name":"Admin","role":"admin","permissions":[]},"setup_required":false,
 #  "language":null,"default_language":"en"}
 ```
+
+`user.permissions` lists what an admin granted the person beyond the role: `inventory.part` and
+`inventory.filament` (read the items of that kind, see “Reading the inventory”), `api_tokens` (create API
+tokens). Admins have every permission; for them the list does not matter.
 
 `GET /api/auth/me` can be called without sign-in; then `authenticated` is `false`.
 
@@ -188,6 +194,11 @@ curl "${H[@]}" $BASE/api/admin/users
 curl "${H[@]}" -H "$J" -d '{"name":"Jana","pin":"482913"}' $BASE/api/admin/users
 curl "${H[@]}" -X PATCH -H "$J" -d '{"active":false}' $BASE/api/admin/users/5
 
+# Permissions: set when creating, or replaced as a whole with PATCH ([] = none). Without api_tokens the
+# person's API tokens are deleted.
+curl "${H[@]}" -H "$J" -d '{"name":"Jana","pin":"482913","permissions":["inventory.filament"]}' $BASE/api/admin/users
+curl "${H[@]}" -X PATCH -H "$J" -d '{"permissions":["inventory.part","inventory.filament"]}' $BASE/api/admin/users/5
+
 # Storage
 curl "${H[@]}" $BASE/api/admin/storage
 curl "${H[@]}" -X POST $BASE/api/admin/storage/purge          # delete expired files now
@@ -211,6 +222,22 @@ curl "${H[@]}" -OJ $BASE/api/admin/backups/druckwarteschlange-2026-12-13T03-30-0
 ```
 
 ---
+
+## Reading the inventory (with a permission)
+
+Admins can let single people read the inventory: per kind of item, with the permissions `inventory.part` and
+`inventory.filament` (`PATCH /api/admin/users/:id`). Those people, and admins, read through `/api/inventory/`;
+nothing there changes anything. Without either permission it answers 403, without sign-in 401.
+
+- `GET /api/inventory/items` – as `GET /api/admin/inventory/items` (same filters, same `Item` objects with every
+  field), but only items of the kinds the person may read.
+- `GET /api/inventory/items/:id` – one item; an item of another kind is 404.
+- `GET /api/inventory/categories` – the categories of those kinds (fields, units, chips for showing the items).
+- `GET /api/inventory/images/:key` – the photo of an item of those kinds; any other key is 404.
+
+```bash
+curl "${H[@]}" "$BASE/api/inventory/items?q=petg"
+```
 
 ## Inventory (admins only)
 

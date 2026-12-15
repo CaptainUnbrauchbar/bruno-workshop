@@ -1,6 +1,8 @@
 // Inventory list with search and filters. On the phone, search and filters sit at the bottom within thumb
 // reach; on the desktop, list and detail (child route /item/:id) stand side by side.
 // The list lives at /inventory; the detail is at /item/:id, because printed QR labels contain that path.
+// People with an inventory permission see the same list, read-only: no tabs of the section, no "new item", no quick
+// actions, and only the kinds of items granted to them (the API filters).
 
 import { PackageSearch, Plus, SearchX } from 'lucide-react';
 import { useEffect, useMemo, useRef, type ReactNode, type RefObject } from 'react';
@@ -15,6 +17,7 @@ import { CardSkeletons, ErrorState } from '../../components/QueryState';
 import { SearchBar } from '../../components/SearchBar';
 import { cn } from '../../lib/cn';
 import { INVENTORY_PATHS, rememberInventorySearch } from '../../lib/inventory/routes';
+import { useInventoryAccess } from '../../lib/inventory/useInventoryAccess';
 import {
   filterItems,
   inventoryQueryToParams,
@@ -56,6 +59,7 @@ export function InventoryPage() {
   const selectedId = detail?.params.id;
   const { data: items, isPending, isError, error, refetch } = useItems();
   const { entries } = useCategories();
+  const { canEdit, types } = useInventoryAccess();
   const categories = useMemo(() => entries.filter((e) => e.count > 0), [entries]);
   const panelRef = useRef<HTMLDivElement>(null);
   useBottomPanelHeight(panelRef);
@@ -91,13 +95,15 @@ export function InventoryPage() {
           icon={PackageSearch}
           title={t.inventory.emptyTitle}
           action={
-            <Link to={INVENTORY_PATHS.itemNew} className="btn btn-primary">
-              <Plus className="size-5" aria-hidden />
-              {t.inventory.emptyAction}
-            </Link>
+            canEdit && (
+              <Link to={INVENTORY_PATHS.itemNew} className="btn btn-primary">
+                <Plus className="size-5" aria-hidden />
+                {t.inventory.emptyAction}
+              </Link>
+            )
           }
         >
-          {t.inventory.emptyText}
+          {canEdit ? t.inventory.emptyText : t.inventory.emptyTextReadOnly}
         </EmptyState>
       </div>
     );
@@ -128,6 +134,7 @@ export function InventoryPage() {
         item={item}
         selected={selectedId === String(item.id)}
         search={location.search}
+        readOnly={!canEdit}
       />
     ));
 
@@ -142,13 +149,15 @@ export function InventoryPage() {
             sticky={false}
             actions={
               // The phone has the round button at the bottom right instead.
-              <Link to={INVENTORY_PATHS.itemNew} className="btn btn-primary hidden lg:inline-flex">
-                <Plus className="size-5" aria-hidden />
-                {t.nav.newItem}
-              </Link>
+              canEdit && (
+                <Link to={INVENTORY_PATHS.itemNew} className="btn btn-primary hidden lg:inline-flex">
+                  <Plus className="size-5" aria-hidden />
+                  {t.nav.newItem}
+                </Link>
+              )
             }
           />
-          <SectionNav className="mb-2 lg:mb-3" />
+          {canEdit ? <SectionNav className="mb-2 lg:mb-3" /> : <div className="mb-2 lg:mb-3" />}
           <div
             ref={panelRef}
             className={cn(
@@ -163,7 +172,13 @@ export function InventoryPage() {
               placeholder={t.inventory.searchPlaceholder}
               label={t.inventory.searchLabel}
             />
-            <FilterChips query={query} lowCount={lowCount} categories={categories} onChange={update} />
+            <FilterChips
+              query={query}
+              lowCount={lowCount}
+              categories={categories}
+              types={types}
+              onChange={update}
+            />
           </div>
         </div>
 
@@ -171,13 +186,15 @@ export function InventoryPage() {
           {content}
         </div>
 
-        <Link
-          to={INVENTORY_PATHS.itemNew}
-          className="btn btn-primary btn-icon fixed right-4 bottom-[calc(var(--spacing-nav)+env(safe-area-inset-bottom)+var(--bottom-panel,0px)+0.75rem)] z-20 size-14 rounded-2xl shadow-lg lg:hidden"
-          aria-label={t.inventory.newItem}
-        >
-          <Plus className="size-7" />
-        </Link>
+        {canEdit && (
+          <Link
+            to={INVENTORY_PATHS.itemNew}
+            className="btn btn-primary btn-icon fixed right-4 bottom-[calc(var(--spacing-nav)+env(safe-area-inset-bottom)+var(--bottom-panel,0px)+0.75rem)] z-20 size-14 rounded-2xl shadow-lg lg:hidden"
+            aria-label={t.inventory.newItem}
+          >
+            <Plus className="size-7" />
+          </Link>
+        )}
       </section>
 
       {detail && (

@@ -77,6 +77,9 @@ export const de = {
     invalidToken: 'Ungültiges oder widerrufenes API-Token.',
     sessionOnly: 'Das geht nur angemeldet in der App, nicht mit einem API-Token.',
     adminOnly: 'Dieser Bereich ist nur für Admins.',
+    tokensNotAllowed: 'Dein Konto darf keine API-Tokens verwenden. Ein Admin kann das unter Nutzer erlauben.',
+    inventoryNotAllowed:
+      'Dein Konto darf das Inventar nicht sehen. Ein Admin kann das unter Nutzer erlauben.',
     accountDisabled: 'Dein Zugang ist deaktiviert. Wende dich an den Admin.',
     wrongNameOrPin: 'Name oder PIN falsch.',
     currentPinWrong: 'Die aktuelle PIN stimmt nicht.',

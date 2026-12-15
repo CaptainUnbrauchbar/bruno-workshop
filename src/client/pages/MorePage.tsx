@@ -13,6 +13,7 @@ import { useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { LANGUAGE_NAMES } from '../../shared/i18n/core';
 import { JOB_STATUSES } from '../../shared/jobs';
+import { canUseApiTokens } from '../../shared/permissions';
 import { useAuthStatus, useLogout } from '../api/queries';
 import { STATUS_ICONS } from '../components/JobBadges';
 import { LanguageSheet } from '../components/LanguageSheet';
@@ -110,9 +111,11 @@ export function MorePage() {
           <PushSettings isAdmin={user?.role === 'admin'} />
         </Section>
 
-        <Section title={t.more.scripts}>
-          <TokenSettings />
-        </Section>
+        {user && canUseApiTokens(user) && (
+          <Section title={t.more.scripts}>
+            <TokenSettings />
+          </Section>
+        )}
 
         {user?.role === 'admin' && (
           <Section title={t.more.admin}>

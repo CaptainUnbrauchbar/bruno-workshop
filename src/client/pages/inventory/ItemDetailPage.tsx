@@ -1,4 +1,6 @@
 // Detail of an item. Mobile: full screen. Desktop: right-hand column next to the list.
+// People who may only read the inventory see every field, but no actions: no photo change, no quick actions, no
+// link to the location page, no edit, duplicate, label or delete.
 
 import { Camera, Copy, MapPin, PackageX, Pencil, Printer, Trash, X } from 'lucide-react';
 import { useState } from 'react';
@@ -18,6 +20,7 @@ import { StockLevelGauge } from '../../components/inventory/StockLevel';
 import { ErrorState } from '../../components/QueryState';
 import { attributeRows, isValidHex } from '../../lib/inventory/attributes';
 import { INVENTORY_PATHS } from '../../lib/inventory/routes';
+import { useInventoryAccess } from '../../lib/inventory/useInventoryAccess';
 import { useT, type Messages } from '../../i18n';
 import { appName } from '../../lib/appConfig';
 import { categoryName } from '../../lib/inventory/categoryName';
@@ -62,6 +65,7 @@ export function ItemDetailPage() {
   const [photoOpen, setPhotoOpen] = useState(false);
   const online = useOnline();
   const categoryIndex = useCategoryIndex();
+  const { canEdit } = useInventoryAccess();
   const listUrl = `${INVENTORY_PATHS.list}${location.search}`;
 
   const header = (title?: string) => (
@@ -115,24 +119,33 @@ export function ItemDetailPage() {
 
       <div className="space-y-5 px-4 pt-2 lg:px-6">
         <div className="flex gap-4">
-          <button
-            type="button"
-            className="relative shrink-0 self-start rounded-xl"
-            onClick={() => setPhotoOpen(true)}
-            aria-label={item.image_key ? t.itemDetail.photoChange : t.itemDetail.photoAdd}
-          >
-            <ItemThumb item={item} className="size-20 sm:size-24" />
-            {!item.image_key && (
-              <span className="absolute -right-1.5 -bottom-1.5 flex size-8 items-center justify-center rounded-full bg-accent-400 text-stone-950 shadow-sm ring-2 ring-stone-100 dark:ring-stone-950">
-                <Camera className="size-4" aria-hidden />
-              </span>
-            )}
-          </button>
+          {canEdit ? (
+            <button
+              type="button"
+              className="relative shrink-0 self-start rounded-xl"
+              onClick={() => setPhotoOpen(true)}
+              aria-label={item.image_key ? t.itemDetail.photoChange : t.itemDetail.photoAdd}
+            >
+              <ItemThumb item={item} className="size-20 sm:size-24" />
+              {!item.image_key && (
+                <span className="absolute -right-1.5 -bottom-1.5 flex size-8 items-center justify-center rounded-full bg-accent-400 text-stone-950 shadow-sm ring-2 ring-stone-100 dark:ring-stone-950">
+                  <Camera className="size-4" aria-hidden />
+                </span>
+              )}
+            </button>
+          ) : (
+            <ItemThumb item={item} className="size-20 self-start sm:size-24" />
+          )}
           <div className="min-w-0 flex-1">
             <h1 className="text-xl leading-tight font-bold break-words hyphens-auto sm:text-2xl">
               {item.name}
             </h1>
-            {item.location_id !== null ? (
+            {item.location_id !== null && !canEdit ? (
+              <p className="muted flex min-h-12 items-center gap-1 text-sm">
+                <MapPin className="size-4 shrink-0" aria-hidden />
+                <span className="truncate">{item.location_path}</span>
+              </p>
+            ) : item.location_id !== null ? (
               <Link
                 to={`/location/${item.location_id}`}
                 className="muted -ml-1 flex min-h-12 items-center gap-1 rounded-lg px-1 text-sm hover:underline"
@@ -178,7 +191,7 @@ export function ItemDetailPage() {
               )}
             </div>
           </div>
-          <QuantityControls item={item} large />
+          {canEdit && <QuantityControls item={item} large />}
         </section>
 
         {rows.length > 0 && (
@@ -236,30 +249,32 @@ export function ItemDetailPage() {
           </section>
         )}
 
-        <div className="grid grid-cols-2 gap-2">
-          <Link to={`/item/${item.id}/edit`} className="btn btn-secondary">
-            <Pencil className="size-5" aria-hidden />
-            {t.common.edit}
-          </Link>
-          <Link to={`/item/new?duplicate=${item.id}`} className="btn btn-secondary">
-            <Copy className="size-5" aria-hidden />
-            {t.itemDetail.duplicate}
-          </Link>
-          <Link to={`/print-labels?items=${item.id}`} className="btn btn-secondary">
-            <Printer className="size-5" aria-hidden />
-            {t.common.label}
-          </Link>
-          <button
-            type="button"
-            className="btn btn-secondary text-red-700 dark:text-red-400"
-            onClick={() => setConfirmDelete(true)}
-            disabled={!online}
-            title={online ? undefined : t.common.offlineHint}
-          >
-            <Trash className="size-5" aria-hidden />
-            {t.common.delete}
-          </button>
-        </div>
+        {canEdit && (
+          <div className="grid grid-cols-2 gap-2">
+            <Link to={`/item/${item.id}/edit`} className="btn btn-secondary">
+              <Pencil className="size-5" aria-hidden />
+              {t.common.edit}
+            </Link>
+            <Link to={`/item/new?duplicate=${item.id}`} className="btn btn-secondary">
+              <Copy className="size-5" aria-hidden />
+              {t.itemDetail.duplicate}
+            </Link>
+            <Link to={`/print-labels?items=${item.id}`} className="btn btn-secondary">
+              <Printer className="size-5" aria-hidden />
+              {t.common.label}
+            </Link>
+            <button
+              type="button"
+              className="btn btn-secondary text-red-700 dark:text-red-400"
+              onClick={() => setConfirmDelete(true)}
+              disabled={!online}
+              title={online ? undefined : t.common.offlineHint}
+            >
+              <Trash className="size-5" aria-hidden />
+              {t.common.delete}
+            </button>
+          </div>
+        )}
 
         <p className="muted text-xs">
           {t.itemDetail.meta(
@@ -271,7 +286,7 @@ export function ItemDetailPage() {
         </p>
       </div>
 
-      <PhotoSheet item={item} open={photoOpen} onClose={() => setPhotoOpen(false)} />
+      {canEdit && <PhotoSheet item={item} open={photoOpen} onClose={() => setPhotoOpen(false)} />}
       <ConfirmDialog
         open={confirmDelete}
         title={t.itemDetail.deleteTitle}

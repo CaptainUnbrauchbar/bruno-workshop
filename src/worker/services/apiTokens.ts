@@ -1,9 +1,12 @@
-// Personal API tokens for scripts and AI agents. A token acts with the rights of its person.
+// Personal API tokens for scripts and AI agents. A token acts with the rights of its person. Only admins and people
+// with the permission `api_tokens` have tokens: taking the permission away deletes them (services/users.ts), and a
+// token of a person without it is refused all the same.
 // Only the SHA-256 is stored; the token itself is seen exactly once, when it is created. No Hono import.
 
+import { canUseApiTokens, parsePermissions } from '../../shared/permissions';
 import type { ApiToken, ApiTokenCreated, SessionUser } from '../../shared/schemas';
 import { hashSessionToken, newSessionToken } from '../lib/session';
-import { notFound, validationError } from '../lib/errors';
+import { forbidden, notFound, validationError } from '../lib/errors';
 import { nowIso } from './common';
 
 export const API_TOKEN_PREFIX = 'pq_';
@@ -30,6 +33,7 @@ export async function createApiToken(
   actor: SessionUser,
   name: string,
 ): Promise<ApiTokenCreated> {
+  if (!canUseApiTokens(actor)) throw forbidden((m) => m.errors.tokensNotAllowed);
   const count = await db
     .prepare('SELECT count(*) AS n FROM api_tokens WHERE user_id = ?')
     .bind(actor.id)
@@ -63,7 +67,8 @@ export async function findApiTokenUser(db: D1Database, token: string): Promise<S
   if (!looksLikeApiToken(token)) return null;
   const row = await db
     .prepare(
-      `SELECT t.id AS token_id, t.last_used_at, u.id, u.name, u.role
+      `SELECT t.id AS token_id, t.last_used_at, u.id, u.name, u.role,
+         (SELECT group_concat(p.permission) FROM user_permissions p WHERE p.user_id = u.id) AS permissions
        FROM api_tokens t JOIN users u ON u.id = t.user_id
        WHERE t.token_hash = ? AND u.active = 1`,
     )
@@ -74,13 +79,21 @@ export async function findApiTokenUser(db: D1Database, token: string): Promise<S
       id: number;
       name: string;
       role: SessionUser['role'];
+      permissions: string | null;
     }>();
   if (!row) return null;
+  const user: SessionUser = {
+    id: row.id,
+    name: row.name,
+    role: row.role,
+    permissions: parsePermissions(row.permissions),
+  };
+  if (!canUseApiTokens(user)) return null;
   if (!row.last_used_at || Date.now() - Date.parse(row.last_used_at) > 60 * 60 * 1000) {
     await db
       .prepare('UPDATE api_tokens SET last_used_at = ? WHERE id = ?')
       .bind(nowIso(), row.token_id)
       .run();
   }
-  return { id: row.id, name: row.name, role: row.role };
+  return user;
 }

@@ -17,7 +17,7 @@ export function isImageType(value: string): value is ImageType {
 /** R2 key of an item photo: `items/{id}/{uuid}.webp` or `.jpg`. */
 export const IMAGE_KEY_PATTERN = /^items\/\d+\/[0-9a-f-]{36}\.(webp|jpg)$/;
 
-/** URL under which the Worker serves the photo. */
+/** URL under which the Worker serves the photo to everybody who may read the item (admins included). */
 export function imageUrl(key: string): string {
-  return `/api/admin/inventory/images/${key}`;
+  return `/api/inventory/images/${key}`;
 }

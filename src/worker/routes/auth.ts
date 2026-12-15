@@ -36,6 +36,7 @@ import {
   findLoginCandidate,
   getPinHash,
   getUserLanguage,
+  sessionUser,
   setUserLanguage,
   touchLastLogin,
 } from '../services/users';
@@ -114,7 +115,7 @@ app.openapi(
     return c.json(
       {
         authenticated: true,
-        user: { id: candidate.id, name: candidate.name, role: candidate.role },
+        user: sessionUser(candidate),
         setup_required: false,
         language: await getUserLanguage(db, candidate.id),
         default_language: DEFAULT_LANGUAGE,

@@ -1,12 +1,15 @@
-// The inventory is for admins only. One rule protects it: `app.use('/api/admin/*', requireAdmin)` in
-// src/worker/index.ts. This test takes every inventory route from the OpenAPI document (nothing is listed by hand,
-// so a new route is covered the moment it exists) and calls it without sign-in and as a signed-in non-admin.
+// Changing the inventory is for admins only. One rule protects it: `app.use('/api/admin/*', requireAdmin)` in
+// src/worker/index.ts. Reading is under /api/inventory/ for people with an inventory permission
+// (`requireInventoryRead`; what they see is tested in read.test.ts). This test takes every inventory route from the
+// OpenAPI document (nothing is listed by hand, so a new route is covered the moment it exists) and calls it without
+// sign-in and as a signed-in person without any inventory permission (Max, seed).
 import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 import type { ApiTokenCreated, ErrorResponse } from '../../../src/shared/schemas';
 import { call, json, loginAs, type CallInit } from '../helpers';
 
 const PREFIX = '/api/admin/inventory/';
+const READ_PREFIX = '/api/inventory/';
 const METHODS = ['get', 'post', 'put', 'patch', 'delete'] as const;
 
 interface Operation {
@@ -36,7 +39,7 @@ async function operations(): Promise<Operation[]> {
   );
 }
 
-const isInventory = (op: Operation) => op.template.startsWith(PREFIX);
+const isInventory = (op: Operation) => op.template.startsWith(PREFIX) || op.template.startsWith(READ_PREFIX);
 const label = (op: Operation) => `${op.method} ${op.template}`;
 
 async function createToken(user: 'admin' | 'max'): Promise<string> {
@@ -68,14 +71,18 @@ const inventoryRows = () =>
   ).first();
 
 describe('access to the inventory', () => {
-  it('the OpenAPI document has the inventory, and all of it under /api/admin/inventory/', async () => {
+  it('the OpenAPI document has the inventory, all of it under /api/admin/inventory/ or, read-only, /api/inventory/', async () => {
     const all = await operations();
     const inventory = all.filter(isInventory);
-    // Items (7) + images (3) + locations (5) + categories (4) + import and status (2).
-    expect(inventory.length).toBeGreaterThanOrEqual(21);
+    // Items (7) + images (3) + locations (5) + categories (4) + import and status (2) + reading (4).
+    expect(inventory.length).toBeGreaterThanOrEqual(25);
     expect(inventory.map((op) => op.method)).toEqual(
       expect.arrayContaining(['GET', 'POST', 'PUT', 'PATCH', 'DELETE']),
     );
+    // Under /api/inventory/ nothing changes anything.
+    const reading = inventory.filter((op) => op.template.startsWith(READ_PREFIX));
+    expect(reading.length).toBeGreaterThanOrEqual(4);
+    expect(new Set(reading.map((op) => op.method))).toEqual(new Set(['GET']));
     // Whatever is tagged as inventory lives under the prefix, and the other way round.
     const tagged = all.filter((op) => op.tags.some((tag) => tag.startsWith('Inventory')));
     expect(tagged.map(label).sort()).toEqual(inventory.map(label).sort());
@@ -92,7 +99,7 @@ describe('access to the inventory', () => {
     }
   });
 
-  it('every inventory route refuses a signed-in non-admin (403), by session and by API token', async () => {
+  it('every inventory route refuses a signed-in person without inventory permission (403), by session and by API token', async () => {
     const before = await inventoryRows();
     const cookie = await loginAs('max');
     const token = await createToken('max');

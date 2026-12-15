@@ -1,6 +1,7 @@
-// API layer of the inventory section (admins only): every call goes to /api/admin/inventory/…, through the same
-// request() as the rest of the app (JSON in and out, errors as ApiError, Accept-Language). Types come from
-// src/shared/inventory/schemas.ts.
+// API layer of the inventory section, through the same request() as the rest of the app (JSON in and out, errors as
+// ApiError, Accept-Language). Types come from src/shared/inventory/schemas.ts. The lists of items and categories
+// come from /api/inventory/… for everybody who may read (admins: everything; people with an inventory permission:
+// the kinds granted to them); every other call goes to /api/admin/inventory/… and is for admins only.
 
 import type {
   Category,
@@ -18,9 +19,10 @@ import type {
 import { request } from '../client';
 
 const BASE = '/api/admin/inventory';
+const READ = '/api/inventory';
 
 export const inventoryApi = {
-  listItems: () => request<{ items: Item[] }>(`${BASE}/items`).then((r) => r.items),
+  listItems: () => request<{ items: Item[] }>(`${READ}/items`).then((r) => r.items),
   createItem: (body: ItemCreateInput) => request<Item>(`${BASE}/items`, { method: 'POST', body }),
   updateItem: (id: number, body: ItemPatch) =>
     request<Item>(`${BASE}/items/${id}`, { method: 'PATCH', body }),
@@ -39,7 +41,7 @@ export const inventoryApi = {
     request<Location>(`${BASE}/locations/${id}`, { method: 'PATCH', body }),
   deleteLocation: (id: number) => request<void>(`${BASE}/locations/${id}`, { method: 'DELETE' }),
 
-  listCategories: () => request<{ categories: Category[] }>(`${BASE}/categories`).then((r) => r.categories),
+  listCategories: () => request<{ categories: Category[] }>(`${READ}/categories`).then((r) => r.categories),
   createCategory: (body: CategoryCreateInput) =>
     request<Category>(`${BASE}/categories`, { method: 'POST', body }),
   updateCategory: (id: number, body: CategoryPatch) =>

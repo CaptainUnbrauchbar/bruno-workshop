@@ -1,5 +1,5 @@
 -- Sample data for local development and the API tests (fixed IDs). Not for production.
--- Sign-in: Admin / 1234 (admin), Max / 1111, Lea / 2222, Tom / 3333 (deactivated).
+-- Sign-in: Admin / 1234 (admin), Max / 1111 (API tokens), Lea / 2222 (reads filament), Tom / 3333 (deactivated).
 -- The admin's PIN is from before admins needed 8 characters: signing in still works, a new one must be longer.
 -- Requests and inventory (further down) belong together: job #1 is printed from spool #7.
 -- Hashes generated with `node scripts/create-user.ts --name … --pin … --print-sql`.
@@ -9,6 +9,9 @@ INSERT INTO users (id, name, pin_hash, role, active, created_at, updated_at, las
   (2, 'Max', 'pbkdf2-sha256$10000$gfs7M3v6MrBGiq8tFBBqHQ$g9UKC582tqMiHT-QjJEMRfQ3vra8BLOAdk_89qkNeRI', 'user', 1, '2026-12-01T10:05:00Z', '2026-12-01T10:05:00Z', NULL),
   (3, 'Lea', 'pbkdf2-sha256$10000$CuzYgydl2kBMX2hpUDtZ_A$tnjR_kVdtVImMNhdtZAa6a1npF0JATwrKcdMbuI5yTI', 'user', 1, '2026-12-01T10:06:00Z', '2026-12-01T10:06:00Z', NULL),
   (4, 'Tom', 'pbkdf2-sha256$10000$NTalsouMjqBdRbGk_HB4Yg$QhAR69zrIHqyEv-xT2bT9cMB24u21f2j7TVhh3bB50U', 'user', 0, '2026-12-01T10:07:00Z', '2026-12-05T18:00:00Z', NULL);
+
+-- Permissions beyond the role: Max may create API tokens, Lea may read the filament spools of the inventory.
+INSERT INTO user_permissions (user_id, permission) VALUES (2, 'api_tokens'), (3, 'inventory.filament');
 
 -- 3D: #1 is printing; queue #2 (place 1), #3 (place 2), #4 (place 3). Paper: #5 (place 1).
 INSERT INTO jobs (id, user_id, printer, status, title, description, links, quantity, material, color, paper_size,

@@ -10,7 +10,13 @@ import { version } from '../../package.json';
 import { DEFAULT_LANGUAGE } from '../shared/i18n/instance';
 import type { ErrorCode, ErrorResponse } from '../shared/schemas';
 import type { Bindings } from './env';
-import { requireAdmin, requireAuth, requireSession } from './lib/auth';
+import {
+  requireAdmin,
+  requireAuth,
+  requireInventoryRead,
+  requireSession,
+  requireTokenPermission,
+} from './lib/auth';
 import { AppError } from './lib/errors';
 import { requestMessages } from './lib/language';
 import { createRouter } from './lib/openapi';
@@ -33,8 +39,9 @@ const app = createRouter();
 // Register before all routes: Hono runs middleware in the order of registration.
 app.use('/api/*', requireAuth);
 app.use('/api/admin/*', requireAdmin);
-app.use('/api/tokens', requireSession);
-app.use('/api/tokens/*', requireSession);
+app.use('/api/inventory/*', requireInventoryRead);
+app.use('/api/tokens', requireSession, requireTokenPermission);
+app.use('/api/tokens/*', requireSession, requireTokenPermission);
 app.use('/api/auth/pin', requireSession);
 // Reading the status works without sign-in; changing it (language) only with a session.
 app.use('/api/auth/me', async (c, next) => (c.req.method === 'GET' ? next() : requireSession(c, next)));
@@ -46,7 +53,8 @@ app.route('/', filaments);
 app.route('/', push);
 app.route('/', tokens);
 app.route('/', admin);
-// Every inventory route is under /api/admin/inventory/ and so behind `requireAdmin` above.
+// Every inventory route that changes something is under /api/admin/inventory/ and so behind `requireAdmin` above;
+// reading for people with an inventory permission is under /api/inventory/ (`requireInventoryRead`).
 app.route('/', inventory);
 
 app.doc31('/api/openapi.json', {
