@@ -105,6 +105,15 @@ const jobs = {
   place: (position: number) => `Place ${position}`,
   placeOf: (position: number, total: number) => `Place ${position} of ${total}`,
   placeShort: 'Place',
+  ofTotal: (total: number) => `of ${total}`,
+  /** Short status in the stub of the queue ticket. */
+  stub: {
+    queued: 'Waiting',
+    printing: 'Printing',
+    done: 'Done',
+    picked_up: 'Picked up',
+    rejected: 'Rejected',
+  },
   printingNow: 'Being printed right now',
   readyNow: 'Done – ready for pickup',
   sentence: (p: {

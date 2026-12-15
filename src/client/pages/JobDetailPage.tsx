@@ -14,7 +14,7 @@ import { ConfirmDialog } from '../components/ConfirmDialog';
 import { EmptyState } from '../components/EmptyState';
 import { Swatch } from '../components/FilamentSelector';
 import { FileList } from '../components/FileList';
-import { ApiLabel, DueLabel, PositionBox, PrinterLabel, StatusBadge } from '../components/JobBadges';
+import { ApiLabel, DueLabel, PrinterLabel, StatusLight, TicketStub } from '../components/JobBadges';
 import { BackButton } from '../components/PageHeader';
 import { ErrorState } from '../components/QueryState';
 import { useT, type Messages } from '../i18n';
@@ -102,7 +102,7 @@ export function JobDetailPage() {
   const queues = all?.queues ?? mine?.queues;
 
   const header = (title?: string) => (
-    <header className="sticky top-0 z-10 flex min-h-14 items-center gap-1 bg-stone-100/90 px-2 backdrop-blur-md lg:bg-white/90 dark:bg-stone-950/90 dark:lg:bg-stone-900/90">
+    <header className="sticky top-0 z-10 flex min-h-14 items-center gap-1 bg-stone-100/90 px-2 backdrop-blur-md lg:bg-surface/90 dark:bg-stone-950/90">
       <BackButton fallback={listUrl} className="lg:hidden" />
       <p className="muted min-w-0 flex-1 truncate pl-1 text-sm">{title}</p>
       <Link to={listUrl} className="btn btn-ghost btn-icon hidden lg:inline-flex" aria-label={t.detail.close}>
@@ -149,41 +149,32 @@ export function JobDetailPage() {
   const purgeDate = filePurgeDate(job);
 
   return (
-    <article className="pb-8">
+    // On the desktop the detail stands on the surface: the notches of the ticket take that colour.
+    <article className="pb-8 lg:[--notch:var(--surface)]">
       <title>{`${job.title} · ${appName()}`}</title>
       {header(`#${job.id} · ${t.api.printer[job.printer]}`)}
 
       <div className="space-y-5 px-4 pt-2 lg:px-6">
-        <div>
-          <div className="flex flex-wrap items-center gap-2">
-            <StatusBadge status={job.status} />
-            <span className="muted text-sm">
+        <div className={cn('ticket', job.status === 'done' && 'border-ok/60')}>
+          <TicketStub job={job} queues={queues} className="w-24 [&_.place]:text-[42px]" />
+          <div className="flex min-w-0 flex-1 flex-col gap-2 p-4">
+            <StatusLight status={job.status} />
+            <h1 className="text-[1.375rem] leading-tight font-semibold break-words hyphens-auto">
+              {job.title}
+            </h1>
+            <div className="muted flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px]">
+              {!isOwner && (
+                <span className="inline-flex items-center gap-1">
+                  <User className="size-3.5" aria-hidden />
+                  {t.detail.by} <span className="font-semibold text-ink-2">{job.user_name}</span>
+                </span>
+              )}
               <PrinterLabel printer={job.printer} />
-            </span>
-            {job.via_api && (
-              <span className="muted text-sm">
-                <ApiLabel />
-              </span>
-            )}
-            <span className="muted text-sm">
+              {job.via_api && <ApiLabel />}
               <DueLabel job={job} />
-            </span>
+            </div>
+            <p className="text-[15px] font-medium">{positionSentence(job, queues, t, isOwner)}</p>
           </div>
-          <h1 className="mt-2 text-xl leading-tight font-bold break-words hyphens-auto sm:text-2xl">
-            {job.title}
-          </h1>
-          {!isOwner && (
-            <p className="muted mt-1 flex items-center gap-1 text-sm">
-              <User className="size-4" aria-hidden />
-              {t.detail.by}{' '}
-              <span className="font-semibold text-stone-700 dark:text-stone-300">{job.user_name}</span>
-            </p>
-          )}
-        </div>
-
-        <div className={cn('card flex items-center gap-3 p-3', job.status === 'done' && 'ring-2 ring-ok/60')}>
-          <PositionBox job={job} className="size-14" />
-          <p className="font-medium">{positionSentence(job, queues, t, isOwner)}</p>
         </div>
 
         {isAdmin && (
