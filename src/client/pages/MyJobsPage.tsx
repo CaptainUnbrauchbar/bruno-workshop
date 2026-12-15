@@ -101,6 +101,8 @@ export function MyJobsPage() {
       </>
     );
 
+  const isAdmin = user?.role === 'admin';
+
   return (
     <div className="lg:flex lg:items-start">
       <section className={cn('min-w-0 flex-1', detail && 'hidden lg:block')} aria-label={t.myJobs.title}>
@@ -109,10 +111,13 @@ export function MyJobsPage() {
           title={t.myJobs.title}
           subtitle={user ? t.myJobs.greeting(user.name, open.length) : undefined}
           actions={
-            <Link to="/job/new" className="btn btn-primary btn-sm hidden sm:inline-flex lg:hidden">
-              <Plus className="size-4" aria-hidden />
-              {t.nav.new}
-            </Link>
+            // Friends have “New” in the tab bar; admins, whose tab bar is full, get the button here.
+            isAdmin && (
+              <Link to="/job/new" className="btn btn-primary btn-sm hidden sm:inline-flex lg:hidden">
+                <Plus className="size-4" aria-hidden />
+                {t.nav.new}
+              </Link>
+            )
           }
         />
         <div className="space-y-5 px-3 pb-28 lg:px-6 lg:pb-8">
@@ -120,13 +125,15 @@ export function MyJobsPage() {
           {data && data.jobs.length > 0 && <PushBanner />}
           {content}
         </div>
-        <Link
-          to="/job/new"
-          className="btn btn-primary btn-icon fixed right-4 bottom-[calc(var(--spacing-nav)+env(safe-area-inset-bottom)+0.75rem)] z-20 size-14 rounded-2xl shadow-lg sm:hidden"
-          aria-label={t.myJobs.newJob}
-        >
-          <Plus className="size-7" />
-        </Link>
+        {isAdmin && (
+          <Link
+            to="/job/new"
+            className="btn btn-primary btn-icon fixed right-4 bottom-[calc(var(--spacing-nav)+env(safe-area-inset-bottom)+0.75rem)] z-20 size-14 rounded-[10px] ring-4 ring-ground sm:hidden"
+            aria-label={t.myJobs.newJob}
+          >
+            <Plus className="size-7" />
+          </Link>
+        )}
       </section>
 
       {detail && (

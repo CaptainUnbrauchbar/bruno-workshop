@@ -42,9 +42,10 @@ export function accentCss(name: string): string {
   return `:root{${SHADES.map((shade) => `--accent-${shade}:${palette[shade]}`).join(';')}}`;
 }
 
-/** Main shade (400) as `#rrggbb` – for the icon and PNG backgrounds, which know no oklch. */
+/** The accent of the UI (shade 700, `--accent` in index.css) as `#rrggbb` – for the icon and PNG backgrounds,
+ * which know no oklch. White on it stays readable. */
 export function accentHex(name: string): string {
-  return oklchToHex(accentPalette(name)['400']);
+  return oklchToHex(accentPalette(name)['700']);
 }
 
 /** `oklch(82.8% 0.189 84.429)` → `#rrggbb` (through OKLab and linear sRGB, clipped outside sRGB). */

@@ -38,14 +38,14 @@ export function PageHeader({ title, subtitle, back, actions, sticky = true, clas
   return (
     <header
       className={cn(
-        'z-20 flex min-h-14 items-center gap-1 bg-stone-100/90 px-2 backdrop-blur-md lg:min-h-16 lg:px-6 dark:bg-stone-950/90',
+        'z-20 flex min-h-16 items-center gap-1 bg-ground/90 px-2 backdrop-blur-md lg:min-h-20 lg:px-6',
         sticky && 'sticky top-0',
         className,
       )}
     >
       {back && <BackButton fallback={back} />}
       <div className={cn('min-w-0 flex-1', !back && 'pl-2 lg:pl-0')}>
-        <h1 className="truncate text-xl font-bold lg:text-2xl">{title}</h1>
+        <h1 className="truncate text-[1.625rem] leading-tight font-semibold lg:text-[2rem]">{title}</h1>
         {subtitle && <p className="muted truncate text-sm">{subtitle}</p>}
       </div>
       {actions && <div className="flex shrink-0 items-center gap-1">{actions}</div>}

@@ -3,30 +3,31 @@
 import {
   Ban,
   Bot,
-  Box,
   CalendarClock,
   Check,
+  FileText,
   Hourglass,
   PackageCheck,
-  Printer,
   type LucideIcon,
 } from 'lucide-react';
 import type { JobStatus, Printer as PrinterType } from '../../shared/jobs';
 import type { Job } from '../../shared/schemas';
 import { useT } from '../i18n';
 import { cn } from '../lib/cn';
+import { Printer3D } from './icons';
 import { formatShortDate } from '../lib/format';
 import { describeDue, dueTone } from '../lib/jobs';
 
 export const STATUS_ICONS: Record<JobStatus, LucideIcon> = {
   queued: Hourglass,
-  printing: Printer,
+  printing: Printer3D,
   done: PackageCheck,
   picked_up: Check,
   rejected: Ban,
 };
 
-export const PRINTER_ICONS: Record<PrinterType, LucideIcon> = { '3d': Box, paper: Printer };
+// The 3D printer is the main device; paper printing is secondary and gets a plain document, never a printer.
+export const PRINTER_ICONS: Record<PrinterType, LucideIcon> = { '3d': Printer3D, paper: FileText };
 
 export function StatusBadge({ status, className }: { status: JobStatus; className?: string }) {
   const t = useT();

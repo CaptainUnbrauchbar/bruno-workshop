@@ -55,9 +55,11 @@ they need it. Read the section of the area you change; keep it current in the sa
   under `/api/admin/inventory/`.
 - **Navigation:** friends have three entries (My jobs, New, More), four with an inventory permission (Inventory
   before More). Admins have five, which is what still fits the tab bar of a phone: Queue, Mine, Inventory,
-  Users, More. The inventory has one entry there; its own pages
-  (Items, Locations, Scan, Categories, Labels) are a row of tabs at the top of each of them (`SectionNav`). The
-  import (“Import & restore”) is a row under More › Administration.
+  Users, More. On the phone a dark tab bar, on the desktop a dark rail with the app's logo and the “New job”
+  button; the active entry has an accent mark, counts sit in an accent badge. The friends' “New” is the accent
+  square of the tab bar, so My jobs shows its own new-job button only to admins. The inventory has one entry
+  there; its own pages (Items, Locations, Scan, Categories, Labels) are a row of tabs at the top of each of them
+  (`SectionNav`). The import (“Import & restore”) is a row under More › Administration.
 - **Settings of the instance:** `app.config.ts` (in the repo: `language: 'en'`, `accentColor`, the names only as a
   commented-out example), overridden by `app.config.local.json` (not in the repo, for personal values) and by the
   environment variable `APP_CONFIG_JSON` (a GitHub variable in the release workflow). Loaded by
@@ -73,7 +75,7 @@ they need it. Read the section of the area you change; keep it current in the sa
   `appName()`, `queueTitle()`, `inventoryTitle()` in the active language, `adminName()`); the manifest uses the default
   language. `vitest.config.ts` defines `__APP_CONFIG__` for both test projects with `en`. `npm run pwa-assets`
   colours `public/icon.svg` first (`scripts/icons.ts`) and also uses the colour as the icon background. The PNG
-  icons carry a revision in their names (`pwa-192x192-v2.png`, `scripts/icon-files.ts`), because installed apps
+  icons carry a revision in their names (`pwa-192x192-v3.png`, `scripts/icon-files.ts`), because installed apps
   renew their icon only when the icons in the manifest change: a new icon raises `ICON_REVISION`, and the two
   names in `public/push-sw.js` follow by hand. `vite.config.ts` stops when a named icon is missing in `public/`.
   The logo on the login page and in the sidebar is `public/icon.svg` itself (`AppLogo`).
@@ -496,6 +498,9 @@ GET    /api/admin/inventory/status                         row counts, ID counte
   `text-accent-ink` (as text) and `bg-accent-soft`. The Tailwind scale `stone-*` is mapped onto the same palette
   in both modes (neutral light, green-black dark), so existing `stone-*`/`dark:stone-*` pairs still fit; new code
   takes the tokens. Labels in capitals with `lbl`, figures with `figure`, status lights with `led led-<status>`.
+- Icons from lucide-react, plus our own pictograms in `components/icons.ts`: `Printer3D` (the 3D printer and the
+  status “printing”), `Shelf` (inventory), `Nut` (parts). Paper printing gets `FileText`, never a printer
+  symbol. The app icon and the logo are the logo mark of the design (`public/icon.svg`).
 - Dark mode through the Tailwind variant `dark:` (class on `<html>`, setting System/Light/Dark).
 - The accent colour only through the accent tokens, never `amber-*`/`orange-*` directly; `warn` is for warnings
   only (wanted-by date soon, spool no longer in stock, change of printer, spool without an empty weight, QR codes
