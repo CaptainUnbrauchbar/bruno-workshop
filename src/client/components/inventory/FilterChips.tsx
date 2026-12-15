@@ -2,6 +2,7 @@
 
 import { ArrowUpDown, Check, ChevronDown, Tag, X } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
+import type { ItemType } from '../../../shared/inventory/schemas';
 import { useT } from '../../i18n';
 import { categoryName } from '../../lib/inventory/categoryName';
 import { cn } from '../../lib/cn';
@@ -13,6 +14,8 @@ interface FilterChipsProps {
   query: InventoryQuery;
   lowCount: number;
   categories: { name: string; count: number }[];
+  /** Kinds of items the person sees: the chips "Parts" and "Filaments" only make sense with both. */
+  types: readonly ItemType[];
   onChange: (patch: Partial<InventoryQuery>) => void;
 }
 
@@ -42,7 +45,9 @@ function OptionButton({
   );
 }
 
-export function FilterChips({ query, lowCount, categories, onChange }: FilterChipsProps) {
+const isItemType = (value: string): value is ItemType => value === 'part' || value === 'filament';
+
+export function FilterChips({ query, lowCount, categories, types, onChange }: FilterChipsProps) {
   const t = useT();
   const [sheet, setSheet] = useState<'category' | 'sort' | null>(null);
   const close = () => setSheet(null);
@@ -58,7 +63,7 @@ export function FilterChips({ query, lowCount, categories, onChange }: FilterChi
         role="toolbar"
         aria-label={t.filter.label}
       >
-        {QUICK_FILTERS.map((value) => (
+        {QUICK_FILTERS.filter((value) => !isItemType(value) || types.length > 1).map((value) => (
           <button
             key={value}
             type="button"

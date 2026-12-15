@@ -1,8 +1,15 @@
 // Personal API tokens: create, use (Bearer, without CSRF), revoke.
 import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
-import type { ApiToken, ApiTokenCreated, AuthStatus, JobList } from '../../src/shared/schemas';
-import { call, json, loginAs } from './helpers';
+import type {
+  ApiToken,
+  ApiTokenCreated,
+  AuthStatus,
+  ErrorResponse,
+  JobList,
+  User,
+} from '../../src/shared/schemas';
+import { call, json, loginAs, loginRequest, sessionCookie } from './helpers';
 
 async function createToken(cookie: string, name = 'Skript'): Promise<ApiTokenCreated> {
   const res = await call('/api/tokens', { method: 'POST', cookie, body: { name } });
@@ -86,14 +93,91 @@ describe('API tokens', () => {
 
   it('tokens of others cannot be deleted, at most 10 per person', async () => {
     const created = await createToken(await loginAs('max'));
-    const lea = await loginAs('lea');
-    expect((await call(`/api/tokens/${created.id}`, { method: 'DELETE', cookie: lea })).status).toBe(404);
-    for (let i = 0; i < 10; i++) await createToken(lea, `T${i}`);
+    const admin = await loginAs('admin');
+    expect((await call(`/api/tokens/${created.id}`, { method: 'DELETE', cookie: admin })).status).toBe(404);
+    for (let i = 0; i < 10; i++) await createToken(admin, `T${i}`);
     expect(
-      (await call('/api/tokens', { method: 'POST', cookie: lea, body: { name: 'zu viel' } })).status,
+      (await call('/api/tokens', { method: 'POST', cookie: admin, body: { name: 'zu viel' } })).status,
     ).toBe(400);
-    expect((await call('/api/tokens', { method: 'POST', cookie: lea, body: { name: ' ' } })).status).toBe(
+    expect((await call('/api/tokens', { method: 'POST', cookie: admin, body: { name: ' ' } })).status).toBe(
       400,
     );
+  });
+
+  it('only admins and people with the permission api_tokens manage tokens', async () => {
+    // Lea has no such permission (seed): neither list, create nor delete.
+    const lea = await loginAs('lea');
+    for (const [method, path] of [
+      ['GET', '/api/tokens'],
+      ['POST', '/api/tokens'],
+      ['DELETE', '/api/tokens/1'],
+    ] as const) {
+      const res = await call(path, {
+        method,
+        cookie: lea,
+        body: method === 'POST' ? { name: 'x' } : undefined,
+      });
+      expect(res.status, `${method} ${path}`).toBe(403);
+      expect((await json<ErrorResponse>(res)).error.code).toBe('forbidden');
+    }
+    // The admin grants it: now she can.
+    const admin = await loginAs('admin');
+    await call('/api/admin/users/3', {
+      method: 'PATCH',
+      cookie: admin,
+      body: { permissions: ['inventory.filament', 'api_tokens'] },
+    });
+    expect((await call('/api/tokens', { cookie: lea })).status).toBe(200);
+    await createToken(lea, 'Script');
+  });
+
+  it('taking the permission away deletes the tokens; a token without the permission is refused', async () => {
+    const max = await loginAs('max');
+    const { token } = await createToken(max);
+    expect((await call('/api/jobs', { token, origin: null })).status).toBe(200);
+
+    const admin = await loginAs('admin');
+    const res = await call('/api/admin/users/2', {
+      method: 'PATCH',
+      cookie: admin,
+      body: { permissions: [] },
+    });
+    expect((await json<User>(res)).permissions).toEqual([]);
+    expect(await env.DB.prepare('SELECT count(*) AS n FROM api_tokens WHERE user_id = 2').first('n')).toBe(0);
+    expect((await call('/api/jobs', { token, origin: null })).status).toBe(401);
+
+    // Even a token row left over (e.g. written by hand) does not work without the permission.
+    await env.DB.prepare('INSERT INTO user_permissions (user_id, permission) VALUES (2, ?)')
+      .bind('api_tokens')
+      .run();
+    const second = await createToken(max);
+    await env.DB.prepare('DELETE FROM user_permissions WHERE user_id = 2').run();
+    expect((await call('/api/jobs', { token: second.token, origin: null })).status).toBe(401);
+  });
+
+  it('an admin who becomes a user without the permission loses their tokens', async () => {
+    const admin = await loginAs('admin');
+    await call('/api/admin/users', {
+      method: 'POST',
+      cookie: admin,
+      body: { name: 'Chef', pin: '12345678', role: 'admin' },
+    });
+    const created = await call('/api/admin/users', {
+      method: 'GET',
+      cookie: admin,
+    });
+    const id = (await json<{ users: User[] }>(created)).users.find((u) => u.name === 'Chef')?.id;
+    const chef = sessionCookie(await loginRequest('Chef', '12345678'));
+    const { token } = await createToken(chef);
+    expect(
+      (
+        await call(`/api/admin/users/${id}`, {
+          method: 'PATCH',
+          cookie: admin,
+          body: { role: 'user', pin: '4321' },
+        })
+      ).status,
+    ).toBe(200);
+    expect((await call('/api/jobs', { token, origin: null })).status).toBe(401);
   });
 });

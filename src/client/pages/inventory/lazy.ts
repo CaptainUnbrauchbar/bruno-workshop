@@ -1,6 +1,7 @@
-// Lazy chunks of the inventory section: only admins ever load them (lib/access.ts keeps everybody else out
-// before a page renders). The everyday pages come as one chunk; the scanner (zxing), the labels (qrcode), the
-// category management and the data transfer are chunks of their own.
+// Lazy chunks of the inventory section: only admins load them, and people with an inventory permission the
+// everyday chunk (lib/access.ts keeps everybody else out before a page renders). The everyday pages come as one
+// chunk; the scanner (zxing), the labels (qrcode), the category management and the data transfer are chunks of
+// their own.
 // React.lazy instead of the router's lazy, so the shell stays visible while a chunk loads.
 
 import { lazy } from 'react';

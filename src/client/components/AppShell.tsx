@@ -1,6 +1,6 @@
 // Frame of the app: tab bar at the bottom (phone), sidebar on the left (desktop), toasts, scroll restoration,
-// update and offline notices. The navigation depends on the role; without a sign-in it goes to the login.
-// Pages for admins (lib/access.ts) show a notice to everybody else instead of the page.
+// update and offline notices. The navigation depends on the role and the permissions; without a sign-in it goes to
+// the login. Pages for admins (lib/access.ts) show a notice to everybody else instead of the page.
 
 import {
   Boxes,
@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { useEffect } from 'react';
 import { Link, Navigate, Outlet, ScrollRestoration, useLocation } from 'react-router';
+import { canReadInventory } from '../../shared/permissions';
 import type { SessionUser } from '../../shared/schemas';
 import { useAllJobs, useAuthStatus, useMyJobs } from '../api/queries';
 import { canOpen } from '../lib/access';
@@ -57,10 +58,19 @@ function useNavItems(user: SessionUser): NavItem[] {
     icon: Ellipsis,
     match: (p) => p.startsWith('/more'),
   };
+  // Leads back to the search and filters last used; for admins the section has its own tabs (SectionNav).
+  const inventory: NavItem = {
+    to: inventoryListUrl(),
+    label: t.nav.inventory,
+    icon: Boxes,
+    match: isInventoryPath,
+  };
   if (!isAdmin) {
     return [
       { to: '/', label: t.nav.myJobs, icon: Inbox, match: isMine, badge: readyForPickup },
       { to: '/job/new', label: t.nav.new, icon: Plus, match: (p) => p.startsWith('/job/new') },
+      // People allowed to read the inventory (permission inventory.part / inventory.filament).
+      ...(canReadInventory(user) ? [inventory] : []),
       more,
     ];
   }
@@ -82,8 +92,7 @@ function useNavItems(user: SessionUser): NavItem[] {
       match: isMine,
       badge: readyForPickup,
     },
-    // Leads back to the search and filters last used; the section has its own tabs (SectionNav).
-    { to: inventoryListUrl(), label: t.nav.inventory, icon: Boxes, match: isInventoryPath },
+    inventory,
     { to: '/admin/users', label: t.nav.users, icon: Users, match: (p) => p.startsWith('/admin/users') },
     more,
   ];
@@ -228,7 +237,7 @@ function SignedInShell({ user }: { user: SessionUser }) {
       <Sidebar items={items} pathname={pathname} user={user} />
       <OfflineBanner />
       <main className="pb-[calc(var(--spacing-nav)+env(safe-area-inset-bottom))] lg:pb-0 print:pb-0">
-        {canOpen(user.role, pathname) ? <Outlet /> : <AdminOnlyNotice />}
+        {canOpen(user, pathname) ? <Outlet /> : <AdminOnlyNotice />}
       </main>
       <BottomNav items={items} pathname={pathname} />
       <div className="print:hidden">

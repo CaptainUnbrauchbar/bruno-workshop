@@ -8,6 +8,8 @@ its HTTP API you act on behalf of the person your API token belongs to:
 - **Token of an admin:** in addition the **workshop inventory** behind the app – small parts (screws, nuts,
   magnets, bearings …), mechanical parts and 3D printing filament: search items, change stock, weigh filament
   spools, create items and locations and move things around.
+- **Token of a person allowed to read the inventory:** look up parts and/or filament spools, read-only (see
+  “Reading the inventory”).
 
 ## Access
 
@@ -34,8 +36,8 @@ J="Content-Type: application/json"
 
 ```bash
 curl -s -H "$AUTH" $BASE/api/auth/me
-# {"authenticated":true,"user":{"id":2,"name":"Max","role":"user"},"setup_required":false,
-#  "language":"de","default_language":"en"}
+# {"authenticated":true,"user":{"id":2,"name":"Max","role":"user","permissions":["api_tokens"]},
+#  "setup_required":false,"language":"de","default_language":"en"}
 ```
 
 - `authenticated: false` means: the token is invalid or revoked, or the account is deactivated. Stop and tell the
@@ -43,6 +45,9 @@ curl -s -H "$AUTH" $BASE/api/auth/me
 - `user.role` tells what you may do: `user` = the jobs of this person only. `admin` = also everything under
   `/api/admin/…`, including the inventory. With the token of a `user` those paths answer `403 forbidden`; that is
   not an error to retry.
+- `user.permissions` adds to the role of a `user`: `inventory.part` / `inventory.filament` = may read the items
+  of that kind under `/api/inventory/…` (read-only). `api_tokens` only says that the person may create tokens.
+  If the admin takes that permission away, your token is deleted and answers 401.
 
 ## Important rules
 
@@ -411,12 +416,25 @@ German-speaking person send `-H "Accept-Language: de"`:
 | --- | --- | --- |
 | 400 | `validation_error` | Correct the input, `details` names the field. Do not repeat it unchanged |
 | 401 | `unauthorized` | Token invalid or revoked → stop and tell the person |
-| 403 | `forbidden` | Not possible with this token (admin paths with a user's token; tokens, PIN, language) or the job is already printing → do not repeat; send a message if needed |
+| 403 | `forbidden` | Not possible with this token (admin paths with a user's token, `/api/inventory/` without a permission; tokens, PIN, language) or the job is already printing → do not repeat; send a message if needed |
 | 404 | `not_found` | Wrong ID, deleted, or a job of somebody else: search again |
 | 409 | `conflict` | e.g. location not empty, category name taken, filament already taken off: explain it to the person |
 | 411 / 413 / 415 | `validation_error` | Upload: `Content-Length` missing, file too large, wrong type |
 | 429 | `rate_limited` | Wait for the value of `Retry-After` (seconds) |
 | 500 | `internal` | Try once more later, otherwise report it |
+
+## Reading the inventory (permission `inventory.part` / `inventory.filament`)
+
+With the token of a person an admin allowed to read the inventory (admins too):
+
+```bash
+curl -s -H "$AUTH" "$BASE/api/inventory/items?q=m3"        # same filters as the admin list
+curl -s -H "$AUTH" $BASE/api/inventory/items/7
+curl -s -H "$AUTH" $BASE/api/inventory/categories
+```
+
+Only items of the kinds the person may read come back; another item is 404. Nothing can be changed there, and
+everything under `/api/admin/inventory/` stays `403 forbidden`: tell the person instead of trying.
 
 ## The flow in brief
 

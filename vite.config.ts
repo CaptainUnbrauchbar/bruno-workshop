@@ -22,7 +22,8 @@ checkIconFiles(new URL('./public/', import.meta.url));
 // Background of the app (stone-100).
 const BACKGROUND = '#f5f5f4';
 
-// The inventory section is for admins only, and friends should not download it. Its pages are lazy chunks; but
+// The inventory section is for admins (and, read-only, people with an inventory permission, who load its everyday
+// chunk when they open it); everybody else should not download it. Its pages are lazy chunks; but
 // the service worker precaches every chunk it is told about, for everybody. So the chunks that are reachable
 // only through a page of the inventory (its screens, the QR code and the scanner library) are taken out of the
 // precache. Decided from the real chunk graph, not from names: a chunk the rest of the app also needs stays in.
@@ -162,11 +163,13 @@ export default defineConfig({
             },
           },
           {
-            // Inventory (admins): lists and status from the network, after 3 s or offline from the cache.
+            // Inventory: lists and status from the network, after 3 s or offline from the cache. Items and
+            // categories come from /api/inventory/ (everybody who may read), the rest from /api/admin/inventory/.
             // The names of the two inventory caches start with `api-`: signing out clears them (useLogout).
             urlPattern: ({ url, request }) =>
               request.method === 'GET' &&
-              /^\/api\/admin\/inventory\/(items|locations|categories|status)$/.test(url.pathname),
+              (/^\/api\/admin\/inventory\/(items|locations|categories|status)$/.test(url.pathname) ||
+                /^\/api\/inventory\/(items|categories)$/.test(url.pathname)),
             handler: 'NetworkFirst',
             options: {
               cacheName: 'api-inventory',
@@ -176,7 +179,7 @@ export default defineConfig({
           },
           {
             // Photos of items: the key changes with every new photo.
-            urlPattern: ({ url }) => url.pathname.startsWith('/api/admin/inventory/images/'),
+            urlPattern: ({ url }) => /^\/api\/(admin\/)?inventory\/images\//.test(url.pathname),
             handler: 'CacheFirst',
             options: {
               cacheName: 'api-inventory-images',

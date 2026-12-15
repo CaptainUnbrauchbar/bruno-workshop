@@ -8,6 +8,7 @@
 // API checks every call as before. DOM-free; the store is the browser's localStorage unless a test passes one.
 
 import { isLanguage } from '../../shared/i18n/core';
+import { isPermission } from '../../shared/permissions';
 import type { AuthStatus } from '../../shared/schemas';
 
 const KEY = 'offline-admin';
@@ -68,7 +69,12 @@ export function rememberedAuthStatus(store: StatusStore | null = browserStore())
   }
   return {
     authenticated: true,
-    user: { id: user.id, name: user.name, role: 'admin' },
+    user: {
+      id: user.id,
+      name: user.name,
+      role: 'admin',
+      permissions: Array.isArray(user.permissions) ? user.permissions.filter(isPermission) : [],
+    },
     setup_required: false,
     language,
     default_language: defaultLanguage,

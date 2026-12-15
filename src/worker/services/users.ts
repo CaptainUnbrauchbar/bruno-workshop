@@ -3,6 +3,7 @@
 import type { Msg } from '../../shared/i18n/api';
 import type { Language } from '../../shared/i18n/core';
 import { ADMIN_PIN_MIN } from '../../shared/jobs';
+import { canUseApiTokens, parsePermissions, type Permission } from '../../shared/permissions';
 import type { Role, SessionUser, User, UserCreate, UserPatch } from '../../shared/schemas';
 import { conflict, forbidden, notFound, validationError } from '../lib/errors';
 import { hashPin } from '../lib/pin';
@@ -10,17 +11,22 @@ import { nowIso } from './common';
 import { clearNameLockStatements } from './loginAttempts';
 import { createSession, deleteUserSessionsStatement } from './sessions';
 
-const USER_COLUMNS = `u.id, u.name, u.role, u.active, u.created_at, u.updated_at, u.last_login_at,
+/** Granted permissions of `u` as `group_concat` (parsePermissions turns them into a list). */
+const PERMISSIONS_COLUMN = `(SELECT group_concat(p.permission) FROM user_permissions p WHERE p.user_id = u.id)
+  AS permissions`;
+
+const USER_COLUMNS = `u.id, u.name, u.role, u.active, u.created_at, u.updated_at, u.last_login_at, ${PERMISSIONS_COLUMN},
   (SELECT count(*) FROM jobs j WHERE j.user_id = u.id) AS job_count,
   (SELECT count(*) FROM jobs j WHERE j.user_id = u.id AND j.status IN ('queued', 'printing', 'done')) AS open_job_count`;
 
-type UserRow = Omit<User, 'active'> & { active: number };
+type UserRow = Omit<User, 'active' | 'permissions'> & { active: number; permissions: string | null };
 
 function mapUser(row: UserRow): User {
   return {
     id: row.id,
     name: row.name,
     role: row.role,
+    permissions: parsePermissions(row.permissions),
     active: row.active === 1,
     created_at: row.created_at,
     updated_at: row.updated_at,
@@ -51,10 +57,7 @@ export async function countUsers(db: D1Database): Promise<number> {
   return row?.n ?? 0;
 }
 
-export interface LoginCandidate {
-  id: number;
-  name: string;
-  role: Role;
+export interface LoginCandidate extends SessionUser {
   active: boolean;
   pin_hash: string;
 }
@@ -62,10 +65,35 @@ export interface LoginCandidate {
 /** For the login: user by name (case-insensitive) including the PIN hash. */
 export async function findLoginCandidate(db: D1Database, name: string): Promise<LoginCandidate | null> {
   const row = await db
-    .prepare('SELECT id, name, role, active, pin_hash FROM users WHERE name = ? COLLATE NOCASE')
+    .prepare(
+      `SELECT u.id, u.name, u.role, u.active, u.pin_hash, ${PERMISSIONS_COLUMN}
+       FROM users u WHERE u.name = ? COLLATE NOCASE`,
+    )
     .bind(name.trim())
-    .first<Omit<LoginCandidate, 'active'> & { active: number }>();
-  return row ? { ...row, active: row.active === 1 } : null;
+    .first<{
+      id: number;
+      name: string;
+      role: Role;
+      active: number;
+      pin_hash: string;
+      permissions: string | null;
+    }>();
+  return row ? { ...row, active: row.active === 1, permissions: parsePermissions(row.permissions) } : null;
+}
+
+/** The person as the session carries it: id, name, role, permissions. */
+export function sessionUser(user: SessionUser): SessionUser {
+  return { id: user.id, name: user.name, role: user.role, permissions: user.permissions };
+}
+
+/** Replaces the stored permissions of a person (as statements for a batch). */
+function setPermissionsStatements(db: D1Database, id: number, permissions: readonly Permission[]) {
+  return [
+    db.prepare('DELETE FROM user_permissions WHERE user_id = ?').bind(id),
+    ...permissions.map((permission) =>
+      db.prepare('INSERT INTO user_permissions (user_id, permission) VALUES (?, ?)').bind(id, permission),
+    ),
+  ];
 }
 
 export async function getPinHash(db: D1Database, id: number): Promise<string> {
@@ -127,6 +155,7 @@ export async function createUser(db: D1Database, input: UserCreate): Promise<Use
     .bind(input.name, await hashPin(input.pin), input.role, now, now)
     .first<{ id: number }>();
   if (!row) throw new Error('INSERT lieferte keine ID');
+  if (input.permissions.length > 0) await db.batch(setPermissionsStatements(db, row.id, input.permissions));
   return getUser(db, row.id);
 }
 
@@ -197,8 +226,12 @@ export async function updateUser(
     patch.active === false ||
     (patch.role !== undefined && patch.role !== existing.role);
   const keep = actor.id === id ? actorTokenHash : undefined;
+  // Without the permission (any more), the person's API tokens go: a token must not outlive the right to make one.
+  const after = { role: patch.role ?? existing.role, permissions: patch.permissions ?? existing.permissions };
   await db.batch([
     update,
+    ...(patch.permissions !== undefined ? setPermissionsStatements(db, id, patch.permissions) : []),
+    ...(canUseApiTokens(after) ? [] : [db.prepare('DELETE FROM api_tokens WHERE user_id = ?').bind(id)]),
     ...(logout ? [deleteUserSessionsStatement(db, id, keep)] : []),
     // A new PIN from an admin lifts a login lockout of the name (e.g. after an attack or forgetting).
     ...(patch.pin !== undefined
@@ -242,6 +275,7 @@ export async function deleteUser(db: D1Database, actor: SessionUser, id: number)
     db.prepare('DELETE FROM job_files WHERE job_id IN (SELECT id FROM jobs WHERE user_id = ?)').bind(id),
     db.prepare('DELETE FROM jobs WHERE user_id = ?').bind(id),
     deleteUserSessionsStatement(db, id),
+    db.prepare('DELETE FROM user_permissions WHERE user_id = ?').bind(id),
     db.prepare('DELETE FROM users WHERE id = ?').bind(id),
   ]);
   return results.map((r) => r.r2_key);

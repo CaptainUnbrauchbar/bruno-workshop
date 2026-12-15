@@ -39,6 +39,8 @@ import {
 export interface ItemFilters {
   q?: string;
   type?: ItemType;
+  /** Only items of these kinds (what the person may read); an empty list finds nothing. */
+  types?: readonly ItemType[];
   category?: string;
   /** Only items directly at this location. */
   locationId?: number;
@@ -62,6 +64,10 @@ export async function listItems(db: D1Database, filters: ItemFilters = {}): Prom
   if (filters.type) {
     where.push('i.item_type = ?');
     params.push(filters.type);
+  }
+  if (filters.types) {
+    where.push(filters.types.length ? `i.item_type IN (${filters.types.map(() => '?').join(', ')})` : '0');
+    params.push(...filters.types);
   }
   if (filters.category) {
     where.push('i.category = ? COLLATE NOCASE');
@@ -110,6 +116,15 @@ export async function findItem(db: D1Database, id: number): Promise<Item | null>
     .bind(id)
     .first<ItemRow>();
   return row ? mapItem(row) : null;
+}
+
+/** Kind of the item a photo belongs to (`null`: no item has this photo). */
+export async function findImageItemType(db: D1Database, key: string): Promise<ItemType | null> {
+  const row = await db
+    .prepare('SELECT item_type FROM items WHERE image_key = ?')
+    .bind(key)
+    .first<{ item_type: ItemType }>();
+  return row?.item_type ?? null;
 }
 
 export async function getItem(db: D1Database, id: number): Promise<Item> {

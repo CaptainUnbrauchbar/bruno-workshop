@@ -15,9 +15,16 @@ interface ItemCardProps {
   selected?: boolean;
   /** Current search parameters, so that list and filters stay when the detail opens. */
   search?: string;
+  /** Without the quick actions (people who may only read the inventory). */
+  readOnly?: boolean;
 }
 
-export const ItemCard = memo(function ItemCard({ item, selected = false, search = '' }: ItemCardProps) {
+export const ItemCard = memo(function ItemCard({
+  item,
+  selected = false,
+  search = '',
+  readOnly = false,
+}: ItemCardProps) {
   const t = useT();
   return (
     <article
@@ -26,7 +33,10 @@ export const ItemCard = memo(function ItemCard({ item, selected = false, search 
     >
       <Link
         to={{ pathname: `/item/${item.id}`, search }}
-        className="flex flex-1 gap-3 rounded-t-2xl p-3 pb-2 hover:bg-stone-50 dark:hover:bg-stone-800/40"
+        className={cn(
+          'flex flex-1 gap-3 p-3 hover:bg-stone-50 dark:hover:bg-stone-800/40',
+          readOnly ? 'rounded-2xl' : 'rounded-t-2xl pb-2',
+        )}
       >
         <ItemThumb item={item} className="size-14" />
         <div className="min-w-0 flex-1">
@@ -51,9 +61,11 @@ export const ItemCard = memo(function ItemCard({ item, selected = false, search 
           {item.is_low && <span className="badge-low mt-1">{t.item.lowBadge}</span>}
         </div>
       </Link>
-      <div className="px-3 pb-3">
-        <QuantityControls item={item} />
-      </div>
+      {!readOnly && (
+        <div className="px-3 pb-3">
+          <QuantityControls item={item} />
+        </div>
+      )}
     </article>
   );
 });

@@ -8,6 +8,7 @@ import type { Context } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { csrf } from 'hono/csrf';
 import { createMiddleware } from 'hono/factory';
+import { canReadInventory, canUseApiTokens } from '../../shared/permissions';
 import type { AppEnv } from '../env';
 import { findApiTokenUser } from '../services/apiTokens';
 import { findSession, renewSession, type SessionInfo } from '../services/sessions';
@@ -84,5 +85,17 @@ export const requireSession = createMiddleware<AppEnv>(async (c, next) => {
 
 export const requireAdmin = createMiddleware<AppEnv>(async (c, next) => {
   if (c.get('user').role !== 'admin') throw forbidden((m) => m.errors.adminOnly);
+  return next();
+});
+
+/** Personal API tokens: admins and people with the permission `api_tokens`. */
+export const requireTokenPermission = createMiddleware<AppEnv>(async (c, next) => {
+  if (!canUseApiTokens(c.get('user'))) throw forbidden((m) => m.errors.tokensNotAllowed);
+  return next();
+});
+
+/** Reading the inventory (/api/inventory/*): admins and people allowed to read at least one kind of item. */
+export const requireInventoryRead = createMiddleware<AppEnv>(async (c, next) => {
+  if (!canReadInventory(c.get('user'))) throw forbidden((m) => m.errors.inventoryNotAllowed);
   return next();
 });

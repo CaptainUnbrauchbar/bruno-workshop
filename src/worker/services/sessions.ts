@@ -1,5 +1,6 @@
 // Sessions in D1: create, check, extend, delete. No Hono import.
 
+import { parsePermissions } from '../../shared/permissions';
 import type { SessionUser } from '../../shared/schemas';
 import {
   SESSION_MAX_AGE_SECONDS,
@@ -41,14 +42,25 @@ export async function findSession(
   const tokenHash = await hashSessionToken(token);
   const row = await db
     .prepare(
-      `SELECT u.id, u.name, u.role, s.renewed_at
+      `SELECT u.id, u.name, u.role, s.renewed_at,
+         (SELECT group_concat(p.permission) FROM user_permissions p WHERE p.user_id = u.id) AS permissions
        FROM sessions s JOIN users u ON u.id = s.user_id
        WHERE s.token_hash = ? AND s.expires_at > ? AND u.active = 1`,
     )
     .bind(tokenHash, nowIso(now))
-    .first<{ id: number; name: string; role: SessionUser['role']; renewed_at: string }>();
+    .first<{
+      id: number;
+      name: string;
+      role: SessionUser['role'];
+      renewed_at: string;
+      permissions: string | null;
+    }>();
   if (!row) return null;
-  return { user: { id: row.id, name: row.name, role: row.role }, tokenHash, renewedAt: row.renewed_at };
+  return {
+    user: { id: row.id, name: row.name, role: row.role, permissions: parsePermissions(row.permissions) },
+    tokenHash,
+    renewedAt: row.renewed_at,
+  };
 }
 
 /** Sliding extension to the full lifetime. */

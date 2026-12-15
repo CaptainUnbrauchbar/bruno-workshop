@@ -5,6 +5,7 @@ import { z } from 'zod';
 import type { ValidationKey } from './i18n/api';
 import { LANGUAGES } from './i18n/core';
 import { InventoryExportSchema } from './inventory/schemas';
+import { PERMISSIONS, normalizePermissions } from './permissions';
 import {
   ADMIN_PIN_MIN,
   COLOR_MODES,
@@ -80,8 +81,29 @@ export const PinSchema = z
       `${ADMIN_PIN_MIN} characters (PIN or password).`,
   });
 
+export const PermissionSchema = z.enum(PERMISSIONS).meta({
+  id: 'Permission',
+  description:
+    '`inventory.part` / `inventory.filament`: read the items of that kind (read-only); `api_tokens`: create ' +
+    'personal API tokens. Admins have every permission.',
+});
+
+/** Unique codes in a fixed order; repeats are dropped. */
+const PermissionListSchema = z
+  .array(PermissionSchema)
+  .max(PERMISSIONS.length * 2)
+  .transform((list) => normalizePermissions(list))
+  .meta({ description: 'Permissions beyond the role; ignored for admins, who have all of them' });
+
 export const SessionUserSchema = z
-  .object({ id: IdSchema, name: z.string(), role: RoleSchema })
+  .object({
+    id: IdSchema,
+    name: z.string(),
+    role: RoleSchema,
+    permissions: z.array(PermissionSchema).meta({
+      description: 'Permissions granted beyond the role (admins have every permission anyway)',
+    }),
+  })
   .meta({ id: 'SessionUser' });
 export type SessionUser = z.infer<typeof SessionUserSchema>;
 
@@ -90,6 +112,9 @@ export const UserSchema = z
     id: IdSchema,
     name: z.string(),
     role: RoleSchema,
+    permissions: z.array(PermissionSchema).meta({
+      description: 'Permissions granted beyond the role (for admins they do not matter: admins have all)',
+    }),
     active: z.boolean().meta({ description: 'Deactivated users cannot sign in' }),
     created_at: TimestampSchema,
     updated_at: TimestampSchema,
@@ -104,18 +129,36 @@ export const UserListSchema = z.object({ users: z.array(UserSchema) }).meta({ id
 export type UserList = z.infer<typeof UserListSchema>;
 
 export const UserCreateSchema = z
-  .object({ name: userNameField, pin: PinSchema, role: RoleSchema.default('user') })
-  .meta({ id: 'UserCreate', example: { name: 'Max', pin: '482913' } });
+  .object({
+    name: userNameField,
+    pin: PinSchema,
+    role: RoleSchema.default('user'),
+    permissions: PermissionListSchema.default([]),
+  })
+  .meta({
+    id: 'UserCreate',
+    example: { name: 'Max', pin: '482913', permissions: ['inventory.filament'] },
+  });
 export type UserCreate = z.infer<typeof UserCreateSchema>;
 export type UserCreateInput = z.input<typeof UserCreateSchema>;
 
 export const UserPatchSchema = z
-  .object({ name: userNameField, pin: PinSchema, role: RoleSchema, active: z.boolean() })
+  .object({
+    name: userNameField,
+    pin: PinSchema,
+    role: RoleSchema,
+    active: z.boolean(),
+    permissions: PermissionListSchema.meta({
+      description:
+        'Replaces the permissions as a whole. Without `api_tokens` (and not admin) the API tokens of the person ' +
+        'are deleted.',
+    }),
+  })
   .partial()
   .meta({
     id: 'UserPatch',
     description: 'A new PIN, deactivating or a change of role signs out all devices of the person.',
-    example: { pin: '271828' },
+    example: { permissions: ['inventory.part', 'inventory.filament'] },
   });
 export type UserPatch = z.infer<typeof UserPatchSchema>;
 

@@ -1,7 +1,8 @@
 // User management (admin): list, create, edit.
 
-import { ChevronRight, ShieldCheck, UserPlus, Users } from 'lucide-react';
+import { Boxes, ChevronRight, KeyRound, ShieldCheck, UserPlus, Users } from 'lucide-react';
 import { useState } from 'react';
+import { readableItemTypes } from '../../shared/permissions';
 import type { User } from '../../shared/schemas';
 import { useCurrentUser, useUsers } from '../api/queries';
 import { EmptyState } from '../components/EmptyState';
@@ -15,6 +16,9 @@ import { formatRelative } from '../lib/format';
 
 function UserRow({ user, isSelf, onOpen }: { user: User; isSelf: boolean; onOpen: () => void }) {
   const t = useT();
+  // Admins have every permission; the badges only tell the granted ones of everybody else.
+  const inventoryTypes = user.role === 'admin' ? [] : readableItemTypes(user);
+  const tokens = user.role !== 'admin' && user.permissions.includes('api_tokens');
   return (
     <li>
       <button
@@ -36,6 +40,19 @@ function UserRow({ user, isSelf, onOpen }: { user: User; isSelf: boolean; onOpen
               <span className="badge bg-accent-100 text-accent-900 dark:bg-accent-950 dark:text-accent-200">
                 <ShieldCheck className="size-3.5" aria-hidden />
                 {t.common.admin}
+              </span>
+            )}
+            {inventoryTypes.length > 0 && (
+              <span className="badge bg-stone-100 text-stone-700 dark:bg-stone-800 dark:text-stone-300">
+                <Boxes className="size-3.5" aria-hidden />
+                {t.users.permissionBadgeInventory}:{' '}
+                {inventoryTypes.map((type) => t.filter.quick[type]).join(', ')}
+              </span>
+            )}
+            {tokens && (
+              <span className="badge bg-stone-100 text-stone-700 dark:bg-stone-800 dark:text-stone-300">
+                <KeyRound className="size-3.5" aria-hidden />
+                {t.users.permissionBadgeTokens}
               </span>
             )}
             {!user.active && <span className="badge badge-rejected">{t.users.deactivated}</span>}
