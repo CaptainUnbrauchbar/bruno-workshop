@@ -459,6 +459,21 @@ const queueCards = {
   idle: 'Printer free',
 };
 
+/** Cost comparison of the materials, right above the submit button of the job form. */
+const cost = {
+  title: 'What does it cost?',
+  weight: (grams: string) => `Model approx. ${grams}`,
+  forRequest: (n: number) => (n === 1 ? 'For 1 piece' : `For ${n} pieces`),
+  per10g: 'Price of 10 g of filament',
+  fromModel: (n: number) =>
+    `Estimated from the model with the usual infill, for ${n === 1 ? '1 piece' : `${n} pieces`}.`,
+  noModel: 'With a 3D model we estimate the whole part.',
+  sources: 'Prices: the spools in stock, otherwise the typical market price.',
+  waiting: (n: number) => `${n} waiting`,
+  /** Next to the submit button without a model. */
+  per10gValue: (price: string) => `${price} / 10 g`,
+};
+
 interface MaterialTexts {
   name: string;
   summary: string;
@@ -606,19 +621,7 @@ const filament = {
   remaining: (grams: number) => `${grams} g left`,
   spoolFallback: 'Spool from the inventory',
   spoolPhoto: (name: string) => `Photo: ${name}`,
-  priceSource: {
-    spool: 'price of the selected spool',
-    inventory: 'price from the inventory',
-    typical: 'typical market price',
-  },
   approx: (text: string) => `approx. ${text}`,
-  forQuantity: (n: number) => ` for ${n} pieces`,
-  per10g: (price: string) => `approx. ${price} per 10 g`,
-  smallPart: ' – a small part weighs 5–30 g.',
-  perKg: (price: string, source: string) => `${price}/kg (${source}). `,
-  noPrice: 'No price stored in the inventory. ',
-  estimated: 'Estimated from the model volume with typical infill.',
-  betterEstimate: 'With an STL, 3MF or OBJ model the estimate gets more accurate.',
 };
 
 const detail = {
@@ -1302,6 +1305,7 @@ export const en = {
   queue,
   files,
   queueCards,
+  cost,
   materials,
   filament,
   detail,

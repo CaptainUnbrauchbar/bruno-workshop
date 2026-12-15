@@ -1,43 +1,29 @@
 // Filament choice in the job form. Materials as buttons – with filament in the inventory only what is in stock
-// (also blends such as PC-ABS, or unknown ones) – with pros and cons and a cost estimate, below that the colour
+// (also blends such as PC-ABS, or unknown ones) – with pros and cons, below that the colour
 // with the colours in stock as suggestions. Whoever wants a particular spool chooses “Choose an existing filament
-// spool”: then the list of all spools appears, and material and colour follow from the chosen spool.
+// spool”: then the list of all spools appears, and material and colour follow from the chosen spool. What it costs
+// stands above the submit button (CostComparison).
 
-import {
-  ChevronDown,
-  CircleAlert,
-  CircleHelp,
-  Coins,
-  Disc3,
-  Pencil,
-  ThumbsDown,
-  ThumbsUp,
-} from 'lucide-react';
-import { useId, useState, type ReactNode } from 'react';
-import { densityOf, formatEuro, formatEuroRange, formatGramRange, variantPros } from '../../shared/filaments';
+import { ChevronDown, CircleAlert, CircleHelp, Disc3, Pencil, ThumbsDown, ThumbsUp } from 'lucide-react';
+import { useId, useState } from 'react';
+import { variantPros } from '../../shared/filaments';
 import { COLOR_ANY, MATERIAL_ANY, MATERIAL_UNDECIDED } from '../../shared/jobs';
 import type { Spool } from '../../shared/schemas';
 import { useFilaments } from '../api/queries';
 import { adminName } from '../lib/appConfig';
-import { getLanguage, useT } from '../i18n';
+import { useT } from '../i18n';
 import { cn } from '../lib/cn';
 import {
   CATALOG_OPTIONS,
-  densityForOption,
-  estimateJob,
   groupSpools,
   matchOption,
   materialLabel,
-  priceForOption,
-  priceOf,
   spoolLabel,
   spoolOptionLabel,
   stockColors,
   stockMaterials,
   type ColorOption,
-  type JobEstimate,
   type MaterialOption,
-  type PriceInfo,
 } from '../lib/filament';
 
 export interface FilamentValue {
@@ -50,9 +36,6 @@ export interface FilamentValue {
 interface FilamentSelectorProps {
   value: FilamentValue;
   onChange: (patch: Partial<FilamentValue>) => void;
-  /** Sum of the model volumes (cm³) for the estimate; `null` without a model that can be evaluated. */
-  volumeCm3: number | null;
-  quantity: number;
 }
 
 // As the input fields (jobFields in schemas.ts)
@@ -74,56 +57,7 @@ export function Swatch({ hex, className }: { hex: string | null; className?: str
   );
 }
 
-/** Cost estimate: from the model volume, otherwise the price per 10 g. */
-function CostBox({
-  price,
-  estimate,
-  quantity,
-}: {
-  price: PriceInfo | null;
-  estimate: JobEstimate | null;
-  quantity: number;
-}) {
-  const t = useT();
-  if (!price && !estimate) return null;
-  const lang = getLanguage();
-  const forQuantity = quantity > 1 ? t.filament.forQuantity(quantity) : '';
-  return (
-    <div className="flex gap-2 rounded-xl bg-stone-100 p-3 text-sm dark:bg-stone-800/70">
-      <Coins className="mt-0.5 size-4 shrink-0 text-accent-ink" aria-hidden />
-      <div>
-        {estimate ? (
-          <p>
-            <span className="font-semibold">
-              {t.filament.approx(
-                formatGramRange(estimate.grams) +
-                  (estimate.cost ? ` · ${formatEuroRange(estimate.cost, lang)}` : ''),
-              )}
-            </span>
-            {forQuantity}
-          </p>
-        ) : (
-          price && (
-            <p>
-              <span className="font-semibold">
-                {t.filament.per10g(formatEuro(price.eurPerKg / 100, lang))}
-              </span>
-              {t.filament.smallPart}
-            </p>
-          )
-        )}
-        <p className="muted text-xs">
-          {price
-            ? t.filament.perKg(formatEuro(price.eurPerKg, lang), t.filament.priceSource[price.source])
-            : t.filament.noPrice}
-          {estimate ? t.filament.estimated : t.filament.betterEstimate}
-        </p>
-      </div>
-    </div>
-  );
-}
-
-export function FilamentSelector({ value, onChange, volumeCm3, quantity }: FilamentSelectorProps) {
+export function FilamentSelector({ value, onChange }: FilamentSelectorProps) {
   const t = useT();
   const { data: overview } = useFilaments();
   const loaded = overview !== undefined;
@@ -179,25 +113,6 @@ export function FilamentSelector({ value, onChange, volumeCm3, quantity }: Filam
       color: spoolLabel(spool).slice(0, MAX_TEXT),
       color_hex: spool.color_hex ?? '',
     });
-  }
-
-  let price: PriceInfo | null = null;
-  let estimate: JobEstimate | null = null;
-  if (spoolMode) {
-    price = priceOf(spools, selected, value.material);
-    if (volumeCm3 !== null) {
-      estimate = estimateJob(
-        volumeCm3,
-        quantity,
-        densityOf(selected?.material ?? value.material),
-        price?.eurPerKg ?? null,
-      );
-    }
-  } else if (option && !editing) {
-    price = priceForOption(option, spools);
-    if (volumeCm3 !== null) {
-      estimate = estimateJob(volumeCm3, quantity, densityForOption(option), price?.eurPerKg ?? null);
-    }
   }
 
   const colors: (ColorOption | string)[] = !loaded
@@ -332,21 +247,11 @@ export function FilamentSelector({ value, onChange, volumeCm3, quantity }: Filam
               </div>
             </div>
           )}
-          {spoolMode && (
-            <SpoolSummary
-              value={value}
-              spool={selected}
-              cost={<CostBox price={price} estimate={estimate} quantity={quantity} />}
-            />
-          )}
+          {spoolMode && <SpoolSummary value={value} spool={selected} />}
         </>
       ) : (
         <>
-          {option && !editing && (
-            <MaterialCard option={option}>
-              <CostBox price={price} estimate={estimate} quantity={quantity} />
-            </MaterialCard>
-          )}
+          {option && !editing && <MaterialCard option={option} />}
 
           <div>
             <label className="label" htmlFor={colorId}>
@@ -373,7 +278,7 @@ export function FilamentSelector({ value, onChange, volumeCm3, quantity }: Filam
 }
 
 /** Description of the chosen material with pros and cons; materials outside the catalogue only briefly. */
-function MaterialCard({ option, children }: { option: MaterialOption; children: ReactNode }) {
+function MaterialCard({ option }: { option: MaterialOption }) {
   const t = useT();
   const texts = option.info ? t.materials[option.info.key] : null;
   // Variants such as “PETG Matte”: the properties of the base material, plus what the addition brings (in front).
@@ -404,7 +309,6 @@ function MaterialCard({ option, children }: { option: MaterialOption; children: 
           </ul>
         </div>
       )}
-      {children}
     </div>
   );
 }
@@ -449,15 +353,7 @@ function ColorChips({
 }
 
 /** The chosen spool: colour, material, rest, cost and photo. From the form values while the inventory loads. */
-function SpoolSummary({
-  value,
-  spool,
-  cost,
-}: {
-  value: FilamentValue;
-  spool: Spool | null;
-  cost: ReactNode;
-}) {
+function SpoolSummary({ value, spool }: { value: FilamentValue; spool: Spool | null }) {
   const t = useT();
   const details = [
     value.material || null,
@@ -473,7 +369,6 @@ function SpoolSummary({
           {details.length > 0 && <p className="muted truncate text-sm">{details.join(' · ')}</p>}
         </div>
       </div>
-      {cost}
       {spool?.image_url && (
         <SpoolPhoto key={spool.image_url} src={spool.image_url} alt={t.filament.spoolPhoto(spool.name)} />
       )}

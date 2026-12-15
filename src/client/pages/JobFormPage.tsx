@@ -8,7 +8,8 @@ import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'reac
 import { COLOR_MODES, MAX_LINKS, MAX_QUANTITY, PRINTERS, canEditJob, type Printer } from '../../shared/jobs';
 import type { Job } from '../../shared/schemas';
 import { ApiError, api, errorMessage, uploadFile } from '../api/client';
-import { useCreateJob, useCurrentUser, useJob, useRefreshJob, useUpdateJob } from '../api/queries';
+import { useCreateJob, useCurrentUser, useJob, useMyJobs, useRefreshJob, useUpdateJob } from '../api/queries';
+import { CostComparison, CostSummary, useCostView } from '../components/CostComparison';
 import { EmptyState } from '../components/EmptyState';
 import { FilamentSelector, type FilamentValue } from '../components/FilamentSelector';
 import type { PendingFile } from '../components/FilePicker';
@@ -66,6 +67,9 @@ function JobForm({ mode, job }: { mode: 'create' | 'edit'; job?: Job }) {
     job ? formFromJob(job) : emptyForm(initialPrinter),
   );
   const [errors, setErrors] = useState<FormErrors>({});
+  // Raised when the cost comparison chooses a material: the filament choice then starts afresh.
+  const [filamentKey, setFilamentKey] = useState(0);
+  const { data: myJobs } = useMyJobs();
   const [pending, setPending] = useState<PendingFile[]>([]);
   const [removedIds, setRemovedIds] = useState<ReadonlySet<number>>(new Set());
   const [progress, setProgress] = useState<Progress | null>(null);
@@ -177,6 +181,11 @@ function JobForm({ mode, job }: { mode: 'create' | 'edit'; job?: Job }) {
     ...volumesOfFiles((job?.files ?? []).filter((f) => !removedIds.has(f.id))),
     ...pending.map((f) => f.stats?.volumeCm3),
   ]);
+  const quantity = Math.max(1, Number(values.quantity) || 1);
+  const cost = useCostView(values, volumeCm3, quantity);
+  // A new request: how many wait before it (app requests line up before those from the API).
+  const waiting = mode === 'create' ? (myJobs?.queues[values.printer].waiting ?? null) : null;
+  const showSummary = waiting !== null || (is3d && (cost.estimate !== null || cost.price !== null));
 
   return (
     <form ref={formRef} onSubmit={(e) => void submit(e)} noValidate className="space-y-6 px-4 pb-6 lg:px-6">
@@ -194,11 +203,11 @@ function JobForm({ mode, job }: { mode: 'create' | 'edit'; job?: Job }) {
                 onClick={() => set('printer', printer)}
                 className={cn(
                   'card flex min-h-20 flex-col items-start gap-1 p-3 text-left transition',
-                  active ? 'ring-2 ring-accent' : 'hover:bg-stone-50 dark:hover:bg-stone-800/40',
+                  active ? 'bg-accent-soft ring-2 ring-accent' : 'hover:bg-sunk/60',
                 )}
               >
                 <span className="flex items-center gap-2 font-semibold">
-                  <Icon className={cn('size-5', active && 'text-accent-ink')} aria-hidden />
+                  <Icon className={cn('size-6', active && 'text-accent-ink')} aria-hidden />
                   {t.api.printer[printer]}
                 </span>
                 <span className="muted text-xs">{t.form.printerHints[printer]}</span>
@@ -302,12 +311,7 @@ function JobForm({ mode, job }: { mode: 'create' | 'edit'; job?: Job }) {
         </div>
 
         {is3d ? (
-          <FilamentSelector
-            value={values}
-            onChange={setFilament}
-            volumeCm3={volumeCm3}
-            quantity={Math.max(1, Number(values.quantity) || 1)}
-          />
+          <FilamentSelector key={filamentKey} value={values} onChange={setFilament} />
         ) : (
           <>
             <FormField label={t.form.paperSize} error={errors.paper_size}>
@@ -433,6 +437,26 @@ function JobForm({ mode, job }: { mode: 'create' | 'edit'; job?: Job }) {
         </div>
       </Section>
 
+      {is3d && cost.rows.length >= 2 && (
+        <Section title={t.cost.title}>
+          <CostComparison
+            view={cost}
+            quantity={quantity}
+            onPick={(material) => {
+              // Like the material buttons: no spool any more, and a spool's colour no longer fits.
+              setFilament({
+                material,
+                spool_id: null,
+                color_hex: '',
+                ...(values.spool_id !== null ? { color: '' } : {}),
+              });
+              // The filament choice starts afresh with that material (leaves “Other” or the spool list).
+              setFilamentKey((k) => k + 1);
+            }}
+          />
+        </Section>
+      )}
+
       <div className="sticky bottom-[calc(var(--spacing-nav)+env(safe-area-inset-bottom))] z-10 -mx-4 border-t border-stone-200 bg-stone-100/95 px-4 py-3 backdrop-blur-md lg:static lg:mx-0 lg:border-0 lg:bg-transparent lg:px-0 lg:backdrop-blur-none dark:border-stone-800 dark:bg-stone-950/95 dark:lg:bg-transparent">
         {progress && (
           <div className="mb-2" role="status">
@@ -444,27 +468,30 @@ function JobForm({ mode, job }: { mode: 'create' | 'edit'; job?: Job }) {
                 Math.round(progress.fraction * 100),
               )}
             </p>
-            <div className="h-2 overflow-hidden rounded-full bg-stone-200 dark:bg-stone-800">
-              <div
-                className="h-full rounded-full bg-accent-400 transition-[width]"
+            <div className="layer-bar">
+              <i
+                className="transition-[width]"
                 style={{ width: `${Math.round(progress.fraction * 100)}%` }}
               />
             </div>
           </div>
         )}
-        <button
-          type="submit"
-          className="btn btn-primary w-full"
-          disabled={busy || !online}
-          title={online ? undefined : t.common.offlineHint}
-        >
-          {busy ? (
-            <LoaderCircle className="size-5 animate-spin" aria-hidden />
-          ) : (
-            <Send className="size-5" aria-hidden />
-          )}
-          {busy ? t.form.saving : mode === 'create' ? t.form.submit : t.form.saveChanges}
-        </button>
+        <div className="flex items-center gap-3">
+          {showSummary && <CostSummary view={is3d ? cost : null} waiting={waiting} />}
+          <button
+            type="submit"
+            className={cn('btn btn-primary', showSummary ? 'shrink-0' : 'w-full')}
+            disabled={busy || !online}
+            title={online ? undefined : t.common.offlineHint}
+          >
+            {busy ? (
+              <LoaderCircle className="size-5 animate-spin" aria-hidden />
+            ) : (
+              <Send className="size-5" aria-hidden />
+            )}
+            {busy ? t.form.saving : mode === 'create' ? t.form.submit : t.form.saveChanges}
+          </button>
+        </div>
       </div>
     </form>
   );
