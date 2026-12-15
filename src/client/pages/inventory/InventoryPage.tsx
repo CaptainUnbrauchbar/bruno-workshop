@@ -96,7 +96,7 @@ export function InventoryPage() {
           title={t.inventory.emptyTitle}
           action={
             canEdit && (
-              <Link to={INVENTORY_PATHS.itemNew} className="btn btn-primary">
+              <Link to={INVENTORY_PATHS.itemNew} className="btn btn-ink">
                 <Plus className="size-5" aria-hidden />
                 {t.inventory.emptyAction}
               </Link>
@@ -150,7 +150,7 @@ export function InventoryPage() {
             actions={
               // The phone has the round button at the bottom right instead.
               canEdit && (
-                <Link to={INVENTORY_PATHS.itemNew} className="btn btn-primary hidden lg:inline-flex">
+                <Link to={INVENTORY_PATHS.itemNew} className="btn btn-ink hidden lg:inline-flex">
                   <Plus className="size-5" aria-hidden />
                   {t.nav.newItem}
                 </Link>
@@ -189,7 +189,7 @@ export function InventoryPage() {
         {canEdit && (
           <Link
             to={INVENTORY_PATHS.itemNew}
-            className="btn btn-primary btn-icon fixed right-4 bottom-[calc(var(--spacing-nav)+env(safe-area-inset-bottom)+var(--bottom-panel,0px)+0.75rem)] z-20 size-14 rounded-2xl shadow-lg lg:hidden"
+            className="btn btn-ink btn-icon fixed right-4 bottom-[calc(var(--spacing-nav)+env(safe-area-inset-bottom)+var(--bottom-panel,0px)+0.75rem)] z-20 size-14 rounded-[10px] ring-4 ring-ground lg:hidden"
             aria-label={t.inventory.newItem}
           >
             <Plus className="size-7" />

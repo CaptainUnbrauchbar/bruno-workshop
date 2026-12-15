@@ -5,7 +5,7 @@
 // stands above the submit button (CostComparison).
 
 import { ChevronDown, CircleAlert, CircleHelp, Disc3, Pencil, ThumbsDown, ThumbsUp } from 'lucide-react';
-import { useId, useState } from 'react';
+import { useId, useState, type CSSProperties } from 'react';
 import { variantPros } from '../../shared/filaments';
 import { COLOR_ANY, MATERIAL_ANY, MATERIAL_UNDECIDED } from '../../shared/jobs';
 import type { Spool } from '../../shared/schemas';
@@ -43,15 +43,19 @@ const MAX_TEXT = 50;
 // “Doesn't matter” as a colour; stored as a code, shown translated.
 const ANY_COLOR: ColorOption = { name: COLOR_ANY, hex: null };
 
+/** A colour as a small spool; “any colour” (no value) as a rainbow disc. */
 export function Swatch({ hex, className }: { hex: string | null; className?: string }) {
+  if (hex) {
+    return (
+      <span className={cn('spool size-6', className)} style={{ '--c': hex } as CSSProperties} aria-hidden />
+    );
+  }
   return (
     <span
       className={cn(
-        'inline-block size-6 shrink-0 rounded-full ring-1 ring-black/15 dark:ring-white/20',
-        !hex && 'bg-[conic-gradient(#ef4444,#f59e0b,#22c55e,#3b82f6,#a855f7,#ef4444)]',
+        'inline-block size-6 shrink-0 rounded-full bg-[conic-gradient(#ef4444,#f59e0b,#22c55e,#3b82f6,#a855f7,#ef4444)] ring-1 ring-black/15 dark:ring-white/20',
         className,
       )}
-      style={hex ? { backgroundColor: hex } : undefined}
       aria-hidden
     />
   );

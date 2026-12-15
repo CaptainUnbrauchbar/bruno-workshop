@@ -17,7 +17,7 @@ export function ThemeToggle() {
     <div
       role="radiogroup"
       aria-label={t.theme.label}
-      className="grid grid-cols-3 gap-1 rounded-2xl bg-stone-200 p-1 dark:bg-stone-800"
+      className="grid grid-cols-3 gap-0.5 rounded-[9px] bg-sunk p-[3px]"
     >
       {options.map(({ value, icon: Icon }) => (
         <button
@@ -27,10 +27,10 @@ export function ThemeToggle() {
           aria-checked={current === value}
           onClick={() => setThemePreference(value)}
           className={cn(
-            'btn btn-sm min-h-12 rounded-xl',
+            'btn btn-sm min-h-12 rounded-[7px]',
             current === value
-              ? 'bg-white text-stone-900 shadow-sm dark:bg-stone-950 dark:text-stone-100'
-              : 'text-stone-600 hover:bg-white/50 dark:text-stone-400 dark:hover:bg-stone-900/50',
+              ? 'bg-surface text-ink shadow-[0_1px_0_var(--line-strong)]'
+              : 'text-ink-2 hover:bg-surface/50',
           )}
         >
           <Icon className="size-4" aria-hidden />

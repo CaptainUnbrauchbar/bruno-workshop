@@ -1,10 +1,11 @@
-// Thumbnail of a card: the photo, otherwise a colour swatch for filament, otherwise the category icon.
+// Thumbnail of a card: the photo, otherwise a spool in its colour for filament, otherwise a nut for parts.
 
-import { Package } from 'lucide-react';
+import type { CSSProperties } from 'react';
 import { imageUrl } from '../../../shared/inventory/images';
 import type { Item } from '../../../shared/inventory/schemas';
 import { cn } from '../../lib/cn';
-import { ColorSwatch } from './ColorSwatch';
+import { isValidHex } from '../../lib/inventory/attributes';
+import { Nut } from '../icons';
 
 export function ItemThumb({ item, className }: { item: Item; className?: string }) {
   if (item.image_key) {
@@ -14,31 +15,26 @@ export function ItemThumb({ item, className }: { item: Item; className?: string 
         alt=""
         loading="lazy"
         decoding="async"
-        className={cn('shrink-0 rounded-xl bg-stone-200 object-cover dark:bg-stone-800', className)}
+        className={cn('shrink-0 rounded-lg bg-sunk object-cover', className)}
       />
     );
   }
   if (item.item_type === 'filament') {
     const hex = item.attributes.farbe_hex;
+    const color = typeof hex === 'string' && isValidHex(hex) ? hex : null;
     return (
-      <div
-        className={cn(
-          'flex shrink-0 items-center justify-center rounded-xl bg-stone-100 dark:bg-stone-800',
-          className,
-        )}
-      >
-        <ColorSwatch color={typeof hex === 'string' ? hex : undefined} className="size-3/5" />
+      <div className={cn('flex shrink-0 items-center justify-center rounded-lg bg-sunk', className)}>
+        <span
+          className={cn('spool size-4/5', !color && 'spool-empty')}
+          style={color ? ({ '--c': color } as CSSProperties) : undefined}
+          aria-hidden
+        />
       </div>
     );
   }
   return (
-    <div
-      className={cn(
-        'flex shrink-0 items-center justify-center rounded-xl bg-stone-100 dark:bg-stone-800',
-        className,
-      )}
-    >
-      <Package className="size-1/2 text-stone-400 dark:text-stone-500" aria-hidden />
+    <div className={cn('flex shrink-0 items-center justify-center rounded-lg bg-sunk', className)}>
+      <Nut className="size-1/2 text-muted" aria-hidden />
     </div>
   );
 }
