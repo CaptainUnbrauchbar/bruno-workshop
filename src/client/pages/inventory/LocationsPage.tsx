@@ -21,16 +21,12 @@ export function LocationsPage() {
   return (
     <div>
       <title>{`${t.locationsPage.tab} · ${appName()}`}</title>
-      <InventoryHeader
-        subtitle={locations ? t.locationsPage.count(locations.length) : undefined}
-        actions={
-          <button type="button" className="btn btn-ink" onClick={() => setCreating(true)}>
-            <Plus className="size-5" aria-hidden />
-            <span className="max-sm:sr-only">{t.locationsPage.new}</span>
-          </button>
-        }
-      />
-      <div className="max-w-3xl space-y-3 px-3 pb-6 lg:px-6">
+      <InventoryHeader subtitle={locations ? t.locationsPage.count(locations.length) : undefined} />
+      <div className="space-y-3 px-3 pb-6 lg:px-6">
+        <button type="button" className="btn btn-ink" onClick={() => setCreating(true)}>
+          <Plus className="size-5" aria-hidden />
+          {t.locationsPage.new}
+        </button>
         {isPending ? (
           <div className="card h-48 animate-pulse" aria-label={t.locationsPage.loading} />
         ) : isError ? (

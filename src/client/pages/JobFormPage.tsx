@@ -529,7 +529,7 @@ export function JobFormPage({ mode }: { mode: 'create' | 'edit' }) {
   else content = <JobForm key={job.id} mode="edit" job={job} />;
 
   return (
-    <div className="mx-auto max-w-2xl">
+    <div className="max-w-2xl">
       <title>{`${title} · ${appName()}`}</title>
       <PageHeader title={title} subtitle={job && mode === 'edit' ? job.title : undefined} back={back} />
       {content}

@@ -1149,7 +1149,6 @@ const inventory = {
   resetFilters: 'Reset filters',
   noMatchQuery: (query: string) => `No item matches “${query}”.`,
   noMatchFilters: 'No item matches the selected filters.',
-  newItem: 'Add new item',
 };
 
 const locationsPage = {

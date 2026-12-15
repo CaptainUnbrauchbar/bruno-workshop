@@ -196,10 +196,7 @@ export function ItemDetailPage() {
 
         {rows.length > 0 && (
           <section aria-labelledby="attr-heading">
-            <h2
-              id="attr-heading"
-              className="mb-2 text-sm font-semibold tracking-wide text-stone-500 uppercase dark:text-stone-400"
-            >
+            <h2 id="attr-heading" className="section-title mb-2 px-0">
               {t.item.properties}
             </h2>
             <dl className="card divide-y divide-stone-200 dark:divide-stone-800">
@@ -220,10 +217,7 @@ export function ItemDetailPage() {
 
         {costs.length > 0 && (
           <section aria-labelledby="cost-heading">
-            <h2
-              id="cost-heading"
-              className="mb-2 text-sm font-semibold tracking-wide text-stone-500 uppercase dark:text-stone-400"
-            >
+            <h2 id="cost-heading" className="section-title mb-2 px-0">
               {t.itemDetail.costs}
             </h2>
             <dl className="card divide-y divide-stone-200 dark:divide-stone-800">
@@ -239,10 +233,7 @@ export function ItemDetailPage() {
 
         {item.notes && (
           <section aria-labelledby="notes-heading">
-            <h2
-              id="notes-heading"
-              className="mb-2 text-sm font-semibold tracking-wide text-stone-500 uppercase dark:text-stone-400"
-            >
+            <h2 id="notes-heading" className="section-title mb-2 px-0">
               {t.itemDetail.notes}
             </h2>
             <p className="card p-4 whitespace-pre-wrap">{item.notes}</p>

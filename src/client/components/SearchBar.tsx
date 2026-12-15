@@ -1,12 +1,14 @@
 import { Search, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useT } from '../i18n';
+import { cn } from '../lib/cn';
 
 interface SearchBarProps {
   value: string;
   onChange: (value: string) => void;
   placeholder?: string;
   label?: string;
+  className?: string;
 }
 
 function isTypingTarget(target: EventTarget | null): boolean {
@@ -14,7 +16,13 @@ function isTypingTarget(target: EventTarget | null): boolean {
   return target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName);
 }
 
-export function SearchBar({ value: urlValue, onChange: onUrlChange, placeholder, label }: SearchBarProps) {
+export function SearchBar({
+  value: urlValue,
+  onChange: onUrlChange,
+  placeholder,
+  label,
+  className,
+}: SearchBarProps) {
   const t = useT();
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -49,7 +57,7 @@ export function SearchBar({ value: urlValue, onChange: onUrlChange, placeholder,
   }, []);
 
   return (
-    <div className="relative">
+    <div className={cn('relative', className)}>
       <Search
         className="muted pointer-events-none absolute top-1/2 left-3.5 size-5 -translate-y-1/2"
         aria-hidden
@@ -57,7 +65,7 @@ export function SearchBar({ value: urlValue, onChange: onUrlChange, placeholder,
       <input
         ref={inputRef}
         type="search"
-        className="input rounded-2xl pr-12 pl-11"
+        className="input pr-12 pl-11"
         placeholder={placeholder ?? t.common.search}
         aria-label={label ?? t.app.searchJobs}
         enterKeyHint="search"
@@ -77,7 +85,7 @@ export function SearchBar({ value: urlValue, onChange: onUrlChange, placeholder,
       {value ? (
         <button
           type="button"
-          className="btn btn-ghost btn-icon absolute top-0 right-0 rounded-2xl"
+          className="btn btn-ghost btn-icon absolute top-0 right-0"
           onClick={() => {
             onChange('');
             inputRef.current?.focus();

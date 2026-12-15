@@ -28,9 +28,10 @@ import { appName } from '../lib/appConfig';
 import { cn } from '../lib/cn';
 import { TRANSFER_PATH } from '../lib/inventory/routes';
 
+// On the desktop the sections flow into columns; none is split between two.
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section className="space-y-2">
+    <section className="mb-6 break-inside-avoid space-y-2">
       <h2 className="section-title">{title}</h2>
       {children}
     </section>
@@ -51,10 +52,10 @@ export function MorePage() {
   const iconClass = 'size-5 text-accent-ink';
 
   return (
-    <div className="mx-auto max-w-2xl">
+    <div>
       <title>{`${t.more.title} · ${appName()}`}</title>
       <PageHeader title={t.more.title} />
-      <div className="space-y-6 px-3 pb-8 lg:px-6">
+      <div className="gap-6 px-3 pb-8 lg:columns-2 lg:px-6 2xl:columns-3">
         <Section title={t.more.account}>
           <div className="card divide-y divide-stone-200 dark:divide-stone-800">
             <div className="flex min-h-16 items-center gap-3 px-4">
@@ -179,7 +180,7 @@ export function MorePage() {
           </ol>
         </Section>
 
-        <p className="muted px-1 text-xs">{appName()}</p>
+        <p className="muted break-inside-avoid px-1 text-xs">{appName()}</p>
       </div>
       <PinSheet open={pinOpen} onClose={() => setPinOpen(false)} />
       <LanguageSheet open={languageOpen} onClose={() => setLanguageOpen(false)} />
