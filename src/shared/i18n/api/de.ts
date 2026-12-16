@@ -23,7 +23,7 @@ const plural = (n: number, one: string, other: string) => `${n} ${n === 1 ? one 
 export const de = {
   status: {
     queued: 'Wartet',
-    printing: 'Wird gedruckt',
+    printing: 'Druckt',
     done: 'Abholbereit',
     picked_up: 'Abgeholt',
     rejected: 'Abgelehnt',

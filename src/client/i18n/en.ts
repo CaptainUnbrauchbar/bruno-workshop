@@ -20,7 +20,7 @@ const common = {
   yes: 'yes',
   no: 'no',
   saving: 'Saving …',
-  checkFields: 'Please check the marked fields.',
+  checkFields: 'Check the marked fields.',
   pleaseWait: 'Please wait …',
   later: 'Later',
   retry: 'Try again',
@@ -29,10 +29,10 @@ const common = {
   dismissMessage: 'Close message',
   admin: 'Admin',
   signedIn: 'Signed in',
-  search: 'Search …',
+  search: 'Search',
   clearSearch: 'Clear search',
   offlineHint: 'Offline – changes need a connection.',
-  networkError: 'No connection to the server. Are you offline?',
+  networkError: 'No connection to the server.',
   unexpectedResponse: (status: number) => `Unexpected response from the server (HTTP ${status}).`,
 };
 
@@ -62,8 +62,7 @@ const app = {
   reload: 'Reload app',
   updateAvailable: 'New version available',
   updateReload: 'Reload',
-  offlineBanner:
-    'Offline – you are seeing the last loaded state. Changes are possible again once you are back online.',
+  offlineBanner: 'Offline: the last loaded state. Changes need a connection.',
   loadingJobs: 'Loading jobs …',
   searchJobs: 'Search jobs',
 };
@@ -86,8 +85,8 @@ const activity = {
   loadFailed: 'History not loaded.',
   admin: 'the admin',
   messageTo: (partner: string | null) => `Message to ${partner}`,
-  notifiesAdmin: 'The admin gets a notification.',
-  notifiesUser: (name: string | null) => `${name} gets a notification.`,
+  notifiesAdmin: 'The admin is notified.',
+  notifiesUser: (name: string | null) => `${name} is notified.`,
   send: 'Send',
   deleteTitle: 'Delete message?',
   deleteText: (body: string) => `“${body}” will be removed for everyone.`,
@@ -116,8 +115,8 @@ const jobs = {
     picked_up: 'Picked up',
     rejected: 'Rejected',
   },
-  printingNow: 'Being printed right now',
-  readyNow: 'Done – ready for pickup',
+  printingNow: 'Printing now',
+  readyNow: 'Ready for pickup',
   sentence: (p: {
     position: string;
     printer: string;
@@ -127,19 +126,10 @@ const jobs = {
     viaApi: boolean;
   }) => {
     const ahead =
-      p.ahead === 0
-        ? p.own
-          ? 'You are next'
-          : 'Next in line'
-        : `${p.ahead} ${p.ahead === 1 ? 'job' : 'jobs'} ahead${p.own ? ' of you' : ''}`;
-    const printing =
-      p.printing === 1
-        ? ', one is being printed right now'
-        : p.printing > 1
-          ? `, ${p.printing} are being printed right now`
-          : '';
-    const api = p.viaApi ? ' Submitted via the API: new jobs from the app take priority.' : '';
-    return `${p.position} (${p.printer}). ${ahead}${printing}.${api}`;
+      p.ahead === 0 ? (p.own ? 'you are next' : 'next') : `${p.ahead} ahead${p.own ? ' of you' : ''}`;
+    const printing = p.printing > 0 ? `, ${p.printing} printing` : '';
+    const api = p.viaApi ? ' · via the API, jobs from the app go first' : '';
+    return `${p.position} · ${p.printer} · ${ahead}${printing}${api}`;
   },
   due: (days: number) =>
     days === 0
@@ -171,13 +161,12 @@ const login = {
   pin: 'PIN',
   hidePin: 'Hide PIN',
   showPin: 'Show PIN',
-  missing: 'Please enter your name and PIN.',
+  missing: 'Name and PIN missing.',
   checking: 'Checking …',
   submit: 'Sign in',
   letterKeyboard: 'Keyboard with letters',
   numberKeyboard: 'Number keyboard',
-  footer:
-    'No account yet? Ask the admin. This device stays signed in as long as you use it at least every 180 days.',
+  footer: 'No account? Ask the admin. A sign-in lasts 180 days from the last use.',
 };
 
 const myJobs = {
@@ -185,14 +174,13 @@ const myJobs = {
   emptyTitle: 'No jobs yet',
   emptyAction: 'Submit your first job',
   emptyText:
-    'Describe what should be printed and attach links, STL files or photos. This is where you will see when it is your turn.',
-  ready: (n: number) =>
-    n === 1 ? 'One job is done and ready for pickup.' : `${n} jobs are done and ready for pickup.`,
+    'Describe what to print and attach links, STL files or photos. Your place in the queue shows here.',
+  ready: (n: number) => (n === 1 ? '1 job ready for pickup' : `${n} jobs ready for pickup`),
   open: 'Open',
-  nothingOpen: 'Nothing open right now.',
+  nothingOpen: 'Nothing open.',
   archive: 'Archive',
   showAllArchive: (n: number) => `Show all ${n} in the archive`,
-  greeting: (name: string, open: number) => `Hello ${name}${open > 0 ? ` · ${open} open` : ''}`,
+  greeting: (name: string, open: number) => `${name}${open > 0 ? ` · ${open} open` : ''}`,
   newJob: 'Submit a new job',
 };
 
@@ -223,18 +211,18 @@ const more = {
   appearance: 'Appearance',
   howItWorks: 'How it works',
   statusHelp: {
-    queued: 'Your job is in the queue. Until it starts, you can still change or withdraw it.',
-    printing: 'Running on the printer right now.',
-    done: 'Printed – please pick it up.',
-    picked_up: `Finished. The job stays in your archive; attached files are deleted after ${FILE_RETENTION_DAYS} days.`,
-    rejected: 'Not possible like this. The history says why – reply there if you have questions.',
+    queued: 'In the queue. Until it starts, you can change or withdraw it.',
+    printing: 'On the printer now.',
+    done: 'Printed and ready for pickup.',
+    picked_up: `Finished. Stays in your archive; files are deleted after ${FILE_RETENTION_DAYS} days.`,
+    rejected: 'Not possible like this. The history says why; reply there.',
   },
 };
 
 const pin = {
   title: 'Change PIN',
   description: 'Takes effect immediately. All other devices are signed out, this one stays signed in.',
-  currentRequired: 'Please enter your current PIN.',
+  currentRequired: 'Current PIN missing.',
   nextInvalid: `The new PIN needs ${PIN_MIN}–${PIN_MAX} characters without spaces.`,
   same: 'The new PIN is the same as the current one.',
   mismatch: 'The two entries do not match.',
@@ -259,8 +247,8 @@ const push = {
       'On the iPhone, notifications only work in the installed app: Share → “Add to Home Screen”, then open it from there.',
     'no-worker': 'The app has not fully loaded yet. Reload the page and try again.',
     denied: 'Notifications are blocked for this site. Allow them in the browser settings.',
-    off: 'Find out right away when your job is being printed, is done or someone writes.',
-    on: 'On for this device. You get notified about status changes and new messages.',
+    off: 'Know right away when your job prints, is done or someone writes.',
+    on: 'On for this device: status changes and new messages.',
   },
   checking: 'Checking …',
   adminToo: ' As an admin, also for new jobs.',
@@ -269,10 +257,10 @@ const push = {
   testFailed: 'No message delivered. Switch notifications off and on again.',
   failed: (message: string) => `Notifications: ${message}`,
   sendTest: 'Send test message',
-  bannerIosTitle: 'Notifications on your iPhone?',
-  bannerTitle: 'Get notified when it is done?',
+  bannerIosTitle: 'Notifications on the iPhone',
+  bannerTitle: 'Notifications',
   bannerIosText: 'Install the app: Share → “Add to Home Screen”. Then switch them on under “More”.',
-  bannerText: 'A notification when your job is being printed, is done or someone writes.',
+  bannerText: 'When your job prints, is done or someone writes.',
   enable: 'Switch on',
   hideHint: 'Hide hint',
 };
@@ -583,7 +571,7 @@ const queue = {
   nothingToDo: 'Nothing to do in this view right now.',
   printer: 'Printer',
   all: 'All',
-  search: 'Search: title, name, file …',
+  search: 'Search: title, name, file',
   status: 'Status',
 };
 
@@ -629,19 +617,18 @@ const files = {
 const queueCards = {
   waiting: (_n: number) => 'waiting',
   printing: (n: number) => `${n} printing`,
-  idle: 'Printer free',
+  idle: 'idle',
 };
 
 /** Cost comparison of the materials, right above the submit button of the job form. */
 const cost = {
-  title: 'What does it cost?',
+  title: 'Cost',
   weight: (grams: string) => `Model approx. ${grams}`,
   forRequest: (n: number) => (n === 1 ? 'For 1 piece' : `For ${n} pieces`),
   per10g: 'Price of 10 g of filament',
-  fromModel: (n: number) =>
-    `Estimated from the model with the usual infill, for ${n === 1 ? '1 piece' : `${n} pieces`}.`,
-  noModel: 'With a 3D model we estimate the whole part.',
-  sources: 'Prices: the spools in stock, otherwise the typical market price.',
+  fromModel: (n: number) => `Estimate for ${n === 1 ? '1 piece' : `${n} pieces`} with the usual infill.`,
+  noModel: 'A 3D model gives an estimate for the whole part.',
+  sources: 'Prices: spools in stock, otherwise the market price.',
   waiting: (n: number) => `${n} waiting`,
   /** Next to the submit button without a model. */
   per10gValue: (price: string) => `${price} / 10 g`,
@@ -765,9 +752,8 @@ const materials: Record<MaterialKey, MaterialTexts> = {
 const filament = {
   materialLabel: 'Material (optional)',
   material: 'Material',
-  undecided: 'No idea',
-  undecidedHint: (adminName: string | null) =>
-    `No problem – ${adminName ?? 'the admin'} picks a suitable material.`,
+  undecided: 'Not sure',
+  undecidedHint: (adminName: string | null) => `${adminName ?? 'The admin'} picks a suitable material.`,
   any: 'Doesn’t matter',
   anyColor: 'any',
   other: 'Other',
@@ -777,13 +763,13 @@ const filament = {
   missing: 'The previously chosen filament spool is no longer in stock – material and colour stay as a wish.',
   stockUnavailable: (error: string) => `Stock not available right now: ${error}`,
   spool: 'Filament spool',
-  chooseSpool: 'Choose a spool …',
+  chooseSpool: 'Choose a spool',
   noMaterial: 'No material',
   colorLabel: 'Colour (optional)',
   colorPlaceholder: 'e.g. black',
   colorSuggestionsLabel: 'Colour suggestions',
   colorSuggestions: ['black', 'white', 'grey', 'red', 'blue'],
-  inStock: (name: string) => `${name} is in stock.`,
+  inStock: (name: string) => `${name} in stock`,
   pros: 'Advantages',
   cons: 'Disadvantages',
   variant: {
@@ -825,8 +811,7 @@ const detail = {
   purgeNote: (date: string) => `The files will be deleted on ${date}, the job stays in the archive.`,
   edit: 'Edit',
   withdraw: 'Withdraw',
-  lockedHint:
-    'The job is no longer waiting and can therefore no longer be changed. If something should change, write to the admin in the history.',
+  lockedHint: 'No longer waiting, so it cannot be changed. Write to the admin in the history.',
   withdrawTitle: 'Withdraw job?',
   deleteTitle: 'Delete job?',
   deleteText: (p: { title: string; withdraw: boolean; files: number; archived: boolean }) =>
@@ -890,15 +875,14 @@ const form = {
   newTitle: 'New job',
   editTitle: 'Edit job',
   printer: 'Printer',
-  printerHints: { '3d': 'Parts, mounts, spare parts …', paper: 'Documents, photos, tickets …' },
+  printerHints: { '3d': 'Parts, mounts, spare parts', paper: 'Documents, photos, tickets' },
   printerSwitch: 'When switching the printer, the job moves to the end of the other queue.',
-  what: 'What should be printed?',
+  what: 'Job',
   title: 'Title',
   titlePlaceholder3d: 'e.g. mount for a bike light',
   titlePlaceholderPaper: 'e.g. job application documents',
   description: 'Description',
-  descriptionHint3d:
-    'What is the part for, what dimensions, what matters? The more precise, the fewer questions.',
+  descriptionHint3d: 'What is it for, which dimensions, what matters?',
   descriptionHintPaper: 'Which pages, how many copies, special wishes?',
   details: 'Details',
   quantity: 'Quantity',
@@ -912,10 +896,10 @@ const form = {
   colorMode: 'Colour',
   duplex: 'Double-sided',
   neededBy: 'Wanted by (optional)',
-  neededByHint: 'When do you need it at the latest?',
+  neededByHint: 'Latest date',
   removeNeededBy: 'Remove date',
   links: 'Links (optional)',
-  linksHint: 'e.g. to the model on Printables, MakerWorld or Thingiverse.',
+  linksHint: 'e.g. Printables, MakerWorld, Thingiverse',
   link: (n: number) => `Link ${n}`,
   removeLink: (n: number) => `Remove link ${n}`,
   addLink: 'Another link',
@@ -930,10 +914,9 @@ const form = {
   changesSaved: 'Changes saved.',
   lockedTitle: 'Can no longer be changed',
   toJob: 'To the job',
-  lockedText:
-    'The job is no longer waiting in the queue. If something should change, write to the admin in the job’s history.',
-  titleRequired: 'Give the job a short title.',
-  descriptionRequired: 'Describe what should be printed.',
+  lockedText: 'No longer waiting in the queue. Write to the admin in the job’s history.',
+  titleRequired: 'Title missing.',
+  descriptionRequired: 'Description missing.',
   quantityInvalid: (max: number) => `Whole number from 1 to ${max}.`,
   linkInvalid: 'That is not a valid link.',
   tooManyLinks: (max: number) => `At most ${max} links.`,

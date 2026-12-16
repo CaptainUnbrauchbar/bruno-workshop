@@ -286,7 +286,7 @@ export function AdminJobPanel({ job, isFirst, isLast }: { job: Job; isFirst: boo
   }
 
   return (
-    <section className="card space-y-4 p-4 ring-accent/50" aria-labelledby="admin-heading">
+    <section className="card space-y-4 p-4 inset-ring-accent/50" aria-labelledby="admin-heading">
       <h2 id="admin-heading" className="flex items-center gap-2 font-semibold">
         <ShieldCheck className="size-5 text-accent-ink" aria-hidden />
         {t.adminJob.title}

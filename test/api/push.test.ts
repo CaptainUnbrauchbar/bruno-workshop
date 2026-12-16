@@ -206,7 +206,7 @@ describe('web push', () => {
     });
     const german = await decryptPush(calls[0]?.body ?? new Uint8Array());
     expect(german).toMatchObject({ lang: 'de', body: 'Wird jetzt gedruckt.' });
-    expect(String(german.title)).toMatch(/^Wird gedruckt: /);
+    expect(String(german.title)).toMatch(/^Druckt: /);
 
     calls.length = 0;
     await call('/api/auth/me', { method: 'PATCH', cookie: max, body: { language: null } });

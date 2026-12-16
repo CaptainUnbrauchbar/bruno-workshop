@@ -79,27 +79,24 @@ describe('texts for the position', () => {
     expect(positionText(makeJob({ queue_position: 2 }), queues, DE)).toBe('Platz 2 von 5');
     expect(positionText(makeJob({ queue_position: 2 }), undefined, DE)).toBe('Platz 2');
     expect(positionText(makeJob({ status: 'printing', queue_position: null }), queues, DE)).toBe(
-      'Wird gerade gedruckt',
+      'Druckt gerade',
     );
-    expect(positionText(makeJob({ status: 'done', queue_position: null }), queues, DE)).toBe(
-      'Fertig – bereit zum Abholen',
-    );
+    expect(positionText(makeJob({ status: 'done', queue_position: null }), queues, DE)).toBe('Abholbereit');
     expect(positionText(makeJob({ queue_position: 2 }), queues, EN)).toBe('Place 2 of 5');
   });
 
   it('positionSentence', () => {
     expect(positionSentence(makeJob({ queue_position: 1 }), queues, DE)).toBe(
-      'Platz 1 von 5 beim 3D-Druck. Du bist als Nächstes dran, einer wird gerade gedruckt.',
+      'Platz 1 von 5 · 3D-Druck · du bist als Nächstes dran, 1 im Druck',
     );
     expect(positionSentence(makeJob({ queue_position: 3, printer: 'paper' }), queues, DE)).toBe(
-      'Platz 3 von 1 beim Papierdruck. 2 Aufträge sind vor dir.',
+      'Platz 3 von 1 · Papierdruck · 2 vor dir',
     );
     expect(positionSentence(makeJob({ queue_position: 1 }), queues, DE, false)).toBe(
-      'Platz 1 von 5 beim 3D-Druck. Als Nächstes dran, einer wird gerade gedruckt.',
+      'Platz 1 von 5 · 3D-Druck · als Nächstes dran, 1 im Druck',
     );
     expect(positionSentence(makeJob({ queue_position: 5, via_api: true }), queues, DE)).toBe(
-      'Platz 5 von 5 beim 3D-Druck. 4 Aufträge sind vor dir, einer wird gerade gedruckt. ' +
-        'Über die API eingereicht: Neue Aufträge aus der App haben Vorrang.',
+      'Platz 5 von 5 · 3D-Druck · 4 vor dir, 1 im Druck · über die API, Aufträge aus der App haben Vorrang',
     );
   });
 });
@@ -119,7 +116,7 @@ describe('requested date', () => {
 
 describe('codes for material and colour', () => {
   it('are shown translated, everything else as entered', () => {
-    expect(displayMaterial('undecided', DE)).toBe('Keine Ahnung');
+    expect(displayMaterial('undecided', DE)).toBe('Weiß nicht');
     expect(displayMaterial('any', EN)).toBe('Doesn’t matter');
     expect(displayMaterial('PETG Matte', DE)).toBe('PETG Matte');
     expect(displayColor('any', DE)).toBe('egal');
