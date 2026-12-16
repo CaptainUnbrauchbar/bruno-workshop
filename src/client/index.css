@@ -245,9 +245,10 @@
     @apply mt-1 text-sm text-bad;
   }
 
-  /* A box: flat surface with a hairline, square, no shadow. */
+  /* A box: flat surface with a hairline inside its edge (a sticky header above it cannot cover the line), square,
+     no shadow. */
   .card {
-    @apply bg-surface ring-1 ring-line;
+    @apply bg-surface inset-ring inset-ring-line;
   }
 
   /* Chips are 40 px high; ::after enlarges the hit area invisibly to 48 px. The selected chip is inverted. */
@@ -320,7 +321,7 @@
    border, icon box). */
 @layer components {
   .led {
-    @apply inline-flex w-fit items-baseline text-xs leading-tight font-medium whitespace-nowrap;
+    @apply inline-flex w-fit items-baseline text-xs leading-tight font-medium whitespace-nowrap lowercase;
   }
   .led::before {
     content: '[';

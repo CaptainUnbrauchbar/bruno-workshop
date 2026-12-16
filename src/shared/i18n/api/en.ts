@@ -26,7 +26,7 @@ export const en = {
   status: {
     queued: 'Waiting',
     printing: 'Printing',
-    done: 'Ready for pickup',
+    done: 'Ready',
     picked_up: 'Picked up',
     rejected: 'Rejected',
   },

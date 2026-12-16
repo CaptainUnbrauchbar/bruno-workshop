@@ -90,7 +90,9 @@ they need it. Read the section of the area you change; keep it current in the sa
   and the section `inventory`; for Worker and client) and `src/client/i18n/{en,de}.ts` (UI, one section per
   area such as `jobs`, `form`, `filament`, `materials`, `adminJob`, and for the inventory `item`, `stock`,
   `quantity`, `itemForm`, `categoryForm`, `labels`, `scan`, `transfer` …). `en.ts` is the source, `de.ts` has the
-  same shape through `satisfies` (a missing key is a type error). Components take `useT()`, code outside them
+  same shape through `satisfies` (a missing key is a type error). Texts follow the section Texts of the design
+  (`docs/DESIGN.md` in the umbrella repo): short, facts before sentences, no greetings, no ellipsis; a status is
+  one short word (`led` sets it in lowercase). Components take `useT()`, code outside them
   `getT()`; the API texts are under `t.api` in the client. Each language is a chunk of its own; `main.tsx` loads
   the active one before the first render. Formatting in the active language goes through `client/lib/format.ts`
   (`formatBytes`, `formatEuro`, `formatSize` …); DOM-free logic gets `t` or `lang` as a parameter. Which language:

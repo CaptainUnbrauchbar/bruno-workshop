@@ -18,7 +18,7 @@ const common = {
   yes: 'ja',
   no: 'nein',
   saving: 'Speichere …',
-  checkFields: 'Bitte prüfe die markierten Felder.',
+  checkFields: 'Markierte Felder prüfen.',
   pleaseWait: 'Bitte warten …',
   later: 'Später',
   retry: 'Erneut versuchen',
@@ -27,10 +27,10 @@ const common = {
   dismissMessage: 'Meldung schließen',
   admin: 'Admin',
   signedIn: 'Angemeldet',
-  search: 'Suchen …',
+  search: 'Suchen',
   clearSearch: 'Suche leeren',
   offlineHint: 'Offline – Änderungen brauchen eine Verbindung.',
-  networkError: 'Keine Verbindung zum Server. Bist du offline?',
+  networkError: 'Keine Verbindung zum Server.',
   unexpectedResponse: (status: number) => `Unerwartete Antwort vom Server (HTTP ${status}).`,
 } satisfies UiMessages['common'];
 
@@ -59,7 +59,7 @@ const app = {
   reload: 'App neu laden',
   updateAvailable: 'Neue Version verfügbar',
   updateReload: 'Neu laden',
-  offlineBanner: 'Offline – du siehst den zuletzt geladenen Stand. Ändern geht erst wieder mit Verbindung.',
+  offlineBanner: 'Offline: zuletzt geladener Stand. Ändern geht nur mit Verbindung.',
   loadingJobs: 'Lade Aufträge …',
   searchJobs: 'Aufträge durchsuchen',
 } satisfies UiMessages['app'];
@@ -82,8 +82,8 @@ const activity = {
   loadFailed: 'Verlauf nicht geladen.',
   admin: 'dem Admin',
   messageTo: (partner: string | null) => `Nachricht an ${partner}`,
-  notifiesAdmin: 'Der Admin bekommt eine Benachrichtigung.',
-  notifiesUser: (name: string | null) => `${name} bekommt eine Benachrichtigung.`,
+  notifiesAdmin: 'Der Admin wird benachrichtigt.',
+  notifiesUser: (name: string | null) => `${name} wird benachrichtigt.`,
   send: 'Senden',
   deleteTitle: 'Nachricht löschen?',
   deleteText: (body: string) => `„${body}“ wird für alle entfernt.`,
@@ -103,8 +103,8 @@ const jobs = {
     picked_up: 'Abgeholt',
     rejected: 'Abgelehnt',
   },
-  printingNow: 'Wird gerade gedruckt',
-  readyNow: 'Fertig – bereit zum Abholen',
+  printingNow: 'Druckt gerade',
+  readyNow: 'Abholbereit',
   sentence: (p: {
     position: string;
     printer: string;
@@ -116,17 +116,12 @@ const jobs = {
     const ahead =
       p.ahead === 0
         ? p.own
-          ? 'Du bist als Nächstes dran'
-          : 'Als Nächstes dran'
-        : `${p.ahead} ${p.ahead === 1 ? 'Auftrag ist' : 'Aufträge sind'} ${p.own ? 'vor dir' : 'davor'}`;
-    const printing =
-      p.printing === 1
-        ? ', einer wird gerade gedruckt'
-        : p.printing > 1
-          ? `, ${p.printing} werden gerade gedruckt`
-          : '';
-    const api = p.viaApi ? ' Über die API eingereicht: Neue Aufträge aus der App haben Vorrang.' : '';
-    return `${p.position} beim ${p.printer}. ${ahead}${printing}.${api}`;
+          ? 'du bist als Nächstes dran'
+          : 'als Nächstes dran'
+        : `${p.ahead} ${p.own ? 'vor dir' : 'davor'}`;
+    const printing = p.printing > 0 ? `, ${p.printing} im Druck` : '';
+    const api = p.viaApi ? ' · über die API, Aufträge aus der App haben Vorrang' : '';
+    return `${p.position} · ${p.printer} · ${ahead}${printing}${api}`;
   },
   due: (days: number) =>
     days === 0
@@ -158,13 +153,12 @@ const login = {
   pin: 'PIN',
   hidePin: 'PIN verbergen',
   showPin: 'PIN anzeigen',
-  missing: 'Bitte Name und PIN eingeben.',
+  missing: 'Name und PIN fehlen.',
   checking: 'Prüfe …',
   submit: 'Anmelden',
   letterKeyboard: 'Tastatur mit Buchstaben',
   numberKeyboard: 'Zahlentastatur',
-  footer:
-    'Noch keinen Zugang? Frag den Admin. Dieses Gerät bleibt angemeldet, solange du es mindestens alle 180 Tage benutzt.',
+  footer: 'Kein Zugang? Den Admin fragen. Die Anmeldung gilt 180 Tage ab der letzten Nutzung.',
 } satisfies UiMessages['login'];
 
 const myJobs = {
@@ -172,16 +166,13 @@ const myJobs = {
   emptyTitle: 'Noch keine Aufträge',
   emptyAction: 'Ersten Auftrag einreichen',
   emptyText:
-    'Beschreibe, was gedruckt werden soll, und häng Links, STL-Dateien oder Fotos an. Hier siehst du dann, wann du dran bist.',
-  ready: (n: number) =>
-    n === 1
-      ? 'Ein Auftrag ist fertig und kann abgeholt werden.'
-      : `${n} Aufträge sind fertig und können abgeholt werden.`,
+    'Beschreib, was gedruckt werden soll, und häng Links, STL-Dateien oder Fotos an. Hier steht dann dein Platz in der Schlange.',
+  ready: (n: number) => (n === 1 ? '1 Auftrag abholbereit' : `${n} Aufträge abholbereit`),
   open: 'Offen',
-  nothingOpen: 'Gerade nichts offen.',
+  nothingOpen: 'Nichts offen.',
   archive: 'Archiv',
   showAllArchive: (n: number) => `Alle ${n} im Archiv anzeigen`,
-  greeting: (name: string, open: number) => `Hallo ${name}${open > 0 ? ` · ${open} offen` : ''}`,
+  greeting: (name: string, open: number) => `${name}${open > 0 ? ` · ${open} offen` : ''}`,
   newJob: 'Neuen Auftrag einreichen',
 } satisfies UiMessages['myJobs'];
 
@@ -212,18 +203,18 @@ const more = {
   appearance: 'Darstellung',
   howItWorks: 'So läuft’s',
   statusHelp: {
-    queued: 'Dein Auftrag steht in der Schlange. Solange kannst du ihn noch ändern oder zurückziehen.',
+    queued: 'In der Schlange. Bis zum Start kannst du ihn ändern oder zurückziehen.',
     printing: 'Läuft gerade auf dem Drucker.',
-    done: 'Fertig gedruckt – bitte abholen.',
-    picked_up: `Erledigt. Der Auftrag bleibt in deinem Archiv, angehängte Dateien werden nach ${FILE_RETENTION_DAYS} Tagen gelöscht.`,
-    rejected: 'Geht so nicht. Der Verlauf sagt, warum – antworte dort, wenn du Fragen hast.',
+    done: 'Gedruckt und abholbereit.',
+    picked_up: `Erledigt. Bleibt in deinem Archiv; Dateien werden nach ${FILE_RETENTION_DAYS} Tagen gelöscht.`,
+    rejected: 'Geht so nicht. Der Verlauf sagt, warum; antworte dort.',
   },
 } satisfies UiMessages['more'];
 
 const pin = {
   title: 'PIN ändern',
   description: 'Gilt sofort. Alle anderen Geräte werden abgemeldet, dieses bleibt angemeldet.',
-  currentRequired: 'Bitte die aktuelle PIN eingeben.',
+  currentRequired: 'Aktuelle PIN fehlt.',
   nextInvalid: `Die neue PIN braucht ${PIN_MIN}–${PIN_MAX} Zeichen ohne Leerzeichen.`,
   same: 'Die neue PIN ist dieselbe wie die aktuelle.',
   mismatch: 'Die beiden Eingaben stimmen nicht überein.',
@@ -249,8 +240,8 @@ const push = {
     'no-worker':
       'Die App ist noch nicht vollständig geladen. Lade die Seite neu und versuch es dann noch einmal.',
     denied: 'Benachrichtigungen sind für diese Seite blockiert. Erlaube sie in den Browser-Einstellungen.',
-    off: 'Erfahre sofort, wenn dein Auftrag gedruckt wird, fertig ist oder jemand schreibt.',
-    on: 'An auf diesem Gerät. Du bekommst Bescheid bei Statuswechseln und neuen Nachrichten.',
+    off: 'Sofort wissen, wenn dein Auftrag gedruckt wird, fertig ist oder jemand schreibt.',
+    on: 'An auf diesem Gerät: Statuswechsel und neue Nachrichten.',
   },
   checking: 'Prüfe …',
   adminToo: ' Als Admin auch bei neuen Aufträgen.',
@@ -259,10 +250,10 @@ const push = {
   testFailed: 'Keine Nachricht zugestellt. Schalte die Benachrichtigungen aus und wieder ein.',
   failed: (message: string) => `Benachrichtigungen: ${message}`,
   sendTest: 'Testnachricht schicken',
-  bannerIosTitle: 'Benachrichtigungen aufs iPhone?',
-  bannerTitle: 'Bescheid bekommen, wenn’s fertig ist?',
+  bannerIosTitle: 'Benachrichtigungen auf dem iPhone',
+  bannerTitle: 'Benachrichtigungen',
   bannerIosText: 'Installier die App: Teilen → „Zum Home-Bildschirm“. Dann unter „Mehr“ einschalten.',
-  bannerText: 'Eine Benachrichtigung, wenn dein Auftrag gedruckt wird, fertig ist oder jemand schreibt.',
+  bannerText: 'Wenn dein Auftrag gedruckt wird, fertig ist oder jemand schreibt.',
   enable: 'Einschalten',
   hideHint: 'Hinweis ausblenden',
 } satisfies UiMessages['push'];
@@ -574,7 +565,7 @@ const queue = {
   nothingToDo: 'In dieser Ansicht gibt es gerade nichts zu tun.',
   printer: 'Drucker',
   all: 'Alle',
-  search: 'Suchen: Titel, Name, Datei …',
+  search: 'Suchen: Titel, Name, Datei',
   status: 'Status',
 } satisfies UiMessages['queue'];
 
@@ -621,17 +612,17 @@ const files = {
 const queueCards = {
   waiting: (n: number) => (n === 1 ? 'wartet' : 'warten'),
   printing: (n: number) => `${n} im Druck`,
-  idle: 'Drucker frei',
+  idle: 'frei',
 } satisfies UiMessages['queueCards'];
 
 const cost = {
-  title: 'Was kostet das?',
+  title: 'Kosten',
   weight: (grams: string) => `Modell ca. ${grams}`,
   forRequest: (n: number) => `Für ${n} Stück`,
   per10g: 'Preis für 10 g Filament',
-  fromModel: (n: number) => `Geschätzt aus dem Modell mit üblicher Füllung, für ${n} Stück.`,
-  noModel: 'Mit einem 3D-Modell schätzen wir das ganze Teil.',
-  sources: 'Preise: die Spulen im Vorrat, sonst typischer Marktpreis.',
+  fromModel: (n: number) => `Schätzung für ${n} Stück bei üblicher Füllung.`,
+  noModel: 'Mit einem 3D-Modell gibt es eine Schätzung für das ganze Teil.',
+  sources: 'Preise: Spulen im Vorrat, sonst Marktpreis.',
   waiting: (n: number) => (n === 1 ? '1 wartet' : `${n} warten`),
   per10gValue: (price: string) => `${price} / 10 g`,
 } satisfies UiMessages['cost'];
@@ -739,9 +730,9 @@ const materials = {
 const filament = {
   materialLabel: 'Material (optional)',
   material: 'Material',
-  undecided: 'Keine Ahnung',
+  undecided: 'Weiß nicht',
   undecidedHint: (adminName: string | null) =>
-    `Kein Problem – ${adminName ?? 'der Admin'} sucht ein passendes Material aus.`,
+    `${adminName ?? 'Der Admin'} sucht ein passendes Material aus.`,
   any: 'Egal',
   anyColor: 'egal',
   other: 'Anderes',
@@ -752,13 +743,13 @@ const filament = {
     'Die bisher gewählte Filamentrolle ist nicht mehr vorrätig – Material und Farbe bleiben als Wunsch stehen.',
   stockUnavailable: (error: string) => `Vorrat gerade nicht abrufbar: ${error}`,
   spool: 'Filamentrolle',
-  chooseSpool: 'Rolle auswählen …',
+  chooseSpool: 'Rolle auswählen',
   noMaterial: 'Ohne Material',
   colorLabel: 'Farbe (optional)',
   colorPlaceholder: 'z. B. Schwarz',
   colorSuggestionsLabel: 'Farb-Vorschläge',
   colorSuggestions: ['Schwarz', 'Weiß', 'Grau', 'Rot', 'Blau'],
-  inStock: (name: string) => `${name} ist im Vorrat.`,
+  inStock: (name: string) => `${name} im Vorrat`,
   pros: 'Vorteile',
   cons: 'Nachteile',
   variant: {
@@ -800,8 +791,7 @@ const detail = {
   purgeNote: (date: string) => `Die Dateien werden am ${date} gelöscht, der Auftrag bleibt im Archiv.`,
   edit: 'Bearbeiten',
   withdraw: 'Zurückziehen',
-  lockedHint:
-    'Der Auftrag wartet nicht mehr und lässt sich deshalb nicht mehr ändern. Wenn sich etwas ändern soll, schreib dem Admin im Verlauf.',
+  lockedHint: 'Wartet nicht mehr und lässt sich nicht mehr ändern. Schreib dem Admin im Verlauf.',
   withdrawTitle: 'Auftrag zurückziehen?',
   deleteTitle: 'Auftrag löschen?',
   deleteText: (p: { title: string; withdraw: boolean; files: number; archived: boolean }) =>
@@ -865,15 +855,14 @@ const form = {
   newTitle: 'Neuer Auftrag',
   editTitle: 'Auftrag bearbeiten',
   printer: 'Drucker',
-  printerHints: { '3d': 'Teile, Halter, Ersatzteile …', paper: 'Dokumente, Fotos, Tickets …' },
+  printerHints: { '3d': 'Teile, Halter, Ersatzteile', paper: 'Dokumente, Fotos, Tickets' },
   printerSwitch: 'Beim Wechsel des Druckers kommt der Auftrag ans Ende der anderen Warteschlange.',
-  what: 'Was soll gedruckt werden?',
+  what: 'Auftrag',
   title: 'Titel',
   titlePlaceholder3d: 'z. B. Halterung für Fahrradlicht',
   titlePlaceholderPaper: 'z. B. Bewerbungsunterlagen',
   description: 'Beschreibung',
-  descriptionHint3d:
-    'Wofür ist das Teil, welche Maße, worauf kommt es an? Je genauer, desto weniger Rückfragen.',
+  descriptionHint3d: 'Wofür, welche Maße, worauf kommt es an?',
   descriptionHintPaper: 'Welche Seiten, wie viele Exemplare, besondere Wünsche?',
   details: 'Details',
   quantity: 'Anzahl',
@@ -887,10 +876,10 @@ const form = {
   colorMode: 'Farbe',
   duplex: 'Beidseitig',
   neededBy: 'Wunschtermin (optional)',
-  neededByHint: 'Bis wann brauchst du es spätestens?',
+  neededByHint: 'Spätester Termin',
   removeNeededBy: 'Wunschtermin entfernen',
   links: 'Links (optional)',
-  linksHint: 'z. B. zum Modell auf Printables, MakerWorld oder Thingiverse.',
+  linksHint: 'z. B. Printables, MakerWorld, Thingiverse',
   link: (n: number) => `Link ${n}`,
   removeLink: (n: number) => `Link ${n} entfernen`,
   addLink: 'Weiteren Link',
@@ -905,10 +894,9 @@ const form = {
   changesSaved: 'Änderungen gespeichert.',
   lockedTitle: 'Nicht mehr änderbar',
   toJob: 'Zum Auftrag',
-  lockedText:
-    'Der Auftrag wartet nicht mehr in der Schlange. Wenn sich etwas ändern soll, schreib dem Admin im Verlauf des Auftrags.',
-  titleRequired: 'Gib dem Auftrag einen kurzen Titel.',
-  descriptionRequired: 'Beschreibe, was gedruckt werden soll.',
+  lockedText: 'Wartet nicht mehr in der Schlange. Schreib dem Admin im Verlauf des Auftrags.',
+  titleRequired: 'Titel fehlt.',
+  descriptionRequired: 'Beschreibung fehlt.',
   quantityInvalid: (max: number) => `Ganze Zahl von 1 bis ${max}.`,
   linkInvalid: 'Das ist kein gültiger Link.',
   tooManyLinks: (max: number) => `Höchstens ${max} Links.`,
