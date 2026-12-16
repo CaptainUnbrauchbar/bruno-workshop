@@ -18,6 +18,7 @@ import type {
   UserPatch,
 } from '../../shared/schemas';
 import { i18n } from '../i18n';
+import { forgetBridgeSettings } from '../lib/bridge';
 import { forgetAuthStatus, rememberAuthStatus, rememberedAuthStatus } from '../lib/offlineAdmin';
 import { forgetPushDevice } from '../lib/push';
 import { ApiError, api } from './client';
@@ -117,6 +118,8 @@ export function useLogout() {
     onSettled: async () => {
       qc.clear();
       forgetAuthStatus();
+      // The bridge token is a secret of this admin on this device: it leaves with the sign-out.
+      forgetBridgeSettings();
       if ('caches' in window) {
         // Every cache with data of a person starts with `api-` (vite.config.ts), the inventory's too.
         const names = await caches.keys();

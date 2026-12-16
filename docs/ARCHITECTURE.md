@@ -310,6 +310,35 @@ they need it. Read the section of the area you change; keep it current in the sa
   keeps every box in the middle of its label and scales more, off shifts the edge labels inward and scales less; the 70 × 36 mm sheet also knows that the outer 1 mm of its left and right
   column carries no label (`sideTrim`). The title shrinks until its longest word fits (`fitFontSize`), because browsers on Windows
   do not hyphenate German.
+- **Bridge (admins only):** the printer is reached through the bridge (`bonzai-backend` on the home server; umbrella
+  repo, `docs/DECISIONS.md` E3). The admin's **browser calls it directly**; the Worker never proxies it and knows
+  neither its address nor its token. Nothing in the app assumes Tailscale: the address is a setting. Under
+  More › Printer (`BridgeSettings`) an admin enters the address and the admin token of the bridge
+  (`ADMIN_TOKEN` in its `.env`) and tests the connection. `client/lib/bridge.ts` (DOM-free) checks the address
+  (`https:`, or `http:` for `localhost`/`127.0.0.1`/`[::1]` only; no user info, query or fragment; never the app's
+  own origin, so the token cannot reach the Worker) and the token (no spaces, at least 32 characters like the
+  bridge), and keeps both on the device. **Storage: `localStorage`** (key `bridge`, `{ user_id, url, token }`),
+  not IndexedDB: both are readable by any script of this origin, so IndexedDB would add no protection, only
+  asynchronous code; the service worker does not need the token (it never calls the bridge). The entry belongs to
+  the admin who saved it (another account on the device gets nothing), is removed by the button and by every
+  sign-out (`useLogout`), never goes into a query key, a log or an error, and is never sent to `/api/*` of the
+  Worker. `client/api/bridge.ts` is the typed client: `bridgeRequest` sends `Authorization: Bearer`, the active
+  language as `Accept-Language` (the bridge answers its errors in English or German), `credentials: 'omit'`,
+  `cache: 'no-store'`, no referrer and a time limit (8 s), and turns every failure into a `BridgeError` with a
+  `kind`: `network` (no answer: offline, not in the VPN, CORS because the app's origin is not in the bridge's
+  `APP_ORIGINS`, an invalid certificate – the browser does not tell them apart), `timeout`, `unauthorized` (401),
+  `forbidden` (403), `http` (another error of the bridge, its message kept) or `invalid_response` (something else
+  answered). `describeBridgeError` makes the bilingual texts with hints (VPN, `APP_ORIGINS` with the app's
+  origin, certificate, token). The shapes the client reads are zod schemas in `src/shared/bridge.ts` (minimal:
+  error body and `GET /api/health`); the client checks answers with small guards that a unit test compares with
+  those schemas. The connection test and the status light use `GET /api/health`, cheap and token-checked, but it
+  accepts every kind of bridge token (admin, panel, slicer), so it cannot tell a wrong kind apart yet. The
+  **status light** (`useBridgeStatus` in `client/api/bridgeQueries.ts`, a health check every 60 s, key
+  `['bridge', 'health', revision]`) shows connected / not set up / token refused / unreachable: at the foot of
+  the rail (desktop, a link to `/more#bridge`) and in the settings; on the phone the “More” tab gets a red dot
+  while the bridge is set up but unreachable. It moves to the printer's navigation entry once the printer view
+  exists. The printer snapshot (`GET /api/printer`) is being defined in the bridge; the printer view will add its
+  schema to `src/shared/bridge.ts` and a call to `bridgeApi`.
 - **PWA and offline:** `vite-plugin-pwa` (`generateSW`, `registerType: 'prompt'`, active in the build only;
   `UpdatePrompt` shows new versions). The app shell is precached. `GET /api/jobs|admin/jobs` NetworkFirst
   (cache `api-data`); photos of jobs and spool photos CacheFirst (`api-images`, only `.webp/.jpg`, no STL).
@@ -323,7 +352,8 @@ they need it. Read the section of the area you change; keep it current in the sa
   can open the app without a connection: the last sign-in status of an admin is kept on the device and used when
   the server gives no answer at all (`client/lib/offlineAdmin.ts`; not a protection – it only opens what the
   service worker already holds). Signing out unsubscribes the device from push, forgets that status and clears
-  every cache whose name starts with `api-`.
+  every cache whose name starts with `api-`. Every rule of `runtimeCaching` checks `sameOrigin`: the bridge has
+  paths under `/api/` too, and its answers must never land in a cache.
 
 ## Folder structure
 
@@ -356,7 +386,8 @@ docs/                   DEPLOY.md (Cloudflare, phone, updates, coming from two a
                         API changes), screenshots/ (README images, phone 390 × 844 at double resolution,
                         English UI, sample data)
 public/                 icon.svg, PWA icons (`npm run pwa-assets`), push-sw.js (push in the service worker)
-src/shared/             schemas.ts, jobs.ts, permissions.ts, filaments.ts, format.ts, i18n/ (core, appNames, instance,
+src/shared/             schemas.ts, jobs.ts, permissions.ts, filaments.ts, format.ts, bridge.ts (what the
+                        client reads of the bridge's API), i18n/ (core, appNames, instance,
                         api/ – the catalog of the Worker), inventory/ (schemas, categories, filament, stock,
                         price, spools, images, limits, format)
 src/worker/             index.ts, env.ts, lib/ (auth, session, pin, errors, openapi, webpush, background,
@@ -367,10 +398,11 @@ src/worker/             index.ts, env.ts, lib/ (auth, session, pin, errors, open
                         maintenance, common, inventory/: items, locations, categories, common, export,
                         import, spools, status)
 src/client/             main.tsx, App.tsx (routes), index.css (Tailwind component classes), api/ (client,
-                        queries, inventory/: client, queries, useQuantityActions), i18n/ (store, index, en,
+                        queries, bridge + bridgeQueries (the bridge, admins), inventory/: client, queries, useQuantityActions), i18n/ (store, index, en,
                         de), lib/ (DOM-free logic: jobs, jobForm, filament, model, access, pinRules,
-                        offlineAdmin, inventory/: search, itemForm, categoryForm, categoryName, attributes,
-                        locations, scan, labels, labelContent, routes, importPreview, photo,
+                        offlineAdmin, bridge (settings of the bridge), inventory/: search, itemForm,
+                        categoryForm, categoryName, attributes, locations, scan, labels, labelContent,
+                        routes, importPreview, photo,
                         useInventoryAccess; plus format,
                         three (lazy), push, image, theme, toast, online, cn), components/ (inventory/ for the
                         section), pages/ (inventory/)
@@ -502,7 +534,7 @@ GET    /api/admin/inventory/status                         row counts, ID counte
   Latin subsets. Flat surfaces with hairlines, no shadows; at most one `btn-primary` per screen.
 - Colours through the tokens of `index.css`, which follow the mode by themselves: `bg-ground` (page),
   `bg-surface` (cards), `bg-sunk`, `border-line`/`line-strong`, `text-ink`/`ink-2`/`muted`, `ok`/`warn`/`bad`
-  (each with `-soft`), `rail` for the dark navigation, and the accent as `bg-accent` (white text on it),
+  (each with `-soft`), `rail` for the dark navigation (`rail-ok`/`rail-bad` for a status light on it), and the accent as `bg-accent` (white text on it),
   `text-accent-ink` (as text) and `bg-accent-soft`. The Tailwind scale `stone-*` is mapped onto the same palette
   in both modes (neutral light, green-black dark), so existing `stone-*`/`dark:stone-*` pairs still fit; new code
   takes the tokens. Labels in capitals with `lbl`, figures with `figure`, status lights with `led led-<status>`.

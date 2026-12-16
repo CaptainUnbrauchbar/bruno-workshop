@@ -208,6 +208,7 @@ const more = {
   logoutHint: 'Sign out this device and clear the offline storage',
   notifications: 'Notifications',
   scripts: 'For scripts and AI agents',
+  bridge: 'Printer',
   admin: 'Administration',
   manageUsers: 'Manage users',
   manageUsersHint: 'Create accounts, reset PINs, block',
@@ -301,6 +302,84 @@ const tokens = {
   docsBefore: 'All endpoints are in the',
   docsLink: 'OpenAPI description',
   docsAfter: '. AI agents can read it directly.',
+};
+
+const bridge = {
+  title: 'Printer bridge',
+  intro:
+    'The bridge on the home server connects the app with the printer. Your browser talks to it directly; address and token stay on this device.',
+  notConfigured: 'Not set up on this device yet.',
+  url: 'Address of the bridge',
+  urlPlaceholder: 'https://bridge.example.net',
+  urlHint:
+    'The HTTPS address of the bridge in your private network (VPN). Plain http only for this computer.',
+  token: 'Bridge token',
+  tokenHint:
+    'The admin token from the configuration of the bridge (ADMIN_TOKEN). It stays on this device and never goes to the server of the app.',
+  tokenStored: 'stored on this device',
+  showToken: 'Show token',
+  hideToken: 'Hide token',
+  setUp: 'Set up',
+  change: 'Change',
+  save: 'Save on this device',
+  saved: 'Bridge saved on this device.',
+  saveFailed: 'This device cannot store it (private mode?).',
+  remove: 'Remove',
+  removeTitle: 'Remove the bridge from this device?',
+  removeText:
+    'Address and token are deleted from this device. The bridge itself stays as it is. Signing out removes them too.',
+  removed: 'Bridge removed from this device.',
+  test: 'Test connection',
+  testing: 'Testing …',
+  connected: (version: string) => `Connected – bridge version ${version}.`,
+  mockHardware: 'It runs with simulated hardware (MOCK_HARDWARE).',
+  urlErrors: {
+    empty: 'Please enter the address of the bridge.',
+    invalid: 'That is not a valid address. Example: https://bridge.example.net',
+    scheme: 'The address must start with https:// (http:// only for this computer).',
+    credentials: 'The address must not contain a user name or password.',
+    query: 'The address must not contain ? or #.',
+    same_origin: 'That is the address of this app, not of the bridge.',
+  },
+  tokenErrors: {
+    empty: 'Please enter the token.',
+    spaces: 'The token contains spaces – copy it again.',
+    short: 'Too short: bridge tokens have at least 32 characters.',
+  },
+  status: {
+    unconfigured: 'Not set up',
+    checking: 'Checking',
+    connected: 'Connected',
+    token: 'Token refused',
+    unreachable: 'Unreachable',
+  },
+  /** Label of the status light in the navigation. */
+  short: 'Bridge',
+  statusLabel: (status: string) => `Printer bridge: ${status}`,
+  errors: {
+    network: 'The bridge cannot be reached.',
+    timeout: 'The bridge did not answer in time.',
+    unauthorized: 'The bridge refused the token.',
+    forbidden: 'The bridge does not accept this token here.',
+    invalidResponse: (status: number) =>
+      status
+        ? `Something other than the bridge answered (HTTP ${status}).`
+        : 'Something other than the bridge answered.',
+    http: (status: number) => `The bridge reported an error (HTTP ${status}).`,
+    unknown: 'The connection test failed.',
+  },
+  hints: {
+    network:
+      'Is this device in the private network (VPN, e.g. your tailnet) of the bridge, and is the address right?',
+    origin: (origin: string) => `The bridge only answers this app if ${origin} is in its APP_ORIGINS.`,
+    certificate:
+      'Open the address once in the browser: a certificate warning means the bridge needs a valid HTTPS certificate.',
+    running: 'Is the home server on and the bridge running?',
+    token: 'Copy the admin token again from the configuration of the bridge (ADMIN_TOKEN).',
+    adminToken: 'Use the admin token, not the token of the panel or the slicer.',
+    address: 'Check the address: it should point to the bridge itself.',
+    serverMessage: (message: string) => `The bridge says: ${message}`,
+  },
 };
 
 const maintenance = {
@@ -1300,6 +1379,7 @@ export const en = {
   pin,
   push,
   tokens,
+  bridge,
   maintenance,
   users,
   queue,

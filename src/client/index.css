@@ -39,6 +39,9 @@
     --rail-2: #2a2b2e;
     --rail-ink: #f1f1ec;
     --rail-muted: #9a9b96;
+    /* Status colours on the rail: the dark values of ok and bad, because the rail is dark in both modes. */
+    --rail-ok: #8fd0ae;
+    --rail-bad: #f2a49c;
 
     /* Accent from app.config.ts (vite.config.ts writes --accent-50 … 950): the 700 shade carries white text. */
     --accent: var(--accent-700);
@@ -127,6 +130,8 @@
   --color-rail: var(--rail);
   --color-rail-2: var(--rail-2);
   --color-rail-ink: var(--rail-ink);
+  --color-rail-ok: var(--rail-ok);
+  --color-rail-bad: var(--rail-bad);
   --color-rail-muted: var(--rail-muted);
 
   --color-stone-50: var(--stone-50);
