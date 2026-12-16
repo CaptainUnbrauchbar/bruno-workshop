@@ -17,7 +17,7 @@ const reader = (...permissions: Permission[]) => ({ role: 'user' as const, permi
 const address = (pattern: string) => pattern.replace(':id', '12');
 
 const FRIEND_PAGES = ['/', '/job/5', '/job/new', '/job/5/edit', '/more', '/login', '/nowhere'];
-const QUEUE_ADMIN_PAGES = ['/admin', '/admin/job/5', '/admin/users'];
+const QUEUE_ADMIN_PAGES = ['/admin', '/admin/job/5', '/admin/users', '/admin/printer'];
 
 describe('admins only (one rule for the client)', () => {
   it('the list lives at /inventory, every other page keeps the path it had in the former inventory app', () => {

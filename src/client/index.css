@@ -42,6 +42,7 @@
     /* Status colours on the rail: the dark values of ok and bad, because the rail is dark in both modes. */
     --rail-ok: #8fd0ae;
     --rail-bad: #f2a49c;
+    --rail-warn: #e3b55b;
 
     /* Accent from app.config.ts (vite.config.ts writes --accent-50 … 950): the 700 shade carries white text. */
     --accent: var(--accent-700);
@@ -49,6 +50,8 @@
     --accent-ink: color-mix(in oklab, var(--accent) 80%, black);
     --accent-soft: color-mix(in oklab, var(--accent) 13%, var(--surface));
     --accent-soft-hover: color-mix(in oklab, var(--accent) 22%, var(--surface));
+    /* The accent as text on the dark rail (the dark mode's accent text, in both modes). */
+    --rail-accent: color-mix(in oklab, var(--accent) 55%, white);
 
     --stone-50: #fafaf8;
     --stone-100: #eeeeeb;
@@ -132,6 +135,8 @@
   --color-rail-ink: var(--rail-ink);
   --color-rail-ok: var(--rail-ok);
   --color-rail-bad: var(--rail-bad);
+  --color-rail-warn: var(--rail-warn);
+  --color-rail-accent: var(--rail-accent);
   --color-rail-muted: var(--rail-muted);
 
   --color-stone-50: var(--stone-50);
@@ -399,6 +404,10 @@
     @apply block h-full;
     width: var(--p, 50%);
     background: repeating-linear-gradient(90deg, var(--accent) 0 4px, transparent 4px 6px);
+  }
+  /* The accent belongs to what runs: a paused, finished or failed print in ink. */
+  .layer-bar-quiet > i {
+    background: repeating-linear-gradient(90deg, var(--ink-2) 0 4px, transparent 4px 6px);
   }
 }
 

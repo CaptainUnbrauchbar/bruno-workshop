@@ -1,0 +1,190 @@
+// The admin's printer view (AP-14, read-only): the bridge's printer snapshot, polled (lib/printer.ts decides how
+// often). States: not set up on this device, asking, the bridge unreachable / token refused / a newer version /
+// something else answering (each with what to check), the printer unreachable from the bridge (the last values
+// stay, marked), values of a simulation or a replay (marked), and the printer itself.
+
+import { KeyRound, LoaderCircle, PlugZap, RefreshCw, ServerOff, Settings } from 'lucide-react';
+import type { ReactNode } from 'react';
+import { Link } from 'react-router';
+import type { PrinterSnapshot } from '../../shared/bridge';
+import { BridgeError, describeBridgeError } from '../api/bridge';
+import { useBridgePrinter, useBridgeSettings } from '../api/bridgeQueries';
+import { BridgeStatusLight } from '../components/BridgeStatusLight';
+import { EmptyState } from '../components/EmptyState';
+import { PageHeader } from '../components/PageHeader';
+import { PrinterView } from '../components/printer/PrinterView';
+import { useT } from '../i18n';
+import { appName } from '../lib/appConfig';
+import { formatClock } from '../lib/format';
+import { statusFromPrinter } from '../lib/printer';
+
+const SETTINGS_LINK = '/more#bridge';
+
+function SourceNotice({ snapshot }: { snapshot: PrinterSnapshot }) {
+  const t = useT();
+  if (snapshot.source === 'printer') return null;
+  return (
+    <div
+      className="flex flex-col gap-1 rounded-[10px] border border-warn/40 bg-warn-soft px-4 py-3 sm:flex-row sm:items-center sm:gap-3"
+      role="note"
+    >
+      <span className="led shrink-0 text-warn">{t.printer.sourceMarker[snapshot.source]}</span>
+      <span className="text-sm text-ink-2">
+        {snapshot.source === 'simulation' ? t.printer.simulationNote : t.printer.replayNote}
+      </span>
+    </div>
+  );
+}
+
+function Notice({ tone, children }: { tone: 'bad' | 'warn'; children: ReactNode }) {
+  return (
+    <div
+      role="status"
+      className={
+        tone === 'bad'
+          ? 'rounded-[10px] border border-bad/40 bg-bad-soft px-4 py-3 text-sm text-ink'
+          : 'rounded-[10px] border border-warn/40 bg-warn-soft px-4 py-3 text-sm text-ink'
+      }
+    >
+      {children}
+    </div>
+  );
+}
+
+function ErrorState({
+  error,
+  onRetry,
+  retrying,
+}: {
+  error: unknown;
+  onRetry: () => void;
+  retrying: boolean;
+}) {
+  const t = useT();
+  const text = describeBridgeError(error, t, window.location.origin);
+  const kind = error instanceof BridgeError ? error.kind : null;
+  const icon =
+    kind === 'unauthorized' || kind === 'forbidden'
+      ? KeyRound
+      : kind === 'unsupported_version'
+        ? RefreshCw
+        : kind === 'invalid_response'
+          ? PlugZap
+          : ServerOff;
+  return (
+    <EmptyState
+      icon={icon}
+      title={text.title}
+      action={
+        <div className="flex flex-wrap justify-center gap-2">
+          {kind === 'unsupported_version' ? (
+            <button type="button" className="btn btn-secondary" onClick={() => window.location.reload()}>
+              <RefreshCw className="size-5" aria-hidden />
+              {t.app.reload}
+            </button>
+          ) : (
+            <button type="button" className="btn btn-secondary" onClick={onRetry} disabled={retrying}>
+              <RefreshCw className={retrying ? 'size-5 animate-spin' : 'size-5'} aria-hidden />
+              {t.common.retry}
+            </button>
+          )}
+          <Link to={SETTINGS_LINK} className="btn btn-ghost">
+            <Settings className="size-5" aria-hidden />
+            {t.printer.toSettings}
+          </Link>
+        </div>
+      }
+    >
+      {text.hints.length > 0 && (
+        <ul className="mt-2 flex list-disc flex-col gap-1 pl-5 text-left">
+          {text.hints.map((hint) => (
+            <li key={hint}>{hint}</li>
+          ))}
+        </ul>
+      )}
+    </EmptyState>
+  );
+}
+
+export function PrinterPage() {
+  const t = useT();
+  const { settings, revision } = useBridgeSettings();
+  const printer = useBridgePrinter(settings, revision);
+  const snapshot = printer.data;
+  const status = statusFromPrinter(settings !== null, snapshot, printer.error);
+
+  let body: ReactNode;
+  if (!settings) {
+    body = (
+      <EmptyState
+        icon={Settings}
+        title={t.printer.notSetUpTitle}
+        action={
+          <Link to={SETTINGS_LINK} className="btn btn-primary">
+            {t.printer.setUp}
+          </Link>
+        }
+      >
+        {t.printer.notSetUpText}
+      </EmptyState>
+    );
+  } else if (snapshot) {
+    const away = !snapshot.connection.reachable;
+    body = (
+      <div className="flex flex-col gap-4 lg:gap-6">
+        <SourceNotice snapshot={snapshot} />
+        {printer.error ? (
+          <Notice tone="bad">
+            <span className="font-semibold">
+              {describeBridgeError(printer.error, t, window.location.origin).title}
+            </span>{' '}
+            {t.printer.stale(formatClock(snapshot.generated_at))}
+          </Notice>
+        ) : (
+          away && (
+            <Notice tone="warn">
+              {snapshot.connection.since
+                ? t.printer.printerAway(formatClock(snapshot.connection.since))
+                : t.printer.printerAwayNoSince}
+            </Notice>
+          )
+        )}
+        <PrinterView snapshot={snapshot} />
+      </div>
+    );
+  } else if (printer.error) {
+    body = (
+      <ErrorState
+        error={printer.error}
+        onRetry={() => void printer.refetch()}
+        retrying={printer.isFetching}
+      />
+    );
+  } else {
+    body = (
+      <div className="muted flex min-h-60 items-center justify-center gap-2" role="status">
+        <LoaderCircle className="size-5 animate-spin" aria-hidden />
+        {t.printer.loading}
+      </div>
+    );
+  }
+
+  return (
+    <div>
+      <title>{`${t.printer.title} · ${appName()}`}</title>
+      <PageHeader
+        title={t.printer.title}
+        actions={
+          <Link
+            to={SETTINGS_LINK}
+            className="flex min-h-11 items-center rounded-lg px-2 hover:bg-sunk"
+            aria-label={`${t.bridge.statusLabel(t.bridge.status[status])} – ${t.printer.toSettings}`}
+          >
+            <BridgeStatusLight status={status} />
+          </Link>
+        }
+      />
+      <div className="px-4 pb-8 lg:px-10 lg:pb-12">{body}</div>
+    </div>
+  );
+}

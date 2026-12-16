@@ -14,6 +14,10 @@ export const formatBytes = (bytes: number) => shared.formatBytes(bytes, getLangu
 export const formatNumber = (value: number) => shared.formatNumber(value, getLanguage());
 export const formatShortDate = (value: string) => shared.formatShortDate(value, getLanguage());
 export const formatRelative = (iso: string) => shared.formatRelative(iso, getLanguage());
+/** "15:03" today, otherwise date and time. */
+export const formatClock = (iso: string) => shared.formatClock(iso);
+/** "45 min", "1 h 20 min". */
+export const formatMinutes = (minutes: number) => shared.formatMinutes(minutes, getLanguage());
 export const formatSize = (size: readonly [number, number, number]) => model.formatSize(size, getLanguage());
 export const formatVolume = (volumeCm3: number) => model.formatVolume(volumeCm3, getLanguage());
 export const formatEuro = (value: number) => filaments.formatEuro(value, getLanguage());
