@@ -128,7 +128,7 @@ export function ItemDetailPage() {
             >
               <ItemThumb item={item} className="size-20 sm:size-24" />
               {!item.image_key && (
-                <span className="absolute -right-1.5 -bottom-1.5 flex size-8 items-center justify-center rounded-full bg-accent text-white ring-2 ring-ground">
+                <span className="absolute -right-1.5 -bottom-1.5 flex size-8 items-center justify-center bg-accent text-white ring-2 ring-ground">
                   <Camera className="size-4" aria-hidden />
                 </span>
               )}

@@ -75,7 +75,7 @@ export function FilterChips({ query, lowCount, categories, types, onChange }: Fi
             {value === 'low' && lowCount > 0 && (
               <span
                 className={cn(
-                  'rounded-full px-1.5 text-xs font-bold tabular-nums',
+                  'px-1.5 text-xs font-bold tabular-nums',
                   query.filter === 'low' ? 'bg-stone-950/15' : 'bg-bad-soft text-bad',
                 )}
               >

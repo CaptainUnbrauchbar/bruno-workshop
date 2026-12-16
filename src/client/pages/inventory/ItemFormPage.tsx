@@ -376,7 +376,7 @@ function ItemForm({ mode, title, back, initial, original }: ItemFormProps) {
         <div
           role="radiogroup"
           aria-label={t.categoryForm.type}
-          className="grid grid-cols-2 gap-0.5 rounded-[9px] bg-sunk p-[3px]"
+          className="grid grid-cols-2 gap-0.5 bg-sunk p-[3px]"
         >
           {typeOptions.map(({ value, label, icon: Icon }) => (
             <button
@@ -386,10 +386,8 @@ function ItemForm({ mode, title, back, initial, original }: ItemFormProps) {
               aria-checked={state.item_type === value}
               onClick={() => setState((s) => changeItemType(index, s, value))}
               className={cn(
-                'btn min-h-12 rounded-[7px]',
-                state.item_type === value
-                  ? 'bg-surface text-ink shadow-[0_1px_0_var(--line-strong)]'
-                  : 'text-stone-600 dark:text-stone-400',
+                'btn min-h-12',
+                state.item_type === value ? 'bg-ink text-surface' : 'text-stone-600 dark:text-stone-400',
               )}
             >
               <Icon className="size-5" aria-hidden />
@@ -632,7 +630,7 @@ function ItemForm({ mode, title, back, initial, original }: ItemFormProps) {
             <div
               role="radiogroup"
               aria-label={t.itemForm.stockMode}
-              className="grid grid-cols-2 gap-0.5 rounded-[9px] bg-sunk p-[3px]"
+              className="grid grid-cols-2 gap-0.5 bg-sunk p-[3px]"
             >
               {(
                 [
@@ -649,10 +647,8 @@ function ItemForm({ mode, title, back, initial, original }: ItemFormProps) {
                     aria-checked={active}
                     onClick={() => setState((s) => setStockMode(s, mode))}
                     className={cn(
-                      'btn btn-sm min-h-12 rounded-[7px]',
-                      active
-                        ? 'bg-surface text-ink shadow-[0_1px_0_var(--line-strong)]'
-                        : 'text-stone-600 dark:text-stone-400',
+                      'btn btn-sm min-h-12',
+                      active ? 'bg-ink text-surface' : 'text-stone-600 dark:text-stone-400',
                     )}
                   >
                     {label}

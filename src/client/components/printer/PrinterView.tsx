@@ -1,4 +1,4 @@
-// The printer as the bridge's snapshot shows it (admins, read-only; design “Werkbank”, screens “Admin: printer”):
+// The printer as the bridge's snapshot shows it (admins, read-only; design “Konsole”, screens “Admin: printer”):
 // the job with progress, layers and time left, the temperatures, the AMS slots as spools, the external spool, the
 // plate and the firmware, and a placeholder for the camera. A value the bridge does not know shows as unknown,
 // never as 0. No controls yet: the bridge has no routes for them.
@@ -91,7 +91,7 @@ function JobCard({ snapshot }: { snapshot: PrinterSnapshot }) {
           <div className="flex flex-wrap items-end gap-x-10 gap-y-4">
             <span
               className={cn(
-                'figure text-[56px] leading-[0.9] font-semibold tracking-[-0.04em] lg:text-[64px]',
+                'figure text-[56px] leading-[0.9] font-semibold lg:text-[64px]',
                 isRunning(state) ? 'text-accent-ink' : 'text-ink',
               )}
               role="img"

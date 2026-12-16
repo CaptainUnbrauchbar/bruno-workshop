@@ -182,12 +182,12 @@ export function AdminQueuePage() {
           <div
             role="radiogroup"
             aria-label={t.queue.printer}
-            className="relative grid grid-cols-3 gap-0.5 rounded-[9px] bg-sunk p-[3px]"
+            className="relative grid grid-cols-3 gap-0.5 bg-sunk p-[3px]"
           >
-            {/* One pill under the chosen printer that slides over to the next choice. */}
+            {/* One inverted box under the chosen printer that slides over to the next choice. */}
             <span
               aria-hidden
-              className="absolute inset-y-[3px] left-[3px] rounded-[7px] bg-surface shadow-[0_1px_0_var(--line-strong)] motion-safe:transition-transform motion-safe:duration-300 motion-safe:ease-out"
+              className="absolute inset-y-[3px] left-[3px] bg-ink motion-safe:transition-transform motion-safe:duration-300 motion-safe:ease-out"
               style={{
                 width: `calc((100% - 10px) / ${PRINTER_TABS.length})`,
                 transform: `translateX(calc(${PRINTER_TABS.indexOf(printer)} * (100% + 2px)))`,
@@ -204,12 +204,12 @@ export function AdminQueuePage() {
                   aria-checked={active}
                   onClick={() => update({ printer: value })}
                   className={cn(
-                    'btn btn-sm relative min-h-11 rounded-[7px] px-2',
-                    active ? 'text-ink' : 'text-ink-2 hover:text-ink',
+                    'btn btn-sm relative min-h-11 px-2',
+                    active ? 'text-surface' : 'text-ink-2 hover:text-ink',
                   )}
                 >
                   <span className="truncate">{value === 'all' ? t.queue.all : t.api.printer[value]}</span>
-                  {count > 0 && <span className="muted text-xs tabular-nums">{count}</span>}
+                  {count > 0 && <span className="text-xs tabular-nums opacity-70">{count}</span>}
                 </button>
               );
             })}

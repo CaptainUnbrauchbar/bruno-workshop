@@ -105,7 +105,7 @@ export function SectionNav({ className }: { className?: string }) {
             className="pointer-events-none absolute -bottom-px left-0 h-[3px] motion-safe:transition-transform motion-safe:duration-300 motion-safe:ease-out"
             style={{ width: `${100 / tabs.length}%`, transform: `translateX(${shown * 100}%)` }}
           >
-            <span className="absolute inset-x-[18%] inset-y-0 rounded-t-[3px] bg-accent" />
+            <span className="absolute inset-x-[18%] inset-y-0 bg-accent" />
           </li>
         )}
       </ul>

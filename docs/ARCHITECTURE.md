@@ -250,7 +250,7 @@ they need it. Read the section of the area you change; keep it current in the sa
   Price per kg from the price of the spool and `nenngewicht_g`, otherwise the typical price from `filaments.ts`.
   Without any filament item the overview says `connected: false` and the form offers its basic materials.
   Job form: the files directly below the quantity, the filament choice below them. What it costs stands
-  right above the submit button (`CostComparison`, design “Werkbank”): the same request in every material of
+  right above the submit button (`CostComparison`, design “Konsole”): the same request in every material of
   the choice that has a price, with a bar and the middle of the estimate from the models (without a model the
   price of 10 g); a tap on a row chooses that material (the filament choice remounts through a `key`, so it
   leaves “Other” or the spool list). Next to the submit button `CostSummary`: the estimate of the chosen
@@ -341,7 +341,7 @@ they need it. Read the section of the area you change; keep it current in the sa
   remaining minutes), nozzle / bed / chamber, the AMS slots as spools in their colour (slot names A1 … as on the
   printer, the colour also as text, remaining amount, the active slot), the external spool, the plate
   (clear / occupied / unknown, since when, type), firmware, USB stick and door when known, and a placeholder for the
-  camera. Layout of the design “Werkbank”: two columns on the desktop, one on the phone with the camera last until
+  camera. Layout of the design “Konsole”: two columns on the desktop, one on the phone with the camera last until
   it shows a picture. **Contract:** `PrinterSnapshotSchema` in `src/shared/bridge.ts` mirrors `PrinterSnapshot` of
   the bridge (`bonzai-backend`, `src/shared/printer.ts`) by hand; its fixed values (states, sources, plate
   states, colour pattern, `PRINTER_SNAPSHOT_VERSION`) are in the zod-free `src/shared/printer.ts`, which the
@@ -552,28 +552,29 @@ GET    /api/admin/inventory/status                         row counts, ID counte
   below `<body>` and stops `submit` – otherwise the form of a sheet sits inside the form of the page, and the
   browser submits it natively (the page reloads, nothing is saved). Focus in a dialog through `data-autofocus`
   (React does not write `autoFocus` into the DOM).
-- **Design “Werkbank”** (`docs/DESIGN.md` in the umbrella repo `bye-bye-bambu`: colours, type, building blocks,
-  screens). The fonts come from npm (`@fontsource-variable`: Figtree for text, Sora for headings `font-display`,
-  Martian Mono for figures and labels `font-mono`, imported in `main.tsx`); the service worker precaches their
-  Latin subsets. Flat surfaces with hairlines, no shadows; at most one `btn-primary` per screen.
+- **Design “Konsole”** (`docs/DESIGN.md` in the umbrella repo `bye-bye-bambu`: colours, type, texts, building
+  blocks, screens). One face for everything, JetBrains Mono from npm (`@fontsource-variable/jetbrains-mono`,
+  imported in `main.tsx`; `font-sans`, `font-display` and `font-mono` all name it); the service worker precaches
+  its Latin subset. Square boxes with hairlines (the theme's radii are 0; `rounded-full` only for spools, colours
+  and the avatar), no shadows; at most one `btn-primary` per screen.
 - Colours through the tokens of `index.css`, which follow the mode by themselves: `bg-ground` (page),
   `bg-surface` (cards), `bg-sunk`, `border-line`/`line-strong`, `text-ink`/`ink-2`/`muted`, `ok`/`warn`/`bad`
   (each with `-soft`), `rail` for the dark navigation (`rail-ok`/`rail-bad` for a status light on it), and the accent as `bg-accent` (white text on it),
   `text-accent-ink` (as text) and `bg-accent-soft`. The Tailwind scale `stone-*` is mapped onto the same palette
   in both modes (neutral light, green-black dark), so existing `stone-*`/`dark:stone-*` pairs still fit; new code
-  takes the tokens. Labels in capitals with `lbl`, figures with `figure`, status lights with `led led-<status>`.
+  takes the tokens. Labels with `lbl` (small, muted, sentence case), figures with `figure`, states with
+  `led led-<status>` (the word in brackets, `led-live` adds the blinking cursor; an empty `led` is a small square).
 - Icons from lucide-react, plus our own pictograms in `components/icons.ts`: `Printer3D` (the 3D printer and the
   status “printing”), `Shelf` (inventory), `Nut` (parts). Paper printing gets `FileText`, never a printer
   symbol. The app icon and the logo are the logo mark of the design (`public/icon.svg`).
-- Jobs in the lists are queue tickets (`JobCard`): a stub behind a dashed perforation (`TicketStub`: the place
-  in large figures, the build plate while printing, otherwise the status) and a status light (`StatusLight`);
-  the title link covers the whole ticket, the admin's quick actions sit below it. Closed jobs are plain rows. The
-  notches of the stub take `--notch` (default the page ground; the detail pane on the desktop sets the surface).
+- Jobs in the lists are job cards (`JobCard`): a column on the left behind a hairline (`TicketStub`: the place
+  in large figures, the build plate while printing, otherwise the status) and the state (`StatusLight`); the
+  title link covers the whole card, the admin's quick actions sit below it. Closed jobs are plain rows.
 - Inventory: a filament without a photo shows as a spool in its colour (`spool` with `--c`, also the colour
   swatches of the job form), a part as a nut; fill bars are ink, red below the minimum. Buttons that create
   something on a page (new item, location, category) are `btn-ink`: on the desktop the rail's “New job” is
-  the accent of every screen. Segmented controls: the track `bg-sunk`, the chosen one `bg-surface` with a
-  hairline below; floating things (toasts, dropdowns) keep their shadow, everything else is flat.
+  the accent of every screen. Segmented controls: the track `bg-sunk`, the chosen one inverted
+  (`bg-ink text-surface`); floating things (toasts, dropdowns) keep their shadow, everything else is flat.
 - Page layout: every page starts at the same left edge (no centred containers); pages of the main navigation
   (no back button) keep the line under the title even without a subtitle, so their titles stand at one height. On
   the desktop the width is used: lists and sections go into columns (More in two or three columns, people,

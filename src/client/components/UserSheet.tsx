@@ -401,16 +401,13 @@ function UserForm({
           </span>
           <span
             className={cn(
-              'relative h-7 w-12 rounded-full transition',
+              'relative h-7 w-12 transition',
               active ? 'bg-accent' : 'bg-stone-300 dark:bg-stone-700',
             )}
             aria-hidden
           >
             <span
-              className={cn(
-                'absolute top-1 size-5 rounded-full bg-white shadow transition-all',
-                active ? 'left-6' : 'left-1',
-              )}
+              className={cn('absolute top-1 size-5 bg-white transition-all', active ? 'left-6' : 'left-1')}
             />
           </span>
         </button>

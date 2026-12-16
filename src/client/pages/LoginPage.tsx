@@ -26,7 +26,7 @@ const LAST_NAME_KEY = 'last-login-name';
 function QueueArt() {
   const t = useT();
   return (
-    <div aria-hidden className="flex w-full max-w-[24rem] flex-col gap-3 [--notch:var(--rail)]">
+    <div aria-hidden className="flex w-full max-w-[24rem] flex-col gap-3">
       {([null, 1, 2] as const).map((place, index) => (
         <div
           key={index}
@@ -50,8 +50,8 @@ function QueueArt() {
           </div>
           <div className="flex flex-1 flex-col justify-center gap-2.5 px-4 py-3">
             <StatusLight status={place === null ? 'printing' : 'queued'} />
-            <span className="h-2.5 w-4/5 rounded-full bg-line" />
-            <span className="h-2 w-1/2 rounded-full bg-sunk" />
+            <span className="h-2.5 w-4/5 bg-line" />
+            <span className="h-2 w-1/2 bg-sunk" />
           </div>
         </div>
       ))}
@@ -125,15 +125,13 @@ export function LoginPage() {
         />
         <p className="relative flex items-center gap-3">
           <AppLogo className="size-10" />
-          <span className="font-display text-lg leading-tight font-semibold tracking-tight">
-            {texts.title}
-          </span>
+          <span className="font-display text-lg leading-tight font-semibold">{texts.title}</span>
         </p>
         <div className="relative hidden justify-center lg:flex">
           <QueueArt />
         </div>
         <div className="relative mt-6 max-w-xl lg:mt-0">
-          <p className="font-display text-[1.625rem] leading-tight font-semibold tracking-tight lg:text-4xl">
+          <p className="font-display text-[1.625rem] leading-tight font-semibold lg:text-4xl">
             {texts.tagline ?? t.login.tagline}
           </p>
           {texts.footer && (
