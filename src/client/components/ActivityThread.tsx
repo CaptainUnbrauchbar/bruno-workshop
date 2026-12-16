@@ -1,7 +1,7 @@
 // History of a job: messages between the owner and the admin, with the status changes in between. Whoever sees
 // the history has read it (the dot/counter in the lists disappears).
 
-import { LoaderCircle, MessageCircle, Send, Trash2, Upload } from 'lucide-react';
+import { LoaderCircle, MessageCircle, Trash2, Upload } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { MAX_COMMENT_LENGTH } from '../../shared/jobs';
 import type { Job, JobEvent, SessionUser } from '../../shared/schemas';
@@ -195,11 +195,7 @@ export function ActivityThread({ job, user }: { job: Job; user: SessionUser }) {
             disabled={!trimmed || add.isPending || !online}
             title={online ? undefined : t.common.offlineHint}
           >
-            {add.isPending ? (
-              <LoaderCircle className="size-5 animate-spin" aria-hidden />
-            ) : (
-              <Send className="size-5" aria-hidden />
-            )}
+            {add.isPending && <LoaderCircle className="size-5 animate-spin" aria-hidden />}
             {t.activity.send}
           </button>
         </div>

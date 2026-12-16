@@ -2,7 +2,7 @@
 // People who may only read the inventory see every field, but no actions: no photo change, no quick actions, no
 // link to the location page, no edit, duplicate, label or delete.
 
-import { Camera, Copy, MapPin, PackageX, Pencil, Tag, Trash, X } from 'lucide-react';
+import { Camera, MapPin, PackageX, X } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { numberAttribute } from '../../../shared/inventory/filament';
@@ -243,15 +243,12 @@ export function ItemDetailPage() {
         {canEdit && (
           <div className="grid grid-cols-2 gap-2">
             <Link to={`/item/${item.id}/edit`} className="btn btn-secondary">
-              <Pencil className="size-5" aria-hidden />
               {t.common.edit}
             </Link>
             <Link to={`/item/new?duplicate=${item.id}`} className="btn btn-secondary">
-              <Copy className="size-5" aria-hidden />
               {t.itemDetail.duplicate}
             </Link>
             <Link to={`/print-labels?items=${item.id}`} className="btn btn-secondary">
-              <Tag className="size-5" aria-hidden />
               {t.common.label}
             </Link>
             <button
@@ -261,7 +258,6 @@ export function ItemDetailPage() {
               disabled={!online}
               title={online ? undefined : t.common.offlineHint}
             >
-              <Trash className="size-5" aria-hidden />
               {t.common.delete}
             </button>
           </div>

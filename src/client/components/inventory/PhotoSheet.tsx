@@ -1,6 +1,6 @@
 // Viewing the photo of an item, taking a new one, choosing one from the gallery or removing it (detail page).
 
-import { ImageOff, LoaderCircle, Trash } from 'lucide-react';
+import { ImageOff, LoaderCircle } from 'lucide-react';
 import { useState } from 'react';
 import { imageUrl } from '../../../shared/inventory/images';
 import type { Item } from '../../../shared/inventory/schemas';
@@ -83,7 +83,6 @@ export function PhotoSheet({ item, open, onClose }: { item: Item; open: boolean;
                   })
                 }
               >
-                <Trash className="size-5" aria-hidden />
                 {t.photo.remove}
               </button>
             )}

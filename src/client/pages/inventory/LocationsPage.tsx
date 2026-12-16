@@ -1,4 +1,4 @@
-import { MapPinPlus, Plus } from 'lucide-react';
+import { MapPinPlus } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useItems, useLocations } from '../../api/inventory/queries';
 import { EmptyState } from '../../components/EmptyState';
@@ -24,7 +24,6 @@ export function LocationsPage() {
       <InventoryHeader subtitle={locations ? t.locationsPage.count(locations.length) : undefined} />
       <div className="space-y-3 px-3 pb-6 lg:px-6">
         <button type="button" className="btn btn-ink" onClick={() => setCreating(true)}>
-          <Plus className="size-5" aria-hidden />
           {t.locationsPage.new}
         </button>
         {isPending ? (

@@ -1,7 +1,7 @@
 // Detail of a job. Mobile: full screen. Desktop: right-hand column next to the list (/job/:id or
 // /admin/job/:id).
 
-import { Archive, ExternalLink, FileQuestion, Link2, Pencil, Trash, User, X } from 'lucide-react';
+import { Archive, ExternalLink, FileQuestion, Link2, User, X } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { CLOSED_STATUSES, canDeleteJob, canEditJob, filePurgeDate } from '../../shared/jobs';
@@ -246,7 +246,6 @@ export function JobDetailPage() {
                 to={`/job/${job.id}/edit`}
                 className={cn('btn btn-secondary', !deletable && 'col-span-2')}
               >
-                <Pencil className="size-5" aria-hidden />
                 {t.detail.edit}
               </Link>
             )}
@@ -258,7 +257,6 @@ export function JobDetailPage() {
                 disabled={!online}
                 title={online ? undefined : t.common.offlineHint}
               >
-                <Trash className="size-5" aria-hidden />
                 {deleteLabel}
               </button>
             )}

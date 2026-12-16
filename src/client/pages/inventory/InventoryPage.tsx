@@ -4,7 +4,7 @@
 // People with an inventory permission see the same list, read-only: no tabs of the section, no "new item", no quick
 // actions, and only the kinds of items granted to them (the API filters).
 
-import { PackageSearch, Plus, SearchX } from 'lucide-react';
+import { PackageSearch, SearchX } from 'lucide-react';
 import { useEffect, useMemo, useRef, type ReactNode, type RefObject } from 'react';
 import { Link, Outlet, useLocation, useMatch, useSearchParams } from 'react-router';
 import { useCategories, useItems } from '../../api/inventory/queries';
@@ -96,7 +96,6 @@ export function InventoryPage() {
           action={
             canEdit && (
               <Link to={INVENTORY_PATHS.itemNew} className="btn btn-ink">
-                <Plus className="size-5" aria-hidden />
                 {t.inventory.emptyAction}
               </Link>
             )
@@ -156,7 +155,6 @@ export function InventoryPage() {
             <div className="flex gap-2">
               {canEdit && (
                 <Link to={INVENTORY_PATHS.itemNew} className="btn btn-ink shrink-0 max-lg:px-0">
-                  <Plus className="size-5" aria-hidden />
                   <span className="max-lg:sr-only">{t.nav.newItem}</span>
                 </Link>
               )}

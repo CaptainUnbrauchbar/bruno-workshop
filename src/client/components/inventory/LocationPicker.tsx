@@ -1,6 +1,6 @@
 // Choosing the location in the item form: search over paths, “No location” and “Create a new location”.
 
-import { Check, ChevronRight, MapPin, Plus, Search } from 'lucide-react';
+import { Check, ChevronRight, MapPin, Search } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { tokenizeSearch, normalizeSearch } from '../../../shared/inventory/format';
 import { useLocations } from '../../api/inventory/queries';
@@ -106,7 +106,6 @@ export function LocationPicker({ id, value, onChange }: LocationPickerProps) {
           {filtered.length === 0 && <li className="muted px-3 py-4 text-sm">{t.locations.noMatch(query)}</li>}
         </ul>
         <button type="button" className="btn btn-secondary mt-3 w-full" onClick={() => setCreating(true)}>
-          <Plus className="size-5" aria-hidden />
           {query.trim() ? t.locations.createNamed(query.trim()) : t.locations.create}
         </button>
       </BottomSheet>

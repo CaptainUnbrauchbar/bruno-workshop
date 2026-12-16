@@ -1,7 +1,7 @@
 // Create, edit or duplicate an item (/item/new, /item/new?duplicate=:id, /item/:id/edit).
 // Further parameters when creating: ?type=filament, ?location=:id.
 
-import { Boxes, Cylinder, LoaderCircle, PackageX, Trash, WandSparkles } from 'lucide-react';
+import { Boxes, Cylinder, LoaderCircle, PackageX, WandSparkles } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 import {
@@ -482,7 +482,6 @@ function ItemForm({ mode, title, back, initial, original }: ItemFormProps) {
                     setRemovePhoto(true);
                   }}
                 >
-                  <Trash className="size-4" aria-hidden />
                   {t.photo.remove}
                 </button>
               )}

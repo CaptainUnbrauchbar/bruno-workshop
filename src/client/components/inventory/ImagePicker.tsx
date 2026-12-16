@@ -1,6 +1,5 @@
 // Two ways to a photo: the camera (opens the rear camera directly) or the gallery.
 
-import { Camera, Images } from 'lucide-react';
 import { useRef, type ChangeEvent } from 'react';
 import { useT } from '../../i18n';
 import { cn } from '../../lib/cn';
@@ -34,7 +33,6 @@ export function ImagePicker({ onPick, disabled, disabledReason, stacked, classNa
         disabled={disabled}
         title={disabled ? disabledReason : undefined}
       >
-        <Camera className="size-5" aria-hidden />
         {t.photo.camera}
       </button>
       <button
@@ -44,7 +42,6 @@ export function ImagePicker({ onPick, disabled, disabledReason, stacked, classNa
         disabled={disabled}
         title={disabled ? disabledReason : undefined}
       >
-        <Images className="size-5" aria-hidden />
         {t.photo.gallery}
       </button>
       <input

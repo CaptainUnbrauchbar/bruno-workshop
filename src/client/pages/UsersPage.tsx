@@ -1,6 +1,6 @@
 // User management (admin): list, create, edit.
 
-import { Boxes, ChevronRight, KeyRound, ShieldCheck, UserPlus, Users } from 'lucide-react';
+import { Boxes, ChevronRight, KeyRound, ShieldCheck, Users } from 'lucide-react';
 import { useState } from 'react';
 import { readableItemTypes } from '../../shared/permissions';
 import type { User } from '../../shared/schemas';
@@ -85,7 +85,6 @@ export function UsersPage() {
       />
       <div className="space-y-3 px-3 pb-8 lg:px-6">
         <button type="button" className="btn btn-ink" onClick={() => setSheet({ user: null })}>
-          <UserPlus className="size-5" aria-hidden />
           {t.users.new}
         </button>
         {isPending ? (

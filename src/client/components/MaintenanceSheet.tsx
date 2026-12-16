@@ -1,6 +1,6 @@
 // Admin: storage used, deleting expired files, backups and export (page “More”).
 
-import { DatabaseBackup, Download, HardDrive, LoaderCircle, Plus, Trash2 } from 'lucide-react';
+import { DatabaseBackup, Download, HardDrive, LoaderCircle } from 'lucide-react';
 import { useState } from 'react';
 import { useBackups, useCreateBackup, usePurgeExpired, useStorage } from '../api/queries';
 import { useT } from '../i18n';
@@ -36,7 +36,6 @@ function MaintenanceContent() {
               onClick={() => setConfirmPurge(true)}
               disabled={purge.isPending}
             >
-              <Trash2 className="size-5" aria-hidden />
               {t.maintenance.purgeButton(
                 t.maintenance.expiredFiles(storage.purgeable_files),
                 formatBytes(storage.purgeable_bytes),
@@ -57,11 +56,7 @@ function MaintenanceContent() {
               backup.mutate(undefined, { onSuccess: () => toast.success(t.maintenance.backupCreated) })
             }
           >
-            {backup.isPending ? (
-              <LoaderCircle className="size-4 animate-spin" aria-hidden />
-            ) : (
-              <Plus className="size-4" aria-hidden />
-            )}
+            {backup.isPending && <LoaderCircle className="size-4 animate-spin" aria-hidden />}
             {t.maintenance.backupNow}
           </button>
         </div>
@@ -87,7 +82,6 @@ function MaintenanceContent() {
           ))}
         </ul>
         <a href="/api/admin/export" download className="btn btn-ghost btn-sm">
-          <Download className="size-4" aria-hidden />
           {t.maintenance.exportJson}
         </a>
       </section>
