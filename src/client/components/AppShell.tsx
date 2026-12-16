@@ -1,6 +1,8 @@
 // Frame of the app: the dark tab bar at the bottom (phone), the dark rail on the left (desktop), toasts, scroll restoration,
 // update and offline notices. The navigation depends on the role and the permissions; without a sign-in it goes to
-// the login. Pages for admins (lib/access.ts) show a notice to everybody else instead of the page.
+// the login. Pages for admins (lib/access.ts) show a notice to everybody else instead of the page. Admins see the
+// status light of the bridge at the foot of the rail; on the phone the “More” tab carries a red dot while the
+// bridge is set up but cannot be reached (until the printer gets its own entry, which will carry the status).
 
 import {
   Ellipsis,
@@ -16,6 +18,8 @@ import { useEffect } from 'react';
 import { Link, Navigate, Outlet, ScrollRestoration, useLocation } from 'react-router';
 import { canReadInventory } from '../../shared/permissions';
 import type { SessionUser } from '../../shared/schemas';
+import type { BridgeStatus } from '../api/bridge';
+import { useBridgeStatus } from '../api/bridgeQueries';
 import { useAllJobs, useAuthStatus, useMyJobs } from '../api/queries';
 import { canOpen } from '../lib/access';
 import { cn } from '../lib/cn';
@@ -24,6 +28,7 @@ import { syncPush } from '../lib/push';
 import { preloadInventory } from '../pages/inventory/lazy';
 import { AdminOnlyNotice } from './AdminOnlyNotice';
 import { AppLogo } from './AppLogo';
+import { BridgeStatusLight } from './BridgeStatusLight';
 import { OfflineBanner, UpdatePrompt } from './AppBanners';
 import { useT } from '../i18n';
 import { appName } from '../lib/appConfig';
@@ -39,11 +44,16 @@ interface NavItem {
   match: (pathname: string) => boolean;
   /** Number on the icon (waiting jobs, for example). */
   badge?: number;
+  /** A small red dot on the icon: something there needs a look (the bridge cannot be reached). */
+  alert?: string;
 }
+
+/** Set up, but the bridge does not answer or refuses the token. */
+const bridgeTrouble = (status: BridgeStatus) => status === 'unreachable' || status === 'token';
 
 const isMine = (p: string) => p === '/' || (p.startsWith('/job/') && !p.startsWith('/job/new'));
 
-function useNavItems(user: SessionUser): NavItem[] {
+function useNavItems(user: SessionUser, bridge: BridgeStatus): NavItem[] {
   const t = useT();
   const isAdmin = user.role === 'admin';
   const { data: mine } = useMyJobs();
@@ -57,6 +67,7 @@ function useNavItems(user: SessionUser): NavItem[] {
     label: t.nav.more,
     icon: Ellipsis,
     match: (p) => p.startsWith('/more'),
+    alert: bridgeTrouble(bridge) ? t.bridge.statusLabel(t.bridge.status[bridge]) : undefined,
   };
   // Leads back to the search and filters last used; for admins the section has its own tabs (SectionNav).
   const inventory: NavItem = {
@@ -123,7 +134,7 @@ function BottomNav({ items, pathname }: { items: NavItem[]; pathname: string }) 
         className="mx-auto grid h-nav max-w-md"
         style={{ gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))` }}
       >
-        {items.map(({ to, label, icon: Icon, match, badge }) => {
+        {items.map(({ to, label, icon: Icon, match, badge, alert }) => {
           const active = match(pathname);
           // “New” (friends) is the one accent square of the bar.
           const isNew = to === '/job/new';
@@ -148,8 +159,15 @@ function BottomNav({ items, pathname }: { items: NavItem[]; pathname: string }) 
                 >
                   <Icon className="size-5" aria-hidden />
                   <CountBadge count={badge} className="absolute -top-0.5 left-[calc(50%+6px)]" />
+                  {alert && (
+                    <span
+                      className="absolute top-0.5 left-[calc(50%+7px)] size-2 rounded-full bg-rail-bad"
+                      title={alert}
+                    />
+                  )}
                 </span>
                 <span className="max-w-full truncate px-1">{label}</span>
+                {alert && <span className="sr-only">{alert}</span>}
               </Link>
             </li>
           );
@@ -159,7 +177,17 @@ function BottomNav({ items, pathname }: { items: NavItem[]; pathname: string }) 
   );
 }
 
-function Sidebar({ items, pathname, user }: { items: NavItem[]; pathname: string; user: SessionUser }) {
+function Sidebar({
+  items,
+  pathname,
+  user,
+  bridge,
+}: {
+  items: NavItem[];
+  pathname: string;
+  user: SessionUser;
+  bridge: BridgeStatus;
+}) {
   const t = useT();
   return (
     <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col gap-6 bg-rail px-4 py-6 text-rail-ink lg:flex print:hidden">
@@ -200,9 +228,20 @@ function Sidebar({ items, pathname, user }: { items: NavItem[]; pathname: string
             })}
         </ul>
       </nav>
+      {user.role === 'admin' && (
+        <Link
+          to="/more#bridge"
+          className="mt-auto flex min-h-10 items-center rounded-lg px-2 hover:bg-rail-2"
+        >
+          <BridgeStatusLight status={bridge} rail prefix={t.bridge.short} />
+        </Link>
+      )}
       <Link
         to="/more"
-        className="mt-auto flex min-h-13 items-center gap-3 rounded-lg border-t border-rail-2 px-2 pt-3 hover:bg-rail-2"
+        className={cn(
+          user.role !== 'admin' && 'mt-auto',
+          'flex min-h-13 items-center gap-3 rounded-lg border-t border-rail-2 px-2 pt-3 hover:bg-rail-2',
+        )}
       >
         <span className="figure flex size-9 items-center justify-center rounded-full bg-rail-2 font-semibold">
           {user.name.slice(0, 1).toUpperCase()}
@@ -221,7 +260,8 @@ function Sidebar({ items, pathname, user }: { items: NavItem[]; pathname: string
 
 function SignedInShell({ user }: { user: SessionUser }) {
   const { pathname } = useLocation();
-  const items = useNavItems(user);
+  const { status: bridge } = useBridgeStatus();
+  const items = useNavItems(user, bridge);
   // Assign an existing push subscription of this device to the signed-in person (never asks for permission).
   useEffect(() => {
     void syncPush().catch(() => undefined);
@@ -238,7 +278,7 @@ function SignedInShell({ user }: { user: SessionUser }) {
   }, [isAdmin]);
   return (
     <div className="min-h-dvh lg:pl-64 print:min-h-0 print:pl-0">
-      <Sidebar items={items} pathname={pathname} user={user} />
+      <Sidebar items={items} pathname={pathname} user={user} bridge={bridge} />
       <OfflineBanner />
       <main className="pb-[calc(var(--spacing-nav)+env(safe-area-inset-bottom))] lg:pb-0 print:pb-0">
         {canOpen(user, pathname) ? <Outlet /> : <AdminOnlyNotice />}

@@ -197,6 +197,7 @@ const more = {
   logoutHint: 'Dieses Gerät abmelden und den Offline-Speicher leeren',
   notifications: 'Benachrichtigungen',
   scripts: 'Für Skripte und KI-Agenten',
+  bridge: 'Drucker',
   admin: 'Verwaltung',
   manageUsers: 'Nutzer verwalten',
   manageUsersHint: 'Zugänge anlegen, PIN zurücksetzen, sperren',
@@ -292,6 +293,84 @@ const tokens = {
   docsLink: 'OpenAPI-Beschreibung',
   docsAfter: '. KI-Agenten können sie direkt lesen.',
 } satisfies UiMessages['tokens'];
+
+const bridge = {
+  title: 'Drucker-Bridge',
+  intro:
+    'Die Bridge auf dem Heimserver verbindet die App mit dem Drucker. Dein Browser spricht direkt mit ihr; Adresse und Token bleiben auf diesem Gerät.',
+  notConfigured: 'Auf diesem Gerät noch nicht eingerichtet.',
+  url: 'Adresse der Bridge',
+  urlPlaceholder: 'https://bridge.example.net',
+  urlHint:
+    'Die HTTPS-Adresse der Bridge in deinem privaten Netz (VPN). Einfaches http nur für diesen Computer.',
+  token: 'Bridge-Token',
+  tokenHint:
+    'Der Admin-Token aus der Konfiguration der Bridge (ADMIN_TOKEN). Er bleibt auf diesem Gerät und geht nie an den Server der App.',
+  tokenStored: 'auf diesem Gerät gespeichert',
+  showToken: 'Token zeigen',
+  hideToken: 'Token verbergen',
+  setUp: 'Einrichten',
+  change: 'Ändern',
+  save: 'Auf diesem Gerät speichern',
+  saved: 'Bridge auf diesem Gerät gespeichert.',
+  saveFailed: 'Dieses Gerät kann es nicht speichern (privater Modus?).',
+  remove: 'Entfernen',
+  removeTitle: 'Bridge von diesem Gerät entfernen?',
+  removeText:
+    'Adresse und Token werden von diesem Gerät gelöscht. Die Bridge selbst bleibt, wie sie ist. Beim Abmelden werden sie ebenfalls entfernt.',
+  removed: 'Bridge von diesem Gerät entfernt.',
+  test: 'Verbindung testen',
+  testing: 'Teste …',
+  connected: (version: string) => `Verbunden – Bridge-Version ${version}.`,
+  mockHardware: 'Sie läuft mit simulierter Hardware (MOCK_HARDWARE).',
+  urlErrors: {
+    empty: 'Bitte gib die Adresse der Bridge ein.',
+    invalid: 'Das ist keine gültige Adresse. Beispiel: https://bridge.example.net',
+    scheme: 'Die Adresse muss mit https:// beginnen (http:// nur für diesen Computer).',
+    credentials: 'Die Adresse darf keinen Benutzernamen und kein Passwort enthalten.',
+    query: 'Die Adresse darf kein ? und kein # enthalten.',
+    same_origin: 'Das ist die Adresse dieser App, nicht die der Bridge.',
+  },
+  tokenErrors: {
+    empty: 'Bitte gib den Token ein.',
+    spaces: 'Der Token enthält Leerzeichen – kopiere ihn noch einmal.',
+    short: 'Zu kurz: Bridge-Tokens haben mindestens 32 Zeichen.',
+  },
+  status: {
+    unconfigured: 'Nicht eingerichtet',
+    checking: 'Prüfe',
+    connected: 'Verbunden',
+    token: 'Token abgelehnt',
+    unreachable: 'Nicht erreichbar',
+  },
+  short: 'Bridge',
+  statusLabel: (status: string) => `Drucker-Bridge: ${status}`,
+  errors: {
+    network: 'Die Bridge ist nicht erreichbar.',
+    timeout: 'Die Bridge hat nicht rechtzeitig geantwortet.',
+    unauthorized: 'Die Bridge hat den Token abgelehnt.',
+    forbidden: 'Die Bridge nimmt diesen Token hier nicht an.',
+    invalidResponse: (status: number) =>
+      status
+        ? `Unter der Adresse hat nicht die Bridge geantwortet (HTTP ${status}).`
+        : 'Unter der Adresse hat nicht die Bridge geantwortet.',
+    http: (status: number) => `Die Bridge meldet einen Fehler (HTTP ${status}).`,
+    unknown: 'Der Verbindungstest ist fehlgeschlagen.',
+  },
+  hints: {
+    network:
+      'Ist dieses Gerät im privaten Netz (VPN, z. B. deinem Tailnet) der Bridge, und stimmt die Adresse?',
+    origin: (origin: string) =>
+      `Die Bridge antwortet dieser App nur, wenn ${origin} in ihren APP_ORIGINS steht.`,
+    certificate:
+      'Öffne die Adresse einmal im Browser: Eine Zertifikatswarnung heißt, dass die Bridge ein gültiges HTTPS-Zertifikat braucht.',
+    running: 'Ist der Heimserver an und läuft die Bridge?',
+    token: 'Kopiere den Admin-Token noch einmal aus der Konfiguration der Bridge (ADMIN_TOKEN).',
+    adminToken: 'Nimm den Admin-Token, nicht den des Panels oder des Slicers.',
+    address: 'Prüfe die Adresse: Sie sollte auf die Bridge selbst zeigen.',
+    serverMessage: (message: string) => `Die Bridge sagt: ${message}`,
+  },
+} satisfies UiMessages['bridge'];
 
 const maintenance = {
   title: 'Speicher & Backups',
@@ -1275,6 +1354,7 @@ export const de = {
   pin,
   push,
   tokens,
+  bridge,
   maintenance,
   users,
   queue,

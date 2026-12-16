@@ -9,12 +9,13 @@ import {
   ShieldCheck,
   Users,
 } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
-import { Link, useNavigate } from 'react-router';
+import { useEffect, useState, type ReactNode } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router';
 import { LANGUAGE_NAMES } from '../../shared/i18n/core';
 import { JOB_STATUSES } from '../../shared/jobs';
 import { canUseApiTokens } from '../../shared/permissions';
 import { useAuthStatus, useLogout } from '../api/queries';
+import { BridgeSettings } from '../components/BridgeSettings';
 import { STATUS_ICONS } from '../components/JobBadges';
 import { LanguageSheet } from '../components/LanguageSheet';
 import { MaintenanceSheet } from '../components/MaintenanceSheet';
@@ -47,6 +48,11 @@ export function MorePage() {
   const [pinOpen, setPinOpen] = useState(false);
   const [languageOpen, setLanguageOpen] = useState(false);
   const [maintenanceOpen, setMaintenanceOpen] = useState(false);
+  // The status light of the bridge in the rail leads to /more#bridge.
+  const { hash } = useLocation();
+  useEffect(() => {
+    if (hash === '#bridge') document.getElementById('bridge')?.scrollIntoView({ block: 'start' });
+  }, [hash]);
   const rowClass =
     'flex min-h-14 w-full items-center gap-3 px-4 text-left hover:bg-stone-50 dark:hover:bg-stone-800/40';
   const iconClass = 'size-5 text-accent-ink';
@@ -115,6 +121,12 @@ export function MorePage() {
         {user && canUseApiTokens(user) && (
           <Section title={t.more.scripts}>
             <TokenSettings />
+          </Section>
+        )}
+
+        {user?.role === 'admin' && (
+          <Section title={t.more.bridge}>
+            <BridgeSettings />
           </Section>
         )}
 

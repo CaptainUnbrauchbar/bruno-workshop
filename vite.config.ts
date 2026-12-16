@@ -142,11 +142,13 @@ export default defineConfig({
         navigateFallback: '/index.html',
         navigateFallbackDenylist: [/^\/api\//],
         cleanupOutdatedCaches: true,
+        // Every rule is for this origin only: the bridge (another origin, called by admins) has paths such as
+        // /api/… too, and its answers must never land in a cache.
         runtimeCaching: [
           {
             // Reading offline: the lists come from the network, after 3 s or offline from the cache.
-            urlPattern: ({ url, request }) =>
-              request.method === 'GET' && /^\/api\/(jobs|admin\/jobs)$/.test(url.pathname),
+            urlPattern: ({ url, request, sameOrigin }) =>
+              sameOrigin && request.method === 'GET' && /^\/api\/(jobs|admin\/jobs)$/.test(url.pathname),
             handler: 'NetworkFirst',
             options: {
               cacheName: 'api-data',
@@ -155,7 +157,7 @@ export default defineConfig({
             },
           },
           {
-            urlPattern: ({ url }) => /^\/assets\/[\w-]+\.woff2$/.test(url.pathname),
+            urlPattern: ({ url, sameOrigin }) => sameOrigin && /^\/assets\/[\w-]+\.woff2$/.test(url.pathname),
             handler: 'CacheFirst',
             options: {
               cacheName: 'fonts',
@@ -164,7 +166,8 @@ export default defineConfig({
             },
           },
           {
-            urlPattern: ({ url }) => /^\/assets\/(three|ModelViewer)-[\w-]+\.js$/.test(url.pathname),
+            urlPattern: ({ url, sameOrigin }) =>
+              sameOrigin && /^\/assets\/(three|ModelViewer)-[\w-]+\.js$/.test(url.pathname),
             handler: 'CacheFirst',
             options: {
               cacheName: 'viewer-code',
@@ -176,7 +179,8 @@ export default defineConfig({
             // Inventory: lists and status from the network, after 3 s or offline from the cache. Items and
             // categories come from /api/inventory/ (everybody who may read), the rest from /api/admin/inventory/.
             // The names of the two inventory caches start with `api-`: signing out clears them (useLogout).
-            urlPattern: ({ url, request }) =>
+            urlPattern: ({ url, request, sameOrigin }) =>
+              sameOrigin &&
               request.method === 'GET' &&
               (/^\/api\/admin\/inventory\/(items|locations|categories|status)$/.test(url.pathname) ||
                 /^\/api\/inventory\/(items|categories)$/.test(url.pathname)),
@@ -189,7 +193,8 @@ export default defineConfig({
           },
           {
             // Photos of items: the key changes with every new photo.
-            urlPattern: ({ url }) => /^\/api\/(admin\/)?inventory\/images\//.test(url.pathname),
+            urlPattern: ({ url, sameOrigin }) =>
+              sameOrigin && /^\/api\/(admin\/)?inventory\/images\//.test(url.pathname),
             handler: 'CacheFirst',
             options: {
               cacheName: 'api-inventory-images',
@@ -198,14 +203,14 @@ export default defineConfig({
             },
           },
           {
-            urlPattern: ({ url }) => url.pathname.endsWith('.wasm'),
+            urlPattern: ({ url, sameOrigin }) => sameOrigin && url.pathname.endsWith('.wasm'),
             handler: 'CacheFirst',
             options: { cacheName: 'zxing-wasm', cacheableResponse: { statuses: [200] } },
           },
           {
             // Code that is not in the precache: after the viewer above that is the inventory section. Precached
             // files never get here, the precache answers first. File names carry a hash, so cache first.
-            urlPattern: ({ url }) => /^\/assets\/[\w.-]+\.js$/.test(url.pathname),
+            urlPattern: ({ url, sameOrigin }) => sameOrigin && /^\/assets\/[\w.-]+\.js$/.test(url.pathname),
             handler: 'CacheFirst',
             options: {
               cacheName: 'inventory-code',
@@ -215,9 +220,10 @@ export default defineConfig({
           },
           {
             // Cache only photos (file name .webp/.jpg), no large STL files; plus the spool photos of the inventory.
-            urlPattern: ({ url }) =>
-              /^\/api\/files\/\d+\/.+\.(webp|jpg)$/i.test(url.pathname) ||
-              /^\/api\/filaments\/\d+\/image\//.test(url.pathname),
+            urlPattern: ({ url, sameOrigin }) =>
+              sameOrigin &&
+              (/^\/api\/files\/\d+\/.+\.(webp|jpg)$/i.test(url.pathname) ||
+                /^\/api\/filaments\/\d+\/image\//.test(url.pathname)),
             handler: 'CacheFirst',
             options: {
               cacheName: 'api-images',
