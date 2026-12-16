@@ -38,7 +38,6 @@ export function MyJobsPage() {
         title={t.myJobs.emptyTitle}
         action={
           <Link to="/job/new" className="btn btn-primary">
-            <Plus className="size-5" aria-hidden />
             {t.myJobs.emptyAction}
           </Link>
         }
@@ -114,7 +113,6 @@ export function MyJobsPage() {
             // Friends have “New” in the tab bar; admins, whose tab bar is full, get the button here.
             isAdmin && (
               <Link to="/job/new" className="btn btn-primary btn-sm hidden sm:inline-flex lg:hidden">
-                <Plus className="size-4" aria-hidden />
                 {t.nav.new}
               </Link>
             )

@@ -2,7 +2,7 @@
 // file – one in the export format of the former inventory app (≤ 1.0.0), or an export or backup of this app
 // (restore). A lazy chunk.
 
-import { CircleAlert, CircleCheck, FileJson, LoaderCircle, Upload } from 'lucide-react';
+import { CircleAlert, CircleCheck, FileJson, LoaderCircle } from 'lucide-react';
 import { useRef, useState, type ChangeEvent, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import type { InventoryCounts, InventoryImportResult } from '../../../shared/inventory/schemas';
@@ -190,11 +190,7 @@ function ImportCard({ counts }: { counts: InventoryCounts }) {
           disabled={reading || importer.isPending}
           onClick={() => inputRef.current?.click()}
         >
-          {reading ? (
-            <LoaderCircle className="size-5 animate-spin" aria-hidden />
-          ) : (
-            <Upload className="size-5" aria-hidden />
-          )}
+          {reading && <LoaderCircle className="size-5 animate-spin" aria-hidden />}
           {reading ? t.transfer.reading : picked ? t.transfer.chooseOther : t.transfer.chooseFile}
         </button>
         {fileError && (

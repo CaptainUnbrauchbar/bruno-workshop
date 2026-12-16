@@ -1,7 +1,7 @@
 // Print labels (/print-labels?items=1,2&locations=3&format=a4&start=0). QR codes as SVG, sizes in mm,
 // printing through window.print() – "Save as PDF" works in the same dialog. Loaded through lazy().
 
-import { Check, MapPin, Package, Plus, Printer, TriangleExclamationPoint, X } from 'lucide-react';
+import { Check, MapPin, Package, TriangleExclamationPoint, X } from 'lucide-react';
 import QRCode from 'qrcode';
 import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router';
@@ -702,11 +702,9 @@ export function LabelsPage() {
               )}
               <div className="grid grid-cols-2 gap-2">
                 <button type="button" className="btn btn-secondary" onClick={() => setPicker('items')}>
-                  <Plus className="size-5" aria-hidden />
                   {t.labels.items}
                 </button>
                 <button type="button" className="btn btn-secondary" onClick={() => setPicker('locations')}>
-                  <Plus className="size-5" aria-hidden />
                   {t.labels.locations}
                 </button>
               </div>
@@ -733,7 +731,6 @@ export function LabelsPage() {
               disabled={labels.length === 0 || !ready}
               onClick={() => window.print()}
             >
-              <Printer className="size-5" aria-hidden />
               {t.labels.print}
             </button>
             <p className="muted text-xs">{t.labels.printHint}</p>

@@ -116,7 +116,6 @@ export function FileList({ files, color }: { files: JobFile[]; color?: string | 
         footer={
           model && (
             <a href={model.url} download={model.filename} className="btn btn-secondary flex-1">
-              <Download className="size-5" aria-hidden />
               {t.files.downloadSize(formatBytes(model.size))}
             </a>
           )
@@ -130,7 +129,6 @@ export function FileList({ files, color }: { files: JobFile[]; color?: string | 
         footer={
           viewing && (
             <a href={viewing.url} download={viewing.filename} className="btn btn-secondary flex-1">
-              <Download className="size-5" aria-hidden />
               {t.files.downloadSize(formatBytes(viewing.size))}
             </a>
           )

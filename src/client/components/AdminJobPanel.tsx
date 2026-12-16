@@ -1,16 +1,7 @@
 // Management of a job on the detail page (admins only): status (marking as done with the filament used,
 // rejecting with a reason), order, deleting files early. Messages go through the history.
 
-import {
-  ArrowDown,
-  ArrowUp,
-  ChevronsDown,
-  ChevronsUp,
-  LoaderCircle,
-  Scale,
-  ShieldCheck,
-  Trash2,
-} from 'lucide-react';
+import { ArrowDown, ArrowUp, ChevronsDown, ChevronsUp, LoaderCircle, Scale, ShieldCheck } from 'lucide-react';
 import { useId, useState } from 'react';
 import { densityOf } from '../../shared/filaments';
 import { JOB_STATUSES, MAX_COMMENT_LENGTH, filePurgeDate, type JobStatus } from '../../shared/jobs';
@@ -363,7 +354,6 @@ export function AdminJobPanel({ job, isFirst, isLast }: { job: Job; isFirst: boo
           onClick={() => setSheet({ kind: 'filament' })}
           disabled={!online}
         >
-          <Scale className="size-5" aria-hidden />
           {job.filament_used_g !== null ? t.adminJob.correctUsage : t.adminJob.recordUsage}
         </button>
       )}
@@ -376,7 +366,6 @@ export function AdminJobPanel({ job, isFirst, isLast }: { job: Job; isFirst: boo
             onClick={() => setConfirmPurge(true)}
             disabled={!online}
           >
-            <Trash2 className="size-5" aria-hidden />
             {t.adminJob.purgeButton(formatBytes(liveFiles.reduce((n, f) => n + f.size, 0)))}
           </button>
           {purgeDate && (

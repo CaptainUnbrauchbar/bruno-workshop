@@ -1,7 +1,7 @@
 // Connection to the bridge (page “More”, admins only): address and the admin's bridge token, stored on this device
 // only (lib/bridge.ts), a connection test and the status light. The token never goes to the server of the app.
 
-import { Eye, EyeOff, LoaderCircle, Network, PlugZap, Trash2 } from 'lucide-react';
+import { Eye, EyeOff, LoaderCircle, Network } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import type { BridgeHealth } from '../../shared/bridge';
 import { bridgeApi, bridgeStatus, describeBridgeError, type BridgeErrorText } from '../api/bridge';
@@ -198,11 +198,7 @@ function BridgeForm({
             onClick={runTest}
             disabled={test.pending}
           >
-            {test.pending ? (
-              <LoaderCircle className="size-4 animate-spin" aria-hidden />
-            ) : (
-              <PlugZap className="size-4" aria-hidden />
-            )}
+            {test.pending && <LoaderCircle className="size-4 animate-spin" aria-hidden />}
             {test.pending ? t.bridge.testing : t.bridge.test}
           </button>
           {onCancel && (
@@ -278,11 +274,7 @@ export function BridgeSettings() {
                 void test.run(settings).then(() => health.refetch());
               }}
             >
-              {test.pending ? (
-                <LoaderCircle className="size-4 animate-spin" aria-hidden />
-              ) : (
-                <PlugZap className="size-4" aria-hidden />
-              )}
+              {test.pending && <LoaderCircle className="size-4 animate-spin" aria-hidden />}
               {test.pending ? t.bridge.testing : t.bridge.test}
             </button>
             <button
@@ -300,7 +292,6 @@ export function BridgeSettings() {
               className="btn btn-ghost btn-sm text-bad"
               onClick={() => setConfirmRemove(true)}
             >
-              <Trash2 className="size-4" aria-hidden />
               {t.bridge.remove}
             </button>
           </div>

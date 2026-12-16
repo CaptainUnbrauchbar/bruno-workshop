@@ -1,7 +1,7 @@
 // Location detail: path, sub-locations, items (optionally including those of the sub-locations),
 // create/edit/delete.
 
-import { ChevronRight, MapPinOff, MapPinPlus, Pencil, Plus, Tag, Trash } from 'lucide-react';
+import { ChevronRight, MapPinOff, Pencil } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { useDeleteLocation, useItems, useLocationIndex, useLocations } from '../../api/inventory/queries';
@@ -114,15 +114,12 @@ export function LocationDetailPage() {
 
         <div className="flex flex-wrap gap-2">
           <Link to={`/item/new?location=${location.id}`} className="btn btn-ink">
-            <Plus className="size-5" aria-hidden />
             {t.locationDetail.addItem}
           </Link>
           <button type="button" className="btn btn-secondary" onClick={() => setSheet('child')}>
-            <MapPinPlus className="size-5" aria-hidden />
             {t.locationDetail.child}
           </button>
           <Link to={`/print-labels?locations=${location.id}`} className="btn btn-secondary">
-            <Tag className="size-5" aria-hidden />
             {t.common.label}
           </Link>
           <button
@@ -132,7 +129,6 @@ export function LocationDetailPage() {
             disabled={!online}
             title={online ? undefined : t.common.offlineHint}
           >
-            <Trash className="size-5" aria-hidden />
             {t.common.delete}
           </button>
         </div>

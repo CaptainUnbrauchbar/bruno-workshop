@@ -5,7 +5,7 @@
 // Permissions (inventory read-only per kind, API tokens) are set here for people who are not admins; admins have
 // all of them anyway.
 
-import { Copy, Dices, Eye, EyeOff, LoaderCircle, ShieldCheck, Trash, UserCheck, UserX } from 'lucide-react';
+import { Eye, EyeOff, LoaderCircle, ShieldCheck, UserCheck, UserX } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { ADMIN_PIN_MIN, PIN_MAX } from '../../shared/jobs';
 import { PERMISSIONS, normalizePermissions, type Permission } from '../../shared/permissions';
@@ -69,7 +69,6 @@ function CredentialsView({ credentials }: { credentials: Credentials }) {
             .catch(() => toast.error(t.users.copyFailed))
         }
       >
-        <Copy className="size-5" aria-hidden />
         {t.users.copyCredentials}
       </button>
     </div>
@@ -120,7 +119,6 @@ function PinField({
             </button>
           </div>
           <button type="button" className="btn btn-secondary" onClick={() => onChange(randomPin(role))}>
-            <Dices className="size-5" aria-hidden />
             {t.users.random}
           </button>
         </div>
@@ -424,7 +422,6 @@ function UserForm({
           className="btn btn-ghost w-full text-bad"
           onClick={() => setConfirmDelete(true)}
         >
-          <Trash className="size-5" aria-hidden />
           {t.users.deleteUser}
         </button>
       )}

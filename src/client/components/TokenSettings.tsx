@@ -1,6 +1,6 @@
 // Personal API tokens for scripts and AI agents (page “More”): create, show once, revoke.
 
-import { Bot, Check, Copy, KeyRound, LoaderCircle, Plus, Trash2 } from 'lucide-react';
+import { Bot, Check, Copy, KeyRound, LoaderCircle, Trash2 } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import type { ApiToken, ApiTokenCreated } from '../../shared/schemas';
 import { errorMessage } from '../api/client';
@@ -120,7 +120,6 @@ export function TokenSettings() {
           <span className="muted block text-xs">{t.tokens.intro}</span>
         </span>
         <button type="button" className="btn btn-secondary btn-sm shrink-0" onClick={() => setOpen(true)}>
-          <Plus className="size-4" aria-hidden />
           {t.tokens.new}
         </button>
       </div>

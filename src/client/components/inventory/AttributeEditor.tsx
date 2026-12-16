@@ -1,6 +1,6 @@
 // Free attributes as name/value rows. Names are normalised on saving (“Länge (mm)” → laenge_mm).
 
-import { Plus, X } from 'lucide-react';
+import { X } from 'lucide-react';
 import { useT } from '../../i18n';
 import { normalizeAttributeKey } from '../../lib/inventory/attributes';
 import { cn } from '../../lib/cn';
@@ -68,7 +68,6 @@ export function AttributeEditor({ rows, errors, onChange }: AttributeEditorProps
         className="btn btn-secondary w-full"
         onClick={() => onChange([...rows, newExtra()])}
       >
-        <Plus className="size-5" aria-hidden />
         {t.attributes.add}
       </button>
     </div>

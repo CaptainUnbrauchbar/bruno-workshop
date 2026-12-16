@@ -4,16 +4,7 @@
 // printer entry carries the status of the bridge and the printer (lib/printer.ts, `navPrinter`): a light and the
 // progress in the rail, a dot on the phone's tab while something runs or something is wrong.
 
-import {
-  Ellipsis,
-  Inbox,
-  Layers,
-  LoaderCircle,
-  Plus,
-  ShieldCheck,
-  Users,
-  type LucideIcon,
-} from 'lucide-react';
+import { LoaderCircle, ShieldCheck } from 'lucide-react';
 import { useEffect } from 'react';
 import { Link, Navigate, Outlet, ScrollRestoration, useLocation } from 'react-router';
 import { canReadInventory } from '../../shared/permissions';
@@ -31,7 +22,6 @@ import { AppLogo } from './AppLogo';
 import { OfflineBanner, UpdatePrompt } from './AppBanners';
 import { useLanguage, useT } from '../i18n';
 import { appName } from '../lib/appConfig';
-import { Printer3D, Shelf } from './icons';
 import { MachineLight } from './printer/MachineLight';
 import { Toaster } from './Toaster';
 
@@ -40,9 +30,8 @@ interface NavItem {
   label: string;
   /** Longer label for the sidebar (desktop). */
   longLabel?: string;
-  icon: LucideIcon;
   match: (pathname: string) => boolean;
-  /** Number on the icon (waiting jobs, for example). */
+  /** Number beside the label (waiting jobs, for example). */
   badge?: number;
   /** The printer's entry: status light and progress. */
   printer?: NavPrinter;
@@ -67,20 +56,18 @@ function useNavItems(user: SessionUser): NavItem[] {
   const more: NavItem = {
     to: '/more',
     label: t.nav.more,
-    icon: Ellipsis,
     match: (p) => p.startsWith('/more'),
   };
   // Leads back to the search and filters last used; for admins the section has its own tabs (SectionNav).
   const inventory: NavItem = {
     to: inventoryListUrl(),
     label: t.nav.inventory,
-    icon: Shelf,
     match: isInventoryPath,
   };
   if (!isAdmin) {
     return [
-      { to: '/', label: t.nav.myJobs, icon: Inbox, match: isMine, badge: readyForPickup },
-      { to: '/job/new', label: t.nav.new, icon: Plus, match: (p) => p.startsWith('/job/new') },
+      { to: '/', label: t.nav.myJobs, match: isMine, badge: readyForPickup },
+      { to: '/job/new', label: t.nav.new, match: (p) => p.startsWith('/job/new') },
       // People allowed to read the inventory (permission inventory.part / inventory.filament).
       ...(canReadInventory(user) ? [inventory] : []),
       more,
@@ -92,14 +79,12 @@ function useNavItems(user: SessionUser): NavItem[] {
       to: '/admin',
       label: t.nav.queueShort,
       longLabel: t.nav.queue,
-      icon: Layers,
       match: (p) => p === '/admin' || p.startsWith('/admin/job'),
       badge: waiting,
     },
     {
       to: '/admin/printer',
       label: t.nav.printer,
-      icon: Printer3D,
       match: (p) => p.startsWith('/admin/printer'),
       printer: navPrinter(bridge, snapshot, t, lang),
     },
@@ -108,14 +93,12 @@ function useNavItems(user: SessionUser): NavItem[] {
       to: '/',
       label: t.nav.mine,
       longLabel: t.nav.myJobs,
-      icon: Inbox,
       match: isMine,
       badge: readyForPickup,
     },
     {
       to: '/admin/users',
       label: t.nav.users,
-      icon: Users,
       match: (p) => p.startsWith('/admin/users'),
       desktopOnly: true,
     },
@@ -148,10 +131,10 @@ function BottomNav({ items, pathname }: { items: NavItem[]; pathname: string }) 
         className="mx-auto grid h-nav max-w-md"
         style={{ gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))` }}
       >
-        {items.map(({ to, label, icon: Icon, match, badge, printer }) => {
+        {items.map(({ to, label, match, badge, printer }) => {
           const dot = printer?.notable ? printer : undefined;
           const active = match(pathname);
-          // “New” (friends) is the one accent square of the bar.
+          // “New” (friends) is the one accent box of the bar.
           const isNew = to === '/job/new';
           return (
             <li key={label}>
@@ -159,30 +142,27 @@ function BottomNav({ items, pathname }: { items: NavItem[]; pathname: string }) 
                 to={to}
                 aria-current={active ? 'page' : undefined}
                 className={cn(
-                  'relative flex h-full flex-col items-center justify-center gap-1 text-xs font-medium',
+                  'relative flex h-full flex-col items-center justify-center gap-1 text-xs',
                   active || isNew ? 'text-rail-ink' : 'text-rail-muted hover:text-rail-ink',
+                  active && 'font-bold',
                   active &&
                     !isNew &&
-                    "before:absolute before:inset-x-[28%] before:top-0 before:h-[3px] before:bg-accent before:content-['']",
+                    "before:absolute before:inset-x-[22%] before:top-0 before:h-0.5 before:bg-accent before:content-['']",
                 )}
               >
-                <span
-                  className={cn(
-                    'relative flex h-[34px] items-center justify-center',
-                    isNew && 'w-[52px] rounded-lg bg-accent text-white',
-                  )}
-                >
-                  <Icon className="size-5" aria-hidden />
-                  <CountBadge count={badge} className="absolute -top-0.5 left-[calc(50%+6px)]" />
-                  {dot && (
-                    <MachineLight
-                      light={dot.light}
-                      rail
-                      className="absolute top-0 left-[calc(50%+6px)] gap-0"
-                    />
-                  )}
+                {isNew && (
+                  <span
+                    aria-hidden
+                    className="flex h-7 w-[52px] items-center justify-center bg-accent text-lg leading-none font-bold text-white"
+                  >
+                    +
+                  </span>
+                )}
+                <span className="relative max-w-full px-1">
+                  <span className="block truncate">{label}</span>
+                  <CountBadge count={badge} className="absolute -top-5 -right-4" />
+                  {dot && <MachineLight light={dot.light} rail className="absolute -top-1 -right-1.5" />}
                 </span>
-                <span className="max-w-full truncate px-1">{label}</span>
                 {printer && <span className="sr-only">{printer.label}</span>}
               </Link>
             </li>
@@ -202,14 +182,13 @@ function Sidebar({ items, pathname, user }: { items: NavItem[]; pathname: string
         <span className="font-display text-[15px] leading-tight font-semibold">{appName()}</span>
       </Link>
       <Link to="/job/new" className="btn btn-primary w-full">
-        <Plus className="size-5" aria-hidden />
         {t.nav.newJob}
       </Link>
       <nav aria-label={t.nav.main}>
-        <ul className="flex flex-col gap-0.5 pl-3">
+        <ul className="flex flex-col gap-0.5">
           {items
             .filter((item) => item.to !== '/job/new')
-            .map(({ to, label, longLabel, icon: Icon, match, badge, printer }) => {
+            .map(({ to, label, longLabel, match, badge, printer }) => {
               const active = match(pathname);
               return (
                 <li key={label}>
@@ -217,18 +196,18 @@ function Sidebar({ items, pathname, user }: { items: NavItem[]; pathname: string
                     to={to}
                     aria-current={active ? 'page' : undefined}
                     className={cn(
-                      'relative flex min-h-11 items-center gap-3 rounded-lg px-3 text-[15px] font-medium',
+                      // The current entry is bold, with the accent `>` of a text menu before it.
+                      "flex min-h-11 items-center gap-2 px-3 text-[15px] before:w-[1ch] before:content-['>']",
                       active
-                        ? "bg-rail-2 text-rail-ink before:absolute before:inset-y-2.5 before:-left-3 before:w-[3px] before:bg-accent before:content-['']"
-                        : 'text-rail-muted hover:bg-rail-2 hover:text-rail-ink',
+                        ? 'bg-rail-2 font-bold text-rail-ink before:text-accent'
+                        : 'text-rail-muted before:text-transparent hover:bg-rail-2 hover:text-rail-ink',
                     )}
                   >
-                    <Icon className="size-5" aria-hidden />
                     <span className="flex-1">{longLabel ?? label}</span>
                     <CountBadge count={badge} />
                     {printer && (
                       <span title={printer.label} className="flex items-center">
-                        <MachineLight light={printer.light} rail className="text-xs tracking-normal">
+                        <MachineLight light={printer.light} rail className="text-xs">
                           {printer.progress}
                         </MachineLight>
                         <span className="sr-only">{printer.label}</span>

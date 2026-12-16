@@ -3,7 +3,7 @@
 // Admins need a longer secret (ADMIN_PIN_MIN): for them the hint and the check say so, and the keyboard offers
 // letters. Nothing changes for everybody else.
 
-import { Eye, EyeOff, LoaderCircle } from 'lucide-react';
+import { LoaderCircle } from 'lucide-react';
 import { useId, useState, type FormEvent } from 'react';
 import { PIN_MAX } from '../../shared/jobs';
 import { ApiError, errorMessage } from '../api/client';
@@ -128,7 +128,6 @@ function PinForm({ onClose }: { onClose: () => void }) {
         onClick={() => setVisible((v) => !v)}
         aria-pressed={visible}
       >
-        {visible ? <EyeOff className="size-4" aria-hidden /> : <Eye className="size-4" aria-hidden />}
         {visible ? t.pin.hide : t.pin.show}
       </button>
 

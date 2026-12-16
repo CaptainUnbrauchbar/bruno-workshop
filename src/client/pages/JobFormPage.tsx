@@ -2,7 +2,7 @@
 // files one after another (with progress). If a file fails, the job stays saved and the message names the
 // file.
 
-import { FileQuestion, LoaderCircle, Minus, Plus, Send, X } from 'lucide-react';
+import { FileQuestion, LoaderCircle, Minus, Plus, X } from 'lucide-react';
 import { useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 import { COLOR_MODES, MAX_LINKS, MAX_QUANTITY, PRINTERS, canEditJob, type Printer } from '../../shared/jobs';
@@ -430,7 +430,6 @@ function JobForm({ mode, job }: { mode: 'create' | 'edit'; job?: Job }) {
               className="btn btn-ghost btn-sm"
               onClick={() => setValues((v) => ({ ...v, links: [...v.links, ''] }))}
             >
-              <Plus className="size-4" aria-hidden />
               {t.form.addLink}
             </button>
           )}
@@ -484,11 +483,7 @@ function JobForm({ mode, job }: { mode: 'create' | 'edit'; job?: Job }) {
             disabled={busy || !online}
             title={online ? undefined : t.common.offlineHint}
           >
-            {busy ? (
-              <LoaderCircle className="size-5 animate-spin" aria-hidden />
-            ) : (
-              <Send className="size-5" aria-hidden />
-            )}
+            {busy && <LoaderCircle className="size-5 animate-spin" aria-hidden />}
             {busy ? t.form.saving : mode === 'create' ? t.form.submit : t.form.saveChanges}
           </button>
         </div>

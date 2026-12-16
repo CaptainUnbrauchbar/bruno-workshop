@@ -2,7 +2,7 @@
 // When creating, optionally ?name=…&type=filament (e.g. from the list, for a category that items use but
 // that has not been created yet).
 
-import { ArrowDown, ArrowUp, Boxes, ChevronDown, Cylinder, Plus, Tags, Trash } from 'lucide-react';
+import { Boxes, ChevronDown, Cylinder, Tags } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 import {
@@ -345,7 +345,6 @@ function CategoryForm({ title, initial, category, itemCount }: CategoryFormProps
           )}
           {errors.summary && <p className="field-error">{errors.summary}</p>}
           <button type="button" className="btn btn-secondary w-full" onClick={addField}>
-            <Plus className="size-5" aria-hidden />
             {t.categoryForm.addField}
           </button>
         </Section>
@@ -357,7 +356,6 @@ function CategoryForm({ title, initial, category, itemCount }: CategoryFormProps
             disabled={!online}
             onClick={() => setConfirmDelete(true)}
           >
-            <Trash className="size-5" aria-hidden />
             {t.categoryForm.delete}
           </button>
         )}
@@ -590,7 +588,6 @@ function FieldEditor({
               onClick={() => onMove(-1)}
               aria-label={t.categoryForm.moveUp}
             >
-              <ArrowUp className="size-5" aria-hidden />
               <span className="max-sm:sr-only">{t.categoryForm.up}</span>
             </button>
             <button
@@ -600,7 +597,6 @@ function FieldEditor({
               onClick={() => onMove(1)}
               aria-label={t.categoryForm.moveDown}
             >
-              <ArrowDown className="size-5" aria-hidden />
               <span className="max-sm:sr-only">{t.categoryForm.down}</span>
             </button>
             <button
@@ -609,7 +605,6 @@ function FieldEditor({
               onClick={onRemove}
               aria-label={t.categoryForm.removeField}
             >
-              <Trash className="size-5" aria-hidden />
               <span className="max-sm:sr-only">{t.categoryForm.remove}</span>
             </button>
           </div>

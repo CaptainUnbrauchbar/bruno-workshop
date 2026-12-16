@@ -1,6 +1,6 @@
 // Notices at the top edge: “New version available” (service worker) and “Offline”.
 
-import { RefreshCw, WifiOff, X } from 'lucide-react';
+import { WifiOff, X } from 'lucide-react';
 import { useRegisterSW } from 'virtual:pwa-register/react';
 import { useT } from '../i18n';
 import { useOnline } from '../lib/online';
@@ -27,7 +27,6 @@ export function UpdatePrompt() {
     >
       <span className="min-w-0 flex-1 text-sm font-medium">{t.app.updateAvailable}</span>
       <button type="button" className="btn btn-sm btn-primary" onClick={() => void updateServiceWorker(true)}>
-        <RefreshCw className="size-4" aria-hidden />
         {t.app.updateReload}
       </button>
       <button

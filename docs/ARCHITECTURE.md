@@ -564,7 +564,9 @@ GET    /api/admin/inventory/status                         row counts, ID counte
   in both modes (neutral light, green-black dark), so existing `stone-*`/`dark:stone-*` pairs still fit; new code
   takes the tokens. Labels with `lbl` (small, muted, sentence case), figures with `figure`, states with
   `led led-<status>` (the word in brackets, `led-live` adds the blinking cursor; an empty `led` is a small square).
-- Icons from lucide-react, plus our own pictograms in `components/icons.ts`: `Printer3D` (the 3D printer and the
+- Icons only where there is no word: a button with a word has no icon (a spinner while it works is fine), the
+  navigation (rail, tab bar, the inventory's tabs) is text only, the current entry bold (the rail with an accent `>`).
+  Icons from lucide-react, plus our own pictograms in `components/icons.ts`: `Printer3D` (the 3D printer and the
   status “printing”), `Shelf` (inventory), `Nut` (parts). Paper printing gets `FileText`, never a printer
   symbol. The app icon and the logo are the logo mark of the design (`public/icon.svg`).
 - Jobs in the lists are job cards (`JobCard`): a column on the left behind a hairline (`TicketStub`: the place

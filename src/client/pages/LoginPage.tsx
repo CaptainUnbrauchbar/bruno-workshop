@@ -2,7 +2,7 @@
 // (above it on the phone) a dark panel in the colour of the navigation: the app's logo and name, its tagline and,
 // on the desktop, a small queue of tickets as decoration – only figures and status words, no invented jobs.
 
-import { Eye, EyeOff, Keyboard, LoaderCircle } from 'lucide-react';
+import { Eye, EyeOff, LoaderCircle } from 'lucide-react';
 import { useEffect, useId, useState, type FormEvent } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { errorMessage } from '../api/client';
@@ -221,7 +221,6 @@ export function LoginPage() {
                 className="btn btn-ghost btn-sm w-full"
                 onClick={() => setNumeric((n) => !n)}
               >
-                <Keyboard className="size-4" aria-hidden />
                 {numeric ? t.login.letterKeyboard : t.login.numberKeyboard}
               </button>
               <p className="muted text-center text-xs">{t.login.footer}</p>

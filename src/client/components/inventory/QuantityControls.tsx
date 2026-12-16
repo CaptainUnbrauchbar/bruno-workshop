@@ -1,6 +1,6 @@
 // Quick actions: parts −1/−5/+10/✎, filament fill level + weighing + ✎.
 
-import { Pencil, Scale } from 'lucide-react';
+import { Pencil } from 'lucide-react';
 import { useState } from 'react';
 import type { Item } from '../../../shared/inventory/schemas';
 import { useQuantityActions } from '../../api/inventory/useQuantityActions';
@@ -53,7 +53,6 @@ export function QuantityControls({ item, large = false }: QuantityControlsProps)
             className="flex-1"
           />
           <button type="button" className="btn btn-secondary" onClick={() => setSheet('weigh')} {...offline}>
-            <Scale className="size-5" aria-hidden />
             {t.quantity.weigh}
           </button>
           <button

@@ -1,6 +1,6 @@
 // Manage categories (/categories): a list by type, with the number of fields and items.
 
-import { ChevronRight, Cylinder, Boxes, Plus, Tags } from 'lucide-react';
+import { ChevronRight, Cylinder, Boxes, Tags } from 'lucide-react';
 import { Link } from 'react-router';
 import { DEFAULT_UNITS, isProtectedCategory } from '../../../shared/inventory/categories';
 import type { ItemType } from '../../../shared/inventory/schemas';
@@ -77,7 +77,6 @@ export function CategoriesPage() {
       <div className="space-y-6 px-3 pb-8 lg:px-6">
         <div className="space-y-3">
           <Link to="/categories/new" className="btn btn-ink">
-            <Plus className="size-5" aria-hidden />
             {t.categories.new}
           </Link>
           <p className="muted max-w-3xl px-1 text-sm">{t.categories.intro}</p>

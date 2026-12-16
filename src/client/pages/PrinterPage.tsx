@@ -79,17 +79,15 @@ function ErrorState({
         <div className="flex flex-wrap justify-center gap-2">
           {kind === 'unsupported_version' ? (
             <button type="button" className="btn btn-secondary" onClick={() => window.location.reload()}>
-              <RefreshCw className="size-5" aria-hidden />
               {t.app.reload}
             </button>
           ) : (
             <button type="button" className="btn btn-secondary" onClick={onRetry} disabled={retrying}>
-              <RefreshCw className={retrying ? 'size-5 animate-spin' : 'size-5'} aria-hidden />
+              {retrying && <LoaderCircle className="size-5 animate-spin" aria-hidden />}
               {t.common.retry}
             </button>
           )}
           <Link to={SETTINGS_LINK} className="btn btn-ghost">
-            <Settings className="size-5" aria-hidden />
             {t.printer.toSettings}
           </Link>
         </div>

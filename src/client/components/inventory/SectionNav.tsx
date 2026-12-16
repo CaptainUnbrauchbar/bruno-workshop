@@ -5,7 +5,6 @@
 // slides to the page just opened. The queue has a sliding switch of its own, a pill on a track, so that the two
 // sections look related but are told apart at a glance.
 
-import { FolderTree, MapPin, Package, ScanLine, Tag, type LucideIcon } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link, useLocation } from 'react-router';
 import { useT } from '../../i18n';
@@ -18,7 +17,6 @@ import { PageHeader } from '../PageHeader';
 interface Tab {
   to: string;
   label: string;
-  icon: LucideIcon;
   active: boolean;
 }
 
@@ -33,31 +31,26 @@ export function SectionNav({ className }: { className?: string }) {
     {
       to: inventoryListUrl(),
       label: t.inventoryNav.items,
-      icon: Package,
       active: pathname === INVENTORY_PATHS.list || pathname.startsWith('/item/'),
     },
     {
       to: INVENTORY_PATHS.locations,
       label: t.inventoryNav.locations,
-      icon: MapPin,
       active: pathname.startsWith('/location'),
     },
     {
       to: INVENTORY_PATHS.scan,
       label: t.inventoryNav.scan,
-      icon: ScanLine,
       active: pathname.startsWith('/scan'),
     },
     {
       to: INVENTORY_PATHS.categories,
       label: t.inventoryNav.categories,
-      icon: FolderTree,
       active: pathname.startsWith('/categories'),
     },
     {
       to: INVENTORY_PATHS.labels,
       label: t.inventoryNav.labels,
-      icon: Tag,
       active: pathname.startsWith('/print-labels'),
     },
   ];
@@ -83,18 +76,16 @@ export function SectionNav({ className }: { className?: string }) {
         className="relative grid border-b border-line"
         style={{ gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))` }}
       >
-        {tabs.map(({ to, label, icon: Icon, active }) => (
+        {tabs.map(({ to, label, active }) => (
           <li key={to} className="min-w-0">
             <Link
               to={to}
               aria-current={active ? 'page' : undefined}
               className={cn(
-                'flex min-h-14 flex-col items-center justify-center gap-1 px-1 text-xs font-medium transition-colors',
-                'lg:min-h-12 lg:flex-row lg:gap-2 lg:text-sm',
-                active ? 'text-ink' : 'text-muted hover:text-ink',
+                'flex min-h-12 items-center justify-center px-1 text-xs transition-colors lg:text-sm',
+                active ? 'font-bold text-ink' : 'text-muted hover:text-ink',
               )}
             >
-              <Icon className={cn('size-[18px] shrink-0', active && 'text-accent-ink')} aria-hidden />
               <span className="max-w-full truncate">{label}</span>
             </Link>
           </li>
@@ -102,7 +93,7 @@ export function SectionNav({ className }: { className?: string }) {
         {shown >= 0 && (
           <li
             aria-hidden
-            className="pointer-events-none absolute -bottom-px left-0 h-[3px] motion-safe:transition-transform motion-safe:duration-300 motion-safe:ease-out"
+            className="pointer-events-none absolute -bottom-px left-0 h-0.5 motion-safe:transition-transform motion-safe:duration-300 motion-safe:ease-out"
             style={{ width: `${100 / tabs.length}%`, transform: `translateX(${shown * 100}%)` }}
           >
             <span className="absolute inset-x-[18%] inset-y-0 bg-accent" />
