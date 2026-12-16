@@ -128,7 +128,7 @@ function CountBadge({ count, className }: { count: number | undefined; className
   return (
     <span
       className={cn(
-        'figure min-w-5 rounded-full bg-accent px-1.5 text-center text-[11px] leading-5 font-semibold text-white',
+        'figure min-w-5 bg-accent px-1.5 text-center text-[11px] leading-5 font-bold text-white',
         className,
       )}
     >
@@ -163,7 +163,7 @@ function BottomNav({ items, pathname }: { items: NavItem[]; pathname: string }) 
                   active || isNew ? 'text-rail-ink' : 'text-rail-muted hover:text-rail-ink',
                   active &&
                     !isNew &&
-                    "before:absolute before:inset-x-[28%] before:top-0 before:h-[3px] before:rounded-b-[3px] before:bg-accent before:content-['']",
+                    "before:absolute before:inset-x-[28%] before:top-0 before:h-[3px] before:bg-accent before:content-['']",
                 )}
               >
                 <span
@@ -199,9 +199,7 @@ function Sidebar({ items, pathname, user }: { items: NavItem[]; pathname: string
     <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col gap-6 bg-rail px-4 py-6 text-rail-ink lg:flex print:hidden">
       <Link to={user.role === 'admin' ? '/admin' : '/'} className="flex items-center gap-2.5 px-1.5">
         <AppLogo className="size-[30px]" />
-        <span className="font-display text-[15px] leading-tight font-semibold tracking-tight">
-          {appName()}
-        </span>
+        <span className="font-display text-[15px] leading-tight font-semibold">{appName()}</span>
       </Link>
       <Link to="/job/new" className="btn btn-primary w-full">
         <Plus className="size-5" aria-hidden />
@@ -221,7 +219,7 @@ function Sidebar({ items, pathname, user }: { items: NavItem[]; pathname: string
                     className={cn(
                       'relative flex min-h-11 items-center gap-3 rounded-lg px-3 text-[15px] font-medium',
                       active
-                        ? "bg-rail-2 text-rail-ink before:absolute before:inset-y-2.5 before:-left-3 before:w-[3px] before:rounded-r-[3px] before:bg-accent before:content-['']"
+                        ? "bg-rail-2 text-rail-ink before:absolute before:inset-y-2.5 before:-left-3 before:w-[3px] before:bg-accent before:content-['']"
                         : 'text-rail-muted hover:bg-rail-2 hover:text-rail-ink',
                     )}
                   >

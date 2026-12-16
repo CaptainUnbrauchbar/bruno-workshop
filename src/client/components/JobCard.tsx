@@ -192,7 +192,7 @@ export const JobCard = memo(function JobCard({
               )}
               <DueLabel job={job} />
               {job.unread_count > 0 ? (
-                <span className="inline-flex items-center gap-1 rounded-full bg-accent-soft px-2 py-0.5 font-semibold text-accent-ink">
+                <span className="inline-flex items-center gap-1 bg-accent-soft px-2 py-0.5 font-semibold text-accent-ink">
                   <MessageSquare className="size-3.5" aria-hidden />
                   {t.jobs.newMessages(job.unread_count)}
                 </span>

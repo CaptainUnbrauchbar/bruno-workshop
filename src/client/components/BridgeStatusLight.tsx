@@ -1,5 +1,5 @@
-// Status light of the bridge connection (admins): a machine light as in the design “Werkbank” – a dot and a short
-// word in capitals. `rail`: on the dark navigation, which keeps its dark colours in both modes.
+// Status of the bridge connection (admins): a state as in the design “Konsole” – a short word in brackets.
+// `rail`: on the dark navigation, which keeps its dark colours in both modes.
 
 import type { BridgeStatus } from '../api/bridge';
 import { useT } from '../i18n';

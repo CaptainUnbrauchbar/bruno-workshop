@@ -50,7 +50,7 @@ export function MyJobsPage() {
     content = (
       <>
         {readyCount > 0 && (
-          <div role="status" className="flex items-center gap-3 rounded-[10px] bg-ok-soft p-3 text-ink">
+          <div role="status" className="flex items-center gap-3 bg-ok-soft p-3 text-ink">
             <PackageCheck className="size-6 shrink-0" aria-hidden />
             <p className="text-sm font-medium">{t.myJobs.ready(readyCount)}</p>
           </div>
@@ -128,7 +128,7 @@ export function MyJobsPage() {
         {isAdmin && (
           <Link
             to="/job/new"
-            className="btn btn-primary btn-icon fixed right-4 bottom-[calc(var(--spacing-nav)+env(safe-area-inset-bottom)+0.75rem)] z-20 size-14 rounded-[10px] ring-4 ring-ground sm:hidden"
+            className="btn btn-primary btn-icon fixed right-4 bottom-[calc(var(--spacing-nav)+env(safe-area-inset-bottom)+0.75rem)] z-20 size-14 ring-4 ring-ground sm:hidden"
             aria-label={t.myJobs.newJob}
           >
             <Plus className="size-7" />

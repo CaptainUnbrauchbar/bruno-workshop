@@ -1,5 +1,5 @@
 // What a 3D request costs in each material: the same part side by side, so that it is plain how the material
-// changes the price (design “Werkbank”: the comparison stands right above the submit button, the estimate of the
+// changes the price (design “Konsole”: the comparison stands right above the submit button, the estimate of the
 // chosen material next to it). A tap on a row chooses that material. Prices: the chosen spool, the median of the
 // spools in stock, or the typical market price (lib/filament.ts).
 

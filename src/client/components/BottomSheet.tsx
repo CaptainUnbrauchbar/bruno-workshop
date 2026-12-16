@@ -51,7 +51,7 @@ export function BottomSheet({ open, onClose, title, description, children, foote
     >
       {open && (
         <div className="flex max-h-[92dvh] flex-col">
-          <div className="mx-auto mt-2 h-1.5 w-10 shrink-0 rounded-full bg-stone-300 lg:hidden dark:bg-stone-700" />
+          <div className="mx-auto mt-2 h-1.5 w-10 shrink-0 bg-stone-300 lg:hidden dark:bg-stone-700" />
           <header className="flex shrink-0 items-start gap-2 px-5 pt-3 pb-2 lg:pt-5">
             <div className="min-w-0 flex-1">
               <h2 id={titleId} className="text-lg font-semibold">

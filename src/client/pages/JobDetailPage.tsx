@@ -149,8 +149,7 @@ export function JobDetailPage() {
   const purgeDate = filePurgeDate(job);
 
   return (
-    // On the desktop the detail stands on the surface: the notches of the ticket take that colour.
-    <article className="pb-8 lg:[--notch:var(--surface)]">
+    <article className="pb-8">
       <title>{`${job.title} · ${appName()}`}</title>
       {header(`#${job.id} · ${t.api.printer[job.printer]}`)}
 

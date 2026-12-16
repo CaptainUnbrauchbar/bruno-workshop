@@ -1,14 +1,33 @@
 @import 'tailwindcss';
 
-/* Design "Werkbank" (umbrella repo, docs/DESIGN.md): stone ground, ink, one accent; queue tickets, status lights,
-   progress in layers. Dark mode via the class `dark` on <html> (set in index.html and lib/theme.ts). */
+/* Design "Konsole" (umbrella repo, docs/DESIGN.md): one monospaced face, stone ground, ink, one accent; square
+   boxes with hairlines, states as [words], progress in blocks. Dark mode via the class `dark` on <html> (set in
+   index.html and lib/theme.ts). */
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
-  /* The three faces come from npm (@fontsource-variable, imported in main.tsx): no font CDN, works offline. */
-  --font-sans: 'Figtree Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-  --font-display: 'Sora Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-  --font-mono: 'Martian Mono Variable', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  /* One face for everything, from npm (@fontsource-variable, imported in main.tsx): no font CDN, works offline.
+     `sans`, `display` and `mono` all name it, so every utility lands on the same face. */
+  --font-sans:
+    'JetBrains Mono Variable', 'DejaVu Sans Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --font-display: var(--font-sans);
+  --font-mono: var(--font-sans);
+  /* The face is wider than a proportional one: the larger steps are a little smaller than Tailwind's. */
+  --text-lg: 1.0625rem;
+  --text-xl: 1.125rem;
+  --text-2xl: 1.375rem;
+  --text-3xl: 1.625rem;
+  --text-4xl: 2rem;
+  /* Square corners everywhere (`rounded-full` stays round: spools, colours, the avatar). */
+  --radius: 0;
+  --radius-xs: 0;
+  --radius-sm: 0;
+  --radius-md: 0;
+  --radius-lg: 0;
+  --radius-xl: 0;
+  --radius-2xl: 0;
+  --radius-3xl: 0;
+  --radius-4xl: 0;
   /* Height of the bottom tab bar (without safe area) – offsets of the fixed elements above it. */
   --spacing-nav: 4rem;
 }
@@ -159,10 +178,8 @@
   }
   body {
     @apply bg-ground text-ink antialiased;
-  }
-  h1,
-  h2 {
-    @apply font-display tracking-tight;
+    font-variant-ligatures: none;
+    font-variant-numeric: tabular-nums;
   }
   :focus-visible {
     @apply outline-2 outline-offset-2 outline-accent;
@@ -176,11 +193,11 @@
 }
 
 @layer components {
-  /* Flat, 8 px radius; presses down by 1 px. One `btn-primary` per screen at most. */
+  /* A square box with a word; presses down by 1 px. One `btn-primary` per screen at most. */
   .btn {
-    @apply inline-flex min-h-12 min-w-12 items-center justify-center gap-2 rounded-lg border border-transparent px-4
-      text-base font-semibold whitespace-nowrap transition select-none active:translate-y-px
-      disabled:pointer-events-none disabled:opacity-40;
+    @apply inline-flex min-h-12 min-w-12 items-center justify-center gap-2 border border-transparent px-4 text-[15px]
+      font-medium whitespace-nowrap transition select-none active:translate-y-px disabled:pointer-events-none
+      disabled:opacity-40;
   }
   .btn-sm {
     @apply min-h-10 min-w-10 px-3 text-sm;
@@ -214,7 +231,7 @@
   }
 
   .input {
-    @apply min-h-12 w-full rounded-lg border border-line-strong bg-surface px-3 text-base text-ink
+    @apply min-h-12 w-full border border-line-strong bg-surface px-3 text-base text-ink
       placeholder:text-muted/75 focus:border-accent focus:ring-2 focus:ring-accent/30 focus:outline-none
       focus-visible:outline-none disabled:opacity-60;
   }
@@ -222,21 +239,21 @@
     @apply border-bad focus:border-bad focus:ring-bad/30;
   }
   .label {
-    @apply mb-1 block text-sm font-semibold text-ink;
+    @apply mb-1 block text-[13px] font-bold text-ink;
   }
   .field-error {
     @apply mt-1 text-sm text-bad;
   }
 
-  /* Flat surface with a hairline, no shadow. */
+  /* A box: flat surface with a hairline, square, no shadow. */
   .card {
-    @apply rounded-[10px] bg-surface ring-1 ring-line;
+    @apply bg-surface ring-1 ring-line;
   }
 
-  /* Chips are 40 px high; ::after enlarges the hit area invisibly to 48 px. The selected chip is ink. */
+  /* Chips are 40 px high; ::after enlarges the hit area invisibly to 48 px. The selected chip is inverted. */
   .chip {
-    @apply relative inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-full border border-line-strong
-      bg-surface px-3.5 text-sm font-medium text-ink transition select-none
+    @apply relative inline-flex min-h-10 shrink-0 items-center gap-1.5 border border-line-strong bg-surface px-3
+      text-[13px] text-ink transition select-none
       after:absolute after:inset-x-0 after:-inset-y-1 after:content-[''] hover:bg-sunk;
   }
   .chip-active {
@@ -244,22 +261,20 @@
   }
 
   .badge-low {
-    @apply inline-flex items-center rounded-full bg-bad-soft px-2 py-0.5 text-xs font-semibold text-bad;
+    @apply inline-flex items-center bg-bad-soft px-2 py-0.5 text-xs font-semibold text-bad;
   }
 
   .muted {
     @apply text-muted;
   }
 
-  /* Label in the monospaced face: capitals, a little letter spacing (sections, facts, units). */
+  /* Label: small and muted, in sentence case (sections, facts, units). */
   .lbl {
-    @apply font-mono text-[11px] leading-tight font-medium tracking-[0.07em] text-muted uppercase;
-    font-stretch: 87.5%;
+    @apply text-xs leading-tight text-muted;
   }
-  /* Figures (places, grams, temperatures, times) in the monospaced face. */
+  /* Figures (places, grams, temperatures, times): tabular. */
   .figure {
     @apply font-mono tabular-nums;
-    font-stretch: 87.5%;
   }
 
   /* Slider of the colour picker: 48 px high to hit, a gradient track (--track from the style attribute) and a
@@ -300,21 +315,37 @@
   }
 }
 
-/* Status of the print requests. `led-*`: the status light (dot and word); `badge-*`: the same colours as a filled
-   pill or box (badge, card border, icon box). */
+/* Status of the print requests. `led-*`: the state as a word in brackets, as in a boot log (`[druckt]`); an empty
+   `led` is a small square (beside an icon in the tab bar). `badge-*`: the same colours as a filled box (badge, card
+   border, icon box). */
 @layer components {
   .led {
-    @apply inline-flex items-center gap-[7px] font-mono text-[11px] leading-tight font-medium tracking-[0.07em]
-      whitespace-nowrap uppercase;
-    font-stretch: 87.5%;
+    @apply inline-flex w-fit items-baseline text-xs leading-tight font-medium whitespace-nowrap;
   }
   .led::before {
-    content: '';
-    @apply size-2 shrink-0 rounded-full bg-current;
-    box-shadow: 0 0 0 3px color-mix(in oklab, currentColor 20%, transparent);
+    content: '[';
+    @apply mr-[0.5ch] text-muted;
   }
-  .led-live::before {
-    animation: led-pulse 1.6s ease-in-out infinite;
+  .led::after {
+    content: ']';
+    @apply ml-[0.5ch] text-muted;
+  }
+  /* Something runs: a block cursor blinks behind the closing bracket. */
+  .led-live {
+    padding-right: 1.4ch;
+    background: linear-gradient(currentColor, currentColor) no-repeat right 0 bottom 0.1em / 0.7ch 1.05em;
+    animation: led-cursor 1.1s steps(1) infinite;
+  }
+  .led:empty {
+    @apply size-2 bg-current bg-none p-0;
+    animation: none;
+  }
+  .led:empty::before,
+  .led:empty::after {
+    content: none;
+  }
+  .led-live:empty {
+    animation: led-blink 1.1s steps(1) infinite;
   }
   .led-queued {
     @apply text-ink-2;
@@ -332,7 +363,7 @@
     @apply text-bad;
   }
   .badge {
-    @apply inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold whitespace-nowrap;
+    @apply inline-flex items-center gap-1 px-2 py-0.5 text-xs font-semibold whitespace-nowrap;
   }
   .badge-queued {
     @apply bg-sunk text-ink-2;
@@ -350,64 +381,47 @@
     @apply bg-bad-soft text-bad;
   }
   .section-title {
-    @apply px-1 font-mono text-[11px] leading-tight font-medium tracking-[0.07em] text-ink uppercase;
-    font-stretch: 87.5%;
+    @apply px-1 text-[13px] leading-tight font-bold text-ink;
   }
 }
 
-/* Queue ticket: a card with a stub on the left behind a dashed perforation with two notches (the notches take the
-   colour behind the ticket: --notch, by default the page ground). */
+/* Job card: a box with a column on the left behind a hairline, holding the place, the build plate or a check. */
 @layer components {
   .ticket {
-    @apply flex overflow-hidden rounded-[10px] border border-line bg-surface;
+    @apply flex overflow-hidden border border-line bg-surface;
   }
   .ticket-stub {
-    @apply relative flex w-[72px] shrink-0 flex-col items-center justify-center gap-0.5 border-r-[1.5px]
-      border-dashed border-line-strong px-1 py-3 text-center;
-  }
-  .ticket-stub::before,
-  .ticket-stub::after {
-    content: '';
-    @apply absolute -right-[9px] size-4 rounded-full border border-line;
-    background: var(--notch, var(--ground));
-  }
-  .ticket-stub::before {
-    top: -9px;
-    clip-path: inset(50% 0 0 0);
-  }
-  .ticket-stub::after {
-    bottom: -9px;
-    clip-path: inset(0 0 50% 0);
+    @apply relative flex w-[72px] shrink-0 flex-col items-center justify-center gap-0.5 border-r border-line px-1
+      py-3 text-center;
   }
   /* The place in the queue, in large figures. */
   .place {
-    @apply font-mono text-[28px] leading-none font-semibold tracking-[-0.02em] text-accent-ink tabular-nums;
-    font-stretch: 87.5%;
+    @apply font-mono text-[26px] leading-none font-bold text-accent-ink tabular-nums;
   }
   /* Build plate: fills with layer lines while a request prints (--p: height). */
   .plate {
-    @apply relative h-[34px] w-10 overflow-hidden border-b-[3px] border-ink-2;
+    @apply relative h-[32px] w-10 overflow-hidden border-b-2 border-ink-2;
   }
   .plate > i {
     @apply absolute inset-x-[5px] bottom-0;
     height: var(--p, 60%);
-    background: repeating-linear-gradient(to top, var(--accent) 0 2px, transparent 2px 4px);
+    background: repeating-linear-gradient(to top, var(--accent) 0 3px, transparent 3px 5px);
   }
   .plate-run > i {
     animation: plate-build 4s steps(12) infinite;
   }
-  /* Progress in layers: a track with accent segments (--p: width). */
+  /* Progress in blocks: a track filled with accent blocks (--p: width). */
   .layer-bar {
-    @apply h-2.5 overflow-hidden rounded-[2px] bg-sunk;
+    @apply h-3 overflow-hidden bg-sunk;
   }
   .layer-bar > i {
     @apply block h-full;
     width: var(--p, 50%);
-    background: repeating-linear-gradient(90deg, var(--accent) 0 4px, transparent 4px 6px);
+    background: repeating-linear-gradient(90deg, var(--accent) 0 7px, transparent 7px 9px);
   }
   /* The accent belongs to what runs: a paused, finished or failed print in ink. */
   .layer-bar-quiet > i {
-    background: repeating-linear-gradient(90deg, var(--ink-2) 0 4px, transparent 4px 6px);
+    background: repeating-linear-gradient(90deg, var(--ink-2) 0 7px, transparent 7px 9px);
   }
 }
 
@@ -441,14 +455,26 @@
   }
 }
 
-@keyframes led-pulse {
+@keyframes led-cursor {
+  50% {
+    background-size: 0 0;
+  }
+}
+
+@keyframes led-blink {
   50% {
     opacity: 0.3;
   }
 }
 
+/* Icons with square ends, like the rest of the design (Lucide draws round ones by default). */
+svg.lucide {
+  stroke-linecap: square;
+  stroke-linejoin: miter;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .led-live::before,
+  .led-live,
   .plate-run > i {
     animation: none;
   }

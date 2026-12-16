@@ -1,4 +1,4 @@
-// Pictograms of our own (design "Werkbank", docs/DESIGN.md in the umbrella repo), drawn like Lucide (24 × 24,
+// Pictograms of our own (design "Konsole", docs/DESIGN.md in the umbrella repo), drawn like Lucide (24 × 24,
 // stroke) and built with its factory, so they take the same props as every other icon.
 import { createLucideIcon } from 'lucide-react';
 

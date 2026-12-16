@@ -1,7 +1,5 @@
-// The three faces of the design (docs/DESIGN.md in the umbrella repo), served by the app itself.
-import '@fontsource-variable/figtree';
-import '@fontsource-variable/sora';
-import '@fontsource-variable/martian-mono/wdth.css';
+// The one face of the design (docs/DESIGN.md in the umbrella repo), served by the app itself.
+import '@fontsource-variable/jetbrains-mono';
 import './index.css';
 import './lib/theme';
 

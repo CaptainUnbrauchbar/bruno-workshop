@@ -7,12 +7,10 @@ import { GENERATED_ICON } from './icon-files.ts';
 import { loadAppConfig } from './load-app-config.ts';
 
 const file = new URL('../public/icon.svg', import.meta.url);
-const background = /(<rect width="512" height="512" rx="112" fill=")#[\da-f]{6}(")/i;
+const background = /(<rect width="512" height="512" fill=")#[\da-f]{6}(")/i;
 const svg = readFileSync(file, 'utf8');
 if (!background.test(svg)) {
-  throw new Error(
-    'public/icon.svg: background <rect width="512" height="512" rx="112" fill="#…"> is missing',
-  );
+  throw new Error('public/icon.svg: background <rect width="512" height="512" fill="#…"> is missing');
 }
 const config = loadAppConfig();
 const hex = accentHex(config.accentColor);

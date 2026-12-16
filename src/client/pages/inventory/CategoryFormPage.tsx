@@ -254,7 +254,7 @@ function CategoryForm({ title, initial, category, itemCount }: CategoryFormProps
             <div
               role="radiogroup"
               aria-label={t.categoryForm.type}
-              className="grid grid-cols-2 gap-0.5 rounded-[9px] bg-sunk p-[3px]"
+              className="grid grid-cols-2 gap-0.5 bg-sunk p-[3px]"
             >
               {typeOptions.map(({ value, label, icon: Icon }) => (
                 <button
@@ -264,10 +264,8 @@ function CategoryForm({ title, initial, category, itemCount }: CategoryFormProps
                   aria-checked={state.item_type === value}
                   onClick={() => setState((s) => ({ ...s, item_type: value }))}
                   className={cn(
-                    'btn min-h-12 rounded-[7px]',
-                    state.item_type === value
-                      ? 'bg-surface text-ink shadow-[0_1px_0_var(--line-strong)]'
-                      : 'text-stone-600 dark:text-stone-400',
+                    'btn min-h-12',
+                    state.item_type === value ? 'bg-ink text-surface' : 'text-stone-600 dark:text-stone-400',
                   )}
                 >
                   <Icon className="size-5" aria-hidden />
@@ -490,7 +488,7 @@ function FieldEditor({
             <div
               role="radiogroup"
               aria-labelledby={`${draft.id}-kind`}
-              className="grid grid-cols-3 gap-0.5 rounded-[9px] bg-sunk p-[3px]"
+              className="grid grid-cols-3 gap-0.5 bg-sunk p-[3px]"
             >
               {KINDS.map((kind) => (
                 <button
@@ -500,10 +498,8 @@ function FieldEditor({
                   aria-checked={draft.kind === kind}
                   onClick={() => onChange({ kind })}
                   className={cn(
-                    'btn min-h-12 rounded-[7px] px-1 text-sm',
-                    draft.kind === kind
-                      ? 'bg-surface text-ink shadow-[0_1px_0_var(--line-strong)]'
-                      : 'text-stone-600 dark:text-stone-400',
+                    'btn min-h-12 px-1 text-sm',
+                    draft.kind === kind ? 'bg-ink text-surface' : 'text-stone-600 dark:text-stone-400',
                   )}
                 >
                   {t.categoryForm.kinds[kind]}

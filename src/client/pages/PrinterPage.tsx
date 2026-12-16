@@ -25,7 +25,7 @@ function SourceNotice({ snapshot }: { snapshot: PrinterSnapshot }) {
   if (snapshot.source === 'printer') return null;
   return (
     <div
-      className="flex flex-col gap-1 rounded-[10px] border border-warn/40 bg-warn-soft px-4 py-3 sm:flex-row sm:items-center sm:gap-3"
+      className="flex flex-col gap-1 border border-warn/40 bg-warn-soft px-4 py-3 sm:flex-row sm:items-center sm:gap-3"
       role="note"
     >
       <span className="led shrink-0 text-warn">{t.printer.sourceMarker[snapshot.source]}</span>
@@ -42,8 +42,8 @@ function Notice({ tone, children }: { tone: 'bad' | 'warn'; children: ReactNode 
       role="status"
       className={
         tone === 'bad'
-          ? 'rounded-[10px] border border-bad/40 bg-bad-soft px-4 py-3 text-sm text-ink'
-          : 'rounded-[10px] border border-warn/40 bg-warn-soft px-4 py-3 text-sm text-ink'
+          ? 'border border-bad/40 bg-bad-soft px-4 py-3 text-sm text-ink'
+          : 'border border-warn/40 bg-warn-soft px-4 py-3 text-sm text-ink'
       }
     >
       {children}

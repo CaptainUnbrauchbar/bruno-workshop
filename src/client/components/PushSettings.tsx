@@ -59,13 +59,13 @@ export function PushSettings({ isAdmin }: { isAdmin: boolean }) {
             disabled={busy}
             onClick={() => void toggle()}
             className={cn(
-              'relative inline-flex h-8 w-14 shrink-0 items-center rounded-full transition',
+              'relative inline-flex h-8 w-14 shrink-0 items-center transition',
               on ? 'bg-accent' : 'bg-stone-300 dark:bg-stone-700',
             )}
           >
             <span
               className={cn(
-                'inline-flex size-6 items-center justify-center rounded-full bg-white shadow transition',
+                'inline-flex size-6 items-center justify-center bg-white transition',
                 on ? 'translate-x-7' : 'translate-x-1',
               )}
             >

@@ -1,5 +1,5 @@
-// A machine light of the design “Werkbank” in one of the tones of lib/printer.ts: a dot and a short word in
-// capitals; `rail` for the dark navigation, which keeps its dark colours in both modes.
+// A state of the design “Konsole” in one of the tones of lib/printer.ts: a short word in brackets (without a word, a
+// small square); `rail` for the dark navigation, which keeps its dark colours in both modes.
 
 import type { ReactNode } from 'react';
 import { cn } from '../../lib/cn';
