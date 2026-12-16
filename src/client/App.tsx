@@ -1,5 +1,5 @@
-// Routes (React Router in library mode with createBrowserRouter). The job form, “More” and the user management
-// come as chunks of their own (the service worker still keeps them available offline).
+// Routes (React Router in library mode with createBrowserRouter). The job form, “More”, the printer view and the
+// user management come as chunks of their own (the service worker still keeps them available offline).
 //
 // Pages for admins (the queue of all requests, the users, the inventory section) need no wrapper here: the
 // shell asks lib/access.ts for every address and shows a notice instead of the page to everybody else.
@@ -37,6 +37,7 @@ import { MyJobsPage } from './pages/MyJobsPage';
 
 const JobFormPage = lazy(() => import('./pages/JobFormPage').then((m) => ({ default: m.JobFormPage })));
 const MorePage = lazy(() => import('./pages/MorePage').then((m) => ({ default: m.MorePage })));
+const PrinterPage = lazy(() => import('./pages/PrinterPage').then((m) => ({ default: m.PrinterPage })));
 const UsersPage = lazy(() => import('./pages/UsersPage').then((m) => ({ default: m.UsersPage })));
 
 function Lazy({ children }: { children: ReactNode }) {
@@ -156,6 +157,14 @@ export const router = createBrowserRouter([
         path: '/admin',
         element: <AdminQueuePage />,
         children: [{ path: 'job/:id', element: <JobDetailPage /> }],
+      },
+      {
+        path: '/admin/printer',
+        element: (
+          <Lazy>
+            <PrinterPage />
+          </Lazy>
+        ),
       },
       {
         path: '/admin/users',

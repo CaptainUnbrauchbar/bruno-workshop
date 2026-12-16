@@ -198,7 +198,15 @@ describe('texts for a failed connection', () => {
   });
 
   it('has a text for every kind of error and for unknown errors', () => {
-    const kinds = ['network', 'timeout', 'unauthorized', 'forbidden', 'http', 'invalid_response'] as const;
+    const kinds = [
+      'network',
+      'timeout',
+      'unauthorized',
+      'forbidden',
+      'http',
+      'invalid_response',
+      'unsupported_version',
+    ] as const;
     for (const kind of kinds) {
       for (const t of [EN, DE]) {
         expect(describeBridgeError(new BridgeError(kind, 'm', 500), t, APP).title).not.toBe('');

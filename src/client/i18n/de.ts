@@ -3,6 +3,7 @@
 import type { UiMessages } from './en';
 import { formatNumber, plural } from '../../shared/i18n/core';
 import { ADMIN_PIN_MIN, FILE_RETENTION_DAYS, PIN_MAX, PIN_MIN } from '../../shared/jobs';
+import { PRINTER_SNAPSHOT_VERSION } from '../../shared/printer';
 
 const common = {
   loading: 'Lade …',
@@ -44,6 +45,7 @@ const nav = {
   users: 'Nutzer',
   more: 'Mehr',
   inventory: 'Inventar',
+  printer: 'Drucker',
   newItem: 'Neues Teil',
 } satisfies UiMessages['nav'];
 
@@ -343,7 +345,6 @@ const bridge = {
     token: 'Token abgelehnt',
     unreachable: 'Nicht erreichbar',
   },
-  short: 'Bridge',
   statusLabel: (status: string) => `Drucker-Bridge: ${status}`,
   errors: {
     network: 'Die Bridge ist nicht erreichbar.',
@@ -356,6 +357,8 @@ const bridge = {
         : 'Unter der Adresse hat nicht die Bridge geantwortet.',
     http: (status: number) => `Die Bridge meldet einen Fehler (HTTP ${status}).`,
     unknown: 'Der Verbindungstest ist fehlgeschlagen.',
+    unsupportedVersion: (version: string) =>
+      `Die Bridge spricht eine neuere Version der Druckerdaten (Version ${version}); diese App liest Version ${PRINTER_SNAPSHOT_VERSION}.`,
   },
   hints: {
     network:
@@ -369,8 +372,99 @@ const bridge = {
     adminToken: 'Nimm den Admin-Token, nicht den des Panels oder des Slicers.',
     address: 'Prüfe die Adresse: Sie sollte auf die Bridge selbst zeigen.',
     serverMessage: (message: string) => `Die Bridge sagt: ${message}`,
+    updateApp:
+      'Aktualisiere die App (neu laden); hilft das nicht, kommt eine App-Version, die sie liest, erst noch.',
   },
 } satisfies UiMessages['bridge'];
+
+const printer = {
+  title: 'Drucker',
+  state: {
+    idle: 'Bereit',
+    preparing: 'Bereitet vor',
+    printing: 'Druckt',
+    paused: 'Pausiert',
+    finished: 'Fertig',
+    failed: 'Fehlgeschlagen',
+    unknown: 'Unbekannt',
+  },
+  sourceMarker: { simulation: 'Simuliert', replay: 'Aufzeichnung' },
+  simulationNote:
+    'Die Bridge läuft mit simulierter Hardware (MOCK_HARDWARE): Diese Werte sind ausgedacht, kein Drucker steht dahinter.',
+  replayNote: 'Die Bridge spielt Aufzeichnungen des Druckers ab: Diese Werte sind nicht live.',
+  unknown: 'unbekannt',
+  dash: '–',
+  percent: (value: string) => `${value} %`,
+  degrees: '°C',
+  heaterOff: '°C · aus',
+  targetDegrees: (value: string) => `/ ${value} °C`,
+  since: (time: string) => `seit ${time}`,
+  approx: (time: string) => `ca. ${time}`,
+  layers: (current: string, total: string) => `${current} / ${total}`,
+  noJob: 'Kein Druck auf dem Drucker',
+  noJobHint: 'Ein Druck erscheint hier, sobald er startet.',
+  jobUnnamed: 'Druck ohne Namen',
+  plate: (n: string) => `Platte ${n}`,
+  progress: 'Fortschritt',
+  remaining: 'Rest',
+  finishAt: 'Fertig um',
+  started: 'Gestartet',
+  layer: 'Schicht',
+  nozzle: 'Düse',
+  bed: 'Bett',
+  chamber: 'Kammer',
+  usbIn: 'USB-Stick steckt',
+  usbOut: 'Kein USB-Stick – ein Druck braucht einen',
+  doorOpen: 'Tür offen',
+  doorClosed: 'Tür zu',
+  controlsLater: 'Pausieren, Abbrechen und Tempo folgen, sobald die Bridge sie anbietet.',
+  camera: 'Kamera',
+  cameraLater: 'Das Kamerabild kommt später – die Bridge bietet es noch nicht an.',
+  ams: 'AMS',
+  amsUnit: (letter: string) => `AMS ${letter}`,
+  noAms: 'Kein AMS gemeldet.',
+  humidity: (value: string) => `Feuchte ${value}`,
+  humidityUnknown: 'Feuchte unbekannt',
+  active: 'aktiv',
+  slotEmpty: 'Leer',
+  slotUnknown: 'Unbekannt',
+  noSpool: 'keine Spule',
+  filamentUnknown: 'Unbekanntes Filament',
+  color: (hex: string) => `Farbe ${hex}`,
+  colorUnknown: 'Farbe unbekannt',
+  remain: (percent: string) => `noch ${percent}`,
+  remainUnknown: 'Rest unbekannt',
+  remainNoTag: 'Rest unbekannt (kein RFID-Tag)',
+  external: 'Extern',
+  externalNotReported: 'nicht gemeldet',
+  details: 'Platte und Drucker',
+  plateState: { clear: 'Platte frei', occupied: 'Platte belegt', unknown: 'Platte unbekannt' },
+  plateHint: {
+    clear: 'Jemand hat bestätigt, dass die Platte leer ist.',
+    occupied: 'Ein Druck liegt auf der Platte oder lag dort – jemand muss sie freigeben.',
+    unknown: 'Die Bridge weiß nicht, was auf der Platte liegt (zum Beispiel nach einem Neustart).',
+  },
+  plateType: 'Plattentyp',
+  plateTypeUnset: 'nicht gesetzt',
+  firmware: 'Firmware',
+  firmwareOf: (name: string) => `Firmware ${name}`,
+  lastReport: 'Letzte Meldung',
+  noReport: 'noch keine',
+  source: 'Quelle',
+  sourceName: { printer: 'Drucker', simulation: 'Simulation', replay: 'Aufzeichnung' },
+  updated: 'Aktualisiert',
+  notSetUpTitle: 'Die Bridge ist auf diesem Gerät nicht eingerichtet',
+  notSetUpText:
+    'Den Drucker erreichst du über die Bridge auf dem Heimserver. Gib ihre Adresse und deinen Admin-Token einmal auf diesem Gerät ein.',
+  setUp: 'Bridge einrichten',
+  toSettings: 'Bridge-Einstellungen',
+  loading: 'Frage die Bridge …',
+  stale: (time: string) => `Die Bridge antwortet nicht – das sind die Werte von ${time}.`,
+  printerAway: (time: string) =>
+    `Die Bridge erreicht den Drucker seit ${time} nicht. Das sind die letzten Werte, die sie kennt.`,
+  printerAwayNoSince: 'Die Bridge erreicht den Drucker nicht. Das sind die letzten Werte, die sie kennt.',
+  printerAwayShort: 'Drucker: von der Bridge aus nicht erreichbar',
+} satisfies UiMessages['printer'];
 
 const maintenance = {
   title: 'Speicher & Backups',
@@ -1355,6 +1449,7 @@ export const de = {
   push,
   tokens,
   bridge,
+  printer,
   maintenance,
   users,
   queue,

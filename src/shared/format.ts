@@ -1,7 +1,7 @@
 // Formatting of numbers, dates and text for UI, Worker and search. Date and time are the same in all languages
 // (DD-MM-YYYY, 24 h); numbers, weekdays and relative times follow the language (core: ./i18n/core.ts).
 
-import { dayMonthYear, formatNumber, weekdayDayMonthYear, type Language } from './i18n/core';
+import { dayMonthYear, formatDateTime, formatNumber, weekdayDayMonthYear, type Language } from './i18n/core';
 
 export { formatDateTime, formatNumber, formatRelative, plural } from './i18n/core';
 
@@ -55,4 +55,26 @@ export function tokenizeSearch(query: string): string[] {
 export function linkHost(url: string): string {
   const match = /^https?:\/\/([^/?#:]+)/i.exec(url);
   return (match?.[1] ?? url).replace(/^www\./i, '');
+}
+
+/** ISO timestamp → "15:03" (local time) on the same day as `now`, otherwise "11-12-2026, 15:03". */
+export function formatClock(iso: string, now = new Date()): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  const sameDay =
+    date.getFullYear() === now.getFullYear() &&
+    date.getMonth() === now.getMonth() &&
+    date.getDate() === now.getDate();
+  if (!sameDay) return formatDateTime(iso);
+  return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
+}
+
+/** Whole minutes → "45 min", "1 h 20 min", "2 h" (the unit symbols are the same in English and German). */
+export function formatMinutes(minutes: number, lang: Language): string {
+  const total = Math.max(0, Math.round(minutes));
+  const hours = Math.floor(total / 60);
+  const rest = total % 60;
+  if (hours === 0) return `${formatNumber(rest, lang)} min`;
+  if (rest === 0) return `${formatNumber(hours, lang)} h`;
+  return `${formatNumber(hours, lang)} h ${String(rest).padStart(2, '0')} min`;
 }

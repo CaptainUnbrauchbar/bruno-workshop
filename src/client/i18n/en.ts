@@ -5,6 +5,7 @@
 import type { MaterialKey } from '../../shared/filaments';
 import { formatNumber, plural } from '../../shared/i18n/core';
 import { ADMIN_PIN_MIN, FILE_RETENTION_DAYS, PIN_MAX, PIN_MIN } from '../../shared/jobs';
+import { PRINTER_SNAPSHOT_VERSION } from '../../shared/printer';
 
 const common = {
   loading: 'Loading …',
@@ -47,6 +48,7 @@ const nav = {
   users: 'Users',
   more: 'More',
   inventory: 'Inventory',
+  printer: 'Printer',
   newItem: 'New item',
 };
 
@@ -353,8 +355,6 @@ const bridge = {
     token: 'Token refused',
     unreachable: 'Unreachable',
   },
-  /** Label of the status light in the navigation. */
-  short: 'Bridge',
   statusLabel: (status: string) => `Printer bridge: ${status}`,
   errors: {
     network: 'The bridge cannot be reached.',
@@ -367,6 +367,8 @@ const bridge = {
         : 'Something other than the bridge answered.',
     http: (status: number) => `The bridge reported an error (HTTP ${status}).`,
     unknown: 'The connection test failed.',
+    unsupportedVersion: (version: string) =>
+      `The bridge speaks a newer version of the printer data (version ${version}); this app reads version ${PRINTER_SNAPSHOT_VERSION}.`,
   },
   hints: {
     network:
@@ -379,7 +381,99 @@ const bridge = {
     adminToken: 'Use the admin token, not the token of the panel or the slicer.',
     address: 'Check the address: it should point to the bridge itself.',
     serverMessage: (message: string) => `The bridge says: ${message}`,
+    updateApp:
+      'Update the app (reload it); if that does not help, an app version that reads it is still to come.',
   },
+};
+
+const printer = {
+  title: 'Printer',
+  state: {
+    idle: 'Idle',
+    preparing: 'Preparing',
+    printing: 'Printing',
+    paused: 'Paused',
+    finished: 'Finished',
+    failed: 'Failed',
+    unknown: 'Unknown',
+  },
+  /** Marker next to the title when no real printer stands behind the values. */
+  sourceMarker: { simulation: 'Simulated', replay: 'Replay' },
+  simulationNote:
+    'The bridge runs with simulated hardware (MOCK_HARDWARE): these values are made up, no printer stands behind them.',
+  replayNote: 'The bridge plays back recordings of the printer: these values are not live.',
+  unknown: 'unknown',
+  dash: '–',
+  percent: (value: string) => `${value}%`,
+  degrees: '°C',
+  heaterOff: '°C · off',
+  targetDegrees: (value: string) => `/ ${value} °C`,
+  since: (time: string) => `since ${time}`,
+  approx: (time: string) => `approx. ${time}`,
+  layers: (current: string, total: string) => `${current} / ${total}`,
+  noJob: 'No print on the printer',
+  noJobHint: 'A print shows here as soon as it starts.',
+  jobUnnamed: 'Print without a name',
+  plate: (n: string) => `Plate ${n}`,
+  progress: 'Progress',
+  remaining: 'Remaining',
+  finishAt: 'Done at',
+  started: 'Started',
+  layer: 'Layer',
+  nozzle: 'Nozzle',
+  bed: 'Bed',
+  chamber: 'Chamber',
+  usbIn: 'USB stick inserted',
+  usbOut: 'No USB stick – a print needs one',
+  doorOpen: 'Door open',
+  doorClosed: 'Door closed',
+  controlsLater: 'Pause, cancel and speed follow once the bridge offers them.',
+  camera: 'Camera',
+  cameraLater: 'The camera image comes later – the bridge does not offer it yet.',
+  ams: 'AMS',
+  amsUnit: (letter: string) => `AMS ${letter}`,
+  noAms: 'No AMS reported.',
+  humidity: (value: string) => `Humidity ${value}`,
+  humidityUnknown: 'Humidity unknown',
+  active: 'active',
+  slotEmpty: 'Empty',
+  slotUnknown: 'Unknown',
+  noSpool: 'no spool',
+  filamentUnknown: 'Unknown filament',
+  color: (hex: string) => `Colour ${hex}`,
+  colorUnknown: 'Colour unknown',
+  remain: (percent: string) => `${percent} left`,
+  remainUnknown: 'Remaining unknown',
+  remainNoTag: 'Remaining unknown (no RFID tag)',
+  external: 'External',
+  externalNotReported: 'not reported',
+  details: 'Plate and printer',
+  plateState: { clear: 'Plate clear', occupied: 'Plate occupied', unknown: 'Plate unknown' },
+  plateHint: {
+    clear: 'Someone confirmed the plate is empty.',
+    occupied: 'A print is on the plate, or was – someone has to clear it.',
+    unknown: 'The bridge does not know what is on the plate (after a restart, for example).',
+  },
+  plateType: 'Plate type',
+  plateTypeUnset: 'not set',
+  firmware: 'Firmware',
+  firmwareOf: (name: string) => `Firmware ${name}`,
+  lastReport: 'Last report',
+  noReport: 'none yet',
+  source: 'Source',
+  sourceName: { printer: 'Printer', simulation: 'Simulation', replay: 'Replay' },
+  updated: 'Updated',
+  notSetUpTitle: 'The bridge is not set up on this device',
+  notSetUpText:
+    'The printer is reached through the bridge on the home server. Enter its address and your admin token once on this device.',
+  setUp: 'Set up the bridge',
+  toSettings: 'Bridge settings',
+  loading: 'Asking the bridge …',
+  stale: (time: string) => `The bridge does not answer – these are the values from ${time}.`,
+  printerAway: (time: string) =>
+    `The bridge has not reached the printer since ${time}. These are the last values it knows.`,
+  printerAwayNoSince: 'The bridge cannot reach the printer. These are the last values it knows.',
+  printerAwayShort: 'Printer: not reachable from the bridge',
 };
 
 const maintenance = {
@@ -1380,6 +1474,7 @@ export const en = {
   push,
   tokens,
   bridge,
+  printer,
   maintenance,
   users,
   queue,

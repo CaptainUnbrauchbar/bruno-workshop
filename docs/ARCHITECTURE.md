@@ -328,17 +328,39 @@ they need it. Read the section of the area you change; keep it current in the sa
   `kind`: `network` (no answer: offline, not in the VPN, CORS because the app's origin is not in the bridge's
   `APP_ORIGINS`, an invalid certificate – the browser does not tell them apart), `timeout`, `unauthorized` (401),
   `forbidden` (403), `http` (another error of the bridge, its message kept) or `invalid_response` (something else
-  answered). `describeBridgeError` makes the bilingual texts with hints (VPN, `APP_ORIGINS` with the app's
-  origin, certificate, token). The shapes the client reads are zod schemas in `src/shared/bridge.ts` (minimal:
-  error body and `GET /api/health`); the client checks answers with small guards that a unit test compares with
-  those schemas. The connection test and the status light use `GET /api/health`, cheap and token-checked, but it
-  accepts every kind of bridge token (admin, panel, slicer), so it cannot tell a wrong kind apart yet. The
-  **status light** (`useBridgeStatus` in `client/api/bridgeQueries.ts`, a health check every 60 s, key
-  `['bridge', 'health', revision]`) shows connected / not set up / token refused / unreachable: at the foot of
-  the rail (desktop, a link to `/more#bridge`) and in the settings; on the phone the “More” tab gets a red dot
-  while the bridge is set up but unreachable. It moves to the printer's navigation entry once the printer view
-  exists. The printer snapshot (`GET /api/printer`) is being defined in the bridge; the printer view will add its
-  schema to `src/shared/bridge.ts` and a call to `bridgeApi`.
+  answered), `unsupported_version` (a contract of a newer version than the app reads). `describeBridgeError`
+  makes the bilingual texts with hints (VPN, `APP_ORIGINS` with the app's origin, certificate, token, updating
+  the app). The shapes the client reads are zod schemas in `src/shared/bridge.ts` (error body,
+  `GET /api/health`, the printer snapshot); the client checks answers with hand-written guards (zod stays out of
+  the bundle) that a unit test compares with those schemas. The connection test in the settings uses
+  `GET /api/health`, cheap and token-checked, but it accepts every kind of bridge token (admin, panel, slicer), so
+  it cannot tell a wrong kind apart; the printer snapshot can (the slicer's token gets 403).
+- **Printer view (admins, read-only, AP-14):** `/admin/printer` (`pages/PrinterPage.tsx`, a lazy chunk;
+  `components/printer/`) shows the bridge's **printer snapshot** (`GET /api/printer`, tokens admin and panel):
+  connection and state, the job (progress, layers, time left, an estimated finish from `generated_at` plus the
+  remaining minutes), nozzle / bed / chamber, the AMS slots as spools in their colour (slot names A1 … as on the
+  printer, the colour also as text, remaining amount, the active slot), the external spool, the plate
+  (clear / occupied / unknown, since when, type), firmware, USB stick and door when known, and a placeholder for the
+  camera. Layout of the design “Werkbank”: two columns on the desktop, one on the phone with the camera last until
+  it shows a picture. **Contract:** `PrinterSnapshotSchema` in `src/shared/bridge.ts` mirrors `PrinterSnapshot` of
+  the bridge (`bonzai-backend`, `src/shared/printer.ts`) by hand; its fixed values (states, sources, plate
+  states, colour pattern, `PRINTER_SNAPSHOT_VERSION`) are in the zod-free `src/shared/printer.ts`, which the
+  client's guard imports. Every unknown value is `null` and shows as “unknown”, never as 0 (`client/lib/printer.ts`,
+  DOM-free, makes the texts); unknown fields are ignored; a snapshot with another `schema_version` is not read at
+  all (`parsePrinterSnapshot` → `unsupported_version`, the page says the bridge speaks a newer version and offers
+  a reload). **Polling** (no WebSocket yet; key `['bridge', 'printer', revision]`, `useBridgePrinter` in
+  `client/api/bridgeQueries.ts`, decided by `printerPollInterval`): the page every 5 s while visible and every
+  60 s in a hidden tab; 15 s while the bridge does not answer or cannot reach the printer; 60 s for an answer the
+  app cannot read; none after a refused token (new settings start a new query). A failed call keeps the last
+  snapshot: the page shows it under a notice with its time. States without a snapshot: not set up (a link to
+  More › Printer), asking, and the error with its hints, a retry and the settings link; a `source` other than
+  `printer` gets a “Simulated” / “Replay” marker. No controls (pause, stop, speed, light, plate confirmation):
+  the bridge has no routes for them yet. **Navigation:** admins have a printer entry (rail and tab bar; on the
+  phone the users moved to “More” to keep five tabs). It carries the status of the bridge and the printer
+  (`usePrinterNav`, `navPrinter`): the same snapshot query every 30 s while visible (nothing in a hidden tab), the
+  status from it once asked and from the health check (every 60 s) before; in the rail a light with the progress
+  while a print runs, on the tab a dot while something runs or something is wrong (bridge unreachable, token
+  refused, printer unreachable, paused, failed). The page header shows the status light, a link to the settings.
 - **PWA and offline:** `vite-plugin-pwa` (`generateSW`, `registerType: 'prompt'`, active in the build only;
   `UpdatePrompt` shows new versions). The app shell is precached. `GET /api/jobs|admin/jobs` NetworkFirst
   (cache `api-data`); photos of jobs and spool photos CacheFirst (`api-images`, only `.webp/.jpg`, no STL).
@@ -387,7 +409,8 @@ docs/                   DEPLOY.md (Cloudflare, phone, updates, coming from two a
                         English UI, sample data)
 public/                 icon.svg, PWA icons (`npm run pwa-assets`), push-sw.js (push in the service worker)
 src/shared/             schemas.ts, jobs.ts, permissions.ts, filaments.ts, format.ts, bridge.ts (what the
-                        client reads of the bridge's API), i18n/ (core, appNames, instance,
+                        client reads of the bridge's API), printer.ts (fixed values of the printer snapshot,
+                        without zod), i18n/ (core, appNames, instance,
                         api/ – the catalog of the Worker), inventory/ (schemas, categories, filament, stock,
                         price, spools, images, limits, format)
 src/worker/             index.ts, env.ts, lib/ (auth, session, pin, errors, openapi, webpush, background,
@@ -400,12 +423,13 @@ src/worker/             index.ts, env.ts, lib/ (auth, session, pin, errors, open
 src/client/             main.tsx, App.tsx (routes), index.css (Tailwind component classes), api/ (client,
                         queries, bridge + bridgeQueries (the bridge, admins), inventory/: client, queries, useQuantityActions), i18n/ (store, index, en,
                         de), lib/ (DOM-free logic: jobs, jobForm, filament, model, access, pinRules,
-                        offlineAdmin, bridge (settings of the bridge), inventory/: search, itemForm,
+                        offlineAdmin, bridge (settings of the bridge), printer (texts and polling of the printer
+                        view), inventory/: search, itemForm,
                         categoryForm, categoryName, attributes, locations, scan, labels, labelContent,
                         routes, importPreview, photo,
                         useInventoryAccess; plus format,
                         three (lazy), push, image, theme, toast, online, cn), components/ (inventory/ for the
-                        section), pages/ (inventory/)
+                        section, printer/ for the printer view), pages/ (inventory/)
 test/unit/              Unit tests for src/shared/ (also i18n-core), pin/session, scripts/accent.ts +
                         app-config.ts and (in client/) the DOM-free client logic (catalogs from messages.ts)
 test/unit/inventory/    Unit tests of src/shared/inventory/, fixtures.ts (starter categories, sample items)

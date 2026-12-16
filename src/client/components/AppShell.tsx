@@ -1,8 +1,8 @@
 // Frame of the app: the dark tab bar at the bottom (phone), the dark rail on the left (desktop), toasts, scroll restoration,
 // update and offline notices. The navigation depends on the role and the permissions; without a sign-in it goes to
-// the login. Pages for admins (lib/access.ts) show a notice to everybody else instead of the page. Admins see the
-// status light of the bridge at the foot of the rail; on the phone the “More” tab carries a red dot while the
-// bridge is set up but cannot be reached (until the printer gets its own entry, which will carry the status).
+// the login. Pages for admins (lib/access.ts) show a notice to everybody else instead of the page. The admins'
+// printer entry carries the status of the bridge and the printer (lib/printer.ts, `navPrinter`): a light and the
+// progress in the rail, a dot on the phone's tab while something runs or something is wrong.
 
 import {
   Ellipsis,
@@ -18,21 +18,21 @@ import { useEffect } from 'react';
 import { Link, Navigate, Outlet, ScrollRestoration, useLocation } from 'react-router';
 import { canReadInventory } from '../../shared/permissions';
 import type { SessionUser } from '../../shared/schemas';
-import type { BridgeStatus } from '../api/bridge';
-import { useBridgeStatus } from '../api/bridgeQueries';
+import { usePrinterNav } from '../api/bridgeQueries';
 import { useAllJobs, useAuthStatus, useMyJobs } from '../api/queries';
 import { canOpen } from '../lib/access';
 import { cn } from '../lib/cn';
+import { navPrinter, type NavPrinter } from '../lib/printer';
 import { inventoryListUrl, isInventoryPath } from '../lib/inventory/routes';
 import { syncPush } from '../lib/push';
 import { preloadInventory } from '../pages/inventory/lazy';
 import { AdminOnlyNotice } from './AdminOnlyNotice';
 import { AppLogo } from './AppLogo';
-import { BridgeStatusLight } from './BridgeStatusLight';
 import { OfflineBanner, UpdatePrompt } from './AppBanners';
-import { useT } from '../i18n';
+import { useLanguage, useT } from '../i18n';
 import { appName } from '../lib/appConfig';
-import { Shelf } from './icons';
+import { Printer3D, Shelf } from './icons';
+import { MachineLight } from './printer/MachineLight';
 import { Toaster } from './Toaster';
 
 interface NavItem {
@@ -44,17 +44,17 @@ interface NavItem {
   match: (pathname: string) => boolean;
   /** Number on the icon (waiting jobs, for example). */
   badge?: number;
-  /** A small red dot on the icon: something there needs a look (the bridge cannot be reached). */
-  alert?: string;
+  /** The printer's entry: status light and progress. */
+  printer?: NavPrinter;
+  /** Only in the rail of the desktop (the phone's tab bar has room for five). */
+  desktopOnly?: boolean;
 }
-
-/** Set up, but the bridge does not answer or refuses the token. */
-const bridgeTrouble = (status: BridgeStatus) => status === 'unreachable' || status === 'token';
 
 const isMine = (p: string) => p === '/' || (p.startsWith('/job/') && !p.startsWith('/job/new'));
 
-function useNavItems(user: SessionUser, bridge: BridgeStatus): NavItem[] {
+function useNavItems(user: SessionUser): NavItem[] {
   const t = useT();
+  const lang = useLanguage();
   const isAdmin = user.role === 'admin';
   const { data: mine } = useMyJobs();
   const { data: all } = useAllJobs(isAdmin);
@@ -62,12 +62,13 @@ function useNavItems(user: SessionUser, bridge: BridgeStatus): NavItem[] {
   const readyForPickup = mine?.jobs.filter((j) => j.status === 'done' || j.unread_count > 0).length ?? 0;
   const waiting = all ? all.queues['3d'].waiting + all.queues.paper.waiting : 0;
 
+  // Friends never ask the bridge: without settings (admins only) the queries stay off.
+  const { status: bridge, snapshot } = usePrinterNav();
   const more: NavItem = {
     to: '/more',
     label: t.nav.more,
     icon: Ellipsis,
     match: (p) => p.startsWith('/more'),
-    alert: bridgeTrouble(bridge) ? t.bridge.statusLabel(t.bridge.status[bridge]) : undefined,
   };
   // Leads back to the search and filters last used; for admins the section has its own tabs (SectionNav).
   const inventory: NavItem = {
@@ -85,7 +86,7 @@ function useNavItems(user: SessionUser, bridge: BridgeStatus): NavItem[] {
       more,
     ];
   }
-  // Five entries: that is what still fits the tab bar of a phone.
+  // Five entries on the phone: that is what still fits its tab bar; the users are under “More” there.
   return [
     {
       to: '/admin',
@@ -96,6 +97,14 @@ function useNavItems(user: SessionUser, bridge: BridgeStatus): NavItem[] {
       badge: waiting,
     },
     {
+      to: '/admin/printer',
+      label: t.nav.printer,
+      icon: Printer3D,
+      match: (p) => p.startsWith('/admin/printer'),
+      printer: navPrinter(bridge, snapshot, t, lang),
+    },
+    inventory,
+    {
       to: '/',
       label: t.nav.mine,
       longLabel: t.nav.myJobs,
@@ -103,8 +112,13 @@ function useNavItems(user: SessionUser, bridge: BridgeStatus): NavItem[] {
       match: isMine,
       badge: readyForPickup,
     },
-    inventory,
-    { to: '/admin/users', label: t.nav.users, icon: Users, match: (p) => p.startsWith('/admin/users') },
+    {
+      to: '/admin/users',
+      label: t.nav.users,
+      icon: Users,
+      match: (p) => p.startsWith('/admin/users'),
+      desktopOnly: true,
+    },
     more,
   ];
 }
@@ -134,7 +148,8 @@ function BottomNav({ items, pathname }: { items: NavItem[]; pathname: string }) 
         className="mx-auto grid h-nav max-w-md"
         style={{ gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))` }}
       >
-        {items.map(({ to, label, icon: Icon, match, badge, alert }) => {
+        {items.map(({ to, label, icon: Icon, match, badge, printer }) => {
+          const dot = printer?.notable ? printer : undefined;
           const active = match(pathname);
           // “New” (friends) is the one accent square of the bar.
           const isNew = to === '/job/new';
@@ -159,15 +174,16 @@ function BottomNav({ items, pathname }: { items: NavItem[]; pathname: string }) 
                 >
                   <Icon className="size-5" aria-hidden />
                   <CountBadge count={badge} className="absolute -top-0.5 left-[calc(50%+6px)]" />
-                  {alert && (
-                    <span
-                      className="absolute top-0.5 left-[calc(50%+7px)] size-2 rounded-full bg-rail-bad"
-                      title={alert}
+                  {dot && (
+                    <MachineLight
+                      light={dot.light}
+                      rail
+                      className="absolute top-0 left-[calc(50%+6px)] gap-0"
                     />
                   )}
                 </span>
                 <span className="max-w-full truncate px-1">{label}</span>
-                {alert && <span className="sr-only">{alert}</span>}
+                {printer && <span className="sr-only">{printer.label}</span>}
               </Link>
             </li>
           );
@@ -177,17 +193,7 @@ function BottomNav({ items, pathname }: { items: NavItem[]; pathname: string }) 
   );
 }
 
-function Sidebar({
-  items,
-  pathname,
-  user,
-  bridge,
-}: {
-  items: NavItem[];
-  pathname: string;
-  user: SessionUser;
-  bridge: BridgeStatus;
-}) {
+function Sidebar({ items, pathname, user }: { items: NavItem[]; pathname: string; user: SessionUser }) {
   const t = useT();
   return (
     <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col gap-6 bg-rail px-4 py-6 text-rail-ink lg:flex print:hidden">
@@ -205,7 +211,7 @@ function Sidebar({
         <ul className="flex flex-col gap-0.5 pl-3">
           {items
             .filter((item) => item.to !== '/job/new')
-            .map(({ to, label, longLabel, icon: Icon, match, badge }) => {
+            .map(({ to, label, longLabel, icon: Icon, match, badge, printer }) => {
               const active = match(pathname);
               return (
                 <li key={label}>
@@ -222,26 +228,23 @@ function Sidebar({
                     <Icon className="size-5" aria-hidden />
                     <span className="flex-1">{longLabel ?? label}</span>
                     <CountBadge count={badge} />
+                    {printer && (
+                      <span title={printer.label} className="flex items-center">
+                        <MachineLight light={printer.light} rail className="text-xs tracking-normal">
+                          {printer.progress}
+                        </MachineLight>
+                        <span className="sr-only">{printer.label}</span>
+                      </span>
+                    )}
                   </Link>
                 </li>
               );
             })}
         </ul>
       </nav>
-      {user.role === 'admin' && (
-        <Link
-          to="/more#bridge"
-          className="mt-auto flex min-h-10 items-center rounded-lg px-2 hover:bg-rail-2"
-        >
-          <BridgeStatusLight status={bridge} rail prefix={t.bridge.short} />
-        </Link>
-      )}
       <Link
         to="/more"
-        className={cn(
-          user.role !== 'admin' && 'mt-auto',
-          'flex min-h-13 items-center gap-3 rounded-lg border-t border-rail-2 px-2 pt-3 hover:bg-rail-2',
-        )}
+        className="mt-auto flex min-h-13 items-center gap-3 rounded-lg border-t border-rail-2 px-2 pt-3 hover:bg-rail-2"
       >
         <span className="figure flex size-9 items-center justify-center rounded-full bg-rail-2 font-semibold">
           {user.name.slice(0, 1).toUpperCase()}
@@ -260,8 +263,7 @@ function Sidebar({
 
 function SignedInShell({ user }: { user: SessionUser }) {
   const { pathname } = useLocation();
-  const { status: bridge } = useBridgeStatus();
-  const items = useNavItems(user, bridge);
+  const items = useNavItems(user);
   // Assign an existing push subscription of this device to the signed-in person (never asks for permission).
   useEffect(() => {
     void syncPush().catch(() => undefined);
@@ -278,12 +280,12 @@ function SignedInShell({ user }: { user: SessionUser }) {
   }, [isAdmin]);
   return (
     <div className="min-h-dvh lg:pl-64 print:min-h-0 print:pl-0">
-      <Sidebar items={items} pathname={pathname} user={user} bridge={bridge} />
+      <Sidebar items={items} pathname={pathname} user={user} />
       <OfflineBanner />
       <main className="pb-[calc(var(--spacing-nav)+env(safe-area-inset-bottom))] lg:pb-0 print:pb-0">
         {canOpen(user, pathname) ? <Outlet /> : <AdminOnlyNotice />}
       </main>
-      <BottomNav items={items} pathname={pathname} />
+      <BottomNav items={items.filter((item) => !item.desktopOnly)} pathname={pathname} />
       <div className="print:hidden">
         <Toaster />
       </div>
