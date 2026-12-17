@@ -9,6 +9,8 @@ import {
 import {
   bridgeActionErrorMessage,
   canConfirmPlate,
+  cancelDialogTexts,
+  cancelToast,
   describeQueueDecision,
   failureReasonText,
   filamentSlotDisplay,
@@ -550,18 +552,60 @@ describe('jobActions & supportsPreflightCheck', () => {
     expect(jobActions(parallelJobChecked, 1, EN, true).checkPreflight).toBeNull();
   });
 
-  it('only allows cancel on active jobs and disables it once cancel_requested is true', () => {
+  it('only allows cancel on active jobs', () => {
     for (const status of ['UPLOADING', 'STARTING', 'PRINTING', 'PAUSED'] as const) {
       const active = jobActions(makeJob({ status, queue_position: null, cancel_requested: false }), 0, EN);
-      expect(active.cancel).toEqual({ enabled: true, reason: null });
+      expect(active.cancel).toEqual({ enabled: true, reason: null, resendStop: false });
       expect(active.release).toBeNull();
       expect(active.hold).toBeNull();
       expect(active.delete).toBeNull();
       expect(active.requeue).toBeNull();
-
-      const cancelling = jobActions(makeJob({ status, queue_position: null, cancel_requested: true }), 0, EN);
-      expect(cancelling.cancel).toEqual({ enabled: false, reason: EN.bridgeQueue.reasons.cancelRequested });
     }
+  });
+
+  it('keeps cancel enabled as "send stop again" while a starting, printing or paused job is stopping', () => {
+    for (const status of ['STARTING', 'PRINTING', 'PAUSED'] as const) {
+      const stopping = jobActions(makeJob({ status, queue_position: null, cancel_requested: true }), 0, EN);
+      expect(stopping.cancel).toEqual({ enabled: true, reason: null, resendStop: true });
+    }
+    // A cancelled upload ends at once on the bridge: nothing to send again.
+    const upload = jobActions(
+      makeJob({ status: 'UPLOADING', queue_position: null, cancel_requested: true }),
+      0,
+      EN,
+    );
+    expect(upload.cancel).toEqual({
+      enabled: false,
+      reason: EN.bridgeQueue.reasons.cancelRequested,
+      resendStop: false,
+    });
+    expect(EN.bridgeQueue.actions.stopAgain).toBe('Send stop again');
+    expect(DE.bridgeQueue.actions.stopAgain).toBe('Stopp erneut senden');
+  });
+
+  it('says plainly what a cancel does: an upload is cancelled, a print is stopped on the printer now', () => {
+    const name = 'bracket.gcode.3mf';
+    const upload = cancelDialogTexts({ filename: name, status: 'UPLOADING', cancel_requested: false }, EN);
+    expect(upload).toEqual({
+      title: EN.bridgeQueue.confirmCancel.uploadTitle,
+      text: EN.bridgeQueue.confirmCancel.uploadText(name),
+      submit: EN.bridgeQueue.confirmCancel.uploadSubmit,
+    });
+    for (const status of ['STARTING', 'PRINTING', 'PAUSED'] as const) {
+      const print = cancelDialogTexts({ filename: name, status, cancel_requested: false }, DE);
+      expect(print.title).toBe(DE.bridgeQueue.confirmCancel.printTitle);
+      expect(print.text).toBe(DE.bridgeQueue.confirmCancel.printText(name));
+      expect(print.submit).toBe(DE.bridgeQueue.confirmCancel.printSubmit);
+      const again = cancelDialogTexts({ filename: name, status, cancel_requested: true }, EN);
+      expect(again.submit).toBe(EN.bridgeQueue.confirmCancel.againSubmit);
+      expect(again.text).toContain(name);
+    }
+    expect(EN.bridgeQueue.confirmCancel.printText(name)).toMatch(/stops the print on the printer right away/);
+    expect(DE.bridgeQueue.confirmCancel.printText(name)).toMatch(/stoppt den Druck sofort am Drucker/);
+
+    expect(cancelToast({ status: 'CANCELLED' }, EN)).toBe(EN.bridgeQueue.toasts.cancelled);
+    expect(cancelToast({ status: 'PRINTING' }, EN)).toBe(EN.bridgeQueue.toasts.stopSent);
+    expect(cancelToast({ status: 'PAUSED' }, DE)).toBe(DE.bridgeQueue.toasts.stopSent);
   });
 
   it('allows requeue and delete on ended jobs', () => {

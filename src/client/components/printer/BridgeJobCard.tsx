@@ -86,6 +86,7 @@ export function BridgeJobCard({
 
   const disabledHint =
     releaseDisabledReason || (actions.cancel && !actions.cancel.enabled && actions.cancel.reason) || null;
+  const stopPending = actions.cancel?.resendStop === true;
 
   return (
     <article
@@ -242,7 +243,7 @@ export function BridgeJobCard({
               title={actions.cancel.reason ?? undefined}
               onClick={() => onCancel(job)}
             >
-              {q.actions.cancel}
+              {stopPending ? q.actions.stopAgain : q.actions.cancel}
             </button>
           )}
           {actions.requeue && (
@@ -297,6 +298,7 @@ export function BridgeJobCard({
           )}
         </div>
 
+        {stopPending && <p className="m-0 text-xs font-medium text-warn">{q.reasons.stopPending}</p>}
         {disabledHint && <p className="muted m-0 text-xs">{disabledHint}</p>}
       </div>
     </article>

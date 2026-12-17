@@ -10,7 +10,13 @@ import { BridgeError, describeBridgeError } from '../../api/bridge';
 import { useBridgeQueue, useBridgeQueueActions } from '../../api/bridgeQueries';
 import { useT } from '../../i18n';
 import type { BridgeSettings } from '../../lib/bridge';
-import { bridgeActionErrorMessage, partitionBridgeJobs, plateTypeLabel } from '../../lib/bridgeQueue';
+import {
+  bridgeActionErrorMessage,
+  cancelDialogTexts,
+  cancelToast,
+  partitionBridgeJobs,
+  plateTypeLabel,
+} from '../../lib/bridgeQueue';
 import { formatClock, formatNumber } from '../../lib/format';
 import { toast } from '../../lib/toast';
 import { ConfirmDialog } from '../ConfirmDialog';
@@ -95,8 +101,8 @@ export function BridgeQueueView({ settings, revision, snapshot, active }: Bridge
     const id = cancelTarget.id;
     setBusyJobId(id);
     try {
-      await actions.cancelJob.mutateAsync(id);
-      toast.success(q.toasts.cancelled);
+      const result = await actions.cancelJob.mutateAsync(id);
+      toast.success(cancelToast(result, t));
       setCancelTarget(null);
     } catch (err) {
       toast.error(bridgeActionErrorMessage(err, t, window.location.origin));
@@ -167,6 +173,7 @@ export function BridgeQueueView({ settings, revision, snapshot, active }: Bridge
 
   const { plate, decision, jobs } = queue.data;
   const { active: activeJob, queued, ended } = partitionBridgeJobs(jobs);
+  const cancelTexts = cancelTarget ? cancelDialogTexts(cancelTarget, t) : null;
   const updatedClock = queue.dataUpdatedAt ? formatClock(new Date(queue.dataUpdatedAt).toISOString()) : null;
 
   return (
@@ -298,9 +305,9 @@ export function BridgeQueueView({ settings, revision, snapshot, active }: Bridge
 
       <ConfirmDialog
         open={cancelTarget !== null}
-        title={q.confirmCancelTitle}
-        message={cancelTarget ? q.confirmCancelText(cancelTarget.filename) : ''}
-        confirmLabel={q.confirmCancelSubmit}
+        title={cancelTexts?.title ?? ''}
+        message={cancelTexts?.text ?? ''}
+        confirmLabel={cancelTexts?.submit ?? ''}
         tone="danger"
         pending={actions.cancelJob.isPending}
         onConfirm={() => void confirmCancel()}

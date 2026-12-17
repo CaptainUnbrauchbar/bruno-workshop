@@ -564,6 +564,7 @@ const bridgeQueue = {
     release: 'Freigeben',
     hold: 'Zurückhalten',
     cancel: 'Abbrechen',
+    stopAgain: 'Stopp erneut senden',
     requeue: 'Erneut einreihen',
     delete: 'Löschen',
     moveUp: 'Nach oben',
@@ -574,20 +575,33 @@ const bridgeQueue = {
     preflightPending: 'Vorabprüfung noch nicht bestanden.',
     preflightBlocked: 'Vorabprüfung blockiert.',
     cancelRequested: 'Abbruch angefordert – wartet auf Stopp des Druckers.',
+    stopPending:
+      'Stopp gesendet – wartet auf die Bestätigung des Druckers. Druckt er weiter, sende den Stopp erneut.',
     alreadyFirst: 'Schon ganz oben in der Warteschlange.',
     alreadyLast: 'Schon ganz unten in der Warteschlange.',
   },
-  confirmCancelTitle: 'Aktiven Druck abbrechen?',
-  confirmCancelText: (name: string) =>
-    `„${name}“ abbrechen? Ein Upload stoppt sofort; ein laufender Druck wird zum Abbruch vorgemerkt.`,
-  confirmCancelSubmit: 'Job abbrechen',
+  confirmCancel: {
+    uploadTitle: 'Upload abbrechen?',
+    uploadText: (name: string) =>
+      `„${name}“ abbrechen? Der Upload zum Drucker stoppt und der Job endet als abgebrochen. Gedruckt wurde noch nichts.`,
+    uploadSubmit: 'Job abbrechen',
+    printTitle: 'Druck stoppen?',
+    printText: (name: string) =>
+      `„${name}“ abbrechen? Die Bridge stoppt den Druck sofort am Drucker. Das lässt sich nicht rückgängig machen.`,
+    printSubmit: 'Druck stoppen',
+    againTitle: 'Stopp erneut senden?',
+    againText: (name: string) =>
+      `Der Drucker hat den Stopp von „${name}“ noch nicht bestätigt. Die Bridge sendet den Stopp erneut an den Drucker.`,
+    againSubmit: 'Stopp erneut senden',
+  },
   confirmDeleteTitle: 'Job löschen?',
   confirmDeleteText: (name: string) => `„${name}“ samt gespeicherter Datei von der Bridge löschen?`,
   confirmDeleteSubmit: 'Job löschen',
   toasts: {
     released: 'Job freigegeben. Die Bridge startet, sobald die Platte frei ist.',
     held: 'Job zurückgehalten.',
-    cancelled: 'Abbruch gesendet.',
+    cancelled: 'Job abgebrochen.',
+    stopSent: 'Stopp an den Drucker gesendet. Der Job endet, sobald der Drucker gestoppt hat.',
     requeued: 'Erneut zurückgehalten eingereiht.',
     deleted: 'Job gelöscht.',
     moved: 'Reihenfolge aktualisiert.',

@@ -312,10 +312,18 @@ export function canConfirmPlate(
 
 // --- Job actions per state -------------------------------------------------------------------------------------
 
+export interface CancelAvailability extends ActionAvailability {
+  /**
+   * A cancel was asked for and the printer has not stopped yet: cancelling again sends `stop` to the printer again
+   * (the bridge keeps the cancel noted when the stop failed, 503/504).
+   */
+  resendStop: boolean;
+}
+
 export interface JobActionState {
   release: ActionAvailability | null;
   hold: ActionAvailability | null;
-  cancel: ActionAvailability | null;
+  cancel: CancelAvailability | null;
   moveUp: ActionAvailability | null;
   moveDown: ActionAvailability | null;
   requeue: ActionAvailability | null;
@@ -350,12 +358,14 @@ export function jobActions(
   };
 
   if (isBridgeJobActive(job.status)) {
-    return {
-      ...none,
-      cancel: job.cancel_requested
-        ? { enabled: false, reason: t.bridgeQueue.reasons.cancelRequested }
-        : { enabled: true, reason: null },
-    };
+    // A cancelled upload ends at once; a print being stopped may need the stop again (it failed, or never arrived).
+    if (job.cancel_requested && job.status === 'UPLOADING') {
+      return {
+        ...none,
+        cancel: { enabled: false, reason: t.bridgeQueue.reasons.cancelRequested, resendStop: false },
+      };
+    }
+    return { ...none, cancel: { enabled: true, reason: null, resendStop: job.cancel_requested } };
   }
 
   if (job.status === 'QUEUED') {
@@ -395,6 +405,37 @@ export function jobActions(
     requeue: { enabled: true, reason: null },
     delete: { enabled: true, reason: null },
   };
+}
+
+// --- Cancel ----------------------------------------------------------------------------------------------------
+
+export interface CancelDialogTexts {
+  title: string;
+  text: string;
+  submit: string;
+}
+
+/**
+ * What the cancel dialog says: an upload is only cancelled (nothing was printed); a starting, printing or paused job
+ * is stopped on the printer right away; a stop that was asked for already is sent again.
+ */
+export function cancelDialogTexts(
+  job: Pick<BridgeJob, 'filename' | 'status' | 'cancel_requested'>,
+  t: Messages,
+) {
+  const c = t.bridgeQueue.confirmCancel;
+  if (job.status === 'UPLOADING') {
+    return { title: c.uploadTitle, text: c.uploadText(job.filename), submit: c.uploadSubmit };
+  }
+  if (job.cancel_requested) {
+    return { title: c.againTitle, text: c.againText(job.filename), submit: c.againSubmit };
+  }
+  return { title: c.printTitle, text: c.printText(job.filename), submit: c.printSubmit };
+}
+
+/** The toast after a cancel: the job ended already (an upload), or the stop was sent and the printer must confirm. */
+export function cancelToast(result: Pick<BridgeJob, 'status'>, t: Messages): string {
+  return result.status === 'CANCELLED' ? t.bridgeQueue.toasts.cancelled : t.bridgeQueue.toasts.stopSent;
 }
 
 // --- Formatting & error helpers --------------------------------------------------------------------------------
