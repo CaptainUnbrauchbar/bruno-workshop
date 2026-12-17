@@ -163,7 +163,7 @@ export function ScanPage() {
       <InventoryHeader subtitle={t.scan.subtitle} />
       <div className="grid items-start gap-4 px-3 pb-6 lg:grid-cols-[minmax(0,3fr)_minmax(18rem,2fr)] lg:gap-6 lg:px-6">
         <div className="space-y-4">
-          <div className="relative aspect-square overflow-hidden bg-[#0e1110] sm:aspect-[4/3]">
+          <div className="relative aspect-square overflow-hidden bg-[#141416] sm:aspect-[4/3]">
             <video
               ref={videoRef}
               className={cn('size-full object-cover', status.state === 'unavailable' && 'hidden')}
@@ -259,7 +259,7 @@ function ManualEntry({ onOpen }: { onOpen: (path: string) => void }) {
         <Hash className="size-5 text-accent-ink" aria-hidden />
         {t.scan.enterNumber}
       </label>
-      <div role="radiogroup" aria-label={t.scan.kind} className="grid grid-cols-2 gap-0.5 bg-sunk p-[3px]">
+      <div role="radiogroup" aria-label={t.scan.kind} className="grid grid-cols-2 gap-0.5 seg p-[3px]">
         {(['item', 'location'] as const).map((k) => (
           <button
             key={k}
@@ -267,7 +267,7 @@ function ManualEntry({ onOpen }: { onOpen: (path: string) => void }) {
             role="radio"
             aria-checked={kind === k}
             onClick={() => setKind(k)}
-            className={cn('btn btn-sm min-h-12', kind === k ? 'bg-ink text-surface' : 'text-ink-2')}
+            className={cn('btn btn-sm min-h-12', kind === k ? 'seg-item-active' : 'seg-item')}
           >
             {k === 'item' ? t.scan.item : t.scan.location}
           </button>

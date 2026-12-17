@@ -42,7 +42,7 @@ function CountsCard({ counts }: { counts: InventoryCounts }) {
       {cells.map(([label, value]) => (
         <div key={label} className="bg-white p-3 dark:bg-stone-900">
           <dt className="muted text-xs">{label}</dt>
-          <dd className="text-2xl font-bold tabular-nums">{formatNumber(value)}</dd>
+          <dd className="figure text-2xl font-bold">{formatNumber(value)}</dd>
         </div>
       ))}
     </dl>

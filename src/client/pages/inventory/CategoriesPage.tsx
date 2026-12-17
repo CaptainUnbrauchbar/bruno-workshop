@@ -76,7 +76,7 @@ export function CategoriesPage() {
       <InventoryHeader subtitle={list.data ? t.categories.count(entries.length) : undefined} />
       <div className="space-y-6 px-3 pb-8 lg:px-6">
         <div className="space-y-3">
-          <Link to="/categories/new" className="btn btn-ink">
+          <Link to="/categories/new" className="btn btn-secondary">
             {t.categories.new}
           </Link>
           <p className="muted max-w-3xl px-1 text-sm">{t.categories.intro}</p>

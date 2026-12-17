@@ -58,18 +58,10 @@ export function PushSettings({ isAdmin }: { isAdmin: boolean }) {
             aria-label={t.push.switchLabel}
             disabled={busy}
             onClick={() => void toggle()}
-            className={cn(
-              'relative inline-flex h-8 w-14 shrink-0 items-center transition',
-              on ? 'bg-accent' : 'bg-stone-300 dark:bg-stone-700',
-            )}
+            className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center"
           >
-            <span
-              className={cn(
-                'inline-flex size-6 items-center justify-center bg-white transition',
-                on ? 'translate-x-7' : 'translate-x-1',
-              )}
-            >
-              {busy && <LoaderCircle className="size-4 animate-spin text-stone-500" aria-hidden />}
+            <span className={cn('toggle', on && 'toggle-on')} aria-hidden>
+              <span>{busy && <LoaderCircle className="size-3 animate-spin text-stone-500" />}</span>
             </span>
           </button>
         )}

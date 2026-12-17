@@ -45,7 +45,9 @@ export function PageHeader({ title, subtitle, back, actions, sticky = true, clas
     >
       {back && <BackButton fallback={back} />}
       <div className={cn('min-w-0 flex-1', !back && 'pl-2 lg:pl-0')}>
-        <h1 className="truncate text-[1.375rem] leading-tight font-bold lg:text-2xl">{title}</h1>
+        <h1 className="truncate text-[1.375rem] leading-tight font-semibold tracking-[-0.01em] lg:text-2xl">
+          {title}
+        </h1>
         {/* Pages of the main navigation (no back button) keep the line even without a subtitle or while it
             loads: their titles then stand at the same height on every page. */}
         {subtitle ? (

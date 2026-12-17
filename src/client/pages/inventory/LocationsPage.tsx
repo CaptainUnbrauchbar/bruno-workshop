@@ -23,7 +23,7 @@ export function LocationsPage() {
       <title>{`${t.locationsPage.tab} · ${appName()}`}</title>
       <InventoryHeader subtitle={locations ? t.locationsPage.count(locations.length) : undefined} />
       <div className="space-y-3 px-3 pb-6 lg:px-6">
-        <button type="button" className="btn btn-ink" onClick={() => setCreating(true)}>
+        <button type="button" className="btn btn-secondary" onClick={() => setCreating(true)}>
           {t.locationsPage.new}
         </button>
         {isPending ? (
@@ -35,7 +35,7 @@ export function LocationsPage() {
             icon={MapPinPlus}
             title={t.locationsPage.emptyTitle}
             action={
-              <button type="button" className="btn btn-ink" onClick={() => setCreating(true)}>
+              <button type="button" className="btn btn-secondary" onClick={() => setCreating(true)}>
                 {t.locationsPage.emptyAction}
               </button>
             }

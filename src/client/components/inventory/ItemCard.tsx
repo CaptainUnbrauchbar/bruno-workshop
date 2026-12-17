@@ -28,12 +28,12 @@ export const ItemCard = memo(function ItemCard({
   const t = useT();
   return (
     <article
-      className={cn('card flex flex-col', selected && 'ring-2 ring-accent')}
+      className={cn('card flex flex-col', selected && 'ring-[1.5px] ring-mark')}
       aria-current={selected ? 'true' : undefined}
     >
       <Link
         to={{ pathname: `/item/${item.id}`, search }}
-        className={cn('flex flex-1 gap-3 p-3 hover:bg-sunk/50', readOnly ? '' : 'pb-2')}
+        className={cn('flex flex-1 gap-3 p-3 hover:bg-raised', readOnly ? '' : 'pb-2')}
       >
         <ItemThumb item={item} className="size-14" />
         <div className="min-w-0 flex-1">

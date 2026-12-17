@@ -1,4 +1,6 @@
-// The one face of the design (docs/DESIGN.md in the umbrella repo), served by the app itself.
+// The two faces of the design (docs/DESIGN.md in the umbrella repo), served by the app itself: Inter for the
+// interface, JetBrains Mono for figures, codes and states.
+import '@fontsource-variable/inter';
 import '@fontsource-variable/jetbrains-mono';
 import './index.css';
 import './lib/theme';

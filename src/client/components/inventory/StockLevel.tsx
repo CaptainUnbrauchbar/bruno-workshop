@@ -34,7 +34,7 @@ export function StockLevelGauge({ level, size = 'sm' }: { level: StockLevel; siz
             className={cn(
               'rounded-sm',
               size === 'lg' ? 'w-2.5' : 'w-1.5',
-              n <= FILLED[level] ? BAR_CLASSES[level] : 'bg-stone-300 dark:bg-stone-700',
+              n <= FILLED[level] ? BAR_CLASSES[level] : 'bg-track',
             )}
             style={{ height: `${(size === 'lg' ? 0.6 : 0.45) + n * (size === 'lg' ? 0.35 : 0.25)}rem` }}
           />

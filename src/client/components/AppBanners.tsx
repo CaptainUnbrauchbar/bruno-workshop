@@ -23,7 +23,7 @@ export function UpdatePrompt() {
   return (
     <div
       role="status"
-      className="fixed inset-x-3 top-3 z-50 flex items-center gap-3 rounded-2xl bg-stone-900 py-2 pr-2 pl-4 text-white shadow-lg lg:right-6 lg:left-auto lg:w-96 print:hidden dark:bg-stone-100 dark:text-stone-900"
+      className="fixed inset-x-3 top-3 z-50 flex items-center gap-3 rounded-card bg-stone-900 py-2 pr-2 pl-4 text-white shadow-pop lg:right-6 lg:left-auto lg:w-96 print:hidden dark:bg-stone-100 dark:text-stone-900"
     >
       <span className="min-w-0 flex-1 text-sm font-medium">{t.app.updateAvailable}</span>
       <button type="button" className="btn btn-sm btn-primary" onClick={() => void updateServiceWorker(true)}>

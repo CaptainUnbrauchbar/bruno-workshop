@@ -8,14 +8,13 @@ interface EmptyStateProps {
   action?: ReactNode;
 }
 
+/** A dashed box (radius 8) with a muted icon, one line in ink and one hint, optionally a button. */
 export function EmptyState({ icon: Icon, title, children, action }: EmptyStateProps) {
   return (
-    <div className="flex flex-col items-center px-6 py-14 text-center">
-      <div className="mb-4 flex size-16 items-center justify-center rounded-2xl bg-stone-200 dark:bg-stone-800">
-        <Icon className="size-8 text-stone-500 dark:text-stone-400" aria-hidden />
-      </div>
-      <h2 className="text-lg font-semibold">{title}</h2>
-      {children && <div className="muted mt-1 max-w-sm text-sm">{children}</div>}
+    <div className="flex flex-col items-center rounded-card border border-dashed border-line-strong px-6 py-12 text-center">
+      <Icon className="mb-3 size-6 text-muted" aria-hidden />
+      <h2 className="text-[15px] font-medium">{title}</h2>
+      {children && <div className="muted mt-1 max-w-sm text-[13px]">{children}</div>}
       {action && <div className="mt-5">{action}</div>}
     </div>
   );

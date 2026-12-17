@@ -132,11 +132,11 @@ export const JobCard = memo(function JobCard({
 
   if (job.status === 'picked_up' || job.status === 'rejected') {
     return (
-      <article className={cn('card overflow-hidden', selected && 'ring-2 ring-accent')}>
+      <article className={cn('card overflow-hidden', selected && 'ring-2 ring-mark')}>
         <Link
           to={to}
           aria-current={selected ? 'true' : undefined}
-          className="flex min-h-15 items-center gap-3 px-4 py-2.5 hover:bg-sunk/50"
+          className="flex min-h-15 items-center gap-3 px-4 py-2.5 hover:bg-raised"
         >
           <span className="flex min-w-0 flex-1 flex-col gap-1">
             <span className="truncate font-medium">{job.title}</span>
@@ -153,10 +153,10 @@ export const JobCard = memo(function JobCard({
   return (
     <article
       className={cn(
-        'ticket relative transition-colors hover:border-line-strong has-[a:focus-visible]:ring-2 has-[a:focus-visible]:ring-accent',
-        job.status === 'printing' && 'border-[color-mix(in_oklab,var(--accent)_45%,var(--line))]',
-        job.status === 'done' && 'border-ok/60',
-        selected && 'ring-2 ring-accent',
+        'ticket relative transition-colors hover:border-line-strong has-[a:focus-visible]:ring-2 has-[a:focus-visible]:ring-focus',
+        // The live card: a mark border and an accent-soft column.
+        job.status === 'printing' && 'ticket-live hover:border-mark',
+        selected && 'ring-2 ring-mark',
       )}
     >
       <TicketStub job={job} queues={queues} />
@@ -192,7 +192,7 @@ export const JobCard = memo(function JobCard({
               )}
               <DueLabel job={job} />
               {job.unread_count > 0 ? (
-                <span className="inline-flex items-center gap-1 bg-accent-soft px-2 py-0.5 font-semibold text-accent-ink">
+                <span className="inline-flex items-center gap-1 rounded-control bg-accent-soft px-2 py-0.5 font-semibold text-accent-ink">
                   <MessageSquare className="size-3.5" aria-hidden />
                   {t.jobs.newMessages(job.unread_count)}
                 </span>

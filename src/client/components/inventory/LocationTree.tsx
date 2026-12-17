@@ -28,7 +28,7 @@ export function LocationTree({ locations, totals }: LocationTreeProps) {
               <li key={location.id}>
                 <Link
                   to={`/location/${location.id}`}
-                  className="flex min-h-14 items-center gap-3 py-2 pr-3 hover:bg-sunk/50"
+                  className="flex min-h-14 items-center gap-3 py-2 pr-3 hover:bg-raised"
                   style={{ paddingLeft: `${0.75 + location.depth * 1.5}rem` }}
                 >
                   <MapPin

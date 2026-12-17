@@ -30,7 +30,7 @@ function QueueArt() {
       {([null, 1, 2] as const).map((place, index) => (
         <div
           key={index}
-          className="ticket"
+          className={cn('ticket', place === null && 'ticket-live')}
           style={{ marginLeft: `${index * 1.75}rem`, marginRight: `${(2 - index) * 1.75}rem` }}
         >
           <div className={cn('ticket-stub', place === null && 'gap-1.5')}>
@@ -50,8 +50,8 @@ function QueueArt() {
           </div>
           <div className="flex flex-1 flex-col justify-center gap-2.5 px-4 py-3">
             <StatusLight status={place === null ? 'printing' : 'queued'} />
-            <span className="h-2.5 w-4/5 bg-line" />
-            <span className="h-2 w-1/2 bg-sunk" />
+            <span className="h-2.5 w-4/5 rounded-xs bg-line" />
+            <span className="h-2 w-1/2 rounded-xs bg-sunk" />
           </div>
         </div>
       ))}
@@ -142,7 +142,9 @@ export function LoginPage() {
 
       <main className="flex flex-1 items-center justify-center px-4 py-8 lg:px-12">
         <div className="w-full max-w-sm">
-          <h1 className="mb-6 text-[1.75rem] leading-tight font-semibold">{t.login.title}</h1>
+          <h1 className="mb-6 text-[1.75rem] leading-tight font-semibold tracking-[-0.01em]">
+            {t.login.title}
+          </h1>
           {status.data?.setup_required ? (
             <div role="alert" className="card space-y-2 p-5">
               <p className="font-semibold">{t.login.setupTitle}</p>

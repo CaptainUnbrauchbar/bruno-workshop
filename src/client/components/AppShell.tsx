@@ -111,7 +111,7 @@ function CountBadge({ count, className }: { count: number | undefined; className
   return (
     <span
       className={cn(
-        'figure min-w-5 bg-accent px-1.5 text-center text-[11px] leading-5 font-bold text-white',
+        'figure min-w-5 rounded-control bg-accent px-1.5 text-center text-[11px] leading-5 font-bold text-white',
         className,
       )}
     >
@@ -144,16 +144,16 @@ function BottomNav({ items, pathname }: { items: NavItem[]; pathname: string }) 
                 className={cn(
                   'relative flex h-full flex-col items-center justify-center gap-1 text-xs',
                   active || isNew ? 'text-rail-ink' : 'text-rail-muted hover:text-rail-ink',
-                  active && 'font-bold',
+                  active && 'font-semibold',
                   active &&
                     !isNew &&
-                    "before:absolute before:inset-x-[22%] before:top-0 before:h-0.5 before:bg-accent before:content-['']",
+                    "before:absolute before:inset-x-[22%] before:top-0 before:h-[3px] before:bg-rail-mark before:content-['']",
                 )}
               >
                 {isNew && (
                   <span
                     aria-hidden
-                    className="flex h-7 w-[52px] items-center justify-center bg-accent text-lg leading-none font-bold text-white"
+                    className="flex h-7 w-[52px] items-center justify-center rounded-control bg-accent text-lg leading-none font-bold text-white"
                   >
                     +
                   </span>
@@ -196,11 +196,11 @@ function Sidebar({ items, pathname, user }: { items: NavItem[]; pathname: string
                     to={to}
                     aria-current={active ? 'page' : undefined}
                     className={cn(
-                      // The current entry is bold, with the accent `>` of a text menu before it.
-                      "flex min-h-11 items-center gap-2 px-3 text-[15px] before:w-[1ch] before:content-['>']",
+                      // The current entry is bold on rail-2, with a bar of the rail's mark at its left edge.
+                      "relative flex min-h-10 items-center gap-2 overflow-hidden rounded-control px-4 text-[15px] before:absolute before:inset-y-0 before:left-0 before:w-[3px] before:content-['']",
                       active
-                        ? 'bg-rail-2 font-bold text-rail-ink before:text-accent'
-                        : 'text-rail-muted before:text-transparent hover:bg-rail-2 hover:text-rail-ink',
+                        ? 'bg-rail-2 font-semibold text-rail-ink before:bg-rail-mark'
+                        : 'text-rail-muted hover:bg-rail-2 hover:text-rail-ink',
                     )}
                   >
                     <span className="flex-1">{longLabel ?? label}</span>
@@ -221,9 +221,9 @@ function Sidebar({ items, pathname, user }: { items: NavItem[]; pathname: string
       </nav>
       <Link
         to="/more"
-        className="mt-auto flex min-h-13 items-center gap-3 rounded-lg border-t border-rail-2 px-2 pt-3 hover:bg-rail-2"
+        className="mt-auto flex min-h-13 items-center gap-3 rounded-control border-t border-rail-2 px-2 pt-3 hover:bg-rail-2"
       >
-        <span className="figure flex size-9 items-center justify-center rounded-full bg-rail-2 font-semibold">
+        <span className="flex size-9 items-center justify-center rounded-full bg-rail-2 font-semibold">
           {user.name.slice(0, 1).toUpperCase()}
         </span>
         <span className="min-w-0 flex-1">

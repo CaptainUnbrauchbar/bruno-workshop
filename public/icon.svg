@@ -1,5 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect width="512" height="512" fill="#ca3500"/>
-  <!-- The logo mark of the design "Konsole": three layer lines of a print, the top one still growing. -->
-  <path d="M144 344h224M144 264h224M184 184h144" fill="none" stroke="#fff" stroke-width="42" stroke-linecap="square"/>
+  <rect width="512" height="512" fill="#00786f" rx="112"/>
+  <!-- The logo mark of the design: three layer lines of a print, the top one still growing (radius and round ends
+       of the OrcaSlicer look). -->
+  <path d="M144 344h224M144 264h224M184 184h144" fill="none" stroke="#fff" stroke-width="42" stroke-linecap="round"/>
 </svg>

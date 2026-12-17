@@ -76,7 +76,7 @@ function QuantityForm({ item, onClose, onSet, onAdjust }: Omit<QuantitySheetProp
       <div
         role="radiogroup"
         aria-label={t.quantity.modeLabel}
-        className="grid grid-cols-2 gap-0.5 bg-sunk p-[3px]"
+        className="grid grid-cols-2 gap-0.5 seg p-[3px]"
       >
         {(
           [
@@ -90,10 +90,7 @@ function QuantityForm({ item, onClose, onSet, onAdjust }: Omit<QuantitySheetProp
             role="radio"
             aria-checked={mode === m}
             onClick={() => switchMode(m)}
-            className={cn(
-              'btn btn-sm min-h-12',
-              mode === m ? 'bg-ink text-surface' : 'text-stone-600 dark:text-stone-400',
-            )}
+            className={cn('btn btn-sm min-h-12', mode === m ? 'seg-item-active' : 'seg-item')}
           >
             {label}
           </button>

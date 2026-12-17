@@ -68,8 +68,8 @@ function JobGroup({
   return (
     <section className="space-y-2">
       {title && (
-        <div className="flex items-center gap-2.5 border-b-2 border-ink px-1 pb-1.5">
-          <h2 className="flex flex-1 items-center gap-2 text-lg font-semibold">{title}</h2>
+        <div className="flex items-center gap-2.5 px-1 pb-1.5">
+          <h2 className="flex flex-1 items-center gap-2 text-[15px] font-semibold">{title}</h2>
           {meta && <span className="figure muted text-xs">{meta}</span>}
         </div>
       )}
@@ -182,12 +182,12 @@ export function AdminQueuePage() {
           <div
             role="radiogroup"
             aria-label={t.queue.printer}
-            className="relative grid grid-cols-3 gap-0.5 bg-sunk p-[3px]"
+            className="relative grid grid-cols-3 gap-0.5 seg p-[3px]"
           >
-            {/* One inverted box under the chosen printer that slides over to the next choice. */}
+            {/* One accent box under the chosen printer that slides over to the next choice. */}
             <span
               aria-hidden
-              className="absolute inset-y-[3px] left-[3px] bg-ink motion-safe:transition-transform motion-safe:duration-300 motion-safe:ease-out"
+              className="absolute inset-y-[3px] left-[3px] rounded-control bg-accent motion-safe:transition-transform motion-safe:duration-300 motion-safe:ease-out"
               style={{
                 width: `calc((100% - 10px) / ${PRINTER_TABS.length})`,
                 transform: `translateX(calc(${PRINTER_TABS.indexOf(printer)} * (100% + 2px)))`,
@@ -205,11 +205,11 @@ export function AdminQueuePage() {
                   onClick={() => update({ printer: value })}
                   className={cn(
                     'btn btn-sm relative min-h-11 px-2',
-                    active ? 'text-surface' : 'text-ink-2 hover:text-ink',
+                    active ? 'font-semibold text-white' : 'text-ink-2 hover:text-ink',
                   )}
                 >
                   <span className="truncate">{value === 'all' ? t.queue.all : t.api.printer[value]}</span>
-                  {count > 0 && <span className="text-xs tabular-nums opacity-70">{count}</span>}
+                  {count > 0 && <span className="figure text-xs opacity-70">{count}</span>}
                 </button>
               );
             })}
@@ -229,7 +229,7 @@ export function AdminQueuePage() {
                 onClick={() => update({ status: value })}
               >
                 {t.jobs.filter[value]}
-                <span className="text-xs tabular-nums opacity-70">{counts[value]}</span>
+                <span className="figure text-xs opacity-70">{counts[value]}</span>
               </button>
             ))}
           </div>

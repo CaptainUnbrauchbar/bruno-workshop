@@ -26,7 +26,7 @@ function SourceNotice({ snapshot }: { snapshot: PrinterSnapshot }) {
   if (snapshot.source === 'printer') return null;
   return (
     <div
-      className="flex flex-col gap-1 border border-warn/40 bg-warn-soft px-4 py-3 sm:flex-row sm:items-center sm:gap-3"
+      className="flex flex-col gap-1 rounded-field border border-warn/40 bg-warn-soft px-4 py-3 sm:flex-row sm:items-center sm:gap-3"
       role="note"
     >
       <span className="led shrink-0 text-warn">{t.printer.sourceMarker[snapshot.source]}</span>
@@ -43,8 +43,8 @@ function Notice({ tone, children }: { tone: 'bad' | 'warn'; children: ReactNode 
       role="status"
       className={
         tone === 'bad'
-          ? 'border border-bad/40 bg-bad-soft px-4 py-3 text-sm text-ink'
-          : 'border border-warn/40 bg-warn-soft px-4 py-3 text-sm text-ink'
+          ? 'rounded-field border border-bad/40 bg-bad-soft px-4 py-3 text-sm text-ink'
+          : 'rounded-field border border-warn/40 bg-warn-soft px-4 py-3 text-sm text-ink'
       }
     >
       {children}
@@ -188,7 +188,7 @@ export function PrinterPage() {
             )}
             <Link
               to={SETTINGS_LINK}
-              className="flex min-h-11 items-center rounded-lg px-2 hover:bg-sunk"
+              className="flex min-h-11 items-center rounded-lg px-2 hover:bg-raised"
               aria-label={`${t.bridge.statusLabel(t.bridge.status[status])} – ${t.printer.toSettings}`}
             >
               <BridgeStatusLight status={status} />
