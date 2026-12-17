@@ -8,7 +8,7 @@
 // in an error, a log line or a query key.
 
 import type { Language } from '../../shared/i18n/core';
-import type { BridgeErrorResponse, BridgeHealth, PrinterSnapshot } from '../../shared/bridge';
+import type { BridgeErrorResponse, BridgeHealth, LiveTicket, PrinterSnapshot } from '../../shared/bridge';
 import {
   FILAMENT_COLOR_HEX,
   PLATE_STATES,
@@ -79,6 +79,17 @@ export function isBridgeHealth(value: unknown): value is BridgeHealth {
   if (typeof value !== 'object' || value === null) return false;
   const v = value as Partial<BridgeHealth>;
   return v.status === 'ok' && typeof v.version === 'string' && typeof v.mock_hardware === 'boolean';
+}
+
+export function isLiveTicket(value: unknown): value is LiveTicket {
+  if (typeof value !== 'object' || value === null) return false;
+  const v = value as Partial<LiveTicket>;
+  return (
+    typeof v.ticket === 'string' &&
+    v.ticket.length > 0 &&
+    typeof v.expires_at === 'string' &&
+    typeof v.expires_in_seconds === 'number'
+  );
 }
 
 // --- Guard of the printer snapshot: the zod schema of src/shared/bridge.ts by hand (zod stays out of the bundle);
@@ -279,6 +290,16 @@ export const bridgeApi = {
     options: Omit<BridgeRequestOptions<unknown>, 'guard' | 'method' | 'body'> = {},
   ): Promise<PrinterSnapshot> =>
     parsePrinterSnapshot(await bridgeRequest<unknown>(settings, '/api/printer', options)),
+  /** A single-use ticket for the live WebSocket (`GET /api/printer/live?ticket=…`); tokens admin and panel. */
+  liveTicket: (
+    settings: BridgeSettings,
+    options: Omit<BridgeRequestOptions<LiveTicket>, 'guard' | 'method' | 'body'> = {},
+  ) =>
+    bridgeRequest<LiveTicket>(settings, '/api/printer/live/ticket', {
+      ...options,
+      method: 'POST',
+      guard: isLiveTicket,
+    }),
 };
 
 export interface BridgeErrorText {

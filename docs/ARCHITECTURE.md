@@ -350,9 +350,20 @@ they need it. Read the section of the area you change; keep it current in the sa
   client's guard imports. Every unknown value is `null` and shows as “unknown”, never as 0 (`client/lib/printer.ts`,
   DOM-free, makes the texts); unknown fields are ignored; a snapshot with another `schema_version` is not read at
   all (`parsePrinterSnapshot` → `unsupported_version`, the page says the bridge speaks a newer version and offers
-  a reload). **Polling** (no WebSocket yet; key `['bridge', 'printer', revision]`, `useBridgePrinter` in
-  `client/api/bridgeQueries.ts`, decided by `printerPollInterval`): the page every 5 s while visible and every
-  60 s in a hidden tab; 15 s while the bridge does not answer or cannot reach the printer; 60 s for an answer the
+  a reload). **Live connection** (bridge step 1.10; `client/lib/printerLive.ts`, DOM-free, with the WebSocket
+  constructor and the ticket call injected; `useBridgePrinterLive` in `bridgeQueries.ts`): while the printer view
+  is visible the app fetches a single-use ticket (`POST /api/printer/live/ticket`, 30 s) with `bridgeRequest`, opens
+  `GET /api/printer/live?ticket=…` as a WebSocket (`ws(s)` from the bridge address, its path prefix kept) and writes
+  every `snapshot` message – the same guard as the REST answer (`parsePrinterSnapshot`) – into the query below; other
+  message types are ignored, a `heartbeat` only keeps the connection alive. 60 s without any message: dead, close and
+  reconnect. After any close or failed ticket call: a NEW ticket and a pause of 1, 2, 4 … 30 s (reset by a
+  connection that delivered a snapshot); close 1001 (the bridge stops): 2 s. A refused token (401/403) or a bridge
+  without the live API (404) ends the attempts until the settings change; a snapshot of another version or one that
+  does not fit does the same, and the REST call then shows the usual error. A hidden page closes the socket and a
+  visible one opens it again. The page header shows `[live]` or `[polling]`. **Polling** (the fallback, only while
+  the connection is not `live`, also for the navigation entry; key `['bridge', 'printer', revision]`,
+  `useBridgePrinter` in `client/api/bridgeQueries.ts`, decided by `printerPollInterval`): the page every 5 s while
+  visible and every 60 s in a hidden tab; 15 s while the bridge does not answer or cannot reach the printer; 60 s for an answer the
   app cannot read; none after a refused token (new settings start a new query). A failed call keeps the last
   snapshot: the page shows it under a notice with its time. States without a snapshot: not set up (a link to
   More › Printer), asking, and the error with its hints, a retry and the settings link; a `source` other than

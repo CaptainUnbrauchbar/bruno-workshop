@@ -38,6 +38,14 @@ export const BridgeHealthSchema = z.object({
 });
 export type BridgeHealth = z.infer<typeof BridgeHealthSchema>;
 
+/** `POST /api/printer/live/ticket`: a single-use ticket (30 s) that opens the WebSocket `GET /api/printer/live`. */
+export const LiveTicketSchema = z.object({
+  ticket: z.string().min(1),
+  expires_at: z.string().min(1),
+  expires_in_seconds: z.number().int().positive(),
+});
+export type LiveTicket = z.infer<typeof LiveTicketSchema>;
+
 // --- The printer snapshot (`GET /api/printer`, tokens admin and panel) ---
 //
 // What the bridge knows about the printer right now. Every value the bridge does not know is `null` – the app shows

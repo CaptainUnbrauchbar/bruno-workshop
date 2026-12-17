@@ -19,7 +19,7 @@ import type { Messages } from '../i18n';
 
 // --- Polling ---------------------------------------------------------------------------------------------------
 
-/** No WebSocket yet (bridge step 1.10): the snapshot is polled. */
+/** The fallback while the live WebSocket (lib/printerLive.ts) is not delivering: the snapshot is polled. */
 export const PRINTER_POLL_MS = {
   /** The printer view while it is visible. */
   page: 5_000,

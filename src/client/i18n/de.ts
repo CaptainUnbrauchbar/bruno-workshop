@@ -449,6 +449,12 @@ const printer = {
     'Den Drucker erreichst du über die Bridge auf dem Heimserver. Gib ihre Adresse und deinen Admin-Token einmal auf diesem Gerät ein.',
   setUp: 'Bridge einrichten',
   toSettings: 'Bridge-Einstellungen',
+  path: {
+    live: 'live',
+    polling: 'abfrage',
+    liveHint: 'Live-Verbindung zur Bridge: Änderungen kommen sofort an.',
+    pollingHint: 'Keine Live-Verbindung: Die App fragt die Bridge alle paar Sekunden.',
+  },
   loading: 'Frage die Bridge …',
   stale: (time: string) => `Die Bridge antwortet nicht – das sind die Werte von ${time}.`,
   printerAway: (time: string) =>
