@@ -10,9 +10,14 @@ import {
   bridgeActionErrorMessage,
   canConfirmPlate,
   describeQueueDecision,
+  failureReasonText,
   filamentSlotDisplay,
+  holdReasonText,
   isPlateType,
   jobActions,
+  jobStatusView,
+  outcomeView,
+  preflightView,
   jobDurationText,
   jobWeightText,
   partitionBridgeJobs,
@@ -32,7 +37,7 @@ import {
   type BridgeQueueOverview,
   type PrinterSnapshot,
 } from '../../../src/shared/bridge';
-import { BRIDGE_WAIT_REASONS, PLATE_TYPES } from '../../../src/shared/printer';
+import { BRIDGE_HOLD_REASONS, BRIDGE_WAIT_REASONS, PLATE_TYPES } from '../../../src/shared/printer';
 import { DE, EN } from './messages';
 
 const SETTINGS = { url: 'https://bridge.example.net', token: 'test-token-'.padEnd(43, 'x') };
@@ -221,22 +226,30 @@ describe('bridge queue & plate: schema and runtime guard agreement', () => {
       { ...BASE_JOB, status: 'FAILED', queue_position: null, failure_reason: 'print_failed', outcome: 'bad' },
     ],
     ['extra unknown field (forward compatible)', { ...BASE_JOB, future_field: true }],
-    ['unknown job status', { ...BASE_JOB, status: 'WARMING' }],
-    ['unknown preflight state', { ...BASE_JOB, preflight: 'ok' }],
+    ['unknown job status (newer bridge)', { ...BASE_JOB, status: 'WARMING' }],
+    ['empty job status', { ...BASE_JOB, status: '' }],
+    ['numeric job status', { ...BASE_JOB, status: 3 }],
+    ['unknown preflight state (newer bridge)', { ...BASE_JOB, preflight: 'ok' }],
     ['queue_position 0', { ...BASE_JOB, queue_position: 0 }],
-    ['invalid failure_reason', { ...BASE_JOB, failure_reason: 'exploded' }],
-    ['invalid outcome', { ...BASE_JOB, outcome: 'meh' }],
+    ['unknown failure_reason (newer bridge)', { ...BASE_JOB, failure_reason: 'exploded' }],
+    ['unknown outcome (newer bridge)', { ...BASE_JOB, outcome: 'meh' }],
+    ['hold_reason upload_failed', { ...BASE_JOB, hold_reason: 'upload_failed' }],
+    ['hold_reason null', { ...BASE_JOB, hold_reason: null }],
+    ['unknown hold_reason (newer bridge)', { ...BASE_JOB, hold_reason: 'cosmic_rays' }],
+    ['hold_reason not a string', { ...BASE_JOB, hold_reason: 1 }],
+    ['id 0', { ...BASE_JOB, id: 0 }],
+    ['negative weight', { ...BASE_JOB, weight_grams: -1 }],
     [
       'invalid color_hex lowercase',
       { ...BASE_JOB, filaments: [{ ...BASE_JOB.filaments[0]!, color_hex: '#ffffff' }] },
     ],
     ['invalid bbox length', { ...BASE_JOB, objects: [{ ...BASE_JOB.objects[0]!, bbox: [1, 2, 3] }] }],
     [
-      'invalid preflight_result phase',
+      'unknown preflight_result phase (newer bridge)',
       { ...BASE_JOB, preflight_result: { ...PREFLIGHT_PASSED, phase: 'upload' } },
     ],
     [
-      'invalid preflight_result blocker scope',
+      'unknown preflight_result blocker scope (newer bridge)',
       {
         ...BASE_JOB,
         preflight_result: { ...PREFLIGHT_BLOCKED, blockers: [{ code: 'x', scope: 'printer', message: 'm' }] },
@@ -257,7 +270,11 @@ describe('bridge queue & plate: schema and runtime guard agreement', () => {
   const overviewSamples: [string, unknown][] = [
     ['valid wait overview', OVERVIEW],
     ['valid start overview', { ...OVERVIEW, decision: { action: 'start', job_id: 1 } }],
-    ['invalid wait reason', { ...OVERVIEW, decision: { action: 'wait', reason: 'coffee_break' } }],
+    [
+      'unknown wait reason (newer bridge)',
+      { ...OVERVIEW, decision: { action: 'wait', reason: 'coffee_break' } },
+    ],
+    ['empty wait reason', { ...OVERVIEW, decision: { action: 'wait', reason: '' } }],
     ['start with job_id 0', { ...OVERVIEW, decision: { action: 'start', job_id: 0 } }],
     ['unknown decision action', { ...OVERVIEW, decision: { action: 'pause' } }],
     ['jobs not array', { ...OVERVIEW, jobs: {} }],
@@ -265,6 +282,77 @@ describe('bridge queue & plate: schema and runtime guard agreement', () => {
 
   it.each(overviewSamples)('overview guard agrees with zod schema: %s', (_name, sample) => {
     expect(isBridgeQueueOverview(sample)).toBe(BridgeQueueOverviewSchema.safeParse(sample).success);
+  });
+
+  it('reads a newer bridge with unknown statuses and reasons instead of refusing the whole queue', () => {
+    const newer = {
+      ...OVERVIEW,
+      decision: { action: 'wait', reason: 'coffee_break' },
+      jobs: [
+        { ...BASE_JOB, status: 'WARMING', failure_reason: 'exploded', hold_reason: 'cosmic_rays' },
+        { ...BASE_JOB, id: 2, preflight: 'stale', outcome: 'meh' },
+      ],
+    };
+    expect(isBridgeQueueOverview(newer)).toBe(true);
+    expect(BridgeQueueOverviewSchema.safeParse(newer).success).toBe(true);
+    // Strict where it protects: ids, numbers and times.
+    expect(isBridgeQueueOverview({ ...newer, jobs: [{ ...BASE_JOB, id: -3 }] })).toBe(false);
+    expect(isBridgeQueueOverview({ ...newer, jobs: [{ ...BASE_JOB, created_at: '' }] })).toBe(false);
+  });
+});
+
+describe('fallback texts for values a newer bridge adds', () => {
+  it('shows an unknown job status neutrally, with its raw value, and offers no actions', () => {
+    const job = makeJob({ status: 'WARMING', queue_position: null });
+    expect(jobStatusView('WARMING', EN)).toEqual({
+      light: { tone: 'muted', live: false },
+      label: EN.bridgeQueue.jobStatusUnknown('WARMING'),
+    });
+    expect(jobStatusView('WARMING', DE).label).toBe(DE.bridgeQueue.jobStatusUnknown('WARMING'));
+    expect(jobStatusView('PRINTING', EN)).toEqual({
+      light: { tone: 'accent', live: true },
+      label: EN.bridgeQueue.jobStatus.PRINTING,
+    });
+    expect(Object.values(jobActions(job, 0, EN)).every((action) => action === null)).toBe(true);
+    // Listed with the ended jobs, never as the active one.
+    const parts = partitionBridgeJobs([job]);
+    expect(parts.active).toBeNull();
+    expect(parts.ended.map((j) => j.id)).toEqual([job.id]);
+  });
+
+  it('labels unknown pre-flight states, failure reasons, outcomes and wait reasons', () => {
+    expect(preflightView('stale', EN).label).toBe(EN.bridgeQueue.preflightStatusUnknown);
+    expect(preflightView('stale', DE).label).toBe(DE.bridgeQueue.preflightStatusUnknown);
+    expect(preflightView('passed', EN).label).toBe(EN.bridgeQueue.preflightStatus.passed);
+    const stale = jobActions(makeJob({ preflight: 'stale' }), 1, EN);
+    expect(stale.release?.enabled).toBe(false);
+
+    expect(failureReasonText(null, EN)).toBeNull();
+    expect(failureReasonText('print_failed', DE)).toBe(DE.bridgeQueue.failureReason.print_failed);
+    expect(failureReasonText('exploded', EN)).toBe(EN.bridgeQueue.failureReasonUnknown);
+    expect(failureReasonText('exploded', DE)).toBe(DE.bridgeQueue.failureReasonUnknown);
+
+    expect(outcomeView(null, EN)).toBeNull();
+    expect(outcomeView('meh', EN)).toBeNull();
+    expect(outcomeView('good', DE)).toEqual({ good: true, text: DE.bridgeQueue.outcome.good });
+
+    const wait = describeQueueDecision({ action: 'wait', reason: 'coffee_break' }, [], EN);
+    expect(wait).toEqual({ light: { tone: 'muted', live: false }, text: EN.bridgeQueue.decisionWaitUnknown });
+    expect(describeQueueDecision({ action: 'wait', reason: 'coffee_break' }, [], DE).text).toBe(
+      DE.bridgeQueue.decisionWaitUnknown,
+    );
+  });
+
+  it('explains every hold reason in EN and DE, with a fallback and nothing for null or absent', () => {
+    for (const reason of BRIDGE_HOLD_REASONS) {
+      expect(holdReasonText(reason, EN)).toBe(EN.bridgeQueue.holdReason[reason]);
+      expect(holdReasonText(reason, DE)).toBe(DE.bridgeQueue.holdReason[reason]);
+      expect(EN.bridgeQueue.holdReason[reason]).not.toBe(DE.bridgeQueue.holdReason[reason]);
+    }
+    expect(holdReasonText('cosmic_rays', EN)).toBe(EN.bridgeQueue.holdReasonUnknown);
+    expect(holdReasonText('cosmic_rays', DE)).toBe(DE.bridgeQueue.holdReasonUnknown);
+    expect(holdReasonText(null, EN)).toBeNull();
+    expect(holdReasonText(undefined, EN)).toBeNull();
   });
 });
 

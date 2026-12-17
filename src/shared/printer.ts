@@ -75,6 +75,15 @@ export const BRIDGE_FAILURE_REASONS = [
 ] as const;
 export type BridgeFailureReason = (typeof BRIDGE_FAILURE_REASONS)[number];
 
+/** Why the bridge put a queued job back on hold after its start failed before the start command was sent. */
+export const BRIDGE_HOLD_REASONS = [
+  'upload_failed',
+  'preflight_blocked',
+  'mapping_changed',
+  'start_refused',
+] as const;
+export type BridgeHoldReason = (typeof BRIDGE_HOLD_REASONS)[number];
+
 export const BRIDGE_PREFLIGHT_PHASES = ['release', 'start'] as const;
 export type BridgePreflightPhase = (typeof BRIDGE_PREFLIGHT_PHASES)[number];
 

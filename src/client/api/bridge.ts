@@ -18,13 +18,6 @@ import type {
   PrinterSnapshot,
 } from '../../shared/bridge';
 import {
-  BRIDGE_FAILURE_REASONS,
-  BRIDGE_JOB_STATUSES,
-  BRIDGE_PREFLIGHT_PHASES,
-  BRIDGE_PREFLIGHT_SCOPES,
-  BRIDGE_PREFLIGHT_STATES,
-  BRIDGE_PRINT_OUTCOMES,
-  BRIDGE_WAIT_REASONS,
   FILAMENT_COLOR_HEX,
   PLATE_STATES,
   PRINTER_SNAPSHOT_VERSION,
@@ -202,6 +195,8 @@ const optional =
 const isNonNegativeNumber: Check = (value) => isNumber(value) && (value as number) >= 0;
 const isPositiveNumber: Check = (value) => isNumber(value) && (value as number) > 0;
 const isNonEmptyString: Check = (value) => typeof value === 'string' && value.length > 0;
+/** A status or reason of a list the bridge may extend (`OpenEnum` in shared/bridge.ts): any non-empty string. */
+const isOpenEnum = isNonEmptyString;
 
 const isBridgePlateStatusShape = shape({
   state: oneOf(PLATE_STATES),
@@ -234,7 +229,7 @@ const isBridgeJobObject = shape({
 
 const isPreflightMessage = shape({
   code: isString,
-  scope: oneOf(BRIDGE_PREFLIGHT_SCOPES),
+  scope: isOpenEnum,
   message: isString,
 });
 
@@ -250,7 +245,7 @@ const isPrintMapping = shape({
 });
 
 const isPreflightResult = shape({
-  phase: oneOf(BRIDGE_PREFLIGHT_PHASES),
+  phase: isOpenEnum,
   status: oneOf(['passed', 'blocked']),
   checked_at: isTime,
   blockers: arrayOf(isPreflightMessage),
@@ -263,13 +258,13 @@ const isBridgeJobShape = shape({
   request_id: nullable(isInt(1)),
   filename: isString,
   plate: isInt(1),
-  status: oneOf(BRIDGE_JOB_STATUSES),
+  status: isOpenEnum,
   queue_position: nullable(isInt(1)),
   on_hold: isBoolean,
-  preflight: oneOf(BRIDGE_PREFLIGHT_STATES),
+  preflight: isOpenEnum,
   cancel_requested: isBoolean,
-  failure_reason: nullable(oneOf(BRIDGE_FAILURE_REASONS)),
-  outcome: nullable(oneOf(BRIDGE_PRINT_OUTCOMES)),
+  failure_reason: nullable(isOpenEnum),
+  outcome: nullable(isOpenEnum),
   requeued_from: nullable(isInt(1)),
   has_thumbnail: isBoolean,
   estimated_time_s: nullable(isInt(0)),
@@ -286,6 +281,7 @@ const isBridgeJobShape = shape({
   started_at: nullable(isTime),
   finished_at: nullable(isTime),
   preflight_result: optional(nullable(isPreflightResult)),
+  hold_reason: optional(nullable(isOpenEnum)),
 });
 
 export function isBridgeJob(value: unknown): value is BridgeJob {
@@ -295,7 +291,7 @@ export function isBridgeJob(value: unknown): value is BridgeJob {
 const isBridgeQueueDecision: Check = (value) => {
   if (!isRecord(value)) return false;
   if (value.action === 'start') return isInt(1)(value.job_id);
-  if (value.action === 'wait') return oneOf(BRIDGE_WAIT_REASONS)(value.reason);
+  if (value.action === 'wait') return isOpenEnum(value.reason);
   return false;
 };
 

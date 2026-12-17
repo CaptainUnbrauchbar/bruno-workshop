@@ -12,15 +12,17 @@
 
 import { z } from 'zod';
 import {
-  BRIDGE_FAILURE_REASONS,
   BRIDGE_JOB_MOVES,
-  BRIDGE_JOB_STATUSES,
-  BRIDGE_PREFLIGHT_PHASES,
-  BRIDGE_PREFLIGHT_SCOPES,
-  BRIDGE_PREFLIGHT_STATES,
   BRIDGE_PRINT_OUTCOMES,
-  BRIDGE_WAIT_REASONS,
   FILAMENT_COLOR_HEX,
+  type BridgeFailureReason,
+  type BridgeHoldReason,
+  type BridgeJobStatus,
+  type BridgePreflightPhase,
+  type BridgePreflightScope,
+  type BridgePreflightState,
+  type BridgePrintOutcome,
+  type BridgeWaitReason,
   PLATE_STATES,
   PLATE_TYPES,
   PRINTER_SNAPSHOT_VERSION,
@@ -159,6 +161,17 @@ export const PrinterSnapshotSchema = z.object({
 export type PrinterSnapshot = z.infer<typeof PrinterSnapshotSchema>;
 
 // --- Machine queue & plate clearance (`GET /api/queue`, `/api/jobs/*`, `/api/plate*`; AP-22 / AP-26) ---
+//
+// The queue has no `schema_version`: the bridge may add statuses and reasons at any time. The lists in ./printer.ts
+// are the values this app knows; every status- or reason-like field accepts any string (`OpenEnum`) and the client
+// shows a value it does not know with a neutral fallback text instead of refusing the whole answer. Ids, numbers and
+// times stay strict.
+
+/** One of the known values, or a string a newer bridge sends (shown with a fallback text). */
+export type OpenEnum<T extends string> = T | (string & {});
+
+/** A string of a list the bridge may extend; the type keeps the known values for the compiler. */
+const openEnum = <T extends string>() => z.string().min(1) as unknown as z.ZodType<OpenEnum<T>>;
 
 export const PlateTypeSchema = z.enum(PLATE_TYPES);
 
@@ -191,7 +204,7 @@ export type BridgeJobObject = z.infer<typeof BridgeJobObjectSchema>;
 
 export const BridgePreflightMessageSchema = z.object({
   code: z.string(),
-  scope: z.enum(BRIDGE_PREFLIGHT_SCOPES),
+  scope: openEnum<BridgePreflightScope>(),
   message: z.string(),
 });
 export type BridgePreflightMessage = z.infer<typeof BridgePreflightMessageSchema>;
@@ -205,7 +218,7 @@ export type BridgePrintMapping = z.infer<typeof BridgePrintMappingSchema>;
 
 /** Detailed pre-flight result carried on jobs by the parallel backend PR (optional for backwards compatibility). */
 export const BridgePreflightResultSchema = z.object({
-  phase: z.enum(BRIDGE_PREFLIGHT_PHASES),
+  phase: openEnum<BridgePreflightPhase>(),
   status: z.enum(['passed', 'blocked']),
   checked_at: isoTime,
   blockers: z.array(BridgePreflightMessageSchema),
@@ -219,13 +232,13 @@ export const BridgeJobSchema = z.object({
   request_id: z.number().int().min(1).nullable(),
   filename: z.string(),
   plate: z.number().int().min(1),
-  status: z.enum(BRIDGE_JOB_STATUSES),
+  status: openEnum<BridgeJobStatus>(),
   queue_position: z.number().int().min(1).nullable(),
   on_hold: z.boolean(),
-  preflight: z.enum(BRIDGE_PREFLIGHT_STATES),
+  preflight: openEnum<BridgePreflightState>(),
   cancel_requested: z.boolean(),
-  failure_reason: z.enum(BRIDGE_FAILURE_REASONS).nullable(),
-  outcome: z.enum(BRIDGE_PRINT_OUTCOMES).nullable(),
+  failure_reason: openEnum<BridgeFailureReason>().nullable(),
+  outcome: openEnum<BridgePrintOutcome>().nullable(),
   requeued_from: z.number().int().min(1).nullable(),
   has_thumbnail: z.boolean(),
   estimated_time_s: z.number().int().min(0).nullable(),
@@ -243,12 +256,14 @@ export const BridgeJobSchema = z.object({
   finished_at: isoTime.nullable(),
   /** Absent on older bridges, `null` when not yet checked, object once evaluated. */
   preflight_result: BridgePreflightResultSchema.nullable().optional(),
+  /** Why the bridge put the job back on hold after a start that failed before the send; absent on older bridges. */
+  hold_reason: openEnum<BridgeHoldReason>().nullable().optional(),
 });
 export type BridgeJob = z.infer<typeof BridgeJobSchema>;
 
 export const BridgeQueueDecisionSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('start'), job_id: z.number().int().min(1) }),
-  z.object({ action: z.literal('wait'), reason: z.enum(BRIDGE_WAIT_REASONS) }),
+  z.object({ action: z.literal('wait'), reason: openEnum<BridgeWaitReason>() }),
 ]);
 export type BridgeQueueDecision = z.infer<typeof BridgeQueueDecisionSchema>;
 

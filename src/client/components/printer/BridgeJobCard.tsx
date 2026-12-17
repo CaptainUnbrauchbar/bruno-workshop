@@ -8,14 +8,17 @@ import type { BridgeJob } from '../../../shared/bridge';
 import { useLanguage, useT } from '../../i18n';
 import type { BridgeSettings } from '../../lib/bridge';
 import {
+  failureReasonText,
   filamentSlotDisplay,
+  holdReasonText,
   isBridgeJobActive,
-  JOB_STATUS_LIGHT,
   jobActions,
   jobDurationText,
+  jobStatusView,
   jobWeightText,
+  outcomeView,
   plateTypeLabel,
-  PREFLIGHT_LIGHT,
+  preflightView,
 } from '../../lib/bridgeQueue';
 import { cn } from '../../lib/cn';
 import { formatNumber } from '../../lib/format';
@@ -57,6 +60,11 @@ export function BridgeJobCard({
   const active = isBridgeJobActive(job.status);
   const actions = jobActions(job, queuedCount, t, preflightRouteMissing);
   const preflightResult = job.preflight_result ?? null;
+  const status = jobStatusView(job.status, t);
+  const preflight = preflightView(job.preflight, t);
+  const holdReason = job.status === 'QUEUED' && job.on_hold ? holdReasonText(job.hold_reason, t) : null;
+  const failure = failureReasonText(job.failure_reason, t);
+  const outcome = outcomeView(job.outcome, t);
   const mapping = preflightResult?.print_mapping ?? null;
 
   const duration = jobDurationText(job.estimated_time_s, lang);
@@ -103,16 +111,14 @@ export function BridgeJobCard({
 
         <div className="flex min-w-0 flex-1 flex-col gap-1.5">
           <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-            <MachineLight light={JOB_STATUS_LIGHT[job.status]}>{q.jobStatus[job.status]}</MachineLight>
+            <MachineLight light={status.light}>{status.label}</MachineLight>
             {job.status === 'QUEUED' && (
               <span className={cn('badge', job.on_hold ? 'badge-queued' : 'bg-accent-soft text-accent-ink')}>
                 {job.on_hold ? q.holdBadge : q.releasedBadge}
               </span>
             )}
             {job.status === 'QUEUED' && (
-              <MachineLight light={PREFLIGHT_LIGHT[job.preflight]}>
-                {q.preflightStatus[job.preflight]}
-              </MachineLight>
+              <MachineLight light={preflight.light}>{preflight.label}</MachineLight>
             )}
           </div>
 
@@ -121,6 +127,8 @@ export function BridgeJobCard({
           {facts.length > 0 && (
             <p className="figure muted m-0 text-xs leading-relaxed">{facts.join(' · ')}</p>
           )}
+
+          {holdReason && <p className="m-0 text-xs font-medium text-warn">{holdReason}</p>}
         </div>
       </div>
 
@@ -181,15 +189,11 @@ export function BridgeJobCard({
       )}
 
       {/* Failure reason & recorded print outcome */}
-      {(job.failure_reason || job.outcome) && (
+      {(failure || outcome) && (
         <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs">
-          {job.failure_reason && (
-            <span className="font-medium text-bad">{q.failureReason[job.failure_reason]}</span>
-          )}
-          {job.outcome && (
-            <span className={cn('font-medium', job.outcome === 'good' ? 'text-ok' : 'text-bad')}>
-              {q.outcome[job.outcome]}
-            </span>
+          {failure && <span className="font-medium text-bad">{failure}</span>}
+          {outcome && (
+            <span className={cn('font-medium', outcome.good ? 'text-ok' : 'text-bad')}>{outcome.text}</span>
           )}
         </div>
       )}

@@ -506,6 +506,7 @@ const bridgeQueue = {
     queue_empty: 'Wartet: Warteschlange leer',
     nothing_released: 'Wartet: kein Job freigegeben',
   },
+  decisionWaitUnknown: 'Wartet (aus einem Grund, den diese App noch nicht kennt)',
   sections: {
     active: 'Aktiv',
     queued: 'In der Warteschlange',
@@ -524,6 +525,7 @@ const bridgeQueue = {
     FAILED: 'fehlgeschlagen',
     CANCELLED: 'abgebrochen',
   },
+  jobStatusUnknown: (status: string) => `anderer Status (${status})`,
   holdBadge: 'zurückgehalten',
   releasedBadge: 'freigegeben',
   preflightStatus: {
@@ -531,6 +533,7 @@ const bridgeQueue = {
     passed: 'Prüfung bestanden',
     blocked: 'Prüfung blockiert',
   },
+  preflightStatusUnknown: 'Vorabprüfung: Stand unbekannt',
   failureReason: {
     upload_failed: 'Upload zum Drucker fehlgeschlagen',
     start_timeout: 'Drucker hat den Start nicht bestätigt',
@@ -538,6 +541,17 @@ const bridgeQueue = {
     printer_lost_print: 'Drucker meldet diesen Druck nicht mehr',
     bridge_restarted: 'Durch Neustart der Bridge unterbrochen',
   },
+  failureReasonUnknown: 'Ohne fertigen Druck beendet',
+  holdReason: {
+    upload_failed:
+      'Wieder zurückgehalten: Die Datei ist nicht beim Drucker angekommen. Es wurde nichts gestartet.',
+    preflight_blocked:
+      'Wieder zurückgehalten: Die Vorabprüfung direkt vor dem Start hat ein Problem gefunden (siehe unten).',
+    mapping_changed:
+      'Wieder zurückgehalten: Die Filamente liegen jetzt in anderen Slots als bei der Freigabe. Prüfe und gib erneut frei.',
+    start_refused: 'Wieder zurückgehalten: Die Bridge hat den Start abgelehnt. Es wurde nichts gestartet.',
+  },
+  holdReasonUnknown: 'Wieder zurückgehalten: Der Start hat nicht geklappt. Es wurde nichts gestartet.',
   outcome: {
     good: 'Gelungen',
     bad: 'Fehlgeschlagen',

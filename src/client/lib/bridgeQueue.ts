@@ -12,14 +12,38 @@ import type {
 import { formatMinutes } from '../../shared/format';
 import { formatNumber, type Language } from '../../shared/i18n/core';
 import {
+  BRIDGE_FAILURE_REASONS,
+  BRIDGE_HOLD_REASONS,
+  BRIDGE_JOB_STATUSES,
+  BRIDGE_PREFLIGHT_STATES,
+  BRIDGE_PRINT_OUTCOMES,
+  BRIDGE_WAIT_REASONS,
   PLATE_TYPES,
   type BridgeJobStatus,
   type BridgePreflightState,
+  type BridgeWaitReason,
   type PlateType,
 } from '../../shared/printer';
 import { BridgeError, describeBridgeError } from '../api/bridge';
 import type { Messages } from '../i18n';
 import { isWorking, slotName, type Light } from './printer';
+
+// --- Known values -----------------------------------------------------------------------------------------------
+//
+// The bridge may add statuses and reasons (`OpenEnum` in shared/bridge.ts): these guards tell the values this app
+// knows apart, and everything below shows any other value with a neutral fallback.
+
+function knownValues<T extends string>(values: readonly T[]): (value: string) => value is T {
+  const set: ReadonlySet<string> = new Set(values);
+  return (value): value is T => set.has(value);
+}
+
+export const isKnownJobStatus = knownValues(BRIDGE_JOB_STATUSES);
+export const isKnownPreflightState = knownValues(BRIDGE_PREFLIGHT_STATES);
+export const isKnownWaitReason = knownValues(BRIDGE_WAIT_REASONS);
+const isKnownFailureReason = knownValues(BRIDGE_FAILURE_REASONS);
+const isKnownHoldReason = knownValues(BRIDGE_HOLD_REASONS);
+const isKnownOutcome = knownValues(BRIDGE_PRINT_OUTCOMES);
 
 // --- Polling ---------------------------------------------------------------------------------------------------
 
@@ -107,21 +131,21 @@ export function filamentSlotDisplay(
 
 // --- Job status, lights & partitioning -------------------------------------------------------------------------
 
-export const ACTIVE_BRIDGE_STATUSES: ReadonlySet<BridgeJobStatus> = new Set([
+export const ACTIVE_BRIDGE_STATUSES: ReadonlySet<string> = new Set<BridgeJobStatus>([
   'UPLOADING',
   'STARTING',
   'PRINTING',
   'PAUSED',
 ]);
 
-export const ENDED_BRIDGE_STATUSES: ReadonlySet<BridgeJobStatus> = new Set([
+export const ENDED_BRIDGE_STATUSES: ReadonlySet<string> = new Set<BridgeJobStatus>([
   'COMPLETED',
   'FAILED',
   'CANCELLED',
 ]);
 
-export const isBridgeJobActive = (status: BridgeJobStatus): boolean => ACTIVE_BRIDGE_STATUSES.has(status);
-export const isBridgeJobEnded = (status: BridgeJobStatus): boolean => ENDED_BRIDGE_STATUSES.has(status);
+export const isBridgeJobActive = (status: string): boolean => ACTIVE_BRIDGE_STATUSES.has(status);
+export const isBridgeJobEnded = (status: string): boolean => ENDED_BRIDGE_STATUSES.has(status);
 
 export const JOB_STATUS_LIGHT: Record<BridgeJobStatus, Light> = {
   QUEUED: { tone: 'ink', live: false },
@@ -140,6 +164,50 @@ export const PREFLIGHT_LIGHT: Record<BridgePreflightState, Light> = {
   blocked: { tone: 'bad', live: false },
 };
 
+/** Light for a value this app does not know: neutral, never alarming, never live. */
+const NEUTRAL_LIGHT: Light = { tone: 'muted', live: false };
+
+export interface StatusView {
+  light: Light;
+  label: string;
+}
+
+/** Status light + label of a job; a status a newer bridge added is shown neutrally with its raw value. */
+export function jobStatusView(status: string, t: Messages): StatusView {
+  if (isKnownJobStatus(status)) {
+    return { light: JOB_STATUS_LIGHT[status], label: t.bridgeQueue.jobStatus[status] };
+  }
+  return { light: NEUTRAL_LIGHT, label: t.bridgeQueue.jobStatusUnknown(status) };
+}
+
+/** Light + label of a job's pre-flight state, with a neutral fallback. */
+export function preflightView(state: string, t: Messages): StatusView {
+  if (isKnownPreflightState(state)) {
+    return { light: PREFLIGHT_LIGHT[state], label: t.bridgeQueue.preflightStatus[state] };
+  }
+  return { light: NEUTRAL_LIGHT, label: t.bridgeQueue.preflightStatusUnknown };
+}
+
+/** Why a job failed, in plain words; `null` when it has no failure reason. */
+export function failureReasonText(reason: string | null, t: Messages): string | null {
+  if (reason === null) return null;
+  return isKnownFailureReason(reason)
+    ? t.bridgeQueue.failureReason[reason]
+    : t.bridgeQueue.failureReasonUnknown;
+}
+
+/** Why the bridge put a job back on hold, in plain words; `null` when it did not (also on older bridges). */
+export function holdReasonText(reason: string | null | undefined, t: Messages): string | null {
+  if (reason === null || reason === undefined) return null;
+  return isKnownHoldReason(reason) ? t.bridgeQueue.holdReason[reason] : t.bridgeQueue.holdReasonUnknown;
+}
+
+/** The recorded outcome of a print; `null` when none was recorded or a newer bridge sends one this app does not know. */
+export function outcomeView(outcome: string | null, t: Messages): { good: boolean; text: string } | null {
+  if (outcome === null || !isKnownOutcome(outcome)) return null;
+  return { good: outcome === 'good', text: t.bridgeQueue.outcome[outcome] };
+}
+
 export interface PartitionedBridgeJobs {
   active: BridgeJob | null;
   queued: BridgeJob[];
@@ -156,6 +224,7 @@ export function partitionBridgeJobs(jobs: readonly BridgeJob[]): PartitionedBrid
     } else if (job.status === 'QUEUED') {
       queued.push(job);
     } else {
+      // Ended jobs, and jobs of a status a newer bridge added (shown neutrally, without actions).
       ended.push(job);
     }
   }
@@ -172,7 +241,7 @@ export interface DecisionView {
   text: string;
 }
 
-const WAIT_LIGHT: Record<Extract<BridgeQueueDecision, { action: 'wait' }>['reason'], Light> = {
+const WAIT_LIGHT: Record<BridgeWaitReason, Light> = {
   job_active: { tone: 'accent', live: true },
   printer_offline: { tone: 'bad', live: false },
   printer_busy: { tone: 'warn', live: false },
@@ -195,6 +264,9 @@ export function describeQueueDecision(
       light: { tone: 'ok', live: false },
       text: t.bridgeQueue.decisionStart(label),
     };
+  }
+  if (!isKnownWaitReason(decision.reason)) {
+    return { light: NEUTRAL_LIGHT, text: t.bridgeQueue.decisionWaitUnknown };
   }
   return {
     light: WAIT_LIGHT[decision.reason],
@@ -313,6 +385,9 @@ export function jobActions(
         : null,
     };
   }
+
+  // A status a newer bridge added: shown neutrally, no actions (the app cannot know which ones the bridge allows).
+  if (!isBridgeJobEnded(job.status)) return none;
 
   // Ended: COMPLETED, FAILED, CANCELLED
   return {

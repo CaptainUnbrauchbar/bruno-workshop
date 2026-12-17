@@ -514,6 +514,7 @@ const bridgeQueue = {
     queue_empty: 'Waiting: queue is empty',
     nothing_released: 'Waiting: no released job',
   },
+  decisionWaitUnknown: 'Waiting (for a reason this app does not know yet)',
   sections: {
     active: 'Active',
     queued: 'Queued',
@@ -532,6 +533,7 @@ const bridgeQueue = {
     FAILED: 'failed',
     CANCELLED: 'cancelled',
   },
+  jobStatusUnknown: (status: string) => `other status (${status})`,
   holdBadge: 'on hold',
   releasedBadge: 'released',
   preflightStatus: {
@@ -539,6 +541,7 @@ const bridgeQueue = {
     passed: 'check passed',
     blocked: 'check blocked',
   },
+  preflightStatusUnknown: 'pre-flight state unknown',
   failureReason: {
     upload_failed: 'Upload to printer failed',
     start_timeout: 'Printer did not confirm start',
@@ -546,6 +549,16 @@ const bridgeQueue = {
     printer_lost_print: 'Printer no longer reported this print',
     bridge_restarted: 'Interrupted by bridge restart',
   },
+  failureReasonUnknown: 'Ended without a finished print',
+  holdReason: {
+    upload_failed: 'Back on hold: the file did not reach the printer. Nothing was started.',
+    preflight_blocked:
+      'Back on hold: the pre-flight check right before the start found a problem (see below).',
+    mapping_changed:
+      'Back on hold: the filaments now map to other slots than when you released it. Check and release again.',
+    start_refused: 'Back on hold: the bridge refused the start. Nothing was started.',
+  },
+  holdReasonUnknown: 'Back on hold: the start did not go through. Nothing was started.',
   outcome: {
     good: 'Came out well',
     bad: 'Failed',
