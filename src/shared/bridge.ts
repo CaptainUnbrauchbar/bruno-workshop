@@ -12,8 +12,17 @@
 
 import { z } from 'zod';
 import {
+  BRIDGE_FAILURE_REASONS,
+  BRIDGE_JOB_MOVES,
+  BRIDGE_JOB_STATUSES,
+  BRIDGE_PREFLIGHT_PHASES,
+  BRIDGE_PREFLIGHT_SCOPES,
+  BRIDGE_PREFLIGHT_STATES,
+  BRIDGE_PRINT_OUTCOMES,
+  BRIDGE_WAIT_REASONS,
   FILAMENT_COLOR_HEX,
   PLATE_STATES,
+  PLATE_TYPES,
   PRINTER_SNAPSHOT_VERSION,
   PRINTER_SOURCES,
   PRINTER_STATES,
@@ -148,3 +157,112 @@ export const PrinterSnapshotSchema = z.object({
   door_open: z.boolean().nullable(),
 });
 export type PrinterSnapshot = z.infer<typeof PrinterSnapshotSchema>;
+
+// --- Machine queue & plate clearance (`GET /api/queue`, `/api/jobs/*`, `/api/plate*`; AP-22 / AP-26) ---
+
+export const PlateTypeSchema = z.enum(PLATE_TYPES);
+
+export const BridgePlateStatusSchema = z.object({
+  state: z.enum(PLATE_STATES),
+  since: isoTime,
+  /** Canonical plate type (`PLATE_TYPES`) or a future string; `null` until set. */
+  type: z.string().nullable(),
+  last_job_id: z.number().int().min(1).nullable(),
+});
+export type BridgePlateStatus = z.infer<typeof BridgePlateStatusSchema>;
+
+export const BridgeJobFilamentSchema = z.object({
+  id: z.number().int().min(1),
+  type: z.string().min(1),
+  color_hex: z.string().regex(FILAMENT_COLOR_HEX).nullable(),
+  tray_info_idx: z.string().nullable(),
+  used_grams: z.number().min(0).nullable(),
+  used_meters: z.number().min(0).nullable(),
+});
+export type BridgeJobFilament = z.infer<typeof BridgeJobFilamentSchema>;
+
+export const BridgeJobObjectSchema = z.object({
+  id: z.number().int(),
+  name: z.string(),
+  skipped: z.boolean(),
+  bbox: z.tuple([z.number(), z.number(), z.number(), z.number()]).nullable(),
+});
+export type BridgeJobObject = z.infer<typeof BridgeJobObjectSchema>;
+
+export const BridgePreflightMessageSchema = z.object({
+  code: z.string(),
+  scope: z.enum(BRIDGE_PREFLIGHT_SCOPES),
+  message: z.string(),
+});
+export type BridgePreflightMessage = z.infer<typeof BridgePreflightMessageSchema>;
+
+export const BridgePrintMappingSchema = z.object({
+  use_ams: z.boolean(),
+  ams_mapping: z.array(z.number().int()),
+  ams_mapping2: z.array(z.object({ ams_id: z.number().int(), slot_id: z.number().int() })),
+});
+export type BridgePrintMapping = z.infer<typeof BridgePrintMappingSchema>;
+
+/** Detailed pre-flight result carried on jobs by the parallel backend PR (optional for backwards compatibility). */
+export const BridgePreflightResultSchema = z.object({
+  phase: z.enum(BRIDGE_PREFLIGHT_PHASES),
+  status: z.enum(['passed', 'blocked']),
+  checked_at: isoTime,
+  blockers: z.array(BridgePreflightMessageSchema),
+  warnings: z.array(BridgePreflightMessageSchema),
+  print_mapping: BridgePrintMappingSchema.nullable(),
+});
+export type BridgePreflightResult = z.infer<typeof BridgePreflightResultSchema>;
+
+export const BridgeJobSchema = z.object({
+  id: z.number().int().min(1),
+  request_id: z.number().int().min(1).nullable(),
+  filename: z.string(),
+  plate: z.number().int().min(1),
+  status: z.enum(BRIDGE_JOB_STATUSES),
+  queue_position: z.number().int().min(1).nullable(),
+  on_hold: z.boolean(),
+  preflight: z.enum(BRIDGE_PREFLIGHT_STATES),
+  cancel_requested: z.boolean(),
+  failure_reason: z.enum(BRIDGE_FAILURE_REASONS).nullable(),
+  outcome: z.enum(BRIDGE_PRINT_OUTCOMES).nullable(),
+  requeued_from: z.number().int().min(1).nullable(),
+  has_thumbnail: z.boolean(),
+  estimated_time_s: z.number().int().min(0).nullable(),
+  weight_grams: z.number().min(0).nullable(),
+  plate_type: z.string().nullable(),
+  nozzle_diameter: z.number().positive().nullable(),
+  printer_model_id: z.string().nullable(),
+  printer_model: z.string().nullable(),
+  md5: z.string().nullable(),
+  filaments: z.array(BridgeJobFilamentSchema),
+  objects: z.array(BridgeJobObjectSchema),
+  created_at: isoTime,
+  updated_at: isoTime,
+  started_at: isoTime.nullable(),
+  finished_at: isoTime.nullable(),
+  /** Absent on older bridges, `null` when not yet checked, object once evaluated. */
+  preflight_result: BridgePreflightResultSchema.nullable().optional(),
+});
+export type BridgeJob = z.infer<typeof BridgeJobSchema>;
+
+export const BridgeQueueDecisionSchema = z.discriminatedUnion('action', [
+  z.object({ action: z.literal('start'), job_id: z.number().int().min(1) }),
+  z.object({ action: z.literal('wait'), reason: z.enum(BRIDGE_WAIT_REASONS) }),
+]);
+export type BridgeQueueDecision = z.infer<typeof BridgeQueueDecisionSchema>;
+
+export const BridgeQueueOverviewSchema = z.object({
+  plate: BridgePlateStatusSchema,
+  decision: BridgeQueueDecisionSchema,
+  jobs: z.array(BridgeJobSchema),
+});
+export type BridgeQueueOverview = z.infer<typeof BridgeQueueOverviewSchema>;
+
+export const BridgeMoveJobRequestSchema = z.object({ to: z.enum(BRIDGE_JOB_MOVES) });
+export type BridgeMoveJobRequest = z.infer<typeof BridgeMoveJobRequestSchema>;
+
+export const BridgeConfirmPlateRequestSchema = z.object({
+  outcome: z.enum(BRIDGE_PRINT_OUTCOMES).optional(),
+});
+export type BridgeConfirmPlateRequest = z.infer<typeof BridgeConfirmPlateRequestSchema>;

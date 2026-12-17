@@ -2,8 +2,8 @@
 // snapshot behind the printer view and the printer's navigation entry. The query keys hold neither the address nor
 // the token.
 
-import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import {
   bridgeSettingsChangedElsewhere,
   bridgeSettingsRevision,
@@ -14,15 +14,18 @@ import {
   type BridgeSettings,
 } from '../lib/bridge';
 import type { PrinterSnapshot } from '../../shared/bridge';
+import type { BridgeJobMove, BridgePrintOutcome, PlateType } from '../../shared/printer';
+import { queuePollInterval } from '../lib/bridgeQueue';
 import { startPrinterLive, type LiveState } from '../lib/printerLive';
 import { printerPollInterval, PRINTER_POLL_MS, statusFromPrinter, type PollPolicy } from '../lib/printer';
-import { bridgeApi, bridgeStatus, type BridgeStatus } from './bridge';
+import { bridgeApi, BridgeError, bridgeStatus, type BridgeStatus } from './bridge';
 import { useCurrentUser } from './queries';
 
 export const bridgeKeys = {
   all: ['bridge'] as const,
   health: (revision: number) => ['bridge', 'health', revision] as const,
   printer: (revision: number) => ['bridge', 'printer', revision] as const,
+  queue: (revision: number) => ['bridge', 'queue', revision] as const,
 };
 
 /** How often the status light asks the bridge while the app is open. */
@@ -204,4 +207,113 @@ export function usePrinterNav(): {
       ? statusFromPrinter(configured, printer.data, printer.error)
       : bridgeStatus(configured, health.data, health.error);
   return { status, snapshot: printer.data };
+}
+
+/**
+ * Bridge machine queue (`GET /api/queue`): polls every 3 s while the page is visible and `active` is true, stops
+ * when hidden, and backs off on transient errors. Refetches immediately after every queue or plate action.
+ */
+export function useBridgeQueue(settings: BridgeSettings | null, revision: number, active = true) {
+  const visible = useDocumentVisible();
+  return useQuery({
+    queryKey: bridgeKeys.queue(revision),
+    queryFn: ({ signal }) => {
+      if (!settings) throw new Error('bridge not configured');
+      return bridgeApi.queue(settings, { signal });
+    },
+    enabled: settings !== null && active,
+    refetchInterval: (query) => queuePollInterval({ visible: visible && active, error: query.state.error }),
+    refetchIntervalInBackground: false,
+    staleTime: 1_500,
+    retry: false,
+    networkMode: 'always',
+  });
+}
+
+/** Mutations for the bridge's machine queue and plate clearance; refetches queue + printer after every action. */
+export function useBridgeQueueActions(settings: BridgeSettings | null, revision: number) {
+  const queryClient = useQueryClient();
+  const [preflightRouteMissing, setPreflightRouteMissing] = useState(false);
+
+  // Reset the 404 memory when the admin switches bridge settings.
+  useEffect(() => {
+    setPreflightRouteMissing(false);
+  }, [revision]);
+
+  const invalidate = useCallback(async () => {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: bridgeKeys.queue(revision) }),
+      queryClient.invalidateQueries({ queryKey: bridgeKeys.printer(revision) }),
+    ]);
+  }, [queryClient, revision]);
+
+  const requireSettings = () => {
+    if (!settings) throw new Error('bridge not configured');
+    return settings;
+  };
+
+  const confirmPlate = useMutation({
+    mutationFn: (outcome?: BridgePrintOutcome) => bridgeApi.confirmPlate(requireSettings(), outcome),
+    onSuccess: invalidate,
+  });
+
+  const setPlateType = useMutation({
+    mutationFn: (type: PlateType | null) => bridgeApi.setPlateType(requireSettings(), type),
+    onSuccess: invalidate,
+  });
+
+  const releaseJob = useMutation({
+    mutationFn: (id: number) => bridgeApi.releaseJob(requireSettings(), id),
+    // Even a 409 from release may update the job's stored preflight_result / filament mapping.
+    onSettled: () => void invalidate(),
+  });
+
+  const holdJob = useMutation({
+    mutationFn: (id: number) => bridgeApi.holdJob(requireSettings(), id),
+    onSuccess: invalidate,
+  });
+
+  const cancelJob = useMutation({
+    mutationFn: (id: number) => bridgeApi.cancelJob(requireSettings(), id),
+    onSuccess: invalidate,
+  });
+
+  const requeueJob = useMutation({
+    mutationFn: (id: number) => bridgeApi.requeueJob(requireSettings(), id),
+    onSuccess: invalidate,
+  });
+
+  const moveJob = useMutation({
+    mutationFn: ({ id, to }: { id: number; to: BridgeJobMove }) =>
+      bridgeApi.moveJob(requireSettings(), id, to),
+    onSuccess: invalidate,
+  });
+
+  const deleteJob = useMutation({
+    mutationFn: (id: number) => bridgeApi.deleteJob(requireSettings(), id),
+    onSuccess: invalidate,
+  });
+
+  const checkJobPreflight = useMutation({
+    mutationFn: (id: number) => bridgeApi.checkJobPreflight(requireSettings(), id),
+    onSuccess: invalidate,
+    onError: (error) => {
+      if (error instanceof BridgeError && error.status === 404) {
+        setPreflightRouteMissing(true);
+      }
+    },
+  });
+
+  return {
+    preflightRouteMissing,
+    confirmPlate,
+    setPlateType,
+    releaseJob,
+    holdJob,
+    cancelJob,
+    requeueJob,
+    moveJob,
+    deleteJob,
+    checkJobPreflight,
+  };
 }
