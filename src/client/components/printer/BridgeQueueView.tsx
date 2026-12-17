@@ -1,0 +1,340 @@
+// Bridge machine print queue view (AP-26 + to-do `plate-type-in-app`): plate card + clearance confirmation,
+// active print job, ordered queued jobs, and collapsed finished/cancelled jobs. Never starts a print directly –
+// admins release jobs and confirm plate clearance; the bridge decides when to start.
+
+import { ChevronDown, ChevronRight, Layers, LoaderCircle, ServerOff } from 'lucide-react';
+import { useState } from 'react';
+import type { BridgeJob, PrinterSnapshot } from '../../../shared/bridge';
+import type { BridgeJobMove, BridgePrintOutcome, PlateType } from '../../../shared/printer';
+import { BridgeError, describeBridgeError } from '../../api/bridge';
+import { useBridgeQueue, useBridgeQueueActions } from '../../api/bridgeQueries';
+import { useT } from '../../i18n';
+import type { BridgeSettings } from '../../lib/bridge';
+import {
+  bridgeActionErrorMessage,
+  cancelDialogTexts,
+  cancelToast,
+  partitionBridgeJobs,
+  plateTypeLabel,
+  queuePollStopped,
+  withBusyJob,
+} from '../../lib/bridgeQueue';
+import { formatClock, formatNumber } from '../../lib/format';
+import { toast } from '../../lib/toast';
+import { ConfirmDialog } from '../ConfirmDialog';
+import { EmptyState } from '../EmptyState';
+import { BridgeJobCard } from './BridgeJobCard';
+import { BridgePlateCard } from './BridgePlateCard';
+
+interface BridgeQueueViewProps {
+  settings: BridgeSettings;
+  revision: number;
+  snapshot: PrinterSnapshot | undefined;
+  active: boolean;
+}
+
+export function BridgeQueueView({ settings, revision, snapshot, active }: BridgeQueueViewProps) {
+  const t = useT();
+  const q = t.bridgeQueue;
+  const queue = useBridgeQueue(settings, revision, active);
+  const actions = useBridgeQueueActions(settings, revision);
+
+  const [endedOpen, setEndedOpen] = useState(false);
+  const [busyIds, setBusyIds] = useState<ReadonlySet<number>>(() => new Set());
+  const markBusy = (id: number, running: boolean) => setBusyIds((busy) => withBusyJob(busy, id, running));
+  const [cancelTarget, setCancelTarget] = useState<BridgeJob | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<BridgeJob | null>(null);
+
+  const handleConfirmPlate = async (outcome?: BridgePrintOutcome) => {
+    try {
+      await actions.confirmPlate.mutateAsync(outcome);
+      toast.success(q.plateConfirmed);
+    } catch (err) {
+      toast.error(bridgeActionErrorMessage(err, t, window.location.origin));
+      throw err;
+    }
+  };
+
+  const handleSetPlateType = async (type: PlateType | null) => {
+    try {
+      await actions.setPlateType.mutateAsync(type);
+      toast.success(q.plateTypeSaved(plateTypeLabel(type, t)));
+    } catch (err) {
+      toast.error(bridgeActionErrorMessage(err, t, window.location.origin));
+    }
+  };
+
+  const runJobAction = async (jobId: number, work: () => Promise<unknown>, successToast: string) => {
+    markBusy(jobId, true);
+    try {
+      await work();
+      toast.success(successToast);
+    } catch (err) {
+      // Every refusal with the bridge's own message, also a 404 (the job is gone; the queue is fetched again).
+      toast.error(bridgeActionErrorMessage(err, t, window.location.origin));
+    } finally {
+      markBusy(jobId, false);
+    }
+  };
+
+  const handleRelease = (id: number) => {
+    void runJobAction(id, () => actions.releaseJob.mutateAsync(id), q.toasts.released);
+  };
+
+  const handleHold = (id: number) => {
+    void runJobAction(id, () => actions.holdJob.mutateAsync(id), q.toasts.held);
+  };
+
+  const handleRequeue = (id: number) => {
+    void runJobAction(id, () => actions.requeueJob.mutateAsync(id), q.toasts.requeued);
+  };
+
+  const handleMove = (id: number, to: BridgeJobMove) => {
+    void runJobAction(id, () => actions.moveJob.mutateAsync({ id, to }), q.toasts.moved);
+  };
+
+  const handleCheckPreflight = (id: number) => {
+    void runJobAction(id, () => actions.checkJobPreflight.mutateAsync(id), q.toasts.preflightChecked);
+  };
+
+  const confirmCancel = async () => {
+    if (!cancelTarget) return;
+    const id = cancelTarget.id;
+    markBusy(id, true);
+    try {
+      const result = await actions.cancelJob.mutateAsync(id);
+      toast.success(cancelToast(result, t));
+      setCancelTarget(null);
+    } catch (err) {
+      toast.error(bridgeActionErrorMessage(err, t, window.location.origin));
+    } finally {
+      markBusy(id, false);
+    }
+  };
+
+  const confirmDelete = async () => {
+    if (!deleteTarget) return;
+    const id = deleteTarget.id;
+    markBusy(id, true);
+    try {
+      await actions.deleteJob.mutateAsync(id);
+      toast.success(q.toasts.deleted);
+      setDeleteTarget(null);
+    } catch (err) {
+      toast.error(bridgeActionErrorMessage(err, t, window.location.origin));
+    } finally {
+      markBusy(id, false);
+    }
+  };
+
+  // Initial load without cached data
+  if (!queue.data) {
+    if (queue.error) {
+      if (queue.error instanceof BridgeError && queue.error.status === 404) {
+        return (
+          <EmptyState icon={ServerOff} title={q.unavailable}>
+            {t.printer.controlsLater}
+          </EmptyState>
+        );
+      }
+      const errText = describeBridgeError(queue.error, t, window.location.origin);
+      return (
+        <EmptyState
+          icon={ServerOff}
+          title={errText.title}
+          action={
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={() => void queue.refetch()}
+              disabled={queue.isFetching}
+            >
+              {queue.isFetching && <LoaderCircle className="size-4 animate-spin" aria-hidden />}
+              {t.common.retry}
+            </button>
+          }
+        >
+          {errText.hints.length > 0 && (
+            <ul className="mt-2 flex list-disc flex-col gap-1 pl-5 text-left">
+              {errText.hints.map((hint) => (
+                <li key={hint}>{hint}</li>
+              ))}
+            </ul>
+          )}
+        </EmptyState>
+      );
+    }
+    return (
+      <div className="muted flex min-h-48 items-center justify-center gap-2" role="status">
+        <LoaderCircle className="size-5 animate-spin" aria-hidden />
+        {q.loading}
+      </div>
+    );
+  }
+
+  const { plate, decision, jobs } = queue.data;
+  const { active: activeJob, queued, ended } = partitionBridgeJobs(jobs);
+  const cancelTexts = cancelTarget ? cancelDialogTexts(cancelTarget, t) : null;
+  const updatedClock = queue.dataUpdatedAt ? formatClock(new Date(queue.dataUpdatedAt).toISOString()) : null;
+
+  return (
+    <div className="flex flex-col gap-4 lg:gap-6">
+      {queue.error && updatedClock && (
+        <div
+          role="status"
+          className="rounded-field border border-bad/40 bg-bad-soft px-4 py-3 text-sm text-ink"
+        >
+          <span className="font-semibold">
+            {describeBridgeError(queue.error, t, window.location.origin).title}
+          </span>{' '}
+          {q.stale(updatedClock)}
+          {queuePollStopped(queue.error) && (
+            <div className="mt-2">
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm min-h-11"
+                onClick={() => void queue.refetch()}
+                disabled={queue.isFetching}
+              >
+                {queue.isFetching && <LoaderCircle className="size-4 animate-spin" aria-hidden />}
+                {t.common.retry}
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
+      <BridgePlateCard
+        plate={plate}
+        decision={decision}
+        jobs={jobs}
+        snapshot={snapshot}
+        activeJob={activeJob}
+        confirmPending={actions.confirmPlate.isPending}
+        plateTypePending={actions.setPlateType.isPending}
+        onConfirmPlate={handleConfirmPlate}
+        onSetPlateType={handleSetPlateType}
+      />
+
+      {activeJob && (
+        <section className="flex flex-col gap-2.5" aria-labelledby="bridge-queue-active">
+          <h2 id="bridge-queue-active" className="section-title">
+            {q.sections.active}
+          </h2>
+          <BridgeJobCard
+            job={activeJob}
+            queuedCount={queued.length}
+            settings={settings}
+            busy={busyIds.has(activeJob.id)}
+            onRelease={handleRelease}
+            onHold={handleHold}
+            onCancel={setCancelTarget}
+            onRequeue={handleRequeue}
+            onDelete={setDeleteTarget}
+            onMove={handleMove}
+            onCheckPreflight={handleCheckPreflight}
+          />
+        </section>
+      )}
+
+      {queued.length > 0 ? (
+        <section className="flex flex-col gap-2.5" aria-labelledby="bridge-queue-queued">
+          <div className="flex items-baseline justify-between gap-2">
+            <h2 id="bridge-queue-queued" className="section-title">
+              {q.sections.queued}
+            </h2>
+            <span className="figure lbl">{formatNumber(queued.length)}</span>
+          </div>
+          <div className="flex flex-col gap-3">
+            {queued.map((job) => (
+              <BridgeJobCard
+                key={job.id}
+                job={job}
+                queuedCount={queued.length}
+                settings={settings}
+                busy={busyIds.has(job.id)}
+                onRelease={handleRelease}
+                onHold={handleHold}
+                onCancel={setCancelTarget}
+                onRequeue={handleRequeue}
+                onDelete={setDeleteTarget}
+                onMove={handleMove}
+                onCheckPreflight={handleCheckPreflight}
+              />
+            ))}
+          </div>
+        </section>
+      ) : (
+        !activeJob && (
+          <EmptyState icon={Layers} title={q.emptyTitle}>
+            {q.emptyText}
+          </EmptyState>
+        )
+      )}
+
+      {ended.length > 0 && (
+        <section className="flex flex-col gap-2.5" aria-labelledby="bridge-queue-ended-toggle">
+          <button
+            id="bridge-queue-ended-toggle"
+            type="button"
+            className="flex min-h-11 items-center justify-between rounded-field bg-surface px-3.5 py-2 text-left inset-ring inset-ring-line transition hover:bg-raised"
+            aria-expanded={endedOpen}
+            onClick={() => setEndedOpen((open) => !open)}
+          >
+            <span className="flex items-center gap-2 text-sm font-medium text-ink">
+              {endedOpen ? (
+                <ChevronDown className="size-4 text-muted" aria-hidden />
+              ) : (
+                <ChevronRight className="size-4 text-muted" aria-hidden />
+              )}
+              <span>{q.sections.ended}</span>
+            </span>
+            <span className="figure lbl">{formatNumber(ended.length)}</span>
+          </button>
+          {endedOpen && (
+            <div className="flex flex-col gap-3">
+              {ended.map((job) => (
+                <BridgeJobCard
+                  key={job.id}
+                  job={job}
+                  queuedCount={queued.length}
+                  settings={settings}
+                  busy={busyIds.has(job.id)}
+                  onRelease={handleRelease}
+                  onHold={handleHold}
+                  onCancel={setCancelTarget}
+                  onRequeue={handleRequeue}
+                  onDelete={setDeleteTarget}
+                  onMove={handleMove}
+                  onCheckPreflight={handleCheckPreflight}
+                />
+              ))}
+            </div>
+          )}
+        </section>
+      )}
+
+      <ConfirmDialog
+        open={cancelTarget !== null}
+        title={cancelTexts?.title ?? ''}
+        message={cancelTexts?.text ?? ''}
+        confirmLabel={cancelTexts?.submit ?? ''}
+        tone="danger"
+        pending={actions.cancelJob.isPending}
+        onConfirm={() => void confirmCancel()}
+        onClose={() => !actions.cancelJob.isPending && setCancelTarget(null)}
+      />
+
+      <ConfirmDialog
+        open={deleteTarget !== null}
+        title={q.confirmDeleteTitle}
+        message={deleteTarget ? q.confirmDeleteText(deleteTarget.filename) : ''}
+        confirmLabel={q.confirmDeleteSubmit}
+        tone="danger"
+        pending={actions.deleteJob.isPending}
+        onConfirm={() => void confirmDelete()}
+        onClose={() => !actions.deleteJob.isPending && setDeleteTarget(null)}
+      />
+    </div>
+  );
+}

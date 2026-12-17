@@ -5,13 +5,14 @@
 
 import { KeyRound, LoaderCircle, PlugZap, RefreshCw, ServerOff, Settings } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { Link } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 import type { PrinterSnapshot } from '../../shared/bridge';
 import { BridgeError, describeBridgeError } from '../api/bridge';
 import { useBridgePrinter, useBridgePrinterLive, useBridgeSettings } from '../api/bridgeQueries';
 import { BridgeStatusLight } from '../components/BridgeStatusLight';
 import { EmptyState } from '../components/EmptyState';
 import { PageHeader } from '../components/PageHeader';
+import { BridgeQueueView } from '../components/printer/BridgeQueueView';
 import { PrinterView } from '../components/printer/PrinterView';
 import { useT } from '../i18n';
 import { cn } from '../lib/cn';
@@ -107,6 +108,19 @@ function ErrorState({
 
 export function PrinterPage() {
   const t = useT();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const tab: 'status' | 'queue' = searchParams.get('tab') === 'queue' ? 'queue' : 'status';
+  const selectTab = (next: 'status' | 'queue') => {
+    setSearchParams(
+      (prev) => {
+        const copy = new URLSearchParams(prev);
+        if (next === 'queue') copy.set('tab', 'queue');
+        else copy.delete('tab');
+        return copy;
+      },
+      { replace: true },
+    );
+  };
   const { settings, revision } = useBridgeSettings();
   const printer = useBridgePrinter(settings, revision);
   const liveState = useBridgePrinterLive(settings, revision);
@@ -131,8 +145,48 @@ export function PrinterPage() {
     );
   } else if (snapshot) {
     const away = !snapshot.connection.reachable;
+    const plateAttention = snapshot.plate.state !== 'clear';
     body = (
       <div className="flex flex-col gap-4 lg:gap-6">
+        <div
+          role="tablist"
+          aria-label={t.printer.title}
+          className="seg grid w-full max-w-sm grid-cols-2 gap-0.5 p-[3px]"
+        >
+          {(
+            [
+              ['status', t.printer.tabs.status],
+              ['queue', t.printer.tabs.queue],
+            ] as const
+          ).map(([value, label]) => {
+            const selected = tab === value;
+            return (
+              <button
+                key={value}
+                type="button"
+                role="tab"
+                id={`printer-tab-${value}`}
+                aria-selected={selected}
+                // Only the selected tab's panel is rendered.
+                aria-controls={selected ? `printer-panel-${value}` : undefined}
+                className={cn(
+                  'btn btn-sm min-h-11',
+                  selected ? 'seg-item-active' : 'seg-item hover:bg-surface/60',
+                )}
+                onClick={() => selectTab(value)}
+              >
+                <span>{label}</span>
+                {value === 'queue' && plateAttention && (
+                  <span
+                    className={cn('size-2 rounded-full', selected ? 'bg-white' : 'bg-warn')}
+                    aria-hidden
+                  />
+                )}
+              </button>
+            );
+          })}
+        </div>
+
         <SourceNotice snapshot={snapshot} />
         {printer.error ? (
           <Notice tone="bad">
@@ -150,7 +204,19 @@ export function PrinterPage() {
             </Notice>
           )
         )}
-        <PrinterView snapshot={snapshot} />
+
+        <div id={`printer-panel-${tab}`} role="tabpanel" aria-labelledby={`printer-tab-${tab}`}>
+          {tab === 'queue' ? (
+            <BridgeQueueView
+              settings={settings}
+              revision={revision}
+              snapshot={snapshot}
+              active={tab === 'queue'}
+            />
+          ) : (
+            <PrinterView snapshot={snapshot} />
+          )}
+        </div>
       </div>
     );
   } else if (printer.error) {

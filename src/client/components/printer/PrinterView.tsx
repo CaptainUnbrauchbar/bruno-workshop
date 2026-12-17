@@ -7,6 +7,7 @@ import { DoorClosed, DoorOpen, Usb } from 'lucide-react';
 import type { CSSProperties, ReactNode } from 'react';
 import type { AmsTray, AmsUnit, ExternalSpool, PrinterSnapshot, Temperature } from '../../../shared/bridge';
 import { useLanguage, useT } from '../../i18n';
+import { plateTypeLabel } from '../../lib/bridgeQueue';
 import { cn } from '../../lib/cn';
 import { formatClock, formatNumber, formatRelative } from '../../lib/format';
 import {
@@ -365,7 +366,11 @@ function DetailsCard({ snapshot }: { snapshot: PrinterSnapshot }) {
       </div>
       <dl className="m-0 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2.5">
         <DetailRow label={t.printer.plateType}>
-          {plate.type ?? <span className="muted">{t.printer.plateTypeUnset}</span>}
+          {plate.type ? (
+            plateTypeLabel(plate.type, t)
+          ) : (
+            <span className="muted">{t.printer.plateTypeUnset}</span>
+          )}
         </DetailRow>
         <DetailRow label={t.printer.firmware}>
           {firmware.printer ? <span className="figure">{firmware.printer}</span> : <Unknown />}

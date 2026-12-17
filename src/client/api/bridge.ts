@@ -8,13 +8,24 @@
 // in an error, a log line or a query key.
 
 import type { Language } from '../../shared/i18n/core';
-import type { BridgeErrorResponse, BridgeHealth, LiveTicket, PrinterSnapshot } from '../../shared/bridge';
+import type {
+  BridgeErrorResponse,
+  BridgeHealth,
+  BridgeJob,
+  BridgePlateStatus,
+  BridgeQueueOverview,
+  LiveTicket,
+  PrinterSnapshot,
+} from '../../shared/bridge';
 import {
   FILAMENT_COLOR_HEX,
   PLATE_STATES,
   PRINTER_SNAPSHOT_VERSION,
   PRINTER_SOURCES,
   PRINTER_STATES,
+  type BridgeJobMove,
+  type BridgePrintOutcome,
+  type PlateType,
 } from '../../shared/printer';
 import type { Messages } from '../i18n';
 import { getLanguage } from '../i18n';
@@ -176,6 +187,124 @@ export function isPrinterSnapshot(value: unknown): value is PrinterSnapshot {
   return isPrinterSnapshotShape(value);
 }
 
+const optional =
+  (check: Check): Check =>
+  (value) =>
+    value === undefined || check(value);
+
+const isNonNegativeNumber: Check = (value) => isNumber(value) && (value as number) >= 0;
+const isPositiveNumber: Check = (value) => isNumber(value) && (value as number) > 0;
+const isNonEmptyString: Check = (value) => typeof value === 'string' && value.length > 0;
+/** A status or reason of a list the bridge may extend (`OpenEnum` in shared/bridge.ts): any non-empty string. */
+const isOpenEnum = isNonEmptyString;
+
+const isBridgePlateStatusShape = shape({
+  state: oneOf(PLATE_STATES),
+  since: isTime,
+  type: nullable(isString),
+  last_job_id: nullable(isInt(1)),
+});
+
+export function isBridgePlateStatus(value: unknown): value is BridgePlateStatus {
+  return isBridgePlateStatusShape(value);
+}
+
+const isBridgeJobFilament = shape({
+  id: isInt(1),
+  type: isNonEmptyString,
+  color_hex: nullable((value) => typeof value === 'string' && FILAMENT_COLOR_HEX.test(value)),
+  tray_info_idx: nullable(isString),
+  used_grams: nullable(isNonNegativeNumber),
+  used_meters: nullable(isNonNegativeNumber),
+});
+
+const isBbox: Check = (value) => Array.isArray(value) && value.length === 4 && value.every(isNumber);
+
+const isBridgeJobObject = shape({
+  id: isInt(Number.MIN_SAFE_INTEGER),
+  name: isString,
+  skipped: isBoolean,
+  bbox: nullable(isBbox),
+});
+
+const isPreflightMessage = shape({
+  code: isString,
+  scope: isOpenEnum,
+  message: isString,
+});
+
+const isPrintMapping = shape({
+  use_ams: isBoolean,
+  ams_mapping: arrayOf(isInt(Number.MIN_SAFE_INTEGER)),
+  ams_mapping2: arrayOf(
+    shape({
+      ams_id: isInt(Number.MIN_SAFE_INTEGER),
+      slot_id: isInt(Number.MIN_SAFE_INTEGER),
+    }),
+  ),
+});
+
+const isPreflightResult = shape({
+  phase: isOpenEnum,
+  status: oneOf(['passed', 'blocked']),
+  checked_at: isTime,
+  blockers: arrayOf(isPreflightMessage),
+  warnings: arrayOf(isPreflightMessage),
+  print_mapping: nullable(isPrintMapping),
+});
+
+const isBridgeJobShape = shape({
+  id: isInt(1),
+  request_id: nullable(isInt(1)),
+  filename: isString,
+  plate: isInt(1),
+  status: isOpenEnum,
+  queue_position: nullable(isInt(1)),
+  on_hold: isBoolean,
+  preflight: isOpenEnum,
+  cancel_requested: isBoolean,
+  failure_reason: nullable(isOpenEnum),
+  outcome: nullable(isOpenEnum),
+  requeued_from: nullable(isInt(1)),
+  has_thumbnail: isBoolean,
+  estimated_time_s: nullable(isInt(0)),
+  weight_grams: nullable(isNonNegativeNumber),
+  plate_type: nullable(isString),
+  nozzle_diameter: nullable(isPositiveNumber),
+  printer_model_id: nullable(isString),
+  printer_model: nullable(isString),
+  md5: nullable(isString),
+  filaments: arrayOf(isBridgeJobFilament),
+  objects: arrayOf(isBridgeJobObject),
+  created_at: isTime,
+  updated_at: isTime,
+  started_at: nullable(isTime),
+  finished_at: nullable(isTime),
+  preflight_result: optional(nullable(isPreflightResult)),
+  hold_reason: optional(nullable(isOpenEnum)),
+});
+
+export function isBridgeJob(value: unknown): value is BridgeJob {
+  return isBridgeJobShape(value);
+}
+
+const isBridgeQueueDecision: Check = (value) => {
+  if (!isRecord(value)) return false;
+  if (value.action === 'start') return isInt(1)(value.job_id);
+  if (value.action === 'wait') return isOpenEnum(value.reason);
+  return false;
+};
+
+const isBridgeQueueOverviewShape = shape({
+  plate: isBridgePlateStatusShape,
+  decision: isBridgeQueueDecision,
+  jobs: arrayOf(isBridgeJobShape),
+});
+
+export function isBridgeQueueOverview(value: unknown): value is BridgeQueueOverview {
+  return isBridgeQueueOverviewShape(value);
+}
+
 /**
  * Checks an answer of `GET /api/printer`. A snapshot of another `schema_version` is not read at all (its fields
  * may mean something else now): `unsupported_version` with the version in `message`. Anything else that does not
@@ -279,26 +408,158 @@ export async function bridgeRequest<T>(
   }
 }
 
+/** Fetches a binary asset (e.g. a job thumbnail PNG) from the bridge with the admin token. */
+export async function bridgeBlobRequest(
+  settings: BridgeSettings,
+  path: string,
+  options: Omit<BridgeRequestOptions<Blob>, 'guard' | 'method' | 'body'> = {},
+): Promise<Blob> {
+  const headers: Record<string, string> = {
+    Accept: 'image/png, */*',
+    'Accept-Language': options.language ?? getLanguage(),
+    Authorization: `Bearer ${settings.token}`,
+  };
+
+  const controller = new AbortController();
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, options.timeoutMs ?? BRIDGE_TIMEOUT_MS);
+  const abort = () => controller.abort();
+  options.signal?.addEventListener('abort', abort);
+
+  const doFetch = options.fetch ?? globalThis.fetch;
+  // The browser's cache may serve it: a job's thumbnail never changes (the bridge sends `private, max-age`).
+  const init = {
+    method: 'GET',
+    headers,
+    mode: 'cors',
+    credentials: 'omit',
+    referrerPolicy: 'no-referrer',
+    signal: controller.signal,
+  } as const;
+  try {
+    let res: Response;
+    try {
+      res = await doFetch(settings.url + path, init);
+    } catch (err) {
+      if (timedOut) throw new BridgeError('timeout', 'timeout');
+      if (options.signal?.aborted) throw err;
+      throw new BridgeError('network', 'network');
+    }
+
+    if (!res.ok) {
+      let data: unknown = null;
+      try {
+        data = await res.json();
+      } catch {
+        data = null;
+      }
+      const kind: BridgeErrorKind =
+        res.status === 401 ? 'unauthorized' : res.status === 403 ? 'forbidden' : 'http';
+      if (isBridgeErrorResponse(data)) {
+        throw new BridgeError(kind, data.error.message, res.status, data.error.code, data.error.details);
+      }
+      throw new BridgeError(kind === 'http' ? 'invalid_response' : kind, `HTTP ${res.status}`, res.status);
+    }
+    return await res.blob();
+  } finally {
+    clearTimeout(timer);
+    options.signal?.removeEventListener('abort', abort);
+  }
+}
+
+type ReadOptions = Omit<BridgeRequestOptions<unknown>, 'guard' | 'method' | 'body'>;
+
 /** The routes of the bridge the app uses so far. */
 export const bridgeApi = {
   /** Cheap and token-checked: accepts every kind of token of the bridge (admin, panel, slicer). */
   health: (settings: BridgeSettings, options: Omit<BridgeRequestOptions<BridgeHealth>, 'guard'> = {}) =>
     bridgeRequest<BridgeHealth>(settings, '/api/health', { ...options, guard: isBridgeHealth }),
   /** The printer snapshot; tokens admin and panel (the slicer's gets 403). */
-  printer: async (
-    settings: BridgeSettings,
-    options: Omit<BridgeRequestOptions<unknown>, 'guard' | 'method' | 'body'> = {},
-  ): Promise<PrinterSnapshot> =>
+  printer: async (settings: BridgeSettings, options: ReadOptions = {}): Promise<PrinterSnapshot> =>
     parsePrinterSnapshot(await bridgeRequest<unknown>(settings, '/api/printer', options)),
   /** A single-use ticket for the live WebSocket (`GET /api/printer/live?ticket=…`); tokens admin and panel. */
-  liveTicket: (
-    settings: BridgeSettings,
-    options: Omit<BridgeRequestOptions<LiveTicket>, 'guard' | 'method' | 'body'> = {},
-  ) =>
+  liveTicket: (settings: BridgeSettings, options: ReadOptions = {}) =>
     bridgeRequest<LiveTicket>(settings, '/api/printer/live/ticket', {
       ...options,
       method: 'POST',
       guard: isLiveTicket,
+    }),
+  /** Queue overview: plate status, scheduler decision and all jobs (`GET /api/queue`). */
+  queue: (settings: BridgeSettings, options: ReadOptions = {}) =>
+    bridgeRequest<BridgeQueueOverview>(settings, '/api/queue', { ...options, guard: isBridgeQueueOverview }),
+  /** One bridge job (`GET /api/jobs/{id}`). */
+  job: (settings: BridgeSettings, id: number, options: ReadOptions = {}) =>
+    bridgeRequest<BridgeJob>(settings, `/api/jobs/${id}`, { ...options, guard: isBridgeJob }),
+  /** Authenticated PNG thumbnail of a job (`GET /api/jobs/{id}/thumbnail`). */
+  jobThumbnail: (settings: BridgeSettings, id: number, options: ReadOptions = {}) =>
+    bridgeBlobRequest(settings, `/api/jobs/${id}/thumbnail`, options),
+  /** Releases a queued job whose pre-flight passed (`POST /api/jobs/{id}/release`). */
+  releaseJob: (settings: BridgeSettings, id: number, options: ReadOptions = {}) =>
+    bridgeRequest<BridgeJob>(settings, `/api/jobs/${id}/release`, {
+      ...options,
+      method: 'POST',
+      guard: isBridgeJob,
+    }),
+  /** Puts a queued job back on hold (`POST /api/jobs/{id}/hold`). */
+  holdJob: (settings: BridgeSettings, id: number, options: ReadOptions = {}) =>
+    bridgeRequest<BridgeJob>(settings, `/api/jobs/${id}/hold`, {
+      ...options,
+      method: 'POST',
+      guard: isBridgeJob,
+    }),
+  /** Cancels an active job (`POST /api/jobs/{id}/cancel`). */
+  cancelJob: (settings: BridgeSettings, id: number, options: ReadOptions = {}) =>
+    bridgeRequest<BridgeJob>(settings, `/api/jobs/${id}/cancel`, {
+      ...options,
+      method: 'POST',
+      guard: isBridgeJob,
+    }),
+  /** Queues an ended job again as a new job on hold (`POST /api/jobs/{id}/requeue`). */
+  requeueJob: (settings: BridgeSettings, id: number, options: ReadOptions = {}) =>
+    bridgeRequest<BridgeJob>(settings, `/api/jobs/${id}/requeue`, {
+      ...options,
+      method: 'POST',
+      guard: isBridgeJob,
+    }),
+  /** Moves a queued job (`POST /api/jobs/{id}/move`). */
+  moveJob: (settings: BridgeSettings, id: number, to: BridgeJobMove, options: ReadOptions = {}) =>
+    bridgeRequest<BridgeJob>(settings, `/api/jobs/${id}/move`, {
+      ...options,
+      method: 'POST',
+      body: { to },
+      guard: isBridgeJob,
+    }),
+  /** Deletes a queued or ended job (`DELETE /api/jobs/{id}`). */
+  deleteJob: (settings: BridgeSettings, id: number, options: ReadOptions = {}) =>
+    bridgeRequest<void>(settings, `/api/jobs/${id}`, { ...options, method: 'DELETE' }),
+  /** Re-runs the release pre-flight check against the live printer (`POST /api/jobs/{id}/preflight`). */
+  checkJobPreflight: (settings: BridgeSettings, id: number, options: ReadOptions = {}) =>
+    bridgeRequest<BridgeJob>(settings, `/api/jobs/${id}/preflight`, {
+      ...options,
+      method: 'POST',
+      guard: isBridgeJob,
+    }),
+  /** Current plate status (`GET /api/plate`). */
+  plate: (settings: BridgeSettings, options: ReadOptions = {}) =>
+    bridgeRequest<BridgePlateStatus>(settings, '/api/plate', { ...options, guard: isBridgePlateStatus }),
+  /** Confirms the build plate is empty (`POST /api/plate/confirm`). */
+  confirmPlate: (settings: BridgeSettings, outcome?: BridgePrintOutcome, options: ReadOptions = {}) =>
+    bridgeRequest<BridgePlateStatus>(settings, '/api/plate/confirm', {
+      ...options,
+      method: 'POST',
+      body: outcome ? { outcome } : {},
+      guard: isBridgePlateStatus,
+    }),
+  /** Sets the build plate currently on the bed without touching plate clearance (`PUT /api/plate/type`). */
+  setPlateType: (settings: BridgeSettings, type: PlateType | null, options: ReadOptions = {}) =>
+    bridgeRequest<BridgePlateStatus>(settings, '/api/plate/type', {
+      ...options,
+      method: 'PUT',
+      body: { type },
+      guard: isBridgePlateStatus,
     }),
 };
 

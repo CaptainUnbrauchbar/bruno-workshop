@@ -333,7 +333,8 @@ they need it. Read the section of the area you change; keep it current in the sa
   answered), `unsupported_version` (a contract of a newer version than the app reads). `describeBridgeError`
   makes the bilingual texts with hints (VPN, `APP_ORIGINS` with the app's origin, certificate, token, updating
   the app). The shapes the client reads are zod schemas in `src/shared/bridge.ts` (error body,
-  `GET /api/health`, the printer snapshot); the client checks answers with hand-written guards (zod stays out of
+  `GET /api/health`, the printer snapshot, and the machine queue / plate contracts); the client checks answers
+  with hand-written guards (zod stays out of
   the bundle) that a unit test compares with those schemas. The connection test in the settings uses
   `GET /api/health`, cheap and token-checked, but it accepts every kind of bridge token (admin, panel, slicer), so
   it cannot tell a wrong kind apart; the printer snapshot can (the slicer's token gets 403).
@@ -367,8 +368,30 @@ they need it. Read the section of the area you change; keep it current in the sa
   app cannot read; none after a refused token (new settings start a new query). A failed call keeps the last
   snapshot: the page shows it under a notice with its time. States without a snapshot: not set up (a link to
   More › Printer), asking, and the error with its hints, a retry and the settings link; a `source` other than
-  `printer` gets a “Simulated” / “Replay” marker. No controls (pause, stop, speed, light, plate confirmation):
-  the bridge has no routes for them yet. **Navigation:** admins have a printer entry (rail and tab bar; on the
+  `printer` gets a “Simulated” / “Replay” marker. Direct printer controls (pause, stop, speed, light) come once
+  the bridge exposes their routes. **Print queue & plate clearance (AP-26, `plate-type-in-app`):** a second tab
+  “Print queue” (`/admin/printer?tab=queue`, `components/printer/BridgeQueueView.tsx`, `BridgePlateCard.tsx`,
+  `BridgeJobCard.tsx`, `BridgeThumbnail.tsx`; pure helpers in `client/lib/bridgeQueue.ts`) shows the bridge's
+  machine queue (`GET /api/queue`, polled every 3 s while visible by `useBridgeQueue`, stopped when hidden,
+  refetched after every action while the live printer snapshot keeps running across tabs). The plate card shows
+  the plate state (`clear`/`occupied`/`unknown`, since when), the scheduler decision in plain words, a build
+  plate selector (`PUT /api/plate/type` with the canonical types from `src/shared/printer.ts`, never confirming
+  clearance), and “Plate is clear” (`POST /api/plate/confirm`) behind a deliberate confirmation sheet with a
+  warning, required check box and optional outcome for the last ended job. Each job card fetches its PNG preview
+  with the admin token as a `Blob` (`bridgeBlobRequest` → object URL, revoked on unmount), shows plate/time/weight/nozzle/plate-type
+  facts, filaments with colour swatch and resolved AMS/external slot (`A1`..`A4`, `B1`..`B4`, AMS HT `HT1`…, `Ext`, `unused`
+  from `print_mapping`), pre-flight status plus detailed blockers/warnings when `preflight_result` is present,
+  and state-gated actions (release only when on hold and passed, hold, cancel, move up/down, requeue ended jobs,
+  delete queued/ended jobs, plus `POST /api/jobs/{id}/preflight`, hidden when `preflight_result` is absent – an
+  older bridge). The bridge's queue runner starts the next released job as soon as the plate is confirmed clear:
+  the confirmation sheet names that job. Cancelling a starting, printing or paused job stops it on the printer at
+  once; while the stop is not confirmed (`cancel_requested`) the button stays as “Send stop again” (the bridge
+  sends `stop` again). A job the bridge put back on hold shows its `hold_reason`. Every action refetches the queue,
+  also a refused one (a 404 means the job is gone; its message is shown like any other refusal); buttons are busy
+  per job. Status- and reason-like fields (job status, pre-flight state, failure/hold/wait reasons, outcome,
+  pre-flight phase/scope) accept any string, so a newer bridge's value gets a neutral fallback text (an unknown job
+  status: no actions) instead of the whole tab failing. The app never starts a print directly (release only) and
+  does not upload files (OrcaSlicer uploads); finished/cancelled jobs stay collapsed below. **Navigation:** admins have a printer entry (rail and tab bar; on the
   phone the users moved to “More” to keep five tabs). It carries the status of the bridge and the printer
   (`usePrinterNav`, `navPrinter`): the same snapshot query every 30 s while visible (nothing in a hidden tab), the
   status from it once asked and from the health check (every 60 s) before; in the rail a light with the progress
