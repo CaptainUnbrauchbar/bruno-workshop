@@ -456,6 +456,13 @@ const printer = {
     'The printer is reached through the bridge on the home server. Enter its address and your admin token once on this device.',
   setUp: 'Set up the bridge',
   toSettings: 'Bridge settings',
+  /** The data path of the printer view: the live connection, or asking the bridge every few seconds. */
+  path: {
+    live: 'live',
+    polling: 'polling',
+    liveHint: 'Live connection to the bridge: changes arrive as they happen.',
+    pollingHint: 'No live connection: the app asks the bridge every few seconds.',
+  },
   loading: 'Asking the bridge …',
   stale: (time: string) => `The bridge does not answer – these are the values from ${time}.`,
   printerAway: (time: string) =>
