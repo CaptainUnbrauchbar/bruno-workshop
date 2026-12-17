@@ -8,7 +8,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import type { IconResource } from 'vite-plugin-pwa';
 
-export const ICON_REVISION = 4;
+export const ICON_REVISION = 5;
 
 type IconType = 'transparent' | 'maskable' | 'apple';
 
