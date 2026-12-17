@@ -430,12 +430,12 @@ export async function bridgeBlobRequest(
   options.signal?.addEventListener('abort', abort);
 
   const doFetch = options.fetch ?? globalThis.fetch;
+  // The browser's cache may serve it: a job's thumbnail never changes (the bridge sends `private, max-age`).
   const init = {
     method: 'GET',
     headers,
     mode: 'cors',
     credentials: 'omit',
-    cache: 'no-store',
     referrerPolicy: 'no-referrer',
     signal: controller.signal,
   } as const;

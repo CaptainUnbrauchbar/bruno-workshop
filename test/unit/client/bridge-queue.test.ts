@@ -27,6 +27,7 @@ import {
   plateTypeLabel,
   QUEUE_POLL_MS,
   queuePollInterval,
+  queuePollStopped,
   supportsPreflightCheck,
   withBusyJob,
 } from '../../../src/client/lib/bridgeQueue';
@@ -735,6 +736,21 @@ describe('partitionBridgeJobs, polling, formatting & errors', () => {
     );
   });
 
+  it('offers a retry by hand only once polling stopped for good', () => {
+    expect(queuePollStopped(null)).toBe(false);
+    expect(queuePollStopped(new BridgeError('unauthorized', 'u', 401))).toBe(true);
+    expect(queuePollStopped(new BridgeError('forbidden', 'f', 403))).toBe(true);
+    expect(queuePollStopped(new BridgeError('network', 'n'))).toBe(false);
+    expect(queuePollStopped(new BridgeError('http', 'boom', 500))).toBe(false);
+  });
+
+  it('uses one term for the pre-flight check and plain German for a requeue', () => {
+    for (const text of Object.values(DE.bridgeQueue.preflightStatus)) expect(text).toMatch(/^Vorabprüfung /);
+    for (const text of Object.values(EN.bridgeQueue.preflightStatus)) expect(text).toMatch(/^pre-flight /);
+    expect(DE.bridgeQueue.toasts.requeued).toBe('Als neuer Job eingereiht (zurückgehalten).');
+    expect(DE.bridgeQueue.emptyText).toContain('gesliceten');
+  });
+
   it('formats job duration and weight cleanly in EN and DE', () => {
     expect(jobDurationText(null, 'en')).toBeNull();
     expect(jobDurationText(0, 'en')).toBe('0 min');
@@ -809,7 +825,14 @@ describe('bridgeApi queue & plate routes (mocked fetch)', () => {
       return new Response(pngBytes, { status: 200, headers: { 'Content-Type': 'image/png' } });
     }) as typeof globalThis.fetch;
 
-    const blob = await bridgeApi.jobThumbnail(SETTINGS, 7, { fetch: okFetch });
+    let cacheMode: unknown = 'unset';
+    const cachingFetch = (async (input: RequestInfo | URL, init: RequestInit = {}) => {
+      cacheMode = init.cache;
+      return okFetch(input, init);
+    }) as typeof globalThis.fetch;
+    const blob = await bridgeApi.jobThumbnail(SETTINGS, 7, { fetch: cachingFetch });
+    // The browser's cache may serve a thumbnail (the bridge sends `private, max-age`).
+    expect(cacheMode).toBeUndefined();
     expect(blob).toBeInstanceOf(Blob);
     expect(blob.size).toBe(4);
 

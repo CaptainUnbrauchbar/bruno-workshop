@@ -515,7 +515,7 @@ const bridgeQueue = {
   },
   emptyTitle: 'Keine Jobs in der Druckwarteschlange',
   emptyText:
-    'Lade geslicte .gcode.3mf-Dateien aus OrcaSlicer hoch. Neue Jobs werden zurückgehalten, bis du sie freigibst.',
+    'Lade gesliceten .gcode.3mf-Dateien aus OrcaSlicer hoch. Neue Jobs werden zurückgehalten, bis du sie freigibst.',
   jobStatus: {
     QUEUED: 'wartet',
     UPLOADING: 'lädt hoch',
@@ -530,9 +530,9 @@ const bridgeQueue = {
   holdBadge: 'zurückgehalten',
   releasedBadge: 'freigegeben',
   preflightStatus: {
-    pending: 'Prüfung ausstehend',
-    passed: 'Prüfung bestanden',
-    blocked: 'Prüfung blockiert',
+    pending: 'Vorabprüfung ausstehend',
+    passed: 'Vorabprüfung bestanden',
+    blocked: 'Vorabprüfung blockiert',
   },
   preflightStatusUnknown: 'Vorabprüfung: Stand unbekannt',
   failureReason: {
@@ -571,7 +571,7 @@ const bridgeQueue = {
     delete: 'Löschen',
     moveUp: 'Nach oben',
     moveDown: 'Nach unten',
-    checkAgain: 'Erneut prüfen',
+    checkAgain: 'Vorabprüfung wiederholen',
   },
   reasons: {
     preflightPending: 'Vorabprüfung noch nicht bestanden.',
@@ -604,7 +604,7 @@ const bridgeQueue = {
     held: 'Job zurückgehalten.',
     cancelled: 'Job abgebrochen.',
     stopSent: 'Stopp an den Drucker gesendet. Der Job endet, sobald der Drucker gestoppt hat.',
-    requeued: 'Erneut zurückgehalten eingereiht.',
+    requeued: 'Als neuer Job eingereiht (zurückgehalten).',
     deleted: 'Job gelöscht.',
     moved: 'Reihenfolge aktualisiert.',
     preflightChecked: 'Vorabprüfung aktualisiert.',

@@ -71,6 +71,11 @@ export function queuePollInterval({ visible, error }: QueuePollContext): number 
   return QUEUE_POLL_MS.visible;
 }
 
+/** Polling stopped for good after this error (refused token, no queue API): only a retry by hand asks again. */
+export function queuePollStopped(error: unknown): boolean {
+  return Boolean(error) && queuePollInterval({ visible: true, error }) === false;
+}
+
 // --- Plate types -----------------------------------------------------------------------------------------------
 
 const KNOWN_PLATE_TYPES: ReadonlySet<string> = new Set(PLATE_TYPES);

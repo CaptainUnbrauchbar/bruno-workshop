@@ -3,7 +3,7 @@
 // state-gated actions (release only, never a direct print start).
 
 import { AlertTriangle, ChevronDown, ChevronUp, LoaderCircle, RefreshCw, XCircle } from 'lucide-react';
-import type { CSSProperties } from 'react';
+import { useId, type CSSProperties } from 'react';
 import type { BridgeJob } from '../../../shared/bridge';
 import { useLanguage, useT } from '../../i18n';
 import type { BridgeSettings } from '../../lib/bridge';
@@ -85,6 +85,14 @@ export function BridgeJobCard({
   const disabledHint =
     releaseDisabledReason || (actions.cancel && !actions.cancel.enabled && actions.cancel.reason) || null;
   const stopPending = actions.cancel?.resendStop === true;
+  const hintId = useId();
+  const moveUpHintId = useId();
+  const moveDownHintId = useId();
+  const releaseDescribedBy = actions.release && !actions.release.enabled && disabledHint ? hintId : undefined;
+  const cancelDescribedBy =
+    actions.cancel && (stopPending || (!actions.cancel.enabled && disabledHint)) ? hintId : undefined;
+  const moveUpReason = actions.moveUp && !actions.moveUp.enabled ? actions.moveUp.reason : null;
+  const moveDownReason = actions.moveDown && !actions.moveDown.enabled ? actions.moveDown.reason : null;
 
   return (
     <article
@@ -205,7 +213,7 @@ export function BridgeJobCard({
               type="button"
               className="btn btn-tonal min-h-11"
               disabled={!actions.release.enabled || busy}
-              title={actions.release.reason ?? undefined}
+              aria-describedby={releaseDescribedBy}
               onClick={() => onRelease(job.id)}
             >
               {busy && <LoaderCircle className="size-4 animate-spin" aria-hidden />}
@@ -238,7 +246,7 @@ export function BridgeJobCard({
               type="button"
               className="btn btn-danger-line min-h-11"
               disabled={!actions.cancel.enabled || busy}
-              title={actions.cancel.reason ?? undefined}
+              aria-describedby={cancelDescribedBy}
               onClick={() => onCancel(job)}
             >
               {stopPending ? q.actions.stopAgain : q.actions.cancel}
@@ -264,10 +272,16 @@ export function BridgeJobCard({
                   className="btn btn-ghost btn-icon min-h-11 min-w-11"
                   disabled={!actions.moveUp.enabled || busy}
                   aria-label={q.actions.moveUp}
-                  title={actions.moveUp.reason ?? q.actions.moveUp}
+                  aria-describedby={moveUpReason ? moveUpHintId : undefined}
+                  title={q.actions.moveUp}
                   onClick={() => onMove(job.id, 'up')}
                 >
                   <ChevronUp className="size-5" aria-hidden />
+                  {moveUpReason && (
+                    <span id={moveUpHintId} className="sr-only">
+                      {moveUpReason}
+                    </span>
+                  )}
                 </button>
               )}
               {actions.moveDown && (
@@ -276,10 +290,16 @@ export function BridgeJobCard({
                   className="btn btn-ghost btn-icon min-h-11 min-w-11"
                   disabled={!actions.moveDown.enabled || busy}
                   aria-label={q.actions.moveDown}
-                  title={actions.moveDown.reason ?? q.actions.moveDown}
+                  aria-describedby={moveDownReason ? moveDownHintId : undefined}
+                  title={q.actions.moveDown}
                   onClick={() => onMove(job.id, 'down')}
                 >
                   <ChevronDown className="size-5" aria-hidden />
+                  {moveDownReason && (
+                    <span id={moveDownHintId} className="sr-only">
+                      {moveDownReason}
+                    </span>
+                  )}
                 </button>
               )}
               {actions.delete && (
@@ -296,8 +316,17 @@ export function BridgeJobCard({
           )}
         </div>
 
-        {stopPending && <p className="m-0 text-xs font-medium text-warn">{q.reasons.stopPending}</p>}
-        {disabledHint && <p className="muted m-0 text-xs">{disabledHint}</p>}
+        {stopPending ? (
+          <p id={hintId} className="m-0 text-xs font-medium text-warn">
+            {q.reasons.stopPending}
+          </p>
+        ) : (
+          disabledHint && (
+            <p id={hintId} className="muted m-0 text-xs">
+              {disabledHint}
+            </p>
+          )
+        )}
       </div>
     </article>
   );

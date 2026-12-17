@@ -151,13 +151,18 @@ export function BridgePlateCard({
                 type="button"
                 className="btn btn-primary min-h-11 w-full sm:w-auto"
                 disabled={!confirmState.enabled || confirmPending}
+                aria-describedby={
+                  !confirmState.enabled && confirmState.reason ? 'bridge-plate-clear-hint' : undefined
+                }
                 onClick={openConfirmSheet}
               >
                 {confirmPending && <LoaderCircle className="size-4 animate-spin" aria-hidden />}
                 {q.plateClearAction}
               </button>
               {!confirmState.enabled && confirmState.reason && (
-                <p className="muted text-xs sm:text-right">{confirmState.reason}</p>
+                <p id="bridge-plate-clear-hint" className="muted text-xs sm:text-right">
+                  {confirmState.reason}
+                </p>
               )}
             </>
           )}
@@ -234,6 +239,7 @@ export function BridgePlateCard({
                       'btn btn-sm min-h-11 px-2 text-xs',
                       outcome === value ? 'seg-item-active' : 'seg-item hover:bg-surface/60',
                     )}
+                    aria-pressed={outcome === value}
                     onClick={() => setOutcome(value)}
                   >
                     {label}

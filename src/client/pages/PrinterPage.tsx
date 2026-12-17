@@ -167,7 +167,8 @@ export function PrinterPage() {
                 role="tab"
                 id={`printer-tab-${value}`}
                 aria-selected={selected}
-                aria-controls={`printer-panel-${value}`}
+                // Only the selected tab's panel is rendered.
+                aria-controls={selected ? `printer-panel-${value}` : undefined}
                 className={cn(
                   'btn btn-sm min-h-11',
                   selected ? 'seg-item-active' : 'seg-item hover:bg-surface/60',

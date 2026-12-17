@@ -16,6 +16,7 @@ import {
   cancelToast,
   partitionBridgeJobs,
   plateTypeLabel,
+  queuePollStopped,
   withBusyJob,
 } from '../../lib/bridgeQueue';
 import { formatClock, formatNumber } from '../../lib/format';
@@ -187,6 +188,19 @@ export function BridgeQueueView({ settings, revision, snapshot, active }: Bridge
             {describeBridgeError(queue.error, t, window.location.origin).title}
           </span>{' '}
           {q.stale(updatedClock)}
+          {queuePollStopped(queue.error) && (
+            <div className="mt-2">
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm min-h-11"
+                onClick={() => void queue.refetch()}
+                disabled={queue.isFetching}
+              >
+                {queue.isFetching && <LoaderCircle className="size-4 animate-spin" aria-hidden />}
+                {t.common.retry}
+              </button>
+            </div>
+          )}
         </div>
       )}
 
