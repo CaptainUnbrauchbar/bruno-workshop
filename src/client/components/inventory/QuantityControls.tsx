@@ -71,7 +71,7 @@ export function QuantityControls({ item, large = false }: QuantityControlsProps)
             <button
               key={step}
               type="button"
-              className={cn('btn btn-secondary text-lg font-semibold tabular-nums', large && 'min-h-14')}
+              className={cn('btn btn-secondary figure text-lg font-semibold', large && 'min-h-14')}
               onClick={() => adjust(item, step)}
               disabled={!online || (step < 0 && item.quantity <= 0)}
               title={online ? undefined : t.common.offlineHint}

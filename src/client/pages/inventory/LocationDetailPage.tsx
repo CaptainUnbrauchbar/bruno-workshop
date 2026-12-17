@@ -149,9 +149,7 @@ export function LocationDetailPage() {
                       <span className="block truncate font-medium">{child.name}</span>
                       {child.notes && <span className="muted block truncate text-xs">{child.notes}</span>}
                     </span>
-                    <span className="muted text-sm tabular-nums">
-                      {t.locations.itemCount(child.item_count)}
-                    </span>
+                    <span className="figure muted text-sm">{t.locations.itemCount(child.item_count)}</span>
                     <ChevronRight className="muted size-5" aria-hidden />
                   </Link>
                 </li>

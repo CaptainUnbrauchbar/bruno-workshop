@@ -69,7 +69,7 @@ export function ColorField({ id, value, invalid, onChange, onPickNamed, describe
             }}
             className={cn(
               'flex size-10 items-center justify-center rounded-full',
-              value.toUpperCase() === color.hex && 'ring-2 ring-accent',
+              value.toUpperCase() === color.hex && 'ring-[1.5px] ring-mark',
             )}
           >
             <ColorSwatch color={color.hex} className="size-7" />
@@ -83,7 +83,7 @@ export function ColorField({ id, value, invalid, onChange, onPickNamed, describe
           onClick={() => setDraft(custom ? hexToHsl(value) : { ...DEFAULT_HSL })}
           className={cn(
             'relative flex size-10 items-center justify-center rounded-full',
-            custom && 'ring-2 ring-accent',
+            custom && 'ring-[1.5px] ring-mark',
           )}
         >
           <ColorSwatch color={custom ? value : undefined} className="size-7" />

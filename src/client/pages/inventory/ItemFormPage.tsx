@@ -376,7 +376,7 @@ function ItemForm({ mode, title, back, initial, original }: ItemFormProps) {
         <div
           role="radiogroup"
           aria-label={t.categoryForm.type}
-          className="grid grid-cols-2 gap-0.5 bg-sunk p-[3px]"
+          className="grid grid-cols-2 gap-0.5 seg p-[3px]"
         >
           {typeOptions.map(({ value, label, icon: Icon }) => (
             <button
@@ -385,10 +385,7 @@ function ItemForm({ mode, title, back, initial, original }: ItemFormProps) {
               role="radio"
               aria-checked={state.item_type === value}
               onClick={() => setState((s) => changeItemType(index, s, value))}
-              className={cn(
-                'btn min-h-12',
-                state.item_type === value ? 'bg-ink text-surface' : 'text-stone-600 dark:text-stone-400',
-              )}
+              className={cn('btn min-h-12', state.item_type === value ? 'seg-item-active' : 'seg-item')}
             >
               <Icon className="size-5" aria-hidden />
               {label}
@@ -540,12 +537,11 @@ function ItemForm({ mode, title, back, initial, original }: ItemFormProps) {
             </div>
             {perKg !== null && (
               <p className="rounded-2xl bg-stone-100 p-3 text-sm dark:bg-stone-800">
-                <strong className="tabular-nums">{formatPrice(perKg)}</strong> {t.itemForm.perKg}
+                <strong className="figure">{formatPrice(perKg)}</strong> {t.itemForm.perKg}
                 {liveValue !== null && (
                   <>
                     {' '}
-                    · {t.itemForm.restValue}{' '}
-                    <strong className="tabular-nums">{formatPrice(liveValue)}</strong>
+                    · {t.itemForm.restValue} <strong className="figure">{formatPrice(liveValue)}</strong>
                   </>
                 )}
               </p>
@@ -584,7 +580,7 @@ function ItemForm({ mode, title, back, initial, original }: ItemFormProps) {
             {computedNet !== undefined ? (
               <div className="rounded-2xl bg-stone-100 p-3 dark:bg-stone-800">
                 <p className="text-sm">
-                  {t.weigh.net} <strong className="tabular-nums">{formatNumber(computedNet)} g</strong>
+                  {t.weigh.net} <strong className="figure">{formatNumber(computedNet)} g</strong>
                   {fillPercent(computedNet, nenn) !== null && (
                     <> · {t.fill.percent(formatNumber(Math.round(fillPercent(computedNet, nenn) ?? 0)))}</>
                   )}
@@ -629,7 +625,7 @@ function ItemForm({ mode, title, back, initial, original }: ItemFormProps) {
             <div
               role="radiogroup"
               aria-label={t.itemForm.stockMode}
-              className="grid grid-cols-2 gap-0.5 bg-sunk p-[3px]"
+              className="grid grid-cols-2 gap-0.5 seg p-[3px]"
             >
               {(
                 [
@@ -645,10 +641,7 @@ function ItemForm({ mode, title, back, initial, original }: ItemFormProps) {
                     role="radio"
                     aria-checked={active}
                     onClick={() => setState((s) => setStockMode(s, mode))}
-                    className={cn(
-                      'btn btn-sm min-h-12',
-                      active ? 'bg-ink text-surface' : 'text-stone-600 dark:text-stone-400',
-                    )}
+                    className={cn('btn btn-sm min-h-12', active ? 'seg-item-active' : 'seg-item')}
                   >
                     {label}
                   </button>
@@ -729,7 +722,7 @@ function ItemForm({ mode, title, back, initial, original }: ItemFormProps) {
               t.itemDetail.perUnit(state.unit.trim() || DEFAULT_UNITS[language]),
               liveValue !== null ? (
                 <>
-                  {t.itemForm.stockValue} <strong className="tabular-nums">{formatPrice(liveValue)}</strong>
+                  {t.itemForm.stockValue} <strong className="figure">{formatPrice(liveValue)}</strong>
                 </>
               ) : (
                 t.itemForm.priceHint

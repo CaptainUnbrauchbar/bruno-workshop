@@ -13,7 +13,7 @@ export function AttributeChips({ item }: { item: Item }) {
       {chips.map((chip, index) => (
         <li
           key={`${index}-${chip}`}
-          className="rounded-md bg-stone-100 px-1.5 py-0.5 text-xs font-medium text-stone-700 dark:bg-stone-800 dark:text-stone-300"
+          className="rounded-control bg-raised px-1.5 py-0.5 text-xs font-medium text-ink-2"
         >
           {chip}
         </li>

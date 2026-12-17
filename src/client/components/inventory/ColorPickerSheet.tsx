@@ -66,7 +66,7 @@ export function ColorPickerSheet({ hsl, onChange, onApply, onClose }: ColorPicke
                   <label htmlFor={`${id}-${key}`} className="label mb-0">
                     {names[key]}
                   </label>
-                  <span className="muted text-sm tabular-nums">{shown(key, value)}</span>
+                  <span className="figure muted text-sm">{shown(key, value)}</span>
                 </div>
                 <input
                   id={`${id}-${key}`}

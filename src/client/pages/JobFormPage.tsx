@@ -203,7 +203,7 @@ function JobForm({ mode, job }: { mode: 'create' | 'edit'; job?: Job }) {
                 onClick={() => set('printer', printer)}
                 className={cn(
                   'card flex min-h-20 flex-col items-start gap-1 p-3 text-left transition',
-                  active ? 'bg-accent-soft ring-2 ring-accent' : 'hover:bg-sunk/60',
+                  active ? 'bg-accent-soft ring-[1.5px] ring-mark' : 'hover:bg-raised',
                 )}
               >
                 <span className="flex items-center gap-2 font-semibold">

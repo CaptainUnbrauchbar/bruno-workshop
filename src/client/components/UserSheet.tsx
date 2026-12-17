@@ -397,16 +397,8 @@ function UserForm({
               {active ? t.users.activeHint : t.users.deactivatedHint}
             </span>
           </span>
-          <span
-            className={cn(
-              'relative h-7 w-12 transition',
-              active ? 'bg-accent' : 'bg-stone-300 dark:bg-stone-700',
-            )}
-            aria-hidden
-          >
-            <span
-              className={cn('absolute top-1 size-5 bg-white transition-all', active ? 'left-6' : 'left-1')}
-            />
+          <span className={cn('toggle', active && 'toggle-on')} aria-hidden>
+            <span />
           </span>
         </button>
       )}

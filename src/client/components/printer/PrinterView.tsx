@@ -22,8 +22,20 @@ import {
   temperatureText,
   unitClimate,
   unitName,
+  type Tone,
 } from '../../lib/printer';
 import { MachineLight } from './MachineLight';
+
+/** The fill of the progress bar in the tone of the printer's state: mark while it runs, warn paused, ok done, bad
+ * failed. */
+const BAR_TONE: Record<Tone, string | false> = {
+  accent: false,
+  warn: 'layer-bar-warn',
+  ok: 'layer-bar-ok',
+  bad: 'layer-bar-bad',
+  ink: 'layer-bar-quiet',
+  muted: 'layer-bar-quiet',
+};
 
 /** The word for a value the bridge does not know, in a quieter tone. */
 function Unknown({ className }: { className?: string }) {
@@ -35,7 +47,7 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="flex min-w-0 flex-col gap-1">
       <dt className="lbl">{label}</dt>
-      <dd className="figure m-0 text-base font-medium whitespace-nowrap lg:text-lg">{children}</dd>
+      <dd className="figure m-0 text-base font-medium sm:whitespace-nowrap lg:text-lg">{children}</dd>
     </div>
   );
 }
@@ -45,9 +57,9 @@ function TemperatureTile({ label, temp }: { label: string; temp: Temperature | n
   const lang = useLanguage();
   const text = temperatureText(temp, t, lang);
   return (
-    <div className="flex min-w-0 flex-col gap-1 rounded-lg bg-sunk px-3 py-2.5 lg:px-3.5 lg:py-3">
+    <div className="flex min-w-0 flex-col gap-1 rounded-field bg-sunk px-3 py-2.5 inset-ring inset-ring-line lg:px-3.5 lg:py-3">
       <span className="lbl">{label}</span>
-      <span className="figure text-base font-medium">
+      <span className="figure text-lg leading-tight font-semibold lg:text-xl">
         {text.known ? text.main : <Unknown className="font-sans text-sm" />}{' '}
         {/* On the phone the target goes below the value: three tiles share 360 px. */}
         {text.sub && (
@@ -125,7 +137,7 @@ function JobCard({ snapshot }: { snapshot: PrinterSnapshot }) {
             </dl>
           </div>
           <div
-            className={cn('layer-bar h-3.5', !isRunning(state) && 'layer-bar-quiet')}
+            className={cn('layer-bar h-2', BAR_TONE[STATE_LIGHT[state].tone])}
             style={{ '--p': `${progress ?? 0}%` } as CSSProperties}
             role="progressbar"
             aria-label={t.printer.progress}
@@ -182,10 +194,10 @@ function CameraPlaceholder() {
   const t = useT();
   return (
     <section className="card flex flex-col gap-3 p-4" aria-labelledby="printer-camera">
-      <h2 id="printer-camera" className="lbl px-1 font-mono text-ink">
+      <h2 id="printer-camera" className="section-title">
         {t.printer.camera}
       </h2>
-      <div className="flex aspect-video w-full items-center justify-center rounded-md bg-[#1c1d1f] px-6 text-center text-[13px] font-medium text-[#9a9b96]">
+      <div className="flex aspect-video w-full items-center justify-center rounded-card bg-[#141416] px-6 text-center text-[13px] font-medium text-[#a3a3a8]">
         {t.printer.cameraLater}
       </div>
     </section>
@@ -223,9 +235,9 @@ function TrayTile({ unitId, tray }: { unitId: number; tray: AmsTray }) {
   return (
     <li
       className={cn(
-        'flex min-w-0 items-center gap-3 rounded-lg p-3',
+        'flex min-w-0 items-center gap-3 rounded-field p-3',
         view.active
-          ? 'border-2 border-accent bg-accent-soft'
+          ? 'border-[1.5px] border-mark bg-accent-soft'
           : view.kind === 'empty'
             ? 'border border-dashed border-line-strong'
             : 'border border-line bg-surface',
@@ -238,7 +250,7 @@ function TrayTile({ unitId, tray }: { unitId: number; tray: AmsTray }) {
         className="size-10 lg:size-11"
       />
       <span className="flex min-w-0 flex-col gap-0.5">
-        <span className={cn('lbl', view.active && 'text-accent-ink')}>
+        <span className={cn('lbl font-mono', view.active && 'text-accent-ink')}>
           {view.active ? `${slotName(unitId, tray.slot)} · ${t.printer.active}` : slotName(unitId, tray.slot)}
         </span>
         <span className="truncate font-semibold">{view.title}</span>
@@ -308,10 +320,10 @@ function AmsCard({
   return (
     <section className="card flex flex-col gap-4 p-4 lg:p-5" aria-labelledby={headingId}>
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-        <h2 id={headingId} className="text-lg font-semibold">
+        <h2 id={headingId} className="text-[15px] font-semibold">
           {unit ? unitName(unit, unitCount, t) : t.printer.ams}
         </h2>
-        {unit && <span className="lbl">{unitClimate(unit, t, lang)}</span>}
+        {unit && <span className="lbl figure">{unitClimate(unit, t, lang)}</span>}
       </div>
       {unit ? (
         <ul className="m-0 grid list-none grid-cols-2 gap-2.5 p-0">
@@ -341,10 +353,10 @@ function DetailsCard({ snapshot }: { snapshot: PrinterSnapshot }) {
   const { plate, connection, firmware, ams } = snapshot;
   return (
     <section className="card flex flex-col gap-4 p-4 lg:p-5" aria-labelledby="printer-details">
-      <h2 id="printer-details" className="text-lg font-semibold">
+      <h2 id="printer-details" className="text-[15px] font-semibold">
         {t.printer.details}
       </h2>
-      <div className="flex flex-col gap-1.5 rounded-lg bg-sunk px-3.5 py-3">
+      <div className="flex flex-col gap-1.5 rounded-field bg-sunk px-3.5 py-3 inset-ring inset-ring-line">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <MachineLight light={PLATE_LIGHT[plate.state]}>{t.printer.plateState[plate.state]}</MachineLight>
           <span className="figure muted text-xs">{t.printer.since(formatRelative(plate.since))}</span>

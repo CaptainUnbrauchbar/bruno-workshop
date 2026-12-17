@@ -89,11 +89,11 @@ function WeighForm({ item, onClose, onWeigh }: Omit<WeighSheetProps, 'open'>) {
       <dl className="grid grid-cols-2 gap-3 rounded-2xl bg-stone-100 p-3 text-sm dark:bg-stone-800">
         <div>
           <dt className="muted">{t.weigh.tare}</dt>
-          <dd className="font-semibold tabular-nums">{formatNumber(leer)} g</dd>
+          <dd className="figure font-semibold">{formatNumber(leer)} g</dd>
         </div>
         <div>
           <dt className="muted">{t.weigh.net}</dt>
-          <dd className="text-lg font-bold tabular-nums">{net === null ? '–' : `${formatNumber(net)} g`}</dd>
+          <dd className="figure text-lg font-bold">{net === null ? '–' : `${formatNumber(net)} g`}</dd>
         </div>
         <div className="col-span-2">
           <dt className="sr-only">{t.fill.label}</dt>

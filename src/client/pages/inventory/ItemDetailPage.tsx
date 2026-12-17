@@ -177,7 +177,7 @@ export function ItemDetailPage() {
                   <StockLevelGauge level={item.stock_level} size="lg" />
                 </div>
               ) : (
-                <p className="text-4xl font-bold tabular-nums">
+                <p className="figure text-4xl font-bold">
                   {formatNumber(item.quantity)} <span className="text-xl font-semibold">{item.unit}</span>
                 </p>
               )}
@@ -224,7 +224,7 @@ export function ItemDetailPage() {
               {costs.map((row) => (
                 <div key={row.label} className="flex min-h-11 items-center justify-between gap-4 px-4 py-2">
                   <dt className="muted text-sm">{row.label}</dt>
-                  <dd className="text-right font-medium tabular-nums">{row.value}</dd>
+                  <dd className="figure text-right font-medium">{row.value}</dd>
                 </div>
               ))}
             </dl>

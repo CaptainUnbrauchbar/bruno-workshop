@@ -14,7 +14,7 @@ export function ThemeToggle() {
   const t = useT();
   const current = useSyncExternalStore(subscribeTheme, getThemePreference);
   return (
-    <div role="radiogroup" aria-label={t.theme.label} className="grid grid-cols-3 gap-0.5 bg-sunk p-[3px]">
+    <div role="radiogroup" aria-label={t.theme.label} className="grid grid-cols-3 gap-0.5 seg p-[3px]">
       {options.map(({ value, icon: Icon }) => (
         <button
           key={value}
@@ -24,7 +24,7 @@ export function ThemeToggle() {
           onClick={() => setThemePreference(value)}
           className={cn(
             'btn btn-sm min-h-12',
-            current === value ? 'bg-ink text-surface' : 'text-ink-2 hover:bg-surface/50',
+            current === value ? 'seg-item-active' : 'seg-item hover:bg-surface/60',
           )}
         >
           <Icon className="size-4" aria-hidden />

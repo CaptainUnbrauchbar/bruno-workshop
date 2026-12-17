@@ -77,7 +77,7 @@ export function LocationPicker({ id, value, onChange }: LocationPickerProps) {
             <li role="option" aria-selected={value === null}>
               <button
                 type="button"
-                className="flex min-h-12 w-full items-center gap-3 rounded-xl px-3 text-left hover:bg-stone-100 dark:hover:bg-stone-800"
+                className="flex min-h-12 w-full items-center gap-3 rounded-xl px-3 text-left hover:bg-raised"
                 onClick={() => pick(null)}
               >
                 <span className="muted flex-1 italic">{t.item.noLocation}</span>
@@ -89,7 +89,7 @@ export function LocationPicker({ id, value, onChange }: LocationPickerProps) {
             <li key={l.id} role="option" aria-selected={value === l.id}>
               <button
                 type="button"
-                className="flex min-h-12 w-full items-center gap-3 rounded-xl px-3 text-left hover:bg-stone-100 dark:hover:bg-stone-800"
+                className="flex min-h-12 w-full items-center gap-3 rounded-xl px-3 text-left hover:bg-raised"
                 style={query.trim() === '' ? { paddingLeft: `${0.75 + l.depth * 1.25}rem` } : undefined}
                 onClick={() => pick(l.id)}
               >

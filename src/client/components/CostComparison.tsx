@@ -132,8 +132,8 @@ export function CostComparison({
               className={cn(
                 'grid min-h-11 grid-cols-[minmax(4.5rem,auto)_minmax(0,1fr)_4.75rem] items-center gap-2.5 rounded-lg border text-left text-sm transition-colors',
                 active
-                  ? 'border-2 border-accent bg-accent-soft px-[11px] font-semibold'
-                  : 'border-line px-3 font-medium hover:bg-sunk/60',
+                  ? 'border-[1.5px] border-mark bg-accent-soft px-[11.5px] font-semibold'
+                  : 'border-line px-3 font-medium hover:bg-raised',
               )}
             >
               <span className="truncate">{row.label}</span>

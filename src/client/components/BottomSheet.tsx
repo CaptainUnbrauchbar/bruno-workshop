@@ -47,11 +47,11 @@ export function BottomSheet({ open, onClose, title, description, children, foote
         // A click on the dimmed backdrop closes it.
         if (event.target === event.currentTarget) onClose();
       }}
-      className="m-0 mt-auto max-h-[92dvh] w-full max-w-none overflow-hidden rounded-t-3xl border-0 bg-white p-0 text-stone-900 shadow-2xl dark:bg-stone-900 dark:text-stone-100 lg:m-auto lg:max-w-lg lg:rounded-3xl"
+      className="m-0 mt-auto max-h-[92dvh] w-full max-w-none overflow-hidden rounded-t-3xl border-0 bg-surface p-0 text-ink shadow-pop lg:m-auto lg:max-w-lg lg:rounded-3xl"
     >
       {open && (
         <div className="flex max-h-[92dvh] flex-col">
-          <div className="mx-auto mt-2 h-1.5 w-10 shrink-0 bg-stone-300 lg:hidden dark:bg-stone-700" />
+          <div className="mx-auto mt-2 h-1.5 w-10 shrink-0 rounded-full bg-line-strong lg:hidden" />
           <header className="flex shrink-0 items-start gap-2 px-5 pt-3 pb-2 lg:pt-5">
             <div className="min-w-0 flex-1">
               <h2 id={titleId} className="text-lg font-semibold">

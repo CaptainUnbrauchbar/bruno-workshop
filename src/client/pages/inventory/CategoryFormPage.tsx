@@ -254,7 +254,7 @@ function CategoryForm({ title, initial, category, itemCount }: CategoryFormProps
             <div
               role="radiogroup"
               aria-label={t.categoryForm.type}
-              className="grid grid-cols-2 gap-0.5 bg-sunk p-[3px]"
+              className="grid grid-cols-2 gap-0.5 seg p-[3px]"
             >
               {typeOptions.map(({ value, label, icon: Icon }) => (
                 <button
@@ -263,10 +263,7 @@ function CategoryForm({ title, initial, category, itemCount }: CategoryFormProps
                   role="radio"
                   aria-checked={state.item_type === value}
                   onClick={() => setState((s) => ({ ...s, item_type: value }))}
-                  className={cn(
-                    'btn min-h-12',
-                    state.item_type === value ? 'bg-ink text-surface' : 'text-stone-600 dark:text-stone-400',
-                  )}
+                  className={cn('btn min-h-12', state.item_type === value ? 'seg-item-active' : 'seg-item')}
                 >
                   <Icon className="size-5" aria-hidden />
                   {label}
@@ -486,7 +483,7 @@ function FieldEditor({
             <div
               role="radiogroup"
               aria-labelledby={`${draft.id}-kind`}
-              className="grid grid-cols-3 gap-0.5 bg-sunk p-[3px]"
+              className="grid grid-cols-3 gap-0.5 seg p-[3px]"
             >
               {KINDS.map((kind) => (
                 <button
@@ -497,7 +494,7 @@ function FieldEditor({
                   onClick={() => onChange({ kind })}
                   className={cn(
                     'btn min-h-12 px-1 text-sm',
-                    draft.kind === kind ? 'bg-ink text-surface' : 'text-stone-600 dark:text-stone-400',
+                    draft.kind === kind ? 'seg-item-active' : 'seg-item',
                   )}
                 >
                   {t.categoryForm.kinds[kind]}

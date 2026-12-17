@@ -25,7 +25,7 @@ function UserRow({ user, isSelf, onOpen }: { user: User; isSelf: boolean; onOpen
         type="button"
         onClick={onOpen}
         className={cn(
-          'flex min-h-16 w-full items-center gap-3 px-4 py-2 text-left hover:bg-sunk/50',
+          'flex min-h-16 w-full items-center gap-3 px-4 py-2 text-left hover:bg-raised',
           !user.active && 'opacity-60',
         )}
       >

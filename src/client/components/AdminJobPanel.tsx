@@ -151,7 +151,7 @@ function StatusSheet({ job, mode, onClose }: { job: Job; mode: SheetMode | null;
                           onClick={() => setSpoolId(spool?.id ?? null)}
                           className={cn(
                             'flex min-h-12 w-full items-center gap-3 rounded-xl px-3 py-2 text-left ring-1 ring-stone-200 dark:ring-stone-700',
-                            active && 'ring-2 ring-accent',
+                            active && 'ring-[1.5px] ring-mark',
                           )}
                         >
                           {spool ? <Swatch hex={spool.color_hex} /> : <span className="size-6" aria-hidden />}
@@ -286,7 +286,7 @@ export function AdminJobPanel({ job, isFirst, isLast }: { job: Job; isFirst: boo
   }
 
   return (
-    <section className="card space-y-4 p-4 inset-ring-accent/50" aria-labelledby="admin-heading">
+    <section className="card space-y-4 p-4 inset-ring-mark/50" aria-labelledby="admin-heading">
       <h2 id="admin-heading" className="flex items-center gap-2 font-semibold">
         <ShieldCheck className="size-5 text-accent-ink" aria-hidden />
         {t.adminJob.title}

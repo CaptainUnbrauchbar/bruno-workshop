@@ -30,11 +30,14 @@ export function FillBar({ quantity, attributes, low = false, size = 'sm', classN
         aria-valuemax={100}
         aria-valuenow={percent === null ? undefined : Math.round(percent)}
         aria-valuetext={label}
-        className={cn('relative min-w-0 flex-1 overflow-hidden bg-sunk', size === 'lg' ? 'h-2.5' : 'h-1.5')}
+        className={cn(
+          'relative min-w-0 flex-1 overflow-hidden rounded-full bg-track',
+          size === 'lg' ? 'h-2' : 'h-1',
+        )}
       >
         {percent !== null && (
           <div
-            className={cn('h-full', low ? 'bg-bad' : 'bg-ink-2')}
+            className={cn('h-full rounded-full', low ? 'bg-bad' : 'bg-ink-2')}
             style={{ width: `${Math.max(percent, percent > 0 ? 3 : 0)}%` }}
           />
         )}

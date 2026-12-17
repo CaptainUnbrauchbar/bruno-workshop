@@ -549,25 +549,34 @@ GET    /api/admin/inventory/status                         row counts, ID counte
 - The service sets `updated_at` on every change.
 - Change quantities of the inventory through `adjust`/`weigh` instead of `PATCH quantity`, so that the
   calculation and the atomic update apply.
-- UI mobile-first: base styles for the phone, `lg:` for the desktop. Touch targets ≥ 48 px, cards instead of
-  tables. No `window.confirm/alert` but `BottomSheet` and `ConfirmDialog`. `BottomSheet` renders through a portal
-  below `<body>` and stops `submit` – otherwise the form of a sheet sits inside the form of the page, and the
-  browser submits it natively (the page reloads, nothing is saved). Focus in a dialog through `data-autofocus`
-  (React does not write `autoFocus` into the DOM).
-- **Design “Konsole”** (`docs/DESIGN.md` in the umbrella repo `bye-bye-bambu`: colours, type, texts, building
-  blocks, screens). One face for everything, JetBrains Mono from npm (`@fontsource-variable/jetbrains-mono`,
-  imported in `main.tsx`; `font-sans`, `font-display` and `font-mono` all name it); the service worker precaches
-  its Latin subset. Square boxes with hairlines (the theme's radii are 0; `rounded-full` only for spools, colours
-  and the avatar), no shadows; at most one `btn-primary` per screen.
+- UI mobile-first: base styles for the phone, `lg:` for the desktop. Touch targets ≥ 44 px (small buttons 36 px
+  with a mouse), cards instead of tables. No `window.confirm/alert` but `BottomSheet` and `ConfirmDialog`.
+  `BottomSheet` renders through a portal below `<body>` and stops `submit` – otherwise the form of a sheet sits
+  inside the form of the page, and the browser submits it natively (the page reloads, nothing is saved). Focus in
+  a dialog through `data-autofocus` (React does not write `autoFocus` into the DOM).
+- **Design “Konsole” in OrcaSlicer's look** (`docs/DESIGN.md` in the umbrella repo `bye-bye-bambu`: colours, type,
+  texts, building blocks, screens). Two faces from npm, imported in `main.tsx`: Inter
+  (`@fontsource-variable/inter`, `font-sans`) for every text and control, JetBrains Mono
+  (`@fontsource-variable/jetbrains-mono`, `font-mono`) only for figures, codes and the states; the service worker
+  precaches the Latin subsets of both. Flat surfaces with hairlines and Orca's radii by role: `rounded-control`
+  (4 px: buttons, chips, badges), `rounded-field` (6 px: inputs, tiles), `rounded-card` (8 px: cards, the camera),
+  `rounded-sheet` (12 px); the Tailwind scale `rounded-lg` … `rounded-3xl` is mapped onto the same steps. No
+  shadows except `shadow-pop` for sheets, dropdowns and toasts; at most one `btn-primary` per screen.
 - Colours through the tokens of `index.css`, which follow the mode by themselves: `bg-ground` (page),
-  `bg-surface` (cards), `bg-sunk`, `border-line`/`line-strong`, `text-ink`/`ink-2`/`muted`, `ok`/`warn`/`bad`
-  (each with `-soft`), `rail` for the dark navigation (`rail-ok`/`rail-bad` for a status light on it), and the accent as `bg-accent` (white text on it),
-  `text-accent-ink` (as text) and `bg-accent-soft`. The Tailwind scale `stone-*` is mapped onto the same palette
-  in both modes (neutral light, green-black dark), so existing `stone-*`/`dark:stone-*` pairs still fit; new code
-  takes the tokens. Labels with `lbl` (small, muted, sentence case), figures with `figure`, states with
-  `led led-<status>` (the word in brackets, `led-live` adds the blinking cursor; an empty `led` is a small square).
+  `bg-surface` (cards), `bg-raised` (hover rows), `bg-sunk` (inset values, tracks of segmented controls),
+  `border-line`/`line-strong`, `border-field` (inputs), `text-ink`/`ink-2`/`muted`, `ok`/`warn`/`bad` (each with
+  `-soft`), `bg-btn` (secondary buttons), `bg-track` (progress and toggle tracks), `rail` for the dark navigation
+  (`rail-ok`/`rail-bad`/`rail-warn`/`rail-accent` on it, `rail-mark` for the current entry), and the accent as
+  `bg-accent` (fills, white text on it), `text-accent-ink` (as text), `bg-accent-soft` and `mark` (progress fill,
+  focus ring, selected borders and rings, toggles, tab underlines: only where 3:1 suffices). The accent comes from
+  `app.config.ts` (`--accent-50` … `950` and `data-accent` on `<html>`); the default `teal` gets OrcaSlicer's exact
+  tones in `index.css`, other accents derive theirs. The Tailwind scale `stone-*` is mapped onto the same greys in
+  both modes, so existing `stone-*`/`dark:stone-*` pairs still fit; new code takes the tokens. Labels with `lbl`
+  (small, muted, sentence case), figures and codes with `figure`, states with `led led-<status>` (the word in
+  muted brackets in the monospaced face, `led-live` adds the blinking cursor; an empty `led` is a small square).
 - Icons only where there is no word: a button with a word has no icon (a spinner while it works is fine), the
-  navigation (rail, tab bar, the inventory's tabs) is text only, the current entry bold (the rail with an accent `>`).
+  navigation (rail, tab bar, the inventory's tabs) is text only, the current entry bold (the rail with a bar of
+  `rail-mark` at its left edge, the tab bar with one above it, the inventory's tabs with a `mark` underline).
   Icons from lucide-react, plus our own pictograms in `components/icons.ts`: `Printer3D` (the 3D printer and the
   status “printing”), `Shelf` (inventory), `Nut` (parts). Paper printing gets `FileText`, never a printer
   symbol. The app icon and the logo are the logo mark of the design (`public/icon.svg`).
@@ -575,10 +584,11 @@ GET    /api/admin/inventory/status                         row counts, ID counte
   in large figures, the build plate while printing, otherwise the status) and the state (`StatusLight`); the
   title link covers the whole card, the admin's quick actions sit below it. Closed jobs are plain rows.
 - Inventory: a filament without a photo shows as a spool in its colour (`spool` with `--c`, also the colour
-  swatches of the job form), a part as a nut; fill bars are ink, red below the minimum. Buttons that create
-  something on a page (new item, location, category) are `btn-ink`: on the desktop the rail's “New job” is
-  the accent of every screen. Segmented controls: the track `bg-sunk`, the chosen one inverted
-  (`bg-ink text-surface`); floating things (toasts, dropdowns) keep their shadow, everything else is flat.
+  swatches of the job form), a part as a nut; fill bars are round, ink-2, red below the minimum. Buttons that
+  create something on a page (new item, location, category) are `btn-secondary`: on the desktop the rail's “New
+  job” is the accent of every screen. Segmented controls: `seg` on the track, `seg-item` / `seg-item-active` (the
+  chosen one filled with the accent); toggles `toggle` / `toggle-on`; progress bars `layer-bar` (round, mark while
+  it runs, `layer-bar-warn`/`-ok`/`-bad`/`-quiet` for the other states).
 - Page layout: every page starts at the same left edge (no centred containers); pages of the main navigation
   (no back button) keep the line under the title even without a subtitle, so their titles stand at one height. On
   the desktop the width is used: lists and sections go into columns (More in two or three columns, people,
@@ -592,8 +602,9 @@ GET    /api/admin/inventory/status                         row counts, ID counte
 - The accent colour only through the accent tokens, never `amber-*`/`orange-*` directly; `warn` is for warnings
   only (wanted-by date soon, spool no longer in stock, change of printer, spool without an empty weight, QR codes
   that point to a local address). The one documented exception: “Medium” of the estimated stock in the
-  inventory, a traffic light together with red and green. Main action `btn-primary`, a second main action
-  `btn-ink`, quick actions discreetly with `btn-tonal`, outlined `btn-secondary`, cancel `btn-danger-line`.
+  inventory, a traffic light together with red and green. Main action `btn-primary`, a second main action and
+  the plain ones `btn-secondary` (OrcaSlicer's grey button), quick actions discreetly with `btn-tonal`, cancel
+  `btn-danger-line`.
 - No secrets in the repo (`.dev.vars` is ignored, `.dev.vars.example` is checked in). No personal names, account
   names or addresses of real instances in docs and examples.
 - API tests call the Worker directly with `createExecutionContext` and wait for `waitUntil`; they intercept

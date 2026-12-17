@@ -163,22 +163,14 @@ function EdgeOffsetField({
         role="switch"
         aria-checked={centered}
         onClick={() => onCenteredChange(!centered)}
-        className="flex min-h-14 w-full items-center gap-3 rounded-2xl border-2 border-stone-200 px-3 text-left dark:border-stone-700"
+        className="flex min-h-14 w-full items-center gap-3 rounded-field border border-line px-3 text-left"
       >
         <span className="flex-1">
           <span className="block font-medium">{t.labels.keepCentered}</span>
           <span className="muted block text-xs">{t.labels.keepCenteredHint}</span>
         </span>
-        <span
-          className={cn(
-            'relative h-7 w-12 shrink-0 transition',
-            centered ? 'bg-accent' : 'bg-stone-300 dark:bg-stone-700',
-          )}
-          aria-hidden
-        >
-          <span
-            className={cn('absolute top-1 size-5 bg-white transition-all', centered ? 'left-6' : 'left-1')}
-          />
+        <span className={cn('toggle', centered && 'toggle-on')} aria-hidden>
+          <span />
         </span>
       </button>
       <p className="muted text-sm">{t.labels.contentScale(Math.round(scale * 100))}</p>
@@ -601,10 +593,10 @@ export function LabelsPage() {
                       update({ format: f.id, start: null });
                     }}
                     className={cn(
-                      'flex min-h-14 w-full items-center gap-3 rounded-2xl border-2 px-3 py-2 text-left',
+                      'flex min-h-14 w-full items-center gap-3 rounded-field border px-3 py-2 text-left',
                       f.id === format.id
-                        ? 'border-accent bg-accent-soft'
-                        : 'border-stone-200 dark:border-stone-700',
+                        ? 'border-mark bg-accent-soft ring-[0.5px] ring-mark'
+                        : 'border-line',
                     )}
                   >
                     <span className="min-w-0 flex-1">
@@ -642,7 +634,7 @@ export function LabelsPage() {
                         i < start
                           ? 'border-stone-200 bg-stone-200 dark:border-stone-700 dark:bg-stone-700'
                           : 'border-stone-300 dark:border-stone-600',
-                        i === Math.min(start, perPage - 1) && 'border-accent bg-accent',
+                        i === Math.min(start, perPage - 1) && 'border-mark bg-mark',
                       )}
                     />
                   ))}
@@ -676,7 +668,7 @@ export function LabelsPage() {
                         <MapPin className="muted size-4 shrink-0" aria-hidden />
                       )}
                       <span className="min-w-0 flex-1 truncate text-sm">
-                        <span className="muted tabular-nums">#{label.id}</span> {label.content.title}
+                        <span className="figure muted">#{label.id}</span> {label.content.title}
                       </span>
                       <button
                         type="button"
@@ -789,7 +781,7 @@ function CheckRow({
 }) {
   return (
     <li>
-      <label className="flex min-h-12 cursor-pointer items-center gap-3 rounded-xl px-2 hover:bg-stone-100 dark:hover:bg-stone-800">
+      <label className="flex min-h-12 cursor-pointer items-center gap-3 rounded-xl px-2 hover:bg-raised">
         <input
           type="checkbox"
           className="size-5 shrink-0 accent-accent"

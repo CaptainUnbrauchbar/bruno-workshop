@@ -35,7 +35,7 @@ function OptionButton({
       aria-checked={selected}
       onClick={onClick}
       className={cn(
-        'flex min-h-12 w-full items-center gap-3 rounded-xl px-3 text-left hover:bg-stone-100 dark:hover:bg-stone-800',
+        'flex min-h-12 w-full items-center gap-3 rounded-xl px-3 text-left hover:bg-raised',
         selected && 'font-semibold',
       )}
     >
@@ -75,7 +75,7 @@ export function FilterChips({ query, lowCount, categories, types, onChange }: Fi
             {value === 'low' && lowCount > 0 && (
               <span
                 className={cn(
-                  'px-1.5 text-xs font-bold tabular-nums',
+                  'figure px-1.5 text-xs font-bold',
                   query.filter === 'low' ? 'bg-stone-950/15' : 'bg-bad-soft text-bad',
                 )}
               >

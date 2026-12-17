@@ -112,7 +112,7 @@ export function Combobox({
           id={listId}
           role="listbox"
           aria-label={label}
-          className="card absolute inset-x-0 top-full z-30 mt-1 max-h-64 overflow-y-auto py-1 shadow-lg"
+          className="card absolute inset-x-0 top-full z-30 mt-1 max-h-64 overflow-y-auto py-1 shadow-pop"
         >
           {matches.map((option, i) => {
             const selected = option.toLowerCase() === value.trim().toLowerCase();

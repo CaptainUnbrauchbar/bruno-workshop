@@ -83,7 +83,7 @@ export function SectionNav({ className }: { className?: string }) {
               aria-current={active ? 'page' : undefined}
               className={cn(
                 'flex min-h-12 items-center justify-center px-1 text-xs transition-colors lg:text-sm',
-                active ? 'font-bold text-ink' : 'text-muted hover:text-ink',
+                active ? 'font-semibold text-ink' : 'text-muted hover:text-ink',
               )}
             >
               <span className="max-w-full truncate">{label}</span>
@@ -96,7 +96,7 @@ export function SectionNav({ className }: { className?: string }) {
             className="pointer-events-none absolute -bottom-px left-0 h-0.5 motion-safe:transition-transform motion-safe:duration-300 motion-safe:ease-out"
             style={{ width: `${100 / tabs.length}%`, transform: `translateX(${shown * 100}%)` }}
           >
-            <span className="absolute inset-x-[18%] inset-y-0 bg-accent" />
+            <span className="absolute inset-x-[18%] inset-y-0 bg-mark" />
           </li>
         )}
       </ul>
