@@ -379,7 +379,7 @@ they need it. Read the section of the area you change; keep it current in the sa
   clearance), and “Plate is clear” (`POST /api/plate/confirm`) behind a deliberate confirmation sheet with a
   warning, required check box and optional outcome for the last ended job. Each job card fetches its PNG preview
   with the admin token as a `Blob` (`bridgeBlobRequest` → object URL, revoked on unmount), shows plate/time/weight/nozzle/plate-type
-  facts, filaments with colour swatch and resolved AMS/external slot (`A1`..`A4`, `B1`..`B4`, `Ext`, `unused`
+  facts, filaments with colour swatch and resolved AMS/external slot (`A1`..`A4`, `B1`..`B4`, AMS HT `HT1`…, `Ext`, `unused`
   from `print_mapping`), pre-flight status plus detailed blockers/warnings when `preflight_result` is present,
   and state-gated actions (release only when on hold and passed, hold, cancel, move up/down, requeue ended jobs,
   delete queued/ended jobs, plus `POST /api/jobs/{id}/preflight`, hidden when `preflight_result` is absent – an

@@ -397,6 +397,43 @@ describe('filamentSlotDisplay', () => {
     expect(filamentSlotDisplay({ id: 1 }, hybrid, EN)).toEqual({ kind: 'external', label: 'Ext' });
   });
 
+  it('takes unit and slot from ams_mapping2 when it names an AMS unit', () => {
+    const mapping: BridgePrintMapping = {
+      use_ams: true,
+      ams_mapping: [1, 6],
+      ams_mapping2: [
+        { ams_id: 0, slot_id: 1 },
+        { ams_id: 1, slot_id: 2 },
+      ],
+    };
+    expect(filamentSlotDisplay({ id: 1 }, mapping, EN)).toEqual({ kind: 'slot', label: 'A2' });
+    expect(filamentSlotDisplay({ id: 2 }, mapping, EN)).toEqual({ kind: 'slot', label: 'B3' });
+  });
+
+  it('labels an AMS HT (ams_id from 128) as HT1, HT2 … from ams_mapping2 or ams_mapping', () => {
+    const mapping: BridgePrintMapping = {
+      use_ams: true,
+      ams_mapping: [128, 129, 129],
+      ams_mapping2: [
+        { ams_id: 128, slot_id: 0 },
+        { ams_id: 129, slot_id: 0 },
+      ],
+    };
+    expect(filamentSlotDisplay({ id: 1 }, mapping, EN)).toEqual({ kind: 'slot', label: 'HT1' });
+    expect(filamentSlotDisplay({ id: 2 }, mapping, DE)).toEqual({ kind: 'slot', label: 'HT2' });
+    // No ams_mapping2 entry: the ams_mapping value of an AMS HT is its unit id.
+    expect(filamentSlotDisplay({ id: 3 }, mapping, EN)).toEqual({ kind: 'slot', label: 'HT2' });
+  });
+
+  it('marks { ams_id: 255, slot_id: 255 } as unused even when ams_mapping disagrees', () => {
+    const mapping: BridgePrintMapping = {
+      use_ams: true,
+      ams_mapping: [0],
+      ams_mapping2: [{ ams_id: 255, slot_id: 255 }],
+    };
+    expect(filamentSlotDisplay({ id: 1 }, mapping, EN)).toEqual({ kind: 'unused', label: 'unused' });
+  });
+
   it('returns unmapped when mapping is null, missing, or out of bounds', () => {
     expect(filamentSlotDisplay({ id: 1 }, null, EN)).toEqual({ kind: 'unmapped' });
     expect(filamentSlotDisplay({ id: 1 }, undefined, EN)).toEqual({ kind: 'unmapped' });

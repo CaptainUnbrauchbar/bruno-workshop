@@ -94,11 +94,26 @@ export type FilamentSlotDisplay =
   | { kind: 'unused'; label: string }
   | { kind: 'unmapped' };
 
+/** `ams_id` of the external spool holder in `ams_mapping2`; `slot_id` 255 there means the filament is unused. */
+const EXTERNAL_AMS_ID = 255;
+const UNUSED_SLOT_ID = 255;
+/** An AMS HT has unit ids from 128 on and one slot; its `ams_mapping` value is the unit id itself. */
+const AMS_HT_FIRST_ID = 128;
+
+function amsSlotDisplay(amsId: number, slotId: number, t: Messages): FilamentSlotDisplay {
+  if (amsId >= AMS_HT_FIRST_ID) {
+    return { kind: 'slot', label: t.bridgeQueue.slotHt(String(amsId - AMS_HT_FIRST_ID + 1)) };
+  }
+  return { kind: 'slot', label: slotName(amsId, slotId) };
+}
+
 /**
- * Resolves the target slot label for one 1-based filament (`filament.id`) from a job's `print_mapping`.
+ * Resolves the target slot label for one 1-based filament (`filament.id`) from a job's `print_mapping`, as the
+ * bridge builds it (`bonzai-backend`, `src/services/preflight/mapping.ts`):
  *   - `use_ams === false` → external spool (`"Ext"`)
- *   - `v === -1` → unused
- *   - `v >= 0` → AMS unit `Math.floor(v / 4)`, slot `v % 4` → `"A1"`..`"A4"`, `"B1"`..`"B4"`
+ *   - `ams_mapping2[i]` first: `{ 255, 255 }` → unused, `{ 255, x }` → external, an AMS HT (`ams_id` ≥ 128) →
+ *     `"HT1"`, `"HT2"` …, else unit and slot → `"A1"`..`"A4"`, `"B1"`..`"B4"`
+ *   - else `ams_mapping[i]`: `-1` → unused, ≥ 128 → AMS HT, ≥ 0 → unit `Math.floor(v / 4)`, slot `v % 4`
  */
 export function filamentSlotDisplay(
   filament: Pick<BridgeJobFilament, 'id'>,
@@ -109,23 +124,23 @@ export function filamentSlotDisplay(
   if (!mapping.use_ams) return { kind: 'external', label: t.bridgeQueue.slotExternal };
 
   const index = filament.id - 1;
-  if (index < 0 || index >= mapping.ams_mapping.length) {
-    return { kind: 'unmapped' };
+  if (index < 0) return { kind: 'unmapped' };
+
+  const pair = mapping.ams_mapping2[index];
+  if (pair) {
+    if (pair.ams_id === EXTERNAL_AMS_ID) {
+      return pair.slot_id === UNUSED_SLOT_ID
+        ? { kind: 'unused', label: t.bridgeQueue.slotUnused }
+        : { kind: 'external', label: t.bridgeQueue.slotExternal };
+    }
+    if (pair.ams_id >= 0 && pair.slot_id >= 0) return amsSlotDisplay(pair.ams_id, pair.slot_id, t);
   }
+
   const value = mapping.ams_mapping[index];
   if (value === undefined) return { kind: 'unmapped' };
   if (value === -1) return { kind: 'unused', label: t.bridgeQueue.slotUnused };
-
-  const pair = mapping.ams_mapping2[index];
-  if (pair && pair.ams_id === 255 && pair.slot_id === 0) {
-    return { kind: 'external', label: t.bridgeQueue.slotExternal };
-  }
-  if (pair && pair.ams_id === 255 && pair.slot_id === 255) {
-    return { kind: 'unused', label: t.bridgeQueue.slotUnused };
-  }
-  if (value >= 0) {
-    return { kind: 'slot', label: slotName(Math.floor(value / 4), value % 4) };
-  }
+  if (value >= AMS_HT_FIRST_ID) return amsSlotDisplay(value, 0, t);
+  if (value >= 0) return amsSlotDisplay(Math.floor(value / 4), value % 4, t);
   return { kind: 'unmapped' };
 }
 

@@ -558,6 +558,7 @@ const bridgeQueue = {
     bad: 'Fehlgeschlagen',
   },
   slotExternal: 'Ext',
+  slotHt: (n: string) => `HT${n}`,
   slotUnused: 'ungenutzt',
   nozzle: (mm: string) => `${mm} mm Düse`,
   filamentsLabel: 'Filamente',
