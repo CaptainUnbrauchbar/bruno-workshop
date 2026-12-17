@@ -16,6 +16,7 @@ import {
   cancelToast,
   partitionBridgeJobs,
   plateTypeLabel,
+  withBusyJob,
 } from '../../lib/bridgeQueue';
 import { formatClock, formatNumber } from '../../lib/format';
 import { toast } from '../../lib/toast';
@@ -38,7 +39,8 @@ export function BridgeQueueView({ settings, revision, snapshot, active }: Bridge
   const actions = useBridgeQueueActions(settings, revision);
 
   const [endedOpen, setEndedOpen] = useState(false);
-  const [busyJobId, setBusyJobId] = useState<number | null>(null);
+  const [busyIds, setBusyIds] = useState<ReadonlySet<number>>(() => new Set());
+  const markBusy = (id: number, running: boolean) => setBusyIds((busy) => withBusyJob(busy, id, running));
   const [cancelTarget, setCancelTarget] = useState<BridgeJob | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<BridgeJob | null>(null);
 
@@ -62,17 +64,15 @@ export function BridgeQueueView({ settings, revision, snapshot, active }: Bridge
   };
 
   const runJobAction = async (jobId: number, work: () => Promise<unknown>, successToast: string) => {
-    setBusyJobId(jobId);
+    markBusy(jobId, true);
     try {
       await work();
       toast.success(successToast);
     } catch (err) {
-      // A 404 on POST /api/jobs/{id}/preflight hides the button quietly without alarming the user.
-      if (!(err instanceof BridgeError && err.status === 404)) {
-        toast.error(bridgeActionErrorMessage(err, t, window.location.origin));
-      }
+      // Every refusal with the bridge's own message, also a 404 (the job is gone; the queue is fetched again).
+      toast.error(bridgeActionErrorMessage(err, t, window.location.origin));
     } finally {
-      setBusyJobId((current) => (current === jobId ? null : current));
+      markBusy(jobId, false);
     }
   };
 
@@ -99,7 +99,7 @@ export function BridgeQueueView({ settings, revision, snapshot, active }: Bridge
   const confirmCancel = async () => {
     if (!cancelTarget) return;
     const id = cancelTarget.id;
-    setBusyJobId(id);
+    markBusy(id, true);
     try {
       const result = await actions.cancelJob.mutateAsync(id);
       toast.success(cancelToast(result, t));
@@ -107,14 +107,14 @@ export function BridgeQueueView({ settings, revision, snapshot, active }: Bridge
     } catch (err) {
       toast.error(bridgeActionErrorMessage(err, t, window.location.origin));
     } finally {
-      setBusyJobId((current) => (current === id ? null : current));
+      markBusy(id, false);
     }
   };
 
   const confirmDelete = async () => {
     if (!deleteTarget) return;
     const id = deleteTarget.id;
-    setBusyJobId(id);
+    markBusy(id, true);
     try {
       await actions.deleteJob.mutateAsync(id);
       toast.success(q.toasts.deleted);
@@ -122,7 +122,7 @@ export function BridgeQueueView({ settings, revision, snapshot, active }: Bridge
     } catch (err) {
       toast.error(bridgeActionErrorMessage(err, t, window.location.origin));
     } finally {
-      setBusyJobId((current) => (current === id ? null : current));
+      markBusy(id, false);
     }
   };
 
@@ -211,8 +211,7 @@ export function BridgeQueueView({ settings, revision, snapshot, active }: Bridge
             job={activeJob}
             queuedCount={queued.length}
             settings={settings}
-            preflightRouteMissing={actions.preflightRouteMissing}
-            busy={busyJobId === activeJob.id}
+            busy={busyIds.has(activeJob.id)}
             onRelease={handleRelease}
             onHold={handleHold}
             onCancel={setCancelTarget}
@@ -239,8 +238,7 @@ export function BridgeQueueView({ settings, revision, snapshot, active }: Bridge
                 job={job}
                 queuedCount={queued.length}
                 settings={settings}
-                preflightRouteMissing={actions.preflightRouteMissing}
-                busy={busyJobId === job.id}
+                busy={busyIds.has(job.id)}
                 onRelease={handleRelease}
                 onHold={handleHold}
                 onCancel={setCancelTarget}
@@ -287,8 +285,7 @@ export function BridgeQueueView({ settings, revision, snapshot, active }: Bridge
                   job={job}
                   queuedCount={queued.length}
                   settings={settings}
-                  preflightRouteMissing={actions.preflightRouteMissing}
-                  busy={busyJobId === job.id}
+                  busy={busyIds.has(job.id)}
                   onRelease={handleRelease}
                   onHold={handleHold}
                   onCancel={setCancelTarget}

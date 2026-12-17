@@ -29,7 +29,6 @@ interface BridgeJobCardProps {
   job: BridgeJob;
   queuedCount: number;
   settings: BridgeSettings;
-  preflightRouteMissing: boolean;
   busy: boolean;
   onRelease: (id: number) => void;
   onHold: (id: number) => void;
@@ -44,7 +43,6 @@ export function BridgeJobCard({
   job,
   queuedCount,
   settings,
-  preflightRouteMissing,
   busy,
   onRelease,
   onHold,
@@ -58,7 +56,7 @@ export function BridgeJobCard({
   const lang = useLanguage();
   const q = t.bridgeQueue;
   const active = isBridgeJobActive(job.status);
-  const actions = jobActions(job, queuedCount, t, preflightRouteMissing);
+  const actions = jobActions(job, queuedCount, t);
   const preflightResult = job.preflight_result ?? null;
   const status = jobStatusView(job.status, t);
   const preflight = preflightView(job.preflight, t);

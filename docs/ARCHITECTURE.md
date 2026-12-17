@@ -382,9 +382,16 @@ they need it. Read the section of the area you change; keep it current in the sa
   facts, filaments with colour swatch and resolved AMS/external slot (`A1`..`A4`, `B1`..`B4`, `Ext`, `unused`
   from `print_mapping`), pre-flight status plus detailed blockers/warnings when `preflight_result` is present,
   and state-gated actions (release only when on hold and passed, hold, cancel, move up/down, requeue ended jobs,
-  delete queued/ended jobs, plus `POST /api/jobs/{id}/preflight` hidden automatically when `preflight_result` is
-  absent or the route returns 404). The app never starts a print directly (release only) and does not upload files
-  (OrcaSlicer uploads); finished/cancelled jobs stay collapsed below. **Navigation:** admins have a printer entry (rail and tab bar; on the
+  delete queued/ended jobs, plus `POST /api/jobs/{id}/preflight`, hidden when `preflight_result` is absent – an
+  older bridge). The bridge's queue runner starts the next released job as soon as the plate is confirmed clear:
+  the confirmation sheet names that job. Cancelling a starting, printing or paused job stops it on the printer at
+  once; while the stop is not confirmed (`cancel_requested`) the button stays as “Send stop again” (the bridge
+  sends `stop` again). A job the bridge put back on hold shows its `hold_reason`. Every action refetches the queue,
+  also a refused one (a 404 means the job is gone; its message is shown like any other refusal); buttons are busy
+  per job. Status- and reason-like fields (job status, pre-flight state, failure/hold/wait reasons, outcome,
+  pre-flight phase/scope) accept any string, so a newer bridge's value gets a neutral fallback text (an unknown job
+  status: no actions) instead of the whole tab failing. The app never starts a print directly (release only) and
+  does not upload files (OrcaSlicer uploads); finished/cancelled jobs stay collapsed below. **Navigation:** admins have a printer entry (rail and tab bar; on the
   phone the users moved to “More” to keep five tabs). It carries the status of the bridge and the printer
   (`usePrinterNav`, `navPrinter`): the same snapshot query every 30 s while visible (nothing in a hidden tab), the
   status from it once asked and from the health check (every 60 s) before; in the rail a light with the progress

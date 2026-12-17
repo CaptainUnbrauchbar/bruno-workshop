@@ -28,6 +28,7 @@ import {
   QUEUE_POLL_MS,
   queuePollInterval,
   supportsPreflightCheck,
+  withBusyJob,
 } from '../../../src/client/lib/bridgeQueue';
 import {
   BridgeJobSchema,
@@ -570,19 +571,31 @@ describe('jobActions & supportsPreflightCheck', () => {
     expect(released.moveDown).toEqual({ enabled: true, reason: null });
   });
 
-  it('hides checkPreflight when preflight_result is absent or the route returned 404', () => {
+  it('tells an older bridge without the pre-flight route only by preflight_result missing', () => {
     const legacyJob = makeJob();
     const parallelJobNull = makeJob({ preflight_result: null });
     const parallelJobChecked = makeJob({ preflight_result: PREFLIGHT_PASSED });
 
-    expect(supportsPreflightCheck(legacyJob, false)).toBe(false);
-    expect(supportsPreflightCheck(parallelJobNull, false)).toBe(true);
-    expect(supportsPreflightCheck(parallelJobChecked, false)).toBe(true);
-    expect(supportsPreflightCheck(parallelJobChecked, true)).toBe(false);
+    expect(supportsPreflightCheck(legacyJob)).toBe(false);
+    expect(supportsPreflightCheck(parallelJobNull)).toBe(true);
+    expect(supportsPreflightCheck(parallelJobChecked)).toBe(true);
 
-    expect(jobActions(legacyJob, 1, EN, false).checkPreflight).toBeNull();
-    expect(jobActions(parallelJobNull, 1, EN, false).checkPreflight).toEqual({ enabled: true, reason: null });
-    expect(jobActions(parallelJobChecked, 1, EN, true).checkPreflight).toBeNull();
+    expect(jobActions(legacyJob, 1, EN).checkPreflight).toBeNull();
+    expect(jobActions(parallelJobNull, 1, EN).checkPreflight).toEqual({ enabled: true, reason: null });
+    expect(jobActions(parallelJobChecked, 1, EN).checkPreflight).toEqual({ enabled: true, reason: null });
+  });
+
+  it('keeps busy state per job: the end of an action on B never frees A while A still runs', () => {
+    let busy: ReadonlySet<number> = new Set();
+    busy = withBusyJob(busy, 1, true);
+    busy = withBusyJob(busy, 2, true);
+    busy = withBusyJob(busy, 2, false);
+    expect(busy.has(1)).toBe(true);
+    expect(busy.has(2)).toBe(false);
+    busy = withBusyJob(busy, 1, false);
+    expect(busy.size).toBe(0);
+    // No change returns the same set (no needless re-render).
+    expect(withBusyJob(busy, 3, false)).toBe(busy);
   });
 
   it('only allows cancel on active jobs', () => {
@@ -705,6 +718,10 @@ describe('partitionBridgeJobs, polling, formatting & errors', () => {
       'preflight_not_passed',
     );
     expect(bridgeActionErrorMessage(conflict, EN, APP)).toBe('Pre-flight check has not passed yet.');
+
+    // A job deleted meanwhile: the bridge's 404 message is shown like any other refusal.
+    const gone = new BridgeError('http', 'Job 7 was not found.', 404, 'not_found');
+    expect(bridgeActionErrorMessage(gone, EN, APP)).toBe('Job 7 was not found.');
 
     const net = new BridgeError('network', 'network');
     expect(bridgeActionErrorMessage(net, EN, APP)).toBe(EN.bridge.errors.network);

@@ -3,7 +3,7 @@
 // the token.
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react';
 import {
   bridgeSettingsChangedElsewhere,
   bridgeSettingsRevision,
@@ -18,7 +18,7 @@ import type { BridgeJobMove, BridgePrintOutcome, PlateType } from '../../shared/
 import { queuePollInterval } from '../lib/bridgeQueue';
 import { startPrinterLive, type LiveState } from '../lib/printerLive';
 import { printerPollInterval, PRINTER_POLL_MS, statusFromPrinter, type PollPolicy } from '../lib/printer';
-import { bridgeApi, BridgeError, bridgeStatus, type BridgeStatus } from './bridge';
+import { bridgeApi, bridgeStatus, type BridgeStatus } from './bridge';
 import { useCurrentUser } from './queries';
 
 export const bridgeKeys = {
@@ -230,15 +230,12 @@ export function useBridgeQueue(settings: BridgeSettings | null, revision: number
   });
 }
 
-/** Mutations for the bridge's machine queue and plate clearance; refetches queue + printer after every action. */
+/**
+ * Mutations for the bridge's machine queue and plate clearance. Queue and printer are fetched again after every
+ * action, also a refused one: a 409 may have changed the job's pre-flight, and a 404 means the job is gone.
+ */
 export function useBridgeQueueActions(settings: BridgeSettings | null, revision: number) {
   const queryClient = useQueryClient();
-  const [preflightRouteMissing, setPreflightRouteMissing] = useState(false);
-
-  // Reset the 404 memory when the admin switches bridge settings.
-  useEffect(() => {
-    setPreflightRouteMissing(false);
-  }, [revision]);
 
   const invalidate = useCallback(async () => {
     await Promise.all([
@@ -246,6 +243,7 @@ export function useBridgeQueueActions(settings: BridgeSettings | null, revision:
       queryClient.invalidateQueries({ queryKey: bridgeKeys.printer(revision) }),
     ]);
   }, [queryClient, revision]);
+  const onSettled = () => void invalidate();
 
   const requireSettings = () => {
     if (!settings) throw new Error('bridge not configured');
@@ -254,58 +252,51 @@ export function useBridgeQueueActions(settings: BridgeSettings | null, revision:
 
   const confirmPlate = useMutation({
     mutationFn: (outcome?: BridgePrintOutcome) => bridgeApi.confirmPlate(requireSettings(), outcome),
-    onSuccess: invalidate,
+    onSettled,
   });
 
   const setPlateType = useMutation({
     mutationFn: (type: PlateType | null) => bridgeApi.setPlateType(requireSettings(), type),
-    onSuccess: invalidate,
+    onSettled,
   });
 
   const releaseJob = useMutation({
     mutationFn: (id: number) => bridgeApi.releaseJob(requireSettings(), id),
-    // Even a 409 from release may update the job's stored preflight_result / filament mapping.
-    onSettled: () => void invalidate(),
+    onSettled,
   });
 
   const holdJob = useMutation({
     mutationFn: (id: number) => bridgeApi.holdJob(requireSettings(), id),
-    onSuccess: invalidate,
+    onSettled,
   });
 
   const cancelJob = useMutation({
     mutationFn: (id: number) => bridgeApi.cancelJob(requireSettings(), id),
-    onSuccess: invalidate,
+    onSettled,
   });
 
   const requeueJob = useMutation({
     mutationFn: (id: number) => bridgeApi.requeueJob(requireSettings(), id),
-    onSuccess: invalidate,
+    onSettled,
   });
 
   const moveJob = useMutation({
     mutationFn: ({ id, to }: { id: number; to: BridgeJobMove }) =>
       bridgeApi.moveJob(requireSettings(), id, to),
-    onSuccess: invalidate,
+    onSettled,
   });
 
   const deleteJob = useMutation({
     mutationFn: (id: number) => bridgeApi.deleteJob(requireSettings(), id),
-    onSuccess: invalidate,
+    onSettled,
   });
 
   const checkJobPreflight = useMutation({
     mutationFn: (id: number) => bridgeApi.checkJobPreflight(requireSettings(), id),
-    onSuccess: invalidate,
-    onError: (error) => {
-      if (error instanceof BridgeError && error.status === 404) {
-        setPreflightRouteMissing(true);
-      }
-    },
+    onSettled,
   });
 
   return {
-    preflightRouteMissing,
     confirmPlate,
     setPlateType,
     releaseJob,

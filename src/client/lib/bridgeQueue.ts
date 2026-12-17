@@ -349,20 +349,16 @@ export interface JobActionState {
 }
 
 /**
- * Whether this job carries the parallel backend PR's `preflight_result` field (even if `null`) and the
- * `POST /api/jobs/{id}/preflight` route has not answered 404.
+ * Whether the bridge offers `POST /api/jobs/{id}/preflight`: it came with `preflight_result` on every job (even
+ * `null`), so an older bridge is told apart by the field missing. A 404 of the route means the job is gone, not
+ * an older bridge.
  */
-export function supportsPreflightCheck(job: BridgeJob, preflightRouteMissing: boolean): boolean {
-  return !preflightRouteMissing && job.preflight_result !== undefined;
+export function supportsPreflightCheck(job: BridgeJob): boolean {
+  return job.preflight_result !== undefined;
 }
 
 /** Exact actions allowed by the bridge API for `job`, with reasons on every disabled action. */
-export function jobActions(
-  job: BridgeJob,
-  queuedCount: number,
-  t: Messages,
-  preflightRouteMissing = false,
-): JobActionState {
+export function jobActions(job: BridgeJob, queuedCount: number, t: Messages): JobActionState {
   const none: JobActionState = {
     release: null,
     hold: null,
@@ -407,9 +403,7 @@ export function jobActions(
           ? { enabled: true, reason: null }
           : { enabled: false, reason: t.bridgeQueue.reasons.alreadyLast },
       delete: { enabled: true, reason: null },
-      checkPreflight: supportsPreflightCheck(job, preflightRouteMissing)
-        ? { enabled: true, reason: null }
-        : null,
+      checkPreflight: supportsPreflightCheck(job) ? { enabled: true, reason: null } : null,
     };
   }
 
@@ -453,6 +447,20 @@ export function cancelDialogTexts(
 /** The toast after a cancel: the job ended already (an upload), or the stop was sent and the printer must confirm. */
 export function cancelToast(result: Pick<BridgeJob, 'status'>, t: Messages): string {
   return result.status === 'CANCELLED' ? t.bridgeQueue.toasts.cancelled : t.bridgeQueue.toasts.stopSent;
+}
+
+// --- Busy jobs -------------------------------------------------------------------------------------------------
+
+/**
+ * The ids of the jobs with a request on the way, after one starts (`busy`) or ends. Per job, so that the end of an
+ * action on job B never enables the buttons of job A while A's request still runs.
+ */
+export function withBusyJob(busy: ReadonlySet<number>, id: number, running: boolean): ReadonlySet<number> {
+  if (busy.has(id) === running) return busy;
+  const next = new Set(busy);
+  if (running) next.add(id);
+  else next.delete(id);
+  return next;
 }
 
 // --- Formatting & error helpers --------------------------------------------------------------------------------
