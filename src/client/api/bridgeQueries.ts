@@ -155,10 +155,10 @@ export const PRINTER_PAGE_POLL: PollPolicy = { every: PRINTER_POLL_MS.page, inBa
 export const PRINTER_NAV_POLL: PollPolicy = { every: PRINTER_POLL_MS.nav, inBackground: false };
 
 /**
- * The printer snapshot of the bridge, polled (the live connection of `useBridgePrinterLive` replaces it while it works). Several components may ask with different
- * policies: they share one query, and the fastest decides how often it is fetched. The interval follows the
- * visibility of the page and the last answer (lib/printer.ts, `printerPollInterval`); a failed call keeps the last
- * snapshot in `data`.
+ * The printer snapshot of the bridge, polled while the live connection of `useBridgePrinterLive` does not deliver.
+ * Several components may ask with different policies: they share one query, and the fastest decides how often it is
+ * fetched. The interval follows the visibility of the page and the last answer (lib/printer.ts,
+ * `printerPollInterval`); a failed call keeps the last snapshot in `data`.
  */
 export function useBridgePrinter(
   settings: BridgeSettings | null,

@@ -109,7 +109,8 @@ export function PrinterPage() {
   const t = useT();
   const { settings, revision } = useBridgeSettings();
   const printer = useBridgePrinter(settings, revision);
-  const live = useBridgePrinterLive(settings, revision) === 'live';
+  const liveState = useBridgePrinterLive(settings, revision);
+  const live = liveState === 'live';
   const snapshot = printer.data;
   const status = statusFromPrinter(settings !== null, snapshot, printer.error);
 
@@ -176,7 +177,8 @@ export function PrinterPage() {
         title={t.printer.title}
         actions={
           <div className="flex items-center gap-1">
-            {settings && snapshot && (
+            {/* Not while the first connection is being set up: no flash of `polling` on every visit. */}
+            {settings && snapshot && liveState !== 'connecting' && (
               <span
                 className={cn('led', live ? 'text-ink-2' : 'text-muted')}
                 title={live ? t.printer.path.liveHint : t.printer.path.pollingHint}
