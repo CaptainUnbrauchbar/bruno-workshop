@@ -1,0 +1,353 @@
+// Pure, DOM-free helpers for the bridge's print queue and plate clearance (AP-26 + to-do `plate-type-in-app`).
+// Kept DOM-free so unit tests cover every mapping, state rule, decision text and polling interval directly.
+
+import type {
+  BridgeJob,
+  BridgeJobFilament,
+  BridgePlateStatus,
+  BridgePrintMapping,
+  BridgeQueueDecision,
+  PrinterSnapshot,
+} from '../../shared/bridge';
+import { formatMinutes } from '../../shared/format';
+import { formatNumber, type Language } from '../../shared/i18n/core';
+import {
+  PLATE_TYPES,
+  type BridgeJobStatus,
+  type BridgePreflightState,
+  type PlateType,
+} from '../../shared/printer';
+import { BridgeError, describeBridgeError } from '../api/bridge';
+import type { Messages } from '../i18n';
+import { isWorking, slotName, type Light } from './printer';
+
+// --- Polling ---------------------------------------------------------------------------------------------------
+
+export const QUEUE_POLL_MS = {
+  /** Poll every 3 s while the queue tab is visible. */
+  visible: 3_000,
+  /** Back off when the bridge does not answer or errors transiently. */
+  error: 15_000,
+} as const;
+
+export interface QueuePollContext {
+  visible: boolean;
+  error: unknown;
+}
+
+/** Milliseconds until the next `GET /api/queue` call, or `false` when hidden or refused. */
+export function queuePollInterval({ visible, error }: QueuePollContext): number | false {
+  if (!visible) return false;
+  if (error) {
+    if (error instanceof BridgeError) {
+      if (error.kind === 'unauthorized' || error.kind === 'forbidden' || error.status === 404) return false;
+    }
+    return QUEUE_POLL_MS.error;
+  }
+  return QUEUE_POLL_MS.visible;
+}
+
+// --- Plate types -----------------------------------------------------------------------------------------------
+
+const KNOWN_PLATE_TYPES: ReadonlySet<string> = new Set(PLATE_TYPES);
+
+export function isPlateType(value: string | null | undefined): value is PlateType {
+  return typeof value === 'string' && KNOWN_PLATE_TYPES.has(value);
+}
+
+/** Human-readable build plate label in EN/DE; falls back to raw text for any future unknown type. */
+export function plateTypeLabel(type: string | null | undefined, t: Messages): string {
+  if (!type) return t.printer.plateTypeUnset;
+  if (isPlateType(type)) return t.bridgeQueue.plateTypes[type];
+  return type;
+}
+
+// --- Slot mapping ----------------------------------------------------------------------------------------------
+
+export type FilamentSlotDisplay =
+  | { kind: 'slot'; label: string }
+  | { kind: 'external'; label: string }
+  | { kind: 'unused'; label: string }
+  | { kind: 'unmapped' };
+
+/**
+ * Resolves the target slot label for one 1-based filament (`filament.id`) from a job's `print_mapping`.
+ *   - `use_ams === false` → external spool (`"Ext"`)
+ *   - `v === -1` → unused
+ *   - `v >= 0` → AMS unit `Math.floor(v / 4)`, slot `v % 4` → `"A1"`..`"A4"`, `"B1"`..`"B4"`
+ */
+export function filamentSlotDisplay(
+  filament: Pick<BridgeJobFilament, 'id'>,
+  mapping: BridgePrintMapping | null | undefined,
+  t: Messages,
+): FilamentSlotDisplay {
+  if (!mapping) return { kind: 'unmapped' };
+  if (!mapping.use_ams) return { kind: 'external', label: t.bridgeQueue.slotExternal };
+
+  const index = filament.id - 1;
+  if (index < 0 || index >= mapping.ams_mapping.length) {
+    return { kind: 'unmapped' };
+  }
+  const value = mapping.ams_mapping[index];
+  if (value === undefined) return { kind: 'unmapped' };
+  if (value === -1) return { kind: 'unused', label: t.bridgeQueue.slotUnused };
+
+  const pair = mapping.ams_mapping2[index];
+  if (pair && pair.ams_id === 255 && pair.slot_id === 0) {
+    return { kind: 'external', label: t.bridgeQueue.slotExternal };
+  }
+  if (pair && pair.ams_id === 255 && pair.slot_id === 255) {
+    return { kind: 'unused', label: t.bridgeQueue.slotUnused };
+  }
+  if (value >= 0) {
+    return { kind: 'slot', label: slotName(Math.floor(value / 4), value % 4) };
+  }
+  return { kind: 'unmapped' };
+}
+
+// --- Job status, lights & partitioning -------------------------------------------------------------------------
+
+export const ACTIVE_BRIDGE_STATUSES: ReadonlySet<BridgeJobStatus> = new Set([
+  'UPLOADING',
+  'STARTING',
+  'PRINTING',
+  'PAUSED',
+]);
+
+export const ENDED_BRIDGE_STATUSES: ReadonlySet<BridgeJobStatus> = new Set([
+  'COMPLETED',
+  'FAILED',
+  'CANCELLED',
+]);
+
+export const isBridgeJobActive = (status: BridgeJobStatus): boolean => ACTIVE_BRIDGE_STATUSES.has(status);
+export const isBridgeJobEnded = (status: BridgeJobStatus): boolean => ENDED_BRIDGE_STATUSES.has(status);
+
+export const JOB_STATUS_LIGHT: Record<BridgeJobStatus, Light> = {
+  QUEUED: { tone: 'ink', live: false },
+  UPLOADING: { tone: 'accent', live: true },
+  STARTING: { tone: 'accent', live: true },
+  PRINTING: { tone: 'accent', live: true },
+  PAUSED: { tone: 'warn', live: false },
+  COMPLETED: { tone: 'ok', live: false },
+  FAILED: { tone: 'bad', live: false },
+  CANCELLED: { tone: 'muted', live: false },
+};
+
+export const PREFLIGHT_LIGHT: Record<BridgePreflightState, Light> = {
+  pending: { tone: 'muted', live: false },
+  passed: { tone: 'ok', live: false },
+  blocked: { tone: 'bad', live: false },
+};
+
+export interface PartitionedBridgeJobs {
+  active: BridgeJob | null;
+  queued: BridgeJob[];
+  ended: BridgeJob[];
+}
+
+export function partitionBridgeJobs(jobs: readonly BridgeJob[]): PartitionedBridgeJobs {
+  let active: BridgeJob | null = null;
+  const queued: BridgeJob[] = [];
+  const ended: BridgeJob[] = [];
+  for (const job of jobs) {
+    if (isBridgeJobActive(job.status)) {
+      if (active === null) active = job;
+    } else if (job.status === 'QUEUED') {
+      queued.push(job);
+    } else {
+      ended.push(job);
+    }
+  }
+  queued.sort(
+    (a, b) => (a.queue_position ?? Number.MAX_SAFE_INTEGER) - (b.queue_position ?? Number.MAX_SAFE_INTEGER),
+  );
+  return { active, queued, ended };
+}
+
+// --- Queue decision --------------------------------------------------------------------------------------------
+
+export interface DecisionView {
+  light: Light;
+  text: string;
+}
+
+const WAIT_LIGHT: Record<Extract<BridgeQueueDecision, { action: 'wait' }>['reason'], Light> = {
+  job_active: { tone: 'accent', live: true },
+  printer_offline: { tone: 'bad', live: false },
+  printer_busy: { tone: 'warn', live: false },
+  plate_unknown: { tone: 'warn', live: false },
+  plate_occupied: { tone: 'warn', live: false },
+  queue_empty: { tone: 'muted', live: false },
+  nothing_released: { tone: 'ink', live: false },
+};
+
+/** Turns the bridge's scheduler decision into plain words + status light. */
+export function describeQueueDecision(
+  decision: BridgeQueueDecision,
+  jobs: readonly BridgeJob[],
+  t: Messages,
+): DecisionView {
+  if (decision.action === 'start') {
+    const job = jobs.find((item) => item.id === decision.job_id);
+    const label = job ? job.filename : `#${decision.job_id}`;
+    return {
+      light: { tone: 'ok', live: false },
+      text: t.bridgeQueue.decisionStart(label),
+    };
+  }
+  return {
+    light: WAIT_LIGHT[decision.reason],
+    text: t.bridgeQueue.decisionWait[decision.reason],
+  };
+}
+
+// --- Plate clearance availability ------------------------------------------------------------------------------
+
+export interface ActionAvailability {
+  enabled: boolean;
+  /** Shown when disabled (why this action cannot run right now). */
+  reason: string | null;
+}
+
+/**
+ * Whether a person may confirm the plate clear right now, mirroring `bonzai-backend/docs/QUEUE.md`:
+ * refused while a job is active, while the printer is printing/preparing/paused, or while the bridge
+ * cannot see the printer.
+ */
+export function canConfirmPlate(
+  plate: BridgePlateStatus,
+  snapshot: PrinterSnapshot | undefined,
+  activeJob: BridgeJob | null,
+  t: Messages,
+): ActionAvailability {
+  if (plate.state === 'clear') {
+    return { enabled: false, reason: t.bridgeQueue.plateAlreadyClear };
+  }
+  if (activeJob !== null) {
+    return { enabled: false, reason: t.bridgeQueue.plateBlockedJobActive };
+  }
+  if (snapshot) {
+    if (!snapshot.connection.reachable || snapshot.state === 'unknown') {
+      return { enabled: false, reason: t.bridgeQueue.plateBlockedPrinterUnknown };
+    }
+    if (isWorking(snapshot.state)) {
+      return { enabled: false, reason: t.bridgeQueue.plateBlockedPrinterWorking };
+    }
+  }
+  return { enabled: true, reason: null };
+}
+
+// --- Job actions per state -------------------------------------------------------------------------------------
+
+export interface JobActionState {
+  release: ActionAvailability | null;
+  hold: ActionAvailability | null;
+  cancel: ActionAvailability | null;
+  moveUp: ActionAvailability | null;
+  moveDown: ActionAvailability | null;
+  requeue: ActionAvailability | null;
+  delete: ActionAvailability | null;
+  checkPreflight: ActionAvailability | null;
+}
+
+/**
+ * Whether this job carries the parallel backend PR's `preflight_result` field (even if `null`) and the
+ * `POST /api/jobs/{id}/preflight` route has not answered 404.
+ */
+export function supportsPreflightCheck(job: BridgeJob, preflightRouteMissing: boolean): boolean {
+  return !preflightRouteMissing && job.preflight_result !== undefined;
+}
+
+/** Exact actions allowed by the bridge API for `job`, with reasons on every disabled action. */
+export function jobActions(
+  job: BridgeJob,
+  queuedCount: number,
+  t: Messages,
+  preflightRouteMissing = false,
+): JobActionState {
+  const none: JobActionState = {
+    release: null,
+    hold: null,
+    cancel: null,
+    moveUp: null,
+    moveDown: null,
+    requeue: null,
+    delete: null,
+    checkPreflight: null,
+  };
+
+  if (isBridgeJobActive(job.status)) {
+    return {
+      ...none,
+      cancel: job.cancel_requested
+        ? { enabled: false, reason: t.bridgeQueue.reasons.cancelRequested }
+        : { enabled: true, reason: null },
+    };
+  }
+
+  if (job.status === 'QUEUED') {
+    const pos = job.queue_position;
+    let releaseReason: string | null = null;
+    if (job.preflight === 'pending') releaseReason = t.bridgeQueue.reasons.preflightPending;
+    else if (job.preflight === 'blocked') {
+      const firstBlocker = job.preflight_result?.blockers[0]?.message;
+      releaseReason = firstBlocker ?? t.bridgeQueue.reasons.preflightBlocked;
+    }
+
+    return {
+      ...none,
+      release: job.on_hold ? { enabled: job.preflight === 'passed', reason: releaseReason } : null,
+      hold: !job.on_hold ? { enabled: true, reason: null } : null,
+      moveUp:
+        pos !== null && pos > 1
+          ? { enabled: true, reason: null }
+          : { enabled: false, reason: t.bridgeQueue.reasons.alreadyFirst },
+      moveDown:
+        pos !== null && pos < queuedCount
+          ? { enabled: true, reason: null }
+          : { enabled: false, reason: t.bridgeQueue.reasons.alreadyLast },
+      delete: { enabled: true, reason: null },
+      checkPreflight: supportsPreflightCheck(job, preflightRouteMissing)
+        ? { enabled: true, reason: null }
+        : null,
+    };
+  }
+
+  // Ended: COMPLETED, FAILED, CANCELLED
+  return {
+    ...none,
+    requeue: { enabled: true, reason: null },
+    delete: { enabled: true, reason: null },
+  };
+}
+
+// --- Formatting & error helpers --------------------------------------------------------------------------------
+
+/** Estimated seconds → "45 min" / "1 h 20 min", or `null` when unknown. */
+export function jobDurationText(seconds: number | null, lang: Language): string | null {
+  if (seconds === null) return null;
+  if (seconds === 0) return formatMinutes(0, lang);
+  return formatMinutes(Math.max(1, Math.round(seconds / 60)), lang);
+}
+
+/** Grams → "26 g" / "12.5 g" (or "12,5 g" in DE), or `null` when unknown. */
+export function jobWeightText(grams: number | null, lang: Language): string | null {
+  if (grams === null) return null;
+  const rounded = grams >= 10 ? Math.round(grams) : Math.round(grams * 10) / 10;
+  return `${formatNumber(rounded, lang)} g`;
+}
+
+/** Shows the bridge's own localized error message for HTTP/API refusals (e.g. 409), or a friendly error title. */
+export function bridgeActionErrorMessage(error: unknown, t: Messages, appOrigin: string): string {
+  if (error instanceof BridgeError) {
+    if (
+      (error.kind === 'http' || error.kind === 'forbidden' || error.kind === 'unauthorized') &&
+      error.message
+    ) {
+      return error.message;
+    }
+    return describeBridgeError(error, t, appOrigin).title;
+  }
+  return t.bridge.errors.unknown;
+}
