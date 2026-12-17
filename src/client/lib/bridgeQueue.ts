@@ -274,6 +274,23 @@ export function describeQueueDecision(
   };
 }
 
+/**
+ * The job the bridge's queue runner starts as soon as the plate is confirmed clear: the one the decision names, else
+ * the first released queued job whose pre-flight passed (the runner takes the first released job in queue order).
+ * `null` when nothing would start. The start pre-flight right before the start may still put it back on hold.
+ */
+export function jobStartingAfterClear(
+  decision: BridgeQueueDecision,
+  jobs: readonly BridgeJob[],
+): BridgeJob | null {
+  if (decision.action === 'start') {
+    const named = jobs.find((job) => job.id === decision.job_id && job.status === 'QUEUED');
+    if (named) return named;
+  }
+  const { queued } = partitionBridgeJobs(jobs);
+  return queued.find((job) => !job.on_hold && job.preflight === 'passed') ?? null;
+}
+
 // --- Plate clearance availability ------------------------------------------------------------------------------
 
 export interface ActionAvailability {

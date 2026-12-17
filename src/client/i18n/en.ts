@@ -501,6 +501,7 @@ const bridgeQueue = {
   plateConfirmOutcomeSkip: 'Do not record',
   plateConfirmOutcomeGood: 'Came out well',
   plateConfirmOutcomeBad: 'Failed',
+  plateConfirmStartsNext: (name: string) => `The bridge will start “${name}” right away.`,
   plateConfirmSubmit: 'Confirm plate clear',
   plateConfirmed: 'Plate confirmed clear.',
   decisionLabel: 'Queue status',

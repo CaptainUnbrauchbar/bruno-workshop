@@ -493,6 +493,7 @@ const bridgeQueue = {
   plateConfirmOutcomeSkip: 'Nicht erfassen',
   plateConfirmOutcomeGood: 'Gelungen',
   plateConfirmOutcomeBad: 'Fehlgeschlagen',
+  plateConfirmStartsNext: (name: string) => `Die Bridge startet danach sofort „${name}“.`,
   plateConfirmSubmit: 'Als frei bestätigen',
   plateConfirmed: 'Platte als frei bestätigt.',
   decisionLabel: 'Warteschlangen-Status',

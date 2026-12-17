@@ -17,6 +17,7 @@ import {
   holdReasonText,
   isPlateType,
   jobActions,
+  jobStartingAfterClear,
   jobStatusView,
   outcomeView,
   preflightView,
@@ -441,6 +442,38 @@ describe('describeQueueDecision', () => {
       expect(en.text).toBe(EN.bridgeQueue.decisionWait[reason]);
       expect(de.text).toBe(DE.bridgeQueue.decisionWait[reason]);
     }
+  });
+});
+
+describe('jobStartingAfterClear', () => {
+  it('names the job the decision would start', () => {
+    const jobs = [makeJob({ id: 1, on_hold: true }), makeJob({ id: 2, on_hold: false, queue_position: 2 })];
+    expect(jobStartingAfterClear({ action: 'start', job_id: 2 }, jobs)?.id).toBe(2);
+  });
+
+  it('while the plate is not clear, takes the first released queued job whose pre-flight passed', () => {
+    const jobs = [
+      makeJob({ id: 1, queue_position: 1, on_hold: true, preflight: 'passed' }),
+      makeJob({ id: 2, queue_position: 3, on_hold: false, preflight: 'passed' }),
+      makeJob({ id: 3, queue_position: 2, on_hold: false, preflight: 'blocked' }),
+      makeJob({ id: 4, status: 'COMPLETED', queue_position: null, on_hold: false }),
+    ];
+    const found = jobStartingAfterClear({ action: 'wait', reason: 'plate_occupied' }, jobs);
+    expect(found?.id).toBe(2);
+    expect(EN.bridgeQueue.plateConfirmStartsNext(found!.filename)).toBe(
+      'The bridge will start “bracket.gcode.3mf” right away.',
+    );
+    expect(DE.bridgeQueue.plateConfirmStartsNext(found!.filename)).toBe(
+      'Die Bridge startet danach sofort „bracket.gcode.3mf“.',
+    );
+  });
+
+  it('returns null when nothing would start', () => {
+    const held = [makeJob({ on_hold: true }), makeJob({ id: 2, on_hold: false, preflight: 'pending' })];
+    expect(jobStartingAfterClear({ action: 'wait', reason: 'plate_unknown' }, held)).toBeNull();
+    expect(jobStartingAfterClear({ action: 'wait', reason: 'queue_empty' }, [])).toBeNull();
+    // A decision naming a job that is no longer queued falls back to the queue itself.
+    expect(jobStartingAfterClear({ action: 'start', job_id: 9 }, held)).toBeNull();
   });
 });
 

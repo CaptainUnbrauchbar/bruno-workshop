@@ -1,7 +1,7 @@
 // Plate status, build plate type selector (`plate-type-in-app`), queue decision in plain words, and the
 // deliberate "Plate is clear" safety confirmation sheet (AP-26).
 
-import { AlertTriangle, Check, LoaderCircle } from 'lucide-react';
+import { AlertTriangle, Check, LoaderCircle, Play } from 'lucide-react';
 import { useState } from 'react';
 import type {
   BridgeJob,
@@ -16,6 +16,7 @@ import {
   describeQueueDecision,
   isBridgeJobEnded,
   isPlateType,
+  jobStartingAfterClear,
   plateTypeLabel,
 } from '../../lib/bridgeQueue';
 import { cn } from '../../lib/cn';
@@ -55,6 +56,7 @@ export function BridgePlateCard({
 
   const decisionView = describeQueueDecision(decision, jobs, t);
   const confirmState = canConfirmPlate(plate, snapshot, activeJob, t);
+  const startsNext = jobStartingAfterClear(decision, jobs);
   const lastJob =
     plate.last_job_id !== null
       ? jobs.find((j) => j.id === plate.last_job_id && isBridgeJobEnded(j.status))
@@ -193,6 +195,13 @@ export function BridgePlateCard({
             <AlertTriangle className="mt-0.5 size-4 shrink-0 text-warn" aria-hidden />
             <p className="m-0">{q.plateConfirmWarning}</p>
           </div>
+
+          {startsNext && (
+            <div className="flex items-start gap-2.5 rounded-field border border-accent/40 bg-accent-soft px-3.5 py-3 text-sm font-medium text-ink">
+              <Play className="mt-0.5 size-4 shrink-0 text-accent-ink" aria-hidden />
+              <p className="m-0 min-w-0 break-words">{q.plateConfirmStartsNext(startsNext.filename)}</p>
+            </div>
+          )}
 
           <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-field border border-line bg-sunk px-3.5 py-2.5 text-sm font-medium text-ink select-none">
             <input
