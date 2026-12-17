@@ -8,12 +8,13 @@ import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import type { PrinterSnapshot } from '../../shared/bridge';
 import { BridgeError, describeBridgeError } from '../api/bridge';
-import { useBridgePrinter, useBridgeSettings } from '../api/bridgeQueries';
+import { useBridgePrinter, useBridgePrinterLive, useBridgeSettings } from '../api/bridgeQueries';
 import { BridgeStatusLight } from '../components/BridgeStatusLight';
 import { EmptyState } from '../components/EmptyState';
 import { PageHeader } from '../components/PageHeader';
 import { PrinterView } from '../components/printer/PrinterView';
 import { useT } from '../i18n';
+import { cn } from '../lib/cn';
 import { appName } from '../lib/appConfig';
 import { formatClock } from '../lib/format';
 import { statusFromPrinter } from '../lib/printer';
@@ -108,6 +109,7 @@ export function PrinterPage() {
   const t = useT();
   const { settings, revision } = useBridgeSettings();
   const printer = useBridgePrinter(settings, revision);
+  const live = useBridgePrinterLive(settings, revision) === 'live';
   const snapshot = printer.data;
   const status = statusFromPrinter(settings !== null, snapshot, printer.error);
 
@@ -173,13 +175,23 @@ export function PrinterPage() {
       <PageHeader
         title={t.printer.title}
         actions={
-          <Link
-            to={SETTINGS_LINK}
-            className="flex min-h-11 items-center rounded-lg px-2 hover:bg-sunk"
-            aria-label={`${t.bridge.statusLabel(t.bridge.status[status])} – ${t.printer.toSettings}`}
-          >
-            <BridgeStatusLight status={status} />
-          </Link>
+          <div className="flex items-center gap-1">
+            {settings && snapshot && (
+              <span
+                className={cn('led', live ? 'text-ink-2' : 'text-muted')}
+                title={live ? t.printer.path.liveHint : t.printer.path.pollingHint}
+              >
+                {live ? t.printer.path.live : t.printer.path.polling}
+              </span>
+            )}
+            <Link
+              to={SETTINGS_LINK}
+              className="flex min-h-11 items-center rounded-lg px-2 hover:bg-sunk"
+              aria-label={`${t.bridge.statusLabel(t.bridge.status[status])} – ${t.printer.toSettings}`}
+            >
+              <BridgeStatusLight status={status} />
+            </Link>
+          </div>
         }
       />
       <div className="px-4 pb-8 lg:px-10 lg:pb-12">{body}</div>
