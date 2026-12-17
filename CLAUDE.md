@@ -5,9 +5,10 @@ workshop inventory (parts, filament spools, locations, QR labels). One Cloudflar
 files in R2. Submodule of `bye-bye-bambu` (`../`): its `CLAUDE.md` has the agent workflow (to-do list, worktrees in
 `../.work/`).
 
-> **Status (2026-12-17):** v1.5.0 is live on Cloudflare (the design “Konsole” in the OrcaSlicer look, the printer
-> view live over the bridge's WebSocket); versions and changes: the GitHub releases. Push messages on real devices
-> are still untested.
+> **Status (2026-12-17):** v1.6.0 is live on Cloudflare (the bridge's print queue on the printer page: plate
+> clearance with the plate type, release and cancel of the bridge's jobs, their pre-flight; before that the design
+> “Konsole” in the OrcaSlicer look and the live printer view); versions and changes: the GitHub releases. Push
+> messages on real devices are still untested.
 
 **Details live in `docs/ARCHITECTURE.md`** (architecture, folder structure, data model, API short reference, all
 conventions, access for agents): read the section of the area you change and update it with the change. API:
