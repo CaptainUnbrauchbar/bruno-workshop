@@ -113,7 +113,7 @@ export function LocationDetailPage() {
         )}
 
         <div className="flex flex-wrap gap-2">
-          <Link to={`/item/new?location=${location.id}`} className="btn btn-ink">
+          <Link to={`/item/new?location=${location.id}`} className="btn btn-secondary">
             {t.locationDetail.addItem}
           </Link>
           <button type="button" className="btn btn-secondary" onClick={() => setSheet('child')}>

@@ -110,7 +110,7 @@ const config: AppConfig = {
   // loginTitle: 'Workshop', // heading of the sign-in page; left out: the app name
   // loginTagline: 'Submit and track print jobs', // line under it; left out: the tagline of the language
   // loginFooter: 'Ask Alex for an account', // small extra line on the sign-in page; left out: none
-  accentColor: 'orange', // accent colour
+  accentColor: 'teal', // accent colour
 };
 ```
 
@@ -135,7 +135,9 @@ const config: AppConfig = {
 - **`accentColor`** – the accent colour of buttons, selections, highlights and the app icon. Allowed are the
   colourful ones of the [Tailwind palette](https://tailwindcss.com/docs/colors): `red`, `orange`, `amber`,
   `yellow`, `lime`, `green`, `emerald`, `teal`, `cyan`, `sky`, `blue`, `indigo`, `violet`, `purple`, `fuchsia`,
-  `pink`, `rose`; the default `orange` is the rust of the design. The UI uses its shade 700 with white text. The
+  `pink`, `rose`; the default `teal` is OrcaSlicer's teal, the accent of the design (it gets Orca's exact tones;
+  any other colour derives them from its palette). The UI fills controls with its shade 700 (white text on it) and
+  draws progress, focus and selections in shade 600. The
   status colours (ready for pickup green, rejected red; printing takes the accent), the badge “Running low”
   (red), the warnings and the traffic light of the estimated stock stay the same whatever you choose. For the app icon (home screen, favicon) run `npm run pwa-assets` once afterwards and
   commit the new icons in `public/`. Phones that already installed the app keep the old icon unless the icon

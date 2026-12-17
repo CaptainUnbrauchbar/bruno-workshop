@@ -84,7 +84,7 @@ export function UsersPage() {
         subtitle={users ? t.users.activeCount(users.filter((u) => u.active).length) : undefined}
       />
       <div className="space-y-3 px-3 pb-8 lg:px-6">
-        <button type="button" className="btn btn-ink" onClick={() => setSheet({ user: null })}>
+        <button type="button" className="btn btn-secondary" onClick={() => setSheet({ user: null })}>
           {t.users.new}
         </button>
         {isPending ? (

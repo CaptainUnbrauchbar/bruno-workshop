@@ -95,7 +95,7 @@ export function InventoryPage() {
           title={t.inventory.emptyTitle}
           action={
             canEdit && (
-              <Link to={INVENTORY_PATHS.itemNew} className="btn btn-ink">
+              <Link to={INVENTORY_PATHS.itemNew} className="btn btn-secondary">
                 {t.inventory.emptyAction}
               </Link>
             )
@@ -154,7 +154,7 @@ export function InventoryPage() {
                 of the other pages; on the phone as an icon. */}
             <div className="flex gap-2">
               {canEdit && (
-                <Link to={INVENTORY_PATHS.itemNew} className="btn btn-ink shrink-0 max-lg:px-0">
+                <Link to={INVENTORY_PATHS.itemNew} className="btn btn-secondary shrink-0 max-lg:px-0">
                   <span className="max-lg:sr-only">{t.nav.newItem}</span>
                 </Link>
               )}

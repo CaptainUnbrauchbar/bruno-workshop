@@ -189,7 +189,7 @@ function BridgeForm({
           )}
         </div>
         <div className="flex flex-wrap gap-2">
-          <button type="submit" className="btn btn-ink btn-sm">
+          <button type="submit" className="btn btn-secondary btn-sm">
             {t.bridge.save}
           </button>
           <button

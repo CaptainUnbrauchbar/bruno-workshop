@@ -1,121 +1,183 @@
 @import 'tailwindcss';
 
-/* Design "Konsole" (umbrella repo, docs/DESIGN.md): one monospaced face, stone ground, ink, one accent; square
-   boxes with hairlines, states as [words], progress in blocks. Dark mode via the class `dark` on <html> (set in
-   index.html and lib/theme.ts). */
+/* Design "Konsole" in OrcaSlicer's look (umbrella repo, docs/DESIGN.md): Orca's neutral greys and its teal as the
+   one accent, Inter for the interface and JetBrains Mono for figures, codes and the states ([druckt]); flat
+   surfaces with hairlines and Orca's small radii (4 / 6 / 8 / 12 px). Dark mode via the class `dark` on <html> (set
+   in index.html and lib/theme.ts). */
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
-  /* One face for everything, from npm (@fontsource-variable, imported in main.tsx): no font CDN, works offline.
-     `sans`, `display` and `mono` all name it, so every utility lands on the same face. */
-  --font-sans:
-    'JetBrains Mono Variable', 'DejaVu Sans Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  /* From npm (@fontsource-variable, imported in main.tsx): no font CDN, works offline. Inter for every text and
+     control; JetBrains Mono only where `font-mono` / `figure` / a state asks for it. */
+  --font-sans: 'Inter Variable', system-ui, 'Segoe UI', Roboto, sans-serif;
   --font-display: var(--font-sans);
-  --font-mono: var(--font-sans);
-  /* The face is wider than a proportional one: the larger steps are a little smaller than Tailwind's. */
+  --font-mono:
+    'JetBrains Mono Variable', 'DejaVu Sans Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  /* The type steps of "Konsole" stay (page titles 22 / 24 px), so the layout does not move. */
   --text-lg: 1.0625rem;
   --text-xl: 1.125rem;
   --text-2xl: 1.375rem;
   --text-3xl: 1.625rem;
   --text-4xl: 2rem;
-  /* Square corners everywhere (`rounded-full` stays round: spools, colours, the avatar). */
-  --radius: 0;
-  --radius-xs: 0;
-  --radius-sm: 0;
-  --radius-md: 0;
-  --radius-lg: 0;
-  --radius-xl: 0;
-  --radius-2xl: 0;
-  --radius-3xl: 0;
-  --radius-4xl: 0;
+  /* Orca's radii by role: `rounded-control` buttons, chips, badges (4); `rounded-field` inputs and tiles (6);
+     `rounded-card` cards and the camera (8); `rounded-sheet` sheets and dialogs (12). The Tailwind scale is mapped
+     onto the same steps, so the existing `rounded-lg` … `rounded-3xl` land on them (`rounded-full` stays round). */
+  --radius-control: 4px;
+  --radius-field: 6px;
+  --radius-card: 8px;
+  --radius-sheet: 12px;
+  --radius: 4px;
+  --radius-xs: 2px;
+  --radius-sm: 4px;
+  --radius-md: 4px;
+  --radius-lg: 6px;
+  --radius-xl: 6px;
+  --radius-2xl: 8px;
+  --radius-3xl: 12px;
+  --radius-4xl: 12px;
   /* Height of the bottom tab bar (without safe area) – offsets of the fixed elements above it. */
   --spacing-nav: 4rem;
 }
 
 /* The colours of both modes. Semantic names (`bg-surface`, `text-ink`, `border-line` …) follow the mode by
-   themselves; prefer them in new code. The Tailwind scale `stone` is mapped onto the same palette (neutral in the
-   light mode, green-black in the dark one), so the existing `stone-*`/`dark:stone-*` pairs match the design. */
+   themselves; prefer them in new code. The Tailwind scale `stone` is mapped onto the same greys, so the existing
+   `stone-*`/`dark:stone-*` pairs match the design. */
 @layer base {
   :root {
-    --ground: #eeeeeb;
-    --surface: #fafaf8;
-    --sunk: #e4e4e0;
-    --line: #d5d5cf;
-    --line-strong: #b4b4ad;
-    --ink: #1c1d1f;
-    --ink-2: #45474b;
-    --muted: #5f6066;
-    --ok: #276b44;
-    --ok-soft: #dfece2;
-    --warn: #8a5a00;
-    --warn-soft: #f6ead2;
-    --bad: #b3261e;
-    --bad-soft: #f7e1de;
+    --ground: #f1f1f1;
+    --surface: #ffffff;
+    /* Hover rows, ghost hover, neutral badges. */
+    --raised: #eeeeef;
+    /* Inset values (temperatures, plate status), tracks of segmented controls. */
+    --sunk: #f3f3f4;
+    /* Card hairlines (decorative: cards differ from the ground by tone too). */
+    --line: #dbdbdb;
+    /* Dashed empty slots, the ring of a toggle that is off. */
+    --line-strong: #acacac;
+    /* Input borders (3:1 and more on the surface). */
+    --field: #8f8f94;
+    --ink: #262e30;
+    --ink-2: #4a5356;
+    --muted: #6b6b6b;
+    --ok: #137333;
+    --ok-soft: #e3f1e7;
+    --warn: #a15c00;
+    --warn-soft: #f8eedf;
+    --bad: #b42318;
+    --bad-soft: #f8e5e3;
     /* Filled danger buttons keep this red in both modes (white text on it). */
-    --bad-fill: #b3261e;
+    --bad-fill: #b42318;
+    /* Secondary buttons (Orca's regular button) and the tracks of progress bars and toggles. */
+    --btn: #dfdfdf;
+    --btn-hover: #d4d4d4;
+    --track: #dfdfdf;
+    /* Sheets, dialogs and menus only: Orca's popups take a soft shadow, cards never. */
+    --pop-shadow: 0 8px 28px rgb(0 0 0 / 0.18);
     /* Navigation rail (desktop) and tab bar (phone): dark in both modes. */
-    --rail: #1c1d1f;
-    --rail-2: #2a2b2e;
-    --rail-ink: #f1f1ec;
-    --rail-muted: #9a9b96;
-    /* Status colours on the rail: the dark values of ok and bad, because the rail is dark in both modes. */
-    --rail-ok: #8fd0ae;
-    --rail-bad: #f2a49c;
-    --rail-warn: #e3b55b;
+    --rail: #3b4446;
+    --rail-2: #4b5659;
+    --rail-ink: #ffffff;
+    --rail-muted: #c4c8c9;
+    /* States on the rail: light tones, because the rail is dark in both modes; they keep 4.5:1 on the active
+       entry (rail-2) too. */
+    --rail-ok: #62e294;
+    --rail-bad: #ffbab4;
+    --rail-warn: #f5c470;
 
-    /* Accent from app.config.ts (vite.config.ts writes --accent-50 … 950): the 700 shade carries white text. */
+    /* Accent from app.config.ts (vite.config.ts writes --accent-50 … 950 and `data-accent` on <html>). Filled
+       controls on the 700 shade (white text), marks (progress, focus, selection, toggles) on 600. The tones of
+       the default accent, Orca's teal, are set exactly below; other accents derive theirs. */
     --accent: var(--accent-700);
-    --accent-hover: color-mix(in oklab, var(--accent) 85%, black);
-    --accent-ink: color-mix(in oklab, var(--accent) 80%, black);
-    --accent-soft: color-mix(in oklab, var(--accent) 13%, var(--surface));
-    --accent-soft-hover: color-mix(in oklab, var(--accent) 22%, var(--surface));
-    /* The accent as text on the dark rail (the dark mode's accent text, in both modes). */
-    --rail-accent: color-mix(in oklab, var(--accent) 55%, white);
+    --accent-hover: var(--accent-800);
+    --accent-ink: color-mix(in oklab, var(--accent-700) 85%, black);
+    --accent-soft: color-mix(in oklab, var(--accent-600) 12%, var(--surface));
+    --accent-soft-hover: color-mix(in oklab, var(--accent-600) 20%, var(--surface));
+    --mark: var(--accent-600);
+    --focus: var(--mark);
+    /* The 3 px ring around a focused input. */
+    --focus-ring: color-mix(in oklab, var(--mark) 22%, transparent);
+    /* The accent as text and as the active mark on the dark rail. */
+    --rail-accent: color-mix(in oklab, var(--accent-300) 70%, white);
+    --rail-mark: var(--accent-500);
 
-    --stone-50: #fafaf8;
-    --stone-100: #eeeeeb;
-    --stone-200: #e2e2dd;
-    --stone-300: #d5d5cf;
-    --stone-400: #a8a8a1;
-    --stone-500: #5f6066;
-    --stone-600: #505156;
-    --stone-700: #45474b;
-    --stone-800: #2a2b2e;
-    --stone-900: #1c1d1f;
-    --stone-950: #131416;
+    --stone-50: #fafafa;
+    --stone-100: #f1f1f1;
+    --stone-200: #e4e4e4;
+    --stone-300: #dbdbdb;
+    --stone-400: #acacac;
+    --stone-500: #6b6b6b;
+    --stone-600: #5a6366;
+    --stone-700: #4a5356;
+    --stone-800: #3b4446;
+    --stone-900: #262e30;
+    --stone-950: #1a2022;
   }
   .dark {
-    --ground: #161c1a;
-    --surface: #1f2725;
-    --sunk: #131816;
-    --line: #2f3936;
-    --line-strong: #4a5652;
-    --ink: #e3e2da;
-    --ink-2: #c4c5bd;
-    --muted: #9aa29e;
-    --ok: #8fd0ae;
-    --ok-soft: #1f3a2d;
-    --warn: #e3b55b;
-    --warn-soft: #3a3020;
-    --bad: #f2a49c;
-    --bad-soft: #3e2422;
-    --rail: #101513;
-    --rail-2: #1b2220;
-    --accent-ink: color-mix(in oklab, var(--accent) 55%, white);
-    --accent-soft: color-mix(in oklab, var(--accent) 24%, var(--surface));
-    --accent-soft-hover: color-mix(in oklab, var(--accent) 34%, var(--surface));
+    --ground: #242428;
+    --surface: #2d2d31;
+    --raised: #36363b;
+    --sunk: #26262a;
+    --line: #3e3e45;
+    --line-strong: #65656a;
+    --field: #7a7a81;
+    --ink: #efeff0;
+    --ink-2: #b3b3b5;
+    --muted: #a3a3a8;
+    --ok: #37c871;
+    --ok-soft: #263a2e;
+    --warn: #f0b45a;
+    --warn-soft: #3d3426;
+    --bad: #ff7b72;
+    --bad-soft: #40292a;
+    --btn: #3e3e45;
+    --btn-hover: #4d4d54;
+    --track: #3e3e45;
+    --pop-shadow: 0 8px 28px rgb(0 0 0 / 0.5);
+    --rail: #1b1b1e;
+    --rail-2: #2c2c31;
+    --rail-ink: #efeff0;
+    --rail-muted: #b3b3b5;
+    --rail-ok: #37c871;
+    --rail-bad: #ff7b72;
+    --rail-warn: #f0b45a;
 
-    --stone-50: #f1f1ec;
-    --stone-100: #e3e2da;
-    --stone-200: #d3d3cb;
-    --stone-300: #c4c5bd;
-    --stone-400: #9aa29e;
-    --stone-500: #7d8682;
-    --stone-600: #5e6864;
-    --stone-700: #4a5652;
-    --stone-800: #2f3936;
-    --stone-900: #1f2725;
-    --stone-950: #161c1a;
+    --accent: color-mix(in oklab, var(--accent-700) 55%, var(--accent-800));
+    --accent-hover: var(--accent-700);
+    --accent-ink: color-mix(in oklab, var(--accent-400) 75%, var(--surface));
+    --accent-soft: color-mix(in oklab, var(--accent-600) 22%, var(--surface));
+    --accent-soft-hover: color-mix(in oklab, var(--accent-600) 32%, var(--surface));
+    --focus: var(--accent-500);
+    --focus-ring: color-mix(in oklab, var(--mark) 35%, transparent);
+    --rail-accent: var(--accent-ink);
+
+    --stone-50: #f7f7f8;
+    --stone-100: #efeff0;
+    --stone-200: #d4d4d6;
+    --stone-300: #b3b3b5;
+    --stone-400: #a3a3a8;
+    --stone-500: #8e8e94;
+    --stone-600: #7a7a81;
+    --stone-700: #65656a;
+    --stone-800: #3e3e45;
+    --stone-900: #2d2d31;
+    --stone-950: #242428;
+  }
+  /* Orca's teal, the default accent: its exact tones (the light fill, hover and mark are Tailwind's teal 700, 800
+     and 600 already). */
+  [data-accent='teal'] {
+    --accent-ink: #00695c;
+    --accent-soft: #e0f2ef;
+    /* #5fcdc1 of the draft, one step lighter: 4.5:1 on the active rail entry too. */
+    --rail-accent: #80dbd1;
+    --rail-mark: #26a69a;
+  }
+  .dark[data-accent='teal'] {
+    --accent: #00675b;
+    --accent-hover: #008172;
+    --accent-ink: #4db6ac;
+    --accent-soft: #223c3c;
+    --focus: #26a69a;
+    --rail-accent: #4db6ac;
   }
 }
 
@@ -134,12 +196,16 @@
   --color-accent: var(--accent);
   --color-accent-ink: var(--accent-ink);
   --color-accent-soft: var(--accent-soft);
+  --color-mark: var(--mark);
+  --color-focus: var(--focus);
 
   --color-ground: var(--ground);
   --color-surface: var(--surface);
+  --color-raised: var(--raised);
   --color-sunk: var(--sunk);
   --color-line: var(--line);
   --color-line-strong: var(--line-strong);
+  --color-field: var(--field);
   --color-ink: var(--ink);
   --color-ink-2: var(--ink-2);
   --color-muted: var(--muted);
@@ -149,6 +215,9 @@
   --color-warn-soft: var(--warn-soft);
   --color-bad: var(--bad);
   --color-bad-soft: var(--bad-soft);
+  --color-btn: var(--btn);
+  --color-btn-hover: var(--btn-hover);
+  --color-track: var(--track);
   --color-rail: var(--rail);
   --color-rail-2: var(--rail-2);
   --color-rail-ink: var(--rail-ink);
@@ -156,7 +225,10 @@
   --color-rail-bad: var(--rail-bad);
   --color-rail-warn: var(--rail-warn);
   --color-rail-accent: var(--rail-accent);
+  --color-rail-mark: var(--rail-mark);
   --color-rail-muted: var(--rail-muted);
+
+  --shadow-pop: var(--pop-shadow);
 
   --color-stone-50: var(--stone-50);
   --color-stone-100: var(--stone-100);
@@ -178,91 +250,119 @@
   }
   body {
     @apply bg-ground text-ink antialiased;
-    font-variant-ligatures: none;
     font-variant-numeric: tabular-nums;
   }
+  /* Ligatures off in the monospaced face (no `->` arrows in codes). */
+  .font-mono {
+    font-variant-ligatures: none;
+  }
   :focus-visible {
-    @apply outline-2 outline-offset-2 outline-accent;
+    @apply outline-2 outline-offset-2 outline-focus;
   }
   input[type='search']::-webkit-search-cancel-button {
     display: none;
   }
   dialog::backdrop {
-    background: rgb(16 21 19 / 0.6);
+    background: rgb(20 20 22 / 0.55);
   }
 }
 
 @layer components {
-  /* A square box with a word; presses down by 1 px. One `btn-primary` per screen at most. */
+  /* A button: Inter 500, radius 4, presses down by 1 px. One `btn-primary` per screen at most. 44 px high on
+     touch; `btn-sm` 36 px with a mouse. */
   .btn {
-    @apply inline-flex min-h-12 min-w-12 items-center justify-center gap-2 border border-transparent px-4 text-[15px]
-      font-medium whitespace-nowrap transition select-none active:translate-y-px disabled:pointer-events-none
-      disabled:opacity-40;
+    @apply inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-control border border-transparent
+      px-4 text-sm font-medium whitespace-nowrap transition select-none active:translate-y-px
+      disabled:pointer-events-none disabled:opacity-40;
   }
   .btn-sm {
-    @apply min-h-10 min-w-10 px-3 text-sm;
+    @apply min-h-11 min-w-11 px-3 text-[13px] pointer-fine:min-h-9 pointer-fine:min-w-9;
   }
   .btn-primary {
     @apply bg-accent text-white hover:bg-(--accent-hover);
-  }
-  /* Dark, for the main action where the accent is taken (e.g. “New item” next to the accent “New job”). */
-  .btn-ink {
-    @apply bg-ink text-surface hover:bg-ink-2;
   }
   /* Subtle in the accent colour, e.g. quick actions in the queue. */
   .btn-tonal {
     @apply bg-accent-soft text-accent-ink hover:bg-(--accent-soft-hover);
   }
-  /* Outlined. */
+  /* Orca's grey button: every main action where the accent is taken (e.g. “New item”), and the plain ones. */
   .btn-secondary {
-    @apply border-line-strong bg-surface text-ink hover:border-ink;
+    @apply bg-btn text-ink hover:bg-btn-hover;
   }
   .btn-ghost {
-    @apply text-ink-2 hover:bg-sunk;
+    @apply text-ink-2 hover:bg-raised;
   }
   .btn-danger {
     @apply bg-(--bad-fill) text-white hover:brightness-110;
   }
   .btn-danger-line {
-    @apply border-bad/50 bg-surface text-bad hover:border-bad;
+    @apply border-bad bg-surface text-bad hover:bg-bad-soft;
   }
   .btn-icon {
     @apply px-0;
   }
 
   .input {
-    @apply min-h-12 w-full border border-line-strong bg-surface px-3 text-base text-ink
-      placeholder:text-muted/75 focus:border-accent focus:ring-2 focus:ring-accent/30 focus:outline-none
+    @apply min-h-11 w-full rounded-field border border-field bg-surface px-3 text-base text-ink
+      placeholder:text-muted/75 focus:border-mark focus:ring-3 focus:ring-(--focus-ring) focus:outline-none
       focus-visible:outline-none disabled:opacity-60;
   }
   .input-invalid {
     @apply border-bad focus:border-bad focus:ring-bad/30;
   }
   .label {
-    @apply mb-1 block text-[13px] font-bold text-ink;
+    @apply mb-1 block text-[13px] font-medium text-ink;
   }
   .field-error {
     @apply mt-1 text-sm text-bad;
   }
 
-  /* A box: flat surface with a hairline inside its edge (a sticky header above it cannot cover the line), square,
-     no shadow. */
+  /* A card: flat surface with a hairline inside its edge (a sticky header above it cannot cover the line),
+     radius 8, no shadow. */
   .card {
-    @apply bg-surface inset-ring inset-ring-line;
+    @apply rounded-card bg-surface inset-ring inset-ring-line;
   }
 
-  /* Chips are 40 px high; ::after enlarges the hit area invisibly to 48 px. The selected chip is inverted. */
+  /* Chips are 36 px high; ::after enlarges the hit area invisibly to 44 px. The selected chip: mark border,
+     accent soft. */
   .chip {
-    @apply relative inline-flex min-h-10 shrink-0 items-center gap-1.5 border border-line-strong bg-surface px-3
-      text-[13px] text-ink transition select-none
-      after:absolute after:inset-x-0 after:-inset-y-1 after:content-[''] hover:bg-sunk;
+    @apply relative inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-control border border-line bg-surface
+      px-3 text-[13px] font-medium text-ink transition select-none
+      after:absolute after:inset-x-0 after:-inset-y-1 after:content-[''] hover:bg-raised;
   }
   .chip-active {
-    @apply border-ink bg-ink text-surface hover:bg-ink-2;
+    @apply border-mark bg-accent-soft font-semibold text-accent-ink hover:bg-(--accent-soft-hover);
+  }
+
+  /* Segmented control: a sunk track with a hairline; the selected segment is filled with the accent. */
+  .seg {
+    @apply rounded-field bg-sunk inset-ring inset-ring-line;
+  }
+  .seg-item {
+    @apply rounded-control text-ink-2 hover:text-ink;
+  }
+  .seg-item-active {
+    @apply bg-accent font-semibold text-white hover:text-white;
+  }
+
+  /* Toggle (Orca's switch): 36 × 20, the track with a ring, on = mark, a white thumb. */
+  .toggle {
+    @apply relative inline-flex h-5 w-9 shrink-0 items-center rounded-full bg-track inset-ring inset-ring-line-strong
+      transition-colors;
+  }
+  .toggle-on {
+    @apply bg-mark inset-ring-mark;
+  }
+  .toggle > span {
+    @apply inline-flex size-3.5 translate-x-[3px] items-center justify-center rounded-full bg-white
+      transition-transform;
+  }
+  .toggle-on > span {
+    @apply translate-x-[19px];
   }
 
   .badge-low {
-    @apply inline-flex items-center bg-bad-soft px-2 py-0.5 text-xs font-semibold text-bad;
+    @apply inline-flex h-5 items-center rounded-control bg-bad-soft px-[7px] text-xs font-semibold text-bad;
   }
 
   .muted {
@@ -271,11 +371,12 @@
 
   /* Label: small and muted, in sentence case (sections, facts, units). */
   .lbl {
-    @apply text-xs leading-tight text-muted;
+    @apply text-xs leading-tight font-medium text-muted;
   }
-  /* Figures (places, grams, temperatures, times): tabular. */
+  /* Figures (places, grams, temperatures, times) and codes: the monospaced face, tabular. */
   .figure {
     @apply font-mono tabular-nums;
+    font-variant-ligatures: none;
   }
 
   /* Slider of the colour picker: 48 px high to hit, a gradient track (--track from the style attribute) and a
@@ -298,10 +399,10 @@
     @apply size-7 rounded-full border-2 border-stone-900 bg-white shadow-md;
   }
   .color-slider:focus-visible::-webkit-slider-thumb {
-    @apply outline-2 outline-offset-2 outline-accent;
+    @apply outline-2 outline-offset-2 outline-focus;
   }
   .color-slider:focus-visible::-moz-range-thumb {
-    @apply outline-2 outline-offset-2 outline-accent;
+    @apply outline-2 outline-offset-2 outline-focus;
   }
 }
 
@@ -316,29 +417,30 @@
   }
 }
 
-/* Status of the print requests. `led-*`: the state as a word in brackets, as in a boot log (`[druckt]`); an empty
-   `led` is a small square (beside an icon in the tab bar). `badge-*`: the same colours as a filled box (badge, card
-   border, icon box). */
+/* Status of the print requests. `led-*`: the state as a lowercase word in muted brackets, in the monospaced face
+   (`[druckt]`); an empty `led` is a small square (beside an icon in the tab bar). `badge-*`: the same colours as a
+   tinted badge (radius 4). */
 @layer components {
   .led {
-    @apply inline-flex w-fit items-baseline text-xs leading-tight font-medium whitespace-nowrap lowercase;
+    @apply inline-flex w-fit items-baseline font-mono text-xs leading-tight font-medium whitespace-nowrap lowercase;
+    font-variant-ligatures: none;
   }
   .led::before {
     content: '[';
-    @apply mr-[0.5ch] text-muted;
+    @apply mr-[0.45ch] text-muted;
   }
   .led::after {
     content: ']';
-    @apply ml-[0.5ch] text-muted;
+    @apply ml-[0.45ch] text-muted;
   }
   /* Something runs: a block cursor blinks behind the closing bracket. */
   .led-live {
-    padding-right: 1.4ch;
-    background: linear-gradient(currentColor, currentColor) no-repeat right 0 bottom 0.1em / 0.7ch 1.05em;
+    padding-right: 0.97ch;
+    background: linear-gradient(currentColor, currentColor) no-repeat right 0 bottom 0.08em / 0.62ch 1em;
     animation: led-cursor 1.1s steps(1) infinite;
   }
   .led:empty {
-    @apply size-2 bg-current bg-none p-0;
+    @apply size-2 rounded-[1px] bg-current bg-none p-0;
     animation: none;
   }
   .led:empty::before,
@@ -364,10 +466,10 @@
     @apply text-bad;
   }
   .badge {
-    @apply inline-flex items-center gap-1 px-2 py-0.5 text-xs font-semibold whitespace-nowrap;
+    @apply inline-flex h-5 items-center gap-1 rounded-control px-[7px] text-xs font-semibold whitespace-nowrap;
   }
   .badge-queued {
-    @apply bg-sunk text-ink-2;
+    @apply bg-raised text-ink-2;
   }
   .badge-printing {
     @apply bg-accent-soft text-accent-ink;
@@ -376,24 +478,32 @@
     @apply bg-ok-soft text-ok;
   }
   .badge-picked_up {
-    @apply bg-sunk text-muted;
+    @apply bg-raised text-muted;
   }
   .badge-rejected {
     @apply bg-bad-soft text-bad;
   }
+  /* Card and section titles: Inter 600, 15 px, sentence case. */
   .section-title {
-    @apply px-1 text-[13px] leading-tight font-bold text-ink;
+    @apply px-1 text-[15px] leading-tight font-semibold text-ink;
   }
 }
 
-/* Job card: a box with a column on the left behind a hairline, holding the place, the build plate or a check. */
+/* Job card: a card (radius 8) with a column on the left behind a hairline, holding the place, the build plate or
+   a check. The live one (printing) gets a mark border and an accent-soft column. */
 @layer components {
   .ticket {
-    @apply flex overflow-hidden border border-line bg-surface;
+    @apply flex overflow-hidden rounded-card border border-line bg-surface;
   }
   .ticket-stub {
     @apply relative flex w-[72px] shrink-0 flex-col items-center justify-center gap-0.5 border-r border-line px-1
       py-3 text-center;
+  }
+  .ticket-live {
+    @apply border-[1.5px] border-mark;
+  }
+  .ticket-live > .ticket-stub {
+    @apply border-r-[color-mix(in_oklab,var(--mark)_45%,var(--line))] bg-accent-soft;
   }
   /* The place in the queue, in large figures. */
   .place {
@@ -406,23 +516,31 @@
   .plate > i {
     @apply absolute inset-x-[5px] bottom-0;
     height: var(--p, 60%);
-    background: repeating-linear-gradient(to top, var(--accent) 0 3px, transparent 3px 5px);
+    background: repeating-linear-gradient(to top, var(--mark) 0 3px, transparent 3px 5px);
   }
   .plate-run > i {
     animation: plate-build 4s steps(12) infinite;
   }
-  /* Progress in blocks: a track filled with accent blocks (--p: width). */
+  /* Progress bar: a round track with a round fill (--p: width) in the state's colour: mark while it runs, warn
+     paused, ok done, bad failed, ink-2 for anything else. */
   .layer-bar {
-    @apply h-3 overflow-hidden bg-sunk;
+    @apply h-1.5 overflow-hidden rounded-full bg-track;
   }
   .layer-bar > i {
-    @apply block h-full;
+    @apply block h-full rounded-full bg-mark;
     width: var(--p, 50%);
-    background: repeating-linear-gradient(90deg, var(--accent) 0 7px, transparent 7px 9px);
   }
-  /* The accent belongs to what runs: a paused, finished or failed print in ink. */
   .layer-bar-quiet > i {
-    background: repeating-linear-gradient(90deg, var(--ink-2) 0 7px, transparent 7px 9px);
+    @apply bg-ink-2;
+  }
+  .layer-bar-warn > i {
+    @apply bg-warn;
+  }
+  .layer-bar-ok > i {
+    @apply bg-ok;
+  }
+  .layer-bar-bad > i {
+    @apply bg-bad;
   }
 }
 
@@ -436,10 +554,10 @@
       color-mix(in oklab, var(--c, #888) 70%, black) 27% 33%,
       var(--c, #888) 34% 100%
     );
-    box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.18);
+    box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.16);
   }
   .dark .spool {
-    box-shadow: inset 0 0 0 1.5px rgb(255 255 255 / 0.25);
+    box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.22);
   }
   .spool-empty {
     background: radial-gradient(circle closest-side, transparent 0 26%, var(--sunk) 27% 100%);
@@ -468,7 +586,7 @@
   }
 }
 
-/* Icons with square ends, like the rest of the design (Lucide draws round ones by default). */
+/* Icons with square ends (Lucide draws round ones by default). */
 svg.lucide {
   stroke-linecap: square;
   stroke-linejoin: miter;

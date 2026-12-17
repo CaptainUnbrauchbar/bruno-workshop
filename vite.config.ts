@@ -20,7 +20,7 @@ const install = INSTALL_TEXTS[instance.language];
 checkIconFiles(new URL('./public/', import.meta.url));
 
 // Background of the app (--ground of the light mode in index.css).
-const BACKGROUND = '#eeeeeb';
+const BACKGROUND = '#f1f1f1';
 
 // The inventory section is for admins (and, read-only, people with an inventory permission, who load its everyday
 // chunk when they open it); everybody else should not download it. Its pages are lazy chunks; but
@@ -73,12 +73,16 @@ export default defineConfig({
   plugins: [
     {
       // From app.config.ts: language, the app name as the page title, description, the accent colour as CSS
-      // variables (index.css turns them into the Tailwind colour `accent`). Plus the Apple touch icon, whose
+      // variables and as `data-accent` on <html> (index.css turns them into the Tailwind colour `accent` and sets
+      // the exact tones of the default accent). Plus the Apple touch icon, whose
       // file name carries the icon revision (scripts/icon-files.ts).
       name: 'app-config',
       transformIndexHtml: (html) => ({
         html: html
-          .replace(/<html lang="[^"]*">/, `<html lang="${instance.language}">`)
+          .replace(
+            /<html lang="[^"]*">/,
+            `<html lang="${instance.language}" data-accent="${appConfig.accentColor}">`,
+          )
           .replace(/<title>.*?<\/title>/, `<title>${escapeHtml(names.appName)}</title>`)
           .replace(
             /<meta name="description" content="[^"]*" \/>/,
