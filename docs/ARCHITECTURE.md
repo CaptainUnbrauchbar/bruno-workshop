@@ -250,7 +250,9 @@ they need it. Read the section of the area you change; keep it current in the sa
     the same moment and serve the lookup `GET /api/admin/inventory/items/lookup`. `tray_info_idx` is stored only
     when a person or the bridge sets it; the derived field `filament_id` of every item is that value, otherwise the default of
     the material (`DEFAULT_FILAMENT_IDS`, the generic Bambu profile, the source is named in the code), so it
-    follows a change of the material. The app neither reads nor writes tags and does not react to scans; that is
+    follows a change of the material; further materials such as `PCTG` and variants such as `PETG HF` have theirs
+    in `DEFAULT_EXTRA_FILAMENT_IDS`, and a fibre-filled one (`PETG-CF`) gets the generic profile of its variant
+    (`DEFAULT_FIBRE_FILAMENT_IDS`). The app neither reads nor writes tags and does not react to scans; that is
     the bridge's touch panel. The UIDs never show on cards or labels; the detail shows them in their own section,
     monospace and copyable. Duplicating a filament leaves `nfc_uid` and `bambu_tray_uuid` out of the copy (each
     tag belongs to one spool); `tray_info_idx` stays.

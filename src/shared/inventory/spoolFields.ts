@@ -85,20 +85,90 @@ export const DEFAULT_FILAMENT_IDS: Readonly<Record<string, string>> = {
   PC: 'GFC99',
 };
 
-const materialKey = (value: string): string => value.trim().replace(/\s+/g, ' ').toUpperCase();
-const DEFAULTS_BY_KEY = new Map(Object.entries(DEFAULT_FILAMENT_IDS).map(([m, id]) => [materialKey(m), id]));
+/**
+ * Default Bambu filament ID of a fibre-filled material (carbon fibre `CF`, glass fibre `GF`): the generic profile of
+ * that variant, keyed `<base material>-<fibre>`. Same source as above (ha-bambulab `filaments.json`, MIT,
+ * 2026-12-18), only the `Generic …` entries: GFL98 Generic PLA-CF, GFG98 Generic PETG-CF, GFN98 Generic PA-CF,
+ * GFN97 Generic PPA-CF, GFN96 Generic PPA-GF, GFP96 Generic PP-CF, GFP95 Generic PP-GF, GFP98 Generic PE-CF,
+ * GFT98 Generic PPS-CF. A fibre variant without a generic profile (ABS-GF, ASA-CF, PA-GF, PC-CF) gets the one of its
+ * base material; Bambu's own fibre filaments (PETG-CF GFG50, PAHT-CF GFN04, …) are set by hand.
+ */
+export const DEFAULT_FIBRE_FILAMENT_IDS: Readonly<Record<string, string>> = {
+  'PLA-CF': 'GFL98',
+  'PETG-CF': 'GFG98',
+  'PA-CF': 'GFN98',
+  'PPA-CF': 'GFN97',
+  'PPA-GF': 'GFN96',
+  'PP-CF': 'GFP96',
+  'PP-GF': 'GFP95',
+  'PE-CF': 'GFP98',
+  'PPS-CF': 'GFT98',
+};
 
 /**
- * Default filament ID for a material, `null` when the table has none. Case and spacing do not matter; a material the
- * table does not name falls back to its first word (“PLA Silk”, “PLA+”, “PETG-CF” → the generic PLA or PETG).
+ * Default Bambu filament ID of materials and variants the built-in category does not offer as options: their
+ * generic profile. Same source as above (ha-bambulab `filaments.json`, MIT, 2026-12-18), only the `Generic …`
+ * entries: GFL96 Generic PLA Silk, GFL95 Generic PLA High Speed, GFG96 Generic PETG HF, GFG97 Generic PCTG, GFP97
+ * Generic PP, GFP99 Generic PE, GFT97 Generic PPS, GFS98 Generic HIPS, GFS99 Generic PVA, GFS97 Generic BVOH, GFR98
+ * Generic PHA, GFR99 Generic EVA.
+ */
+export const DEFAULT_EXTRA_FILAMENT_IDS: Readonly<Record<string, string>> = {
+  'PLA Silk': 'GFL96',
+  'PLA High Speed': 'GFL95',
+  'PETG HF': 'GFG96',
+  PCTG: 'GFG97',
+  PP: 'GFP97',
+  PE: 'GFP99',
+  PPS: 'GFT97',
+  HIPS: 'GFS98',
+  PVA: 'GFS99',
+  BVOH: 'GFS97',
+  PHA: 'GFR98',
+  EVA: 'GFR99',
+};
+
+/** Words of a material in upper case: “PETG-CF”, “PETG CF” and “petg+cf” are the same. */
+const materialWords = (value: string): string[] =>
+  value
+    .toUpperCase()
+    .split(/[\s+\-/]+/)
+    .filter((word) => word !== '');
+const wordsKey = (words: readonly string[]): string => words.join(' ');
+const DEFAULTS_BY_KEY = new Map(
+  [...Object.entries(DEFAULT_FILAMENT_IDS), ...Object.entries(DEFAULT_EXTRA_FILAMENT_IDS)].map(([m, id]) => [
+    wordsKey(materialWords(m)),
+    id,
+  ]),
+);
+/** The fibre of a word: `CF`, `rCF` (recycled) and `CF15` are carbon fibre, `GF` and `GF30` glass fibre. */
+const fibreOf = (word: string): 'CF' | 'GF' | null =>
+  /^R?CF\d*$/.test(word) ? 'CF' : /^GF\d*$/.test(word) ? 'GF' : null;
+/** Polyamides by their type (PA6, PA12, PA612, PAHT) share the generic PA profiles; PPA is a material of its own. */
+const baseOf = (word: string): string => (/^PA(?:\d+|HT)$/.test(word) ? 'PA' : word);
+
+/**
+ * Default filament ID for a material, `null` when the tables have none. Case, spacing and separators do not matter
+ * (“PETG-HF” = “PETG HF”). A fibre-filled material gets the generic profile of its variant (“PETG-CF”, “PA6 CF” →
+ * Generic PETG-CF, PA-CF); otherwise the longest leading words the tables name decide (“PLA Silk Rainbow” → PLA
+ * Silk; “PLA+”, “ASA-CF” → the generic PLA or ASA).
  */
 export function defaultFilamentId(material: unknown): string | null {
-  if (typeof material !== 'string' || material.trim() === '') return null;
-  const key = materialKey(material);
-  const exact = DEFAULTS_BY_KEY.get(key);
+  if (typeof material !== 'string') return null;
+  const [first, ...rest] = materialWords(material);
+  if (first === undefined) return null;
+  const words = [baseOf(first), ...rest];
+  const exact = DEFAULTS_BY_KEY.get(wordsKey(words));
   if (exact) return exact;
-  const first = key.split(/[\s+\-/]/)[0] ?? '';
-  return DEFAULTS_BY_KEY.get(first) ?? null;
+  for (const word of rest) {
+    const fibre = fibreOf(word);
+    const id = fibre ? DEFAULT_FIBRE_FILAMENT_IDS[`${words[0]}-${fibre}`] : undefined;
+    if (id) return id;
+  }
+  for (let count = words.length - 1; count > 0; count -= 1) {
+    const id = DEFAULTS_BY_KEY.get(wordsKey(words.slice(0, count)));
+    if (id) return id;
+  }
+  return null;
 }
 
 /** Filament ID the bridge uses for a filament: the one set by hand, otherwise the default of its material. */
