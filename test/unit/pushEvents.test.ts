@@ -10,6 +10,8 @@ import {
   pushPreferences,
   statusPushEvent,
   twinJobEvent,
+  lateBy,
+  LATE_EVENT_MS,
 } from '../../src/shared/pushEvents';
 import {
   freshNotices,
@@ -233,5 +235,31 @@ describe('the text of a notice', () => {
   it('the printer’s error code as Bambu writes it', () => {
     expect(printErrorCode(50348044)).toBe('0300-400C');
     expect(printErrorCode(0)).toBe('0000-0000');
+  });
+});
+
+describe('a job event that arrives late', () => {
+  const arrival = new Date('2026-12-18T15:00:00Z');
+
+  it('more than an hour after it happened: late by so many minutes; up to an hour: in time', () => {
+    expect(LATE_EVENT_MS).toBe(3_600_000);
+    expect(lateBy('2026-12-18T14:01:00Z', arrival)).toBeNull();
+    expect(lateBy('2026-12-18T14:00:00Z', arrival)).toBeNull();
+    expect(lateBy('2026-12-18T13:59:00Z', arrival)).toBe(61);
+    expect(lateBy('2026-12-17T15:00:00Z', arrival)).toBe(24 * 60);
+    // An event from the future (a bridge clock ahead) is never late.
+    expect(lateBy('2026-12-18T16:00:00Z', arrival)).toBeNull();
+  });
+
+  it('by the app’s clock: the bridge’s clock behind or ahead is corrected', () => {
+    const twoHours = 2 * 3_600_000;
+    // The bridge's clock is two hours behind: its "12:30" is 14:30 by the app's clock – half an hour, in time.
+    expect(lateBy('2026-12-18T12:30:00Z', arrival, twoHours)).toBeNull();
+    // Two hours ahead: its "15:30" is 13:30 by the app's clock – 90 minutes late.
+    expect(lateBy('2026-12-18T15:30:00Z', arrival, -twoHours)).toBe(90);
+  });
+
+  it('an unreadable time is never late', () => {
+    expect(lateBy('yesterday', arrival)).toBeNull();
   });
 });

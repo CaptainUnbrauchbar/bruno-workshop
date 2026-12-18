@@ -1,11 +1,12 @@
 // POST /api/bridge/events: a request follows its machine jobs, every event exactly once.
 import { env } from 'cloudflare:workers';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import type { BridgeEventResult } from '../../../src/shared/bridgeChannel';
 import type { ErrorResponse, JobList } from '../../../src/shared/schemas';
 import { receiveEvents } from '../../../src/worker/services/bridge/events';
 import { stubOutbound } from '../helpers';
 import {
+  appClockAt,
   asBridge,
   bridgeToken,
   call,
@@ -20,6 +21,9 @@ import {
   setByHand,
   uuid,
 } from './helpers';
+
+// The events arrive soon after they happened, as from a bridge that is online (late ones: lateEvents.test.ts).
+beforeEach(() => appClockAt(10));
 
 // Seed: #2 (Lea), #3 (Max) and #4 (Admin) wait, #1 (Max) is printing (set by the admin, days before the events).
 const QUEUED = 2;
@@ -207,6 +211,7 @@ describe('a request follows its job', () => {
   });
 
   it('a plate that never printed does not take back a request, whatever its status', async () => {
+    appClockAt(50);
     const pushes = pushService();
     await subscribe(await loginAs('lea'), 'https://push.test/lea');
     const token = await bridgeToken();
@@ -293,6 +298,7 @@ describe('a request with several plates is done when every plate is', () => {
   it('done is held back while a plate that failed has not been printed again', async () => {
     const token = await bridgeToken();
     // Plate 1 fails; the bridge goes on with plate 2, the last job it holds for the request.
+    appClockAt(65);
     const results = await sendEvents(token, [
       plateEvent('job_started', QUEUED, 41, 1, 0),
       plateEvent('job_failed', QUEUED, 41, 1, 10, { open_jobs: 1, reason: 'print_failed' }),
@@ -310,6 +316,7 @@ describe('a request with several plates is done when every plate is', () => {
     });
 
     // The reprint of plate 1 (a new job of the same file and plate) completes: now it is done.
+    appClockAt(115);
     const reprint = await sendEvents(token, [
       plateEvent('job_started', QUEUED, 43, 1, 70),
       plateEvent('job_completed', QUEUED, 43, 1, 110, { open_jobs: 0 }),
@@ -424,6 +431,7 @@ describe('a person decides last', () => {
     const token = await bridgeToken();
     // The app was unreachable. The print started and ended at the machine; the admin, who saw the part, set the
     // request to printing and then to done by hand. Then the bridge's outbox delivers what it kept.
+    appClockAt(58);
     await setByHand(QUEUED, 'printing', minutesLater(5));
     await setByHand(QUEUED, 'done', minutesLater(55));
     const before = await request(QUEUED);

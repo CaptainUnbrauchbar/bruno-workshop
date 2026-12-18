@@ -293,6 +293,12 @@ export const de = {
       job_removed: 'Der Druck wurde aus der Druckerwarteschlange genommen.',
       plate_missing: 'Noch nicht fertig: Ein fehlgeschlagener Teil muss noch einmal gedruckt werden.',
     },
+    late: (minutes) => {
+      const hours = Math.round(minutes / 60);
+      const duration =
+        hours < 48 ? plural(hours, 'Stunde', 'Stunden') : plural(Math.round(hours / 24), 'Tag', 'Tage');
+      return `Der Drucker hat das erst ${duration} später gemeldet, darum kam keine Benachrichtigung.`;
+    },
   },
 
   push: {
