@@ -183,6 +183,53 @@ anything, it is empty (`progress: null`, empty lists).
   person wrote, also one whose account is gone); a failed or cancelled print brings the job back to `queued` with
   a line that says so.
 
+### The live state of a job (`GET /api/jobs/:id/progress`)
+
+For a page – or a script – that stays with a job while it prints. One small answer, made for being asked again
+and again; the owner of the job and admins, a job of somebody else is a 404, a paper job has no progress.
+
+```bash
+curl "${H[@]}" $BASE/api/jobs/9/progress
+# {"status":"printing",
+#  "progress":{"job_id":41,"state":"printing","percent":42,"layer":120,"total_layers":300,
+#              "remaining_minutes":95,"expected_end_at":"2026-12-18T15:38:00Z",
+#              "captured_at":"2026-12-18T14:03:00Z","received_at":"2026-12-18T14:03:01Z","stale":false},
+#  "age_seconds":12,"plate":2,"plates_done":1,"revision":"printing|2026-12-18T13:20:00Z|2.1.0.2026-12-18T13:20:00Z|1"}
+```
+
+- `progress`: the latest snapshot of the bridge, as in `machine`; `null` when it sent none.
+- **How fresh:** a snapshot is a fact for 120 seconds after the app received it. `age_seconds` says how old it
+  was when this answer was made; add the time since you got the answer. After that – and whenever `stale` is
+  `true` – say that there are no current values instead of showing the figures. A snapshot of the end of a print
+  (`finished`, `failed`, `cancelled`) never goes stale. While `state` is `paused`, where the print stands is a
+  fact, the time left and the end are not.
+- `plate`: the plate of the file that prints, once the bridge reported the start of that machine job.
+  `plates_done`: plates of the job that are finished and were not called failed. How many plates a job has in
+  all the app does not know.
+- `revision` changes whenever the status, a machine job or a filament booking of the job changes – and not with
+  a new snapshot. Read `GET /api/jobs/:id` again when it changed, and only then.
+- **How often:** every 30 seconds at most; the bridge sends no more often. The app's own page asks every 30 s
+  while the job prints and the page is visible, once a minute while the printer is silent, and not at all for a
+  job that waits, is done or closed.
+
+### What the printer reported, report by report (`GET /api/admin/jobs/:id/bridge-events`)
+
+Admins: the reports of the printer bridge about the machine jobs of a job, oldest first (the newest 200), each
+with what it did. It answers why a job is back in the queue, or why it did not follow the printer.
+
+```bash
+curl "${H[@]}" $BASE/api/admin/jobs/9/bridge-events
+# {"events":[{"id":"0193e3a2-…","type":"job_failed","job_id":41,"filename":"bracket.gcode.3mf","plate":1,
+#   "occurred_at":"2026-12-18T14:13:00Z","received_at":"2026-12-18T14:13:02Z","result":"applied","reason":null,
+#   "status_before":"printing","status_after":"queued","failure_reason":"print_failed","outcome":null,
+#   "open_jobs":1}]}
+```
+
+`result` `applied`: the rule ran, `status_before` and `status_after` say what it did (equal: nothing changed).
+`ignored` with `reason`: `superseded` – a person had set the status after the report happened; `request_closed`
+– the job was picked up or rejected. `failure_reason` is the bridge's own word for a failed print, `outcome`
+what a person said at the plate, `open_jobs` how many other machine jobs of the job the bridge still held.
+
 ## History (messages)
 
 ```bash

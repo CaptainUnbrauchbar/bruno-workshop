@@ -609,9 +609,41 @@ they need it. Read the section of the area you change; keep it current in the sa
     a conditional upsert: not by an older `captured_at`, and not by a running state after the end of the same
     machine job (a `job_started` of that job id clears the stored end, see “Events”). Stale by `received_at`,
     the app's own clock (`isProgressStale`, 120 s; an end state never).
-  - **Reading:** only `GET /api/jobs/{id}` carries it, as `machine` (`JobDetailSchema`; `getMachine`, one batch),
-    so the owner of the request and admins read it and nobody else; the lists do not. No page shows it yet
-    (to-do `app-request-follows-job`).
+  - **Reading:** `GET /api/jobs/{id}` carries it, as `machine` (`JobDetailSchema`; `getMachine`, one batch), so
+    the owner of the request and admins read it and nobody else; the lists do not. Two more routes serve the
+    request's page (`shared/requestProgress.ts`, `services/bridge/live.ts`): `GET /api/jobs/{id}/progress`
+    (owner or admin, else 404) is the one call an open page repeats – one statement (`LIVE_SQL`) that checks the
+    access and reads the status, the snapshot with its age by the app's clock, the plate of the snapshot's
+    machine job, the count of finished plates and `revision`, a mark made of the status, its time, the machine
+    jobs (count, ended, with an outcome, last change) and the number of bookings; and
+    `GET /api/admin/jobs/{id}/bridge-events` (admins) lists the inbox rows of the request with what each did.
+  - **The request's page** (`pages/JobDetailPage.tsx`; AP-47):
+    - **The progress card** (`components/RequestProgressCard.tsx`, for the owner and for admins). What stands
+      there is decided in the DOM-free `client/lib/requestProgress.ts` (`progressView`): `preparing` – the state
+      and no figure; `printing` – percent, time left, the expected end, layer, the plate and how many plates are
+      finished; `paused` – percent and layer, but no time left and no end (the print waits at the printer);
+      `stale` – no figure at all, only “no current values” with the time of the last report; the end of a plate
+      (`finished`, `failed`, `cancelled`) only while the request is still `printing`. **A snapshot is a fact for
+      120 s after the app received it** (`BRIDGE_LIMITS.progress_stale_seconds`; the bridge sends every 30 s):
+      its age is `age_seconds` of the answer plus the time since the page got that answer (`isFresh`), so a page
+      that lost its connection turns to “no current values” by itself and never shows an old figure as the
+      state of the print. The ticket's build plate stands at the percent while it is known (`TicketStub`,
+      `percent`).
+    - **Staying current without hammering the Worker** (`api/requestQueries.ts`, `progressPollInterval`): the
+      page asks `…/progress` every 30 s while its request prints and the page is visible, every 60 s while the
+      printer is silent, and not at all for a request that waits, is done or closed, for paper, or in a hidden
+      tab. Everything else – the request with `machine`, its history, the lists, the admin's reports – is loaded
+      again only when `revision` changes. A request that waits costs nothing extra: the lists the page refreshes
+      anyway (30 s) show a new status, and the page then loads the request again. **Cost of one open page while
+      its request prints: 120 calls an hour, each two D1 queries (the session, `LIVE_SQL`) and about 7 rows
+      read** (4 for a request with one machine job, 15 with three plates and three bookings, plus 3 for the
+      session) – about 850 rows an hour, against 5 million a day and 100,000 requests a day on the free plan.
+    - **For admins** (`components/MachineRecords.tsx`, section “On the printer”): the machine jobs of the
+      request (plate, file, state, the bridge's failure reason, the outcome said at the plate, print time,
+      energy), the bookings (spool, grams, cost, and whether it came off a spool: `booked` or not), and – in a
+      disclosure – the bridge's reports with what each did (the status before → after, “no change”, or why it
+      was ignored). Shown only when the printer reported something. In the history a status line the printer
+      wrote names “Printer” as its author (`bridge_event_id`).
   - **Free plan:** a `db.batch()` counts as one of the 50 D1 queries of a call. An events call needs one read and
     one batch per event plus the push; the limits of a call (`BRIDGE_LIMITS`) keep it far below.
 - **PWA and offline:** `vite-plugin-pwa` (`generateSW`, `registerType: 'prompt'`, active in the build only;
@@ -683,7 +715,8 @@ src/shared/             schemas.ts, jobs.ts, permissions.ts, filaments.ts, forma
                         without zod), bridgeChannel.ts (what the bridge sends to /api/bridge/* and the
                         `machine` part of a job), bridgeRules.ts (its fixed values and what a machine job
                         does to its request, without zod), bridgeRecords.ts (the bridge's records in the
-                        export and their import), i18n/ (core, appNames, instance,
+                        export and their import), requestProgress.ts (what the page of a request reads
+                        besides the request), i18n/ (core, appNames, instance,
                         api/ – the catalog of the Worker), inventory/ (schemas, categories, filament, stock,
                         price, spools, images, limits, format)
 src/worker/             index.ts, env.ts, lib/ (auth, session, pin, errors, openapi, webpush, background,
@@ -693,13 +726,15 @@ src/worker/             index.ts, env.ts, lib/ (auth, session, pin, errors, open
                         images, locations, categories, transfer = import + status, read = /api/inventory/),
                         services/ (users, sessions, loginAttempts, jobs, events, files, push, apiTokens,
                         maintenance, common, bridge/: events, bookings, progress, machine, common,
-                        records = export and restore of the bridge's records,
+                        records = export and restore of the bridge's records, live = the live state of a
+                        request and the bridge's reports about it,
                         inventory/: items, locations, categories, common, export,
                         import, spools, status)
 src/client/             main.tsx, App.tsx (routes), index.css (Tailwind component classes), api/ (client,
                         queries, bridge + bridgeQueries (the bridge, admins), inventory/: client, queries, useQuantityActions), i18n/ (store, index, en,
                         de), lib/ (DOM-free logic: jobs, jobForm, filament, model, access, pinRules,
-                        offlineAdmin, swAlive, bridge (settings of the bridge), printer (texts and polling of the
+                        offlineAdmin, swAlive, requestProgress (the live progress of a request: states,
+                        freshness, polling), bridge (settings of the bridge), printer (texts and polling of the
                         printer view), slots (the spools in the AMS slots), inventory/: search, itemForm,
                         categoryForm, categoryName, attributes, locations, scan, labels, labelContent,
                         routes, importPreview, photo,
@@ -790,10 +825,12 @@ PATCH  /api/auth/me { language: 'en'|'de'|null }   (session only)
 GET    /api/jobs                        POST /api/jobs            GET/PATCH/DELETE /api/jobs/:id   (GET: with `machine`)
 PUT    /api/jobs/:id/files?kind=&name=  DELETE /api/jobs/:id/files/:fileId    GET /api/files/:fileId/:name
 GET    /api/jobs/:id/events             POST /api/jobs/:id/comments { body }   DELETE /api/jobs/:id/comments/:eventId
+GET    /api/jobs/:id/progress           (the live state of a job: status, snapshot, revision)
 POST   /api/jobs/:id/read { last_event_id }        GET /api/filaments   GET /api/filaments/:id/image/:name
 GET    /api/push/key   POST/DELETE /api/push/subscriptions   POST /api/push/test
 GET    /api/tokens     POST /api/tokens { name, kind?: personal|bridge }   DELETE /api/tokens/:id   (session only)
 GET    /api/admin/jobs?status=&printer=&user_id=
+GET    /api/admin/jobs/:id/bridge-events   (what the printer bridge reported for a job)
 PATCH  /api/admin/jobs/:id { status?, comment?, filament?: { spool_id, grams, deduct } }
 POST   /api/admin/jobs/:id/move { direction: top|up|down|bottom }   DELETE /api/admin/jobs/:id/files
 GET    /api/admin/users   POST /api/admin/users   PATCH/DELETE /api/admin/users/:id   (permissions: [...])

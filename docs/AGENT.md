@@ -214,6 +214,10 @@ several parts as long as a part that failed has not been printed again. Those en
   progress is unknown right now.
 - `usage` lists the filament the print took, per spool (`spool_name`, `grams`, `cost_eur`); `jobs` the prints on
   the machine that belong to the job (a job with several plates has several).
+- **To follow a print, ask `GET /api/jobs/42/progress`**, not the whole job: it carries `status`, the same
+  `progress`, `age_seconds` (how old the snapshot was when you got the answer; it is a fact for 120 seconds),
+  `plate`, `plates_done` and `revision`. Read the job itself again only when `revision` changed. While `state`
+  is `paused`, do not quote a time left or an end: the print waits at the printer.
 - The progress changes every 30 seconds at most. Rule 2 stands: ask once a minute at most.
 
 ### Messages (history)
