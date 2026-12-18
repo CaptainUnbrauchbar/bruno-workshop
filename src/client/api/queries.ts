@@ -5,6 +5,7 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import type { ApiTokenKind } from '../../shared/bridgeRules';
 import type { Language } from '../../shared/i18n/core';
+import type { PushEvent } from '../../shared/pushEvents';
 import type {
   AdminJobPatch,
   AuthStatus,
@@ -15,6 +16,7 @@ import type {
   JobPatch,
   MoveDirection,
   PinChange,
+  PushPreference,
   UserCreateInput,
   UserPatch,
 } from '../../shared/schemas';
@@ -43,6 +45,7 @@ export const queryKeys = {
   users: ['users'] as const,
   filaments: ['filaments'] as const,
   tokens: ['tokens'] as const,
+  pushPreferences: ['push', 'preferences'] as const,
   storage: ['storage'] as const,
   backups: ['backups'] as const,
   /** Root of every key of the inventory section (api/inventory/queries.ts): none collides with the above. */
@@ -328,6 +331,33 @@ export function useFilaments(enabled = true) {
 }
 
 // --- API tokens -------------------------------------------------------------------------------------------
+
+// --- Notifications ----------------------------------------------------------------------------------------
+
+/** The person's switches per kind of push (they apply on all devices). */
+export function usePushPreferences() {
+  return useQuery({ queryKey: queryKeys.pushPreferences, queryFn: api.pushPreferences });
+}
+
+/** Sets one switch; the list shows it at once and goes back if the server refuses. */
+export function useSetPushPreference() {
+  const qc = useQueryClient();
+  const key = queryKeys.pushPreferences;
+  return useMutation({
+    mutationFn: ({ event, enabled }: { event: PushEvent; enabled: boolean }) =>
+      api.setPushPreferences({ [event]: enabled }),
+    onMutate: async ({ event, enabled }) => {
+      await qc.cancelQueries({ queryKey: key });
+      const before = qc.getQueryData<PushPreference[]>(key);
+      qc.setQueryData<PushPreference[]>(key, (list) =>
+        list?.map((entry) => (entry.event === event ? { ...entry, enabled } : entry)),
+      );
+      return { before };
+    },
+    onError: (_error, _vars, context) => qc.setQueryData(key, context?.before),
+    onSuccess: (preferences) => qc.setQueryData(key, preferences),
+  });
+}
 
 export function useTokens() {
   return useQuery({ queryKey: queryKeys.tokens, queryFn: api.listTokens });

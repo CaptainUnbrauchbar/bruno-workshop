@@ -244,7 +244,7 @@ const push = {
     on: 'An auf diesem Gerät: Statuswechsel und neue Nachrichten.',
   },
   checking: 'Prüfe …',
-  adminToo: ' Als Admin auch bei neuen Aufträgen.',
+  adminToo: ' Als Admin auch bei neuen Aufträgen und dem, was der Drucker meldet.',
   switchLabel: 'Benachrichtigungen auf diesem Gerät',
   testSent: 'Testnachricht verschickt.',
   testFailed: 'Keine Nachricht zugestellt. Schalte die Benachrichtigungen aus und wieder ein.',
@@ -256,6 +256,28 @@ const push = {
   bannerText: 'Wenn dein Auftrag gedruckt wird, fertig ist oder jemand schreibt.',
   enable: 'Einschalten',
   hideHint: 'Hinweis ausblenden',
+  events: {
+    title: 'Worüber du Bescheid bekommst',
+    hint: 'Auf allen deinen Geräten.',
+    groups: { owner: 'Deine Aufträge', admin: 'Der Drucker' },
+    label: {
+      request_printing: 'Dein Auftrag wird gedruckt',
+      request_done: 'Dein Auftrag ist fertig',
+      request_other: 'Andere Änderungen an deinen Aufträgen',
+      print_finished: 'Druck fertig',
+      print_paused: 'Vom Drucker pausiert',
+      hms_error: 'Druckerfehler',
+    },
+    detail: {
+      request_printing: null,
+      request_done: null,
+      request_other: 'Wieder in der Warteschlange, abgelehnt, abgeholt',
+      print_finished: 'Platte freiräumen für den nächsten Druck',
+      print_paused: 'Filament leer, Filamentwechsel, ein Fehler',
+      hms_error: 'Ein Fehler, den der Drucker meldet (HMS)',
+    },
+    loadFailed: 'Die Schalter konnten nicht geladen werden.',
+  },
 } satisfies UiMessages['push'];
 
 const tokens = {

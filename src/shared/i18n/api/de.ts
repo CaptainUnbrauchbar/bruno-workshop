@@ -62,6 +62,7 @@ export const de = {
     token_name_empty: 'Bitte einen Namen eingeben',
     token_name_too_long: 'Name ist zu lang (max. 60 Zeichen)',
     language_invalid: 'Unbekannte Sprache',
+    push_preferences_empty: 'Nenn mindestens einen Schalter, der sich ändern soll',
   },
 
   errors: {
@@ -141,6 +142,7 @@ export const de = {
       'Jedes Ereignis und jede Buchung braucht eine ID (eine UUID): `id` oder, bei nur einem Eintrag, den Header Idempotency-Key.',
     bridgeBodyTooLarge: (maxBytes: number) =>
       `Der Body ist größer als ${formatBytes(maxBytes, 'de')}. Schick weniger Ereignisse oder Buchungen pro Aufruf.`,
+    pushEventAdminOnly: (events: string) => `Diese Benachrichtigungen gibt es nur für Admins: ${events}.`,
 
     photoNotFound: 'Foto wurde nicht gefunden.',
     inventoryUnavailable: 'Inventar nicht verfügbar.',
@@ -289,5 +291,21 @@ export const de = {
     comment: (name: string, title: string) => `${name} zu „${title}“`,
     testTitle: 'Benachrichtigungen funktionieren',
     testBody: 'So erfährst du, wenn sich bei deinen Druckaufträgen etwas tut.',
+    machine: {
+      finishedTitle: 'Druck fertig – Platte freiräumen',
+      finishedNothing: 'Vor dem nächsten Druck muss die Platte frei sein.',
+      pausedTitle: {
+        filament_runout: 'Druck pausiert: Das Filament ist leer',
+        filament_change: 'Druck pausiert für einen Filamentwechsel',
+        error: 'Druck pausiert wegen eines Fehlers',
+        unknown: 'Druck pausiert',
+      },
+      pausedWaiting: 'Der Drucker wartet auf dich.',
+      printError: (code: string) => `Fehler ${code}.`,
+      hmsTitle: 'Druckerfehler',
+      hmsNoText: 'Was er bedeutet, zeigt die Druckeransicht.',
+      request: (title: string) => `„${title}“`,
+      file: (name: string, plate: number) => (plate > 1 ? `${name}, Platte ${plate}` : name),
+    },
   },
 } satisfies ApiMessages;

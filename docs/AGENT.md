@@ -530,5 +530,9 @@ Working in the inventory (admin token):
 
 ## More
 
+Which push notifications the person of your token gets is theirs to choose: `GET /api/push/preferences` lists the
+switches (`request_printing`, `request_done`, `request_other`, for admins also `print_finished`, `print_paused`,
+`hms_error`); change one only when they ask you to, with `PATCH /api/push/preferences` and `{"request_done": false}`.
+
 `GET /api/openapi.json` describes all routes with their schemas. In the project `docs/API.md` explains every
 route with examples.

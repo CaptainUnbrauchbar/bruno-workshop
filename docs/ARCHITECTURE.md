@@ -185,9 +185,28 @@ they need it. Read the section of the area you change; keep it current in the sa
 - **Web push** (`lib/webpush.ts`, without a library): VAPID JWT (ES256) + RFC 8291 (aes128gcm) with WebCrypto,
   checked against a test vector. It notifies through `waitUntil`: new job → admins, status change → owner
   (not when the owner changed it; a status the printer bridge reported always reaches the owner, `notifyStatus`
-  with `actor` `null`), message → the other side. 404/410 from the push service deletes the subscription. The service worker part is
-  `public/push-sw.js` (through `workbox.importScripts`). The dev mode has no service worker → push only with
-  `npm run build && npm run preview`.
+  with `actor` `null`), message → the other side, and what the printer reports → admins (below). 404/410 from the
+  push service deletes the subscription. The service worker part is `public/push-sw.js` (through
+  `workbox.importScripts`). The dev mode has no service worker → push only with `npm run build && npm run preview`.
+- **A switch per kind of push (AP-40):** `src/shared/pushEvents.ts` lists the kinds, their audience and default:
+  for every person the status of their own requests – `request_printing`, `request_done`, `request_other` (back
+  in the queue, picked up, rejected), on by default as before –, for admins what the printer reports –
+  `print_finished`, `print_paused`, `hms_error`, on by default (the owner's defaults in the work package). A row of
+  `push_preferences` is a switch the person set (`GET/PATCH /api/push/preferences`, own ones only; an admin-only
+  kind is a 400 for others); `withPushOn` narrows the recipients of every status push and notice push, so the
+  switches apply on all devices. More › Notifications shows them below the device switch (`PushEventSettings`):
+  the rows come from the role at once, a toggle waits for the stored value. New jobs and messages have no switch.
+- **Pushes of the printer (`services/machinePush.ts`):** after each call of `POST /api/bridge/events` (one call in
+  the route, `notifyBridgeEvents`, in `waitUntil`): the intake's status pushes, and one push per notice it
+  recorded for the first time (a repeat is `duplicate`, a notice past `expires_at` is `expired`: neither pushes).
+  A notice goes to the admins with its switch on, never to the owner of the request as such – the owner learns
+  the end of a print from the status push. One happening, one push per person: an admin who owns the request and
+  has `print_finished` on gets no status push from `job_completed` (`MACHINE_TWIN`), whichever of the two the
+  outbox sends first. A pause a person made (`cause: user`) sends none. Text in the recipient's language: what
+  happened in the title, the request (by its title in the app) and the file and plate in the body, for an HMS
+  error the bridge's text in that language and the code, for a pause by an error the printer's code (`0300-400C`);
+  the link opens the printer view; tag `job-{request}`, else `print-{job}`, else `printer`, so a newer push about
+  the same print replaces the older one; the push service keeps it no longer than until its `expires_at` (TTL).
 - **Inventory (admin section):** locations (a tree), categories (fields of the form, unit, chips) and items
   (parts, filament spools and tools) with photos in the bucket `IMAGES`. The code is in folders named `inventory`:
   `src/shared/inventory/`, `src/worker/routes/inventory/`, `src/worker/services/inventory/`,
@@ -585,7 +604,7 @@ they need it. Read the section of the area you change; keep it current in the sa
     the inbox row and the machine statements. A repeat is answered from the inbox row, with the `request` and
     `changed` of the first time. The status push goes out once per request and call, for the status the request
     has in the end (`notifyStatus` with `actor` `null`). Notices (`print_finished`, `print_paused`, `hms_error`)
-    are only stored: the push per event is AP-40.
+    are stored and become pushes to the admins (“Pushes of the printer” above).
   - **Bookings** (`POST /api/bridge/bookings`, up to 10): only the bridge deducts filament. One batch per booking:
     the booking row (its status decided in SQL: `booked`, `unassigned` without a spool, `spool_missing`), the
     deduction with the arithmetic of `adjustQuantity` (never below 0, four decimals) and the gross weight in the
@@ -653,7 +672,8 @@ vite.config.ts          React, Tailwind, PWA, Cloudflare plugin, the plugins `ap
 vitest.config.ts        Projects `unit` (Node) and `api` (workerd through @cloudflare/vitest-plugin)
 pwa-assets.config.ts    Configuration of the icon generation (background in the accent colour)
 migrations/             D1 migrations 0001_init, 0002_activity_push_tokens_filament, 0003_api_queue,
-                        0004_language, 0005_inventory … 0010_bridge_inbox (never change them afterwards)
+                        0004_language, 0005_inventory … 0010_bridge_inbox, 0012_push_preferences (never
+                        change them afterwards)
 db/seed.sql             Sample data for local use and the tests: 4 users, 8 jobs, 7 history entries,
                         3 locations, 8 items, fixed IDs (PINs in the head of the file); job 1 uses spool 7. In English; it also
                         translates the starter categories of migration 0005 (names, field labels, unit `pcs`)
@@ -671,7 +691,8 @@ src/shared/             schemas.ts, jobs.ts, permissions.ts, filaments.ts, forma
                         client reads of the bridge's API), printer.ts (fixed values of the printer snapshot,
                         without zod), bridgeChannel.ts (what the bridge sends to /api/bridge/* and the
                         `machine` part of a job), bridgeRules.ts (its fixed values and what a machine job
-                        does to its request, without zod), i18n/ (core, appNames, instance,
+                        does to its request, without zod), pushEvents.ts (the kinds of push, their
+                        switches and defaults), i18n/ (core, appNames, instance,
                         api/ – the catalog of the Worker), inventory/ (schemas, categories, filament, stock,
                         price, spools, images, limits, format)
 src/worker/             index.ts, env.ts, lib/ (auth, session, pin, errors, openapi, webpush, background,
@@ -679,7 +700,8 @@ src/worker/             index.ts, env.ts, lib/ (auth, session, pin, errors, open
                         routes/ (auth, jobs, files, admin, push, tokens, filaments, bridge = the intake for
                         the printer bridge, inventory/: items,
                         images, locations, categories, transfer = import + status, read = /api/inventory/),
-                        services/ (users, sessions, loginAttempts, jobs, events, files, push, apiTokens,
+                        services/ (users, sessions, loginAttempts, jobs, events, files, push,
+                        pushPreferences, machinePush (the printer's pushes), apiTokens,
                         maintenance, common, bridge/: events, bookings, progress, machine, common,
                         inventory/: items, locations, categories, common, export,
                         import, spools, status)
@@ -726,6 +748,8 @@ test/fixtures/          inventory-migrations/: the nine migrations of the former
   created_at, bridge_event_id)` – `bridge_event_id` is the id of the bridge's event that wrote the line, `NULL`
   for a line a person wrote; `job_reads(job_id, user_id, last_event_id)`.
 - `push_subscriptions(id, user_id, endpoint UNIQUE, p256dh, auth, created_at, last_success_at)`,
+  `push_preferences(user_id → users CASCADE, event, enabled 0|1, updated_at; PK user_id + event)` – only the
+  switches a person set (migration 0012; the defaults are in `src/shared/pushEvents.ts`),
   `api_tokens(id, user_id, name, token_hash UNIQUE, prefix, created_at, last_used_at, kind 'personal'|'bridge')`,
   `app_settings(key, value)` (VAPID keys).
 - The bridge's intake (migration 0010; “request” = `jobs.id`, “job” = the bridge's machine job):
@@ -778,6 +802,7 @@ PUT    /api/jobs/:id/files?kind=&name=  DELETE /api/jobs/:id/files/:fileId    GE
 GET    /api/jobs/:id/events             POST /api/jobs/:id/comments { body }   DELETE /api/jobs/:id/comments/:eventId
 POST   /api/jobs/:id/read { last_event_id }        GET /api/filaments   GET /api/filaments/:id/image/:name
 GET    /api/push/key   POST/DELETE /api/push/subscriptions   POST /api/push/test
+GET    /api/push/preferences   PATCH /api/push/preferences { request_done: false, … }   (own switches)
 GET    /api/tokens     POST /api/tokens { name, kind?: personal|bridge }   DELETE /api/tokens/:id   (session only)
 GET    /api/admin/jobs?status=&printer=&user_id=
 PATCH  /api/admin/jobs/:id { status?, comment?, filament?: { spool_id, grams, deduct } }

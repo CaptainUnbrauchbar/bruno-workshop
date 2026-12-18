@@ -215,6 +215,19 @@ Normally the app does this itself (More › Notifications).
 ```bash
 curl "${H[@]}" $BASE/api/push/key                             # VAPID key for pushManager.subscribe
 curl "${H[@]}" -X POST $BASE/api/push/test                    # test message to your own devices
+curl "${H[@]}" $BASE/api/push/preferences                     # your switches per kind of notification
+curl "${H[@]}" -X PATCH $BASE/api/push/preferences -d '{"request_printing":false}'
+```
+
+**Switches per kind** (they apply on all your devices; `default` is what holds until you set one). Everybody:
+`request_printing` (your job is being printed), `request_done` (it is done), `request_other` (back in the queue,
+rejected, picked up). Admins also: `print_finished` (the printer finished a print – clear the plate),
+`print_paused` (paused by the printer: the filament ran out, a filament change, an error; not a pause a person
+made), `hms_error` (an error the printer reports). All are on by default. `PATCH` sets only the switches it names;
+an admin-only one is a 400 for everybody else, and so is an empty body or an unknown kind:
+
+```json
+{ "preferences": [ { "event": "request_printing", "enabled": false, "default": true }, … ] }
 ```
 
 ---
@@ -827,8 +840,9 @@ Three rules stand above the table:
   database).
 - The app marks a request `done` without touching the inventory: only bookings deduct.
 
-**Notices** – stored for the push messages per event (AP-40), no effect yet. `expires_at` is required; `job` may
-be missing or `null`:
+**Notices** – stored, and a push to the admins whose switch for it is on (not to the owner of the request: they
+get the status push); no effect on a request. `expires_at` is required; after it the notice is `expired` and sends
+nothing. `job` may be missing or `null`:
 
 | `type` | `data` |
 | --- | --- |
@@ -851,7 +865,8 @@ An event of a known type whose fields do not fit makes the whole call a 400, bef
 
 **Push:** a status the events of a call changed sends the usual status push to the owner of the request – one
 per request and call, for the status it has in the end, with the line of the history as text; also when the
-request is the admin's own. A repeat sends none.
+request is the admin's own, except for the end of a print (`job_completed`) when that admin has `print_finished`
+on: the notice tells them, so it rings once. Each push only with the recipient's switch on. A repeat sends none.
 
 ### `POST /api/bridge/bookings` – filament used, per spool
 
