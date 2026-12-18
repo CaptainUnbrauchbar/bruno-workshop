@@ -389,14 +389,46 @@ they need it. Read the section of the area you change; keep it current in the sa
   connection and state, the job (progress, layers, time left, an estimated finish from `generated_at` plus the
   remaining minutes), nozzle / bed / chamber, the AMS slots as spools in their colour (slot names A1 … as on the
   printer, the colour also as text, remaining amount, the active slot), the external spool, the plate
-  (clear / occupied / unknown, since when, type), firmware, USB stick and door when known, and a placeholder for the
-  camera. Layout of the design “Konsole”: two columns on the desktop, one on the phone with the camera last until
-  it shows a picture. **Contract:** `PrinterSnapshotSchema` in `src/shared/bridge.ts` mirrors `PrinterSnapshot` of
+  (clear / occupied / unknown, since when, type), firmware, USB stick and door when known, and the camera. Layout of
+  the design “Konsole”: two columns on the desktop, one on the phone with the camera on top at the full width (last,
+  as one line, when the bridge has none). **Camera (AP-15, `camera-in-app-printer-view`):**
+  `components/printer/PrinterCamera.tsx` plays the printer's camera through the bridge's camera relay, 1080p as the
+  camera sends it (no transcoding; the phone layout's 720p stream follows `camera-phone-stream-720p`). The player is
+  go2rtc's own `video-rtc.js`, the same unchanged file of go2rtc 1.10.0 as the bridge's device page (MIT; go2rtc has
+  no npm package of its own – the npm `video-rtc` is someone else's), in `src/client/vendor/go2rtc/` with its
+  licence in `NOTICE`, types in `video-rtc.d.ts`, out of Prettier; the build keeps legal comments
+  (`build.rolldownOptions.output.comments.legal` in `vite.config.ts`, which Vite 8 drops by default), so the MIT
+  notice in `cameraPlayer.ts` stands in the emitted `cameraPlayer-*.js`; `components/printer/cameraPlayer.ts` subclasses it
+  (`mode = 'webrtc,mse'`, video only, no ICE servers, never connecting or disconnecting by itself) and is loaded
+  only when the bridge has a camera. The logic is `client/lib/printerCamera.ts` (DOM-free, calls, player and timers
+  injected, tested in `printer-camera.test.ts`): `GET /api/camera` (`{ available }`; 404 from a bridge before the
+  camera counts as none), then for every connection a new single-use ticket (`POST /api/camera/live/ticket`) and
+  `wss://<bridge>/api/camera/live?ticket=…` – the token only ever in the `Authorization` header. States on the
+  frame's chip: `checking`/`connecting`, `live`, and without a picture a line, a hint and “Try now”: `away` (close
+  1014, or no picture within 20 s), `busy` (1013), `unreachable` (the bridge does not answer), `failed` (anything
+  else); `refused` (401 or 403: the bridge refuses the camera for this sign-in) waits for “Try now”; final until the
+  view opens again: `off` (no camera), `unsupported` (neither WebRTC nor MSE). A handshake the bridge refuses closes
+  with 1006 before it opened whatever the reason (503 full, 401/403), so the controller then asks `GET /api/camera`
+  with the token: refused there → `refused`, otherwise `busy`. Pauses grow from 5 s (away), 15 s (full), 2 s (bridge)
+  or 1 s (broken) by doubling to 60 s (30 s for broken), reset by a picture; 2 s after a close 1001 (the bridge
+  restarts); “Try now” starts no try sooner than 3 s after the last. It runs only while the view or sheet is open and
+  the page visible, and closes WebSocket and WebRTC at once when the view closes, the page is hidden or the printer
+  snapshot's query fails to reach the bridge (read from the query cache, no second poll; it opens again when the
+  snapshot comes through). The frame (docs/DESIGN.md of the main repository, “Camera frame”): 16:9 on `#141416` in
+  both modes, the state at the top left on an opaque dark chip – `[live]` in light red `#FF7B72` with the cursor,
+  the brackets and other states in the chip's light tones (index.css, `.camera-*`) – and full screen at the bottom
+  right where the browser offers it. The plate confirmation sheet shows the same camera above its check (decided
+  2026-12-15), decided when the sheet opens from `GET /api/camera` asked beforehand (`usePrinterCameraAvailable`,
+  kept 5 min): with a camera the frame is there from the start and keeps its height in every state, without one (or
+  not known yet) there is none, so the check box never moves under the finger. The app sends no Content-Security-Policy (neither the Worker nor a meta
+  tag); one for the whole app is still to come and would need, for the camera, the bridge's origin in
+  `connect-src` (its `https:` and `wss:` address) and `media-src blob:` for MSE; WebRTC needs no directive.
+  **Contract:** `PrinterSnapshotSchema` in `src/shared/bridge.ts` mirrors `PrinterSnapshot` of
   the bridge (`bruno-bridge`, `src/shared/printer.ts`) by hand; its fixed values (states, sources, plate
   states, colour pattern, `PRINTER_SNAPSHOT_VERSION`, the plate warning codes) are in the zod-free
   `src/shared/printer.ts`, which the client's guard imports. Fields the bridge added after `schema_version` 1
-  (`print_error`, `detected_plate_id`, `detected_plate_type`) are optional and nullable: an older bridge leaves them
-  out. Every unknown value is `null` and shows as “unknown”, never as 0 (`client/lib/printer.ts`,
+  (`print_error`, `detected_plate_id`, `detected_plate_type`, `speed_level`, `chamber_light`) are optional and
+  nullable: an older bridge leaves them out. Every unknown value is `null` and shows as “unknown”, never as 0 (`client/lib/printer.ts`,
   DOM-free, makes the texts); unknown fields are ignored; a snapshot with another `schema_version` is not read at
   all (`parsePrinterSnapshot` → `unsupported_version`, the page says the bridge speaks a newer version and offers
   a reload). **Plate warnings & plate scan (`plate-detection-pwa`):** a print paused with a `print_error` shows a warn
@@ -431,8 +463,32 @@ they need it. Read the section of the area you change; keep it current in the sa
   app cannot read; none after a refused token (new settings start a new query). A failed call keeps the last
   snapshot: the page shows it under a notice with its time. States without a snapshot: not set up (a link to
   More › Printer), asking, and the error with its hints, a retry and the settings link; a `source` other than
-  `printer` gets a “Simulated” / “Replay” marker. Direct printer controls (pause, stop, speed, light) come once
-  the bridge exposes their routes. **Print queue & plate clearance (AP-26, `plate-type-in-app`):** a second tab
+  `printer` gets a “Simulated” / “Replay” marker. **Printer controls (`app-printer-controls`):** the job card carries
+  `components/printer/PrinterControls.tsx` under the temperatures: while the printer works on a print (preparing,
+  printing, paused) “Pause” or “Resume”, “Stop”, the speed level as a segmented control (silent, standard, sport,
+  ludicrous) and the chamber light as a toggle button; without a print only the light. Each is enabled only when the
+  bridge would take it (`client/lib/printerControls.ts`, DOM-free, the rules of the bridge's control read from the
+  snapshot): the printer in sight – reachable, its last report since the connection and at most 10 s older than the
+  snapshot (both times from the bridge's clock) – and the bridge answering the snapshot query (read from the query
+  cache, no observer of its own); pause while printing or preparing, resume while paused, stop and speed while
+  preparing, printing or paused, the light in any state; speed and light only when the snapshot carries
+  `speed_level` / `chamber_light` (an older bridge: neither). Out of sight one line says why everything is off.
+  `POST /api/printer/{pause,resume,stop,speed,light}` (`{ level }`, `{ on }`; speed is admin only), time limit 20 s
+  (`BRIDGE_CONTROL_TIMEOUT_MS`: the bridge answers once a report shows the change, else 504 `timeout`). A command
+  counts as done when the snapshot shows it: the mutations (`useBridgePrinterControls`, keys
+  `['bridge', 'control', …]`) end only after printer and queue were fetched again, the buttons follow the snapshot
+  (no optimistic state), the pressed one shows a spinner, and one command runs at a time, in both directions: the
+  controls wait for “Ignore issue” or a plate scan, and “Ignore issue” waits for a command of the controls
+  (`controlling` of `useBridgePrinterActions`); two clicks in the same task send one command (a ref set before the
+  first `await`). Every refusal and timeout shows the bridge's own message as a toast. “Stop” asks first in a
+  confirmation sheet that names the print (and says that a job of the queue ends as cancelled and the plate stays
+  occupied): a job of the bridge's queue by its file as the queue tab shows it, but only when the queue data holds
+  the job whose id the printer's name of the print carries (the bridge names the file on the stick
+  `bonzai-<job id>-<stem>`; `queueJobIdOfPrint`), so a queue fetched at an earlier visit or a failed fetch never names
+  another print; otherwise, and for a print of no queue job, the printer's own name (`printName`); the queue is
+  fetched only while the sheet is open; a stop also ends a job of the queue as `CANCELLED` on the bridge, so the queue tab's cancel of the active
+  job stays as it is. Resume after a plate warning lets the printer check the plate again; “Ignore issue” stays in the
+  warning notice. **Print queue & plate clearance (AP-26, `plate-type-in-app`):** a second tab
   “Print queue” (`/admin/printer?tab=queue`, `components/printer/BridgeQueueView.tsx`, `BridgePlateCard.tsx`,
   `BridgeJobCard.tsx`, `BridgeThumbnail.tsx`; pure helpers in `client/lib/bridgeQueue.ts`) shows the bridge's
   machine queue (`GET /api/queue`, polled every 3 s while visible by `useBridgeQueue`, stopped when hidden,
@@ -467,8 +523,32 @@ they need it. Read the section of the area you change; keep it current in the sa
   per job. Status- and reason-like fields (job status, pre-flight state, failure/hold/wait reasons, outcome,
   pre-flight phase/scope) accept any string, so a newer bridge's value gets a neutral fallback text (an unknown job
   status: no actions) instead of the whole tab failing. The app never starts a print directly (it releases jobs
-  and confirms the plate; the bridge decides) and does not upload files (OrcaSlicer uploads); finished/cancelled
-  jobs stay collapsed below. **Spools in the AMS slots (AP-33):** every tray tile of the status tab and the
+  and confirms the plate; the bridge decides); finished/cancelled jobs stay collapsed below. **Upload into the
+  queue (`app-upload-to-bridge`):** “Upload” beside the title of the queued jobs opens a sheet
+  (`components/printer/BridgeUploadSheet.tsx`; pure helpers in `client/lib/bridgeUpload.ts`): a file picker for
+  `.3mf`, then checks before anything is sent – the name must end in `.gcode.3mf` (a project `.3mf` is not
+  sliced), and the size at most 256 MiB (`BRIDGE_UPLOAD_MAX_BYTES` in `src/shared/printer.ts`, the bridge's fixed
+  limit: for a larger body the bridge answers 413 before reading it and the connection closes, which a browser
+  that is still sending reports as a network error). The plate: the bridge takes it as the form field `plate` and
+  refuses a file with several sliced plates without one, so the app reads them first from the ZIP's central
+  directory (`readSlicedPlates`: only the end of the file through `Blob.slice`, never the whole file; a plate is
+  sliced when `Metadata/plate_N.gcode` is not empty, as the bridge parses it). Several plates: the admin chooses one
+  (chips, required); one plate: shown, nothing sent (the bridge takes it); not readable (not a ZIP, ZIP64): nothing
+  sent, the bridge decides and says why. The upload goes from this browser straight to the bridge
+  (`bridgeApi.uploadJob` → `POST /api/jobs`, `multipart/form-data` with `file` and `plate`; `request_id` is
+  supported by the client but not offered yet) through XMLHttpRequest, because `fetch` cannot report the progress
+  of a request body: the same headers as `bridgeRequest` (token, `Accept-Language`), no cookies, no Content-Type of
+  its own (the boundary). A progress bar with percent and bytes; while the file is sent “Cancel upload” aborts it
+  (as does leaving the page) and nothing is queued; the sheet cannot be closed otherwise while it runs. Once the last
+  byte is sent (the progress event with all bytes, or `upload.onload`) there is no cancel any more and the sheet says the step cannot be cancelled: the
+  bridge has the file and may queue it whatever the app does. No fixed time limit (a large file over the phone takes
+  minutes): 60 s without progress count as `timeout` (`BRIDGE_UPLOAD_STALL_MS`). After the last byte, no answer in
+  60 s, a lost connection or leaving the page end in `UploadUnconfirmedError` instead: the sheet closes onto the
+  queue, fetched again, with a long toast that the bridge received the file without answering and the job may be
+  there already – look before uploading it again (no duplicate by a hasty retry). Every refusal shows the bridge's own message in the sheet (not a sliced file, damaged
+  archive, plate missing …), which stays open to pick another file. On success a toast, the sheet closes once the
+  queue is fetched again (`useBridgeUpload`), and the job is there on hold with its pre-flight `pending`; the bridge
+  runs that pre-flight by itself as soon as it sees the printer. **Spools in the AMS slots (AP-33):** every tray tile of the status tab and the
   external spool get a line under the printer's values
   (`components/printer/SlotSpoolLine.tsx`): the spool of the app assigned to the slot – its name links to the
   inventory item (`/item/{spool_id}`, the same id) – with the grams left, or a hint (`not read yet` for an
@@ -687,12 +767,14 @@ src/client/             main.tsx, App.tsx (routes), index.css (Tailwind componen
                         queries, bridge + bridgeQueries (the bridge, admins), inventory/: client, queries, useQuantityActions), i18n/ (store, index, en,
                         de), lib/ (DOM-free logic: jobs, jobForm, filament, model, access, pinRules,
                         offlineAdmin, swAlive, bridge (settings of the bridge), printer (texts and polling of the
-                        printer view), slots (the spools in the AMS slots), inventory/: search, itemForm,
+                        printer view), printerCamera (the camera's connection), slots (the spools in the AMS
+                        slots), inventory/: search, itemForm,
                         categoryForm, categoryName, attributes, locations, scan, labels, labelContent,
                         routes, importPreview, photo,
                         useInventoryAccess; plus format,
                         three (lazy), push, image, theme, toast, online, cn), components/ (inventory/ for the
-                        section, printer/ for the printer view), pages/ (inventory/)
+                        section, printer/ for the printer view and its camera), pages/ (inventory/), vendor/
+                        (third-party files, unchanged, each with a NOTICE: go2rtc/video-rtc.js)
 test/unit/              Unit tests for src/shared/ (also i18n-core), pin/session, scripts/accent.ts +
                         app-config.ts and (in client/) the DOM-free client logic (catalogs from messages.ts)
 test/unit/inventory/    Unit tests of src/shared/inventory/, fixtures.ts (starter categories, sample items)

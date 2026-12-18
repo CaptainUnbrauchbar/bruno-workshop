@@ -419,9 +419,7 @@ const printer = {
   usbOut: 'Kein USB-Stick – ein Druck braucht einen',
   doorOpen: 'Tür offen',
   doorClosed: 'Tür zu',
-  controlsLater: 'Pausieren, Abbrechen und Tempo folgen, sobald die Bridge sie anbietet.',
   camera: 'Kamera',
-  cameraLater: 'Das Kamerabild kommt später – die Bridge bietet es noch nicht an.',
   ams: 'AMS',
   amsUnit: (letter: string) => `AMS ${letter}`,
   noAms: 'Kein AMS gemeldet.',
@@ -492,6 +490,43 @@ const printer = {
     ignored: 'Warnung ignoriert – der Druck läuft weiter.',
   },
 } satisfies UiMessages['printer'];
+
+const printerCamera = {
+  state: {
+    checking: 'verbindet',
+    connecting: 'verbindet',
+    live: 'live',
+    off: 'aus',
+    refused: 'abgelehnt',
+    unsupported: 'nicht unterstützt',
+    away: 'nicht erreichbar',
+    busy: 'voll',
+    unreachable: 'offline',
+    failed: 'unterbrochen',
+  },
+  title: {
+    off: 'Keine Kamera an der Bridge',
+    refused: 'Die Bridge lässt die Kamera für diese Anmeldung nicht zu',
+    unsupported: 'Dieser Browser kann die Kamera nicht abspielen',
+    away: 'Die Kamera antwortet nicht',
+    busy: 'Zu viele Zuschauer',
+    unreachable: 'Die Bridge antwortet nicht',
+    failed: 'Das Bild ist abgerissen',
+  },
+  hint: {
+    off: 'Sie erscheint hier, sobald go2rtc auf dem Server eingerichtet ist.',
+    refused: 'Prüf Token und App-Adresse in den Bridge-Einstellungen, dann versuch es noch einmal.',
+    unsupported: 'Er braucht WebRTC oder Media Source Extensions.',
+    away: 'Drucker an, LAN-only-Liveview an? Versucht es von selbst wieder.',
+    busy: 'Die Bridge lässt vier Zuschauer gleichzeitig zu. Versucht es von selbst wieder.',
+    unreachable: 'Das Bild kommt mit der Bridge zurück.',
+    failed: 'Versucht es von selbst wieder.',
+  },
+  retry: 'Jetzt versuchen',
+  fullscreen: 'Vollbild',
+  exitFullscreen: 'Vollbild beenden',
+  label: 'Livebild des Druckers',
+} satisfies UiMessages['printerCamera'];
 
 const bridgeQueue = {
   title: 'Druckwarteschlange',
@@ -566,7 +601,7 @@ const bridgeQueue = {
   },
   emptyTitle: 'Keine Jobs in der Druckwarteschlange',
   emptyText:
-    'Lade gesliceten .gcode.3mf-Dateien aus OrcaSlicer hoch. Neue Jobs werden zurückgehalten, bis du sie freigibst.',
+    'Lade die gesliceten .gcode.3mf-Dateien hier hoch oder schick sie aus OrcaSlicer. Neue Jobs werden zurückgehalten, bis du sie freigibst.',
   jobStatus: {
     QUEUED: 'wartet',
     UPLOADING: 'lädt hoch',
@@ -662,8 +697,38 @@ const bridgeQueue = {
   },
   loading: 'Lade Druckwarteschlange …',
   unavailable: 'Die Bridge bietet die Warteschlangen-API noch nicht an.',
+  unavailableText: 'Aktualisiere die Bridge, um Drucke von hier einzureihen und zu starten.',
   stale: (time: string) => `Warteschlange konnte nicht aktualisiert werden – Stand von ${time}.`,
 } satisfies UiMessages['bridgeQueue'];
+
+const bridgeUpload = {
+  open: 'Hochladen',
+  title: 'Druckdatei hochladen',
+  choose: '.gcode.3mf wählen',
+  chooseAnother: 'Andere Datei wählen',
+  chooseHint: 'Eine in OrcaSlicer geslicete Platte, exportiert als .gcode.3mf.',
+  fileLabel: 'Datei',
+  notSliced:
+    'Keine geslicete Datei: Der Name muss auf .gcode.3mf enden. Exportiere die geslicete Platte aus OrcaSlicer.',
+  tooLarge: (max: string) => `Zu groß: Die Bridge nimmt Dateien bis ${max}.`,
+  readingPlates: 'Lese die Platten …',
+  plateLabel: 'Platte',
+  plateOption: (n: string) => `Platte ${n}`,
+  plateChooseHint: 'Die Datei enthält mehrere geslicete Platten. Wähle die, die gedruckt werden soll.',
+  onHoldHint: 'Der Job wartet zurückgehalten in der Warteschlange, bis du ihn freigibst.',
+  submit: 'Hochladen',
+  uploading: 'Lädt hoch …',
+  progressLabel: 'Hochladen',
+  progressBytes: (sent: string, total: string) => `${sent} von ${total}`,
+  checking: 'Die Bridge prüft die Datei …',
+  checkingHint: 'Die ganze Datei ist bei der Bridge. Dieser Schritt lässt sich nicht mehr abbrechen.',
+  cancelUpload: 'Hochladen abbrechen',
+  cancelled: 'Hochladen abgebrochen. Nichts wurde eingereiht.',
+  refused: 'Die Bridge hat die Datei nicht eingereiht',
+  done: (name: string) => `„${name}“ ist in der Warteschlange, zurückgehalten.`,
+  unconfirmed: (name: string) =>
+    `Die Bridge hat „${name}“ erhalten, aber nicht geantwortet. Vielleicht hat sie den Job trotzdem eingereiht: Schau in die Warteschlange, bevor du die Datei noch einmal hochlädst.`,
+} satisfies UiMessages['bridgeUpload'];
 
 const slots = {
   grams: (value: string) => `${value} g`,
@@ -756,6 +821,38 @@ const slots = {
   removed: (slot: string) => `Spule aus ${slot} entfernt.`,
   unavailable: (error: string) => `Spulen der Slots: ${error}`,
 } satisfies UiMessages['slots'];
+
+const printerControls = {
+  label: 'Druckersteuerung',
+  pause: 'Pausieren',
+  pausing: 'Pausiere …',
+  resume: 'Fortsetzen',
+  resuming: 'Setze fort …',
+  stop: 'Stoppen',
+  stopping: 'Stoppe …',
+  speedLabel: 'Tempo',
+  speed: { silent: 'Leise', standard: 'Standard', sport: 'Sport', ludicrous: 'Ludicrous' },
+  light: 'Kammerlicht',
+  lightOn: 'Kammerlicht an – ausschalten',
+  lightOff: 'Kammerlicht aus – einschalten',
+  lightUnknown: 'Kammerlicht unbekannt – einschalten',
+  blocked: {
+    bridge: 'Steuerung aus: Die Bridge antwortet nicht.',
+    printer: 'Steuerung aus: Die Bridge sieht den Drucker gerade nicht.',
+  },
+  stopTitle: 'Druck stoppen?',
+  stopText: (name: string) =>
+    `„${name}“ stoppt sofort und lässt sich nicht fortsetzen; ein Job der Warteschlange endet als abgebrochen. Die Platte bleibt belegt, bis jemand sie freigibt.`,
+  stopSubmit: 'Druck stoppen',
+  toasts: {
+    paused: 'Druck pausiert.',
+    resumed: 'Druck läuft weiter.',
+    stopped: 'Druck gestoppt.',
+    speed: (level: string) => `Tempo: ${level}.`,
+    lightOn: 'Kammerlicht an.',
+    lightOff: 'Kammerlicht aus.',
+  },
+} satisfies UiMessages['printerControls'];
 
 const maintenance = {
   title: 'Speicher & Backups',
@@ -1759,8 +1856,11 @@ export const de = {
   tokens,
   bridge,
   printer,
+  printerCamera,
   bridgeQueue,
+  bridgeUpload,
   slots,
+  printerControls,
   maintenance,
   users,
   queue,
