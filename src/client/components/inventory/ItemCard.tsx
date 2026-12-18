@@ -45,6 +45,7 @@ export const ItemCard = memo(function ItemCard({
           <h3 className="line-clamp-2 leading-snug font-semibold break-words hyphens-auto">{item.name}</h3>
           <AttributeChips item={item} />
           <p className="muted mt-1 flex items-center gap-1 text-xs">
+            <span className="figure code-text mr-1 shrink-0 font-semibold text-ink">{item.code}</span>
             <MapPin className="size-3.5 shrink-0" aria-hidden />
             {/* At least about six letters of the location stay, also beside a badge on a phone-wide card. */}
             <span className="min-w-12 truncate">{item.location_path ?? t.item.noLocation}</span>

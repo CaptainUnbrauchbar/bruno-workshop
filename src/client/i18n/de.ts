@@ -1812,7 +1812,6 @@ const labels = {
   printHint:
     'Im Druckdialog: Ränder „Keine“, Skalierung 100 % (nicht „An Seite anpassen“). Im PDF-Programm: „Tatsächliche Größe“.',
   morePages: (n) => `… und ${plural('de', n, 'weitere Seite', 'weitere Seiten')}.`,
-  locationNumber: (id) => `Ort #${id}`,
   specs: { nozzle: 'Düse', bed: 'Bett', spool: 'Spule' },
   pickItems: 'Teile auswählen',
   pickLocations: 'Orte auswählen',
@@ -1836,12 +1835,10 @@ const scan = {
   hint: 'Halte den QR-Code eines Etiketts in den Rahmen.',
   foreign: 'Kein Etikett dieser App',
   continue: 'Weiter scannen',
-  numberRequired: 'Bitte eine Nummer wie 12 eingeben.',
+  numberRequired: 'Gib eine Nummer wie T042, F007 oder O013 ein.',
+  numberNotFound: (code) => `Nichts hat die Nummer ${code}.`,
   enterNumber: 'Nummer eingeben',
-  kind: 'Art',
-  item: 'Teil',
-  location: 'Ort',
-  numberPlaceholder: 'z. B. 12',
+  numberPlaceholder: 'z. B. T042',
   open: 'Öffnen',
 } satisfies UiMessages['scan'];
 
@@ -1925,11 +1922,11 @@ const itemDetail = {
   costs: 'Kosten',
   notes: 'Notizen',
   duplicate: 'Duplizieren',
-  meta: (id, category, created, updated) =>
-    `#${id} · ${category} · angelegt ${created} · geändert ${updated}`,
+  meta: (code, category, created, updated) =>
+    `${code} · ${category} · angelegt ${created} · geändert ${updated}`,
   deleteTitle: 'Teil löschen?',
-  deleteMessage: (name, id) =>
-    `„${name}“ wird endgültig gelöscht. Die Nummer #${id} wird nicht neu vergeben, gedruckte Etiketten zeigen dann ins Leere.`,
+  deleteMessage: (name, code) =>
+    `„${name}“ wird endgültig gelöscht. Die Nummer ${code} wird nicht neu vergeben, gedruckte Etiketten zeigen dann ins Leere.`,
   spoolPrice: 'Preis der Spule',
   priceFor: (price, grams) => `${price} für ${grams} g`,
   perKg: 'Preis je kg',

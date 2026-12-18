@@ -2,6 +2,8 @@
 // the host does not matter, so labels with an old address work too. Labels too small for a link carry a short
 // code instead (`shortCode`), which only this app's scanner understands.
 
+import { normalizeCode } from '../../../shared/inventory/codes';
+
 export interface ScanTarget {
   kind: 'item' | 'location';
   id: number;
@@ -39,6 +41,22 @@ export function parseScanText(text: string): ScanTarget | null {
   const id = Number(match[2]);
   if (!Number.isSafeInteger(id) || id <= 0) return null;
   return { kind: match[1] === 'location' ? 'location' : 'item', id };
+}
+
+/**
+ * The entry a typed code names (`t42`, `T042`, `o13`), from the cached lists; `null` when the text is no code or
+ * nothing has it.
+ */
+export function findByCode(
+  text: string,
+  items: readonly { id: number; code: string }[],
+  locations: readonly { id: number; code: string }[],
+): ScanTarget | null {
+  const code = normalizeCode(text);
+  if (!code) return null;
+  const list = code.startsWith('O') ? locations : items;
+  const hit = list.find((entry) => entry.code === code);
+  return hit ? { kind: code.startsWith('O') ? 'location' : 'item', id: hit.id } : null;
 }
 
 export function scanTargetPath(target: ScanTarget): string {

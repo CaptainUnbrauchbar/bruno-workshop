@@ -322,7 +322,9 @@ bridge reported as `bridge: { events, jobs, bookings }` (its events, its machine
 row for row as the app keeps them). Files of jobs, photos and API tokens are not included, and neither is the
 live progress of a print: a snapshot is replaced every 30 seconds and worth nothing two minutes later.
 `sequences` are the ID counters of the three inventory tables (the highest ID ever handed out, also of rows
-deleted since).
+deleted since), `code_counters` the next number per code letter (`{ "T": 43, "F": 8, "O": 14 }`). Every item and
+location has a `code` (`T042` parts and tools, `F007` filament, `O013` locations): the number people read and
+print, handed out by the server and never reused; the `id` stays the key.
 
 Every Sunday (03:30 UTC) a cron trigger stores the same content in R2. The newest 5 backups stay.
 
@@ -387,6 +389,7 @@ else gets 403, without sign-in 401.
 ```json
 {
   "id": 7,
+  "code": "F001",
   "item_type": "filament",
   "name": "PETG Black",
   "category": "Filament",
@@ -501,7 +504,7 @@ curl "${H[@]}" -X PATCH -H "$J" "$I/items/7/spool-fields" -d '{ "nfc_uid": null 
 
 | Parameter | Meaning |
 | --- | --- |
-| `q` | Search terms. Every word must occur in the name, the category, the notes, the path of the location or an attribute **value** (not in a key). Case does not matter, `×` = `x`, `1,75` = `1.75`. |
+| `q` | Search terms. Every word must occur in the code, the name, the category, the notes, the path of the location or an attribute **value** (not in a key). Case does not matter, `×` = `x`, `1,75` = `1.75`. A code is also found without its leading zeros (`t42` finds `T042`). |
 | `type` | `part`, `filament` or `tool` |
 | `category` | Category (case does not matter) |
 | `location_id` | Only items directly at this location (for sub-locations: `GET …/locations/:id?recursive=1`) |
@@ -687,6 +690,7 @@ curl "${H[@]}" -o photo.webp "$I/images/items/1/0b8f6c1e-6d1a-4c55-9a7e-2f1d3b4c
 ```json
 {
   "id": 2,
+  "code": "O003",
   "name": "Screw assortment box",
   "parent_id": 1,
   "notes": "Compartments A1–D6",
@@ -811,6 +815,9 @@ at the top level). In the app: More › Administration › Import & restore.
 - **IDs and timestamps stay** as they are in the file – printed QR labels and `spool_id` of the jobs point to
   them. Afterwards the ID counter of each table is at least 1000 above the highest imported ID (a higher value
   in `sequences` of the file wins), so that IDs of deleted rows are never handed out again.
+- **Codes:** a row keeps its `code` when it fits its kind and is unique in the file; every other row (also all
+  rows of an old file without codes) gets the next free number, above the database's counters and
+  `code_counters` of the file. Counters are never lowered.
 - Categories are linked by name. “Filament” and “Sonstiges” exist afterwards in any case; a category that items
   name but the file does not contain is created without fields.
 - Derived fields of an export (`path`, `depth`, `item_count`, `child_count`, `location_path`, `is_low`,

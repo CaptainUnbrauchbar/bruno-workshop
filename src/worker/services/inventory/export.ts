@@ -3,6 +3,7 @@
 
 import {
   INVENTORY_TABLES,
+  type CodeCounters,
   type InventoryExport,
   type InventorySequences,
 } from '../../../shared/inventory/schemas';
@@ -37,13 +38,23 @@ export async function readSequences(db: D1Database): Promise<InventorySequences>
   }
 }
 
+/** The next number per code letter (migration 0014 creates all three rows). */
+export async function readCodeCounters(db: D1Database): Promise<CodeCounters> {
+  const { results } = await db
+    .prepare('SELECT prefix, next FROM code_counters')
+    .all<{ prefix: keyof CodeCounters; next: number }>();
+  const next = (prefix: keyof CodeCounters) => results.find((row) => row.prefix === prefix)?.next ?? 1;
+  return { T: next('T'), F: next('F'), O: next('O') };
+}
+
 /** All locations, categories and items in one object. */
 export async function buildInventoryExport(db: D1Database): Promise<InventoryExport> {
-  const [locations, categories, items, sequences] = await Promise.all([
+  const [locations, categories, items, sequences, codeCounters] = await Promise.all([
     listLocations(db),
     listCategories(db),
     listItems(db),
     readSequences(db),
+    readCodeCounters(db),
   ]);
-  return { locations, categories, items, sequences };
+  return { locations, categories, items, sequences, code_counters: codeCounters };
 }

@@ -76,6 +76,7 @@ export function LocationDetailPage() {
       <title>{`${location.name} · ${appName()}`}</title>
       <PageHeader
         title={location.name}
+        subtitle={<span className="code-text">{location.code}</span>}
         back="/locations"
         actions={
           <button

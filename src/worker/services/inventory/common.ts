@@ -28,13 +28,13 @@ export const LOCATION_TREE_CTE = `loc_tree(id, path, depth, sort_key) AS (
 export const IS_LOW_SQL = `(CASE WHEN i.stock_level IS NOT NULL THEN i.stock_level = 'low'
   ELSE i.min_quantity IS NOT NULL AND i.quantity <= i.min_quantity END)`;
 
-export const ITEM_COLUMNS = `i.id, i.item_type, i.name, i.category, i.location_id, i.quantity, i.min_quantity,
+export const ITEM_COLUMNS = `i.id, i.code, i.item_type, i.name, i.category, i.location_id, i.quantity, i.min_quantity,
   i.stock_level, i.unit, i.price, i.image_key, i.notes, i.attributes, i.created_at, i.updated_at,
   t.path AS location_path,
   ${IS_LOW_SQL} AS is_low,
   (SELECT cat.slicer_preset FROM categories cat WHERE cat.name = i.category COLLATE NOCASE) AS slicer_preset`;
 
-export const LOCATION_COLUMNS = `l.id, l.name, l.parent_id, l.notes, l.created_at, t.path, t.depth,
+export const LOCATION_COLUMNS = `l.id, l.code, l.name, l.parent_id, l.notes, l.created_at, t.path, t.depth,
   (SELECT count(*) FROM items i WHERE i.location_id = l.id) AS item_count,
   (SELECT count(*) FROM locations c WHERE c.parent_id = l.id) AS child_count`;
 
@@ -67,6 +67,7 @@ export function mapItem(row: ItemRow): Item {
   const attributes = parseAttributes(row.attributes);
   return {
     id: row.id,
+    code: row.code,
     item_type: row.item_type,
     name: row.name,
     category: row.category,
@@ -92,6 +93,7 @@ export function mapItem(row: ItemRow): Item {
 export function mapLocation(row: LocationRow): Location {
   return {
     id: row.id,
+    code: row.code,
     name: row.name,
     parent_id: row.parent_id,
     notes: row.notes,

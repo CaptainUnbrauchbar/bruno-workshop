@@ -22,7 +22,12 @@ import {
   slotsPerPage,
 } from '../../../../src/client/lib/inventory/labels';
 import QRCode from 'qrcode';
-import { parseScanText, scanTargetPath, shortCode } from '../../../../src/client/lib/inventory/scan';
+import {
+  findByCode,
+  parseScanText,
+  scanTargetPath,
+  shortCode,
+} from '../../../../src/client/lib/inventory/scan';
 
 describe('parseScanText', () => {
   it('recognises items and locations independent of the host', () => {
@@ -73,6 +78,19 @@ describe('parseScanText', () => {
       // Alphanumeric (and numeric for long digit runs), never the byte mode of lower case or links.
       expect(qr.segments.map((s) => s.mode.id)).not.toContain('Byte');
     }
+  });
+
+  it('a typed code opens its item or location from the cached lists', () => {
+    const items = [
+      { id: 12, code: 'T042' },
+      { id: 30, code: 'F007' },
+    ];
+    const locations = [{ id: 5, code: 'O013' }];
+    expect(findByCode('t42', items, locations)).toEqual({ kind: 'item', id: 12 });
+    expect(findByCode('F007', items, locations)).toEqual({ kind: 'item', id: 30 });
+    expect(findByCode('o13', items, locations)).toEqual({ kind: 'location', id: 5 });
+    expect(findByCode('T999', items, locations)).toBeNull();
+    expect(findByCode('42', items, locations)).toBeNull();
   });
 
   it('returns the app path', () => {

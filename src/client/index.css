@@ -391,6 +391,15 @@
     font-variant-ligatures: none;
   }
 
+  /* Inventory codes (T042, F007, O013) in JetBrains Mono with its slashed zero, so that the letter O and the digit
+     0 never look alike (the bundled Inter subset has no `zero` feature). Only on the code, not on other numbers. */
+  .code-text {
+    @apply font-mono;
+    font-variant-ligatures: none;
+    font-variant-numeric: slashed-zero;
+    font-feature-settings: 'zero' 1;
+  }
+
   /* Slider of the colour picker: 48 px high to hit, a gradient track (--track from the style attribute) and a
      white handle with a dark ring, visible on every colour. */
   .color-slider {

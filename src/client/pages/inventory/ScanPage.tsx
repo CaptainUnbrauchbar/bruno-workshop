@@ -8,7 +8,9 @@ import { InventoryHeader } from '../../components/inventory/SectionNav';
 import { cn } from '../../lib/cn';
 import { getT, useT } from '../../i18n';
 import { appName } from '../../lib/appConfig';
-import { parseScanText, scanTargetPath } from '../../lib/inventory/scan';
+import { useItems, useLocations } from '../../api/inventory/queries';
+import { normalizeCode } from '../../../shared/inventory/codes';
+import { findByCode, parseScanText, scanTargetPath } from '../../lib/inventory/scan';
 
 interface QrDetector {
   detect(source: HTMLVideoElement): Promise<{ rawValue: string }[]>;
@@ -238,19 +240,26 @@ export function ScanPage() {
 
 function ManualEntry({ onOpen }: { onOpen: (path: string) => void }) {
   const t = useT();
-  const [kind, setKind] = useState<'item' | 'location'>('item');
+  const { data: items = [] } = useItems();
+  const { data: locations = [] } = useLocations();
   const [value, setValue] = useState('');
   const [error, setError] = useState<string | null>(null);
   const inputId = useId();
 
+  // The code's letter says whether it is an item or a location (`T042`, `F007`, `O013`).
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const id = Number(value.replace(/^#/, '').trim());
-    if (!Number.isSafeInteger(id) || id <= 0) {
+    const code = normalizeCode(value.replace(/^#/, ''));
+    if (!code) {
       setError(t.scan.numberRequired);
       return;
     }
-    onOpen(`/${kind}/${id}`);
+    const target = findByCode(code, items, locations);
+    if (!target) {
+      setError(t.scan.numberNotFound(code));
+      return;
+    }
+    onOpen(scanTargetPath(target));
   }
 
   return (
@@ -259,25 +268,11 @@ function ManualEntry({ onOpen }: { onOpen: (path: string) => void }) {
         <Hash className="size-5 text-accent-ink" aria-hidden />
         {t.scan.enterNumber}
       </label>
-      <div role="radiogroup" aria-label={t.scan.kind} className="grid grid-cols-2 gap-0.5 seg p-[3px]">
-        {(['item', 'location'] as const).map((k) => (
-          <button
-            key={k}
-            type="button"
-            role="radio"
-            aria-checked={kind === k}
-            onClick={() => setKind(k)}
-            className={cn('btn btn-sm min-h-12', kind === k ? 'seg-item-active' : 'seg-item')}
-          >
-            {k === 'item' ? t.scan.item : t.scan.location}
-          </button>
-        ))}
-      </div>
       <div className="flex gap-2">
         <input
           id={inputId}
           className={cn('input flex-1', error && 'input-invalid')}
-          inputMode="numeric"
+          autoCapitalize="characters"
           placeholder={t.scan.numberPlaceholder}
           autoComplete="off"
           value={value}
