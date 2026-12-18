@@ -1,0 +1,719 @@
+// POST /api/bridge/events: a request follows its machine jobs, every event exactly once.
+import { env } from 'cloudflare:workers';
+import { describe, expect, it } from 'vitest';
+import type { BridgeEventResult } from '../../../src/shared/bridgeChannel';
+import type { ErrorResponse, JobList } from '../../../src/shared/schemas';
+import { receiveEvents } from '../../../src/worker/services/bridge/events';
+import { stubOutbound } from '../helpers';
+import {
+  asBridge,
+  bridgeToken,
+  call,
+  count,
+  history,
+  jobEvent,
+  json,
+  loginAs,
+  request,
+  sendEvents,
+  uuid,
+} from './helpers';
+
+// Seed: #2 (Lea), #3 (Max) and #4 (Admin) wait, #1 (Max) is printing.
+const QUEUED = 2;
+const PRINTING = 1;
+
+// Public key and auth secret of a browser (test vector from RFC 8291), as in push.test.ts.
+const KEYS = {
+  p256dh: 'BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4',
+  auth: 'BTBZMqHH6r4Tts7J_aSIgg',
+};
+const subscribe = (cookie: string, endpoint: string) =>
+  call('/api/push/subscriptions', { method: 'POST', cookie, body: { endpoint, keys: KEYS } });
+const pushService = () => stubOutbound(() => new Response(null, { status: 201 }));
+
+describe('a request follows its job', () => {
+  it('started: the waiting request is printing, with a line in its history by nobody', async () => {
+    const token = await bridgeToken();
+    const event = jobEvent('job_started', QUEUED, { estimated_seconds: 5400 });
+    const [result] = await sendEvents(token, [event]);
+    expect(result).toEqual({
+      id: event.id,
+      result: 'applied',
+      duplicate: false,
+      request: { id: QUEUED, status: 'printing', changed: true },
+    });
+
+    const job = await request(QUEUED);
+    expect(job).toMatchObject({ status: 'printing', started_at: '2026-12-18T14:03:00Z', finished_at: null });
+    expect(job.queue_position).toBeNull();
+    expect(job.machine.jobs).toEqual([
+      expect.objectContaining({
+        job_id: 41,
+        filename: 'bracket.gcode.3mf',
+        plate: 1,
+        state: 'printing',
+        started_at: '2026-12-18T14:03:00Z',
+        ended_at: null,
+      }),
+    ]);
+    expect((await history(QUEUED)).at(-1)).toMatchObject({
+      kind: 'status',
+      status: 'printing',
+      user_id: null,
+      user_name: null,
+      body: null,
+    });
+  });
+
+  it('completed with nothing else queued: done, without a deduction of its own', async () => {
+    const token = await bridgeToken();
+    const [result] = await sendEvents(token, [
+      jobEvent('job_completed', PRINTING, {
+        open_jobs: 0,
+        print_seconds: 5321,
+        energy: { wh: 412.5, cost_eur: 0.14, eur_per_kwh: 0.34 },
+      }),
+    ]);
+    expect(result?.request).toEqual({ id: PRINTING, status: 'done', changed: true });
+
+    const job = await request(PRINTING);
+    expect(job).toMatchObject({
+      status: 'done',
+      finished_at: '2026-12-18T14:03:00Z',
+      started_at: '2026-12-12T08:00:00Z',
+      filament_deducted: false,
+      filament_used_g: null,
+    });
+    expect(job.machine.jobs).toEqual([
+      expect.objectContaining({
+        state: 'completed',
+        ended_at: '2026-12-18T14:03:00Z',
+        print_seconds: 5321,
+        energy_wh: 412.5,
+        energy_cost_eur: 0.14,
+      }),
+    ]);
+    expect(job.machine.totals).toMatchObject({ energy_wh: 412.5, energy_cost_eur: 0.14 });
+    // The spool of the request was not touched: only a booking deducts.
+    expect(
+      (await env.DB.prepare('SELECT quantity FROM items WHERE id = 7').first<{ quantity: number }>())
+        ?.quantity,
+    ).toBe(930);
+  });
+
+  it('several jobs: the request is done when the last one completes, and a later job opens it again', async () => {
+    const token = await bridgeToken();
+    const plate = (type: string, jobId: number, data?: Record<string, unknown>) =>
+      jobEvent(type, QUEUED, data, jobId);
+
+    // Plate 1 prints and completes while plate 2 still waits in the bridge: in production, not done.
+    await sendEvents(token, [plate('job_started', 41)]);
+    const [first] = await sendEvents(token, [plate('job_completed', 41, { open_jobs: 1 })]);
+    expect(first?.request).toEqual({ id: QUEUED, status: 'printing', changed: false });
+    expect((await request(QUEUED)).status).toBe('printing');
+
+    // Plate 2: no second "printing" line, then done.
+    const [second] = await sendEvents(token, [plate('job_started', 42)]);
+    expect(second?.request).toEqual({ id: QUEUED, status: 'printing', changed: false });
+    const [last] = await sendEvents(token, [plate('job_completed', 42, { open_jobs: 0 })]);
+    expect(last?.request).toEqual({ id: QUEUED, status: 'done', changed: true });
+    expect((await history(QUEUED)).filter((e) => e.kind === 'status').map((e) => e.status)).toEqual([
+      'printing',
+      'done',
+    ]);
+
+    // A reprint queued afterwards: printing again, and done again.
+    await sendEvents(token, [plate('job_started', 43)]);
+    expect((await request(QUEUED)).status).toBe('printing');
+    await sendEvents(token, [plate('job_completed', 43, { open_jobs: 0 })]);
+    const job = await request(QUEUED);
+    expect(job.status).toBe('done');
+    expect(job.machine.jobs.map((j) => [j.job_id, j.state])).toEqual([
+      [41, 'completed'],
+      [42, 'completed'],
+      [43, 'completed'],
+    ]);
+  });
+
+  it('a completed job of a request that still waited: straight to done, or printing when more follow', async () => {
+    const token = await bridgeToken();
+    const [more] = await sendEvents(token, [jobEvent('job_completed', QUEUED, { open_jobs: 2 })]);
+    expect(more?.request).toEqual({ id: QUEUED, status: 'printing', changed: true });
+    const [done] = await sendEvents(token, [jobEvent('job_completed', 3, { open_jobs: 0 })]);
+    expect(done?.request).toEqual({ id: 3, status: 'done', changed: true });
+  });
+
+  it('failed: back to the front of the queue, with a line in the language of the owner', async () => {
+    const token = await bridgeToken();
+    // Max reads German.
+    await env.DB.prepare("UPDATE users SET language = 'de' WHERE id = 2").run();
+    const [result] = await sendEvents(token, [
+      jobEvent('job_failed', PRINTING, { open_jobs: 0, reason: 'print_failed', printed_share: 0.42 }),
+    ]);
+    expect(result?.request).toEqual({ id: PRINTING, status: 'queued', changed: true });
+
+    const job = await request(PRINTING);
+    expect(job).toMatchObject({ status: 'queued', queue_position: 1, started_at: null, finished_at: null });
+    expect(job.machine.jobs[0]).toMatchObject({ state: 'failed', failure_reason: 'print_failed' });
+    expect((await history(PRINTING)).at(-1)).toMatchObject({
+      kind: 'status',
+      status: 'queued',
+      user_id: null,
+      body: 'Der Druck ist fehlgeschlagen.',
+    });
+    // The line counts as unread for the owner.
+    const mine = await json<JobList>(await call('/api/jobs', { cookie: await loginAs('max') }));
+    expect(mine.jobs.find((j) => j.id === PRINTING)?.unread_count).toBe(1);
+  });
+
+  it('cancelled: back to the queue as well, with its own line', async () => {
+    const token = await bridgeToken();
+    await sendEvents(token, [jobEvent('job_cancelled', PRINTING, { open_jobs: 1, printed_share: 0.1 })]);
+    expect((await request(PRINTING)).status).toBe('queued');
+    expect((await history(PRINTING)).at(-1)?.body).toBe('The print was cancelled.');
+  });
+
+  it('a job that failed before it printed leaves the waiting request alone: no line, no change', async () => {
+    const token = await bridgeToken();
+    const lines = await count('job_events');
+    const [result] = await sendEvents(token, [
+      jobEvent('job_failed', QUEUED, { open_jobs: 0, reason: 'start_timeout' }),
+    ]);
+    expect(result).toMatchObject({
+      result: 'applied',
+      request: { id: QUEUED, status: 'queued', changed: false },
+    });
+    const job = await request(QUEUED);
+    expect(job).toMatchObject({ status: 'queued', queue_position: 1 });
+    expect(job.machine.jobs[0]).toMatchObject({ state: 'failed', failure_reason: 'start_timeout' });
+    expect(await count('job_events')).toBe(lines);
+  });
+
+  it('“failed” at the plate takes a done request back; “came out well” only records it', async () => {
+    const token = await bridgeToken();
+    await sendEvents(token, [jobEvent('job_completed', PRINTING, { open_jobs: 0 })]);
+    const [good] = await sendEvents(token, [jobEvent('job_outcome', PRINTING, { outcome: 'good' })]);
+    expect(good?.request).toEqual({ id: PRINTING, status: 'done', changed: false });
+    expect((await request(PRINTING)).machine.jobs[0]).toMatchObject({ state: 'completed', outcome: 'good' });
+
+    const [bad] = await sendEvents(token, [jobEvent('job_outcome', PRINTING, { outcome: 'bad' })]);
+    expect(bad?.request).toEqual({ id: PRINTING, status: 'queued', changed: true });
+    const job = await request(PRINTING);
+    expect(job).toMatchObject({ status: 'queued', queue_position: 1, finished_at: null });
+    expect(job.machine.jobs[0]).toMatchObject({ state: 'completed', outcome: 'bad' });
+    expect((await history(PRINTING)).at(-1)?.body).toBe('The print did not come out well.');
+  });
+
+  it('removed: the last open job is gone – done when something was printed, otherwise waiting again', async () => {
+    const token = await bridgeToken();
+    // Request 2: plate 1 completed, plate 2 (job 42) is deleted from the bridge's queue.
+    await sendEvents(token, [
+      jobEvent('job_started', QUEUED, undefined, 41),
+      jobEvent('job_completed', QUEUED, { open_jobs: 1 }, 41),
+    ]);
+    const [kept] = await sendEvents(token, [jobEvent('job_removed', QUEUED, { open_jobs: 1 }, 43)]);
+    expect(kept?.request).toEqual({ id: QUEUED, status: 'printing', changed: false });
+    const [done] = await sendEvents(token, [jobEvent('job_removed', QUEUED, { open_jobs: 0 }, 42)]);
+    expect(done?.request).toEqual({ id: QUEUED, status: 'done', changed: true });
+
+    // Request 1 is printing by hand and nothing of it was printed by the bridge: it waits again.
+    const [back] = await sendEvents(token, [jobEvent('job_removed', PRINTING, { open_jobs: 0 }, 50)]);
+    expect(back?.request).toEqual({ id: PRINTING, status: 'queued', changed: true });
+    expect((await history(PRINTING)).at(-1)?.body).toBe('The print was taken out of the printer queue.');
+    // A removed job never printed: the app keeps no row for it.
+    expect((await request(PRINTING)).machine.jobs).toEqual([]);
+  });
+
+  it('a person always wins afterwards: the next event applies its rule to the status it finds', async () => {
+    const token = await bridgeToken();
+    const admin = await loginAs('admin');
+    await sendEvents(token, [jobEvent('job_started', QUEUED)]);
+    // The admin puts it back by hand while the job runs on.
+    const patched = await call(`/api/admin/jobs/${QUEUED}`, {
+      method: 'PATCH',
+      cookie: admin,
+      body: { status: 'queued' },
+    });
+    expect(patched.status).toBe(200);
+    const [result] = await sendEvents(token, [jobEvent('job_completed', QUEUED, { open_jobs: 0 })]);
+    expect(result?.request).toEqual({ id: QUEUED, status: 'done', changed: true });
+  });
+
+  it('the time of the machine counts, but never a time ahead of the app', async () => {
+    const token = await bridgeToken();
+    const event = { ...jobEvent('job_started', QUEUED), occurred_at: '2999-01-01T00:00:00.123Z' };
+    await sendEvents(token, [event]);
+    const job = await request(QUEUED);
+    expect(job.started_at).toMatch(/^20\d\d-\d\d-\d\dT\d\d:\d\d:\d\dZ$/);
+    expect(job.started_at).toBe(job.status_changed_at);
+  });
+});
+
+describe('the other choice for a failed job: keep', () => {
+  it('the request stays as it is and only gets the line; no push, since no status changed', async () => {
+    const pushes = pushService();
+    await subscribe(await loginAs('max'), 'https://push.test/max');
+    const event = {
+      ...jobEvent('job_failed', PRINTING, { open_jobs: 0, reason: 'print_failed' }),
+      id: uuid(),
+    };
+    // The service as the route calls it, with the other policy.
+    const outcome = await receiveEvents(env.DB, [event], new Date(), 'keep');
+    expect(outcome.results).toEqual([
+      {
+        id: event.id,
+        result: 'applied',
+        duplicate: false,
+        request: { id: PRINTING, status: 'printing', changed: false },
+      },
+    ]);
+    expect(outcome.pushes).toEqual([]);
+    expect(outcome.failure).toBeNull();
+    expect(pushes).toHaveLength(0);
+
+    const job = await request(PRINTING);
+    expect(job).toMatchObject({ status: 'printing', started_at: '2026-12-12T08:00:00Z' });
+    expect(job.machine.jobs[0]).toMatchObject({ state: 'failed', failure_reason: 'print_failed' });
+    expect((await history(PRINTING)).at(-1)).toMatchObject({
+      kind: 'status',
+      status: 'printing',
+      user_id: null,
+      body: 'The print failed.',
+    });
+  });
+});
+
+describe('requests the bridge cannot change', () => {
+  it('closed, unknown and paper requests: ignored with the reason, nothing changes', async () => {
+    const token = await bridgeToken();
+    const events = [
+      jobEvent('job_started', 7), // picked up
+      jobEvent('job_completed', 8, { open_jobs: 0 }), // rejected
+      jobEvent('job_started', 999), // no such request
+      jobEvent('job_started', 5), // a paper request
+      jobEvent('job_failed', 7, { open_jobs: 0, reason: 'print_failed' }),
+    ];
+    const results = await sendEvents(token, events);
+    expect(results.map((r) => [r.result, r.reason])).toEqual([
+      ['ignored', 'request_closed'],
+      ['ignored', 'request_closed'],
+      ['ignored', 'request_not_found'],
+      ['ignored', 'request_not_3d'],
+      ['ignored', 'request_closed'],
+    ]);
+    expect(results.every((r) => r.request === undefined && !r.duplicate)).toBe(true);
+    expect((await request(7)).status).toBe('picked_up');
+    expect((await request(8)).status).toBe('rejected');
+    expect((await request(5)).status).toBe('queued');
+    expect(await count('bridge_jobs')).toBe(0);
+    // They are stored all the same: a repeat is a repeat.
+    const again = await sendEvents(token, events);
+    expect(again.map((r) => [r.result, r.reason, r.duplicate])).toEqual([
+      ['ignored', 'request_closed', true],
+      ['ignored', 'request_closed', true],
+      ['ignored', 'request_not_found', true],
+      ['ignored', 'request_not_3d', true],
+      ['ignored', 'request_closed', true],
+    ]);
+    expect(await count('bridge_events')).toBe(5);
+  });
+});
+
+describe('exactly once', () => {
+  it('a repeat has no second effect and gets the first answer', async () => {
+    const token = await bridgeToken();
+    const started = jobEvent('job_started', QUEUED);
+    const [first] = await sendEvents(token, [started]);
+    const lines = await count('job_events');
+
+    // The admin sets it back; the repeated "started" must not start it again.
+    await call(`/api/admin/jobs/${QUEUED}`, {
+      method: 'PATCH',
+      cookie: await loginAs('admin'),
+      body: { status: 'queued' },
+    });
+    const [again] = await sendEvents(token, [started]);
+    expect(again).toEqual({ ...first, duplicate: true, request: { ...first?.request, changed: false } });
+    expect((await request(QUEUED)).status).toBe('queued');
+    expect(await count('job_events')).toBe(lines + 1); // only the admin's line
+    expect(await count('bridge_events')).toBe(1);
+  });
+
+  it('an id the app has acted on is always answered 200 with the first result, whatever comes with it', async () => {
+    const token = await bridgeToken();
+    const send = (events: unknown[], key?: string) =>
+      asBridge(token, '/api/bridge/events', {
+        method: 'POST',
+        body: { events },
+        headers: key === undefined ? {} : { 'Idempotency-Key': key },
+      });
+    const done = jobEvent('job_completed', QUEUED, { open_jobs: 0 });
+    const first = (await sendEvents(token, [done]))[0];
+    expect(first?.request).toEqual({ id: QUEUED, status: 'done', changed: true });
+    const lines = await count('job_events');
+    const repeat = { ...first, duplicate: true, request: { ...first?.request, changed: false } };
+
+    // The bridge parks an entry on any 4xx for good, so a repeat must never get one: not when its fields no
+    // longer fit their type, not when the body fails the first check, and not with the id in the header only.
+    const { id, ...withoutId } = done;
+    for (const res of [
+      await send([{ ...done, data: {} }]),
+      await send([{ ...done, data: { open_jobs: 'none' }, job: null }]),
+      await send([{ ...done, occurred_at: 'yesterday' }]),
+      await send([{ ...done, type: '' }]),
+      await send([{ ...withoutId, occurred_at: 'yesterday' }], id),
+    ]) {
+      expect(res.status).toBe(200);
+      expect((await json<{ results: BridgeEventResult[] }>(res)).results).toEqual([repeat]);
+    }
+    expect(await count('job_events')).toBe(lines);
+    expect(await count('bridge_events')).toBe(1);
+
+    // An id the app does not have gets no such favour, alone or next to a repeat.
+    const fresh = { ...jobEvent('job_started', 3), occurred_at: 'yesterday' };
+    for (const events of [[fresh], [done, fresh], [{ ...done, occurred_at: 'yesterday' }, fresh]]) {
+      expect((await send(events)).status).toBe(400);
+    }
+    expect((await request(3)).status).toBe('queued');
+  });
+
+  it('the id counts in any case of its letters, and twice in one call', async () => {
+    const token = await bridgeToken();
+    const event = jobEvent('job_started', QUEUED);
+    const results = await sendEvents(token, [event, { ...event, id: event.id.toUpperCase() }]);
+    expect(results.map((r) => [r.id, r.duplicate])).toEqual([
+      [event.id, false],
+      [event.id, true],
+    ]);
+    expect(await count('bridge_events')).toBe(1);
+  });
+
+  it('the same event in two calls at the same moment: one effect', async () => {
+    const token = await bridgeToken();
+    const event = jobEvent('job_failed', PRINTING, { open_jobs: 0, reason: 'print_failed' });
+    const lines = await count('job_events');
+    const both = await Promise.all([sendEvents(token, [event]), sendEvents(token, [event])]);
+    expect(both.map(([r]) => r?.result)).toEqual(['applied', 'applied']);
+    expect(await count('bridge_events')).toBe(1);
+    expect(await count('job_events')).toBe(lines + 1);
+    expect((await request(PRINTING)).status).toBe('queued');
+  });
+
+  it('the events of a call are applied in their order', async () => {
+    const token = await bridgeToken();
+    const results = await sendEvents(token, [
+      jobEvent('job_started', QUEUED),
+      jobEvent('job_completed', QUEUED, { open_jobs: 0 }),
+      jobEvent('job_outcome', QUEUED, { outcome: 'bad' }),
+      jobEvent('job_started', QUEUED, undefined, 42),
+    ]);
+    expect(results.map((r) => r.request?.status)).toEqual(['printing', 'done', 'queued', 'printing']);
+    expect((await history(QUEUED)).filter((e) => e.kind === 'status').map((e) => e.status)).toEqual([
+      'printing',
+      'done',
+      'queued',
+      'printing',
+    ]);
+  });
+
+  it('an event the app fails on: the call fails, nothing of it is kept, and the repeat goes through', async () => {
+    const token = await bridgeToken();
+    // A statement in the middle of a job event's transaction fails: the transaction fails as a whole.
+    await env.DB.prepare(
+      "CREATE TRIGGER break_bridge_jobs BEFORE INSERT ON bridge_jobs BEGIN SELECT RAISE(ABORT, 'broken'); END",
+    ).run();
+    const events = [
+      jobEvent('job_started', 999),
+      jobEvent('job_started', QUEUED),
+      jobEvent('job_started', 3),
+    ];
+    const send = () => asBridge(token, '/api/bridge/events', { method: 'POST', body: { events } });
+
+    // 5xx: the bridge keeps the call and sends it again.
+    const failed = await send();
+    expect(failed.status).toBe(500);
+    expect((await json<ErrorResponse>(failed)).error.code).toBe('internal');
+    // Neither the status nor the inbox kept anything of the failed event, and nothing overtook it.
+    const rows = () => env.DB.prepare('SELECT id, status FROM jobs WHERE id IN (2, 3) ORDER BY id').all();
+    expect((await rows()).results).toEqual([
+      { id: 2, status: 'queued' },
+      { id: 3, status: 'queued' },
+    ]);
+    expect(await count('bridge_events')).toBe(1); // the one before it
+
+    await env.DB.prepare('DROP TRIGGER break_bridge_jobs').run();
+    const again = await send();
+    expect(again.status).toBe(200);
+    const { results } = await json<{ results: BridgeEventResult[] }>(again);
+    expect(results.map((r) => [r.result, r.duplicate])).toEqual([
+      ['ignored', true],
+      ['applied', false],
+      ['applied', false],
+    ]);
+    expect((await rows()).results).toEqual([
+      { id: 2, status: 'printing' },
+      { id: 3, status: 'printing' },
+    ]);
+  });
+
+  it('the id may come as the header Idempotency-Key, as the outbox of the bridge sends it', async () => {
+    const token = await bridgeToken();
+    const { id, ...event } = jobEvent('job_started', QUEUED);
+    const send = (events: unknown[], key?: string) =>
+      asBridge(token, '/api/bridge/events', {
+        method: 'POST',
+        body: { events },
+        headers: key === undefined ? {} : { 'Idempotency-Key': key },
+      });
+
+    const first = await send([event], id.toUpperCase());
+    expect(first.status).toBe(200);
+    expect((await json<{ results: BridgeEventResult[] }>(first)).results).toEqual([
+      { id, result: 'applied', duplicate: false, request: { id: QUEUED, status: 'printing', changed: true } },
+    ]);
+    // The same key again, and the same id in the body: both are the repeat.
+    for (const res of [await send([event], id), await send([{ ...event, id }])]) {
+      expect((await json<{ results: BridgeEventResult[] }>(res)).results[0]).toMatchObject({
+        id,
+        result: 'applied',
+        duplicate: true,
+      });
+    }
+    expect(await count('bridge_events')).toBe(1);
+
+    // The id of the body counts when both are there.
+    const other = uuid();
+    const both = await send([{ ...jobEvent('job_started', 3), id: other }], uuid());
+    expect((await json<{ results: BridgeEventResult[] }>(both)).results[0]?.id).toBe(other);
+
+    // Without any id, with a key that is none, or with one key for several events: refused.
+    for (const res of [
+      await send([event]),
+      await send([event], 'entry-17'),
+      await send([event, { ...event, type: 'job_removed', data: { open_jobs: 0 } }], uuid()),
+    ]) {
+      expect(res.status).toBe(400);
+      const { error } = await json<ErrorResponse>(res);
+      expect(error.code).toBe('validation_error');
+      expect(error.details?.[0]?.path).toBe('events.0.id');
+    }
+    expect(await count('bridge_events')).toBe(2);
+  });
+});
+
+describe('what the app does not act on', () => {
+  it('an event of a type this app does not know is unsupported: answered, not stored, never an error', async () => {
+    const token = await bridgeToken();
+    const unknown = { ...jobEvent('bed_cooled', QUEUED), expires_at: '2999-01-01T00:00:00Z' };
+    const odd = { id: uuid(), type: 'first_layer_done', occurred_at: '2026-12-18T14:03:00Z', data: 17 };
+    const results = await sendEvents(token, [unknown, odd, jobEvent('job_started', QUEUED)]);
+    expect(results.map((r) => [r.result, r.duplicate])).toEqual([
+      ['unsupported', false],
+      ['unsupported', false],
+      ['applied', false],
+    ]);
+    expect(await count('bridge_events')).toBe(1);
+    // Not stored: an app that learns the type later takes the event.
+    expect((await sendEvents(token, [unknown]))[0]).toEqual({
+      id: unknown.id,
+      result: 'unsupported',
+      duplicate: false,
+    });
+  });
+
+  it('an event of a known type that does not fit is refused with its call, before anything is applied', async () => {
+    const token = await bridgeToken();
+    const send = (events: unknown[]) =>
+      asBridge(token, '/api/bridge/events', { method: 'POST', body: { events } });
+    const fine = jobEvent('job_started', QUEUED);
+    const noCount = jobEvent('job_completed', QUEUED, { print_seconds: 12 });
+    const cases: [unknown, string][] = [
+      [noCount, 'events.1.data.open_jobs'],
+      [
+        {
+          ...jobEvent('job_started', QUEUED),
+          job: { id: 41, request_id: null, filename: 'a.gcode.3mf', plate: 1 },
+        },
+        'events.1.job.request_id',
+      ],
+      [{ id: uuid(), type: 'job_started', occurred_at: '2026-12-18T14:03:00Z' }, 'events.1.job'],
+      [jobEvent('job_failed', QUEUED, { open_jobs: 0 }), 'events.1.data.reason'],
+      [jobEvent('job_outcome', QUEUED, { outcome: 'fine' }), 'events.1.data.outcome'],
+      // A job event never expires; a notice always does.
+      [{ ...jobEvent('job_started', QUEUED), expires_at: '2999-01-01T00:00:00Z' }, 'events.1.expires_at'],
+      [{ id: uuid(), type: 'print_finished', occurred_at: '2026-12-18T14:03:00Z' }, 'events.1.expires_at'],
+      [
+        {
+          id: uuid(),
+          type: 'print_paused',
+          occurred_at: '2026-12-18T14:03:00Z',
+          expires_at: '2999-01-01T00:00:00Z',
+          data: { cause: 'cat' },
+        },
+        'events.1.data.cause',
+      ],
+    ];
+    for (const [event, path] of cases) {
+      const res = await send([fine, event]);
+      expect(res.status, path).toBe(400);
+      const { error } = await json<ErrorResponse>(res);
+      expect(error.code).toBe('validation_error');
+      expect(error.details?.map((d) => d.path)).toEqual([path]);
+    }
+    // The event that did fit was not applied either: the call is refused as a whole.
+    expect(await count('bridge_events')).toBe(0);
+    expect((await request(QUEUED)).status).toBe('queued');
+
+    // Nothing was stored, so the corrected event with the same id is taken.
+    const [fixed] = await sendEvents(token, [{ ...noCount, data: { open_jobs: 0 } }]);
+    expect(fixed).toMatchObject({ result: 'applied', duplicate: false, request: { status: 'done' } });
+  });
+
+  it('notices are stored for the pushes to come and change no request', async () => {
+    const token = await bridgeToken();
+    const soon = '2999-01-01T00:00:00Z';
+    const base = { occurred_at: '2026-12-18T14:03:00Z', expires_at: soon };
+    const finished = { ...base, id: uuid(), type: 'print_finished', job: null, data: { name: 'Benchy' } };
+    const paused = {
+      ...base,
+      id: uuid(),
+      type: 'print_paused',
+      job: { id: 41, request_id: PRINTING, filename: 'a.gcode.3mf', plate: 1 },
+      data: { cause: 'filament_runout', print_error: 50348044 },
+    };
+    const hms = {
+      ...base,
+      id: uuid(),
+      type: 'hms_error',
+      data: {
+        code: '0700-2000-0002-0001',
+        message: { en: 'AMS slot 1 filament has run out.', de: 'Das Filament in Slot 1 ist leer.' },
+      },
+    };
+    const lines = await count('job_events');
+    const results = await sendEvents(token, [finished, paused, hms]);
+    expect(results).toEqual([
+      { id: finished.id, result: 'recorded', duplicate: false },
+      { id: paused.id, result: 'recorded', duplicate: false },
+      { id: hms.id, result: 'recorded', duplicate: false },
+    ]);
+    expect((await request(PRINTING)).status).toBe('printing');
+    expect(await count('job_events')).toBe(lines);
+    const stored = await env.DB.prepare(
+      "SELECT type, request_id, job_id, result, payload FROM bridge_events WHERE type = 'print_paused'",
+    ).first<{ type: string; request_id: number; job_id: number; result: string; payload: string }>();
+    expect(stored).toMatchObject({ request_id: PRINTING, job_id: 41, result: 'recorded' });
+    expect(JSON.parse(stored?.payload ?? '{}')).toMatchObject({ data: { cause: 'filament_runout' } });
+
+    expect((await sendEvents(token, [hms]))[0]).toEqual({ id: hms.id, result: 'recorded', duplicate: true });
+  });
+
+  it('a notice past its time is expired: answered as done with, not stored', async () => {
+    const token = await bridgeToken();
+    const late = {
+      id: uuid(),
+      type: 'print_paused',
+      occurred_at: '2026-12-01T14:03:00Z',
+      expires_at: '2026-12-01T15:03:00Z',
+      data: { cause: 'user' },
+    };
+    expect(await sendEvents(token, [late])).toEqual([{ id: late.id, result: 'expired', duplicate: false }]);
+    expect(await count('bridge_events')).toBe(0);
+  });
+
+  it('a call that does not fit is refused: too many, none, a bad id, a bad time, too large', async () => {
+    const token = await bridgeToken();
+    const send = (events: unknown) =>
+      asBridge(token, '/api/bridge/events', { method: 'POST', body: { events } });
+    const five = Array.from({ length: 5 }, () => jobEvent('job_started', 999));
+    expect((await send(five)).status).toBe(200);
+    for (const events of [
+      [...five, jobEvent('job_started', 999)],
+      [],
+      [{ ...jobEvent('job_started', QUEUED), id: 'not-a-uuid' }],
+      [{ ...jobEvent('job_started', QUEUED), occurred_at: '18.12.2026 14:03' }],
+      [{ ...jobEvent('job_started', QUEUED), type: '' }],
+    ]) {
+      const res = await send(events);
+      expect(res.status).toBe(400);
+      expect((await json<ErrorResponse>(res)).error.code).toBe('validation_error');
+    }
+    expect((await request(QUEUED)).status).toBe('queued');
+
+    // Not JSON at all, or not sent as JSON.
+    const text = new TextEncoder().encode(JSON.stringify({ events: [jobEvent('job_started', QUEUED)] }));
+    const plain = await call('/api/bridge/events', {
+      method: 'POST',
+      token,
+      origin: null,
+      raw: { data: text, type: 'text/plain' },
+    });
+    expect(plain.status).toBe(415);
+    expect((await json<ErrorResponse>(plain)).error.code).toBe('validation_error');
+    const broken = await call('/api/bridge/events', {
+      method: 'POST',
+      token,
+      origin: null,
+      raw: { data: new TextEncoder().encode('{"events": ['), type: 'application/json' },
+    });
+    expect(broken.status).toBe(400);
+    expect((await json<ErrorResponse>(broken)).error.code).toBe('validation_error');
+    expect((await request(QUEUED)).status).toBe('queued');
+
+    // More than 64 KiB is refused before anything is read.
+    const big = await send([{ ...jobEvent('job_started', QUEUED), data: { filler: 'x'.repeat(70_000) } }]);
+    expect(big.status).toBe(413);
+    expect((await json<ErrorResponse>(big)).error.code).toBe('validation_error');
+  });
+});
+
+describe('the status push', () => {
+  it('goes to the owner once per call, for the status the request has in the end', async () => {
+    const pushes = pushService();
+    const token = await bridgeToken();
+    await subscribe(await loginAs('lea'), 'https://push.test/lea');
+
+    // Started and finished while the internet was down: one push, not two.
+    const events = [jobEvent('job_started', QUEUED), jobEvent('job_completed', QUEUED, { open_jobs: 0 })];
+    await sendEvents(token, events);
+    expect(pushes.map((p) => p.url)).toEqual(['https://push.test/lea']);
+    expect(pushes[0]?.headers.get('Topic')).toBe('job-2');
+
+    // A repeat sends none.
+    await sendEvents(token, events);
+    expect(pushes).toHaveLength(1);
+
+    // An event that changes nothing sends none either.
+    await sendEvents(token, [jobEvent('job_outcome', QUEUED, { outcome: 'good' })]);
+    expect(pushes).toHaveLength(1);
+
+    // A status that is back where it was before the call: none.
+    await sendEvents(token, [
+      jobEvent('job_started', QUEUED, undefined, 42),
+      jobEvent('job_completed', QUEUED, { open_jobs: 0 }, 42),
+    ]);
+    expect(pushes).toHaveLength(1);
+  });
+
+  it('reaches the owner also when the request is the own one of the admin behind the token', async () => {
+    const pushes = pushService();
+    const token = await bridgeToken();
+    await subscribe(await loginAs('admin'), 'https://push.test/admin');
+    // Request #4 belongs to the admin who made the bridge token.
+    await sendEvents(token, [jobEvent('job_started', 4)]);
+    expect(pushes.map((p) => p.url)).toEqual(['https://push.test/admin']);
+  });
+
+  it('one push per request when a call changes several', async () => {
+    const pushes = pushService();
+    const token = await bridgeToken();
+    await subscribe(await loginAs('lea'), 'https://push.test/lea');
+    await subscribe(await loginAs('max'), 'https://push.test/max');
+    await sendEvents(token, [
+      jobEvent('job_started', QUEUED),
+      jobEvent('job_failed', PRINTING, { open_jobs: 0, reason: 'print_failed' }, 40),
+    ]);
+    expect(pushes.map((p) => p.url).sort()).toEqual(['https://push.test/lea', 'https://push.test/max']);
+  });
+});

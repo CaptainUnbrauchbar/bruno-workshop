@@ -285,6 +285,17 @@ const tokens = {
   docsBefore: 'Alle Endpunkte stehen in der',
   docsLink: 'OpenAPI-Beschreibung',
   docsAfter: '. KI-Agenten können sie direkt lesen.',
+  kindLabel: 'Art',
+  kind: { personal: 'Persönlich', bridge: 'Drucker-Bridge' },
+  kindHint: {
+    personal: 'Für Skripte und KI-Agenten.',
+    bridge:
+      'Für die Bridge auf dem Heimserver: Sie meldet Drucke und Filamentverbrauch und liest die Spulen. Sonst erreicht sie nichts.',
+  },
+  bridgePlaceholder: 'z. B. Bridge am Drucker',
+  bridgePurposeHint: 'Nur zum Wiedererkennen.',
+  bridgeNext:
+    'Trag es auf dem Heimserver als APP_API_TOKEN der Bridge ein und widerruf danach das Token, das die Bridge bisher benutzt hat.',
 } satisfies UiMessages['tokens'];
 
 const bridge = {

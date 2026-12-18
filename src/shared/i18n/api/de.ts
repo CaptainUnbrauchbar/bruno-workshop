@@ -131,6 +131,15 @@ export const de = {
     cannotDeleteSelf: 'Du kannst dich nicht selbst löschen.',
     tooManyTokens: (max: number) => `Höchstens ${max} Tokens. Lösch erst ein altes.`,
     tokenNotFound: (id: number) => `Token #${id} wurde nicht gefunden.`,
+    bridgeTokenAdminOnly: 'Nur Admins können ein Token für die Drucker-Bridge anlegen.',
+    bridgeTokenScope:
+      'Das ist ein Token der Drucker-Bridge: Es erreicht nur /api/bridge/ und die Spulen des Inventars.',
+    bridgeOnly:
+      'Dieser Pfad ist für die Drucker-Bridge. Ruf ihn mit einem Bridge-Token oder dem API-Token eines Admins auf.',
+    bridgeIdMissing:
+      'Jedes Ereignis und jede Buchung braucht eine ID (eine UUID): `id` oder, bei nur einem Eintrag, den Header Idempotency-Key.',
+    bridgeBodyTooLarge: (maxBytes: number) =>
+      `Der Body ist größer als ${formatBytes(maxBytes, 'de')}. Schick weniger Ereignisse oder Buchungen pro Aufruf.`,
 
     photoNotFound: 'Foto wurde nicht gefunden.',
     inventoryUnavailable: 'Inventar nicht verfügbar.',
@@ -254,6 +263,15 @@ export const de = {
       filament_not_estimated: 'Nur Bauteile können einen geschätzten Bestand haben, Filament wird gewogen',
       filament_category: 'Filament-Kategorien haben die Einheit g und werden nie geschätzt',
       image_key_invalid: 'Kein Foto des Inventars (erwartet wird items/{id}/{uuid}.webp oder .jpg)',
+    },
+  },
+
+  bridge: {
+    history: {
+      job_failed: 'Der Druck ist fehlgeschlagen.',
+      job_cancelled: 'Der Druck wurde abgebrochen.',
+      outcome_bad: 'Der Druck ist nicht gelungen.',
+      job_removed: 'Der Druck wurde aus der Druckerwarteschlange genommen.',
     },
   },
 

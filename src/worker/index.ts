@@ -2,28 +2,32 @@
 // fallback: lib/assets.ts). Workers Static Assets (SPA) serve everything else without the Worker.
 // `scheduled` runs daily by cron trigger (wrangler.jsonc): delete files after the retention period, backup on Sundays.
 
+import { bodyLimit } from 'hono/body-limit';
 import { HTTPException } from 'hono/http-exception';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import { z } from 'zod';
 import zodDe from 'zod/v4/locales/de.js';
 // Only `version` is bundled (named JSON export), not the rest of package.json.
 import { version } from '../../package.json';
+import { BRIDGE_LIMITS } from '../shared/bridgeRules';
 import { DEFAULT_LANGUAGE } from '../shared/i18n/instance';
 import type { ErrorCode, ErrorResponse } from '../shared/schemas';
 import type { Bindings } from './env';
 import {
   requireAdmin,
   requireAuth,
+  requireBridge,
   requireInventoryRead,
   requireSession,
   requireTokenPermission,
 } from './lib/auth';
 import { serveAsset } from './lib/assets';
-import { AppError } from './lib/errors';
+import { AppError, payloadTooLarge } from './lib/errors';
 import { requestMessages } from './lib/language';
 import { createRouter } from './lib/openapi';
 import admin from './routes/admin';
 import auth from './routes/auth';
+import bridge from './routes/bridge';
 import filaments from './routes/filaments';
 import files from './routes/files';
 import inventory from './routes/inventory';
@@ -42,6 +46,17 @@ const app = createRouter();
 app.use('/api/*', requireAuth);
 app.use('/api/admin/*', requireAdmin);
 app.use('/api/inventory/*', requireInventoryRead);
+// The intake for the printer bridge: its own token (or an admin's), and small bodies only.
+app.use(
+  '/api/bridge/*',
+  requireBridge,
+  bodyLimit({
+    maxSize: BRIDGE_LIMITS.body_bytes,
+    onError: () => {
+      throw payloadTooLarge((m) => m.errors.bridgeBodyTooLarge(BRIDGE_LIMITS.body_bytes));
+    },
+  }),
+);
 app.use('/api/tokens', requireSession, requireTokenPermission);
 app.use('/api/tokens/*', requireSession, requireTokenPermission);
 app.use('/api/auth/pin', requireSession);
@@ -58,6 +73,7 @@ app.route('/', admin);
 // Every inventory route that changes something is under /api/admin/inventory/ and so behind `requireAdmin` above;
 // reading for people with an inventory permission is under /api/inventory/ (`requireInventoryRead`).
 app.route('/', inventory);
+app.route('/', bridge);
 
 // Public: `requireAuth` above covers /api/* only. Hono answers HEAD through the GET route (without the body).
 app.get('/assets/*', (c) => serveAsset(c.env.ASSETS, c.req.raw));
@@ -70,7 +86,8 @@ app.doc31('/api/openapi.json', {
     description:
       'Print jobs for 3D and paper printers. JSON in snake_case, errors as `{ "error": { "code", "message" } }`. ' +
       'Sign-in by session cookie (`POST /api/auth/login` with name and PIN) or, for scripts and agents, with a ' +
-      'personal API token (`Authorization: Bearer pq_…`, created in the app under “More”). Examples: docs/API.md.',
+      'personal API token (`Authorization: Bearer pq_…`, created in the app under “More”). The printer bridge ' +
+      'reports to `/api/bridge/*` with a token of its own. Examples: docs/API.md.',
   },
 });
 

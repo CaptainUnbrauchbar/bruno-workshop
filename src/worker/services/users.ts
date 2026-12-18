@@ -232,6 +232,10 @@ export async function updateUser(
     update,
     ...(patch.permissions !== undefined ? setPermissionsStatements(db, id, patch.permissions) : []),
     ...(canUseApiTokens(after) ? [] : [db.prepare('DELETE FROM api_tokens WHERE user_id = ?').bind(id)]),
+    // A bridge token is an admin's to make and to hold: it goes with the role.
+    ...(after.role === 'admin'
+      ? []
+      : [db.prepare("DELETE FROM api_tokens WHERE user_id = ? AND kind = 'bridge'").bind(id)]),
     ...(logout ? [deleteUserSessionsStatement(db, id, keep)] : []),
     // A new PIN from an admin lifts a login lockout of the name (e.g. after an attack or forgetting).
     ...(patch.pin !== undefined

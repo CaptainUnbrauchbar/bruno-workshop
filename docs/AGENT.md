@@ -41,7 +41,9 @@ curl -s -H "$AUTH" $BASE/api/auth/me
 ```
 
 - `authenticated: false` means: the token is invalid or revoked, or the account is deactivated. Stop and tell the
-  person – do not keep trying. They create a new token in the app (More › For scripts and AI agents).
+  person – do not keep trying. They create a new token in the app (More › For scripts and AI agents). The same
+  answer, and `403 forbidden` on every other path, means you were given a token of the kind “Printer bridge”: it
+  belongs to the bridge at the printer, not to you. Ask for a personal token.
 - `user.role` tells what you may do: `user` = the jobs of this person only. `admin` = also everything under
   `/api/admin/…`, including the inventory. With the token of a `user` those paths answer `403 forbidden`; that is
   not an error to retry.
@@ -61,39 +63,44 @@ For everything:
 3. **Not reachable with a token:** managing tokens, changing the PIN and changing the language
    (`/api/tokens`, `POST /api/auth/pin`, `PATCH /api/auth/me`) answer `403 forbidden`. The person has to do that
    in the app.
+4. **`/api/bridge/…` is not yours.** Those paths take the reports of the printer bridge (print started, finished,
+   failed; filament used; progress). Never call them, also not with an admin token: an event you send would set
+   the status of a job and a booking would take filament off a spool as if the printer had done it.
 
 For jobs:
 
-4. **Your jobs have lower priority.** Everything submitted with an API token stands behind the jobs people
+5. **Your jobs have lower priority.** Everything submitted with an API token stands behind the jobs people
    submit directly in the app (`via_api: true`). New jobs from the app line up **in front of** yours, so your
    `queue_position` can move back. That is intended, not an error.
-5. **Write in the language of the person.** The admin reads title, description and messages.
+6. **Write in the language of the person.** The admin reads title, description and messages.
    `GET /api/auth/me` names the language of the account (`language`; `null` = `default_language` of the
    instance). Write in that language unless the person says otherwise.
-6. **Change only while the job is waiting.** As soon as it is printing, content and files are fixed. Send wishes
+7. **Change only while the job is waiting.** As soon as it is printing, content and files are fixed. Send wishes
    after that as a message.
 
 For the inventory (admin tokens):
 
-7. **Change quantities with `adjust` and `weigh`**, never with `PATCH quantity`. Only there the server computes
-   atomically and keeps the gross weight of filament consistent.
-8. **`PATCH` replaces `attributes` as a whole.** Read the item first, change the object, then send the complete
+8. **Change quantities with `adjust` and `weigh`**, never with `PATCH quantity`. Only there the server computes
+   atomically and keeps the gross weight of filament consistent. The filament a print used is taken off its
+   spools by the printer bridge itself: do not `adjust` a spool for a print whose job shows `filament_deducted:
+   true`.
+9. **`PATCH` replaces `attributes` as a whole.** Read the item first, change the object, then send the complete
    object back. Otherwise all other attributes are lost.
-9. **Ask before deleting.** `DELETE` on items, locations and categories cannot be undone. Delete only when the
-   person explicitly wants it, and name the name and ID first.
-10. **Never import on your own.** `POST /api/admin/inventory/import` replaces the whole inventory with the
+10. **Ask before deleting.** `DELETE` on items, locations and categories cannot be undone. Delete only when the
+    person explicitly wants it, and name the name and ID first.
+11. **Never import on your own.** `POST /api/admin/inventory/import` replaces the whole inventory with the
     content of a file. Use it only when the person explicitly asks to restore a backup.
-11. **Write in the language of the data.** Names, notes and categories stay as the person entered them; look at
+12. **Write in the language of the data.** Names, notes and categories stay as the person entered them; look at
     existing items and write new ones the same way (in a German inventory numbers in names with a comma,
     `1,75 mm`). The built-in fallback categories are always called `Sonstiges` (parts) and `Werkzeug` (tools) in the
     API, even though the app shows them as “Other” and “Tools” in English. Attribute keys: lower case, no umlauts, snake_case, the unit as a suffix (`laenge_mm`,
     `kraft_kg`, `temp_duese`).
-12. **Temperatures are ranges.** `temp_duese` (nozzle) and `temp_bett` (bed) of a filament are text ranges:
+13. **Temperatures are ranges.** `temp_duese` (nozzle) and `temp_bett` (bed) of a filament are text ranges:
     `"230–250"` (en dash) or `"240"` for a single value, in °C. A plain number or `230-250` is accepted and
     written back in this form; split at the en dash for min and max.
-13. **Spool fields are for the printer's bridge.** `nfc_uid`, `bambu_tray_uuid` and `tray_info_idx` of a filament
+14. **Spool fields are for the printer's bridge.** `nfc_uid`, `bambu_tray_uuid` and `tray_info_idx` of a filament
     tie it to its NFC tag and to the AMS. Never invent or move them; set them only with a value the person gives
-    you, and keep them when you send `attributes` back (rule 8). A 409 means the value belongs to another item:
+    you, and keep them when you send `attributes` back (rule 9). A 409 means the value belongs to another item:
     tell the person which one instead of trying again.
 
 ---
@@ -176,7 +183,32 @@ always the jobs of the token's person, also for an admin.
 | `rejected` | Rejected (final), the reason is in the history | `null` |
 
 Other useful fields: `unread_count` (new messages from the admin), `files`, `filament_used_g` and
-`filament_cost_eur` (after it was marked as done), `via_api`.
+`filament_cost_eur` (after it was marked as done, or as the printer booked them), `via_api`.
+
+**The status can change by itself.** When the admin prints a job through the printer's own queue, the printer
+bridge reports it: the job turns `printing` when its print starts and `done` when it finishes; a failed or
+cancelled print brings it back to `queued` with a line in the history that says why. Those entries of the
+history have `user_name: null`.
+
+**Live progress of a 3D print:** `GET /api/jobs/42` (one job, not the list) carries `machine`:
+
+```json
+"machine": {
+  "progress": { "job_id": 41, "state": "printing", "percent": 42, "layer": 120, "total_layers": 300,
+                "remaining_minutes": 95, "expected_end_at": "2026-12-18T15:38:00Z",
+                "captured_at": "2026-12-18T14:03:00Z", "received_at": "2026-12-18T14:03:01Z", "stale": false },
+  "jobs": [ … ], "usage": [ … ], "totals": { "grams": 23.4, "filament_cost_eur": 0.54, … }
+}
+```
+
+- `progress` is `null` when the printer reports nothing for this job (it is not printing through the bridge).
+  `state`: `preparing`, `printing`, `paused`, or the end: `finished`, `failed`, `cancelled`. A value the printer
+  did not tell is `null`.
+- **`stale: true`: do not quote the numbers.** The app got no fresh values for more than two minutes; say that the
+  progress is unknown right now.
+- `usage` lists the filament the print took, per spool (`spool_name`, `grams`, `cost_eur`); `jobs` the prints on
+  the machine that belong to the job (a job with several plates has several).
+- The progress changes every 30 seconds at most. Rule 2 stands: ask once a minute at most.
 
 ### Messages (history)
 
@@ -408,7 +440,7 @@ curl -s -H "$AUTH" -H "$J" -X PATCH $INV/items/1 -d '{ "location_id": 5, "notes"
 ```
 
 Only the fields sent change; `null` deletes `location_id`, `min_quantity`, `price` or `notes`. For attributes
-(rule 8): first `GET $INV/items/1`, then send the whole `attributes` object with the change.
+(rule 9): first `GET $INV/items/1`, then send the whole `attributes` object with the change.
 
 ### Create a location
 
@@ -451,7 +483,7 @@ German-speaking person send `-H "Accept-Language: de"`:
 | --- | --- | --- |
 | 400 | `validation_error` | Correct the input, `details` names the field. Do not repeat it unchanged |
 | 401 | `unauthorized` | Token invalid or revoked → stop and tell the person |
-| 403 | `forbidden` | Not possible with this token (admin paths with a user's token, `/api/inventory/` without a permission; tokens, PIN, language) or the job is already printing → do not repeat; send a message if needed |
+| 403 | `forbidden` | Not possible with this token (admin paths with a user's token, `/api/inventory/` without a permission; tokens, PIN, language; `/api/bridge/…`; everything with a bridge token) or the job is already printing → do not repeat; send a message if needed |
 | 404 | `not_found` | Wrong ID, deleted, or a job of somebody else: search again |
 | 409 | `conflict` | e.g. location not empty, category name taken, filament already taken off, NFC UID or Bambu spool ID of another item (the message names it): explain it to the person |
 | 411 / 413 / 415 | `validation_error` | Upload: `Content-Length` missing, file too large, wrong type |
