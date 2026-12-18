@@ -54,6 +54,15 @@ describe('spool fields on create and update', () => {
     expect(cleared.filament_id).toBe('GFL99');
   });
 
+  it('a carbon-fibre material gets the generic profile of its variant, not the one of its base', async () => {
+    const item = await createFilament({ material: 'PETG-CF' });
+    expect(item.filament_id).toBe('GFG98');
+    const changed = await json<Item>(
+      await patch(item.id, { attributes: { ...item.attributes, material: 'PA6 CF' } }),
+    );
+    expect(changed.filament_id).toBe('GFN98');
+  });
+
   it('parts have no filament ID; the seed filaments get theirs from the material', async () => {
     const { items } = await json<{ items: Item[] }>(await api(ITEMS));
     expect(items.find((i) => i.name === 'PETG Black')?.filament_id).toBe('GFG99');

@@ -259,7 +259,7 @@ An item (`Item`):
 | `category` | Name of a category. It defines the usual attribute keys (`GET $INV/categories`) |
 | `attributes` | A flat object, values `string`, `number` or `boolean`, at most 50 |
 | `location_path` | Path of the location, e.g. `Workshop shelf › Screw assortment box` |
-| `filament_id` | Read-only. Filament: the Bambu filament ID for the printer – `tray_info_idx` when set, otherwise derived from `material` (`PLA` → `GFL99`); `null` for parts and tools |
+| `filament_id` | Read-only. Filament: the Bambu filament ID for the printer – `tray_info_idx` when set, otherwise derived from `material` (`PLA` → `GFL99`, `PETG-CF` → `GFG98`); `null` for parts and tools |
 
 The attribute keys are German: `hersteller` = manufacturer, `farbe_name` / `farbe_hex` = colour name / colour
 value, `zusatz` = variant, `nenngewicht_g` = nominal weight (filament as bought), `leergewicht_g` = weight of the

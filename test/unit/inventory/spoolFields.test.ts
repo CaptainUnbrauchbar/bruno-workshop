@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  DEFAULT_FIBRE_FILAMENT_IDS,
   DEFAULT_FILAMENT_IDS,
   defaultFilamentId,
   effectiveFilamentId,
@@ -84,11 +85,48 @@ describe('defaultFilamentId', () => {
     expect(defaultFilamentId('  petg   matte ')).toBe('GFG99');
     expect(defaultFilamentId('PLA Silk')).toBe('GFL99');
     expect(defaultFilamentId('PLA+')).toBe('GFL99');
-    expect(defaultFilamentId('PETG-CF')).toBe('GFG99');
     expect(defaultFilamentId('PCTG')).toBeNull();
     expect(defaultFilamentId('')).toBeNull();
     expect(defaultFilamentId(undefined)).toBeNull();
     expect(defaultFilamentId(12)).toBeNull();
+  });
+
+  it('gives fibre-filled materials the generic profile of their variant', () => {
+    expect(defaultFilamentId('PLA-CF')).toBe('GFL98');
+    expect(defaultFilamentId('PETG-CF')).toBe('GFG98');
+    expect(defaultFilamentId('PA-CF')).toBe('GFN98');
+    expect(defaultFilamentId('PPA-CF')).toBe('GFN97');
+    expect(defaultFilamentId('PPA-GF')).toBe('GFN96');
+    expect(defaultFilamentId('PP-CF')).toBe('GFP96');
+    expect(defaultFilamentId('PP-GF')).toBe('GFP95');
+    expect(defaultFilamentId('PE-CF')).toBe('GFP98');
+    expect(defaultFilamentId('PPS-CF')).toBe('GFT98');
+    for (const id of Object.values(DEFAULT_FIBRE_FILAMENT_IDS)) expect(id).toMatch(/^GF[A-Z]9\d$/);
+  });
+
+  it('finds the fibre however it is written, also after other words', () => {
+    expect(defaultFilamentId('petg cf')).toBe('GFG98');
+    expect(defaultFilamentId('PETG+CF')).toBe('GFG98');
+    expect(defaultFilamentId('PETG-rCF')).toBe('GFG98');
+    expect(defaultFilamentId('PLA-CF Matte')).toBe('GFL98');
+    expect(defaultFilamentId('PETG Matte CF')).toBe('GFG98');
+    expect(defaultFilamentId('PA-CF15')).toBe('GFN98');
+  });
+
+  it('polyamides by their type share the PA profiles; PPA stays apart', () => {
+    expect(defaultFilamentId('PA6-CF')).toBe('GFN98');
+    expect(defaultFilamentId('PA12 CF')).toBe('GFN98');
+    expect(defaultFilamentId('PAHT-CF')).toBe('GFN98');
+    expect(defaultFilamentId('PA6')).toBe('GFN99');
+    expect(defaultFilamentId('PPA')).toBeNull();
+  });
+
+  it('a fibre variant without a generic profile gets the one of its base material', () => {
+    expect(defaultFilamentId('ASA-CF')).toBe('GFB98');
+    expect(defaultFilamentId('ABS-GF')).toBe('GFB99');
+    expect(defaultFilamentId('PA6-GF')).toBe('GFN99');
+    expect(defaultFilamentId('PC-CF')).toBe('GFC99');
+    expect(defaultFilamentId('PET-CF')).toBeNull();
   });
 });
 
