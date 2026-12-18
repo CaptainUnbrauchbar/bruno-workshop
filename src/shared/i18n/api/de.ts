@@ -291,6 +291,7 @@ export const de = {
       job_removed: 'Der Druck wurde aus der Druckerwarteschlange genommen.',
       plate_missing: 'Noch nicht fertig: Ein fehlgeschlagener Teil muss noch einmal gedruckt werden.',
       not_started: 'Ein Druck ist nicht gestartet, und am Drucker ist nichts weiter eingeplant.',
+      start_after_end: 'Der Start eines Drucks kam erst nach seinem Ende an: Es hat sich nichts geändert.',
     },
   },
 

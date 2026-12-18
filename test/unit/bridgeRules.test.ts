@@ -29,6 +29,7 @@ const PRINTED: RequestContext = {
   sawStart: true,
   hasCompletedJob: false,
   plateMissing: false,
+  lateStart: false,
 };
 const given = (changes: Partial<RequestContext>): RequestContext => ({ ...PRINTED, ...changes });
 const applied = (status: JobStatus, line: string | null = null) => ({ ignore: null, status, line });
@@ -50,6 +51,22 @@ const EVERY_CONTEXT: RequestContext[] = [true, false].flatMap((sawStart) =>
 );
 
 describe('a request follows its machine jobs', () => {
+  it('a start that arrives after the end of its job changes nothing and says so', () => {
+    for (const status of OPEN) {
+      for (const context of [...EVERY_CONTEXT, given({ setByHandSince: true })]) {
+        expect(decideRequest(status, started, { ...context, lateStart: true })).toEqual(
+          applied(status, 'start_after_end'),
+        );
+      }
+    }
+    // A closed request stays closed, as for every event.
+    expect(decideRequest('picked_up', started, given({ lateStart: true })).ignore).toBe('request_closed');
+    // Only a start: the end of a job the app has ended already runs the rule as ever.
+    expect(decideRequest('printing', ended('job_completed'), given({ lateStart: true }))).toEqual(
+      applied('done'),
+    );
+  });
+
   it('a closed request never changes, whatever happens', () => {
     for (const status of ['picked_up', 'rejected'] as const) {
       for (const event of EVERY_EVENT) {
@@ -191,7 +208,7 @@ describe('a request follows its machine jobs', () => {
     );
     expect(decideRequest('done', outcome('bad'), PRINTED, 'keep')).toEqual(applied('done', 'outcome_bad'));
     expect(decideRequest('queued', ended('job_cancelled'), PRINTED, 'keep')).toEqual(applied('queued'));
-    // A missing plate keeps the request in production instead of re-queueing it.
+    // A missing part keeps the request in production instead of re-queueing it.
     const missing = given({ plateMissing: true, hasCompletedJob: true });
     expect(decideRequest('printing', ended('job_completed', 0), missing, 'keep')).toEqual(
       applied('printing'),

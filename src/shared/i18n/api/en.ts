@@ -309,6 +309,7 @@ export const en = {
       job_removed: 'The print was taken out of the printer queue.',
       plate_missing: 'Not complete yet: a part that failed still has to be printed again.',
       not_started: 'A print did not start, and nothing else is queued at the printer.',
+      start_after_end: "The printer's start of a print arrived after its end: nothing changed.",
     },
   },
 

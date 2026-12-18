@@ -522,6 +522,7 @@ describe('what a bridge token reaches', () => {
       '/api/files/1/bracket.stl',
       '/api/filaments/1/image/spool.webp',
       '/api/inventory/images/items/1/00000000-0000-0000-0000-000000000000.webp',
+      '/api/admin/inventory/images/items/1/00000000-0000-0000-0000-000000000000.webp',
       '/api/openapi.json',
     ];
     const documented = new Set((await operations()).map((op) => op.template));

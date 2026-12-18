@@ -132,7 +132,13 @@ export const FAILED_JOB_POLICY: FailedJobPolicy = 'requeue';
 
 /** The lines the app writes into the history of a request; the texts are in the API catalogs (`bridge.history`). */
 export type HistoryLine =
-  'job_failed' | 'job_cancelled' | 'outcome_bad' | 'job_removed' | 'plate_missing' | 'not_started';
+  | 'job_failed'
+  | 'job_cancelled'
+  | 'outcome_bad'
+  | 'job_removed'
+  | 'plate_missing'
+  | 'not_started'
+  | 'start_after_end';
 
 /** The facts of a job event the rule needs. */
 export type JobEventFacts =
@@ -154,6 +160,13 @@ export interface RequestContext {
   sawStart: boolean;
   /** A job of the request has completed and was not called bad. */
   hasCompletedJob: boolean;
+  /**
+   * A `job_started` that happened before the end of its job, which the app has already (`bridge_jobs.ended_at`):
+   * an entry an admin sent again after the job had ended. The bridge never takes a job out of a final state – a
+   * print run again is a new job – so such a start opens nothing again. (A start after the stored end is a new
+   * print under the same id: a bridge that starts over with an empty database counts its jobs from 1 again.)
+   */
+  lateStart: boolean;
   /**
    * A job of the request that printed and gave no good part (failed, cancelled, called bad) has no replacement
    * of its own yet: `hasMissingPart` below, with the job of this event counted as completed when it completes
@@ -187,6 +200,9 @@ export function decideRequest(
   policy: FailedJobPolicy = FAILED_JOB_POLICY,
 ): RequestDecision {
   if (!isOpenStatus(status)) return { ignore: 'request_closed', status, line: null };
+  // A start that arrives after the end of its job opens nothing again: the history says so, nothing else changes.
+  if (event.type === 'job_started' && context.lateStart)
+    return { ignore: null, status, line: 'start_after_end' };
   if (context.setByHandSince) return { ignore: 'superseded', status, line: null };
   const stay: RequestDecision = { ignore: null, status, line: null };
   // A request that already has the status stays as it is: no second line in its history.
@@ -197,7 +213,7 @@ export function decideRequest(
     if (status === 'queued') return stay;
     return policy === 'requeue' ? change('queued', line) : { ignore: null, status, line };
   };
-  // Nothing is queued or running for the request any more: complete, unless a plate of it is still missing.
+  // Nothing is queued or running for the request any more: complete, unless a part of it is still missing.
   const complete = (): RequestDecision => {
     if (!context.plateMissing) return change('done');
     return policy === 'requeue' ? change('queued', 'plate_missing') : change('printing');

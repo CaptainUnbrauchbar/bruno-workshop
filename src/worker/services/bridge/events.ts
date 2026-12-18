@@ -165,7 +165,8 @@ function machineJobStatement(
   const key = [job.request_id, job.id, job.filename, job.plate] as const;
   switch (event.type) {
     case 'job_started':
-      // A start is a fresh print: whatever an earlier job with this id left behind is replaced.
+      // The start of a job that has not ended (a start before its stored end never comes here: `lateStart` in
+      // applyJobEvent); a row an outcome wrote before is taken over.
       return db
         .prepare(
           `INSERT INTO bridge_jobs (request_id, job_id, filename, plate, state, started_at, updated_at)
@@ -273,10 +274,9 @@ function historyStatement(
 /**
  * What an event says about the machine, kept whatever becomes of the request: the job itself, and its progress –
  * ended with the job, and cleared when a job starts. A start removes what was captured before it: the progress of
- * another job, and the end of an earlier run of this one (a job that is run again, or the job with this id of a
- * bridge that counts its jobs anew), which would otherwise refuse every snapshot of the new print as late. A
- * snapshot of the starting job itself stays, and so does everything captured after the start: the event may arrive
- * long after the print it reports.
+ * another job, and an end state captured before it, which would otherwise refuse every snapshot of the new print as
+ * late. A snapshot of the starting job itself stays, and so does everything captured after the start: the event may
+ * arrive long after the print it reports. Not for a start that arrives after the end of its job (`lateStart`).
  */
 function machineStatements(
   db: D1Database,
@@ -341,19 +341,32 @@ const REQUEST_SQL = `
 /**
  * The machine jobs of the request for the question whether a part is still missing (`hasMissingPart`), each with
  * the `open_jobs` the bridge reported when its print ended: that count is in the event of the end, which the
- * inbox keeps.
+ * inbox keeps. The inbox also keeps the bridge's own time of the end and of an outcome (`bridge_jobs` holds them
+ * capped at the app's clock): with the clock offset of the call they become the app's time of the loss, for the
+ * comparison with a person's change.
  */
 const PLATE_JOBS_SQL = `
   SELECT b.job_id, b.filename, b.plate, b.state, b.outcome, b.outcome_at, b.started_at, b.ended_at, b.updated_at,
          (SELECT json_extract(e.payload, '$.data.open_jobs') FROM bridge_events e
           WHERE e.request_id = b.request_id AND e.job_id = b.job_id
             AND e.type IN ('job_completed', 'job_failed', 'job_cancelled')
-          ORDER BY e.rowid DESC LIMIT 1) AS open_jobs
+          ORDER BY e.rowid DESC LIMIT 1) AS open_jobs,
+         (SELECT e.occurred_at FROM bridge_events e
+          WHERE e.request_id = b.request_id AND e.job_id = b.job_id
+            AND e.type IN ('job_completed', 'job_failed', 'job_cancelled')
+          ORDER BY e.rowid DESC LIMIT 1) AS end_occurred_at,
+         (SELECT e.occurred_at FROM bridge_events e
+          WHERE e.request_id = b.request_id AND e.job_id = b.job_id AND e.type = 'job_outcome'
+          ORDER BY e.rowid DESC LIMIT 1) AS outcome_occurred_at
   FROM bridge_jobs b WHERE b.request_id = ?`;
 
-/** The jobs of the request that left the bridge's queue without printing. */
+/**
+ * The jobs of the request that left the bridge's queue without printing, at the bridge's time but never later than
+ * their arrival – the same cap as the times of `bridge_jobs`, so a bridge clock that is ahead does not move a
+ * removal past a loss.
+ */
 const REMOVED_JOBS_SQL = `
-  SELECT job_id, occurred_at FROM bridge_events
+  SELECT job_id, min(occurred_at, received_at) AS occurred_at FROM bridge_events
   WHERE request_id = ? AND type = 'job_removed' AND job_id IS NOT NULL`;
 
 interface PlateJobRow {
@@ -367,11 +380,21 @@ interface PlateJobRow {
   ended_at: string | null;
   updated_at: string;
   open_jobs: number | null;
+  /** The bridge's own time of the job's end and of its outcome, as the inbox has them (uncapped). */
+  end_occurred_at: string | null;
+  outcome_occurred_at: string | null;
+}
+
+/** A time of the bridge by the app's clock: plus the offset of the call (`bridgeClockOffset`). */
+function byAppClock(bridgeTime: string, clockOffsetMs: number): string {
+  return nowIso(new Date(Date.parse(bridgeTime) + clockOffsetMs));
 }
 
 /**
  * Whether a part of the request is missing once this event is applied (`hasMissingPart`): the job of a
- * `job_completed` counts as completed, the job of a `job_removed` as removed.
+ * `job_completed` counts as completed, the job of a `job_removed` as removed. `knownAt` of a loss is compared with
+ * a person's change (the app's clock): with a clock offset it is the bridge's time of the end or the outcome plus
+ * that offset, as for the event itself (`judged`); without one the stored time, as before.
  */
 function partMissing(
   rows: PlateJobRow[],
@@ -379,6 +402,7 @@ function partMissing(
   event: BridgeJobEvent,
   at: string,
   setByHandAt: string | null,
+  clockOffsetMs: number,
 ): boolean {
   const completes = event.type === 'job_completed';
   const jobs: PlateJob[] = rows.map((row) => {
@@ -387,9 +411,12 @@ function partMissing(
     const bad = row.outcome === 'bad' && !(current && completes);
     const printed = row.started_at !== null;
     const ended = row.ended_at ?? row.updated_at;
+    const stored = bad ? (row.outcome_at ?? ended) : ended;
+    const raw = bad ? (row.outcome_occurred_at ?? row.end_occurred_at) : row.end_occurred_at;
+    const knownAt = clockOffsetMs !== 0 && raw !== null ? byAppClock(raw, clockOffsetMs) : stored;
     const lost =
       bad || (printed && (state === 'failed' || state === 'cancelled'))
-        ? { at: ended, knownAt: bad ? (row.outcome_at ?? ended) : ended, openJobs: row.open_jobs ?? 0 }
+        ? { at: ended, knownAt, openJobs: row.open_jobs ?? 0 }
         : null;
     return {
       id: row.job_id,
@@ -431,8 +458,7 @@ async function applyJobEvent(
   const at = occurred > stamp ? stamp : occurred;
   // The same moment by the app's clock, for the one comparison with something a person did: the bridge's time
   // plus how far its clock is behind (`X-Bridge-Time`; 0 when the bridge did not say).
-  const judged =
-    clockOffsetMs === 0 ? occurred : nowIso(new Date(Date.parse(event.occurred_at) + clockOffsetMs));
+  const judged = clockOffsetMs === 0 ? occurred : byAppClock(event.occurred_at, clockOffsetMs);
   // One round trip: the request, its machine jobs and the jobs that were removed.
   const [requestResult, jobsResult, removedResult] = await db.batch<
     RequestRow | PlateJobRow | { job_id: number; occurred_at: string }
@@ -442,6 +468,14 @@ async function applyJobEvent(
     db.prepare(REMOVED_JOBS_SQL).bind(requestId),
   ]);
   const request = (requestResult?.results[0] ?? null) as RequestRow | null;
+  const plateJobs = (jobsResult?.results ?? []) as PlateJobRow[];
+  // A start that happened before the end the app has of its job is late: an entry sent again after the end (the
+  // bridge never runs an ended job again). Both times are the bridge's: the end as the inbox has it, uncapped.
+  const endOfJob = plateJobs.find((row) => row.job_id === job.id && row.ended_at !== null);
+  const lateStart =
+    event.type === 'job_started' &&
+    endOfJob !== undefined &&
+    occurred <= (endOfJob.end_occurred_at ?? endOfJob.ended_at ?? occurred);
 
   const ignored = (reason: IgnoreReason): Applied => ({
     result: { id: event.id, result: 'ignored', duplicate: false, reason },
@@ -468,12 +502,14 @@ async function applyJobEvent(
       setByHandSince: request.set_by_hand_at !== null && judged < request.set_by_hand_at,
       sawStart: request.saw_start === 1,
       hasCompletedJob: request.has_completed === 1,
+      lateStart,
       plateMissing: partMissing(
-        (jobsResult?.results ?? []) as PlateJobRow[],
+        plateJobs,
         (removedResult?.results ?? []) as { job_id: number; occurred_at: string }[],
         event,
         at,
         request.set_by_hand_at,
+        clockOffsetMs,
       ),
     },
     policy,
@@ -497,7 +533,8 @@ async function applyJobEvent(
   const body = decision.line ? API_MESSAGES[lang].bridge.history[decision.line] : null;
   const statements: D1PreparedStatement[] = [
     inboxStatement(db, event, stamp, { result: 'applied', before, after: decision.status }),
-    ...machineStatements(db, event, at, stamp),
+    // A late start leaves the ended job and its progress as they are.
+    ...(lateStart ? [] : machineStatements(db, event, at, stamp)),
   ];
   if (decision.status !== before) {
     statements.push(statusStatement(db, requestId, before, decision.status, at, stamp));

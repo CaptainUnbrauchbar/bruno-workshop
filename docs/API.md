@@ -852,8 +852,9 @@ Three rules stand above the table:
    missing, the request is not `done`. Which jobs were queued after a loss the app tells from `open_jobs` in the
    event that ended the lost job and from the job ids, which grow as jobs are queued: of the jobs that start,
    end without a start or are removed after the loss, the `open_jobs` with the lowest ids were queued before
-   it. The same job started again clears its own failure. A person who sets the status by hand after the
-   failure has decided: older failures hold nothing back any more. **Limit:** the app knows a replacement only
+   it. A person who sets the status by hand after the failure has decided: older failures hold nothing back any
+   more; the time of a loss is compared with that change by the app's clock, like the event itself (the two
+   clocks). **Limit:** the app knows a replacement only
    by the same file name and plate – a part printed again from a newly sliced file with another name leaves the
    request `queued` until a person sets it to `done`.
 
@@ -866,8 +867,15 @@ Three rules stand above the table:
 - Back to `queued` means: to the front of the queue, `started_at` and `finished_at` cleared, and a line in the
   history in the language of the owner (“The print failed.”). A request that is `queued` anyway is left alone.
   Whether a failed job re-queues a request at all is one switch: `FAILED_JOB_POLICY` in
-  `src/shared/bridgeRules.ts` (`keep`: the status stays and only the line is written; a missing plate then keeps
+  `src/shared/bridgeRules.ts` (`keep`: the status stays and only the line is written; a missing part then keeps
   the request `printing`).
+- **A start after the end is late:** the bridge never takes a job out of a final state (a print run again is a new
+  job), so a `job_started` that happened before the end the app has of its job – an entry an admin sent again
+  after the job had ended – changes nothing: not the request, not the machine job, not its progress. (A start
+  that happened after that end is a new print under the same id – a bridge that starts over with an empty
+  database counts its jobs from 1 again – and runs the rule as ever.) It is answered `applied`
+  with the status unchanged and writes the line “The printer's start of a print arrived after its end: nothing
+  changed.”
 - **A machine job that never printed takes nothing back:** a `job_failed` or `job_cancelled` of a job the app got
   no `job_started` for (the upload or the start failed, it was cancelled in the bridge's queue) is recorded and
   leaves the request as it is – one that is `done` or waits, and one that is `printing` while other machine jobs

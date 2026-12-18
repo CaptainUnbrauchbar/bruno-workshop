@@ -715,8 +715,10 @@ they need it. Read the section of the area you change; keep it current in the sa
       person's line the app's. Every call of the bridge carries `X-Bridge-Time`, its clock when the attempt is
       sent; `bridgeClockOffset` (`services/bridge/common.ts`) turns it into the milliseconds to add to a time of
       the bridge (the app's clock at arrival minus the header; 0 without the header, with one that is no
-      timestamp, and beyond 24 hours – that is logged once per running Worker), and only this comparison uses
-      it (`judged` in `applyJobEvent`): stored times stay the bridge's own.
+      timestamp, and beyond 24 hours – that is logged once per running Worker), and only the comparisons with a
+      person's change use it – the event's time (`judged` in `applyJobEvent`) and the time a loss became known
+      (`knownAt` in `partMissing`, from the inbox's uncapped `occurred_at` of the end or the outcome): stored
+      times stay the bridge's own.
     - **`sawStart` – a job that never printed takes nothing back.** `job_failed` and `job_cancelled` run the
       failed-job rule only when the app got a `job_started` for that machine job (`bridge_jobs.started_at`); a
       failed upload or start, or a job cancelled in the bridge's queue, leaves a `done` or waiting request as it
@@ -730,11 +732,19 @@ they need it. Read the section of the area you change; keep it current in the sa
       none. Which jobs were queued after a loss follows from two things the events carry: `open_jobs` of the
       event that ended the lost job (read from the inbox's `payload`, which is kept for good) and the job ids,
       which grow as jobs are queued – of the jobs that start, end without a start or are removed after the loss,
-      the `open_jobs` lowest ids were queued before it. Lost jobs and replacements are matched one to one. While
+      the `open_jobs` lowest ids were queued before it. A removal counts at its time capped at its arrival
+      (`min(occurred_at, received_at)`), like the times of `bridge_jobs`, so a bridge clock that is ahead does not
+      move a removal past a loss. Lost jobs and replacements are matched one to one. While
       one is unmatched and the rule says `done`, the request goes back to `queued` with the line `plate_missing`
       (`keep`: it stays `printing`). The job that completes now counts as completed; a status a person set after
       the loss clears it (they decided). Known limit: a reprint from a newly sliced file with another name is
       not recognised – the request then waits for a person.
+    - **`lateStart` – a start after the end is late.** The bridge never takes a job out of a final state (a
+      print run again is a new job), so a `job_started` that happened before the end the app has of its job (both
+      the bridge's times: the inbox's `occurred_at` of the end) – an entry an admin sent again after the job had
+      ended – changes nothing: not the request, not `bridge_jobs`, not the progress (no `machineStatements`). It
+      is `applied` with the status unchanged and writes the line `start_after_end`. A start after that end is a
+      new print under the same id (a bridge that starts over with an empty database) and runs the rule as ever.
 
     The batch of an applied event: the inbox row, what the event says about the machine (`machineStatements`:
     the machine job in `bridge_jobs`, the end of its progress, and at a start the removal of the progress
