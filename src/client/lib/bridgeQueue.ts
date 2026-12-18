@@ -114,7 +114,7 @@ function amsSlotDisplay(amsId: number, slotId: number, t: Messages): FilamentSlo
 
 /**
  * Resolves the target slot label for one 1-based filament (`filament.id`) from a job's `print_mapping`, as the
- * bridge builds it (`bonzai-backend`, `src/services/preflight/mapping.ts`):
+ * bridge builds it (`bruno-bridge`, `src/services/preflight/mapping.ts`):
  *   - `use_ams === false` → external spool (`"Ext"`)
  *   - `ams_mapping2[i]` first: `{ 255, 255 }` → unused, `{ 255, x }` → external, an AMS HT (`ams_id` ≥ 128) →
  *     `"HT1"`, `"HT2"` …, else unit and slot → `"A1"`..`"A4"`, `"B1"`..`"B4"`
@@ -320,7 +320,7 @@ export interface ActionAvailability {
 }
 
 /**
- * Whether a person may confirm the plate clear right now, mirroring `bonzai-backend/docs/QUEUE.md`:
+ * Whether a person may confirm the plate clear right now, mirroring `bruno-bridge/docs/QUEUE.md`:
  * refused while a job is active, while the printer is printing/preparing/paused, or while the bridge
  * cannot see the printer.
  */
