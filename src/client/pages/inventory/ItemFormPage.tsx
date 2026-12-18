@@ -46,6 +46,7 @@ import {
   changeItemType,
   changeName,
   collectAttributes,
+  duplicateToForm,
   effectiveName,
   emptyForm,
   fieldSuggestions,
@@ -113,7 +114,7 @@ export function ItemFormPage({ mode }: { mode: Mode }) {
   }
 
   let initial: ItemFormState;
-  if (source) initial = itemToForm(index, source);
+  if (source) initial = mode === 'edit' ? itemToForm(index, source) : duplicateToForm(index, source);
   else {
     const locationParam = Number(search.get('location'));
     initial = emptyForm(index, {

@@ -5,6 +5,7 @@ import {
   changeField,
   changeItemType,
   changeName,
+  duplicateToForm,
   effectiveName,
   emptyForm,
   fieldSuggestions,
@@ -527,5 +528,32 @@ describe('spool fields', () => {
     expect(state.fields.nfc_uid).toBe('04A1B2C3D4E5F6');
     expect(state.extras).toEqual([]);
     expect(formToPayload(index, state, item).payload.attributes).toEqual(item.attributes);
+  });
+
+  it('duplicating: the copy has no NFC UID and no Bambu spool ID (they are unique), the filament ID stays', () => {
+    const item = makeItem({
+      id: 10,
+      name: 'PLA Weiß',
+      item_type: 'filament',
+      category: 'Filament',
+      unit: 'g',
+      attributes: {
+        material: 'PLA',
+        farbe_name: 'Weiß',
+        nfc_uid: '04A1B2C3D4E5F6',
+        bambu_tray_uuid: 'A1B2C3D4E5F60718293A4B5C6D7E8F90',
+        tray_info_idx: 'GFA00',
+      },
+    });
+    const state = duplicateToForm(index, item);
+    expect(state.fields.nfc_uid ?? '').toBe('');
+    expect(state.fields.bambu_tray_uuid ?? '').toBe('');
+    expect(state.extras).toEqual([]);
+    const { payload, errors } = formToPayload(index, state);
+    expect(hasErrors(errors)).toBe(false);
+    expect(payload.attributes).toEqual({ material: 'PLA', farbe_name: 'Weiß', tray_info_idx: 'GFA00' });
+    expect(payload.name).toBe('PLA Weiß');
+    // The source item is not changed.
+    expect(item.attributes.nfc_uid).toBe('04A1B2C3D4E5F6');
   });
 });
