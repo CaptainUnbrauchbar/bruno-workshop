@@ -482,7 +482,9 @@ Only the fields sent change. **`attributes` is replaced as a whole**, so always 
 left out (or `null`) is removed. The exceptions are the keys others write while you may hold an old copy: the
 spool fields `nfc_uid`, `bambu_tray_uuid` and `tray_info_idx` (the bridge links them), and for filament the gross
 weight `bruttogewicht_g` (`adjust`, `weigh` and the usage the bridge books change it). Left out, they keep their
-stored value; `null` (or `""` for a spool field) removes one. So leave them out unless you mean to change them:
+stored value; `null` (or `""`) removes a spool field. The gross weight follows the quantity as long as the empty
+weight `leergewicht_g` is known: `null` there leaves the quantity as it is and the gross weight is derived again
+(only without an empty weight does `null` remove it). So leave them out unless you mean to change them:
 an old gross weight sent back would put the quantity of that moment back. `null` deletes `location_id`,
 `min_quantity`, `price` or `notes`.
 
@@ -507,6 +509,11 @@ new `leergewicht_g` gives `quantity = stored gross − new empty weight`. An exp
 the gross weight stays the same. The app's edit form sends the gross weight only when the person typed a new one,
 so a form left open does not undo a booking or a weighing made meanwhile.
 
+A PATCH computes the new item from the one it read; written only while the item is still as read, so an `adjust`,
+a weighing, a booking of the bridge or another save at the same moment is not undone: the PATCH reads again and
+applies itself to the new state. Only when that happens twice in a row is the answer 409 `conflict` (the item
+keeps being written): load it and send the change again.
+
 #### `DELETE /api/admin/inventory/items/:id` – delete (204)
 
 Also deletes the photo in R2.
@@ -525,7 +532,8 @@ curl "${H[@]}" -H "$J" "$I/items/3/adjust" -d '{ "delta": 20 }'    # 20 magnets 
 #### `POST /api/admin/inventory/items/:id/weigh` – weigh a filament spool
 
 Sets `quantity = max(0, bruttogewicht_g − leergewicht_g)` and stores the gross weight. Only for filament with a
-stored `leergewicht_g`, otherwise 400.
+stored `leergewicht_g`, otherwise 400. The other attributes stay as they are, also a spool field the bridge links at
+the same moment (as with a PATCH: read again on a miss, 409 after two).
 
 ```bash
 curl "${H[@]}" -H "$J" "$I/items/7/weigh" -d '{ "bruttogewicht_g": 800 }'

@@ -197,6 +197,8 @@ export const en = {
 
     // Items
     itemNotFound: (id: number) => `Item #${id} not found.`,
+    itemChangedMeanwhile:
+      'The item was changed at the same moment (a weighing, a booking or another save). Load it again and repeat.',
     locationMissing: (id: number) => `Location #${id} does not exist.`,
     unknownLocation: 'Unknown location',
     rangeInvalid: (label: string) =>

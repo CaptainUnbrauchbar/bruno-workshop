@@ -88,7 +88,8 @@ For the inventory (admin tokens):
    object back. Otherwise all other attributes are lost. Only the spool fields (rule 14) and the gross weight
    `bruttogewicht_g` of a filament keep their stored value when you leave them out – and you should leave them
    out: a gross weight you send back from your read undoes any usage booked or weighing done since then. To change
-   the weight, use `weigh` (rule 8).
+   the weight, use `weigh` (rule 8). A 409 without a field in `details` means the item was written at the same
+   moment twice in a row: read it again and send your change once more.
 10. **Ask before deleting.** `DELETE` on items, locations and categories cannot be undone. Delete only when the
     person explicitly wants it, and name the name and ID first.
 11. **Never import on your own.** `POST /api/admin/inventory/import` replaces the whole inventory with the

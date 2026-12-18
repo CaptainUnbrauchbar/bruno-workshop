@@ -78,8 +78,10 @@ export const AttributesPatchSchema = z
     description:
       'The new attributes as a whole, except the spool fields `nfc_uid`, `bambu_tray_uuid` and `tray_info_idx` ' +
       'and, for filament, the gross weight `bruttogewicht_g`: one left out keeps its stored value (the bridge, ' +
-      '`adjust` and `weigh` write them too); `null` (or an empty text for a spool field) removes it. Every other ' +
-      'key left out (or `null`) is removed.',
+      '`adjust` and `weigh` write them too); `null` (or an empty text) removes a spool field. The gross weight ' +
+      'follows the quantity while the empty weight `leergewicht_g` is known: `null` there leaves the quantity and ' +
+      'the gross weight is derived again; without an empty weight `null` removes it. Every other key left out (or ' +
+      '`null`) is removed.',
     example: { gewinde: 'M3', laenge_mm: 12 },
   });
 export type AttributesPatch = z.infer<typeof AttributesPatchSchema>;
@@ -254,7 +256,8 @@ export const ItemPatchSchema = z
     id: 'ItemPatch',
     description:
       '`attributes` is replaced as a whole, except the spool fields and the gross weight of filament: one left out ' +
-      'keeps its stored value, `null` removes it. Better change quantities through `adjust`/`weigh`.',
+      'keeps its stored value, `null` removes a spool field (the gross weight is derived again from quantity and ' +
+      'empty weight). Better change quantities through `adjust`/`weigh`.',
     example: { name: 'Socket head screw M3×12', attributes: { gewinde: 'M3', laenge_mm: 12 } },
   });
 export type ItemPatch = z.infer<typeof ItemPatchSchema>;
