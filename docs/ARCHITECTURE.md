@@ -6,13 +6,18 @@ they need it. Read the section of the area you change; keep it current in the sa
 ## Architecture
 
 - **One Worker, one origin.** Hono API under `/api/*`; the React SPA is served as Workers Static Assets
-  (`not_found_handling: single-page-application`, `run_worker_first: ["/api/*"]`). No CORS. (Cloudflare
-  recommends Workers + Static Assets over Pages Functions; deploy with `wrangler deploy`.)
+  (binding `ASSETS`, `not_found_handling: single-page-application`, `run_worker_first: ["/api/*", "/assets/*"]`).
+  No CORS. (Cloudflare recommends Workers + Static Assets over Pages Functions; deploy with `wrangler deploy`.)
+  The Worker runs first for `/assets/*` (public, no sign-in) and fetches the file from `ASSETS`; a file that does
+  not exist there would get the SPA fallback (index.html with 200, also a 304 for it), which the service worker
+  would keep as a script for good. That answer becomes a plain `404` with `Cache-Control: no-store`
+  (`src/worker/lib/assets.ts`); every real asset passes unchanged. Every other path is served by the assets
+  without the Worker.
 - **Local development:** `@cloudflare/vite-plugin`. `npm run dev` starts Vite (HMR) and the Worker in workerd with
   a local D1 and local R2 (state in `.wrangler/state`). The only configuration is `wrangler.jsonc`. The plugin is
   pinned to `~1.72` (2.x only reads `cloudflare.config.ts`); therefore `compatibility_date` must not be newer
   than its workerd (currently `2026-12-01`).
-- **Bindings and env types:** D1 `DB` (database `printqueue`), R2 `FILES` (bucket `printqueue-files`: files of the
+- **Bindings and env types:** static assets `ASSETS`, D1 `DB` (database `printqueue`), R2 `FILES` (bucket `printqueue-files`: files of the
   jobs under `jobs/`, backups under `backups/`), R2 `IMAGES` (bucket `inventory-images`: photos of the inventory
   under `items/`; the bucket name comes from the former inventory app) and the variable `PUBLIC_BASE_URL` (base
   address in the QR labels, empty = the address of the app; locally through `.dev.vars`).
@@ -423,13 +428,29 @@ they need it. Read the section of the area you change; keep it current in the sa
   CacheFirst (`api-inventory-images`), the zxing WASM at runtime (`zxing-wasm`). The chunks of the inventory
   section stay out of the precache, so that friends do not download them (plugin `inventory-chunks` in
   `vite.config.ts`, decided from the real chunk graph); admins get them through the runtime cache
-  `inventory-code`, warmed by `preloadInventory()` three seconds after the start. Writing needs the network:
+  `inventory-code-v2`, warmed by `preloadInventory()` three seconds after the start. Writing needs the network:
   offline the write buttons are disabled (`useOnline`), and mutations fail at once instead of waiting. An admin
   can open the app without a connection: the last sign-in status of an admin is kept on the device and used when
   the server gives no answer at all (`client/lib/offlineAdmin.ts`; not a protection – it only opens what the
   service worker already holds). Signing out unsubscribes the device from push, forgets that status and clears
   every cache whose name starts with `api-`. Every rule of `runtimeCaching` checks `sameOrigin`: the bridge has
   paths under `/api/` too, and its answers must never land in a cache.
+- **Service worker repair (`public/sw-repair.js`, imported before `precacheAndRoute`, like `push-sw.js`):** up to
+  1.7.2 a missing file under `/assets/` got the SPA fallback, and a device updating while two versions were live
+  could keep HTML as a script (only the background colour at start, no recovery). Besides the 404 above: (1) fresh
+  cache names – the precache is `app-precache-v2-<scope>` (`cacheId: 'app'`, before `workbox-precache-v2-…`),
+  the code caches are `inventory-code-v2` and `viewer-code-v2`; on `activate` the script deletes the old precache
+  and `inventory-code`/`viewer-code` (`cleanupOutdatedCaches` stays; the `api-…` names are unchanged). (2) A new
+  worker takes over by itself when no open page answers: on `install` it sends `{ type: 'APP_ALIVE_PING' }` with
+  a `MessagePort` to every window (`includeUncontrolled`) and waits up to 5 s; a page answers
+  `{ type: 'APP_ALIVE_PONG' }` only once `main.tsx` has rendered (`client/lib/swAlive.ts`; the type names live in
+  both files, keep them in step). With an active worker to replace, at least one window and no answer it calls
+  `skipWaiting()`; on `activate` it calls `clients.claim()` and reloads every window (`client.navigate(client.url)`,
+  not awaited: the reloaded pages wait for the activation). The decision survives a stop of the worker between
+  `install` and `activate` as a marker in the cache `sw-repair` (every install writes or deletes it, `activate`
+  reads and deletes it). A healthy page answers and keeps the prompt (`UpdatePrompt`, `SKIP_WAITING`). Pages of
+  versions before the repair never answer: with that release every open window is reloaded once; so is a page
+  frozen in the background.
 
 ## Folder structure
 
@@ -461,14 +482,15 @@ docs/                   DEPLOY.md (Cloudflare, phone, updates, coming from two a
                         (instructions to hand to AI agents with an API token; keep it up to date when the
                         API changes), screenshots/ (README images, phone 390 × 844 at double resolution,
                         English UI, sample data)
-public/                 icon.svg, PWA icons (`npm run pwa-assets`), push-sw.js (push in the service worker)
+public/                 icon.svg, PWA icons (`npm run pwa-assets`), push-sw.js (push in the service worker),
+                        sw-repair.js (old caches, taking over when no page answers)
 src/shared/             schemas.ts, jobs.ts, permissions.ts, filaments.ts, format.ts, bridge.ts (what the
                         client reads of the bridge's API), printer.ts (fixed values of the printer snapshot,
                         without zod), i18n/ (core, appNames, instance,
                         api/ – the catalog of the Worker), inventory/ (schemas, categories, filament, stock,
                         price, spools, images, limits, format)
 src/worker/             index.ts, env.ts, lib/ (auth, session, pin, errors, openapi, webpush, background,
-                        language),
+                        language, assets),
                         routes/ (auth, jobs, files, admin, push, tokens, filaments, inventory/: items,
                         images, locations, categories, transfer = import + status, read = /api/inventory/),
                         services/ (users, sessions, loginAttempts, jobs, events, files, push, apiTokens,
@@ -477,7 +499,7 @@ src/worker/             index.ts, env.ts, lib/ (auth, session, pin, errors, open
 src/client/             main.tsx, App.tsx (routes), index.css (Tailwind component classes), api/ (client,
                         queries, bridge + bridgeQueries (the bridge, admins), inventory/: client, queries, useQuantityActions), i18n/ (store, index, en,
                         de), lib/ (DOM-free logic: jobs, jobForm, filament, model, access, pinRules,
-                        offlineAdmin, bridge (settings of the bridge), printer (texts and polling of the printer
+                        offlineAdmin, swAlive, bridge (settings of the bridge), printer (texts and polling of the printer
                         view), inventory/: search, itemForm,
                         categoryForm, categoryName, attributes, locations, scan, labels, labelContent,
                         routes, importPreview, photo,
