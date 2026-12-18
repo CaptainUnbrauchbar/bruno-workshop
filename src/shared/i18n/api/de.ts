@@ -156,6 +156,8 @@ export const de = {
           return `Das Feld „${issue.key}“ gibt es schon`;
         case 'builtin_weight_field':
           return `„${issue.key}“ ist bei Filament fest eingebaut`;
+        case 'builtin_spool_field':
+          return `„${issue.key}“ ist ein fest eingebautes Spulenfeld von Filament`;
         case 'default_not_number':
           return 'Vorbelegung muss eine Zahl sein';
         case 'default_not_range':
@@ -186,6 +188,28 @@ export const de = {
     tareMissing:
       'Für dieses Filament ist kein Leergewicht der Spule (leergewicht_g) hinterlegt. Bitte zuerst eintragen.',
     tareMissingShort: 'Leergewicht fehlt',
+
+    spoolFieldInvalid: (key) => {
+      switch (key) {
+        case 'nfc_uid':
+          return 'Die NFC-Tag-UID muss 4, 7 oder 10 Bytes in Hex sein (8, 14 oder 20 Hex-Ziffern), z. B. 04A1B2C3D4E5F6';
+        case 'bambu_tray_uuid':
+          return 'Die Bambu-Spulen-ID muss aus 32 Hex-Ziffern bestehen und darf nicht nur aus Nullen bestehen';
+        default:
+          return 'Die Bambu-Filament-ID muss aus 2 bis 16 Buchstaben oder Ziffern bestehen, z. B. GFL99';
+      }
+    },
+    spoolFieldFilamentOnly: (key) => `„${key}“ gibt es nur bei Filamentspulen`,
+    spoolIdTaken: (key, value, name, id) =>
+      `${key === 'nfc_uid' ? `Der NFC-Tag ${value}` : `Die Bambu-Spulen-ID ${value}`} gehört schon zu ` +
+      `„${name}“ (#${id}).`,
+    spoolIdTakenShort: (name, id) => `Gehört schon zu „${name}“ (#${id})`,
+    spoolIdTwiceInFile: (key, value, first, second) =>
+      `${key === 'nfc_uid' ? `Der NFC-Tag ${value}` : `Die Bambu-Spulen-ID ${value}`} gehört in der Datei zu ` +
+      `Teil #${first} und zu Teil #${second}; erlaubt ist nur ein Teil.`,
+    lookupNeedsOne: 'Gib genau einen der Parameter nfc_uid und bambu_tray_uuid an.',
+    spoolNotFound: (key, value) =>
+      `${key === 'nfc_uid' ? `Kein Teil hat den NFC-Tag ${value}` : `Kein Teil hat die Bambu-Spulen-ID ${value}`}.`,
 
     locationNotFound: (id) => `Lagerort #${id} wurde nicht gefunden.`,
     parentMissing: (id) => `Übergeordneter Ort #${id} existiert nicht.`,

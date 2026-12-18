@@ -27,10 +27,12 @@ import {
   type ItemType,
 } from '../../../shared/inventory/schemas';
 import { upgradeAttributes, upgradeFieldDef } from '../../../shared/inventory/range';
+import { normalizeSpoolFields } from '../../../shared/inventory/spoolFields';
 import { conflict, validationError, type ErrorDetail } from '../../lib/errors';
 import { nowIso } from '../common';
 import { ensureCategoryStatement } from './categories';
 import { readSequences } from './export';
+import { assertSpoolIdsUniqueInFile, spoolIssueMessage } from './spoolFields';
 
 /** Distance between the highest imported ID and the next ID handed out. */
 export const SEQUENCE_MARGIN = 1000;
@@ -118,6 +120,15 @@ function check(data: InventoryImportData, prefix: string): Checked {
     }
   });
 
+  // Spool fields (AP-32) in their stored form, as the app writes them; filament only.
+  const spoolAttributes = data.items.map((item, i) => {
+    const result = normalizeSpoolFields(item.item_type, item.attributes);
+    for (const found of result.issues) {
+      issue(`items.${i}.attributes.${found.key}`, spoolIssueMessage(found));
+    }
+    return result.attributes;
+  });
+
   const categoryKeys = new Set<string>();
   data.categories.forEach((category, i) => {
     const key = nocaseKey(category.name);
@@ -134,6 +145,11 @@ function check(data: InventoryImportData, prefix: string): Checked {
       reported,
     );
   }
+  // An NFC tag or a Bambu spool may belong to one item only (409, as when creating an item).
+  assertSpoolIdsUniqueInFile(
+    data.items.map((item, i) => ({ id: item.id, attributes: spoolAttributes[i] ?? {} })),
+    prefix,
+  );
 
   // The two built-in categories always exist afterwards, with their fixed kind.
   const builtIn: Checked['addedCategories'] = [
@@ -163,7 +179,10 @@ function check(data: InventoryImportData, prefix: string): Checked {
     ...category,
     fields: category.fields.map(upgradeFieldDef),
   }));
-  const items = data.items.map((item) => ({ ...item, attributes: upgradeAttributes(item.attributes) }));
+  const items = data.items.map((item, i) => ({
+    ...item,
+    attributes: upgradeAttributes(spoolAttributes[i] ?? item.attributes),
+  }));
 
   return { locations, categories, items, addedCategories };
 }

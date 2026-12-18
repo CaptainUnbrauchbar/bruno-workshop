@@ -1267,6 +1267,15 @@ const itemForm = {
   rangeTo: 'To',
   rangeFromLabel: (label: string) => `${label}, from`,
   rangeToLabel: (label: string) => `${label}, to (optional)`,
+  spoolIds: 'Spool identification',
+  spoolIdsHint:
+    'Tags are scanned and written at the touch panel by the printer. Here you can see and correct the values.',
+  nfcUidHint: 'Hex, e.g. 04A1B2C3D4E5F6. Spaces, colons and dashes are removed.',
+  trayUuidHint: 'Original Bambu spools only: the spool ID the AMS reports (32 hex digits).',
+  filamentIdHint: (id: string | null) =>
+    id
+      ? `Empty: ${id}, from the material. Change it only if the printer should use another profile.`
+      : 'Empty: this material has no default. E.g. GFL99 for generic PLA.',
   errors: {
     number: 'Please enter a number',
     range: 'Please enter a range like 230–250, or a single number',
@@ -1518,6 +1527,11 @@ const itemDetail = {
   remainingValue: 'Value of the rest',
   perUnit: (unit: string) => `Price per ${unit}`,
   stockValue: 'Value of the stock',
+  spoolIds: 'Spool identification',
+  fromMaterial: 'from the material',
+  copy: (label: string) => `Copy ${label}`,
+  copied: 'Copied.',
+  copyFailed: 'Copying did not work – please select it by hand.',
 };
 
 const weigh = {

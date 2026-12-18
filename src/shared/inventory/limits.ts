@@ -4,6 +4,8 @@
 export const NAME_MAX_LENGTH = 200;
 export const MAX_ATTRIBUTES = 50;
 export const CATEGORY_NAME_MAX_LENGTH = 100;
+/** Largest page of `GET …/items?limit=`. */
+export const ITEM_PAGE_MAX = 500;
 
 /** Prefix of the inventory's own zod message keys, see `InventoryValidationKey` in src/shared/i18n/api. */
 export const INVENTORY_VALIDATION_PREFIX = 'inventory.';

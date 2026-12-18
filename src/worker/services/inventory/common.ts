@@ -7,6 +7,7 @@ import {
   type Item,
   type Location,
 } from '../../../shared/inventory/schemas';
+import { effectiveFilamentId } from '../../../shared/inventory/spoolFields';
 
 /**
  * Recursive CTE over all locations: path ("Shelf › Box"), depth and sort key.
@@ -36,7 +37,10 @@ export const LOCATION_COLUMNS = `l.id, l.name, l.parent_id, l.notes, l.created_a
   (SELECT count(*) FROM items i WHERE i.location_id = l.id) AS item_count,
   (SELECT count(*) FROM locations c WHERE c.parent_id = l.id) AS child_count`;
 
-export type ItemRow = Omit<Item, 'attributes' | 'is_low'> & { attributes: string; is_low: number };
+export type ItemRow = Omit<Item, 'attributes' | 'is_low' | 'filament_id'> & {
+  attributes: string;
+  is_low: number;
+};
 export type LocationRow = Location;
 
 /** Reads the JSON from the DB; unusable values are discarded instead of breaking the whole list. */
@@ -57,6 +61,7 @@ export function parseAttributes(json: string): Attributes {
 }
 
 export function mapItem(row: ItemRow): Item {
+  const attributes = parseAttributes(row.attributes);
   return {
     id: row.id,
     item_type: row.item_type,
@@ -70,11 +75,12 @@ export function mapItem(row: ItemRow): Item {
     price: row.price,
     image_key: row.image_key,
     notes: row.notes,
-    attributes: parseAttributes(row.attributes),
+    attributes,
     created_at: row.created_at,
     updated_at: row.updated_at,
     location_path: row.location_path,
     is_low: row.is_low === 1,
+    filament_id: effectiveFilamentId(row.item_type, attributes),
   };
 }
 

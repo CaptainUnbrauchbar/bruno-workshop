@@ -98,7 +98,7 @@ Every error has the same form; `details` names the fields of a `validation_error
 | `unauthorized` | 401 | Not signed in, session expired, wrong name or PIN, invalid API token |
 | `forbidden` | 403 | Not an admin, job can no longer be changed, writing request with a cookie from a foreign origin (CSRF), tokens / PIN / language with an API token |
 | `not_found` | 404 | Job, item, location or photo does not exist; also jobs and files of other people and deleted files; unknown API path |
-| `conflict` | 409 | Name taken, filament already taken off, location not empty or moved into its own sub-location, built-in category renamed or deleted, import into an inventory that holds data |
+| `conflict` | 409 | Name taken, filament already taken off, location not empty or moved into its own sub-location, built-in category renamed or deleted, import into an inventory that holds data, NFC UID or Bambu spool ID of another item |
 | `rate_limited` | 429 | Too many wrong PINs, with `Retry-After` |
 | `internal` | 500 | Unexpected error, details in the log of the Worker |
 
@@ -265,12 +265,13 @@ else gets 403, without sign-in 401.
   "attributes": {
     "material": "PETG", "hersteller": "eSUN", "farbe_name": "Black", "farbe_hex": "#1A1A1A",
     "durchmesser_mm": 1.75, "nenngewicht_g": 1000, "leergewicht_g": 250, "bruttogewicht_g": 1180,
-    "temp_duese": "230–250", "temp_bett": "70–80"
+    "temp_duese": "230–250", "temp_bett": "70–80", "nfc_uid": "04A1B2C3D4E5F6"
   },
   "created_at": "2026-12-11T03:00:25Z",
   "updated_at": "2026-12-11T03:00:25Z",
   "location_path": "Filament dry box",
-  "is_low": false
+  "is_low": false,
+  "filament_id": "GFG99"
 }
 ```
 
@@ -289,6 +290,47 @@ else gets 403, without sign-in 401.
   metre), for `filament` for the whole spool; the reference then is the attribute `nenngewicht_g` (the filament
   as bought, for example 750). At most 4 decimals (the server rounds), never negative. The app computes price
   per kg and the value of the stock itself; the API does not deliver them.
+- `filament_id` (derived, read-only): for filament the Bambu filament ID the printer gets for the spool –
+  `attributes.tray_info_idx` when set, otherwise the default of `attributes.material` (see the spool fields);
+  `null` for parts and for a material without a default.
+
+#### Spool fields (filament)
+
+Every filament has three fields of its own, stored in `attributes` like the others (the scanning and the writing
+of tags happen at the bridge's touch panel; the app only keeps the values):
+
+| Key | Meaning | Stored form |
+| --- | --- | --- |
+| `nfc_uid` | UID of the spool's NFC tag (an NTAG sticker, or a tag of a Bambu spool) | Upper-case hex without spaces, colons and dashes; 4, 7 or 10 bytes (8, 14 or 20 hex digits): `04:a1:b2:c3:d4:e5:f6` → `04A1B2C3D4E5F6` |
+| `bambu_tray_uuid` | Spool ID of an original Bambu spool as the AMS reports it (`tray_uuid`) | 32 hex digits, upper case (spaces, colons, dashes removed), not all zeros |
+| `tray_info_idx` | Bambu filament ID (`ams_filament_setting`), set by hand | Trimmed, case kept, 2–16 letters or digits, e.g. `GFL99`, `GFA00` |
+
+- The server writes the stored form on `POST`, `PATCH` and import; an empty value removes the key, an invalid one
+  is 400 with `details` (`path: "attributes.nfc_uid"`). Parts cannot carry the three keys (400), and a category
+  cannot list them as fields.
+- **Unique:** no two items share an `nfc_uid`, nor a `bambu_tray_uuid`. Otherwise 409 `conflict`, naming the item
+  that holds the value, with `details` for the field:
+
+  ```json
+  { "error": { "code": "conflict", "message": "The NFC tag 04A1B2C3D4E5F6 already belongs to “PLA White” (#12).",
+               "details": [{ "path": "attributes.nfc_uid", "message": "Already belongs to “PLA White” (#12)" }] } }
+  ```
+
+- `tray_info_idx` is stored only when somebody sets it. Without it `filament_id` comes from the material, so it
+  follows a change of the material: `PLA` and `PLA Matte` → `GFL99`, `PETG` and `PETG Matte` → `GFG99`, `TPU` →
+  `GFU99`, `ABS` → `GFB99`, `ASA` → `GFB98`, `PA` → `GFN99`, `PC` → `GFC99` (the generic Bambu profiles). Case and
+  spacing do not matter; another material falls back to its first word (`PLA Silk` → `GFL99`), else `null`.
+
+#### `GET /api/admin/inventory/items/lookup` – the spool of a tag
+
+For the bridge: the item with this `nfc_uid` or `bambu_tray_uuid`. Exactly one of the two parameters; it is
+normalised like the stored form. 200 with the `Item`, 404 `not_found` when no item has it, 400 for an invalid
+value or none or both parameters.
+
+```bash
+curl "${H[@]}" "$I/items/lookup?nfc_uid=04:A1:B2:C3:D4:E5:F6"
+curl "${H[@]}" "$I/items/lookup?bambu_tray_uuid=A1B2C3D4E5F60718293A4B5C6D7E8F90"
+```
 
 #### `GET /api/admin/inventory/items` – list and search
 
@@ -299,6 +341,8 @@ else gets 403, without sign-in 401.
 | `category` | Category (case does not matter) |
 | `location_id` | Only items directly at this location (for sub-locations: `GET …/locations/:id?recursive=1`) |
 | `low` | `1` = only “running low” |
+| `limit` | Page size, 1–500. Without it: every matching item in one answer |
+| `offset` | Items to skip (default 0), in the order of the list |
 
 ```bash
 I=$BASE/api/admin/inventory
@@ -309,7 +353,16 @@ curl "${H[@]}" "$I/items?type=filament"
 curl "${H[@]}" "$I/items/7"
 ```
 
-The answer is `{ "items": [...] }`, sorted by name.
+The answer is `{ "items": [...] }`, sorted by name, then ID; every item comes with all its fields and
+`attributes`. To page through it (for example all spools for the bridge's copy: `type=filament`), ask with
+`limit` and raise `offset` by `limit` until a page has fewer than `limit` items:
+
+```bash
+curl "${H[@]}" "$I/items?type=filament&limit=100&offset=0"
+curl "${H[@]}" "$I/items?type=filament&limit=100&offset=100"   # … until fewer than 100 come back
+```
+
+A rename between two pages can move an item; the whole list in one answer (without `limit`) has no such gap.
 
 #### `POST /api/admin/inventory/items` – create (201)
 
@@ -351,7 +404,8 @@ curl "${H[@]}" -H "$J" "$I/items" -d '{
 
 #### `PATCH /api/admin/inventory/items/:id` – edit
 
-Only the fields sent change. **`attributes` is replaced as a whole**, so always send the complete object. `null`
+Only the fields sent change. **`attributes` is replaced as a whole**, so always send the complete object
+(including the spool fields: an `nfc_uid` left out is removed). `null`
 deletes `location_id`, `min_quantity`, `price` or `notes`.
 
 ```bash
@@ -530,11 +584,12 @@ at the top level). In the app: More › Administration › Import & restore.
   in `sequences` of the file wins), so that IDs of deleted rows are never handed out again.
 - Categories are linked by name. “Filament” and “Sonstiges” exist afterwards in any case; a category that items
   name but the file does not contain is created without fields.
-- Derived fields of an export (`path`, `depth`, `item_count`, `child_count`, `location_path`, `is_low`) and
-  everything else in the file are ignored. Photos are not touched: `image_key` points into the bucket, which
+- Derived fields of an export (`path`, `depth`, `item_count`, `child_count`, `location_path`, `is_low`,
+  `filament_id`) and everything else in the file are ignored. Photos are not touched: `image_key` points into the bucket, which
   stays as it is.
 - A file with contradictions (an ID twice, a parent or location that is missing, a category name twice, a cycle
-  of locations) is refused with 400 and `details`; nothing changes then.
+  of locations, an invalid spool field) is refused with 400 and `details`; nothing changes then. Spool fields
+  come over in their stored form; an `nfc_uid` or `bambu_tray_uuid` on two items of the file is a 409.
 
 ```bash
 curl "${H[@]}" -H "$J" --data-binary @druckwarteschlange-2026-12-13.json "$I/import?replace=true"

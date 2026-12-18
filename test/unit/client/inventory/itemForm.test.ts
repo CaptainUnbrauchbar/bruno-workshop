@@ -444,3 +444,88 @@ describe('automatic filament name', () => {
     expect(effectiveName(changeItemType(index, state, 'filament'))).toBe('Mutter M3');
   });
 });
+
+describe('spool fields', () => {
+  const filament = (fields: Record<string, string>) => {
+    const base = emptyForm(index, { item_type: 'filament' });
+    return { ...base, fields: { ...base.fields, material: 'PLA', farbe_name: 'Weiß', ...fields } };
+  };
+
+  it('are template fields of every filament, with their labels', () => {
+    const keys = templateFor(index, { item_type: 'filament', category: 'Filament' })?.fields.map(
+      (f) => f.key,
+    );
+    expect(keys).toEqual(expect.arrayContaining(['nfc_uid', 'bambu_tray_uuid', 'tray_info_idx']));
+    expect(index.knownField('bambu_tray_uuid')?.label).toBe('Bambu-Spulen-ID');
+  });
+
+  it('are sent in their stored form; empty ones are left out', () => {
+    const { payload, errors } = formToPayload(
+      index,
+      filament({ nfc_uid: '04:a1:b2:c3:d4:e5:f6', bambu_tray_uuid: '', tray_info_idx: ' GFA00 ' }),
+    );
+    expect(hasErrors(errors)).toBe(false);
+    expect(payload.attributes).toMatchObject({ nfc_uid: '04A1B2C3D4E5F6', tray_info_idx: 'GFA00' });
+    expect(payload.attributes).not.toHaveProperty('bambu_tray_uuid');
+  });
+
+  it('an empty filament ID is not stored (the server derives it from the material)', () => {
+    const { payload } = formToPayload(index, filament({ tray_info_idx: '' }));
+    expect(payload.attributes).not.toHaveProperty('tray_info_idx');
+  });
+
+  it('invalid values are errors on their field, in the language of the UI', () => {
+    const { errors } = formToPayload(
+      index,
+      filament({ nfc_uid: '04A1', bambu_tray_uuid: '0'.repeat(32), tray_info_idx: 'GF L99' }),
+    );
+    expect(errors['fields.nfc_uid']).toMatch(/NFC-Tag-UID/);
+    expect(errors['fields.bambu_tray_uuid']).toMatch(/Bambu-Spulen-ID/);
+    expect(errors['fields.tray_info_idx']).toMatch(/Bambu-Filament-ID/);
+  });
+
+  it('an item that becomes a part keeps them as free attributes, flagged as filament only', () => {
+    const part = changeItemType(index, filament({ nfc_uid: '04A1B2C3D4E5F6' }), 'part');
+    const extra = part.extras.find((e) => e.key === 'nfc_uid');
+    expect(extra?.value).toBe('04A1B2C3D4E5F6');
+    const { errors } = formToPayload(index, part);
+    expect(errors[`extras.${extra?.id}`]).toMatch(/nur bei Filamentspulen/);
+  });
+
+  it('a spool field as a free attribute stays text', () => {
+    // Digits only would otherwise become a number and lose leading zeros.
+    const state = { ...filament({}), extras: [newExtra('nfc_uid', '01234567')] };
+    expect(formToPayload(index, state).payload.attributes?.nfc_uid).toBe('01234567');
+  });
+
+  it('are no suggestions from other spools', () => {
+    const items = [
+      makeItem({
+        id: 1,
+        name: 'A',
+        item_type: 'filament',
+        category: 'Filament',
+        attributes: { nfc_uid: '04A1B2C3D4E5F6', tray_info_idx: 'GFL99' },
+      }),
+    ];
+    const template = templateFor(index, { item_type: 'filament', category: 'Filament' });
+    const suggestions = fieldSuggestions(items, template, 'filament');
+    expect(suggestions).not.toHaveProperty('nfc_uid');
+    expect(suggestions).not.toHaveProperty('tray_info_idx');
+  });
+
+  it('editing: stored values come into the template fields and back unchanged', () => {
+    const item = makeItem({
+      id: 9,
+      name: 'PLA Weiß',
+      item_type: 'filament',
+      category: 'Filament',
+      unit: 'g',
+      attributes: { material: 'PLA', farbe_name: 'Weiß', nfc_uid: '04A1B2C3D4E5F6' },
+    });
+    const state = itemToForm(index, item);
+    expect(state.fields.nfc_uid).toBe('04A1B2C3D4E5F6');
+    expect(state.extras).toEqual([]);
+    expect(formToPayload(index, state, item).payload.attributes).toEqual(item.attributes);
+  });
+});

@@ -91,6 +91,10 @@ For the inventory (admin tokens):
 12. **Temperatures are ranges.** `temp_duese` (nozzle) and `temp_bett` (bed) of a filament are text ranges:
     `"230–250"` (en dash) or `"240"` for a single value, in °C. A plain number or `230-250` is accepted and
     written back in this form; split at the en dash for min and max.
+13. **Spool fields are for the printer's bridge.** `nfc_uid`, `bambu_tray_uuid` and `tray_info_idx` of a filament
+    tie it to its NFC tag and to the AMS. Never invent or move them; set them only with a value the person gives
+    you, and keep them when you send `attributes` back (rule 8). A 409 means the value belongs to another item:
+    tell the person which one instead of trying again.
 
 ---
 
@@ -238,8 +242,9 @@ An item (`Item`):
   "price": 22.99, "image_key": null, "notes": null,
   "attributes": { "material": "PETG Matte", "hersteller": "Bambu Lab", "farbe_name": "Black",
                   "farbe_hex": "#1A1A1A", "durchmesser_mm": 1.75, "nenngewicht_g": 1000,
-                  "leergewicht_g": 250, "bruttogewicht_g": 1180 },
-  "created_at": "2026-12-11T03:00:25Z", "updated_at": "2026-12-12T18:14:42Z"
+                  "leergewicht_g": 250, "bruttogewicht_g": 1180,
+                  "bambu_tray_uuid": "A1B2C3D4E5F60718293A4B5C6D7E8F90" },
+  "created_at": "2026-12-11T03:00:25Z", "updated_at": "2026-12-12T18:14:42Z", "filament_id": "GFG99"
 }
 ```
 
@@ -254,10 +259,17 @@ An item (`Item`):
 | `category` | Name of a category. It defines the usual attribute keys (`GET $INV/categories`) |
 | `attributes` | A flat object, values `string`, `number` or `boolean`, at most 50 |
 | `location_path` | Path of the location, e.g. `Workshop shelf › Screw assortment box` |
+| `filament_id` | Read-only. Filament: the Bambu filament ID for the printer – `tray_info_idx` when set, otherwise derived from `material` (`PLA` → `GFL99`); `null` for parts |
 
 The attribute keys are German: `hersteller` = manufacturer, `farbe_name` / `farbe_hex` = colour name / colour
 value, `zusatz` = variant, `nenngewicht_g` = nominal weight (filament as bought), `leergewicht_g` = weight of the
 empty spool, `bruttogewicht_g` = gross weight (spool with filament).
+
+**Spool fields of a filament** (all optional): `nfc_uid` = UID of the spool's NFC tag, stored as upper-case hex
+without separators (`04:a1:…` → `04A1B2C3D4E5F6`, 4, 7 or 10 bytes); `bambu_tray_uuid` = spool ID of an original
+Bambu spool as the AMS reports it (32 hex digits); `tray_info_idx` = Bambu filament ID set by hand (`GFL99`).
+The server normalises them; invalid values are a 400. `nfc_uid` and `bambu_tray_uuid` are unique: a value another
+item holds is a 409 that names that item. Only filament can have them.
 
 **Filament:** fill level = `quantity / nenngewicht_g`. The name follows the rule `Material [variant] Colour`
 from `material`, `zusatz` and `farbe_name`: “PLA Basic Weiß”, “PLA Matte Schwarz”. “Matte” belongs to the
@@ -279,7 +291,15 @@ curl -s -H "$AUTH" "$INV/items?q=m3%20senkkopf"
 Every word in `q` must occur, in the name, the category, the notes, the path of the location or an attribute
 value. Case does not matter, `×` = `x`, `1,75` = `1.75`. Further filters: `type=part|filament`,
 `category=Schrauben`, `location_id=2` (directly at this location only), `low=1`. Answer: `{ "items": [...] }`,
-sorted by name. Several matches: ask the person which item is meant instead of guessing.
+sorted by name, then ID. Several matches: ask the person which item is meant instead of guessing. Pages:
+`limit` (1–500) and `offset`; raise `offset` by `limit` until a page has fewer items. Without `limit`: all.
+
+The spool of an NFC tag or of a Bambu spool (normalised like the stored form; 404 when no item has it):
+
+```bash
+curl -s -H "$AUTH" "$INV/items/lookup?nfc_uid=04:A1:B2:C3:D4:E5:F6"
+curl -s -H "$AUTH" "$INV/items/lookup?bambu_tray_uuid=A1B2C3D4E5F60718293A4B5C6D7E8F90"
+```
 
 ### Take out or restock (counted items)
 
@@ -418,7 +438,7 @@ German-speaking person send `-H "Accept-Language: de"`:
 | 401 | `unauthorized` | Token invalid or revoked → stop and tell the person |
 | 403 | `forbidden` | Not possible with this token (admin paths with a user's token, `/api/inventory/` without a permission; tokens, PIN, language) or the job is already printing → do not repeat; send a message if needed |
 | 404 | `not_found` | Wrong ID, deleted, or a job of somebody else: search again |
-| 409 | `conflict` | e.g. location not empty, category name taken, filament already taken off: explain it to the person |
+| 409 | `conflict` | e.g. location not empty, category name taken, filament already taken off, NFC UID or Bambu spool ID of another item (the message names it): explain it to the person |
 | 411 / 413 / 415 | `validation_error` | Upload: `Content-Length` missing, file too large, wrong type |
 | 429 | `rate_limited` | Wait for the value of `Retry-After` (seconds) |
 | 500 | `internal` | Try once more later, otherwise report it |

@@ -8,8 +8,10 @@ import {
   ItemListSchema,
   ItemPatchSchema,
   ItemSchema,
+  SpoolLookupQuerySchema,
   WeighSchema,
 } from '../../../shared/inventory/schemas';
+import { validationError } from '../../lib/errors';
 import { requestLanguage } from '../../lib/language';
 import {
   IdParamSchema,
@@ -28,6 +30,7 @@ import {
   updateItem,
   weighFilament,
 } from '../../services/inventory/items';
+import { findBySpoolId } from '../../services/inventory/spoolFields';
 
 const tags = ['Inventory: Items'];
 const app = createRouter();
@@ -39,7 +42,8 @@ app.openapi(
     tags,
     summary: 'List and search items',
     description:
-      '`q` is split into words; every word must occur in the name, category, notes, location path or an attribute value.',
+      '`q` is split into words; every word must occur in the name, category, notes, location path or an attribute ' +
+      'value. Sorted by name, then id; `limit` and `offset` page through the list (without `limit`: all items).',
     request: { query: ItemListQuerySchema },
     responses: {
       200: jsonContent(ItemListSchema, 'Filtered list'),
@@ -55,8 +59,42 @@ app.openapi(
       category: query.category,
       locationId: query.location_id,
       lowOnly: query.low === '1' || query.low === 'true',
+      limit: query.limit,
+      offset: query.offset,
     });
     return c.json({ items }, 200);
+  },
+);
+
+// Before /items/{id}, which would otherwise take “lookup” for an ID.
+app.openapi(
+  createRoute({
+    method: 'get',
+    path: '/api/admin/inventory/items/lookup',
+    tags,
+    summary: 'Find the spool of an NFC tag or of a Bambu spool',
+    description:
+      'For the bridge at the printer: the filament item whose `attributes.nfc_uid` or `attributes.bambu_tray_uuid` ' +
+      'is the given value. Give exactly one of the two; it is normalised as when writing (upper case, without ' +
+      'spaces, colons and dashes).',
+    request: { query: SpoolLookupQuerySchema },
+    responses: {
+      200: jsonContent(ItemSchema, 'The item'),
+      400: errorResponses[400],
+      403: forbiddenResponse,
+      404: errorResponses[404],
+    },
+  }),
+  async (c) => {
+    const { nfc_uid, bambu_tray_uuid } = c.req.valid('query');
+    if ((nfc_uid === undefined) === (bambu_tray_uuid === undefined)) {
+      throw validationError((m) => m.inventory.lookupNeedsOne);
+    }
+    const item =
+      nfc_uid !== undefined
+        ? await findBySpoolId(c.env.DB, 'nfc_uid', nfc_uid)
+        : await findBySpoolId(c.env.DB, 'bambu_tray_uuid', bambu_tray_uuid ?? '');
+    return c.json(item, 200);
   },
 );
 
@@ -68,12 +106,14 @@ app.openapi(
     summary: 'Create an item',
     description:
       'For filament with `leergewicht_g` and `bruttogewicht_g` the server computes `quantity`. ' +
-      'Without `name` it builds the name of a filament from `material`, `zusatz` and `farbe_name`.',
+      'Without `name` it builds the name of a filament from `material`, `zusatz` and `farbe_name`. ' +
+      '`nfc_uid` and `bambu_tray_uuid` are normalised and must be unique (409 names the item that holds the value).',
     request: { body: jsonBody(ItemCreateSchema) },
     responses: {
       201: jsonContent(ItemSchema, 'Created item'),
       400: errorResponses[400],
       403: forbiddenResponse,
+      409: errorResponses[409],
     },
   }),
   async (c) => {
@@ -108,6 +148,7 @@ app.openapi(
       400: errorResponses[400],
       403: forbiddenResponse,
       404: errorResponses[404],
+      409: errorResponses[409],
     },
   }),
   async (c) => {

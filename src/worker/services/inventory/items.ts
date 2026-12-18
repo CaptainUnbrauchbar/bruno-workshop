@@ -26,6 +26,7 @@ import type { Msg } from '../../../shared/i18n/api';
 import { notFound, validationError } from '../../lib/errors';
 import { nowIso } from '../common';
 import { ensureCategoryStatement, lookupCategory, lookupCategoryFields } from './categories';
+import { assertSpoolIdsFree, checkSpoolFields, spoolConflictOr } from './spoolFields';
 import {
   IS_LOW_SQL,
   ITEM_COLUMNS,
@@ -47,6 +48,9 @@ export interface ItemFilters {
   /** Items at this location and all sub-locations. */
   locationTreeId?: number;
   lowOnly?: boolean;
+  /** Page: at most `limit` items after skipping `offset` (in the order of the list). Without `limit`: all. */
+  limit?: number;
+  offset?: number;
 }
 
 // Search text per item: name, category, notes, location path and attribute *values* (not keys, otherwise "mm"
@@ -96,7 +100,9 @@ export async function listItems(db: D1Database, filters: ItemFilters = {}): Prom
     SELECT ${ITEM_COLUMNS}
     FROM items i LEFT JOIN loc_tree t ON t.id = i.location_id
     ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
-    ORDER BY i.name COLLATE NOCASE, i.id`;
+    ORDER BY i.name COLLATE NOCASE, i.id
+    ${filters.limit !== undefined || filters.offset ? 'LIMIT ? OFFSET ?' : ''}`;
+  if (filters.limit !== undefined || filters.offset) params.push(filters.limit ?? -1, filters.offset ?? 0);
 
   const { results } = await db
     .prepare(sql)
@@ -209,7 +215,9 @@ export async function createItem(db: D1Database, input: ItemCreate, lang: Langua
   await assertLocationExists(db, input.location_id);
 
   let { quantity, attributes } = input;
+  attributes = checkSpoolFields(input.item_type, attributes);
   attributes = await normalizeRanges(db, input.category, attributes);
+  await assertSpoolIdsFree(db, attributes);
   // Known category: its spelling and unit; an unknown one is created below without fields.
   const category = await lookupCategory(db, input.category);
   const categoryName = category?.name ?? input.category;
@@ -248,7 +256,12 @@ export async function createItem(db: D1Database, input: ItemCreate, lang: Langua
   const statements = category
     ? [insert]
     : [ensureCategoryStatement(db, categoryName, input.item_type, unit), insert];
-  const results = await db.batch<{ id: number }>(statements);
+  let results: D1Result<{ id: number }>[];
+  try {
+    results = await db.batch<{ id: number }>(statements);
+  } catch (err) {
+    throw await spoolConflictOr(db, err, attributes, null);
+  }
   const row = results.at(-1)?.results[0];
   if (!row) throw new Error('INSERT lieferte keine ID');
   return getItem(db, row.id);
@@ -267,6 +280,10 @@ export async function updateItem(db: D1Database, id: number, patch: ItemPatch): 
   let attributes = patch.attributes
     ? await normalizeRanges(db, patch.category ?? existing.category, patch.attributes)
     : existing.attributes;
+  // Spool fields: in their stored form, filament only (also when only the kind changes), unique.
+  if (patch.attributes || itemType !== existing.item_type)
+    attributes = checkSpoolFields(itemType, attributes);
+  if (patch.attributes) await assertSpoolIdsFree(db, attributes, id);
   let unit = patch.unit ?? existing.unit;
   let stockLevel = patch.stock_level !== undefined ? patch.stock_level : existing.stock_level;
 
@@ -312,7 +329,11 @@ export async function updateItem(db: D1Database, id: number, patch: ItemPatch): 
       nowIso(),
       id,
     );
-  await db.batch(ensureCategory ? [ensureCategory, update] : [update]);
+  try {
+    await db.batch(ensureCategory ? [ensureCategory, update] : [update]);
+  } catch (err) {
+    throw await spoolConflictOr(db, err, attributes, id);
+  }
   return getItem(db, id);
 }
 

@@ -23,8 +23,8 @@ they need it. Read the section of the area you change; keep it current in the sa
   import nothing from Hono, so that they stay usable outside HTTP (for an MCP server later, for example).
 - **Shared code:** `src/shared/` (zod schemas; printers, statuses, permissions, file rules and retention in
   `jobs.ts`; material catalogue and cost estimate in `filaments.ts`; formatting; `inventory/` with the schemas,
-  the category logic, the empty weights of spools, the filament calculation with the naming rule, and the price
-  calculation). It must use neither DOM nor Workers APIs. Permissions (`canViewJob`, `canEditJob`,
+  the category logic, the empty weights of spools, the filament calculation with the naming rule, the spool
+  fields with the default filament IDs, and the price calculation). It must use neither DOM nor Workers APIs. Permissions (`canViewJob`, `canEditJob`,
   `canDeleteJob`, `canCommentJob`) are the same in client and Worker.
 - **Frontend:** React + React Router (library mode) + TanStack Query + Tailwind 4 + lucide-react. Lists:
   `['jobs','mine']` (`GET /api/jobs`) and `['jobs','all']` (`GET /api/admin/jobs`, admins only), both refreshed
@@ -207,7 +207,8 @@ they need it. Read the section of the area you change; keep it current in the sa
     creates it without fields. “Filament” and “Sonstiges” are built in: they cannot be renamed or deleted, and
     “Sonstiges” stays the stored value in both languages. Filament categories always have `nenngewicht_g`,
     `leergewicht_g`, `bruttogewicht_g` (`FILAMENT_WEIGHT_KEYS`, in the code, not in the database, with labels in
-    the active language) and must not list them in `fields`. Renaming a category renames it in all its items;
+    the active language) and must not list them in `fields`; the same holds for the spool fields below, which no
+    category of either kind may list (`builtin_spool_field`). Renaming a category renames it in all its items;
     deleting one moves its items to “Sonstiges” (filament to “Filament”). Removed fields delete no values (they
     then show up as free attributes).
   - **Ranges:** the kind `range` (`src/shared/inventory/range.ts`, pure) stores a range as the canonical text
@@ -224,6 +225,21 @@ they need it. Read the section of the area you change; keep it current in the sa
     `src/shared/inventory/price.ts`.
   - **Empty weights of spools:** `src/shared/inventory/spools.ts` has estimates per manufacturer, as suggestions
     in the form only; weighing an empty spool is more accurate.
+  - **Spool fields** (AP-32, `src/shared/inventory/spoolFields.ts`): every filament has, fixed in the code like
+    the weights (`FILAMENT_SPOOL_KEYS`, labels in the active language), `nfc_uid` (UID of the spool's NFC tag:
+    upper-case hex without spaces, colons, dashes; 4, 7 or 10 bytes), `bambu_tray_uuid` (spool ID of an original
+    Bambu spool as the AMS reports it: 32 hex digits, upper case, not all zeros) and `tray_info_idx` (Bambu
+    filament ID such as `GFL99`; trimmed, case kept, 2–16 letters or digits). Stored in `attributes`; the Worker
+    normalises them on create, update and import (an empty value removes the key, an invalid one is a 400 with
+    `details`, parts cannot carry them). `nfc_uid` and `bambu_tray_uuid` are unique across all items: the Worker
+    answers 409 naming the holder (`services/inventory/spoolFields.ts`), and the partial unique indexes of
+    migration 0008 (`json_extract(attributes, '$.nfc_uid')`, the same for `bambu_tray_uuid`) catch two writes at
+    the same moment and serve the lookup `GET /api/admin/inventory/items/lookup`. `tray_info_idx` is stored only
+    when a person sets it; the derived field `filament_id` of every item is that value, otherwise the default of
+    the material (`DEFAULT_FILAMENT_IDS`, the generic Bambu profile, the source is named in the code), so it
+    follows a change of the material. The app neither reads nor writes tags and does not react to scans; that is
+    the bridge's touch panel. The UIDs never show on cards or labels; the detail shows them in their own section,
+    monospace and copyable.
   - **Photos:** the browser shrinks them to at most 800 px width as WebP (< 100 KB, JPEG as a fallback), then
     `PUT /api/admin/inventory/items/:id/image` stores them in `IMAGES` (`items/{id}/{uuid}.webp|jpg`, at most
     300 KB). Served only through the Worker; deleting an item deletes its photo.
@@ -237,7 +253,8 @@ they need it. Read the section of the area you change; keep it current in the sa
     `inventory` of this app's export or backup, or the export format of the former inventory app (≤ 1.0.0: three
     lists at the top level). It replaces the three tables in one D1 batch and merges nothing; it keeps IDs and
     timestamps; 409 unless `?replace=true` when there is data (untouched starter categories are no data); parents
-    before children; categories by name, with “Filament” and “Sonstiges” guaranteed; derived fields are ignored.
+    before children; categories by name, with “Filament” and “Sonstiges” guaranteed; derived fields are ignored;
+    spool fields are normalised as on create, and an NFC UID or Bambu spool ID twice in the file is a 409.
     Afterwards the AUTOINCREMENT counter of each table is at least 1000 above the highest imported ID
     (`sequences` in the file wins if higher, a counter is never lowered) – raised by inserting and deleting a
     placeholder row. Photos are not touched; `image_key` must have the form the app itself hands out
@@ -503,8 +520,10 @@ test/fixtures/          inventory-migrations/: the nine migrations of the former
   compartment; `categories(id, name UNIQUE NOCASE, item_type, unit, estimate, fields JSON, summary JSON,
   created_at, updated_at)`; `items(id, item_type 'part'|'filament', name, category, location_id → locations
   RESTRICT, quantity REAL, min_quantity, unit, image_key, notes, attributes JSON, created_at, updated_at,
-  stock_level, price)`. Column order as in the reference migrations (`test/fixtures/inventory-migrations/`). A
-  location can only be deleted when it has neither sub-locations nor items.
+  stock_level, price)`, with partial unique indexes on `json_extract(attributes, '$.nfc_uid')` and
+  `'$.bambu_tray_uuid'` (migration 0008). Column order as in the reference migrations
+  (`test/fixtures/inventory-migrations/`). A location can only be deleted when it has neither sub-locations nor
+  items.
 - Statuses: `queued` (waiting) → `printing` → `done` (ready for pickup) → `picked_up`, or `rejected` (the reason
   is the text of the status change in the history).
 - Permissions: owners change content and files and withdraw a job only while it is `queued`; after that the job
@@ -542,11 +561,12 @@ GET    /api/admin/storage   POST /api/admin/storage/purge   GET /api/admin/expor
 GET    /api/admin/backups   POST /api/admin/backups   GET /api/admin/backups/:name
 
 Inventory, reading (admins and people with inventory.part / inventory.filament, only those kinds):
-GET    /api/inventory/items?q=&type=&category=&location_id=&low=1    GET /api/inventory/items/:id
+GET    /api/inventory/items?q=&type=&category=&location_id=&low=1&limit=&offset=    GET /api/inventory/items/:id
 GET    /api/inventory/categories                                     GET /api/inventory/images/:key
 
 Inventory, admins only:
-GET    /api/admin/inventory/items?q=&type=&category=&location_id=&low=1    POST /api/admin/inventory/items
+GET    /api/admin/inventory/items?q=&type=&category=&location_id=&low=1&limit=&offset=    POST …/items
+GET    /api/admin/inventory/items/lookup?nfc_uid=|bambu_tray_uuid=   the spool of a tag (404 when none)
 GET/PATCH/DELETE /api/admin/inventory/items/:id
 POST   /api/admin/inventory/items/:id/adjust { delta }     atomic, never < 0
 POST   /api/admin/inventory/items/:id/weigh { bruttogewicht_g }             sets the net weight left

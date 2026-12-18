@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } 
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 import {
   DEFAULT_UNITS,
+  FILAMENT_BUILTIN_KEYS,
   FILAMENT_WEIGHT_KEYS,
   unitSuggestions,
   type CategoryIndex,
@@ -14,6 +15,7 @@ import { fillPercent, netWeight, numberAttribute } from '../../../shared/invento
 import { parseNumber } from '../../../shared/inventory/format';
 import { imageUrl } from '../../../shared/inventory/images';
 import { SPOOL_SIZES_G, pricePerKg, stockValue } from '../../../shared/inventory/price';
+import { FILAMENT_SPOOL_KEYS, defaultFilamentId } from '../../../shared/inventory/spoolFields';
 import { spoolsFor } from '../../../shared/inventory/spools';
 import type { Item, ItemType } from '../../../shared/inventory/schemas';
 import { ApiError, errorMessage } from '../../api/client';
@@ -266,6 +268,13 @@ function ItemForm({ mode, title, back, initial, original }: ItemFormProps) {
   const weightFields = template?.fields.filter(
     (f) => FILAMENT_WEIGHT_KEYS.includes(f.key) && f.key !== 'nenngewicht_g',
   );
+  const spoolFields = template?.fields.filter((f) => FILAMENT_SPOOL_KEYS.includes(f.key)) ?? [];
+  const derivedFilamentId = defaultFilamentId(liveAttributes.material);
+  const spoolHints: Record<string, string> = {
+    nfc_uid: t.itemForm.nfcUidHint,
+    bambu_tray_uuid: t.itemForm.trayUuidHint,
+    tray_info_idx: t.itemForm.filamentIdHint(derivedFilamentId),
+  };
 
   const priceInput = (label: string, hint: ReactNode) => (
     <FormField label={label} error={errors.price} hint={hint}>
@@ -342,14 +351,14 @@ function ItemForm({ mode, title, back, initial, original }: ItemFormProps) {
     }
   }
 
-  const properties = template && template.fields.some((f) => !FILAMENT_WEIGHT_KEYS.includes(f.key)) && (
+  const properties = template && template.fields.some((f) => !FILAMENT_BUILTIN_KEYS.includes(f.key)) && (
     <Section title={t.itemForm.properties(categoryName(template.name))}>
       <CategoryFields
         template={template}
         values={state.fields}
         errors={errors}
         onChange={setField}
-        exclude={isFilament ? FILAMENT_WEIGHT_KEYS : []}
+        exclude={isFilament ? FILAMENT_BUILTIN_KEYS : []}
         suggestions={suggestions}
       />
     </Section>
@@ -711,6 +720,38 @@ function ItemForm({ mode, title, back, initial, original }: ItemFormProps) {
                 </FormField>
               </>
             )}
+          </Section>
+        )}
+
+        {isFilament && spoolFields.length > 0 && (
+          <Section title={t.itemForm.spoolIds}>
+            <p className="muted -mt-2 text-sm">{t.itemForm.spoolIdsHint}</p>
+            <div className="grid items-start gap-4 sm:grid-cols-2">
+              {spoolFields.map((f) => (
+                <FormField
+                  key={f.key}
+                  label={f.label}
+                  error={errors[`fields.${f.key}`]}
+                  hint={spoolHints[f.key]}
+                  className={f.key === 'bambu_tray_uuid' ? 'sm:col-span-2' : undefined}
+                >
+                  {(field) => (
+                    <input
+                      {...field}
+                      className={cn('input font-mono', errors[`fields.${f.key}`] && 'input-invalid')}
+                      autoComplete="off"
+                      // Filament IDs of own presets are case-sensitive (`P4d64437`); UIDs are not.
+                      autoCapitalize={f.key === 'tray_info_idx' ? 'off' : 'characters'}
+                      spellCheck={false}
+                      maxLength={100}
+                      placeholder={f.key === 'tray_info_idx' ? (derivedFilamentId ?? undefined) : undefined}
+                      value={state.fields[f.key] ?? ''}
+                      onChange={(e) => setField(f.key, e.target.value)}
+                    />
+                  )}
+                </FormField>
+              ))}
+            </div>
           </Section>
         )}
 
