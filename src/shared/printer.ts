@@ -23,7 +23,7 @@ export type PrinterSource = (typeof PRINTER_SOURCES)[number];
 export const PLATE_STATES = ['clear', 'occupied', 'unknown'] as const;
 export type PlateState = (typeof PLATE_STATES)[number];
 
-/** Canonical build plate types from the bridge (`bonzai-backend`, `src/shared/plate.ts`). */
+/** Canonical build plate types from the bridge (`bruno-bridge`, `src/shared/plate.ts`). */
 export const PLATE_TYPES = [
   'cool_plate',
   'eng_plate',

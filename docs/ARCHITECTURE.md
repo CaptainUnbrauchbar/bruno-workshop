@@ -330,7 +330,7 @@ they need it. Read the section of the area you change; keep it current in the sa
   keeps every box in the middle of its label and scales more, off shifts the edge labels inward and scales less; the 70 × 36 mm sheet also knows that the outer 1 mm of its left and right
   column carries no label (`sideTrim`). The title shrinks until its longest word fits (`fitFontSize`), because browsers on Windows
   do not hyphenate German.
-- **Bridge (admins only):** the printer is reached through the bridge (`bonzai-backend` on the home server; umbrella
+- **Bridge (admins only):** the printer is reached through the bridge (`bruno-bridge` on the home server; umbrella
   repo, `docs/DECISIONS.md` E3). The admin's **browser calls it directly**; the Worker never proxies it and knows
   neither its address nor its token. Nothing in the app assumes Tailscale: the address is a setting. Under
   More › Printer (`BridgeSettings`) an admin enters the address and the admin token of the bridge
@@ -364,7 +364,7 @@ they need it. Read the section of the area you change; keep it current in the sa
   (clear / occupied / unknown, since when, type), firmware, USB stick and door when known, and a placeholder for the
   camera. Layout of the design “Konsole”: two columns on the desktop, one on the phone with the camera last until
   it shows a picture. **Contract:** `PrinterSnapshotSchema` in `src/shared/bridge.ts` mirrors `PrinterSnapshot` of
-  the bridge (`bonzai-backend`, `src/shared/printer.ts`) by hand; its fixed values (states, sources, plate
+  the bridge (`bruno-bridge`, `src/shared/printer.ts`) by hand; its fixed values (states, sources, plate
   states, colour pattern, `PRINTER_SNAPSHOT_VERSION`) are in the zod-free `src/shared/printer.ts`, which the
   client's guard imports. Every unknown value is `null` and shows as “unknown”, never as 0 (`client/lib/printer.ts`,
   DOM-free, makes the texts); unknown fields are ignored; a snapshot with another `schema_version` is not read at
@@ -609,7 +609,7 @@ GET    /api/admin/inventory/status                         row counts, ID counte
   `BottomSheet` renders through a portal below `<body>` and stops `submit` – otherwise the form of a sheet sits
   inside the form of the page, and the browser submits it natively (the page reloads, nothing is saved). Focus in
   a dialog through `data-autofocus` (React does not write `autoFocus` into the DOM).
-- **Design “Konsole” in OrcaSlicer's look** (`docs/DESIGN.md` in the umbrella repo `bye-bye-bambu`: colours, type,
+- **Design “Konsole” in OrcaSlicer's look** (`docs/DESIGN.md` in the umbrella repo `bruno`: colours, type,
   texts, building blocks, screens). Two faces from npm, imported in `main.tsx`: Inter
   (`@fontsource-variable/inter`, `font-sans`) for every text and control, JetBrains Mono
   (`@fontsource-variable/jetbrains-mono`, `font-mono`) only for figures, codes and the states; the service worker

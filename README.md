@@ -1,7 +1,7 @@
 # Print Queue
 
-[![CI](https://github.com/CaptainUnbrauchbar/printing-queue-app/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/CaptainUnbrauchbar/printing-queue-app/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/CaptainUnbrauchbar/printing-queue-app?label=Release)](https://github.com/CaptainUnbrauchbar/printing-queue-app/releases)
+[![CI](https://github.com/CaptainUnbrauchbar/bruno-workshop/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/CaptainUnbrauchbar/bruno-workshop/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/CaptainUnbrauchbar/bruno-workshop?label=Release)](https://github.com/CaptainUnbrauchbar/bruno-workshop/releases)
 [![Licence: MIT](https://img.shields.io/badge/Licence-MIT-blue.svg)](LICENSE)
 [![Node.js ≥ 24](https://img.shields.io/badge/Node.js-%E2%89%A5%2024-5fa04e?logo=nodedotjs&logoColor=white)](https://nodejs.org)
 [![Cloudflare Workers](https://img.shields.io/badge/Cloudflare-Workers-f38020?logo=cloudflare&logoColor=white)](https://developers.cloudflare.com/workers/)

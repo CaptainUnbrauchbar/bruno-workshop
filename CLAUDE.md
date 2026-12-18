@@ -2,7 +2,7 @@
 
 Mobile-first web app (UI in English and German): print jobs for a 3D printer and a paper printer, and for admins a
 workshop inventory (parts, filament spools, locations, QR labels). One Cloudflare Worker serves API + SPA; data in D1,
-files in R2. Submodule of `bye-bye-bambu` (`../`): its `CLAUDE.md` has the agent workflow (to-do list, worktrees in
+files in R2. Submodule of `bruno` (`../`): its `CLAUDE.md` has the agent workflow (to-do list, worktrees in
 `../.work/`).
 
 > **Status (2026-12-18):** v1.7.1 is live on Cloudflare (spool fields in the inventory: NFC tag UID, Bambu spool ID

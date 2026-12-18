@@ -7,7 +7,7 @@
 
 const KEY = 'bridge';
 
-/** The bridge refuses shorter tokens (bonzai-backend, src/config.ts). */
+/** The bridge refuses shorter tokens (bruno-bridge, src/config.ts). */
 export const BRIDGE_TOKEN_MIN = 32;
 
 export interface BridgeSettings {

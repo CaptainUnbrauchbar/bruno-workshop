@@ -1,4 +1,4 @@
-// What the app uses of the bridge's API (`bonzai-backend`, its contract is `GET /api/openapi.json` there): only the
+// What the app uses of the bridge's API (`bruno-bridge`, its contract is `GET /api/openapi.json` there): only the
 // shapes the client reads today, kept minimal on purpose. The bridge answers in snake_case JSON and every error as
 // `{ "error": { "code", "message", "details"? } }`, the message in the language of `Accept-Language`.
 //
@@ -6,7 +6,7 @@
 // client imports the types only (zod stays out of the bundle) and checks the answers with small guards
 // (client/api/bridge.ts); the tests check those guards against these schemas.
 //
-// The printer snapshot mirrors `PrinterSnapshot` of the bridge (bonzai-backend, src/shared/printer.ts): the app's own
+// The printer snapshot mirrors `PrinterSnapshot` of the bridge (bruno-bridge, src/shared/printer.ts): the app's own
 // copy, kept in step by hand (its fixed values are in ./printer.ts, which the client may import at run time). The
 // bridge raises `schema_version` with every change an existing reader could misread.
 

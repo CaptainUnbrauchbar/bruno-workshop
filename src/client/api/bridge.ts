@@ -1,4 +1,4 @@
-// Client for the bridge (`bonzai-backend` on the home server; umbrella repo, docs/DECISIONS.md E3). The admin's
+// Client for the bridge (`bruno-bridge` on the home server; umbrella repo, docs/DECISIONS.md E3). The admin's
 // browser calls it directly – never through the Worker – with the admin's bridge token from this device
 // (lib/bridge.ts). The bridge only answers pages whose origin is in its `APP_ORIGINS`.
 //

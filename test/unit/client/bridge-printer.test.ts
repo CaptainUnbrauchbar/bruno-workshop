@@ -28,7 +28,7 @@ import { DE, EN } from './messages';
 const SETTINGS = { url: 'https://bridge.example.net', token: 'test-token-'.padEnd(43, 'x') };
 const APP = 'https://queue.example.org';
 
-/** What the bridge's simulation sends while it prints (bonzai-backend, src/adapters/printer/simulation.ts). */
+/** What the bridge's simulation sends while it prints (bruno-bridge, src/adapters/printer/simulation.ts). */
 const PRINTING: PrinterSnapshot = {
   schema_version: 1,
   generated_at: '2026-12-16T14:03:00.000Z',
