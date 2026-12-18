@@ -6,11 +6,16 @@
 -- id and answers a repeat without a second effect. In these tables a "request" is a row of `jobs` (a friend's wish)
 -- and a "job" is a machine job of the bridge, known here only by its id there.
 --
--- Adds a column and four tables, changes and deletes no row.
+-- Adds two columns and four tables, changes and deletes no row.
 
 -- A token is `personal` (acts with the rights of its person, as every token so far) or `bridge` (the bridge's own:
 -- /api/bridge/* and the inventory calls the bridge makes, nothing else). Existing tokens stay personal.
 ALTER TABLE api_tokens ADD COLUMN kind TEXT NOT NULL DEFAULT 'personal' CHECK (kind IN ('personal', 'bridge'));
+
+-- A line in the history of a request that an event of the bridge wrote carries the id of that event; a line a
+-- person wrote has none. That tells a status change made by a person from one the machine reported, also after
+-- the person's account is gone: an event that happened before a person set the status must not redo it.
+ALTER TABLE job_events ADD COLUMN bridge_event_id TEXT;
 
 -- The inbox: every event the app has acted on, by the bridge's id. No foreign key to the request: the id must
 -- outlive the request, so that a repeat after its deletion is still a repeat.
@@ -44,8 +49,10 @@ CREATE TABLE bridge_jobs (
   state TEXT NOT NULL CHECK (state IN ('printing', 'completed', 'failed', 'cancelled')),
   -- The bridge's reason for a failed job.
   failure_reason TEXT,
-  -- What a person said at the plate confirmation.
+  -- What a person said at the plate confirmation, and when.
   outcome TEXT CHECK (outcome IN ('good', 'bad')),
+  outcome_at TEXT,
+  -- NULL: the app never saw this job start (it failed or was cancelled before it printed).
   started_at TEXT,
   ended_at TEXT,
   print_seconds INTEGER,

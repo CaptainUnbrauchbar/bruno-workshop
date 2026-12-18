@@ -96,7 +96,8 @@ export const BridgeEventSchema = z
       }),
     occurred_at: ChannelTimestampSchema,
     expires_at: z.unknown().optional().meta({
-      description: 'Timestamp or null. Required for a notice; null or left out for a job event',
+      description:
+        'Timestamp. Required for a notice; a job event never expires, and one sent with it is ignored',
     }),
     job: z
       .unknown()
@@ -147,10 +148,11 @@ const endFields = {
   energy: EnergySchema.nullable().optional(),
 };
 
+// A job event never expires. An `expires_at` that comes with one is dropped like any field the app does not know:
+// refusing it would park the event in the bridge's outbox for good.
 const jobEventBase = {
   id: ChannelIdSchema,
   occurred_at: ChannelTimestampSchema,
-  expires_at: z.null().optional(),
   job: LinkedJobSchema,
 };
 const noticeBase = {
@@ -165,7 +167,7 @@ export const TypedBridgeEventSchema = z.discriminatedUnion('type', [
   z.object({
     ...jobEventBase,
     type: z.literal('job_started'),
-    data: z.object({ estimated_seconds: secondsField }).optional(),
+    data: z.object({ estimated_seconds: secondsField }).nullable().optional(),
   }),
   z.object({ ...jobEventBase, type: z.literal('job_completed'), data: z.object(endFields) }),
   z.object({
@@ -187,7 +189,10 @@ export const TypedBridgeEventSchema = z.discriminatedUnion('type', [
   z.object({
     ...noticeBase,
     type: z.literal('print_finished'),
-    data: z.object({ name: z.string().max(255).nullable().optional() }).optional(),
+    data: z
+      .object({ name: z.string().max(255).nullable().optional() })
+      .nullable()
+      .optional(),
   }),
   z.object({
     ...noticeBase,
@@ -225,14 +230,21 @@ export const BridgeEventResultSchema = z
     duplicate: z.boolean().meta({
       description: 'The id was stored before: `result` is that of the first time, nothing happened now',
     }),
-    reason: z.string().optional().meta({
-      description: 'With `ignored`: `request_not_found`, `request_not_3d` or `request_closed`',
-    }),
+    reason: z
+      .string()
+      .optional()
+      .meta({
+        description:
+          'With `ignored`: `request_not_found`, `request_not_3d`, `request_closed` or `superseded` (a person ' +
+          'set the status of the request after the event happened)',
+      }),
     request: z
       .object({
         id: PositiveIdSchema,
         status: JobStatusSchema,
-        changed: z.boolean().meta({ description: 'This event changed the status' }),
+        changed: z.boolean().meta({
+          description: 'This event changed the status; a repeat says what the first time said',
+        }),
       })
       .optional()
       .meta({ description: 'With `applied`: the request afterwards' }),

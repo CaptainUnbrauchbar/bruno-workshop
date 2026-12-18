@@ -4,7 +4,19 @@ import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 import type { BridgeProgressResult, JobDetail } from '../../../src/shared/bridgeChannel';
 import type { ErrorResponse, JobList } from '../../../src/shared/schemas';
-import { asBridge, bridgeToken, call, count, jobEvent, json, loginAs, request, sendEvents } from './helpers';
+import {
+  asBridge,
+  bridgeToken,
+  call,
+  count,
+  jobEvent,
+  json,
+  loginAs,
+  minutesLater,
+  request,
+  sendEvents,
+  setByHand,
+} from './helpers';
 
 // Seed: request #2 belongs to Lea and waits; #3 belongs to Max.
 const REQUEST = 2;
@@ -144,6 +156,79 @@ describe('the progress of a request', () => {
     await store(token, snapshot({ job_id: 43, percent: 5, captured_at: '2026-12-18T17:00:00Z' }), 3);
     await sendEvents(token, [jobEvent('job_cancelled', 3, { open_jobs: 0 }, 43)]);
     expect((await request(3)).machine.progress).toMatchObject({ job_id: 43, state: 'cancelled' });
+  });
+
+  it('a start clears what was captured before it: a bridge with a new database is not stuck at “finished”', async () => {
+    const token = await bridgeToken();
+    const at = (minutes: number) => ({ at: minutesLater(minutes) });
+    // Job 41 of the request printed and finished.
+    await sendEvents(token, [
+      jobEvent('job_started', REQUEST, undefined, 41, at(0)),
+      jobEvent('job_completed', REQUEST, { open_jobs: 0 }, 41, at(90)),
+    ]);
+    await store(token, snapshot({ state: 'finished', percent: 100, captured_at: minutesLater(90) }));
+
+    // The bridge starts over with an empty database and counts its jobs from 1 again: the request is printed
+    // once more as a job with the same number. Its snapshots look late to the stored end …
+    const fresh = snapshot({ state: 'printing', percent: 3, captured_at: minutesLater(125) });
+    expect(await store(token, fresh)).toEqual({ stored: false, reason: 'ended' });
+    // … until the start of the job arrives: it clears the progress of the request.
+    const [started] = await sendEvents(token, [jobEvent('job_started', REQUEST, undefined, 41, at(120))]);
+    expect(started?.request).toEqual({ id: REQUEST, status: 'printing', changed: true });
+    expect((await request(REQUEST)).machine.progress).toBeNull();
+    expect(await store(token, fresh)).toEqual({ stored: true });
+    expect((await request(REQUEST)).machine.progress).toMatchObject({
+      job_id: 41,
+      state: 'printing',
+      percent: 3,
+    });
+  });
+
+  it('a start clears the progress of the job before, and keeps what belongs to the job that starts', async () => {
+    const token = await bridgeToken();
+    const at = (minutes: number) => ({ at: minutesLater(minutes) });
+    // The end of job 41 is what the request shows.
+    await store(token, snapshot({ state: 'failed', percent: 40, captured_at: minutesLater(30) }));
+    await sendEvents(token, [jobEvent('job_started', REQUEST, undefined, 42, at(60))]);
+    expect((await request(REQUEST)).machine.progress).toBeNull();
+
+    // A snapshot of the starting job that came before its event stays (the bridge prepares before it prints).
+    await store(
+      token,
+      snapshot({ job_id: 43, state: 'preparing', percent: 0, captured_at: minutesLater(99) }),
+    );
+    await sendEvents(token, [jobEvent('job_started', REQUEST, undefined, 43, at(100))]);
+    expect((await request(REQUEST)).machine.progress).toMatchObject({ job_id: 43, state: 'preparing' });
+
+    // A start that arrives late, after the print it reports: what was captured since stays, also the end.
+    await store(
+      token,
+      snapshot({ job_id: 44, state: 'finished', percent: 100, captured_at: minutesLater(200) }),
+    );
+    await sendEvents(token, [
+      jobEvent('job_started', REQUEST, undefined, 44, at(150)),
+      jobEvent('job_completed', REQUEST, { open_jobs: 0 }, 44, at(200)),
+    ]);
+    expect((await request(REQUEST)).machine.progress).toMatchObject({
+      job_id: 44,
+      state: 'finished',
+      percent: 100,
+    });
+    // Another request is never touched.
+    await store(token, snapshot({ job_id: 50, state: 'finished', captured_at: minutesLater(10) }), 3);
+    await sendEvents(token, [jobEvent('job_started', REQUEST, undefined, 45, at(300))]);
+    expect((await request(3)).machine.progress).toMatchObject({ job_id: 50, state: 'finished' });
+  });
+
+  it('an event a person has superseded still keeps the progress right', async () => {
+    const token = await bridgeToken();
+    await store(token, snapshot({ percent: 97, captured_at: minutesLater(40) }));
+    await setByHand(REQUEST, 'done', minutesLater(60));
+    const [late] = await sendEvents(token, [
+      jobEvent('job_completed', REQUEST, { open_jobs: 0 }, 41, { at: minutesLater(45) }),
+    ]);
+    expect(late).toMatchObject({ result: 'ignored', reason: 'superseded' });
+    expect((await request(REQUEST)).machine.progress).toMatchObject({ state: 'finished', percent: 97 });
   });
 
   it('goes stale by the clock of the app; the end of a job never does', async () => {

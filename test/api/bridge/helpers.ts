@@ -46,20 +46,53 @@ export interface EventInput {
   data?: unknown;
 }
 
+/** The time the events of the tests happen at unless they say another: the day of the seed, long before now. */
+export const EVENT_TIME = '2026-12-18T14:03:00Z';
+/** A time `minutes` after it. */
+export const minutesLater = (minutes: number) =>
+  new Date(Date.parse(EVENT_TIME) + minutes * 60_000).toISOString().replace('.000Z', 'Z');
+
 /** An event of job `jobId` for request `requestId`, as the bridge writes it. */
 export function jobEvent(
   type: string,
   requestId: number,
   data?: Record<string, unknown>,
   jobId = 41,
+  more: { plate?: number; filename?: string; at?: string } = {},
 ): Required<Pick<EventInput, 'id' | 'type' | 'occurred_at'>> & EventInput {
   return {
     id: uuid(),
     type,
-    occurred_at: '2026-12-18T14:03:00Z',
-    job: { id: jobId, request_id: requestId, filename: 'bracket.gcode.3mf', plate: 1 },
+    occurred_at: more.at ?? EVENT_TIME,
+    job: {
+      id: jobId,
+      request_id: requestId,
+      filename: more.filename ?? 'bracket.gcode.3mf',
+      plate: more.plate ?? 1,
+    },
     ...(data ? { data } : {}),
   };
+}
+
+/**
+ * A person (the admin) sets the status of a request, at the time the test names: the line of the history is
+ * moved there, as if the person had done it then.
+ */
+export async function setByHand(requestId: number, status: string, at: string): Promise<void> {
+  const res = await call(`/api/admin/jobs/${requestId}`, {
+    method: 'PATCH',
+    cookie: await loginAs('admin'),
+    body: { status },
+  });
+  expect(res.status, `status ${status} by hand`).toBe(200);
+  const line = await env.DB.prepare(
+    `UPDATE job_events SET created_at = ?
+     WHERE id = (SELECT max(id) FROM job_events WHERE job_id = ? AND kind = 'status')
+     RETURNING status, bridge_event_id`,
+  )
+    .bind(at, requestId)
+    .first<{ status: string; bridge_event_id: string | null }>();
+  expect(line).toEqual({ status, bridge_event_id: null });
 }
 
 export async function sendEvents(token: string, events: EventInput[]): Promise<BridgeEventResult[]> {

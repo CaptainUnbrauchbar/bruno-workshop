@@ -59,8 +59,16 @@ export function isBridgeEventType(type: string): type is BridgeEventType {
 export const EVENT_RESULTS = ['applied', 'recorded', 'ignored', 'expired', 'unsupported'] as const;
 export type EventResult = (typeof EVENT_RESULTS)[number];
 
-/** Why an event was understood and had no effect. */
-export const IGNORE_REASONS = ['request_not_found', 'request_not_3d', 'request_closed'] as const;
+/**
+ * Why an event was understood and had no effect on its request. `superseded`: a person set the status of the
+ * request after the event happened on the machine (a late event must not redo what a person decided).
+ */
+export const IGNORE_REASONS = [
+  'request_not_found',
+  'request_not_3d',
+  'request_closed',
+  'superseded',
+] as const;
 export type IgnoreReason = (typeof IGNORE_REASONS)[number];
 
 export const PRINT_OUTCOMES = ['good', 'bad'] as const;
@@ -123,7 +131,7 @@ export type FailedJobPolicy = 'requeue' | 'keep';
 export const FAILED_JOB_POLICY: FailedJobPolicy = 'requeue';
 
 /** The lines the app writes into the history of a request; the texts are in the API catalogs (`bridge.history`). */
-export type HistoryLine = 'job_failed' | 'job_cancelled' | 'outcome_bad' | 'job_removed';
+export type HistoryLine = 'job_failed' | 'job_cancelled' | 'outcome_bad' | 'job_removed' | 'plate_missing';
 
 /** The facts of a job event the rule needs. */
 export type JobEventFacts =
@@ -131,9 +139,30 @@ export type JobEventFacts =
   | { type: 'job_completed' | 'job_failed' | 'job_cancelled' | 'job_removed'; openJobs: number }
   | { type: 'job_outcome'; outcome: PrintOutcome };
 
+/** What the app knows about the request and the job when the event arrives. */
+export interface RequestContext {
+  /**
+   * A person set the status of the request after the event happened: the event is older than the last status change
+   * that no event made.
+   */
+  setByHandSince: boolean;
+  /** The app saw this job start: a job that never printed does not re-queue a request. */
+  sawStart: boolean;
+  /** A job of the request has completed and was not called bad. */
+  hasCompletedJob: boolean;
+  /**
+   * A plate of the request printed and gave no good part (failed, cancelled, called bad), and no job of the same
+   * file and plate has completed since – not counting the job of this event when it completes now.
+   */
+  plateMissing: boolean;
+}
+
 export interface RequestDecision {
-  /** The request is picked up or rejected: no event changes it. */
-  closed: boolean;
+  /**
+   * The event changes nothing: the request is picked up or rejected (`request_closed`), or a person set its status
+   * after the event happened (`superseded`). `null`: the rule ran.
+   */
+  ignore: Extract<IgnoreReason, 'request_closed' | 'superseded'> | null;
   /** The status of the request afterwards (its present one when nothing changes). */
   status: JobStatus;
   /** A line to write into the history with it; `null` for a plain status change or none. */
@@ -141,42 +170,49 @@ export interface RequestDecision {
 }
 
 /**
- * The rule of the contract (section 4.2). `status` is the request's present status; `hasCompletedJob` says whether a
- * job of it has completed and was not called bad (only `job_removed` asks). Who says that a request is complete: the
- * bridge, with `openJobs` (the other jobs of the request that are queued or running there) – the app never counts
- * jobs to decide, because a job that has not started is invisible to it.
+ * The rule of the contract (section 4.2). `status` is the request's present status. Who says that a request is
+ * complete: the bridge, with `openJobs` (the other jobs of the request that are queued or running there) – the app
+ * never counts jobs to decide that, because a job that has not started is invisible to it. What the app adds from
+ * its own record (`context`): it holds `done` back while a plate that failed has not been printed again.
  */
 export function decideRequest(
   status: JobStatus,
   event: JobEventFacts,
-  hasCompletedJob: boolean,
+  context: RequestContext,
   policy: FailedJobPolicy = FAILED_JOB_POLICY,
 ): RequestDecision {
-  if (!isOpenStatus(status)) return { closed: true, status, line: null };
-  const stay: RequestDecision = { closed: false, status, line: null };
+  if (!isOpenStatus(status)) return { ignore: 'request_closed', status, line: null };
+  if (context.setByHandSince) return { ignore: 'superseded', status, line: null };
+  const stay: RequestDecision = { ignore: null, status, line: null };
   // A request that already has the status stays as it is: no second line in its history.
   const change = (next: JobStatus, line: HistoryLine | null = null): RequestDecision =>
-    next === status ? stay : { closed: false, status: next, line };
-  // A job that gave no good part. Nothing to say for a request that is still waiting: its job never printed.
+    next === status ? stay : { ignore: null, status: next, line };
+  // A job that gave no good part. Nothing to say for a request that is waiting anyway.
   const noGoodPart = (line: HistoryLine): RequestDecision => {
     if (status === 'queued') return stay;
-    return policy === 'requeue' ? change('queued', line) : { closed: false, status, line };
+    return policy === 'requeue' ? change('queued', line) : { ignore: null, status, line };
+  };
+  // Nothing is queued or running for the request any more: complete, unless a plate of it is still missing.
+  const complete = (): RequestDecision => {
+    if (!context.plateMissing) return change('done');
+    return policy === 'requeue' ? change('queued', 'plate_missing') : change('printing');
   };
 
   switch (event.type) {
     case 'job_started':
       return change('printing');
     case 'job_completed':
-      return change(event.openJobs === 0 ? 'done' : 'printing');
+      return event.openJobs === 0 ? complete() : change('printing');
     case 'job_failed':
-      return noGoodPart('job_failed');
+      // A job that never printed (a failed upload or start, cancelled before the print) took nothing away.
+      return context.sawStart ? noGoodPart('job_failed') : stay;
     case 'job_cancelled':
-      return noGoodPart('job_cancelled');
+      return context.sawStart ? noGoodPart('job_cancelled') : stay;
     case 'job_outcome':
       return event.outcome === 'bad' ? noGoodPart('outcome_bad') : stay;
     case 'job_removed':
       // The last job that was still to come is gone: the request is complete if something of it was printed.
       if (status !== 'printing' || event.openJobs > 0) return stay;
-      return hasCompletedJob ? change('done') : change('queued', 'job_removed');
+      return context.hasCompletedJob ? complete() : change('queued', 'job_removed');
   }
 }

@@ -45,6 +45,7 @@ interface StoredEvent {
   result: 'applied' | 'recorded' | 'ignored';
   reason: string | null;
   request_id: number | null;
+  status_before: string | null;
   status_after: string | null;
 }
 
@@ -61,7 +62,14 @@ function repeatOf(stored: StoredEvent): BridgeEventResult {
     duplicate: true,
     ...(stored.reason ? { reason: stored.reason } : {}),
     ...(stored.result === 'applied' && stored.request_id !== null && isJobStatus(stored.status_after)
-      ? { request: { id: stored.request_id, status: stored.status_after, changed: false } }
+      ? {
+          request: {
+            id: stored.request_id,
+            status: stored.status_after,
+            // As the first time: whether the event changed the status then, not whether it does now.
+            changed: stored.status_before !== stored.status_after,
+          },
+        }
       : {}),
   };
 }
@@ -69,7 +77,7 @@ function repeatOf(stored: StoredEvent): BridgeEventResult {
 async function findStored(db: D1Database, ids: string[]): Promise<Map<string, StoredEvent>> {
   const { results } = await db
     .prepare(
-      `SELECT id, result, reason, request_id, status_after FROM bridge_events
+      `SELECT id, result, reason, request_id, status_before, status_after FROM bridge_events
        WHERE id IN (SELECT value FROM json_each(?))`,
     )
     .bind(JSON.stringify(ids))
@@ -121,7 +129,11 @@ interface RequestRow {
   status: JobStatus;
   title: string;
   language: string | null;
-  completed_jobs: number;
+  /** The last status change a person made (a line of the history that no event wrote); `null`: none. */
+  set_by_hand_at: string | null;
+  saw_start: number;
+  has_completed: number;
+  plate_missing: number;
 }
 
 function factsOf(event: BridgeJobEvent): JobEventFacts {
@@ -158,7 +170,8 @@ function machineJobStatement(
            VALUES (?, ?, ?, ?, 'printing', ?, ?)
            ON CONFLICT (request_id, job_id) DO UPDATE SET
              filename = excluded.filename, plate = excluded.plate, state = 'printing', failure_reason = NULL,
-             outcome = NULL, started_at = excluded.started_at, ended_at = NULL, print_seconds = NULL,
+             outcome = NULL, outcome_at = NULL, started_at = excluded.started_at, ended_at = NULL,
+             print_seconds = NULL,
              energy_wh = NULL, energy_cost_eur = NULL, energy_eur_per_kwh = NULL,
              updated_at = excluded.updated_at`,
         )
@@ -195,12 +208,12 @@ function machineJobStatement(
       // An outcome is only asked about a print that ended; a job the app never heard of counts as completed.
       return db
         .prepare(
-          `INSERT INTO bridge_jobs (request_id, job_id, filename, plate, state, outcome, updated_at)
-           VALUES (?, ?, ?, ?, 'completed', ?, ?)
+          `INSERT INTO bridge_jobs (request_id, job_id, filename, plate, state, outcome, outcome_at, updated_at)
+           VALUES (?, ?, ?, ?, 'completed', ?, ?, ?)
            ON CONFLICT (request_id, job_id) DO UPDATE SET
-             outcome = excluded.outcome, updated_at = excluded.updated_at`,
+             outcome = excluded.outcome, outcome_at = excluded.outcome_at, updated_at = excluded.updated_at`,
         )
-        .bind(...key, event.data.outcome, now);
+        .bind(...key, event.data.outcome, at, now);
     case 'job_removed':
       return null;
   }
@@ -235,9 +248,13 @@ function statusStatement(
     .bind(after, after, after, at, after, at, now, now, requestId, before);
 }
 
-/** The line in the history, by nobody (`user_id` NULL: the machine). Only if the request has the status meant. */
+/**
+ * The line in the history, by nobody (`user_id` NULL) and with the id of the event that wrote it: that id tells a
+ * status change the machine reported from one a person made. Only if the request has the status meant.
+ */
 function historyStatement(
   db: D1Database,
+  eventId: string,
   requestId: number,
   status: JobStatus,
   body: string | null,
@@ -245,63 +262,42 @@ function historyStatement(
 ): D1PreparedStatement {
   return db
     .prepare(
-      `INSERT INTO job_events (job_id, user_id, kind, status, body, created_at)
-       SELECT ?, NULL, 'status', ?, ?, ? WHERE EXISTS (SELECT 1 FROM jobs WHERE id = ? AND status = ?)`,
+      `INSERT INTO job_events (job_id, user_id, kind, status, body, created_at, bridge_event_id)
+       SELECT ?, NULL, 'status', ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM jobs WHERE id = ? AND status = ?)`,
     )
-    .bind(requestId, status, body, now, requestId, status);
+    .bind(requestId, status, body, now, eventId, requestId, status);
 }
 
-interface Applied {
-  result: BridgeEventResult;
-  stored: StoredEvent;
-  /** The request as it is now, when the event changed its status. */
-  change: { request: RequestRow; before: JobStatus; after: JobStatus; body: string | null } | null;
-}
-
-async function applyJobEvent(
+/**
+ * What an event says about the machine, kept whatever becomes of the request: the job itself, and its progress –
+ * ended with the job, and cleared when a job starts. A start removes what was captured before it: the progress of
+ * another job, and the end of an earlier run of this one (a job that is run again, or the job with this id of a
+ * bridge that counts its jobs anew), which would otherwise refuse every snapshot of the new print as late. A
+ * snapshot of the starting job itself stays, and so does everything captured after the start: the event may arrive
+ * long after the print it reports.
+ */
+function machineStatements(
   db: D1Database,
   event: BridgeJobEvent,
-  now: Date,
-  policy: FailedJobPolicy,
-): Promise<Applied> {
-  const stamp = nowIso(now);
-  const requestId = event.job.request_id;
-  const request = await db
-    .prepare(
-      `SELECT j.id, j.user_id, j.printer, j.status, j.title, u.language,
-              (SELECT count(*) FROM bridge_jobs b
-               WHERE b.request_id = j.id AND b.state = 'completed' AND coalesce(b.outcome, 'good') <> 'bad'
-              ) AS completed_jobs
-       FROM jobs j JOIN users u ON u.id = j.user_id WHERE j.id = ?`,
-    )
-    .bind(requestId)
-    .first<RequestRow>();
-
-  const ignore = async (reason: IgnoreReason): Promise<Applied> => {
-    await inboxStatement(db, event, stamp, { result: 'ignored', reason }).run();
-    return {
-      result: { id: event.id, result: 'ignored', duplicate: false, reason },
-      stored: { id: event.id, result: 'ignored', reason, request_id: requestId, status_after: null },
-      change: null,
-    };
-  };
-  if (!request) return ignore('request_not_found');
-  if (request.printer !== '3d') return ignore('request_not_3d');
-  const decision = decideRequest(request.status, factsOf(event), request.completed_jobs > 0, policy);
-  if (decision.closed) return ignore('request_closed');
-
-  const before = request.status;
-  const lang = isLanguage(request.language) ? request.language : DEFAULT_LANGUAGE;
-  const body = decision.line ? API_MESSAGES[lang].bridge.history[decision.line] : null;
-  // The machine's time, but never ahead of the app's clock.
-  const occurred = channelTime(event.occurred_at);
-  const at = occurred > stamp ? stamp : occurred;
-
-  const statements: D1PreparedStatement[] = [
-    inboxStatement(db, event, stamp, { result: 'applied', before, after: decision.status }),
-  ];
-  const machineJob = machineJobStatement(db, event, at, stamp);
+  at: string,
+  now: string,
+): D1PreparedStatement[] {
+  const statements: D1PreparedStatement[] = [];
+  const machineJob = machineJobStatement(db, event, at, now);
   if (machineJob) statements.push(machineJob);
+  const requestId = event.job.request_id;
+  if (event.type === 'job_started') {
+    statements.push(
+      db
+        .prepare(
+          `DELETE FROM bridge_progress
+           WHERE request_id = ? AND captured_at < ?
+             AND (job_id <> ? OR state IN ('finished', 'failed', 'cancelled'))`,
+        )
+        // Both times are the bridge's: its own clock orders them, not the app's.
+        .bind(requestId, channelTime(event.occurred_at), event.job.id),
+    );
+  }
   const ended = event.type === 'job_completed' ? 'finished' : (END_STATES[event.type] ?? null);
   if (ended) {
     // The end of the job is the end of its progress, also when its last snapshot never arrived.
@@ -311,19 +307,145 @@ async function applyJobEvent(
           `UPDATE bridge_progress SET state = ?, received_at = ?
            WHERE request_id = ? AND job_id = ? AND state NOT IN ('finished', 'failed', 'cancelled')`,
         )
-        .bind(ended, stamp, requestId, event.job.id),
+        .bind(ended, now, requestId, event.job.id),
     );
   }
+  return statements;
+}
+
+interface Applied {
+  result: BridgeEventResult;
+  stored: StoredEvent;
+  /** The request as it is now, when the event changed its status. */
+  change: { request: RequestRow; before: JobStatus; after: JobStatus; body: string | null } | null;
+}
+
+// When job `f` gave no good part: the moment it was called bad, otherwise its end.
+const LOST_AT = `coalesce(CASE WHEN f.outcome = 'bad' THEN f.outcome_at END, f.ended_at, f.updated_at)`;
+
+/**
+ * The request of a job event with what the rule asks of the app's own record (?1 the request, ?2 the job, ?3
+ * whether the job completes now, ?4 and ?5 its file and plate).
+ *
+ * `set_by_hand_at`: the last status change a person made – a status line of the history that no event wrote.
+ * `plate_missing`: a job of the request printed and gave no good part (it failed or was cancelled after its start,
+ * or was called bad), no job of the same file and plate has completed since, and no person has set the status
+ * since – a person who does has decided what the request is. The job that completes now is the reprint of its own
+ * file and plate.
+ */
+const REQUEST_SQL = `
+  WITH hand AS (
+    SELECT max(created_at) AS at FROM job_events
+    WHERE job_id = ?1 AND kind = 'status' AND bridge_event_id IS NULL
+  )
+  SELECT j.id, j.user_id, j.printer, j.status, j.title, u.language, hand.at AS set_by_hand_at,
+         EXISTS (SELECT 1 FROM bridge_jobs b
+                 WHERE b.request_id = j.id AND b.job_id = ?2 AND b.started_at IS NOT NULL) AS saw_start,
+         EXISTS (SELECT 1 FROM bridge_jobs b
+                 WHERE b.request_id = j.id AND b.state = 'completed'
+                   AND coalesce(b.outcome, 'good') <> 'bad') AS has_completed,
+         EXISTS (SELECT 1 FROM bridge_jobs f
+                 WHERE f.request_id = j.id AND f.job_id <> ?2
+                   AND ((f.state IN ('failed', 'cancelled') AND f.started_at IS NOT NULL) OR f.outcome = 'bad')
+                   AND (hand.at IS NULL OR ${LOST_AT} >= hand.at)
+                   AND NOT (?3 = 1 AND f.filename IS ?4 AND f.plate IS ?5)
+                   AND NOT EXISTS (
+                     SELECT 1 FROM bridge_jobs c
+                     WHERE c.request_id = f.request_id AND c.job_id <> f.job_id
+                       AND c.state = 'completed' AND coalesce(c.outcome, 'good') <> 'bad'
+                       AND c.filename IS f.filename AND c.plate IS f.plate
+                       AND coalesce(c.ended_at, c.updated_at) >= ${LOST_AT})
+                ) AS plate_missing
+  FROM jobs j JOIN users u ON u.id = j.user_id, hand
+  WHERE j.id = ?1`;
+
+async function applyJobEvent(
+  db: D1Database,
+  event: BridgeJobEvent,
+  now: Date,
+  policy: FailedJobPolicy,
+): Promise<Applied> {
+  const stamp = nowIso(now);
+  const { job } = event;
+  const requestId = job.request_id;
+  // The machine's time, but never ahead of the app's clock.
+  const occurred = channelTime(event.occurred_at);
+  const at = occurred > stamp ? stamp : occurred;
+  const completes = event.type === 'job_completed' ? 1 : 0;
+  const request = await db
+    .prepare(REQUEST_SQL)
+    .bind(requestId, job.id, completes, job.filename, job.plate)
+    .first<RequestRow>();
+
+  const ignored = (reason: IgnoreReason): Applied => ({
+    result: { id: event.id, result: 'ignored', duplicate: false, reason },
+    stored: {
+      id: event.id,
+      result: 'ignored',
+      reason,
+      request_id: requestId,
+      status_before: null,
+      status_after: null,
+    },
+    change: null,
+  });
+  if (!request || request.printer !== '3d') {
+    const reason = request ? 'request_not_3d' : 'request_not_found';
+    await inboxStatement(db, event, stamp, { result: 'ignored', reason }).run();
+    return ignored(reason);
+  }
+  const decision = decideRequest(
+    request.status,
+    factsOf(event),
+    {
+      setByHandSince: request.set_by_hand_at !== null && occurred < request.set_by_hand_at,
+      sawStart: request.saw_start === 1,
+      hasCompletedJob: request.has_completed === 1,
+      plateMissing: request.plate_missing === 1,
+    },
+    policy,
+  );
+  if (decision.ignore === 'request_closed') {
+    await inboxStatement(db, event, stamp, { result: 'ignored', reason: decision.ignore }).run();
+    return ignored(decision.ignore);
+  }
+  if (decision.ignore === 'superseded') {
+    // A person set the status after this happened: the request stays theirs. What the event says about the
+    // machine is kept all the same.
+    await db.batch([
+      inboxStatement(db, event, stamp, { result: 'ignored', reason: decision.ignore }),
+      ...machineStatements(db, event, at, stamp),
+    ]);
+    return ignored(decision.ignore);
+  }
+
+  const before = request.status;
+  const lang = isLanguage(request.language) ? request.language : DEFAULT_LANGUAGE;
+  const body = decision.line ? API_MESSAGES[lang].bridge.history[decision.line] : null;
+  const statements: D1PreparedStatement[] = [
+    inboxStatement(db, event, stamp, { result: 'applied', before, after: decision.status }),
+    ...machineStatements(db, event, at, stamp),
+  ];
   if (decision.status !== before) {
     statements.push(statusStatement(db, requestId, before, decision.status, at, stamp));
   }
   if (decision.status !== before || body !== null) {
-    statements.push(historyStatement(db, requestId, decision.status, body, stamp));
+    statements.push(historyStatement(db, event.id, requestId, decision.status, body, stamp));
   }
-  statements.push(db.prepare('SELECT status FROM jobs WHERE id = ?').bind(requestId));
+  // An admin who changed the status in the same moment wins: the request then has neither status, and the inbox
+  // row says what a repeat is to be told – this event changed nothing.
+  statements.push(
+    db
+      .prepare(
+        `UPDATE bridge_events SET status_before = j.status, status_after = j.status
+         FROM (SELECT status FROM jobs WHERE id = ?) AS j
+         WHERE bridge_events.id = ? AND j.status <> ?`,
+      )
+      .bind(requestId, event.id, decision.status),
+    db.prepare('SELECT status FROM jobs WHERE id = ?').bind(requestId),
+  );
 
   const batch = await db.batch<{ status: JobStatus }>(statements);
-  // An admin who changed the status in the same moment wins: the request then has neither status.
   const after = batch.at(-1)?.results[0]?.status ?? decision.status;
   const changed = after !== before && after === decision.status;
   return {
@@ -333,7 +455,14 @@ async function applyJobEvent(
       duplicate: false,
       request: { id: requestId, status: after, changed },
     },
-    stored: { id: event.id, result: 'applied', reason: null, request_id: requestId, status_after: after },
+    stored: {
+      id: event.id,
+      result: 'applied',
+      reason: null,
+      request_id: requestId,
+      status_before: changed ? before : after,
+      status_after: after,
+    },
     change: changed ? { request, before, after, body } : null,
   };
 }
@@ -349,6 +478,7 @@ async function recordNotice(db: D1Database, event: BridgeNotice, now: Date): Pro
     result: 'recorded',
     reason: null,
     request_id: event.job?.request_id ?? null,
+    status_before: null,
     status_after: null,
   };
 }
@@ -436,7 +566,8 @@ export async function receiveEvents(
       continue;
     }
     const { event } = entry;
-    if (event.expires_at && Date.parse(event.expires_at) <= now.getTime()) {
+    // Only a notice has a time to live; a job event is taken however late it comes.
+    if (!isJobEvent(event) && Date.parse(event.expires_at) <= now.getTime()) {
       answer(id, 'expired');
       continue;
     }
