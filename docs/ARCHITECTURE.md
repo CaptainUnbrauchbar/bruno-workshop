@@ -606,7 +606,20 @@ they need it. Read the section of the area you change; keep it current in the sa
   card shows `[aus]` and only what the bridge saw last – out of reach it keeps the last job (name, progress) with
   the state `unknown` (`lastKnownText`: “Zuletzt: bracket · 82 %, 22:25”) –, without figures, bar or controls. The
   navigation entry then shows a quiet “off” instead of the alarm of a printer out of reach (`navPrinter`; the plug
-  read from the query cache without polling of its own, only an answer of the last 60 s, `freshPlugForNav`). **Print queue & plate clearance (AP-26, `plate-type-in-app`):** a second tab
+  read from the query cache without polling of its own, only an answer of the last 60 s, `freshPlugForNav`).
+  **Power off after the print** (owner 2026-12-19: never an automatic off by idle time, a switch per job instead):
+  the bridge keeps `power_off_after` on the job and switches the plug off once a job that has it ends `COMPLETED` and
+  the nozzle has cooled down – not while another released job follows. The app shows the switch
+  (`components/printer/PowerOffAfterSwitch.tsx`, rules in `client/lib/powerOffAfter.ts`, DOM-free and tested) only
+  with a plug (`configured`) and on a bridge whose jobs carry the field (an older one: no switch), for a job that has
+  not ended (`powerOffAfterOffered`): on every queued and the active job card and in the status block beside the
+  controls while the printer works (the queue read for it every 30 s then, `useBridgeActiveJob`; a print that did not
+  come from the queue has none), each change at once by `PUT /api/jobs/{id}/power-off-after` (`{ "value": … }`, also
+  while it prints; 409 for an ended job, as a toast with the bridge's text); and in the plate sheet with the picked
+  job, off unless the job had it on, sent with its release (`power_off_after` in the release body, only when the switch
+  was shown – the bridge's body is strict; `releasePowerOffAfter`), or live for the released job that starts next.
+  Under the switch: “Switches off once the nozzle has cooled down.”, and while it is on and another job is released
+  to follow, “Skipped while another job is released to follow.” (`otherJobReleased`). **Print queue & plate clearance (AP-26, `plate-type-in-app`):** a second tab
   “Print queue” (`/admin/printer?tab=queue`, `components/printer/BridgeQueueView.tsx`, `BridgePlateCard.tsx`,
   `BridgeJobCard.tsx`, `BridgeThumbnail.tsx`; pure helpers in `client/lib/bridgeQueue.ts`) shows the bridge's
   machine queue (`GET /api/queue`, polled every 3 s while visible by `useBridgeQueue`, stopped when hidden,
@@ -657,7 +670,8 @@ they need it. Read the section of the area you change; keep it current in the sa
   job into the queue at once (`withJob` in the mutation's `onError`, a poll on its way is cancelled): new chips,
   warnings and value; the card shows the bridge's message as its note (until the next action on it), and releasing
   again sends the new value. A 409 with `preflight.<code>` details stays the blocked case, any other refusal a toast.
-  A job without the field (an older bridge): a release without a body, as before. The chips draw “file colour →
+  A job without the field (an older bridge): a release without a body, as before; the switch “power off after the
+  print” goes into the same body (`power_off_after`, see the smart plug). The chips draw “file colour →
   slot colour” when the result keeps what the mapped slot held (`preflight_result.filaments`: `target_color_hex`, and
   `target_material` only when it differs from the file's; `filamentTargetView`), in the existing chip and swatch.
   **Upload into the
@@ -1053,7 +1067,8 @@ src/client/             main.tsx, App.tsx (routes), index.css (Tailwind componen
                         requestProgress (the live progress of a request: states,
                         freshness, polling), bridge (settings of the bridge), printer (texts and polling of the
                         printer view), printerCamera (the camera's connection), slots (the spools in the AMS
-                        slots), plug (the smart plug), hold (hold to act), inventory/: search, itemForm,
+                        slots), plug (the smart plug), powerOffAfter (a job's off after the print),
+                        hold (hold to act), inventory/: search, itemForm,
                         categoryForm, categoryName, attributes, locations, scan, labels, labelContent,
                         routes, importPreview, photo, slotBadges + useSpoolSlots (the slot of a spool),
                         usage (the texts of a booking, the spools to offer),

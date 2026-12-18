@@ -5,7 +5,8 @@
 // as unknown, never as 0. Each slot carries the spool of the app assigned to it (AP-33) and opens the slot sheet
 // (assign, link, remove); slot values that are not the printer's now are greyed, with why and since when. The smart
 // plug (AP-44, PlugCard.tsx) is the last card; while it is off, "Switch on" stands where the camera would be and
-// the job card shows only the last known state.
+// the job card shows only the last known state. While a job of the queue is at work, its switch "power off after
+// the print" stands with the controls.
 
 import { AlertTriangle, DoorClosed, DoorOpen, History, LoaderCircle, Usb } from 'lucide-react';
 import { useState, type CSSProperties, type ReactNode } from 'react';
@@ -21,7 +22,7 @@ import type {
 } from '../../../shared/bridge';
 import { EXTERNAL_SLOT } from '../../../shared/printer';
 import { describeBridgeError, type SlotAddress } from '../../api/bridge';
-import { useBridgePrinterActions } from '../../api/bridgeQueries';
+import { useBridgeActiveJob, useBridgePrinterActions } from '../../api/bridgeQueries';
 import { useLanguage, useT } from '../../i18n';
 import type { BridgeSettings } from '../../lib/bridge';
 import { bridgeActionErrorMessage, plateTypeLabel } from '../../lib/bridgeQueue';
@@ -47,6 +48,7 @@ import {
   type Tone,
 } from '../../lib/printer';
 import { lastKnownText, printerPoweredOff } from '../../lib/plug';
+import { powerOffAfterOffered } from '../../lib/powerOffAfter';
 import { findSlot, slotLabel, slotsAvailable, staleSlotsText } from '../../lib/slots';
 import { toast } from '../../lib/toast';
 import { ConfirmDialog } from '../ConfirmDialog';
@@ -54,6 +56,7 @@ import { MachineLight } from './MachineLight';
 import { PlugCard, PrinterOffPanel } from './PlugCard';
 import { PrinterCamera } from './PrinterCamera';
 import { PrinterControls } from './PrinterControls';
+import { JobPowerOffAfterSwitch } from './PowerOffAfterSwitch';
 import { SlotSheet } from './SlotSheet';
 import { SlotSpoolLine } from './SlotSpoolLine';
 import { SpoolSwatch } from './SpoolSwatch';
@@ -202,12 +205,32 @@ function PoweredOffJobCard({ snapshot }: { snapshot: PrinterSnapshot }) {
   );
 }
 
+/**
+ * The switch "power off after the print" of the queue's job at work (AP-44), beside the controls: only with a plug
+ * and while the printer works – the queue is read for it every 30 s then (`useBridgeActiveJob`). A print that did not
+ * come from the queue has no switch: the bridge switches off only after its own jobs.
+ */
+function ActiveJobPowerOff({ settings, revision, enabled }: { enabled: boolean } & BridgeAccess) {
+  const { data } = useBridgeActiveJob(settings, revision, enabled);
+  const job = data?.job;
+  if (!enabled || !job || !powerOffAfterOffered(job, true)) return null;
+  return (
+    <JobPowerOffAfterSwitch
+      job={job}
+      settings={settings}
+      revision={revision}
+      othersReleased={data.othersReleased}
+    />
+  );
+}
+
 function JobCard({
   snapshot,
   settings,
   revision,
   poweredOff,
-}: { snapshot: PrinterSnapshot; poweredOff: boolean } & BridgeAccess) {
+  plugConfigured,
+}: { snapshot: PrinterSnapshot; poweredOff: boolean; plugConfigured: boolean } & BridgeAccess) {
   const t = useT();
   const lang = useLanguage();
   if (poweredOff) return <PoweredOffJobCard snapshot={snapshot} />;
@@ -314,6 +337,11 @@ function JobCard({
 
           <div className="flex flex-col gap-3 border-t border-line pt-4">
             <PrinterControls snapshot={snapshot} settings={settings} revision={revision} />
+            <ActiveJobPowerOff
+              settings={settings}
+              revision={revision}
+              enabled={plugConfigured && snapshot.connection.reachable && working}
+            />
             {(snapshot.door_open !== null || snapshot.usb_stick !== null) && (
               <ul className="flex flex-wrap gap-x-5 gap-y-2 text-sm">
                 {snapshot.door_open !== null && (
@@ -603,7 +631,13 @@ export function PrinterView({
       ) : (
         <PrinterCamera settings={settings} revision={revision} />
       )}
-      <JobCard snapshot={snapshot} settings={settings} revision={revision} poweredOff={poweredOff} />
+      <JobCard
+        snapshot={snapshot}
+        settings={settings}
+        revision={revision}
+        poweredOff={poweredOff}
+        plugConfigured={plug?.configured === true}
+      />
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:items-start lg:gap-6">
         <div className="flex min-w-0 flex-col gap-4 lg:gap-6">
           {units.length === 0 ? (

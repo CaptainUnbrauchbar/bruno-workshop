@@ -13,6 +13,7 @@ import type {
   BridgeErrorResponse,
   BridgeHealth,
   BridgeJob,
+  BridgeJobPowerOffAfterRequest,
   BridgePlateStatus,
   BridgePlugStatus,
   BridgePlugSwitchRequest,
@@ -365,6 +366,7 @@ const isBridgeJobShape = shape({
   hold_reason: optional(nullable(isOpenEnum)),
   has_file: optional(isBoolean),
   preflight_fingerprint: optional(isString),
+  power_off_after: optional(isBoolean),
 });
 
 export function isBridgeJob(value: unknown): value is BridgeJob {
@@ -934,10 +936,22 @@ export const SLOT_ASSIGN_TIMEOUT_MS = 40_000;
 /** Linking goes through to the app (10 s per attempt on the bridge, a retry after a failure). */
 export const SPOOL_LINK_TIMEOUT_MS = 35_000;
 
-/** The body of a release: the fingerprint the person saw, or none (an older bridge sends none to give back). */
-export function releaseRequestBody(fingerprint: string | undefined): BridgeReleaseRequest | undefined {
-  return fingerprint ? { preflight_fingerprint: fingerprint } : undefined;
+/**
+ * The body of a release: the fingerprint the person saw (an older bridge sends none to give back) and the switch
+ * "power off after the print" when the person was shown it; no body when neither applies.
+ */
+export function releaseRequestBody(
+  fingerprint: string | undefined,
+  powerOffAfter?: boolean,
+): BridgeReleaseRequest | undefined {
+  const body: BridgeReleaseRequest = {};
+  if (fingerprint) body.preflight_fingerprint = fingerprint;
+  if (powerOffAfter !== undefined) body.power_off_after = powerOffAfter;
+  return Object.keys(body).length > 0 ? body : undefined;
 }
+
+/** Options of a release: the request's, and the switch "power off after the print" (left out: unchanged). */
+export type ReleaseJobOptions = ReadOptions & { powerOffAfter?: boolean };
 
 /** The routes of the bridge the app uses so far. */
 export const bridgeApi = {
@@ -989,18 +1003,30 @@ export const bridgeApi = {
    * Releases a queued job whose pre-flight passed (`POST /api/jobs/{id}/release`), for the pre-flight result the
    * person saw: `fingerprint` is the job's `preflight_fingerprint` from the same job object the chips and warnings
    * were drawn from. The bridge refuses (409, with the job as it is now in `BridgeError.job`) when its fresh check
-   * no longer stands for it. Without a fingerprint (an older bridge) no body, as before.
+   * no longer stands for it. Without a fingerprint (an older bridge) no body, as before. `powerOffAfter` goes with
+   * it only when given: the person saw the switch (a plug, and a bridge whose jobs carry the field).
    */
   releaseJob: (
     settings: BridgeSettings,
     id: number,
     fingerprint: string | undefined,
-    options: ReadOptions = {},
+    { powerOffAfter, ...options }: ReleaseJobOptions = {},
   ) =>
     bridgeRequest<BridgeJob>(settings, `/api/jobs/${id}/release`, {
       ...options,
       method: 'POST',
-      body: releaseRequestBody(fingerprint),
+      body: releaseRequestBody(fingerprint, powerOffAfter),
+      guard: isBridgeJob,
+    }),
+  /**
+   * Switches "power off after the print" of a job that has not ended, also while it prints
+   * (`PUT /api/jobs/{id}/power-off-after`, admin token); 409 with the bridge's text for an ended job.
+   */
+  setJobPowerOffAfter: (settings: BridgeSettings, id: number, value: boolean, options: ReadOptions = {}) =>
+    bridgeRequest<BridgeJob>(settings, `/api/jobs/${id}/power-off-after`, {
+      ...options,
+      method: 'PUT',
+      body: { value } satisfies BridgeJobPowerOffAfterRequest,
       guard: isBridgeJob,
     }),
   /** Puts a queued job back on hold (`POST /api/jobs/{id}/hold`). */

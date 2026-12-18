@@ -946,6 +946,9 @@ const plug = {
     facts ? `Zuletzt: ${facts}${time ? `, ${time}` : ''}` : `Zuletzt gesehen${time ? ` ${time}` : ''}`,
   printerOffTitle: 'Drucker aus',
   printerOffHint: 'Schalte ihn über die Steckdose ein. Er startet in etwa einer Minute.',
+  powerOffAfter: 'Nach dem Druck ausschalten',
+  powerOffAfterHint: 'Schaltet ab, sobald die Düse abgekühlt ist.',
+  powerOffAfterSkipped: 'Wird übersprungen, solange danach ein Auftrag freigegeben ist.',
 } satisfies UiMessages['plug'];
 
 const printerControls = {

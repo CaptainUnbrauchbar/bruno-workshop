@@ -1,6 +1,7 @@
 // One machine job card in the bridge's print queue (AP-26): authenticated thumbnail, plate & duration/weight
 // facts, filament swatches with resolved AMS/external slot labels, pre-flight blockers & warnings, and
-// state-gated actions (release only, never a direct print start).
+// state-gated actions (release only, never a direct print start), and the switch "power off after the print" while
+// the job has not ended (AP-44, only with a plug).
 
 import {
   AlertTriangle,
@@ -31,13 +32,21 @@ import {
 } from '../../lib/bridgeQueue';
 import { cn } from '../../lib/cn';
 import { formatNumber } from '../../lib/format';
+import { powerOffAfterOffered } from '../../lib/powerOffAfter';
 import { BridgeThumbnail } from './BridgeThumbnail';
 import { MachineLight } from './MachineLight';
+import { JobPowerOffAfterSwitch } from './PowerOffAfterSwitch';
 
 interface BridgeJobCardProps {
   job: BridgeJob;
   queuedCount: number;
   settings: BridgeSettings;
+  /** The revision of the bridge settings (the switch "power off after the print" writes into the queue's query). */
+  revision: number;
+  /** The bridge has a smart plug (`GET /api/plug` → `configured`): only then the switch "power off after the print". */
+  plugConfigured: boolean;
+  /** Another job is released to follow this one: the switch, while on, says the off is skipped. */
+  othersReleased?: boolean;
   busy: boolean;
   /** The bridge's words after it refused a release because its pre-flight changed (the card shows the new job). */
   note?: string | null;
@@ -55,6 +64,9 @@ export function BridgeJobCard({
   job,
   queuedCount,
   settings,
+  revision,
+  plugConfigured,
+  othersReleased = false,
   busy,
   note = null,
   onRelease,
@@ -258,6 +270,17 @@ export function BridgeJobCard({
             <span className="break-words">{note}</span>
           </span>
         </div>
+      )}
+
+      {/* Power off after the print: changed on the bridge at once, also while the job prints. */}
+      {powerOffAfterOffered(job, plugConfigured) && (
+        <JobPowerOffAfterSwitch
+          job={job}
+          settings={settings}
+          revision={revision}
+          othersReleased={othersReleased}
+          className="sm:max-w-md"
+        />
       )}
 
       {/* Actions (≥ 44 px touch targets) */}

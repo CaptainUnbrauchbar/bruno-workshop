@@ -1,6 +1,6 @@
 // Plate status, build plate type selector (`plate-type-in-app`), queue decision in plain words, and the
 // deliberate "Plate is clear" safety confirmation sheet (AP-26), with the choice of a job to start right after it
-// (`plate-confirm-and-start`).
+// (`plate-confirm-and-start`) and its switch "power off after the print" (AP-44, only with a plug).
 
 import { AlertTriangle, Check, LoaderCircle, Play, XCircle } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
@@ -35,11 +35,13 @@ import {
   type ConfirmAndStartResult,
   type StartAttemptFailure,
 } from '../../lib/plateConfirmStart';
+import { otherJobReleased, powerOffAfterOffered, releasePowerOffAfter } from '../../lib/powerOffAfter';
 import { PLATE_LIGHT } from '../../lib/printer';
 import { BottomSheet } from '../BottomSheet';
 import { MachineLight } from './MachineLight';
 import { PlateConfirmJobPicker } from './PlateConfirmJobPicker';
 import { PlateDetectControl } from './PlateDetectControl';
+import { JobPowerOffAfterSwitch, PowerOffAfterToggle } from './PowerOffAfterSwitch';
 import { PrinterCamera, usePrinterCameraAvailable } from './PrinterCamera';
 
 interface BridgePlateCardProps {
@@ -58,8 +60,17 @@ interface BridgePlateCardProps {
   settings: BridgeSettings;
   /** The revision of the bridge settings: the live camera in the confirmation sheet follows the printer query. */
   revision: number;
-  /** Releases `job`, then confirms the plate (`plate-confirm-and-start`); never throws. */
-  onConfirmAndStart: (job: BridgeJob, outcome?: BridgePrintOutcome) => Promise<ConfirmAndStartResult>;
+  /** The bridge has a smart plug: the job that starts gets the switch "power off after the print". */
+  plugConfigured: boolean;
+  /**
+   * Releases `job` (with `powerOffAfter` when the sheet showed its switch), then confirms the plate
+   * (`plate-confirm-and-start`); never throws.
+   */
+  onConfirmAndStart: (
+    job: BridgeJob,
+    outcome?: BridgePrintOutcome,
+    powerOffAfter?: boolean,
+  ) => Promise<ConfirmAndStartResult>;
 }
 
 export function BridgePlateCard({
@@ -76,6 +87,7 @@ export function BridgePlateCard({
   onDetectPlate,
   settings,
   revision,
+  plugConfigured,
   onConfirmAndStart,
 }: BridgePlateCardProps) {
   const t = useT();
@@ -84,6 +96,9 @@ export function BridgePlateCard({
   const [checkedEmpty, setCheckedEmpty] = useState(false);
   const [outcome, setOutcome] = useState<BridgePrintOutcome | ''>('');
   const [pickedJobId, setPickedJobId] = useState<number | null>(null);
+  // The switch "power off after the print" for the picked job: `null` until touched (then the job's own value, off
+  // for a new job); chosen again with every pick.
+  const [powerOffChoice, setPowerOffChoice] = useState<boolean | null>(null);
   const [starting, setStarting] = useState(false);
   const [startFailure, setStartFailure] = useState<StartAttemptFailure | null>(null);
   // Decided when the sheet opens, from what the bridge said before: the frame never appears or vanishes later.
@@ -108,13 +123,20 @@ export function BridgePlateCard({
   // A picked job that is no longer startable is dropped, so that it is never picked again behind the person's back.
   if (pickedJobId !== null && !startable.some((job) => job.id === pickedJobId)) setPickedJobId(null);
   const pickedJob = pickedStartJob(startable, pickedJobId);
+  const pickJob = (id: number | null) => {
+    setPickedJobId(id);
+    setPowerOffChoice(null);
+  };
+  const pickedPowerOff = pickedJob
+    ? releasePowerOffAfter(pickedJob, plugConfigured, powerOffChoice)
+    : undefined;
   const pending = confirmPending || starting;
   const failureView = startFailure ? startFailureView(startFailure, jobs, t, window.location.origin) : null;
 
   const openConfirmSheet = () => {
     setCheckedEmpty(false);
     setOutcome('');
-    setPickedJobId(null);
+    pickJob(null);
     setStartFailure(null);
     setSheetCamera(cameraAvailable === true);
     setSheetOpen(true);
@@ -127,13 +149,13 @@ export function BridgePlateCard({
       // Release first, then confirm; across both steps the sheet stays pending and cannot be closed.
       setStarting(true);
       try {
-        const result = await onConfirmAndStart(pickedJob, outcome || undefined);
+        const result = await onConfirmAndStart(pickedJob, outcome || undefined, pickedPowerOff);
         if (result.step === 'started') {
           setSheetOpen(false);
         } else {
           setStartFailure({ job: pickedJob, result });
           // The plate is still unconfirmed: a further attempt needs a deliberate choice again.
-          setPickedJobId(null);
+          pickJob(null);
         }
       } finally {
         setStarting(false);
@@ -308,6 +330,16 @@ export function BridgePlateCard({
               <p className="m-0 min-w-0 break-words">{q.plateConfirmStartsNext(startsNext.filename)}</p>
             </div>
           )}
+          {/* The job released already: its switch changes on the bridge at once. */}
+          {startsNext && powerOffAfterOffered(startsNext, plugConfigured) && (
+            <JobPowerOffAfterSwitch
+              job={startsNext}
+              settings={settings}
+              revision={revision}
+              disabled={pending}
+              othersReleased={otherJobReleased(jobs, startsNext.id)}
+            />
+          )}
 
           {/* The live picture of the plate above the check (decided 2026-12-15); nothing without a camera. */}
           {sheetCamera && <PrinterCamera settings={settings} revision={revision} variant="sheet" />}
@@ -361,7 +393,16 @@ export function BridgePlateCard({
               pickedId={pickedJob?.id ?? null}
               settings={settings}
               disabled={pending}
-              onPick={setPickedJobId}
+              onPick={pickJob}
+            />
+          )}
+          {/* The picked job's switch goes with its release (off unless the job had it on). */}
+          {pickedJob && pickedPowerOff !== undefined && (
+            <PowerOffAfterToggle
+              checked={pickedPowerOff}
+              disabled={pending}
+              othersReleased={otherJobReleased(jobs, pickedJob.id)}
+              onChange={setPowerOffChoice}
             />
           )}
         </div>

@@ -23,8 +23,16 @@ import type {
 } from '../../shared/bridge';
 import type { BridgeJobMove, BridgePrintOutcome, PlateType, SpeedLevel } from '../../shared/printer';
 import { useT } from '../i18n';
-import { bridgeActionErrorMessage, queuePollInterval, releaseRefusal, withJob } from '../lib/bridgeQueue';
+import {
+  bridgeActionErrorMessage,
+  partitionBridgeJobs,
+  queuePollInterval,
+  queuePollStopped,
+  releaseRefusal,
+  withJob,
+} from '../lib/bridgeQueue';
 import { freshPlugForNav, plugPollInterval, printerPoweredOff } from '../lib/plug';
+import { otherJobReleased } from '../lib/powerOffAfter';
 import { startPrinterLive, type LiveState } from '../lib/printerLive';
 import { printerPollInterval, PRINTER_POLL_MS, statusFromPrinter, type PollPolicy } from '../lib/printer';
 import type { PrinterCommand } from '../lib/printerControls';
@@ -268,6 +276,37 @@ export function useBridgeQueue(settings: BridgeSettings | null, revision: number
   });
 }
 
+/** The status tab's poll of the queue for the active job's switch "power off after the print": people change it. */
+export const ACTIVE_JOB_POLL_MS = 30_000;
+
+/**
+ * The bridge's active job for the status tab (its switch "power off after the print", AP-44), and whether another
+ * job is released to follow it (the switch then says the off is skipped): the queue's query,
+ * polled every 30 s only while `enabled` (a plug, a printer at work) and visible – the queue tab polls the same query
+ * faster, and a change made here goes into it at once. Stops for good after an error that a poll does not cure.
+ */
+export function useBridgeActiveJob(settings: BridgeSettings | null, revision: number, enabled: boolean) {
+  const visible = useDocumentVisible();
+  return useQuery({
+    queryKey: bridgeKeys.queue(revision),
+    queryFn: ({ signal }) => {
+      if (!settings) throw new Error('bridge not configured');
+      return bridgeApi.queue(settings, { signal });
+    },
+    enabled: settings !== null && enabled,
+    refetchInterval: (query) =>
+      visible && enabled && !queuePollStopped(query.state.error) ? ACTIVE_JOB_POLL_MS : false,
+    refetchIntervalInBackground: false,
+    staleTime: 1_500,
+    retry: false,
+    networkMode: 'always',
+    select: (overview) => {
+      const { active } = partitionBridgeJobs(overview.jobs);
+      return { job: active, othersReleased: active ? otherJobReleased(overview.jobs, active.id) : false };
+    },
+  });
+}
+
 /**
  * Mutations for the bridge's machine queue and plate clearance. Queue and printer are fetched again after every
  * action, also a refused one: a 409 may have changed the job's pre-flight, and a 404 means the job is gone. The
@@ -303,9 +342,17 @@ export function useBridgeQueueActions(settings: BridgeSettings | null, revision:
 
   const releaseJob = useMutation({
     meta: { errorToast: false },
-    // `fingerprint`: the job's `preflight_fingerprint` from the same object the card or the sheet showed.
-    mutationFn: ({ id, fingerprint }: { id: number; fingerprint: string | undefined }) =>
-      bridgeApi.releaseJob(requireSettings(), id, fingerprint),
+    // `fingerprint`: the job's `preflight_fingerprint` from the same object the card or the sheet showed;
+    // `powerOffAfter`: the switch "power off after the print" when the sheet showed it (left out: unchanged).
+    mutationFn: ({
+      id,
+      fingerprint,
+      powerOffAfter,
+    }: {
+      id: number;
+      fingerprint: string | undefined;
+      powerOffAfter?: boolean;
+    }) => bridgeApi.releaseJob(requireSettings(), id, fingerprint, { powerOffAfter }),
     // The bridge refused because its fresh pre-flight changed: show that job at once (new chips, warnings and value),
     // before the queue is fetched again; a poll on its way with the old job is dropped.
     onError: async (error) => {
@@ -679,4 +726,27 @@ export function useBridgePlugSwitch(settings: BridgeSettings | null, revision: n
   });
   const switching = useIsMutating({ mutationKey: PLUG_SWITCH_KEY }) > 0;
   return { mutation, switching };
+}
+
+/**
+ * The switch "power off after the print" of one bridge job (`PUT /api/jobs/{id}/power-off-after`), also while it
+ * prints. The answer (the job) goes into the queue at once; the queue is fetched again after it, also after a
+ * refusal (409: the job has ended). The caller shows the bridge's message; the app-wide mutation toast stays off.
+ */
+export function useBridgeJobPowerOffAfter(settings: BridgeSettings | null, revision: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    meta: { errorToast: false },
+    mutationFn: ({ id, value }: { id: number; value: boolean }) => {
+      if (!settings) throw new Error('bridge not configured');
+      return bridgeApi.setJobPowerOffAfter(settings, id, value);
+    },
+    onSuccess: async (job) => {
+      await queryClient.cancelQueries({ queryKey: bridgeKeys.queue(revision) });
+      queryClient.setQueryData<BridgeQueueOverview>(bridgeKeys.queue(revision), (old) =>
+        old ? withJob(old, job) : old,
+      );
+    },
+    onSettled: () => queryClient.invalidateQueries({ queryKey: bridgeKeys.queue(revision) }),
+  });
 }

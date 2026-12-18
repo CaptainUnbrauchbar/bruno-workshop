@@ -225,6 +225,7 @@ export function PrinterPage() {
               revision={revision}
               snapshot={snapshot}
               active={tab === 'queue'}
+              plugConfigured={plug.data?.configured === true}
             />
           ) : (
             <PrinterView

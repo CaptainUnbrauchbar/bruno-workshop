@@ -962,6 +962,10 @@ const plug = {
     facts ? `Last seen: ${facts}${time ? `, ${time}` : ''}` : `Last seen${time ? ` at ${time}` : ''}`,
   printerOffTitle: 'Printer off',
   printerOffHint: 'Switch it on with its plug. It starts in about a minute.',
+  /** The switch of a job (AP-44, owner 2026-12-19): the bridge switches the plug off after it completes. */
+  powerOffAfter: 'Power off after the print',
+  powerOffAfterHint: 'Switches off once the nozzle has cooled down.',
+  powerOffAfterSkipped: 'Skipped while another job is released to follow.',
 };
 
 /** Pause, resume, stop, speed level and chamber light in the printer view (`app-printer-controls`). */

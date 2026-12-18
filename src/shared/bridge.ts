@@ -356,12 +356,27 @@ export const BridgeJobSchema = z.object({
   /** Stands for what a release would start (mapping, what the mapped slots hold, warnings). Opaque: the app sends it
    * back as shown with a release, never builds it. Absent on older bridges: a release then has no body. */
   preflight_fingerprint: z.string().optional(),
+  /** Power off after the print (AP-44): when the job ends `COMPLETED`, the bridge switches the smart plug off once
+   * the nozzle has cooled down. Set with the release or `PUT /api/jobs/{id}/power-off-after` until the job ends.
+   * Absent on older bridges: the app offers no switch. */
+  power_off_after: z.boolean().optional(),
 });
 export type BridgeJob = z.infer<typeof BridgeJobSchema>;
 
-/** `POST /api/jobs/{id}/release` with the job's `preflight_fingerprint` as the person was shown it. */
-export const BridgeReleaseRequestSchema = z.object({ preflight_fingerprint: z.string().min(1).max(400) });
+/**
+ * `POST /api/jobs/{id}/release` with the job's `preflight_fingerprint` as the person was shown it, and the switch
+ * "power off after the print" when the person was shown it (left out: unchanged). The bridge's body is strict:
+ * `power_off_after` goes only to a bridge whose jobs carry it.
+ */
+export const BridgeReleaseRequestSchema = z.object({
+  preflight_fingerprint: z.string().min(1).max(400).optional(),
+  power_off_after: z.boolean().optional(),
+});
 export type BridgeReleaseRequest = z.infer<typeof BridgeReleaseRequestSchema>;
+
+/** `PUT /api/jobs/{id}/power-off-after`: the switch of a job that has not ended, also while it prints. */
+export const BridgeJobPowerOffAfterRequestSchema = z.object({ value: z.boolean() });
+export type BridgeJobPowerOffAfterRequest = z.infer<typeof BridgeJobPowerOffAfterRequestSchema>;
 
 /**
  * The 409 of a release whose fresh pre-flight no longer stands for what was shown (another mapping, another spool in
