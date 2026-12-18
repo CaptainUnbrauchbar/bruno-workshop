@@ -4,7 +4,7 @@ import { appNamesFor } from '../../src/shared/i18n/appNames.ts';
 
 const defaults: AppConfig = {
   language: 'de',
-  appName: 'Druckwarteschlange',
+  appName: 'Werkstatt',
   shortName: 'Drucken',
   queueTitle: 'Warteschlange',
   accentColor: 'amber',
@@ -25,7 +25,7 @@ describe('settings (app.config.ts + overrides)', () => {
     ]);
     expect(config).toEqual({
       language: 'de',
-      appName: 'Druckwarteschlange',
+      appName: 'Werkstatt',
       shortName: 'Mein Drucker',
       queueTitle: 'Schlange',
       inventoryTitle: 'Lager',
@@ -90,16 +90,32 @@ describe('settings (app.config.ts + overrides)', () => {
       loginFooter: null,
     });
     expect(appNamesFor(instance, 'de')).toEqual({
-      appName: 'Druckwarteschlange',
+      appName: 'bruno workshop',
       shortName: 'Mein Drucker',
       queueTitle: 'Warteschlange',
       inventoryTitle: 'Inventar',
     });
     expect(appNamesFor(instance, 'en')).toEqual({
-      appName: 'Print Queue',
+      appName: 'bruno workshop',
       shortName: 'Mein Drucker',
       queueTitle: 'Queue',
       inventoryTitle: 'Inventory',
+    });
+  });
+
+  it('the default names are the brand in every language, only the headings are translated', () => {
+    const instance = instanceConfig({ language: 'en', accentColor: 'amber' });
+    expect(appNamesFor(instance, 'en')).toEqual({
+      appName: 'bruno workshop',
+      shortName: 'bruno',
+      queueTitle: 'Queue',
+      inventoryTitle: 'Inventory',
+    });
+    expect(appNamesFor(instance, 'de')).toEqual({
+      appName: 'bruno workshop',
+      shortName: 'bruno',
+      queueTitle: 'Warteschlange',
+      inventoryTitle: 'Inventar',
     });
   });
 

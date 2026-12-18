@@ -21,12 +21,14 @@ import {
   type ItemCreate,
   type ItemPatch,
   type ItemType,
+  type SpoolFieldsPatch,
 } from '../../../shared/inventory/schemas';
+import { mergeAttributesPatch } from '../../../shared/inventory/spoolFields';
 import type { Msg } from '../../../shared/i18n/api';
 import { notFound, validationError } from '../../lib/errors';
 import { nowIso } from '../common';
 import { ensureCategoryStatement, lookupCategory, lookupCategoryFields } from './categories';
-import { assertSpoolIdsFree, checkSpoolFields, spoolConflictOr } from './spoolFields';
+import { assertSpoolIdsFree, checkSpoolFields, keptSpoolFieldsSql, spoolConflictOr } from './spoolFields';
 import {
   IS_LOW_SQL,
   ITEM_COLUMNS,
@@ -277,8 +279,11 @@ export async function updateItem(db: D1Database, id: number, patch: ItemPatch): 
 
   const itemType = patch.item_type ?? existing.item_type;
   let quantity = patch.quantity ?? existing.quantity;
-  let attributes = patch.attributes
-    ? await normalizeRanges(db, patch.category ?? existing.category, patch.attributes)
+  // `attributes` replaces the stored ones, except spool fields the request leaves out: the bridge may have written
+  // them since the client read the item.
+  const merged = patch.attributes ? mergeAttributesPatch(existing.attributes, patch.attributes) : null;
+  let attributes = merged
+    ? await normalizeRanges(db, patch.category ?? existing.category, merged.attributes)
     : existing.attributes;
   // Spool fields: in their stored form, filament only (also when only the kind changes), unique.
   if (patch.attributes || itemType !== existing.item_type)
@@ -308,10 +313,13 @@ export async function updateItem(db: D1Database, id: number, patch: ItemPatch): 
     if (!category) ensureCategory = ensureCategoryStatement(db, categoryName, itemType, unit);
   }
 
+  // The kept spool fields come from the row itself, so that a link between reading and writing survives as well.
+  const written = keptSpoolFieldsSql(itemType === 'filament' && merged ? merged.kept : []);
   const update = db
     .prepare(
       `UPDATE items SET item_type = ?, name = ?, category = ?, location_id = ?, quantity = ?, min_quantity = ?,
-                        stock_level = ?, unit = ?, price = ?, notes = ?, attributes = ?, updated_at = ?
+                        stock_level = ?, unit = ?, price = ?, notes = ?, attributes = ${written.sql},
+                        updated_at = ?
        WHERE id = ?`,
     )
     .bind(
@@ -326,6 +334,7 @@ export async function updateItem(db: D1Database, id: number, patch: ItemPatch): 
       patch.price !== undefined ? priceOrNull(patch.price) : existing.price,
       patch.notes !== undefined ? patch.notes : existing.notes,
       JSON.stringify(attributes),
+      ...written.params,
       nowIso(),
       id,
     );
@@ -334,6 +343,41 @@ export async function updateItem(db: D1Database, id: number, patch: ItemPatch): 
   } catch (err) {
     throw await spoolConflictOr(db, err, attributes, id);
   }
+  return getItem(db, id);
+}
+
+/**
+ * Sets or removes spool fields of an item and changes nothing else (for the bridge, which links tags and Bambu
+ * spools at its touch panel). One statement patches only these keys of `attributes`, so an edit, adjust or weigh at
+ * the same moment keeps its values. `null` or an empty text removes a field; values are checked and unique as on
+ * a PATCH of the item.
+ */
+export async function setSpoolFields(db: D1Database, id: number, fields: SpoolFieldsPatch): Promise<Item> {
+  const item = await getItem(db, id);
+  const sent = Object.entries(fields).filter(
+    (entry): entry is [string, string | null] => entry[1] !== undefined,
+  );
+  if (sent.length === 0) return item;
+  const values: Attributes = {};
+  for (const [key, value] of sent) if (value !== null) values[key] = value;
+  const normalized = checkSpoolFields(item.item_type, values);
+  await assertSpoolIdsFree(db, normalized, id);
+  // A removed field becomes null, which json_patch deletes (RFC 7396).
+  const changes = Object.fromEntries(sent.map(([key]) => [key, normalized[key] ?? null]));
+  let row: { id: number } | null;
+  try {
+    row = await db
+      .prepare(
+        `UPDATE items SET attributes = json_patch(attributes, ?), updated_at = ?
+         WHERE id = ? AND item_type = ? RETURNING id`,
+      )
+      .bind(JSON.stringify(changes), nowIso(), id, item.item_type)
+      .first<{ id: number }>();
+  } catch (err) {
+    throw await spoolConflictOr(db, err, normalized, id);
+  }
+  // The kind changed (or the item went) since the check: check again against what is there now.
+  if (!row) return setSpoolFields(db, id, fields);
   return getItem(db, id);
 }
 
