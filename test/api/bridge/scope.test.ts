@@ -273,14 +273,20 @@ describe('what a bridge token reaches', () => {
     // Only the calls of the bridge got through, and with an empty body none of them wrote anything.
     expect(await rowCounts()).toEqual(before);
 
-    // The rule itself: these and nothing else.
+    // The rule itself: these and nothing else. The key-only write of the spool fields is listed for the bridge
+    // as well; it counts once the app has that route.
+    const SPOOL_FIELDS = 'PATCH /api/admin/inventory/items/{id}/spool-fields';
     const reached = all.filter((op) => !isBridgeRoute(op) && bridgeTokenAllows(op.method, op.path));
-    expect(reached.map(label).sort()).toEqual([
-      'GET /api/admin/inventory/items',
-      'GET /api/admin/inventory/items/{id}',
-      'PATCH /api/admin/inventory/items/{id}',
-      'POST /api/admin/inventory/items',
-    ]);
+    expect(reached.map(label).sort()).toEqual(
+      [
+        'GET /api/admin/inventory/items',
+        'GET /api/admin/inventory/items/{id}',
+        'PATCH /api/admin/inventory/items/{id}',
+        'POST /api/admin/inventory/items',
+        ...(all.some((op) => label(op) === SPOOL_FIELDS) ? [SPOOL_FIELDS] : []),
+      ].sort(),
+    );
+    expect(bridgeTokenAllows('PATCH', '/api/admin/inventory/items/7/spool-fields')).toBe(true);
     expect(bridgeTokenAllows('GET', '/api/admin/inventory/items/lookup')).toBe(false);
     expect(bridgeTokenAllows('DELETE', '/api/admin/inventory/items/7')).toBe(false);
     expect(bridgeTokenAllows('POST', '/api/admin/inventory/items/7/adjust')).toBe(false);
