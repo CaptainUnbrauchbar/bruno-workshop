@@ -603,8 +603,9 @@ they need it. Read the section of the area you change; keep it current in the sa
   machine queue (`GET /api/queue`, polled every 3 s while visible by `useBridgeQueue`, stopped when hidden,
   refetched after every action while the live printer snapshot keeps running across tabs). The plate card shows
   the plate state (`clear`/`occupied`/`unknown`, since when), the scheduler decision in plain words, a build
-  plate selector (`PUT /api/plate/type` with the canonical types from `src/shared/printer.ts`, never confirming
-  clearance), and “Plate is clear” (`POST /api/plate/confirm`) behind a deliberate confirmation sheet with a
+  plate selector (`PUT /api/plate/type` with the canonical types from `src/shared/printer.ts`; every plate type is
+  shown by its English original name in both languages, `PLATE_TYPE_NAMES`, as on the panel – owner 2026-12-19 –,
+  never confirming clearance), and “Plate is clear” (`POST /api/plate/confirm`) behind a deliberate confirmation sheet with a
   warning, required check box and optional outcome for the last ended job. Each job card fetches its PNG preview
   with the admin token as a `Blob` (`bridgeBlobRequest` → object URL, revoked on unmount), shows plate/time/weight/nozzle/plate-type
   facts, filaments with colour swatch and resolved AMS/external slot (`A1`..`A4`, `B1`..`B4`, AMS HT `HT1`…, `Ext`, `unused`

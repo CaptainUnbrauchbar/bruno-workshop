@@ -10,7 +10,12 @@ import type {
   BridgeQueueDecision,
   PrinterSnapshot,
 } from '../../../shared/bridge';
-import { PLATE_TYPES, type BridgePrintOutcome, type PlateType } from '../../../shared/printer';
+import {
+  PLATE_TYPE_NAMES,
+  PLATE_TYPES,
+  type BridgePrintOutcome,
+  type PlateType,
+} from '../../../shared/printer';
 import { useT } from '../../i18n';
 import type { BridgeSettings } from '../../lib/bridge';
 import {
@@ -193,7 +198,7 @@ export function BridgePlateCard({
             <option value="">{t.printer.plateTypeUnset}</option>
             {PLATE_TYPES.map((pt) => (
               <option key={pt} value={pt}>
-                {q.plateTypes[pt]}
+                {PLATE_TYPE_NAMES[pt]}
               </option>
             ))}
             {hasUnknownCurrentType && plate.type && (

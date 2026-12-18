@@ -65,6 +65,19 @@ export const PLATE_TYPES = [
 ] as const;
 export type PlateType = (typeof PLATE_TYPES)[number];
 
+/**
+ * The plate types by their English original names, in every language (owner, 2026-12-19: the names printed on the
+ * plates and used by the printer and the slicer; the touch panel shows the same).
+ */
+export const PLATE_TYPE_NAMES: Record<PlateType, string> = {
+  cool_plate: 'Cool Plate',
+  eng_plate: 'Engineering Plate',
+  hot_plate: 'High Temp / Smooth PEI',
+  textured_plate: 'Textured PEI Plate',
+  textured_cool_plate: 'Textured Cool Plate',
+  supertack_plate: 'Cool Plate SuperTack',
+};
+
 export const BRIDGE_JOB_STATUSES = [
   'QUEUED',
   'UPLOADING',

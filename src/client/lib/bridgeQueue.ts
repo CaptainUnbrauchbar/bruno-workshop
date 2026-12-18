@@ -21,6 +21,7 @@ import {
   BRIDGE_PRINT_OUTCOMES,
   BRIDGE_WAIT_REASONS,
   FILAMENT_COLOR_HEX,
+  PLATE_TYPE_NAMES,
   PLATE_TYPES,
   type BridgeJobStatus,
   type BridgePreflightState,
@@ -87,10 +88,13 @@ export function isPlateType(value: string | null | undefined): value is PlateTyp
   return typeof value === 'string' && KNOWN_PLATE_TYPES.has(value);
 }
 
-/** Human-readable build plate label in EN/DE; falls back to raw text for any future unknown type. */
+/**
+ * A build plate by its English original name in every language (`PLATE_TYPE_NAMES`, owner 2026-12-19); "not set"
+ * in the app's language; the raw text for a type a newer bridge adds.
+ */
 export function plateTypeLabel(type: string | null | undefined, t: Messages): string {
   if (!type) return t.printer.plateTypeUnset;
-  if (isPlateType(type)) return t.bridgeQueue.plateTypes[type];
+  if (isPlateType(type)) return PLATE_TYPE_NAMES[type];
   return type;
 }
 
