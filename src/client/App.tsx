@@ -29,6 +29,7 @@ import {
   LabelsPage,
   LocationDetailPage,
   LocationsPage,
+  OpenBookingsPage,
   ScanPage,
 } from './pages/inventory/lazy';
 import { JobDetailPage } from './pages/JobDetailPage';
@@ -124,6 +125,7 @@ const inventoryRoutes: RouteObject[] = [
   { path: INVENTORY_PATHS.categoryNew, element: lazyPage(<CategoryFormPage mode="create" />) },
   { path: INVENTORY_PATHS.category, element: lazyPage(<CategoryFormPage mode="edit" />) },
   { path: TRANSFER_PATH, element: lazyPage(<DataTransferPage />) },
+  { path: INVENTORY_PATHS.filamentUsage, element: lazyPage(<OpenBookingsPage />) },
 ];
 
 export const router = createBrowserRouter([

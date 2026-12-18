@@ -20,6 +20,7 @@ export const ItemDetailPage = lazy(() => loaders.core().then((m) => ({ default: 
 export const ItemFormPage = lazy(() => loaders.core().then((m) => ({ default: m.ItemFormPage })));
 export const LocationsPage = lazy(() => loaders.core().then((m) => ({ default: m.LocationsPage })));
 export const LocationDetailPage = lazy(() => loaders.core().then((m) => ({ default: m.LocationDetailPage })));
+export const OpenBookingsPage = lazy(() => loaders.core().then((m) => ({ default: m.OpenBookingsPage })));
 export const ScanPage = lazy(() => loaders.scan().then((m) => ({ default: m.ScanPage })));
 export const LabelsPage = lazy(() => loaders.labels().then((m) => ({ default: m.LabelsPage })));
 export const CategoriesPage = lazy(() => loaders.categories().then((m) => ({ default: m.CategoriesPage })));

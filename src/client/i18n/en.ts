@@ -1900,6 +1900,65 @@ const transfer = {
 
 // --- End of the sections ---
 
+/** The filament bookings of the printer bridge: the usage of a spool, and the bookings without a spool. */
+const usage = {
+  title: 'Used by prints',
+  loading: 'Loading the usage …',
+  loadFailed: 'The usage could not be loaded.',
+  summary: (grams: string, count: number) => `${grams} g in ${plural('en', count, 'print', 'prints')}`,
+  note: 'What the printer bridge booked. Weighing the spool and changes by hand change the weight too; they are not listed here.',
+  empty: 'No print has booked filament from this spool yet.',
+  more: (shown: string, total: string) => `The latest ${shown} of ${total}.`,
+  noRequest: 'Print without a request',
+  job: (id: string) => `Job #${id}`,
+  file: (name: string, plate: number | null) =>
+    plate !== null && plate > 1 ? `${name}, plate ${plate}` : name,
+  deletedRequest: (id: string) => `Request #${id} (deleted)`,
+  cause: {
+    completed: null,
+    failed: (percent: string | null) => (percent ? `failed at ${percent} %` : 'failed'),
+    cancelled: (percent: string | null) => (percent ? `cancelled at ${percent} %` : 'cancelled'),
+  },
+  weights: (before: string, after: string) => `${before} → ${after} g`,
+  shortfall: (before: string) => `only ${before} g were left`,
+  assignedBy: (name: string | null) =>
+    name ? `assigned afterwards by ${name}` : 'assigned afterwards by an account that is gone',
+  // The bookings without a spool
+  notice: (count: number) => `${plural('en', count, 'booking', 'bookings')} without a spool`,
+  openTitle: 'Filament without a spool',
+  openIntro:
+    'These prints used filament that came off no spool: the slot had none assigned, or the spool no longer exists. Assign each to the spool it came from – it is deducted then, once.',
+  openEmptyTitle: 'Every booking has its spool',
+  openEmptyText: 'Nothing to assign.',
+  status: {
+    unassigned: 'The slot had no spool',
+    spool_missing: (id: string) => `Spool #${id} no longer exists`,
+  },
+  slot: (slot: string) => `from ${slot}`,
+  filament: (index: string) => `filament ${index} of the file`,
+  assign: 'Assign to a spool',
+  pickTitle: (grams: string) => `Which spool gave ${grams} g?`,
+  pickSearch: 'Search spools',
+  pickPlaceholder: 'Name, material, colour',
+  pickNone: 'No spool matches the search.',
+  pickNoSpools: 'There are no spools in the inventory.',
+  sameMaterial: 'same material',
+  left: (grams: string) => `${grams} g left`,
+  confirm: (grams: string, name: string) => `Take ${grams} g off “${name}”`,
+  confirmAction: 'Deduct',
+  back: 'Back',
+  assigned: (grams: string, name: string) => `${grams} g taken off “${name}”.`,
+  assignedShort: (before: string, name: string) => `“${name}” had only ${before} g left: it is at 0 g now.`,
+  /** The spool was weighed after the print: the weighing holds its grams already. */
+  weighedAfter: (name: string, weighed: string, printed: string, grams: string) =>
+    `“${name}” was weighed on ${weighed}, after this print (${printed}). That weighing already counts what the print took – deducting the ${grams} g now would count them twice.`,
+  checkingSpool: 'Checking when the spool was last weighed …',
+  recordOnly: 'Assign without deducting',
+  deductAnyway: 'Deduct anyway',
+  recorded: (name: string) => `Assigned to “${name}” without deducting.`,
+  notDeducted: 'assigned without deducting: the spool was weighed after the print',
+};
+
 export const en = {
   common,
   nav,
@@ -1954,6 +2013,7 @@ export const en = {
   itemDetail,
   weigh,
   transfer,
+  usage,
 };
 
 export type UiMessages = typeof en;

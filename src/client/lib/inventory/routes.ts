@@ -15,6 +15,8 @@ export const INVENTORY_PATHS = {
   categories: '/categories',
   categoryNew: '/categories/new',
   category: '/categories/:id',
+  /** Bookings of the printer bridge that wait for a spool. */
+  filamentUsage: '/filament-usage',
 } as const;
 
 /** Import & restore of the inventory: a page of "More", for admins. */

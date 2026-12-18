@@ -556,6 +556,38 @@ curl "${H[@]}" -H "$J" "$I/items/7/weigh" -d '{ "bruttogewicht_g": 800 }'
 # → quantity: 550
 ```
 
+#### Filament usage: the bookings of the printer bridge
+
+The bridge books the filament a print used (`POST /api/bridge/bookings`, below). Three routes show those bookings
+in the inventory and assign one that deducted nothing afterwards (with a count for a notice). Admins only; a bridge
+token is refused.
+
+- `GET /api/admin/inventory/items/:id/usage` – what prints took from one spool: `total_g` and `count` of all its
+  bookings, `weighed_at` (the last weighing by `weigh` or a gross weight typed into its form, `null`: never), and `bookings` newest first (at most 200), each with `occurred_at`, `grams`, `cause` (`completed`,
+  `failed`, `cancelled`) and `share`, `request` (`{ id, title }`, `title: null` once deleted; `null` for a print
+  without one), `job` (`{ id, filename, plate }`, the file only where the app heard the job's start), `slot`,
+  `cost_eur`, `remaining_before_g`/`remaining_after_g`, `assigned` (`{ by, at }` when an admin assigned it
+  afterwards, else `null`) and `deducted` (`false`: assigned without deducting, the weight did not change). Weighings and corrections by hand change a spool's weight too and are not in it: the
+  inventory keeps no history of those. 404 when the item is not a filament spool.
+- `GET /api/admin/inventory/bookings/open` – the bookings that deducted nothing, newest first: `status`
+  `unassigned` (the slot had no spool) or `spool_missing` (`missing_spool_id`, a spool that no longer exists),
+  with what the booking knows (`material`, `color_hex`, `filament_index`, request, file, slot, grams). Empty when
+  every booking has its spool.
+- `GET /api/admin/inventory/bookings/open/count` – `{ "count": 2 }`: how many of them there are, for a notice.
+- `POST /api/admin/inventory/bookings/:id/assign` `{ "spool_id": 7 }` – takes the booking off that spool once, by
+  the rule of a booking that came with its spool: never below 0 (`remaining_after_g` 0 with a
+  `remaining_before_g` below `grams` says the spool ran short), `bruttogewicht_g` follows, the request's sums are
+  counted again. It records who assigned it and when. `"deduct": false` gives the booking its spool without taking
+  anything off – for a spool weighed after the print (`weighed_at` later than `occurred_at`), whose weighing holds
+  those grams already; the answer's `deducted` says which. 409 `conflict` when the booking has its spool already
+  (also a second assignment at the same moment: nothing is deducted twice), 400 with `details` `spool_id` when that
+  item is no filament spool or is deleted at the same moment (the booking stays open), 404 for an unknown booking.
+
+```bash
+curl "${H[@]}" -H "$J" "$I/bookings/0193e3a2-7c1e-7b3a-9d5e-2f1d3b4c5a6e/assign" -d '{ "spool_id": 7 }'
+# {"spool_id":7,"grams":30,"remaining_before_g":930,"remaining_after_g":900,"cost_eur":0.69}
+```
+
 ### Photos
 
 Photos are in R2 under `items/{id}/{uuid}.webp` (or `.jpg`) and are served only through the Worker. The app
@@ -934,6 +966,9 @@ price of the material; without that, `null`.
 | `booked` | Stored and taken off the spool; `spool.remaining_g` is what was left after this booking |
 | `unassigned` | No spool was named: stored for the request, nothing deducted |
 | `spool_missing` | The spool no longer exists, or the id is no filament: stored, nothing deducted |
+
+A booking without a spool shows in the inventory until an admin assigns it to a spool
+(`POST /api/admin/inventory/bookings/:id/assign`, above); it is deducted then, once.
 
 ### `PUT /api/bridge/requests/:request_id/progress` – the latest progress
 

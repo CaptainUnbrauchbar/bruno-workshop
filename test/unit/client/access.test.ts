@@ -33,6 +33,8 @@ describe('admins only (one rule for the client)', () => {
       categories: '/categories',
       categoryNew: '/categories/new',
       category: '/categories/:id',
+      // New with the bridge's bookings: a page of the inventory, admins only like the rest.
+      filamentUsage: '/filament-usage',
     });
   });
 
