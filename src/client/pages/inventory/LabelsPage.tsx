@@ -475,7 +475,7 @@ function Label({
               fontWeight: 800,
               lineHeight: 1,
             }}
-            className="tabular-nums whitespace-nowrap"
+            className="code-text tabular-nums whitespace-nowrap"
           >
             {number}
           </p>
@@ -503,7 +503,7 @@ function Label({
         <QrImage qr={qr} size={format.height - 2} />
         <p
           style={{ fontSize: `${miniNumberSize(label.code)}pt`, fontWeight: 800, lineHeight: 1 }}
-          className="min-w-0 break-all"
+          className="code-text min-w-0 break-all"
         >
           {label.code}
         </p>
@@ -550,7 +550,7 @@ function Label({
         <QrImage qr={qr} size={layout.qr} />
         <p
           style={{ fontSize: pt(layout.number), fontWeight: 800, lineHeight: 1, letterSpacing: '0.02em' }}
-          className="tabular-nums whitespace-nowrap"
+          className="code-text tabular-nums whitespace-nowrap"
         >
           {label.code}
         </p>
@@ -920,7 +920,7 @@ export function LabelsPage() {
                         <MapPin className="muted size-4 shrink-0" aria-hidden />
                       )}
                       <span className="min-w-0 flex-1 truncate text-sm">
-                        <span className="figure muted">{label.code}</span> {label.content.title}
+                        <span className="figure code-text muted">{label.code}</span> {label.content.title}
                       </span>
                       <button
                         type="button"
@@ -1161,7 +1161,7 @@ function ItemPickerSheet(props: {
           >
             <span className="block truncate font-medium">{item.name}</span>
             <span className="muted block truncate text-xs">
-              {item.code} · {item.location_path ?? t.item.noLocation}
+              <span className="code-text">{item.code}</span> · {item.location_path ?? t.item.noLocation}
             </span>
           </CheckRow>
         ))}
@@ -1203,7 +1203,7 @@ function LocationPickerSheet(props: {
               <span className="flex items-center gap-2">
                 <span className="min-w-0 flex-1" style={{ paddingLeft: `${loc.depth * 0.75}rem` }}>
                   <span className="block truncate font-medium">{loc.name}</span>
-                  <span className="muted block text-xs">{loc.code}</span>
+                  <span className="code-text muted block text-xs">{loc.code}</span>
                 </span>
                 {here.length > 0 && (
                   <button

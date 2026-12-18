@@ -1101,7 +1101,8 @@ test/fixtures/          inventory-migrations/: the nine migrations of the former
   counters); the export and the backup carry `code` and `code_counters`. Helpers: `src/shared/inventory/codes.ts`.
   Search (server and client) finds a code with or without leading zeros and in any case (`t42` → `T042`); the
   scanner's manual entry takes a code. The app shows the code without “#” (the letter says what it is): item card,
-  item and location page, location tree, labels.
+  item and location page, location tree, labels; always in JetBrains Mono (`.code-text`), whose zero carries a mark,
+  so that `O001` never reads as `0001`.
 
 ## API (short reference, details in docs/API.md and `GET /api/openapi.json`)
 
