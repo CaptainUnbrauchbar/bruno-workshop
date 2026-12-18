@@ -1,5 +1,7 @@
 // Labels: formats in mm, page layout and QR content. Purely functional so that it is testable without a DOM.
 
+import { shortCode } from './scan';
+
 export type LabelFormatId = 'a4' | 'a4-70x36' | 'a4-25x10' | 'roll62' | 'mini';
 
 /** Name and description are in the dictionary (`labels.formats`). */
@@ -22,6 +24,11 @@ export interface LabelFormat {
    */
   pitchX?: number;
   pitchY?: number;
+  /**
+   * The QR code carries the short code for the app's own scanner (`shortCode` in `scan.ts`) instead of the link:
+   * 21 × 21 modules instead of 33 × 33, for labels too small for a link. A phone's camera app does not open it.
+   */
+  shortCode?: boolean;
   /** Only QR and number (too small for text). */
   compact: boolean;
   /** Cut off the outer edge of the left and right column (mm): the label does not reach the edge of the sheet. */
@@ -73,6 +80,7 @@ export const LABEL_FORMATS: readonly LabelFormat[] = [
     marginLeft: 8.6,
     pitchX: 27.9,
     pitchY: 10,
+    shortCode: true,
     compact: true,
     sideTrim: 0,
   },
@@ -231,6 +239,11 @@ export function placeContent(
 /** Content of the QR code: `<base>/item/:id` or `/location/:id`. */
 export function labelUrl(base: string, kind: 'item' | 'location', id: number): string {
   return `${base.replace(/\/+$/, '')}/${kind}/${id}`;
+}
+
+/** What the QR code of a label carries: the link, or on formats with `shortCode` the short code. */
+export function qrContent(format: LabelFormat, base: string, kind: 'item' | 'location', id: number): string {
+  return format.shortCode ? shortCode(kind, id) : labelUrl(base, kind, id);
 }
 
 /** Base URLs a phone cannot reach (QR codes would be useless). */

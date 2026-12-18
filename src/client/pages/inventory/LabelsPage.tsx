@@ -14,7 +14,7 @@ import {
   LABEL_FORMATS,
   isLocalBase,
   labelFormat,
-  labelUrl,
+  qrContent,
   paginate,
   parseIdList,
   DEFAULT_EDGE_OFFSET,
@@ -42,7 +42,8 @@ interface LabelData {
   key: string;
   kind: 'item' | 'location';
   id: number;
-  url: string;
+  /** Content of the QR code (`qrContent`): the link, or the short code on small formats. */
+  qr: string;
   content: LabelContent;
 }
 
@@ -182,21 +183,19 @@ function EdgeOffsetField({
 const PX_PER_MM = 96 / 25.4;
 const mm = (value: number) => `${value}mm`;
 
-/**
- * QR codes as data URLs, by URL. Level `L` (the lowest error correction) needs fewer modules than `M`, so each
- * module is larger: what keeps a code of 8 mm readable, where a print flaw matters less than the module size.
- */
-function useQrCodes(urls: string[], level: 'L' | 'M'): Map<string, string> {
+/** QR codes as data URLs, by content (a link or a short code); error correction M. */
+function useQrCodes(contents: string[]): Map<string, string> {
   const [codes, setCodes] = useState(() => new Map<string, string>());
-  const key = `${level}\n${urls.join('\n')}`;
+  const key = contents.join('\n');
   useEffect(() => {
     let cancelled = false;
-    const missing = urls.filter((u) => !codes.has(`${level}|${u}`));
+    const missing = contents.filter((c) => !codes.has(c));
     if (missing.length === 0) return;
     void Promise.all(
-      missing.map(async (url) => {
-        const svg = await QRCode.toString(url, { type: 'svg', errorCorrectionLevel: level, margin: 0 });
-        return [`${level}|${url}`, `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`] as const;
+      missing.map(async (content) => {
+        // Upper-case short codes: `qrcode` picks the alphanumeric mode for them by itself.
+        const svg = await QRCode.toString(content, { type: 'svg', errorCorrectionLevel: 'M', margin: 0 });
+        return [content, `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`] as const;
       }),
     ).then((entries) => {
       if (!cancelled) setCodes((prev) => new Map([...prev, ...entries]));
@@ -204,16 +203,9 @@ function useQrCodes(urls: string[], level: 'L' | 'M'): Map<string, string> {
     return () => {
       cancelled = true;
     };
-    // `key` stands for the level and the list of URLs; new codes are only added for missing URLs.
+    // `key` stands for the list of contents; new codes are only added for missing ones.
   }, [key]);
-  return useMemo(() => {
-    const byUrl = new Map<string, string>();
-    for (const url of urls) {
-      const code = codes.get(`${level}|${url}`);
-      if (code) byUrl.set(url, code);
-    }
-    return byUrl;
-  }, [codes, key]);
+  return codes;
 }
 
 /** Sizes per format in mm (fonts in pt). The QR code stays at a size that scans reliably from a phone. */
@@ -229,9 +221,10 @@ interface LabelLayout {
 const LAYOUTS: Record<'sheet' | 'roll62' | 'tiny', LabelLayout> = {
   sheet: { padding: 2.5, qr: 24, gap: 2.5, title: 12, small: 8, number: 10 },
   roll62: { padding: 1.8, qr: 20, gap: 2, title: 10.5, small: 7.5, number: 9 },
-  // 25.4 × 10 mm: everything 0.8 mm from the edge (printer tolerance), the QR code as high as that leaves
-  // (8.4 mm), the number as large as the column next to it allows, the name in one 5.5 pt line (≈ 1.9 mm).
-  tiny: { padding: 0.8, qr: 8.4, gap: 1, title: 5.5, small: 5.5, number: 14 },
+  // 25.4 × 10 mm: everything 0.8 mm from the edge (printer tolerance). The QR code is a short code of 21 × 21
+  // modules (`shortCode`), 7.2 mm high (0.34 mm per module, sharper than a link's 33 modules in 8.4 mm); the number
+  // as large as the 15.6 mm column next to it allows, the name in one 5.5 pt line (≈ 1.9 mm).
+  tiny: { padding: 0.8, qr: 7.2, gap: 1, title: 5.5, small: 5.5, number: 15 },
 };
 
 // Black on white for every printer; grey only for secondary text (thermal printers dither it, so not too light).
@@ -528,7 +521,7 @@ function Page({
               <Label
                 label={label}
                 format={format}
-                qr={codes.get(label.url)}
+                qr={codes.get(label.qr)}
                 scale={placement.scale}
                 at={placement.at(index)}
               />
@@ -607,7 +600,7 @@ export function LabelsPage() {
         key: `l${id}`,
         kind: 'location',
         id,
-        url: labelUrl(base, 'location', id),
+        qr: qrContent(format, base, 'location', id),
         content: locationLabelContent(loc),
       });
     }
@@ -618,20 +611,17 @@ export function LabelsPage() {
         key: `i${id}`,
         kind: 'item',
         id,
-        url: labelUrl(base, 'item', id),
+        qr: qrContent(format, base, 'item', id),
         content: itemLabelContent(categoryIndex, item),
       });
     }
     return result;
-  }, [items, locations, params, base, categoryIndex]);
+  }, [items, locations, params, base, categoryIndex, format]);
 
-  const codes = useQrCodes(
-    labels.map((l) => l.url),
-    format.id === 'a4-25x10' ? 'L' : 'M',
-  );
+  const codes = useQrCodes(labels.map((l) => l.qr));
   const pages = paginate(labels, format, start);
   // Not before the base address is known (or cannot be loaded: then the current address is the best guess).
-  const ready = !status.isPending && labels.every((l) => codes.has(l.url));
+  const ready = !status.isPending && labels.every((l) => codes.has(l.qr));
   const perPage = slotsPerPage(format);
   const placement = useMemo(
     () => placeContent(format, format.id === 'mini' ? 1 : layoutFor(format).padding, edgeOffset, centered),
@@ -789,7 +779,8 @@ export function LabelsPage() {
 
           {/* min-w-0: the preview is as wide as its zoom makes it; without it a narrow phone scrolls sideways. */}
           <div className="min-w-0 space-y-4">
-            {isLocalBase(base) && (
+            {/* Short codes carry no address: nothing a phone could fail to reach. */}
+            {!format.shortCode && isLocalBase(base) && (
               <p role="alert" className="flex gap-2 rounded-lg bg-warn-soft p-3 text-sm text-ink">
                 <TriangleExclamationPoint className="size-5 shrink-0" aria-hidden />
                 <span>

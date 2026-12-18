@@ -1760,7 +1760,7 @@ const labels = {
     },
     'a4-25x10': {
       name: 'A4-Bogen 25,4 × 10 mm',
-      description: '189 Etiketten (7 × 27), z. B. Avery Zweckform L4731REV',
+      description: '189 Etiketten (7 × 27), z. B. Avery Zweckform L4731REV; QR nur für den App-Scanner',
     },
     roll62: {
       name: 'Etikettendrucker 62 × 29 mm',

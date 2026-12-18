@@ -9,10 +9,12 @@ import {
   parseIdList,
   clampEdgeOffset,
   placeContent,
+  qrContent,
   slotPosition,
   slotsPerPage,
 } from '../../../../src/client/lib/inventory/labels';
-import { parseScanText, scanTargetPath } from '../../../../src/client/lib/inventory/scan';
+import QRCode from 'qrcode';
+import { parseScanText, scanTargetPath, shortCode } from '../../../../src/client/lib/inventory/scan';
 
 describe('parseScanText', () => {
   it('recognises items and locations independent of the host', () => {
@@ -31,6 +33,38 @@ describe('parseScanText', () => {
     expect(parseScanText('https://example.com/item/0')).toBeNull();
     expect(parseScanText('https://example.com/items/4')).toBeNull();
     expect(parseScanText('https://example.com/item/4/edit')).toBeNull();
+  });
+
+  it('short code of the small labels: item and location, independent of case and surrounding space', () => {
+    expect(shortCode('item', 123)).toBe('BW:I123');
+    expect(shortCode('location', 45)).toBe('BW:L45');
+    expect(parseScanText('BW:I123')).toEqual({ kind: 'item', id: 123 });
+    expect(parseScanText(' bw:l45\n')).toEqual({ kind: 'location', id: 45 });
+    expect(parseScanText(shortCode('item', 987654))).toEqual({ kind: 'item', id: 987654 });
+  });
+
+  it('short code: anything else stays foreign', () => {
+    expect(parseScanText('BW:I0')).toBeNull();
+    expect(parseScanText('BW:I012')).toBeNull();
+    expect(parseScanText('BW:X12')).toBeNull();
+    expect(parseScanText('BW:I12A')).toBeNull();
+    expect(parseScanText('BW:I')).toBeNull();
+    expect(parseScanText('XBW:I12')).toBeNull();
+    expect(parseScanText('BW:I99999999999999999999')).toBeNull();
+  });
+
+  it('short code: QR version 1 (21 × 21) at error correction M, without byte mode, up to 16-digit ids', () => {
+    for (const code of [
+      shortCode('item', 1),
+      shortCode('location', 999999),
+      shortCode('item', 9007199254740991),
+    ]) {
+      const qr = QRCode.create(code, { errorCorrectionLevel: 'M' });
+      expect(qr.version).toBe(1);
+      expect(qr.modules.size).toBe(21);
+      // Alphanumeric (and numeric for long digit runs), never the byte mode of lower case or links.
+      expect(qr.segments.map((s) => s.mode.id)).not.toContain('Byte');
+    }
   });
 
   it('returns the app path', () => {
@@ -68,6 +102,18 @@ describe('label formats', () => {
     // The last label ends as far from the right and bottom edge as the first starts from the left and top.
     expect(f.pageWidth - (slotPosition(f, 188).left + f.width)).toBeCloseTo(8.6, 10);
     expect(f.pageHeight - (slotPosition(f, 188).top + f.height)).toBeCloseTo(13.5, 10);
+  });
+
+  it('QR content: the small sheet carries the short code, every other format the link', () => {
+    const base = 'https://lager.example.de';
+    expect(qrContent(labelFormat('a4-25x10'), base, 'item', 123)).toBe('BW:I123');
+    expect(parseScanText(qrContent(labelFormat('a4-25x10'), base, 'location', 7))).toEqual({
+      kind: 'location',
+      id: 7,
+    });
+    for (const id of ['a4', 'a4-70x36', 'roll62', 'mini'] as const) {
+      expect(qrContent(labelFormat(id), base, 'item', 123)).toBe('https://lager.example.de/item/123');
+    }
   });
 
   it('A4 sheet 25.4 × 10 mm: the default printer margin does not shrink the content', () => {
