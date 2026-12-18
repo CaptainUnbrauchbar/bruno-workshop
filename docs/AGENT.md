@@ -85,8 +85,11 @@ For the inventory (admin tokens):
    spools by the printer bridge itself: do not `adjust` a spool for a print whose job shows `filament_deducted:
    true`.
 9. **`PATCH` replaces `attributes` as a whole.** Read the item first, change the object, then send the complete
-   object back. Otherwise all other attributes are lost. Only the spool fields (rule 14) keep their stored value
-   when you leave them out.
+   object back. Otherwise all other attributes are lost. Only the spool fields (rule 14) and the gross weight
+   `bruttogewicht_g` of a filament keep their stored value when you leave them out – and you should leave them
+   out: a gross weight you send back from your read undoes any usage booked or weighing done since then. To change
+   the weight, use `weigh` (rule 8). A 409 without a field in `details` means the item was written at the same
+   moment twice in a row: read it again and send your change once more.
 10. **Ask before deleting.** `DELETE` on items, locations and categories cannot be undone. Delete only when the
     person explicitly wants it, and name the name and ID first.
 11. **Never import on your own.** `POST /api/admin/inventory/import` replaces the whole inventory with the
@@ -297,6 +300,7 @@ An item (`Item`):
 | `attributes` | A flat object, values `string`, `number` or `boolean`, at most 50 |
 | `location_path` | Path of the location, e.g. `Workshop shelf › Screw assortment box` |
 | `filament_id` | Read-only. Filament: the Bambu filament ID for the printer – `tray_info_idx` when set, otherwise derived from `material` (`PLA` → `GFL99`, `PCTG` → `GFG97`, `PETG-CF` → `GFG98`); `null` for parts and tools |
+| `slicer_preset` | Read-only. Filament: the OrcaSlicer filament preset of its category (`slicer_preset` of the category, one per filament type); `null` when the category has none, and for parts and tools |
 
 The attribute keys are German: `hersteller` = manufacturer, `farbe_name` / `farbe_hex` = colour name / colour
 value, `zusatz` = variant, `nenngewicht_g` = nominal weight (filament as bought), `leergewicht_g` = weight of the
@@ -308,6 +312,11 @@ Bambu spool as the AMS reports it (32 hex digits); `tray_info_idx` = Bambu filam
 bridge (`GFL99`). The server normalises them; invalid values are a 400. `nfc_uid` and `bambu_tray_uuid` are
 unique: a value another item holds is a 409 that names that item. Only filament can have them. A `PATCH` that
 leaves one out keeps its stored value; `null` removes it (rule 14).
+
+**OrcaSlicer preset of a filament type:** a filament category can hold one filament type (for example all spools
+of one third-party PLA); its `slicer_preset` is the name of the person's OrcaSlicer filament preset for them, set
+with `PATCH $INV/categories/:id { "slicer_preset": "…" }` (exactly as OrcaSlicer names it; `null` removes it).
+Set it only with the name the person gives you; never guess a preset name.
 
 **Filament:** fill level = `quantity / nenngewicht_g`. The name follows the rule `Material [variant] Colour`
 from `material`, `zusatz` and `farbe_name`: “PLA Basic Weiß”, “PLA Matte Schwarz”. “Matte” belongs to the
@@ -365,6 +374,17 @@ curl -s -H "$AUTH" -H "$J" -X POST $INV/items/7/weigh -d '{ "bruttogewicht_g": 8
 
 It only works for filament with a stored `leergewicht_g`, otherwise 400. Usage in grams (“the print took 43 g”)
 is booked with `adjust` and `{ "delta": -43 }`.
+
+### What prints took from a spool
+
+The printer bridge books what each print used. `GET $INV/items/7/usage` lists those bookings of spool 7 (newest
+first, with request, file, grams and the weight before and after); weighings and corrections by hand are not in
+it. `GET $INV/bookings/open` lists the bookings that deducted nothing because the slot had no spool or the spool
+is gone (`GET $INV/bookings/open/count` only counts them). Assigning one (`POST $INV/bookings/<id>/assign` with
+`{ "spool_id": 7 }`) takes its grams off that spool: do it only when the person names the spool, and never `adjust`
+the same grams as well. If the spool was weighed after the print (`weighed_at` of its usage later than the
+booking's `occurred_at`), ask first and send `"deduct": false` when the weighing already holds those grams. A 409
+means it has its spool already.
 
 ### What is running low? (shopping list)
 
@@ -446,8 +466,8 @@ curl -s -H "$AUTH" -H "$J" -X PATCH $INV/items/1 -d '{ "location_id": 5, "notes"
 ```
 
 Only the fields sent change; `null` deletes `location_id`, `min_quantity`, `price` or `notes`. For attributes
-(rule 9): first `GET $INV/items/1`, then send the whole `attributes` object with the change (the spool fields may
-stay out, rule 14).
+(rule 9): first `GET $INV/items/1`, then send the whole `attributes` object with the change, but without the spool
+fields and without `bruttogewicht_g` (they stay as stored, rules 9 and 14).
 
 ### Create a location
 
@@ -529,6 +549,10 @@ Working in the inventory (admin token):
 3. Quantities through `adjust` / `weigh`, everything else through `PATCH`; ask before every `DELETE`.
 
 ## More
+
+Which push notifications the person of your token gets is theirs to choose: `GET /api/push/preferences` lists the
+switches (`request_printing`, `request_done`, `request_other`, for admins also `print_finished`, `print_paused`,
+`hms_error`); change one only when they ask you to, with `PATCH /api/push/preferences` and `{"request_done": false}`.
 
 `GET /api/openapi.json` describes all routes with their schemas. In the project `docs/API.md` explains every
 route with examples.

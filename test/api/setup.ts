@@ -5,6 +5,7 @@ import { resetDatabase } from './helpers';
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.useRealTimers();
 });
 
 beforeEach(async () => {

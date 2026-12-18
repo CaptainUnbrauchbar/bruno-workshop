@@ -215,6 +215,19 @@ Normally the app does this itself (More › Notifications).
 ```bash
 curl "${H[@]}" $BASE/api/push/key                             # VAPID key for pushManager.subscribe
 curl "${H[@]}" -X POST $BASE/api/push/test                    # test message to your own devices
+curl "${H[@]}" $BASE/api/push/preferences                     # your switches per kind of notification
+curl "${H[@]}" -X PATCH $BASE/api/push/preferences -d '{"request_printing":false}'
+```
+
+**Switches per kind** (they apply on all your devices; `default` is what holds until you set one). Everybody:
+`request_printing` (your job is being printed), `request_done` (it is done), `request_other` (back in the queue,
+rejected, picked up). Admins also: `print_finished` (the printer finished a print – clear the plate),
+`print_paused` (paused by the printer: the filament ran out, a filament change, an error; not a pause a person
+made), `hms_error` (an error the printer reports). All are on by default. `PATCH` sets only the switches it names;
+an admin-only one is a 400 for everybody else, and so is an empty body or an unknown kind:
+
+```json
+{ "preferences": [ { "event": "request_printing", "enabled": false, "default": true }, … ] }
 ```
 
 ---
@@ -340,6 +353,9 @@ else gets 403, without sign-in 401.
 - `filament_id` (derived, read-only): for filament the Bambu filament ID the printer gets for the spool –
   `attributes.tray_info_idx` when set, otherwise the default of `attributes.material` (see the spool fields);
   `null` for parts, tools and for a material without a default.
+- `slicer_preset` (derived, read-only): for filament the name of the OrcaSlicer filament preset of its category
+  (`slicer_preset` of the category, see Categories), for the bridge to pass on per AMS slot; `null` when the
+  category has none, and for parts and tools. It changes with the category, not with the item (`updated_at` stays).
 
 #### Spool fields (filament)
 
@@ -479,16 +495,21 @@ curl "${H[@]}" -H "$J" "$I/items" -d '{
 #### `PATCH /api/admin/inventory/items/:id` – edit
 
 Only the fields sent change. **`attributes` is replaced as a whole**, so always send the complete object; a key
-left out (or `null`) is removed. The exception are the spool fields `nfc_uid`, `bambu_tray_uuid` and
-`tray_info_idx`: left out, they keep their stored value; `null` or `""` removes one (see the spool fields). `null`
-deletes `location_id`, `min_quantity`, `price` or `notes`.
+left out (or `null`) is removed. The exceptions are the keys others write while you may hold an old copy: the
+spool fields `nfc_uid`, `bambu_tray_uuid` and `tray_info_idx` (the bridge links them), and for filament the gross
+weight `bruttogewicht_g` (`adjust`, `weigh` and the usage the bridge books change it). Left out, they keep their
+stored value; `null` (or `""`) removes a spool field. The gross weight follows the quantity as long as the empty
+weight `leergewicht_g` is known: `null` there leaves the quantity as it is and the gross weight is derived again
+(only without an empty weight does `null` remove it). So leave them out unless you mean to change them:
+an old gross weight sent back would put the quantity of that moment back. `null` deletes `location_id`,
+`min_quantity`, `price` or `notes`.
 
 ```bash
 curl "${H[@]}" -X PATCH -H "$J" "$I/items/1" -d '{ "min_quantity": 100, "notes": "Compartment B2" }'
-# A new colour for spool 7; its nfc_uid and the other spool fields stay as they are
-# (with "nfc_uid": null in the same object the tag would be removed)
+# A new colour for spool 7; its nfc_uid, the other spool fields and its gross weight (so its quantity) stay as
+# they are (with "nfc_uid": null in the same object the tag would be removed)
 curl "${H[@]}" -X PATCH -H "$J" "$I/items/7" -d '{ "attributes": { "material": "PETG", "farbe_name": "Blue",
-  "farbe_hex": "#1E40AF", "nenngewicht_g": 1000, "leergewicht_g": 250, "bruttogewicht_g": 1180 } }'
+  "farbe_hex": "#1E40AF", "nenngewicht_g": 1000, "leergewicht_g": 250 } }'
 ```
 
 Estimated stock: set the level, or go back to counting (for filament `stock_level` is ignored and stays `null`):
@@ -499,8 +520,15 @@ curl "${H[@]}" -X PATCH -H "$J" "$I/items/1" -d '{ "stock_level": null, "quantit
 ```
 
 Change quantities with `adjust` or `weigh` rather than here. For filament in a PATCH: a changed
-`bruttogewicht_g` (or `leergewicht_g`) decides the quantity. An explicitly set `quantity` only wins when the
-gross weight stays the same.
+`bruttogewicht_g` (or `leergewicht_g`) decides the quantity; a `bruttogewicht_g` left out is the stored one, so a
+new `leergewicht_g` gives `quantity = stored gross − new empty weight`. An explicitly set `quantity` only wins when
+the gross weight stays the same. The app's edit form sends the gross weight only when the person typed a new one,
+so a form left open does not undo a booking or a weighing made meanwhile.
+
+A PATCH computes the new item from the one it read; written only while the item is still as read, so an `adjust`,
+a weighing, a booking of the bridge or another save at the same moment is not undone: the PATCH reads again and
+applies itself to the new state. Only when that happens twice in a row is the answer 409 `conflict` (the item
+keeps being written): load it and send the change again.
 
 #### `DELETE /api/admin/inventory/items/:id` – delete (204)
 
@@ -520,11 +548,44 @@ curl "${H[@]}" -H "$J" "$I/items/3/adjust" -d '{ "delta": 20 }'    # 20 magnets 
 #### `POST /api/admin/inventory/items/:id/weigh` – weigh a filament spool
 
 Sets `quantity = max(0, bruttogewicht_g − leergewicht_g)` and stores the gross weight. Only for filament with a
-stored `leergewicht_g`, otherwise 400.
+stored `leergewicht_g`, otherwise 400. The other attributes stay as they are, also a spool field the bridge links at
+the same moment (as with a PATCH: read again on a miss, 409 after two).
 
 ```bash
 curl "${H[@]}" -H "$J" "$I/items/7/weigh" -d '{ "bruttogewicht_g": 800 }'
 # → quantity: 550
+```
+
+#### Filament usage: the bookings of the printer bridge
+
+The bridge books the filament a print used (`POST /api/bridge/bookings`, below). Three routes show those bookings
+in the inventory and assign one that deducted nothing afterwards (with a count for a notice). Admins only; a bridge
+token is refused.
+
+- `GET /api/admin/inventory/items/:id/usage` – what prints took from one spool: `total_g` and `count` of all its
+  bookings, `weighed_at` (the last weighing by `weigh` or a gross weight typed into its form, `null`: never), and `bookings` newest first (at most 200), each with `occurred_at`, `grams`, `cause` (`completed`,
+  `failed`, `cancelled`) and `share`, `request` (`{ id, title }`, `title: null` once deleted; `null` for a print
+  without one), `job` (`{ id, filename, plate }`, the file only where the app heard the job's start), `slot`,
+  `cost_eur`, `remaining_before_g`/`remaining_after_g`, `assigned` (`{ by, at }` when an admin assigned it
+  afterwards, else `null`) and `deducted` (`false`: assigned without deducting, the weight did not change). Weighings and corrections by hand change a spool's weight too and are not in it: the
+  inventory keeps no history of those. 404 when the item is not a filament spool.
+- `GET /api/admin/inventory/bookings/open` – the bookings that deducted nothing, newest first: `status`
+  `unassigned` (the slot had no spool) or `spool_missing` (`missing_spool_id`, a spool that no longer exists),
+  with what the booking knows (`material`, `color_hex`, `filament_index`, request, file, slot, grams). Empty when
+  every booking has its spool.
+- `GET /api/admin/inventory/bookings/open/count` – `{ "count": 2 }`: how many of them there are, for a notice.
+- `POST /api/admin/inventory/bookings/:id/assign` `{ "spool_id": 7 }` – takes the booking off that spool once, by
+  the rule of a booking that came with its spool: never below 0 (`remaining_after_g` 0 with a
+  `remaining_before_g` below `grams` says the spool ran short), `bruttogewicht_g` follows, the request's sums are
+  counted again. It records who assigned it and when. `"deduct": false` gives the booking its spool without taking
+  anything off – for a spool weighed after the print (`weighed_at` later than `occurred_at`), whose weighing holds
+  those grams already; the answer's `deducted` says which. 409 `conflict` when the booking has its spool already
+  (also a second assignment at the same moment: nothing is deducted twice), 400 with `details` `spool_id` when that
+  item is no filament spool or is deleted at the same moment (the booking stays open), 404 for an unknown booking.
+
+```bash
+curl "${H[@]}" -H "$J" "$I/bookings/0193e3a2-7c1e-7b3a-9d5e-2f1d3b4c5a6e/assign" -d '{ "spool_id": 7 }'
+# {"spool_id":7,"grams":30,"remaining_before_g":930,"remaining_after_g":900,"cost_eur":0.69}
 ```
 
 ### Photos
@@ -590,6 +651,13 @@ as chips on the card. Items refer to their category by name (`items.category`, c
   They are data and can be renamed, except the three built-in ones.
 - **Filament categories** always have the fields `nenngewicht_g`, `leergewicht_g` and `bruttogewicht_g`. They are
   not in `fields` and must not appear there. Unit always `g`, never estimated.
+- **Filament type and OrcaSlicer preset:** a filament category can stand for one filament type (for example all
+  spools of one third-party PLA). Its `slicer_preset` is the name of the owner's OrcaSlicer filament preset for
+  those spools, exactly as OrcaSlicer shows it (free text, trimmed, one line, at most 120 characters; not checked
+  against OrcaSlicer); `null` or `""` removes it. Every spool of the category carries it as its derived
+  `slicer_preset`, and the bridge passes it on per slot so that the OrcaSlicer plug-in selects that preset. Only
+  filament categories have one (400 otherwise), also in an import, which checks it the same way. Bambu spools need
+  none: they are matched by their `filament_id`.
 - **Tool categories** (`item_type: "tool"`) allow custom units (default `Stk`/`pcs`) and are never estimated (`estimate: false`).
 - **“Filament”, “Sonstiges” and “Werkzeug”** cannot be renamed or deleted (409); their fields can be changed.
 
@@ -606,6 +674,7 @@ as chips on the card. Items refer to their category by name (`items.category`, c
     { "key": "norm", "label": "Norm", "kind": "text" }
   ],
   "summary": ["gewinde", "laenge_mm"],
+  "slicer_preset": null,
   "item_count": 12,
   "created_at": "2026-12-11T14:03:00Z",
   "updated_at": "2026-12-11T14:03:00Z"
@@ -619,6 +688,7 @@ as chips on the card. Items refer to their category by name (`items.category`, c
 | `fields[].unit` | Only for `number` and `range` |
 | `fields[].default` | Preset of new items, matching the kind (a number, a range text such as `"230–250"`, or `#RRGGBB`) |
 | `summary` | Up to 4 keys from `fields` for the chips on the card |
+| `slicer_preset` | Filament categories: name of the OrcaSlicer filament preset for their spools, `null` = none |
 
 **Ranges.** A field of the kind `range` holds a numeric range, for example the nozzle and bed temperature of a
 filament (`temp_duese`, `temp_bett` in the Filament category). The stored value is a text: `"230–250"` (en dash,
@@ -630,12 +700,12 @@ is `400` with the field in `details` (`attributes.temp_duese`). One decimal plac
 
 - `GET /api/admin/inventory/categories` – all categories alphabetically as `{ "categories": [...] }`.
 - `POST /api/admin/inventory/categories` – create (201). Only `name` is required. Defaults: `item_type` = `part`,
-  `unit` = `pcs` or `Stk` (language of the request), no fields. Name taken → 409. Duplicate keys, the fixed
+  `unit` = `pcs` or `Stk` (language of the request), no fields, no `slicer_preset`. Name taken → 409. Duplicate keys, the fixed
   filament keys or `summary` keys without a field → 400 with `details`.
 - `PATCH /api/admin/inventory/categories/:id` – change or rename. `fields` and `summary` are replaced as a whole.
   Without `summary`, keys of removed fields drop out of the chips. Removed fields delete no values: they stay
-  with the items as free attributes. Renaming changes the category of all its items in one go. `item_type` is
-  fixed.
+  with the items as free attributes. Renaming changes the category of all its items in one go (they keep its
+  `slicer_preset`). `item_type` is fixed. `slicer_preset` left out stays as it is.
 - `DELETE /api/admin/inventory/categories/:id` – delete (204). Its items go to “Sonstiges” (filament to
   “Filament”, tools to “Werkzeug”), their values stay as free attributes.
 
@@ -649,6 +719,8 @@ curl "${H[@]}" -H "$J" "$I/categories" -d '{
   "summary": ["querschnitt_mm", "farbe"]
 }'
 curl "${H[@]}" -X PATCH -H "$J" "$I/categories/1" -d '{ "name": "Zylinderschrauben" }'
+# The OrcaSlicer preset of a filament type (category 12 holds all spools of one third-party PLA)
+curl "${H[@]}" -X PATCH -H "$J" "$I/categories/12" -d '{ "slicer_preset": "Sunlu PLA+ @BBL P2S" }'
 ```
 
 ### Import (restore from a backup)
@@ -821,14 +893,21 @@ Three rules stand above the table:
   no `job_started` for (the upload or the start failed, it was cancelled in the bridge's queue) is recorded and
   leaves the request as it is – also one that is `done` or `printing` because of another plate.
 - `started_at` / `finished_at` take `occurred_at`, never a time ahead of the app's clock.
+- **A job event that arrives late sends no push:** applied as any other (status, times and history must be
+  right), but when it arrives more than an hour after its `occurred_at`, the status it sets sends no status push,
+  and its history line says so (“The printer reported this only 26 hours later, so no notification went out.”).
+  That is the backlog of an outbox after an outage, which nobody wants to hear about as news. The time is judged
+  by the app's clock: the offset of the bridge's clock (`X-Bridge-Time`) is added once the app reads that header.
+  Notices are judged by their own `expires_at` instead.
 - An event that ends a machine job (`job_completed`, `job_failed`, `job_cancelled`) also ends its stored
   progress. A `job_started` clears the progress captured before it: that of another machine job, and the end of
   an earlier run of the same job id (a job run again, or a bridge that counts its jobs anew after it lost its
   database).
 - The app marks a request `done` without touching the inventory: only bookings deduct.
 
-**Notices** – stored for the push messages per event (AP-40), no effect yet. `expires_at` is required; `job` may
-be missing or `null`:
+**Notices** – stored, and a push to the admins whose switch for it is on (not to the owner of the request: they
+get the status push); no effect on a request. `expires_at` is required; after it the notice is `expired` and sends
+nothing. `job` may be missing or `null`:
 
 | `type` | `data` |
 | --- | --- |
@@ -851,7 +930,8 @@ An event of a known type whose fields do not fit makes the whole call a 400, bef
 
 **Push:** a status the events of a call changed sends the usual status push to the owner of the request – one
 per request and call, for the status it has in the end, with the line of the history as text; also when the
-request is the admin's own. A repeat sends none.
+request is the admin's own, except for the end of a print (`job_completed`) when that admin has `print_finished`
+on: the notice tells them, so it rings once. Each push only with the recipient's switch on. A repeat sends none.
 
 ### `POST /api/bridge/bookings` – filament used, per spool
 
@@ -892,6 +972,9 @@ price of the material; without that, `null`.
 | `booked` | Stored and taken off the spool; `spool.remaining_g` is what was left after this booking |
 | `unassigned` | No spool was named: stored for the request, nothing deducted |
 | `spool_missing` | The spool no longer exists, or the id is no filament: stored, nothing deducted |
+
+A booking without a spool shows in the inventory until an admin assigns it to a spool
+(`POST /api/admin/inventory/bookings/:id/assign`, above); it is deducted then, once.
 
 ### `PUT /api/bridge/requests/:request_id/progress` – the latest progress
 

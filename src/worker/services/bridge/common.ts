@@ -20,4 +20,6 @@ export interface PushRequest {
 export interface StatusPush {
   request: PushRequest;
   body: string | null;
+  /** The event that set this status arrived more than `LATE_EVENT_MS` after it happened: no push. */
+  late: boolean;
 }

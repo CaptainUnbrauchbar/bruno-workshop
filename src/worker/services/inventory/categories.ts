@@ -20,6 +20,7 @@ import {
   type FieldDef,
   type ItemType,
 } from '../../../shared/inventory/schemas';
+import type { Msg } from '../../../shared/i18n/api';
 import { conflict, notFound, validationError } from '../../lib/errors';
 import { nowIso } from '../common';
 
@@ -31,13 +32,14 @@ interface CategoryRow {
   estimate: number;
   fields: string;
   summary: string;
+  slicer_preset: string | null;
   item_count: number;
   created_at: string;
   updated_at: string;
 }
 
-const CATEGORY_SELECT = `SELECT c.id, c.name, c.item_type, c.unit, c.estimate, c.fields, c.summary, c.created_at,
-  c.updated_at, (SELECT count(*) FROM items i WHERE i.category = c.name COLLATE NOCASE) AS item_count
+const CATEGORY_SELECT = `SELECT c.id, c.name, c.item_type, c.unit, c.estimate, c.fields, c.summary, c.slicer_preset,
+  c.created_at, c.updated_at, (SELECT count(*) FROM items i WHERE i.category = c.name COLLATE NOCASE) AS item_count
   FROM categories c`;
 
 function parseJsonArray(json: string): unknown[] {
@@ -64,6 +66,7 @@ function mapCategory(row: CategoryRow): Category {
     estimate: row.estimate === 1,
     fields,
     summary,
+    slicer_preset: row.slicer_preset,
     item_count: row.item_count,
     created_at: row.created_at,
     updated_at: row.updated_at,
@@ -159,6 +162,19 @@ function assertValid(itemType: ItemType, fields: FieldDef[], summary: string[]):
   }
 }
 
+/**
+ * The OrcaSlicer preset as stored: `null` for none (an empty text too). Only filament categories have one; a
+ * value on another kind is a validation error.
+ */
+function slicerPresetFor(itemType: ItemType, value: string | null | undefined): string | null {
+  const preset = value?.trim() ? value.trim() : null;
+  if (preset !== null && itemType !== 'filament') {
+    const message: Msg = (m) => m.inventory.slicerPresetFilamentOnly;
+    throw validationError(message, [{ path: 'slicer_preset', message }]);
+  }
+  return preset;
+}
+
 function isUniqueViolation(err: unknown): boolean {
   return err instanceof Error && /UNIQUE/i.test(err.message);
 }
@@ -180,13 +196,15 @@ export async function createCategory(
   const filament = input.item_type === 'filament';
   const fields = input.fields.map(cleanField);
   assertValid(input.item_type, fields, input.summary);
+  const slicerPreset = slicerPresetFor(input.item_type, input.slicer_preset);
 
   const now = nowIso();
   try {
     const row = await db
       .prepare(
-        `INSERT INTO categories (name, item_type, unit, estimate, fields, summary, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+        `INSERT INTO categories (name, item_type, unit, estimate, fields, summary, slicer_preset, created_at,
+                                 updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
       )
       .bind(
         input.name,
@@ -195,6 +213,7 @@ export async function createCategory(
         input.item_type === 'part' && input.estimate ? 1 : 0,
         JSON.stringify(fields),
         JSON.stringify(input.summary),
+        slicerPreset,
         now,
         now,
       )
@@ -226,13 +245,18 @@ export async function updateCategory(db: D1Database, id: number, patch: Category
   const keys = new Set(fields.map((f) => f.key));
   const summary = patch.summary ?? existing.summary.filter((k) => keys.has(k));
   assertValid(existing.item_type, fields, summary);
+  const slicerPreset =
+    patch.slicer_preset !== undefined
+      ? slicerPresetFor(existing.item_type, patch.slicer_preset)
+      : existing.slicer_preset;
 
   const filament = existing.item_type === 'filament';
   const now = nowIso();
   const statements = [
     db
       .prepare(
-        `UPDATE categories SET name = ?, unit = ?, estimate = ?, fields = ?, summary = ?, updated_at = ?
+        `UPDATE categories SET name = ?, unit = ?, estimate = ?, fields = ?, summary = ?, slicer_preset = ?,
+                               updated_at = ?
          WHERE id = ?`,
       )
       .bind(
@@ -241,6 +265,7 @@ export async function updateCategory(db: D1Database, id: number, patch: Category
         existing.item_type === 'part' && (patch.estimate ?? existing.estimate) ? 1 : 0,
         JSON.stringify(fields),
         JSON.stringify(summary),
+        slicerPreset,
         now,
         id,
       ),

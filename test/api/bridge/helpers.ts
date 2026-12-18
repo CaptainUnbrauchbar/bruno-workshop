@@ -2,7 +2,7 @@
 // Seed (db/seed.sql): request #1 is printing (Max), #2 to #4 wait (Lea, Max, Admin), #5 and #6 are paper requests,
 // #7 is picked up, #8 rejected; the spools are items #7 (PETG Black, 930 g) and #8 (PLA Orange, 165 g).
 import { env } from 'cloudflare:workers';
-import { expect } from 'vitest';
+import { expect, vi } from 'vitest';
 import type { BridgeBookingResult, BridgeEventResult, JobDetail } from '../../../src/shared/bridgeChannel';
 import type { ApiTokenKind } from '../../../src/shared/bridgeRules';
 import type { ApiTokenCreated, JobEvent } from '../../../src/shared/schemas';
@@ -48,6 +48,17 @@ export interface EventInput {
 
 /** The time the events of the tests happen at unless they say another: the day of the seed, long before now. */
 export const EVENT_TIME = '2026-12-18T14:03:00Z';
+/**
+ * The app's clock in a test: `minutes` after EVENT_TIME (only `Date` is set; timers run as they do). A bridge that
+ * is online delivers its events within moments, and a job event that arrives more than an hour after it happened
+ * is applied but pushes nothing and says so in its history line (`lateBy`): tests of pushes and history lines
+ * receive their events soon after EVENT_TIME. setup.ts puts the real clock back after every test.
+ */
+export function appClockAt(minutes: number): void {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(Date.parse(EVENT_TIME) + minutes * 60_000);
+}
+
 /** A time `minutes` after it. */
 export const minutesLater = (minutes: number) =>
   new Date(Date.parse(EVENT_TIME) + minutes * 60_000).toISOString().replace('.000Z', 'Z');

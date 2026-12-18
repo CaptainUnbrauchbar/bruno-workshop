@@ -251,7 +251,7 @@ const push = {
     on: 'On for this device: status changes and new messages.',
   },
   checking: 'Checking …',
-  adminToo: ' As an admin, also for new jobs.',
+  adminToo: ' As an admin, also for new jobs and what the printer reports.',
   switchLabel: 'Notifications on this device',
   testSent: 'Test message sent.',
   testFailed: 'No message delivered. Switch notifications off and on again.',
@@ -263,6 +263,34 @@ const push = {
   bannerText: 'When your job prints, is done or someone writes.',
   enable: 'Switch on',
   hideHint: 'Hide hint',
+  /** A switch per kind of notification (AP-40); they apply on all devices of the person. */
+  events: {
+    title: 'What you hear about',
+    hint: 'On all your devices.',
+    /** What has no switch: it always comes while notifications are on. */
+    always: {
+      admin: 'New jobs and messages always come: they have no switch.',
+      user: 'Messages on your jobs always come: they have no switch.',
+    },
+    groups: { owner: 'Your jobs', admin: 'The printer' },
+    label: {
+      request_printing: 'Your job is being printed',
+      request_done: 'Your job is done',
+      request_other: 'Other changes to your jobs',
+      print_finished: 'Print finished',
+      print_paused: 'Paused by the printer',
+      hms_error: 'Printer error',
+    },
+    detail: {
+      request_printing: null,
+      request_done: null,
+      request_other: 'Back in the queue, rejected, picked up',
+      print_finished: 'Clear the plate for the next print',
+      print_paused: 'The filament ran out, a filament change, an error',
+      hms_error: 'An error the printer reports (HMS)',
+    },
+    loadFailed: 'The switches could not be loaded.',
+  },
 };
 
 const tokens = {
@@ -1377,6 +1405,8 @@ const item = {
   noLocation: 'No location',
   lowBadge: 'Running low',
   properties: 'Properties',
+  /** The badge of a spool in an AMS slot (from the bridge); the slot as the printer view names it. */
+  slotBadge: (slot: string) => `In the printer: ${slot}`,
 };
 
 const fill = {
@@ -1602,6 +1632,11 @@ const categoryForm = {
   filamentInfo:
     'Filament is kept in g and weighed. Nominal weight, empty spool weight and gross weight are always ' +
     'included, so they are not in the list below.',
+  slicerPreset: 'OrcaSlicer filament preset',
+  slicerPresetHint:
+    'For spools of other makers: the name of your filament preset in OrcaSlicer, exactly as it appears there. ' +
+    'The bridge passes it on for each AMS slot, so that OrcaSlicer picks it. Bambu spools do not need it.',
+  slicerPresetPlaceholder: 'optional, e.g. Sunlu PLA+ @BBL P2S',
   defaultUnit: 'Default unit',
   defaultUnitHint: 'For new items of this category.',
   units: 'Units',
@@ -1827,6 +1862,7 @@ const itemDetail = {
   stockValue: 'Value of the stock',
   spoolIds: 'Spool identification',
   fromMaterial: 'from the material',
+  notInPrinter: 'Not in the printer',
   copy: (label: string) => `Copy ${label}`,
   copied: 'Copied.',
   copyFailed: 'Copying did not work – please select it by hand.',
@@ -1911,6 +1947,65 @@ const transfer = {
 
 // --- End of the sections ---
 
+/** The filament bookings of the printer bridge: the usage of a spool, and the bookings without a spool. */
+const usage = {
+  title: 'Used by prints',
+  loading: 'Loading the usage …',
+  loadFailed: 'The usage could not be loaded.',
+  summary: (grams: string, count: number) => `${grams} g in ${plural('en', count, 'print', 'prints')}`,
+  note: 'What the printer bridge booked. Weighing the spool and changes by hand change the weight too; they are not listed here.',
+  empty: 'No print has booked filament from this spool yet.',
+  more: (shown: string, total: string) => `The latest ${shown} of ${total}.`,
+  noRequest: 'Print without a request',
+  job: (id: string) => `Job #${id}`,
+  file: (name: string, plate: number | null) =>
+    plate !== null && plate > 1 ? `${name}, plate ${plate}` : name,
+  deletedRequest: (id: string) => `Request #${id} (deleted)`,
+  cause: {
+    completed: null,
+    failed: (percent: string | null) => (percent ? `failed at ${percent} %` : 'failed'),
+    cancelled: (percent: string | null) => (percent ? `cancelled at ${percent} %` : 'cancelled'),
+  },
+  weights: (before: string, after: string) => `${before} → ${after} g`,
+  shortfall: (before: string) => `only ${before} g were left`,
+  assignedBy: (name: string | null) =>
+    name ? `assigned afterwards by ${name}` : 'assigned afterwards by an account that is gone',
+  // The bookings without a spool
+  notice: (count: number) => `${plural('en', count, 'booking', 'bookings')} without a spool`,
+  openTitle: 'Filament without a spool',
+  openIntro:
+    'These prints used filament that came off no spool: the slot had none assigned, or the spool no longer exists. Assign each to the spool it came from – it is deducted then, once.',
+  openEmptyTitle: 'Every booking has its spool',
+  openEmptyText: 'Nothing to assign.',
+  status: {
+    unassigned: 'The slot had no spool',
+    spool_missing: (id: string) => `Spool #${id} no longer exists`,
+  },
+  slot: (slot: string) => `from ${slot}`,
+  filament: (index: string) => `filament ${index} of the file`,
+  assign: 'Assign to a spool',
+  pickTitle: (grams: string) => `Which spool gave ${grams} g?`,
+  pickSearch: 'Search spools',
+  pickPlaceholder: 'Name, material, colour',
+  pickNone: 'No spool matches the search.',
+  pickNoSpools: 'There are no spools in the inventory.',
+  sameMaterial: 'same material',
+  left: (grams: string) => `${grams} g left`,
+  confirm: (grams: string, name: string) => `Take ${grams} g off “${name}”`,
+  confirmAction: 'Deduct',
+  back: 'Back',
+  assigned: (grams: string, name: string) => `${grams} g taken off “${name}”.`,
+  assignedShort: (before: string, name: string) => `“${name}” had only ${before} g left: it is at 0 g now.`,
+  /** The spool was weighed after the print: the weighing holds its grams already. */
+  weighedAfter: (name: string, weighed: string, printed: string, grams: string) =>
+    `“${name}” was weighed on ${weighed}, after this print (${printed}). That weighing already counts what the print took – deducting the ${grams} g now would count them twice.`,
+  checkingSpool: 'Checking when the spool was last weighed …',
+  recordOnly: 'Assign without deducting',
+  deductAnyway: 'Deduct anyway',
+  recorded: (name: string) => `Assigned to “${name}” without deducting.`,
+  notDeducted: 'assigned without deducting: the spool was weighed after the print',
+};
+
 export const en = {
   common,
   nav,
@@ -1965,6 +2060,7 @@ export const en = {
   itemDetail,
   weigh,
   transfer,
+  usage,
 };
 
 export type UiMessages = typeof en;

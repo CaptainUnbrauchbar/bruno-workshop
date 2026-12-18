@@ -11,12 +11,15 @@ import { useCategories, useItems } from '../../api/inventory/queries';
 import { EmptyState } from '../../components/EmptyState';
 import { FilterChips } from '../../components/inventory/FilterChips';
 import { ItemCard } from '../../components/inventory/ItemCard';
+import { OpenBookingsNotice } from '../../components/inventory/OpenBookings';
 import { InventoryHeader } from '../../components/inventory/SectionNav';
 import { CardSkeletons, ErrorState } from '../../components/QueryState';
 import { SearchBar } from '../../components/SearchBar';
 import { cn } from '../../lib/cn';
 import { INVENTORY_PATHS, rememberInventorySearch } from '../../lib/inventory/routes';
 import { useInventoryAccess } from '../../lib/inventory/useInventoryAccess';
+import { slotBadges } from '../../lib/inventory/slotBadges';
+import { useSpoolSlots } from '../../lib/inventory/useSpoolSlots';
 import {
   filterItems,
   inventoryQueryToParams,
@@ -70,6 +73,9 @@ export function InventoryPage() {
     [items, q, filter, category, sort],
   );
   const lowCount = useMemo(() => items?.filter((i) => i.is_low).length ?? 0, [items]);
+  // The AMS slots from the bridge (admins with a bridge on this device); the list never waits for them.
+  const { bySpool } = useSpoolSlots();
+  const badges = useMemo(() => slotBadges(items, bySpool, t), [items, bySpool, t]);
 
   useEffect(() => rememberInventorySearch(location.search), [location.search]);
 
@@ -133,6 +139,7 @@ export function InventoryPage() {
         selected={selectedId === String(item.id)}
         search={location.search}
         readOnly={!canEdit}
+        slot={badges.get(item.id) ?? null}
       />
     ));
 
@@ -141,7 +148,12 @@ export function InventoryPage() {
       <section className={cn('min-w-0 flex-1', detail && 'hidden lg:block')} aria-label={inventoryTitle()}>
         <title>{`${inventoryTitle()} · ${appName()}`}</title>
         <div className="lg:sticky lg:top-0 lg:z-20 lg:bg-ground/90 lg:pb-3 lg:backdrop-blur-md">
-          <InventoryHeader subtitle={subtitle} sticky={false} nav={canEdit} />
+          <InventoryHeader
+            subtitle={subtitle}
+            sticky={false}
+            nav={canEdit}
+            actions={canEdit ? <OpenBookingsNotice /> : undefined}
+          />
           <div
             ref={panelRef}
             className={cn(

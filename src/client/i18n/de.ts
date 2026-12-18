@@ -244,7 +244,7 @@ const push = {
     on: 'An auf diesem Gerät: Statuswechsel und neue Nachrichten.',
   },
   checking: 'Prüfe …',
-  adminToo: ' Als Admin auch bei neuen Aufträgen.',
+  adminToo: ' Als Admin auch bei neuen Aufträgen und dem, was der Drucker meldet.',
   switchLabel: 'Benachrichtigungen auf diesem Gerät',
   testSent: 'Testnachricht verschickt.',
   testFailed: 'Keine Nachricht zugestellt. Schalte die Benachrichtigungen aus und wieder ein.',
@@ -256,6 +256,32 @@ const push = {
   bannerText: 'Wenn dein Auftrag gedruckt wird, fertig ist oder jemand schreibt.',
   enable: 'Einschalten',
   hideHint: 'Hinweis ausblenden',
+  events: {
+    title: 'Worüber du Bescheid bekommst',
+    hint: 'Auf allen deinen Geräten.',
+    always: {
+      admin: 'Neue Aufträge und Nachrichten kommen immer: Für sie gibt es keinen Schalter.',
+      user: 'Nachrichten zu deinen Aufträgen kommen immer: Für sie gibt es keinen Schalter.',
+    },
+    groups: { owner: 'Deine Aufträge', admin: 'Der Drucker' },
+    label: {
+      request_printing: 'Dein Auftrag wird gedruckt',
+      request_done: 'Dein Auftrag ist fertig',
+      request_other: 'Andere Änderungen an deinen Aufträgen',
+      print_finished: 'Druck fertig',
+      print_paused: 'Vom Drucker pausiert',
+      hms_error: 'Druckerfehler',
+    },
+    detail: {
+      request_printing: null,
+      request_done: null,
+      request_other: 'Wieder in der Warteschlange, abgelehnt, abgeholt',
+      print_finished: 'Platte freiräumen für den nächsten Druck',
+      print_paused: 'Filament leer, Filamentwechsel, ein Fehler',
+      hms_error: 'Ein Fehler, den der Drucker meldet (HMS)',
+    },
+    loadFailed: 'Die Schalter konnten nicht geladen werden.',
+  },
 } satisfies UiMessages['push'];
 
 const tokens = {
@@ -1350,6 +1376,7 @@ const item = {
   noLocation: 'Kein Lagerort',
   lowBadge: 'Bald leer',
   properties: 'Eigenschaften',
+  slotBadge: (slot) => `Im Drucker: ${slot}`,
 } satisfies UiMessages['item'];
 
 const fill = {
@@ -1575,6 +1602,11 @@ const categoryForm = {
   filamentInfo:
     'Filament wird in g geführt und gewogen. Nenngewicht, Leergewicht und Bruttogewicht sind immer dabei und ' +
     'stehen deshalb nicht in der Liste unten.',
+  slicerPreset: 'OrcaSlicer-Filamentprofil',
+  slicerPresetHint:
+    'Für Spulen anderer Hersteller: der Name deines Filamentprofils in OrcaSlicer, genau wie er dort steht. ' +
+    'Die Bridge gibt ihn für jeden AMS-Slot weiter, damit OrcaSlicer es auswählt. Bambu-Spulen brauchen das nicht.',
+  slicerPresetPlaceholder: 'optional, z. B. Sunlu PLA+ @BBL P2S',
   defaultUnit: 'Standard-Einheit',
   defaultUnitHint: 'Für neue Teile dieser Kategorie.',
   units: 'Einheiten',
@@ -1802,6 +1834,7 @@ const itemDetail = {
   stockValue: 'Wert des Bestands',
   spoolIds: 'Spulenerkennung',
   fromMaterial: 'aus dem Material',
+  notInPrinter: 'Nicht im Drucker',
   copy: (label) => `${label} kopieren`,
   copied: 'Kopiert.',
   copyFailed: 'Kopieren hat nicht geklappt – bitte von Hand markieren.',
@@ -1882,6 +1915,61 @@ const transfer = {
   offline: 'Offline – der Import braucht eine Verbindung.',
 } satisfies UiMessages['transfer'];
 
+const usage = {
+  title: 'Von Drucken verbraucht',
+  loading: 'Verbrauch wird geladen …',
+  loadFailed: 'Der Verbrauch konnte nicht geladen werden.',
+  summary: (grams, count) => `${grams} g in ${plural('de', count, 'Druck', 'Drucken')}`,
+  note: 'Was die Drucker-Bridge gebucht hat. Wiegen und Änderungen von Hand ändern das Gewicht auch; sie stehen nicht hier.',
+  empty: 'Noch kein Druck hat Filament von dieser Spule gebucht.',
+  more: (shown, total) => `Die letzten ${shown} von ${total}.`,
+  noRequest: 'Druck ohne Auftrag',
+  job: (id) => `Job #${id}`,
+  file: (name, plate) => (plate !== null && plate > 1 ? `${name}, Platte ${plate}` : name),
+  deletedRequest: (id) => `Auftrag #${id} (gelöscht)`,
+  cause: {
+    completed: null,
+    failed: (percent) => (percent ? `fehlgeschlagen bei ${percent} %` : 'fehlgeschlagen'),
+    cancelled: (percent) => (percent ? `abgebrochen bei ${percent} %` : 'abgebrochen'),
+  },
+  weights: (before, after) => `${before} → ${after} g`,
+  shortfall: (before) => `nur noch ${before} g übrig`,
+  assignedBy: (name) =>
+    name ? `nachträglich zugeordnet von ${name}` : 'nachträglich zugeordnet von einem gelöschten Konto',
+  notice: (count) => `${plural('de', count, 'Buchung', 'Buchungen')} ohne Spule`,
+  openTitle: 'Filament ohne Spule',
+  openIntro:
+    'Diese Drucke haben Filament verbraucht, das von keiner Spule abgezogen wurde: Dem Slot war keine Spule zugeordnet, oder die Spule gibt es nicht mehr. Ordne jede Buchung der Spule zu, von der sie kam – dann wird sie abgezogen, einmal.',
+  openEmptyTitle: 'Jede Buchung hat ihre Spule',
+  openEmptyText: 'Nichts zuzuordnen.',
+  status: {
+    unassigned: 'Der Slot hatte keine Spule',
+    spool_missing: (id) => `Spule #${id} gibt es nicht mehr`,
+  },
+  slot: (slot) => `aus ${slot}`,
+  filament: (index) => `Filament ${index} der Datei`,
+  assign: 'Einer Spule zuordnen',
+  pickTitle: (grams) => `Welche Spule hat ${grams} g gegeben?`,
+  pickSearch: 'Spulen suchen',
+  pickPlaceholder: 'Name, Material, Farbe',
+  pickNone: 'Keine Spule passt zur Suche.',
+  pickNoSpools: 'Im Inventar gibt es keine Spulen.',
+  sameMaterial: 'gleiches Material',
+  left: (grams) => `noch ${grams} g`,
+  confirm: (grams, name) => `${grams} g von „${name}“ abziehen`,
+  confirmAction: 'Abziehen',
+  back: 'Zurück',
+  assigned: (grams, name) => `${grams} g von „${name}“ abgezogen.`,
+  assignedShort: (before, name) => `„${name}“ hatte nur noch ${before} g: Sie steht jetzt auf 0 g.`,
+  weighedAfter: (name, weighed, printed, grams) =>
+    `„${name}“ wurde am ${weighed} gewogen, nach diesem Druck (${printed}). Diese Wägung enthält schon, was der Druck verbraucht hat – die ${grams} g jetzt abzuziehen, würde sie doppelt zählen.`,
+  checkingSpool: 'Prüfe, wann die Spule zuletzt gewogen wurde …',
+  recordOnly: 'Zuordnen, ohne abzuziehen',
+  deductAnyway: 'Trotzdem abziehen',
+  recorded: (name) => `„${name}“ zugeordnet, ohne abzuziehen.`,
+  notDeducted: 'ohne Abzug zugeordnet: Die Spule wurde nach dem Druck gewogen',
+} satisfies UiMessages['usage'];
+
 // --- End of the sections ---
 
 export const de = {
@@ -1938,4 +2026,5 @@ export const de = {
   itemDetail,
   weigh,
   transfer,
+  usage,
 } satisfies UiMessages;
