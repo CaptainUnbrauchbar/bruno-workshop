@@ -3,7 +3,7 @@
 // catalogs (`t.plug`). The bridge owns the plug through an MQTT bridge on the server (Home Assistant uses the plug
 // too); the app only reads `GET /api/plug` and the live `plug` message, and switches with `POST /api/plug/switch`.
 
-import type { BridgePlugStatus } from '../../shared/bridge';
+import type { BridgePlugStatus, PrinterSnapshot } from '../../shared/bridge';
 import { formatEuro } from '../../shared/filaments';
 import { formatClock } from '../../shared/format';
 import { formatNumber, type Language } from '../../shared/i18n/core';
@@ -16,7 +16,7 @@ import {
 import { BridgeError } from '../api/bridge';
 import type { Messages } from '../i18n';
 import { bridgeActionErrorMessage } from './bridgeQueue';
-import type { Light } from './printer';
+import { isWorking, type Light } from './printer';
 
 const isOffRefusal = (code: string): code is BridgePlugOffRefusal =>
   (BRIDGE_PLUG_OFF_REFUSALS as readonly string[]).includes(code);
@@ -176,7 +176,10 @@ export function plugSwitchActions(
   };
 }
 
-/** The plug's code of a refused switch: `details[0].path` without `plug.` (`off_hot`, `broker_unreachable`). */
+/**
+ * The plug's code of a refused switch: `details[0].path` without `plug.` (`off_hot`, `broker_unreachable`). The
+ * only place that reads where the bridge puts it.
+ */
 export function plugErrorCode(error: unknown): string | null {
   if (!(error instanceof BridgeError)) return null;
   const path = error.details[0]?.path ?? '';
@@ -216,6 +219,25 @@ export function printerPoweredOff(plug: BridgePlugStatus | undefined, printerRea
     plug.state === 'off' &&
     !plug.state_stale
   );
+}
+
+/**
+ * What the printer did when the bridge last saw it, for the printer view while it is off (after a power cut
+ * mid-print the snapshot still says "printing"): "Letzter Stand 22:25: druckt · bracket · 82 %". `null` when
+ * nothing is known.
+ */
+export function lastKnownText(snapshot: PrinterSnapshot, t: Messages, lang: Language): string | null {
+  const { state, job, connection } = snapshot;
+  const time = connection.last_report_at;
+  const progress = job?.progress_percent ?? null;
+  const facts = [
+    // The state as the design writes states: one lowercase word.
+    state === 'unknown' ? null : t.printer.state[state].toLocaleLowerCase(lang),
+    job?.name ?? null,
+    job && isWorking(state) && progress !== null ? t.printer.percent(formatNumber(progress, lang)) : null,
+  ].filter((fact): fact is string => fact !== null);
+  if (time === null && facts.length === 0) return null;
+  return t.plug.lastKnown(time === null ? null : formatClock(time), facts.join(' · '));
 }
 
 // --- How often the app asks ------------------------------------------------------------------------------------

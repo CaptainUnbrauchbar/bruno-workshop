@@ -955,6 +955,9 @@ const plug = {
   switchPublished: 'Schaltbefehl gesendet. Die Steckdose hat ihn noch nicht gemeldet.',
   printerOff:
     'Der Drucker ist aus: Seine Steckdose ist ausgeschaltet. Das sind die letzten Werte, die die Bridge kennt.',
+  printerOffShort: 'Drucker: aus',
+  lastKnown: (time: string | null, facts: string) =>
+    `Letzter Stand${time ? ` ${time}` : ''}${facts ? `: ${facts}` : ''}`,
   printerOffTitle: 'Drucker aus',
   printerOffHint: 'Schalte ihn über die Steckdose ein. Er startet in etwa einer Minute.',
 } satisfies UiMessages['plug'];
@@ -976,7 +979,6 @@ const printerControls = {
   blocked: {
     bridge: 'Steuerung aus: Die Bridge antwortet nicht.',
     printer: 'Steuerung aus: Die Bridge sieht den Drucker gerade nicht.',
-    poweredOff: 'Steuerung aus: Der Drucker ist aus.',
   },
   stopTitle: 'Druck stoppen?',
   stopText: (name: string) =>

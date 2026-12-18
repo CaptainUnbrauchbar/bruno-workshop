@@ -29,7 +29,7 @@ import type {
 } from '../../shared/printer';
 import { useT } from '../i18n';
 import { bridgeActionErrorMessage, queuePollInterval, releaseRefusal, withJob } from '../lib/bridgeQueue';
-import { plugPollInterval } from '../lib/plug';
+import { plugPollInterval, printerPoweredOff } from '../lib/plug';
 import { startPrinterLive, type LiveState } from '../lib/printerLive';
 import { printerPollInterval, PRINTER_POLL_MS, statusFromPrinter, type PollPolicy } from '../lib/printer';
 import type { PrinterCommand } from '../lib/printerControls';
@@ -226,16 +226,27 @@ export function useBridgePrinter(
 export function usePrinterNav(): {
   status: BridgeStatus;
   snapshot: PrinterSnapshot | undefined;
+  /** The smart plug says the printer has no power (as the printer view last read it: no polling of its own). */
+  poweredOff: boolean;
 } {
   const { settings, revision } = useBridgeSettings();
   const health = useBridgeHealth(settings, revision);
   const printer = useBridgePrinter(settings, revision, PRINTER_NAV_POLL);
+  const queryClient = useQueryClient();
+  // Read from the cache without an observer: the entry does not poll the plug. An old answer cannot mislead: "off"
+  // counts only while the printer is out of reach.
+  const plug = useSyncExternalStore(
+    useCallback((listener: () => void) => queryClient.getQueryCache().subscribe(listener), [queryClient]),
+    () => queryClient.getQueryData<BridgePlugStatus>(bridgeKeys.plug(revision)),
+    () => undefined,
+  );
   const configured = settings !== null;
   const status =
     printer.data !== undefined || printer.error
       ? statusFromPrinter(configured, printer.data, printer.error)
       : bridgeStatus(configured, health.data, health.error);
-  return { status, snapshot: printer.data };
+  const poweredOff = printer.data !== undefined && printerPoweredOff(plug, printer.data.connection.reachable);
+  return { status, snapshot: printer.data, poweredOff };
 }
 
 /**

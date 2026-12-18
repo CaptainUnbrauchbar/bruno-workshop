@@ -7,6 +7,7 @@ import {
 } from '../../../src/client/api/bridge';
 import {
   energyText,
+  lastKnownText,
   plugAvailability,
   plugErrorCode,
   plugOffRefusalText,
@@ -17,11 +18,13 @@ import {
   PLUG_POLL_MS,
   printerPoweredOff,
 } from '../../../src/client/lib/plug';
+import { navPrinter } from '../../../src/client/lib/printer';
 import { startPrinterLive, type LiveSocket } from '../../../src/client/lib/printerLive';
 import {
   BridgePlugStatusSchema,
   BridgePlugSwitchResultSchema,
   type BridgePlugStatus,
+  type PrinterSnapshot,
 } from '../../../src/shared/bridge';
 import { formatEuro } from '../../../src/shared/filaments';
 import { formatClock } from '../../../src/shared/format';
@@ -84,6 +87,29 @@ const refused = (status: number, code: string, message: string) =>
 
 describe('the plug guards agree with the zod schemas', () => {
   const samples: [string, unknown][] = [
+    // As the bridge's simulated plug (MOCK_HARDWARE, bridge 871d9a4) answered `GET /api/plug`.
+    [
+      'the simulated plug of the bridge',
+      {
+        configured: true,
+        simulated: true,
+        broker_connected: true,
+        bridge_online: true,
+        available: true,
+        state: 'on',
+        power_w: 13.2,
+        voltage_v: 230,
+        current_a: 0.057,
+        freq_hz: 50,
+        state_at: '2026-12-18T21:40:29Z',
+        state_stale: false,
+        today_kwh: 0,
+        energy_at: '2026-12-18T21:39:39Z',
+        energy_stale: false,
+        switch: { can_on: true, can_off: true, unavailable: null, off_refused: null, pending: null },
+        auto_off: { enabled: false, minutes: null, due_at: null },
+      },
+    ],
     ['on', ON],
     ['off', OFF],
     ['not configured', NOT_CONFIGURED],
@@ -289,6 +315,60 @@ describe('printerPoweredOff', () => {
     expect(printerPoweredOff({ ...OFF, state_stale: true }, false)).toBe(false);
     expect(printerPoweredOff({ ...OFF, available: false }, false)).toBe(false);
     expect(printerPoweredOff({ ...OFF, broker_connected: false }, false)).toBe(false);
+  });
+});
+
+describe('the printer off after a power cut mid-print', () => {
+  const LAST_REPORT = '2026-12-18T21:25:00.000Z';
+  /** What the bridge still says: printing, out of reach since the power went. */
+  const CUT: PrinterSnapshot = {
+    schema_version: 1,
+    generated_at: '2026-12-18T21:40:00.000Z',
+    source: 'printer',
+    connection: { reachable: false, since: LAST_REPORT, last_report_at: LAST_REPORT },
+    state: 'printing',
+    job: {
+      name: 'bracket',
+      plate: 1,
+      progress_percent: 82,
+      layer_current: 98,
+      layer_total: 120,
+      remaining_minutes: 6,
+      started_at: '2026-12-18T20:25:00.000Z',
+    },
+    temperatures: { nozzle: { current: 220, target: 220 }, bed: { current: 55, target: 55 }, chamber: null },
+    ams: [],
+    external_spool: null,
+    plate: { state: 'occupied', since: '2026-12-18T20:25:00.000Z', type: null },
+    firmware: { printer: null },
+    usb_stick: true,
+    door_open: false,
+  };
+
+  it('says what the bridge saw last, plainly as such', () => {
+    expect(lastKnownText(CUT, DE, 'de')).toBe(
+      `Letzter Stand ${formatClock(LAST_REPORT)}: druckt · bracket · 82 %`,
+    );
+    const idle = { ...CUT, state: 'idle' as const, job: null };
+    expect(lastKnownText(idle, EN, 'en')).toBe(`Last known at ${formatClock(LAST_REPORT)}: idle`);
+    const never = {
+      ...CUT,
+      state: 'unknown' as const,
+      job: null,
+      connection: { ...CUT.connection, last_report_at: null },
+    };
+    expect(lastKnownText(never, EN, 'en')).toBeNull();
+  });
+
+  it('shows a quiet "off" in the navigation, no progress and no alarm', () => {
+    expect(navPrinter('connected', CUT, DE, 'de', true)).toEqual({
+      light: { tone: 'muted', live: false },
+      progress: null,
+      label: 'Drucker: aus',
+      notable: false,
+    });
+    // Without the plug's word it stays the alarm of a printer out of reach.
+    expect(navPrinter('connected', CUT, DE, 'de')).toMatchObject({ progress: null, notable: true });
   });
 });
 

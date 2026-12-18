@@ -4,7 +4,8 @@
 // slots as spools, the external spool, the plate, the firmware and the fans. A value the bridge does not know shows
 // as unknown, never as 0. Each slot carries the spool of the app assigned to it (AP-33) and opens the slot sheet
 // (assign, link, remove); slot values that are not the printer's now are greyed, with why and since when. The smart
-// plug (AP-44, PlugCard.tsx) is the last card; while it is off, "Switch on" stands where the camera would be.
+// plug (AP-44, PlugCard.tsx) is the last card; while it is off, "Switch on" stands where the camera would be and
+// the job card shows only the last known state.
 
 import { AlertTriangle, DoorClosed, DoorOpen, History, LoaderCircle, Usb } from 'lucide-react';
 import { useState, type CSSProperties, type ReactNode } from 'react';
@@ -45,7 +46,7 @@ import {
   unitName,
   type Tone,
 } from '../../lib/printer';
-import { printerPoweredOff } from '../../lib/plug';
+import { lastKnownText, printerPoweredOff } from '../../lib/plug';
 import { findSlot, slotLabel, slotsAvailable, staleSlotsText } from '../../lib/slots';
 import { toast } from '../../lib/toast';
 import { ConfirmDialog } from '../ConfirmDialog';
@@ -180,6 +181,27 @@ function PrintWarningNotice({ warning, settings, revision }: { warning: PrintWar
   );
 }
 
+/**
+ * The job card while the printer has no power: no running print, no figures, no controls – after a power cut
+ * mid-print the snapshot still says "printing". Only what the bridge saw last, plainly as such.
+ */
+function PoweredOffJobCard({ snapshot }: { snapshot: PrinterSnapshot }) {
+  const t = useT();
+  const lang = useLanguage();
+  const lastKnown = lastKnownText(snapshot, t, lang);
+  return (
+    <section className="card flex flex-col gap-3 p-4 lg:p-6" aria-labelledby="printer-job">
+      <MachineLight light={{ tone: 'muted', live: false }}>{t.plug.state.off}</MachineLight>
+      <div className="flex flex-col gap-1">
+        <h2 id="printer-job" className="text-xl font-semibold">
+          {t.plug.printerOffTitle}
+        </h2>
+        {lastKnown && <p className="muted m-0 text-sm break-words">{lastKnown}</p>}
+      </div>
+    </section>
+  );
+}
+
 function JobCard({
   snapshot,
   settings,
@@ -188,6 +210,7 @@ function JobCard({
 }: { snapshot: PrinterSnapshot; poweredOff: boolean } & BridgeAccess) {
   const t = useT();
   const lang = useLanguage();
+  if (poweredOff) return <PoweredOffJobCard snapshot={snapshot} />;
   const { job, state, temperatures } = snapshot;
   const warning = describePrintWarning(snapshot, t);
   const working = isWorking(state);
@@ -280,12 +303,7 @@ function JobCard({
       </div>
 
       <div className="flex flex-col gap-3 border-t border-line pt-4">
-        <PrinterControls
-          snapshot={snapshot}
-          settings={settings}
-          revision={revision}
-          poweredOff={poweredOff}
-        />
+        <PrinterControls snapshot={snapshot} settings={settings} revision={revision} />
         {(snapshot.door_open !== null || snapshot.usb_stick !== null) && (
           <ul className="flex flex-wrap gap-x-5 gap-y-2 text-sm">
             {snapshot.door_open !== null && (

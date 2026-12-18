@@ -335,12 +335,17 @@ export interface NavPrinter {
   notable: boolean;
 }
 
-/** What the printer's navigation entry shows: the bridge's status, and the printer's once the bridge answers. */
+/**
+ * What the printer's navigation entry shows: the bridge's status, and the printer's once the bridge answers.
+ * `poweredOff`: the smart plug says the printer has no power (lib/plug.ts, `printerPoweredOff`) – a quiet "off",
+ * not the alarm of a printer out of reach.
+ */
 export function navPrinter(
   status: BridgeStatus,
   snapshot: PrinterSnapshot | undefined,
   t: Messages,
   lang: Language,
+  poweredOff = false,
 ): NavPrinter {
   const bridgeWord = t.bridge.statusLabel(t.bridge.status[status]);
   if (status !== 'connected' || !snapshot) {
@@ -351,6 +356,14 @@ export function navPrinter(
           ? { tone: 'bad', live: false }
           : { tone: 'muted', live: status === 'checking' };
     return { light, progress: null, label: bridgeWord, notable: light.tone === 'bad' };
+  }
+  if (!snapshot.connection.reachable && poweredOff) {
+    return {
+      light: { tone: 'muted', live: false },
+      progress: null,
+      label: t.plug.printerOffShort,
+      notable: false,
+    };
   }
   if (!snapshot.connection.reachable) {
     return {

@@ -970,6 +970,9 @@ const plug = {
   switchedOff: 'The plug is off.',
   switchPublished: 'Switch sent. The plug has not reported it yet.',
   printerOff: 'The printer is off: its plug is switched off. These are the last values the bridge knows.',
+  printerOffShort: 'Printer: off',
+  lastKnown: (time: string | null, facts: string) =>
+    `Last known${time ? ` at ${time}` : ''}${facts ? `: ${facts}` : ''}`,
   printerOffTitle: 'Printer off',
   printerOffHint: 'Switch it on with its plug. It starts in about a minute.',
 };
@@ -992,7 +995,6 @@ const printerControls = {
   blocked: {
     bridge: 'Controls off: the bridge does not answer.',
     printer: 'Controls off: the bridge does not see the printer right now.',
-    poweredOff: 'Controls off: the printer is off.',
   },
   stopTitle: 'Stop the print?',
   stopText: (name: string) =>

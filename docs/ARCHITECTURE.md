@@ -578,8 +578,11 @@ they need it. Read the section of the area you change; keep it current in the sa
   bridge's own text of the reason (`details[0].message`; the 409's message is only the general “not now”), in the
   sheet for off, as a toast for on. With the printer out of reach and a fresh report of an off plug
   (`printerPoweredOff`; a printer that still reports is never “off”) the printer is off, not away: the page's notice
-  says so instead of “not reachable”, the controls' line says “the printer is off”, and the camera's frame (same
-  size, nothing moves) shows “Printer off” with “Switch on”. **Print queue & plate clearance (AP-26, `plate-type-in-app`):** a second tab
+  says so instead of “not reachable”, the camera's frame (same size, nothing moves) shows “Printer off” with
+  “Switch on”, and the job card claims no running print – after a power cut mid-print the snapshot still says
+  “printing” – but shows `[aus]` and only what the bridge saw last (`lastKnownText`: “Letzter Stand 22:25: druckt ·
+  bracket · 82 %”), without figures, bar or controls. The navigation entry then shows a quiet “off” instead of the
+  alarm of a printer out of reach (`navPrinter`, the plug read from the query cache without polling of its own). **Print queue & plate clearance (AP-26, `plate-type-in-app`):** a second tab
   “Print queue” (`/admin/printer?tab=queue`, `components/printer/BridgeQueueView.tsx`, `BridgePlateCard.tsx`,
   `BridgeJobCard.tsx`, `BridgeThumbnail.tsx`; pure helpers in `client/lib/bridgeQueue.ts`) shows the bridge's
   machine queue (`GET /api/queue`, polled every 3 s while visible by `useBridgeQueue`, stopped when hidden,
