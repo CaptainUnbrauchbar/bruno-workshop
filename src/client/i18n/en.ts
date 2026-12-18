@@ -415,7 +415,6 @@ const printer = {
   usbOut: 'No USB stick – a print needs one',
   doorOpen: 'Door open',
   doorClosed: 'Door closed',
-  controlsLater: 'Pause, cancel and speed follow once the bridge offers them.',
   camera: 'Camera',
   ams: 'AMS',
   amsUnit: (letter: string) => `AMS ${letter}`,
@@ -695,6 +694,7 @@ const bridgeQueue = {
   },
   loading: 'Loading print queue …',
   unavailable: 'The bridge does not offer the print queue API yet.',
+  unavailableText: 'Update the bridge to queue and start prints from here.',
   stale: (time: string) => `Queue could not be refreshed – showing values from ${time}.`,
 };
 
@@ -818,6 +818,39 @@ const slots = {
     `The bridge forgets that ${spool} is in ${slot}. Nothing is sent to the printer.`,
   removed: (slot: string) => `Spool removed from ${slot}.`,
   unavailable: (error: string) => `Spools of the slots: ${error}`,
+};
+
+/** Pause, resume, stop, speed level and chamber light in the printer view (`app-printer-controls`). */
+const printerControls = {
+  label: 'Printer controls',
+  pause: 'Pause',
+  pausing: 'Pausing …',
+  resume: 'Resume',
+  resuming: 'Resuming …',
+  stop: 'Stop',
+  stopping: 'Stopping …',
+  speedLabel: 'Speed',
+  speed: { silent: 'Silent', standard: 'Standard', sport: 'Sport', ludicrous: 'Ludicrous' },
+  light: 'Chamber light',
+  lightOn: 'Chamber light on – switch off',
+  lightOff: 'Chamber light off – switch on',
+  lightUnknown: 'Chamber light unknown – switch on',
+  blocked: {
+    bridge: 'Controls off: the bridge does not answer.',
+    printer: 'Controls off: the bridge does not see the printer right now.',
+  },
+  stopTitle: 'Stop the print?',
+  stopText: (name: string) =>
+    `“${name}” stops at once and cannot be resumed; a job of the queue ends as cancelled. The plate stays occupied until someone clears it.`,
+  stopSubmit: 'Stop print',
+  toasts: {
+    paused: 'Print paused.',
+    resumed: 'Print resumed.',
+    stopped: 'Print stopped.',
+    speed: (level: string) => `Speed: ${level}.`,
+    lightOn: 'Chamber light on.',
+    lightOff: 'Chamber light off.',
+  },
 };
 
 const maintenance = {
@@ -1839,6 +1872,7 @@ export const en = {
   bridgeQueue,
   bridgeUpload,
   slots,
+  printerControls,
   maintenance,
   users,
   queue,

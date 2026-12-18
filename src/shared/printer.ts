@@ -19,6 +19,10 @@ export type PrinterState = (typeof PRINTER_STATES)[number];
 export const PRINTER_SOURCES = ['printer', 'simulation', 'replay'] as const;
 export type PrinterSource = (typeof PRINTER_SOURCES)[number];
 
+/** The printer's speed levels (Bambu `spd_lvl` 1–4: 50, 100, 124 and 166 %), slowest first. */
+export const SPEED_LEVELS = ['silent', 'standard', 'sport', 'ludicrous'] as const;
+export type SpeedLevel = (typeof SPEED_LEVELS)[number];
+
 /** `clear` only after a person confirmed it; `occupied` from the start of a print; `unknown` after a restart. */
 export const PLATE_STATES = ['clear', 'occupied', 'unknown'] as const;
 export type PlateState = (typeof PLATE_STATES)[number];

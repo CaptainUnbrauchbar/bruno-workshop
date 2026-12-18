@@ -171,7 +171,7 @@ export function BridgeQueueView({ settings, revision, snapshot, active }: Bridge
       if (queue.error instanceof BridgeError && queue.error.status === 404) {
         return (
           <EmptyState icon={ServerOff} title={q.unavailable}>
-            {t.printer.controlsLater}
+            {q.unavailableText}
           </EmptyState>
         );
       }

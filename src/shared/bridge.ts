@@ -32,6 +32,8 @@ import {
   PRINTER_SNAPSHOT_VERSION,
   PRINTER_SOURCES,
   PRINTER_STATES,
+  SPEED_LEVELS,
+  type SpeedLevel,
 } from './printer';
 
 /** `code` stays a string: the bridge may add codes (today not_found, validation_error, conflict, unauthorized,
@@ -179,6 +181,10 @@ export const PrinterSnapshotSchema = z.object({
   /** The canonical plate type of `detected_plate_id` (`PLATE_TYPES`, or a future string); `null` when unread or
    * unknown. */
   detected_plate_type: z.string().nullable().optional(),
+  /** The speed level the printer reports (`spd_lvl`); `null` while unknown. */
+  speed_level: z.enum(SPEED_LEVELS).nullable().optional(),
+  /** The chamber light is on; `null` while unknown. */
+  chamber_light: z.boolean().nullable().optional(),
 });
 export type PrinterSnapshot = z.infer<typeof PrinterSnapshotSchema>;
 
@@ -304,18 +310,38 @@ export const BridgeConfirmPlateRequestSchema = z.object({
 });
 export type BridgeConfirmPlateRequest = z.infer<typeof BridgeConfirmPlateRequestSchema>;
 
-// --- Printer actions (`POST /api/printer/ignore`, `POST /api/plate/detect`; tokens admin and panel) ---
+// --- Printer actions (`POST /api/printer/{ignore,pause,resume,stop,speed,light}`, `POST /api/plate/detect`) ---
 //
-// Both answer once the printer confirmed. Plate types are open strings like `plate.type`; the state of a control
-// result too (the app does not read it, so a newer bridge's value must not turn a done action into an error).
+// Each answers once a report of the printer shows the change (else 504 `timeout`). Plate types are open strings like
+// `plate.type`; the state and the speed level of a control result too (the app does not read them – it waits for
+// the snapshot – so a newer bridge's value must not turn a done action into an error). Speed is admin only, the
+// others admin and panel.
 
-/** `POST /api/printer/ignore`: the printer skipped a warning pause and reported this state (`printing`,
- * `preparing`). */
+/** `POST /api/printer/{ignore,pause,resume,stop}`: the state the printer reported after the command (`printing`,
+ * `paused`, `failed` …). */
 export const PrinterControlResultSchema = z.object({
   state: openEnum<PrinterState>(),
   confirmed_at: isoTime,
 });
 export type PrinterControlResult = z.infer<typeof PrinterControlResultSchema>;
+
+/** `POST /api/printer/speed` with `{ level }`: the speed level the printer reported. */
+export const SetSpeedRequestSchema = z.object({ level: z.enum(SPEED_LEVELS) });
+export type SetSpeedRequest = z.infer<typeof SetSpeedRequestSchema>;
+export const SpeedControlResultSchema = z.object({
+  speed_level: openEnum<SpeedLevel>(),
+  confirmed_at: isoTime,
+});
+export type SpeedControlResult = z.infer<typeof SpeedControlResultSchema>;
+
+/** `POST /api/printer/light` with `{ on }`: the chamber light as the printer reported it. */
+export const SetLightRequestSchema = z.object({ on: z.boolean() });
+export type SetLightRequest = z.infer<typeof SetLightRequestSchema>;
+export const LightControlResultSchema = z.object({
+  chamber_light: z.boolean(),
+  confirmed_at: isoTime,
+});
+export type LightControlResult = z.infer<typeof LightControlResultSchema>;
 
 /** `POST /api/plate/detect`: the camera scan of the plate. Never changes `plate.state`. */
 export const DetectPlateResultSchema = z.object({
