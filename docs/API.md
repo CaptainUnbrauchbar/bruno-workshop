@@ -294,6 +294,9 @@ else gets 403, without sign-in 401.
 - `filament_id` (derived, read-only): for filament the Bambu filament ID the printer gets for the spool –
   `attributes.tray_info_idx` when set, otherwise the default of `attributes.material` (see the spool fields);
   `null` for parts, tools and for a material without a default.
+- `slicer_preset` (derived, read-only): for filament the name of the OrcaSlicer filament preset of its category
+  (`slicer_preset` of the category, see Categories), for the bridge to pass on per AMS slot; `null` when the
+  category has none, and for parts and tools. It changes with the category, not with the item (`updated_at` stays).
 
 #### Spool fields (filament)
 
@@ -544,6 +547,12 @@ as chips on the card. Items refer to their category by name (`items.category`, c
   They are data and can be renamed, except the three built-in ones.
 - **Filament categories** always have the fields `nenngewicht_g`, `leergewicht_g` and `bruttogewicht_g`. They are
   not in `fields` and must not appear there. Unit always `g`, never estimated.
+- **Filament type and OrcaSlicer preset:** a filament category can stand for one filament type (for example all
+  spools of one third-party PLA). Its `slicer_preset` is the name of the owner's OrcaSlicer filament preset for
+  those spools, exactly as OrcaSlicer shows it (free text, trimmed, one line, at most 120 characters; not checked
+  against OrcaSlicer); `null` or `""` removes it. Every spool of the category carries it as its derived
+  `slicer_preset`, and the bridge passes it on per slot so that the OrcaSlicer plug-in selects that preset. Only
+  filament categories have one (400 otherwise). Bambu spools need none: they are matched by their `filament_id`.
 - **Tool categories** (`item_type: "tool"`) allow custom units (default `Stk`/`pcs`) and are never estimated (`estimate: false`).
 - **“Filament”, “Sonstiges” and “Werkzeug”** cannot be renamed or deleted (409); their fields can be changed.
 
@@ -560,6 +569,7 @@ as chips on the card. Items refer to their category by name (`items.category`, c
     { "key": "norm", "label": "Norm", "kind": "text" }
   ],
   "summary": ["gewinde", "laenge_mm"],
+  "slicer_preset": null,
   "item_count": 12,
   "created_at": "2026-12-11T14:03:00Z",
   "updated_at": "2026-12-11T14:03:00Z"
@@ -573,6 +583,7 @@ as chips on the card. Items refer to their category by name (`items.category`, c
 | `fields[].unit` | Only for `number` and `range` |
 | `fields[].default` | Preset of new items, matching the kind (a number, a range text such as `"230–250"`, or `#RRGGBB`) |
 | `summary` | Up to 4 keys from `fields` for the chips on the card |
+| `slicer_preset` | Filament categories: name of the OrcaSlicer filament preset for their spools, `null` = none |
 
 **Ranges.** A field of the kind `range` holds a numeric range, for example the nozzle and bed temperature of a
 filament (`temp_duese`, `temp_bett` in the Filament category). The stored value is a text: `"230–250"` (en dash,
@@ -584,12 +595,12 @@ is `400` with the field in `details` (`attributes.temp_duese`). One decimal plac
 
 - `GET /api/admin/inventory/categories` – all categories alphabetically as `{ "categories": [...] }`.
 - `POST /api/admin/inventory/categories` – create (201). Only `name` is required. Defaults: `item_type` = `part`,
-  `unit` = `pcs` or `Stk` (language of the request), no fields. Name taken → 409. Duplicate keys, the fixed
+  `unit` = `pcs` or `Stk` (language of the request), no fields, no `slicer_preset`. Name taken → 409. Duplicate keys, the fixed
   filament keys or `summary` keys without a field → 400 with `details`.
 - `PATCH /api/admin/inventory/categories/:id` – change or rename. `fields` and `summary` are replaced as a whole.
   Without `summary`, keys of removed fields drop out of the chips. Removed fields delete no values: they stay
-  with the items as free attributes. Renaming changes the category of all its items in one go. `item_type` is
-  fixed.
+  with the items as free attributes. Renaming changes the category of all its items in one go (they keep its
+  `slicer_preset`). `item_type` is fixed. `slicer_preset` left out stays as it is.
 - `DELETE /api/admin/inventory/categories/:id` – delete (204). Its items go to “Sonstiges” (filament to
   “Filament”, tools to “Werkzeug”), their values stay as free attributes.
 
@@ -603,6 +614,8 @@ curl "${H[@]}" -H "$J" "$I/categories" -d '{
   "summary": ["querschnitt_mm", "farbe"]
 }'
 curl "${H[@]}" -X PATCH -H "$J" "$I/categories/1" -d '{ "name": "Zylinderschrauben" }'
+# The OrcaSlicer preset of a filament type (category 12 holds all spools of one third-party PLA)
+curl "${H[@]}" -X PATCH -H "$J" "$I/categories/12" -d '{ "slicer_preset": "Sunlu PLA+ @BBL P2S" }'
 ```
 
 ### Import (restore from a backup)

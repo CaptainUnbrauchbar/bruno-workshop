@@ -5,7 +5,12 @@ import { formatBytes } from '../../format';
 import type { CategoryIssue } from '../../inventory/categories';
 import { MAX_CATEGORY_FIELDS, MAX_SUMMARY_KEYS } from '../../inventory/categories';
 import { IMAGE_MAX_BYTES } from '../../inventory/images';
-import { CATEGORY_NAME_MAX_LENGTH, MAX_ATTRIBUTES, NAME_MAX_LENGTH } from '../../inventory/limits';
+import {
+  CATEGORY_NAME_MAX_LENGTH,
+  MAX_ATTRIBUTES,
+  NAME_MAX_LENGTH,
+  SLICER_PRESET_MAX_LENGTH,
+} from '../../inventory/limits';
 import { RANGE_MAX_VALUE } from '../../inventory/range';
 import {
   ADMIN_PIN_MIN,
@@ -162,6 +167,7 @@ export const en = {
     categoryExists: (name: string) => `The category “${name}” already exists.`,
     categoryBuiltinRename: (name: string) => `“${name}” is a built-in category and cannot be renamed.`,
     categoryBuiltinDelete: (name: string) => `“${name}” is a built-in category and cannot be deleted.`,
+    slicerPresetFilamentOnly: 'Only filament categories have an OrcaSlicer filament preset.',
     categoryIssue: (issue: CategoryIssue): string => {
       switch (issue.code) {
         case 'duplicate_field':
@@ -264,6 +270,8 @@ export const en = {
       category_name_too_long: `Name is too long (max. ${CATEGORY_NAME_MAX_LENGTH} characters)`,
       too_many_fields: `At most ${MAX_CATEGORY_FIELDS} fields per category`,
       too_many_summary: `At most ${MAX_SUMMARY_KEYS} fields on the card`,
+      slicer_preset_too_long: `Preset name is too long (max. ${SLICER_PRESET_MAX_LENGTH} characters)`,
+      slicer_preset_line: 'Preset name must be one line of text',
       import_shape:
         'Expected an inventory export with `locations`, `categories` and `items` (at the top level or under `inventory`)',
       filament_unit: 'Filament always uses the unit g',

@@ -217,12 +217,12 @@ const INSERT_LOCATIONS = `INSERT INTO locations (id, name, parent_id, notes, cre
          json_extract(value, '$.notes'), json_extract(value, '$.created_at')
   FROM json_each(?) ORDER BY key`;
 
-const INSERT_CATEGORIES = `INSERT INTO categories (id, name, item_type, unit, estimate, fields, summary, created_at,
-                                                    updated_at)
+const INSERT_CATEGORIES = `INSERT INTO categories (id, name, item_type, unit, estimate, fields, summary, slicer_preset,
+                                                    created_at, updated_at)
   SELECT json_extract(value, '$.id'), json_extract(value, '$.name'), json_extract(value, '$.item_type'),
          json_extract(value, '$.unit'), json_extract(value, '$.estimate'), json_extract(value, '$.fields'),
-         json_extract(value, '$.summary'), json_extract(value, '$.created_at'),
-         json_extract(value, '$.updated_at')
+         json_extract(value, '$.summary'), json_extract(value, '$.slicer_preset'),
+         json_extract(value, '$.created_at'), json_extract(value, '$.updated_at')
   FROM json_each(?) ORDER BY key`;
 
 const INSERT_ITEMS = `INSERT INTO items (id, item_type, name, category, location_id, quantity, min_quantity,

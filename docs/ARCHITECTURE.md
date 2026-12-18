@@ -218,6 +218,15 @@ they need it. Read the section of the area you change; keep it current in the sa
     like filament) and allow custom units (default `Stk`/`pcs`). Renaming a category renames it in all its items;
     deleting one moves its items to “Sonstiges” (filament to “Filament”, tools to “Werkzeug”). Removed fields delete no values (they
     then show up as free attributes).
+  - **Filament type and OrcaSlicer preset** (to-do `inventory-orca-preset-name`, migration 0011): a filament
+    category stands for a filament type (all spools of one third-party PLA, say) and carries `slicer_preset`, the
+    name of the owner's OrcaSlicer filament preset for those spools, entered once in the category editor (free
+    text, trimmed, one line, at most 120 characters, not checked against OrcaSlicer; filament categories only).
+    Every filament item carries it as the derived `slicer_preset` (a subquery on its category in `ITEM_COLUMNS`),
+    so the bridge reads it from what it already fetches – the item list, the item, the lookup by tag – and passes
+    it on per AMS slot for the OrcaSlicer plug-in (AP-37). No per-spool override: a spool of another type belongs
+    in another category. A new filament category starts with the fields of the built-in “Filament”
+    (`withFilamentFields`), so its spools get a name and a default filament ID like the others.
   - **Ranges:** the kind `range` (`src/shared/inventory/range.ts`, pure) stores a range as the canonical text
     `"230–250"` (en dash) or `"240"`; the Worker checks and normalises it when an item is written (400 with
     `details` otherwise), the form has two number inputs, display goes through `displayRange`. The nozzle and bed
@@ -621,7 +630,7 @@ test/fixtures/          inventory-migrations/: the nine migrations of the former
   (VAPID keys).
 - Inventory: `locations(id, name, parent_id → locations RESTRICT, notes, created_at)` – a tree, shelf › box ›
   compartment; `categories(id, name UNIQUE NOCASE, item_type, unit, estimate, fields JSON, summary JSON,
-  created_at, updated_at)`; `items(id, item_type 'part'|'filament', name, category, location_id → locations
+  created_at, updated_at, slicer_preset)` (`slicer_preset` since migration 0011, filament categories only); `items(id, item_type 'part'|'filament', name, category, location_id → locations
   RESTRICT, quantity REAL, min_quantity, unit, image_key, notes, attributes JSON, created_at, updated_at,
   stock_level, price)`, with partial unique indexes on `json_extract(attributes, '$.nfc_uid')` and
   `'$.bambu_tray_uuid'` (migration 0008). Column order as in the reference migrations
