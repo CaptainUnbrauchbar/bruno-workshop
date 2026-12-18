@@ -177,7 +177,8 @@ async function adminIds(db: D1Database, except: number): Promise<number[]> {
   return results.map((r) => r.id);
 }
 
-const shorten = (text: string, max = 140) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
+/** A text cut to `max` characters with an ellipsis; a title in a push's title line to 60. */
+export const shorten = (text: string, max = 140) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
 
 const jobPath = (job: Pick<Job, 'id'>, forAdmin: boolean) =>
   forAdmin ? `/admin/job/${job.id}` : `/job/${job.id}`;

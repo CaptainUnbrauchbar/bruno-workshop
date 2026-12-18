@@ -9,6 +9,7 @@ import {
   pushEventsFor,
   pushPreferences,
   statusPushEvent,
+  twinJobEvent,
 } from '../../src/shared/pushEvents';
 import {
   freshNotices,
@@ -100,6 +101,8 @@ describe('the switches', () => {
       hms_error: 'hms_error',
     });
     expect(MACHINE_TWIN).toEqual({ job_completed: 'print_finished' });
+    expect(twinJobEvent('print_finished')).toBe('job_completed');
+    expect(twinJobEvent('hms_error')).toBeUndefined();
   });
 });
 
@@ -158,7 +161,9 @@ describe('which events of a call become pushes', () => {
       result('b0000000-0000-4000-8000-00000000000b', 'applied', { request: request(true) }),
       result('c0000000-0000-4000-8000-00000000000c', 'applied', { request: request(false) }),
     ];
-    expect(statusCauses(events, results)).toEqual(new Map([[7, 'job_completed']]));
+    expect(statusCauses(events, results)).toEqual(
+      new Map([[7, { type: 'job_completed', eventId: 'b0000000-0000-4000-8000-00000000000b' }]]),
+    );
     // A repeat causes nothing.
     expect(statusCauses(events, [{ ...results[1]!, duplicate: true }])).toEqual(new Map());
   });
@@ -178,6 +183,11 @@ describe('the text of a notice', () => {
     expect(noticeMessage(second, titled, de, 'de').body).toBe(
       '„Bike phone mount“ · bracket.gcode.3mf, Platte 2',
     );
+  });
+
+  it('a long request title is shortened as in the status push (60 characters)', () => {
+    const long = { requestTitle: 'x'.repeat(120) };
+    expect(noticeMessage(finished(), long, en, 'en').body).toBe(`“${'x'.repeat(59)}…” · bracket.gcode.3mf`);
   });
 
   it('print finished without a job: the bridge’s name, or the request to clear the plate', () => {

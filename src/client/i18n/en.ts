@@ -267,6 +267,11 @@ const push = {
   events: {
     title: 'What you hear about',
     hint: 'On all your devices.',
+    /** What has no switch: it always comes while notifications are on. */
+    always: {
+      admin: 'New jobs and messages always come: they have no switch.',
+      user: 'Messages on your jobs always come: they have no switch.',
+    },
     groups: { owner: 'Your jobs', admin: 'The printer' },
     label: {
       request_printing: 'Your job is being printed',

@@ -259,6 +259,10 @@ const push = {
   events: {
     title: 'Worüber du Bescheid bekommst',
     hint: 'Auf allen deinen Geräten.',
+    always: {
+      admin: 'Neue Aufträge und Nachrichten kommen immer: Für sie gibt es keinen Schalter.',
+      user: 'Nachrichten zu deinen Aufträgen kommen immer: Für sie gibt es keinen Schalter.',
+    },
     groups: { owner: 'Deine Aufträge', admin: 'Der Drucker' },
     label: {
       request_printing: 'Dein Auftrag wird gedruckt',

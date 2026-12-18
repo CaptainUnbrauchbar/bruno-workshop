@@ -6,8 +6,10 @@
 // Who hears what, one push per person for one happening:
 // - the owner of a request: the status push, as before (their switches for started, finished, the rest);
 // - the admins: the notices, never the owner as such (a friend learns the end of a print from the status push);
-// - an admin who owns the request and has the notice's switch on: the notice in place of the status push of the
-//   same moment (`MACHINE_TWIN`), so the end of their own print does not ring twice.
+// - an admin who owns the request and has the notice's switch on: one push for the end of their own print, from
+//   whichever of the two twins (`MACHINE_TWIN`: `job_completed` and `print_finished`) reached the app first. The
+//   status push is held back only when the notice is in the same call or came before; a notice that comes after
+//   the status push went out leaves that person out. A notice that never comes, or comes expired, holds nothing back.
 // A repeat of an event id sends nothing (the intake answers it as `duplicate`), and neither does a notice past its
 // `expires_at` (the intake answers `expired`; the push service drops it once that moment has passed).
 
@@ -17,12 +19,13 @@ import {
   type BridgeNotice,
 } from '../../shared/bridgeChannel';
 import { NOTICE_TYPES, type JobEventType, type NoticeType } from '../../shared/bridgeRules';
+import type { JobStatus } from '../../shared/jobs';
 import type { ApiMessages } from '../../shared/i18n/api';
 import type { Language } from '../../shared/i18n/core';
-import { MACHINE_TWIN, NOTICE_PUSH_EVENT } from '../../shared/pushEvents';
+import { MACHINE_TWIN, NOTICE_PUSH_EVENT, statusPushEvent, twinJobEvent } from '../../shared/pushEvents';
 import type { StatusPush } from './bridge/common';
 import type { IdentifiedEvent } from './bridge/events';
-import { notifyStatus, notifyUsers, type PushContext, type PushMessage } from './push';
+import { notifyStatus, notifyUsers, shorten, type PushContext, type PushMessage } from './push';
 import { adminsWithPushOn, withPushOn } from './pushPreferences';
 
 /** Where an admin acts on what the printer reports. */
@@ -49,17 +52,24 @@ export function freshNotices(
   });
 }
 
-/** For every request whose status a call changed, the type of the last event that changed it. */
+/** The job event that changed a request's status: its type and its id in the inbox (lower case). */
+export interface StatusCause {
+  type: JobEventType;
+  eventId: string;
+}
+
+/** For every request whose status a call changed, the last event that changed it. */
 export function statusCauses(
   events: readonly IdentifiedEvent[],
   results: readonly BridgeEventResult[],
-): Map<number, JobEventType> {
+): Map<number, StatusCause> {
   const byId = new Map(events.map((event) => [event.id.toLowerCase(), event]));
-  const causes = new Map<number, JobEventType>();
+  const causes = new Map<number, StatusCause>();
   for (const result of results) {
-    const type = byId.get(result.id.toLowerCase())?.type;
+    const eventId = result.id.toLowerCase();
+    const type = byId.get(eventId)?.type;
     if (result.duplicate || !result.request?.changed || !type || !isJobEventType(type)) continue;
-    causes.set(result.request.id, type);
+    causes.set(result.request.id, { type, eventId });
   }
   return causes;
 }
@@ -72,7 +82,8 @@ export interface NoticeSubject {
 /** "“Benchy” · bracket.gcode.3mf, plate 2", the file alone, the name of a print without a job, or `null`. */
 function subjectText(notice: BridgeNotice, subject: NoticeSubject, m: ApiMessages): string | null {
   const parts: string[] = [];
-  if (subject.requestTitle) parts.push(m.push.machine.request(subject.requestTitle));
+  // Shortened as the status push shortens it, so a lock screen shows the same.
+  if (subject.requestTitle) parts.push(m.push.machine.request(shorten(subject.requestTitle, 60)));
   if (notice.job) parts.push(m.push.machine.file(notice.job.filename, notice.job.plate));
   else if (notice.type === 'print_finished' && notice.data?.name) parts.push(notice.data.name);
   return parts.length > 0 ? parts.join(' · ') : null;
@@ -134,10 +145,74 @@ async function requestTitle(db: D1Database, notice: BridgeNotice): Promise<strin
   return row?.title ?? null;
 }
 
-/** The push of one notice to the admins whose switch for it is on. */
-async function noticePush(ctx: PushContext, notice: BridgeNotice, now: Date): Promise<void> {
+// Which of two twins reached the app first: the inbox's own order (`rowid`, the order the rows were written in;
+// `received_at` has whole seconds and ties). The pushes of a call run after its rows are written, so each side sees
+// the other when it came first; both orders below are strict, so exactly one side sends.
+
+/**
+ * Whether the twin notice of a status change reached the admins no later than the change: a notice of type `twin`
+ * for the same request and machine job, recorded before the job event or in the same call (`callNotices`, the
+ * call's fresh notices, which it pushes itself). The intake stores a notice only when it is fresh, and pushes it then.
+ */
+async function twinNoticeCame(
+  db: D1Database,
+  causeId: string,
+  twin: NoticeType,
+  callNotices: readonly string[],
+): Promise<boolean> {
+  const row = await db
+    .prepare(
+      `SELECT 1 AS found FROM bridge_events c
+       JOIN bridge_events n ON n.type = ? AND n.result = 'recorded' AND n.request_id = c.request_id
+                           AND n.job_id = c.job_id
+                           AND (n.rowid < c.rowid OR n.id IN (SELECT value FROM json_each(?)))
+       WHERE c.id = ? LIMIT 1`,
+    )
+    .bind(twin, JSON.stringify(callNotices), causeId)
+    .first();
+  return row !== null;
+}
+
+/**
+ * The owner of the request a notice is about, when the status push of its twin job event has told them already:
+ * the job event came before the notice, in an earlier call, and changed the request's status, and the owner's switch
+ * for that status push is on. `null` otherwise. The other side of `twinNoticeCame`: of the two orders, exactly one
+ * sends the push, so the person gets it once and never not at all.
+ */
+async function ownerToldBefore(
+  db: D1Database,
+  notice: BridgeNotice,
+  callEvents: readonly string[],
+): Promise<number | null> {
+  const twin = twinJobEvent(notice.type);
+  if (!twin || !notice.job?.request_id) return null;
+  const row = await db
+    .prepare(
+      `SELECT j.user_id, c.status_after FROM bridge_events n
+       JOIN bridge_events c ON c.type = ? AND c.result = 'applied' AND c.request_id = n.request_id
+                           AND c.job_id = n.job_id AND c.rowid < n.rowid
+                           AND c.id NOT IN (SELECT value FROM json_each(?))
+                           AND c.status_after IS NOT c.status_before
+       JOIN jobs j ON j.id = n.request_id
+       WHERE n.id = ? LIMIT 1`,
+    )
+    .bind(twin, JSON.stringify(callEvents), notice.id)
+    .first<{ user_id: number; status_after: JobStatus | null }>();
+  if (!row?.status_after) return null;
+  const told = await withPushOn(db, statusPushEvent(row.status_after), [row.user_id]);
+  return told.length > 0 ? row.user_id : null;
+}
+
+/** The push of one notice to the admins whose switch for it is on. `callEvents`: the ids of the call's events. */
+async function noticePush(
+  ctx: PushContext,
+  notice: BridgeNotice,
+  callEvents: readonly string[],
+  now: Date,
+): Promise<void> {
   if (!noticeWanted(notice)) return;
-  const admins = await adminsWithPushOn(ctx.db, NOTICE_PUSH_EVENT[notice.type]);
+  const told = await ownerToldBefore(ctx.db, notice, callEvents);
+  const admins = (await adminsWithPushOn(ctx.db, NOTICE_PUSH_EVENT[notice.type])).filter((id) => id !== told);
   if (admins.length === 0) return;
   const subject = { requestTitle: await requestTitle(ctx.db, notice) };
   const ttl = (Date.parse(notice.expires_at) - now.getTime()) / 1000;
@@ -145,14 +220,25 @@ async function noticePush(ctx: PushContext, notice: BridgeNotice, now: Date): Pr
   await notifyUsers(ctx, admins, (m, lang) => noticeMessage(notice, subject, m, lang), { ttl });
 }
 
-/** The status push of a request, unless its owner is an admin who hears the same moment from a notice. */
+/**
+ * The status push of a request, unless its owner is an admin who heard the same moment from its twin notice
+ * already: one with their switch on, in the same call or before (`twinNoticeCame`).
+ */
 async function statusPush(
   ctx: PushContext,
   push: StatusPush,
-  cause: JobEventType | undefined,
+  cause: StatusCause | undefined,
+  callNotices: readonly string[],
 ): Promise<void> {
-  const twin = cause ? MACHINE_TWIN[cause] : undefined;
-  if (twin && (await withPushOn(ctx.db, twin, [push.request.user_id])).length > 0) return;
+  const twin = cause ? MACHINE_TWIN[cause.type] : undefined;
+  if (
+    cause &&
+    twin &&
+    (await withPushOn(ctx.db, NOTICE_PUSH_EVENT[twin], [push.request.user_id])).length > 0 &&
+    (await twinNoticeCame(ctx.db, cause.eventId, twin, callNotices))
+  ) {
+    return;
+  }
   await notifyStatus(ctx, push.request, null, push.body);
 }
 
@@ -164,8 +250,11 @@ export async function notifyBridgeEvents(
   now = new Date(),
 ): Promise<void> {
   const causes = statusCauses(events, outcome.results);
+  const notices = freshNotices(events, outcome.results, now);
+  const noticeIds = notices.map((notice) => notice.id.toLowerCase());
+  const eventIds = events.map((event) => event.id.toLowerCase());
   await Promise.all([
-    ...outcome.pushes.map((push) => statusPush(ctx, push, causes.get(push.request.id))),
-    ...freshNotices(events, outcome.results, now).map((notice) => noticePush(ctx, notice, now)),
+    ...outcome.pushes.map((push) => statusPush(ctx, push, causes.get(push.request.id), noticeIds)),
+    ...notices.map((notice) => noticePush(ctx, notice, eventIds, now)),
   ]);
 }

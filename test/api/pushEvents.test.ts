@@ -244,6 +244,92 @@ describe('one push per person and happening', () => {
     });
   });
 
+  // The admin's own request #4 has started; what the end of the print sends to the admin's device.
+  async function ownPrintEnds(send: (token: string) => Promise<unknown>) {
+    const calls = pushService();
+    const token = await bridgeToken();
+    await subscribe(await loginAs('admin'), 'https://push.test/admin');
+    await sendEvents(token, [jobEvent('job_started', 4)]);
+    calls.length = 0;
+    await send(token);
+    return Promise.all(calls.map(async (c) => (await decryptPush(c.body ?? new Uint8Array())).title));
+  }
+  const READY = 'Ready: Calibration cube';
+  const FINISHED = 'Print finished – clear the plate';
+  const expiredFinish = () =>
+    notice('print_finished', null, jobOf(4), {
+      occurred_at: '2026-12-01T14:03:00Z',
+      expires_at: '2026-12-01T15:03:00Z',
+    });
+
+  it('the notice never comes: the admin’s own print ends with the status push', async () => {
+    expect(
+      await ownPrintEnds((token) => sendEvents(token, [jobEvent('job_completed', 4, { open_jobs: 0 })])),
+    ).toEqual([READY]);
+  });
+
+  it('the notice comes expired, in the same call or later: the status push', async () => {
+    expect(
+      await ownPrintEnds((token) =>
+        sendEvents(token, [expiredFinish(), jobEvent('job_completed', 4, { open_jobs: 0 })]),
+      ),
+    ).toEqual([READY]);
+  });
+
+  it('the notice in the same call, before or after the job event: the notice, once', async () => {
+    expect(
+      await ownPrintEnds((token) =>
+        sendEvents(token, [
+          jobEvent('job_completed', 4, { open_jobs: 0 }),
+          notice('print_finished', null, jobOf(4)),
+        ]),
+      ),
+    ).toEqual([FINISHED]);
+  });
+
+  it('the notice comes after the status push went out: the status push, and the notice leaves the admin out', async () => {
+    const calls = pushService();
+    const token = await bridgeToken();
+    await subscribe(await loginAs('admin'), 'https://push.test/admin');
+    await subscribe(await loginAs('max'), 'https://push.test/max');
+    // Max is an admin here too, so the notice still has somebody to go to.
+    await env.DB.prepare("UPDATE users SET role = 'admin' WHERE id = 2").run();
+    await sendEvents(token, [jobEvent('job_started', 4)]);
+    calls.length = 0;
+    await sendEvents(token, [jobEvent('job_completed', 4, { open_jobs: 0 })]);
+    await sendEvents(token, [notice('print_finished', null, jobOf(4))]);
+    const got = await Promise.all(
+      calls.map(async (c) => [c.url, (await decryptPush(c.body ?? new Uint8Array())).title]),
+    );
+    expect(got.sort()).toEqual([
+      ['https://push.test/admin', READY],
+      ['https://push.test/max', FINISHED],
+    ]);
+  });
+
+  it('a notice of another plate’s job holds nothing back', async () => {
+    expect(
+      await ownPrintEnds(async (token) => {
+        await sendEvents(token, [notice('print_finished', null, { ...jobOf(4), id: 40 })]);
+        await sendEvents(token, [jobEvent('job_completed', 4, { open_jobs: 0 })]);
+      }),
+    ).toEqual([FINISHED, READY]);
+  });
+
+  it('five copies of a call at once: one push, with the notice or without', async () => {
+    const completed = jobEvent('job_completed', 4, { open_jobs: 0 });
+    expect(
+      await ownPrintEnds((token) => Promise.all([1, 2, 3, 4, 5].map(() => sendEvents(token, [completed])))),
+    ).toEqual([READY]);
+  });
+
+  it('five copies of a call with the notice at once: one push', async () => {
+    const both = [jobEvent('job_completed', 4, { open_jobs: 0 }), notice('print_finished', null, jobOf(4))];
+    expect(
+      await ownPrintEnds((token) => Promise.all([1, 2, 3, 4, 5].map(() => sendEvents(token, both)))),
+    ).toEqual([FINISHED]);
+  });
+
   it('with the notice switched off, the admin’s own print ends with the status push instead', async () => {
     const calls = pushService();
     const token = await bridgeToken();

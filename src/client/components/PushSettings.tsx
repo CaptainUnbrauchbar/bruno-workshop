@@ -135,7 +135,7 @@ export function PushEventSettings({ role }: { role: Role }) {
     <div className="card divide-y divide-stone-200 dark:divide-stone-800">
       <div className="px-4 pt-3 pb-2">
         <p className="font-medium">{e.title}</p>
-        <p className="muted text-xs">{isError ? e.loadFailed : e.hint}</p>
+        <p className="muted text-xs">{isError ? e.loadFailed : `${e.hint} ${e.always[role]}`}</p>
       </div>
       {groups.map((group) => (
         <div

@@ -78,14 +78,20 @@ export const NOTICE_PUSH_EVENT: Record<NoticeType, PushEvent> = {
 };
 
 /**
- * The machine push that stands in for a status push to an admin who owns the request. The bridge sends a job event
- * (it changes the request) and a notice (for the admins) for the same moment; an admin who owns the request and has
- * that notice's switch on hears it once, from the notice. For an admin with the switch off the status push stays.
- * More pairs come with the notices of the contract's later events (a failed print, a print started).
+ * The notice that tells the same moment as a job event. The bridge sends both (the job event changes the request,
+ * the notice is for the admins), in either order and not always both. An admin who owns the request and has that
+ * notice's switch on hears it once: whichever of the two reached the app first sends the push, the other one leaves
+ * them out (services/machinePush.ts). More pairs come with the notices of the contract's later events (a failed
+ * print, a print started).
  */
-export const MACHINE_TWIN: Partial<Record<JobEventType, PushEvent>> = {
+export const MACHINE_TWIN: Partial<Record<JobEventType, NoticeType>> = {
   job_completed: 'print_finished',
 };
+
+/** The job event a notice is the twin of, if any. */
+export function twinJobEvent(notice: NoticeType): JobEventType | undefined {
+  return (Object.keys(MACHINE_TWIN) as JobEventType[]).find((type) => MACHINE_TWIN[type] === notice);
+}
 
 /** The switches of a person with the defaults filled in, in the order of `PUSH_EVENTS`. */
 export function pushPreferences(

@@ -24,6 +24,7 @@ import { i18n } from '../i18n';
 import { forgetBridgeSettings } from '../lib/bridge';
 import { forgetAuthStatus, rememberAuthStatus, rememberedAuthStatus } from '../lib/offlineAdmin';
 import { forgetPushDevice } from '../lib/push';
+import { withSwitch, withSwitchFrom } from '../lib/pushSwitches';
 import { ApiError, api } from './client';
 
 declare module '@tanstack/react-query' {
@@ -339,7 +340,10 @@ export function usePushPreferences() {
   return useQuery({ queryKey: queryKeys.pushPreferences, queryFn: api.pushPreferences });
 }
 
-/** Sets one switch; the list shows it at once and goes back if the server refuses. */
+/**
+ * Sets one switch; the list shows it at once and goes back if the server refuses. Every answer and every refusal
+ * touches its own switch only, so two quick taps on different switches do not flicker (lib/pushSwitches.ts).
+ */
 export function useSetPushPreference() {
   const qc = useQueryClient();
   const key = queryKeys.pushPreferences;
@@ -349,13 +353,13 @@ export function useSetPushPreference() {
     onMutate: async ({ event, enabled }) => {
       await qc.cancelQueries({ queryKey: key });
       const before = qc.getQueryData<PushPreference[]>(key);
-      qc.setQueryData<PushPreference[]>(key, (list) =>
-        list?.map((entry) => (entry.event === event ? { ...entry, enabled } : entry)),
-      );
+      qc.setQueryData<PushPreference[]>(key, (list) => withSwitch(list, event, enabled));
       return { before };
     },
-    onError: (_error, _vars, context) => qc.setQueryData(key, context?.before),
-    onSuccess: (preferences) => qc.setQueryData(key, preferences),
+    onError: (_error, { event }, context) =>
+      qc.setQueryData<PushPreference[]>(key, (list) => withSwitchFrom(list, context?.before, event)),
+    onSuccess: (answer, { event }) =>
+      qc.setQueryData<PushPreference[]>(key, (list) => withSwitchFrom(list ?? answer, answer, event)),
   });
 }
 

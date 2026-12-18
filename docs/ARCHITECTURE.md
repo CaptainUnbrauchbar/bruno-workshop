@@ -195,14 +195,21 @@ they need it. Read the section of the area you change; keep it current in the sa
   `push_preferences` is a switch the person set (`GET/PATCH /api/push/preferences`, own ones only; an admin-only
   kind is a 400 for others); `withPushOn` narrows the recipients of every status push and notice push, so the
   switches apply on all devices. More › Notifications shows them below the device switch (`PushEventSettings`):
-  the rows come from the role at once, a toggle waits for the stored value. New jobs and messages have no switch.
+  the rows come from the role at once, a toggle waits for the stored value, and each answer is applied to its own
+  switch only (`lib/pushSwitches.ts`: two quick taps do not flicker). New jobs and messages have no switch; the
+  settings say so.
 - **Pushes of the printer (`services/machinePush.ts`):** after each call of `POST /api/bridge/events` (one call in
   the route, `notifyBridgeEvents`, in `waitUntil`): the intake's status pushes, and one push per notice it
   recorded for the first time (a repeat is `duplicate`, a notice past `expires_at` is `expired`: neither pushes).
   A notice goes to the admins with its switch on, never to the owner of the request as such – the owner learns
-  the end of a print from the status push. One happening, one push per person: an admin who owns the request and
-  has `print_finished` on gets no status push from `job_completed` (`MACHINE_TWIN`), whichever of the two the
-  outbox sends first. A pause a person made (`cause: user`) sends none. Text in the recipient's language: what
+  the end of a print from the status push. One happening, one push per person: for an admin who owns the request
+  and has `print_finished` on, whichever of the twins (`MACHINE_TWIN`: `job_completed` and `print_finished` of the
+  same machine job) reached the app first sends the push. The status push is held back only when the notice is in
+  the same call or was recorded before (`twinNoticeCame`); a notice recorded after the status push went out leaves
+  that person out (`ownerToldBefore`). A notice that never comes or comes expired holds nothing back, so the end of
+  one's own print never goes unheard. “First” is the inbox's own order (`rowid`; `received_at` has whole seconds),
+  and both tests are strict, so two calls at the same moment give one push as well. Request titles in a notice are
+  shortened to 60 characters, as in the status push. A pause a person made (`cause: user`) sends none. Text in the recipient's language: what
   happened in the title, the request (by its title in the app) and the file and plate in the body, for an HMS
   error the bridge's text in that language and the code, for a pause by an error the printer's code (`0300-400C`);
   the link opens the printer view; tag `job-{request}`, else `print-{job}`, else `printer`, so a newer push about
