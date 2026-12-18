@@ -236,7 +236,7 @@ export function formToCategory(state: CategoryFormState): {
       name,
       item_type: state.item_type,
       unit: filament ? 'g' : state.unit.trim() || DEFAULT_UNITS[getLanguage()],
-      estimate: !filament && state.estimate,
+      estimate: state.item_type === 'part' && state.estimate,
       fields,
       summary,
     },

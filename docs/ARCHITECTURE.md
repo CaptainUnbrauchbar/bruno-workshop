@@ -41,7 +41,7 @@ they need it. Read the section of the area you change; keep it current in the sa
   (`isInventoryReadPath`: `/inventory`, `/item/:id`), read-only. The API checks anyway; this is about a clear
   message and about friends not loading the admin screens.
 - **Permissions** (`src/shared/permissions.ts`, table `user_permissions`): beyond the role an admin grants single
-  people `inventory.part` / `inventory.filament` (read the items of that kind) and `api_tokens` (create API
+  people `inventory.part` / `inventory.filament` / `inventory.tool` (read the items of that kind) and `api_tokens` (create API
   tokens), in the user sheet when creating or editing. Admins have every permission without a row. The session
   user (`SessionUser.permissions`, also in `GET /api/auth/me`) carries them; sessions and tokens read them on
   every request, so a change applies at once. Rules in shared code (`hasPermission`, `readableItemTypes`,
@@ -50,7 +50,7 @@ they need it. Read the section of the area you change; keep it current in the sa
   `listItems({ types })` and `listCategories(types)`; an item or photo of another kind is 404) and
   `requireTokenPermission` for `/api/tokens*`. Client: `useInventoryAccess()` (`canEdit`, `types`) hides the
   tabs of the section, “new item”, the quick actions, the photo sheet, the link to the location and the actions
-  of the detail; the filter chips Parts/Filaments only show with both kinds. The list and the categories come
+  of the detail; the filter chips Parts/Filaments/Tools only show when more than one kind is readable (and only for the kinds granted). The list and the categories come
   from `/api/inventory/…` for admins as well, and so do the photos (`imageUrl`); everything that changes stays
   under `/api/admin/inventory/`.
 - **Navigation:** friends have three entries (My jobs, New, More), four with an inventory permission (Inventory
@@ -107,9 +107,8 @@ they need it. Read the section of the area you change; keep it current in the sa
   (`z.config` in the Worker). Push goes to every recipient in their language (payload with `lang`). Fixed choices
   are stored as codes and shown translated: `material` `undecided` (no idea) and `any` (doesn't matter), `color`
   `any` (`MATERIAL_UNDECIDED`, `MATERIAL_ANY`, `COLOR_ANY` in `shared/jobs.ts`, shown through
-  `displayMaterial`/`displayColor` in `client/lib/jobs.ts`). Data is not translated, with one exception: the
-  built-in category “Sonstiges” is shown as “Other” in English (`categoryName`/`categoryValue` in
-  `client/lib/inventory/categoryName.ts`). The OpenAPI document (title, tags, summaries, descriptions, examples)
+  `displayMaterial`/`displayColor` in `client/lib/jobs.ts`). Data is not translated, with two exceptions: the built-in categories “Sonstiges” and “Werkzeug” are shown as
+  “Other” and “Tools” in English (`categoryName`/`categoryValue` in `client/lib/inventory/categoryName.ts`). The OpenAPI document (title, tags, summaries, descriptions, examples)
   is English and is not translated per request.
 - **Auth:** sign-in with name + PIN (`POST /api/auth/login`). PIN hash PBKDF2-SHA256, 10,000 iterations
   (`src/worker/lib/pin.ts`, deliberately moderate because of the 10 ms CPU of the free plan). A session is a
@@ -174,7 +173,7 @@ they need it. Read the section of the area you change; keep it current in the sa
   `public/push-sw.js` (through `workbox.importScripts`). The dev mode has no service worker → push only with
   `npm run build && npm run preview`.
 - **Inventory (admin section):** locations (a tree), categories (fields of the form, unit, chips) and items
-  (parts and filament spools) with photos in the bucket `IMAGES`. The code is in folders named `inventory`:
+  (parts, filament spools and tools) with photos in the bucket `IMAGES`. The code is in folders named `inventory`:
   `src/shared/inventory/`, `src/worker/routes/inventory/`, `src/worker/services/inventory/`,
   `src/client/api/inventory/`, `src/client/components/inventory/`, `src/client/lib/inventory/`,
   `src/client/pages/inventory/`, `test/api/inventory/`, `test/unit/inventory/`, `test/unit/client/inventory/`.
@@ -204,12 +203,13 @@ they need it. Read the section of the area you change; keep it current in the sa
     category sets the fields of the form (`fields`: `key`, `label`, `kind` `text|number|range|select|color`, `unit` for
     numbers and ranges, `options` for select, `default`), the unit of new items, whether new items are estimated
     (`estimate`), and up to 4 keys for the chips on the card (`summary`). An item with an unknown category
-    creates it without fields. “Filament” and “Sonstiges” are built in: they cannot be renamed or deleted, and
-    “Sonstiges” stays the stored value in both languages. Filament categories always have `nenngewicht_g`,
+    creates it without fields. “Filament”, “Sonstiges” and “Werkzeug” are built in: they cannot be renamed or deleted, and
+    “Sonstiges” / “Werkzeug” stay the stored values in both languages. Filament categories always have `nenngewicht_g`,
     `leergewicht_g`, `bruttogewicht_g` (`FILAMENT_WEIGHT_KEYS`, in the code, not in the database, with labels in
     the active language) and must not list them in `fields`; the same holds for the spool fields below, which no
-    category of either kind may list (`builtin_spool_field`). Renaming a category renames it in all its items;
-    deleting one moves its items to “Sonstiges” (filament to “Filament”). Removed fields delete no values (they
+    category of any kind may list (`builtin_spool_field`). Tool categories are always counted (`estimate = 0`,
+    like filament) and allow custom units (default `Stk`/`pcs`). Renaming a category renames it in all its items;
+    deleting one moves its items to “Sonstiges” (filament to “Filament”, tools to “Werkzeug”). Removed fields delete no values (they
     then show up as free attributes).
   - **Ranges:** the kind `range` (`src/shared/inventory/range.ts`, pure) stores a range as the canonical text
     `"230–250"` (en dash) or `"240"`; the Worker checks and normalises it when an item is written (400 with
@@ -254,7 +254,7 @@ they need it. Read the section of the area you change; keep it current in the sa
     `inventory` of this app's export or backup, or the export format of the former inventory app (≤ 1.0.0: three
     lists at the top level). It replaces the three tables in one D1 batch and merges nothing; it keeps IDs and
     timestamps; 409 unless `?replace=true` when there is data (untouched starter categories are no data); parents
-    before children; categories by name, with “Filament” and “Sonstiges” guaranteed; derived fields are ignored;
+    before children; categories by name, with “Filament”, “Sonstiges” and “Werkzeug” guaranteed; derived fields are ignored;
     spool fields are normalised as on create, and an NFC UID or Bambu spool ID twice in the file is a 409.
     Afterwards the AUTOINCREMENT counter of each table is at least 1000 above the highest imported ID
     (`sequences` in the file wins if higher, a counter is never lowered) – raised by inserting and deleting a

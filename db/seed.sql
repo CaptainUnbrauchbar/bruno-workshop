@@ -61,7 +61,7 @@ UPDATE jobs SET filament_used_g = 6, filament_cost_eur = 0.12 WHERE id = 7;
 UPDATE jobs SET spool_id = 7, color_hex = '#1A1A1A' WHERE id = 1;
 
 -- ---------------------------------------------------------------------------------------------------------
--- Inventory (admin section): 3 locations, 8 items, fixed IDs. The ten starter categories come from migration 0005; the UPDATEs below translate them.
+-- Inventory (admin section): 3 locations, 8 items, fixed IDs. The fourteen starter categories come from migrations 0005 and 0009; the UPDATEs below translate them.
 -- Prices in euros: parts per piece, filament per spool (relative to nenngewicht_g). The other items have none.
 -- ---------------------------------------------------------------------------------------------------------
 
@@ -114,6 +114,26 @@ WHERE name = 'Lager';
 
 UPDATE categories SET fields = '[{"key":"material","label":"Material","kind":"select","options":["PLA","PLA Matte","PETG","PETG Matte","TPU","ABS","ASA","PA","PC"]},{"key":"zusatz","label":"Variant","kind":"text"},{"key":"hersteller","label":"Manufacturer","kind":"text"},{"key":"farbe_name","label":"Colour","kind":"text"},{"key":"farbe_hex","label":"Colour value","kind":"color"},{"key":"durchmesser_mm","label":"Diameter","kind":"number","unit":"mm","default":1.75},{"key":"temp_duese","label":"Nozzle temperature","kind":"range","unit":"°C"},{"key":"temp_bett","label":"Bed temperature","kind":"range","unit":"°C"}]'
 WHERE name = 'Filament';
+
+UPDATE categories SET unit = 'pcs',
+  fields = '[{"key":"hersteller","label":"Manufacturer","kind":"text"},{"key":"modell","label":"Model","kind":"text"},{"key":"groesse","label":"Size","kind":"text"},{"key":"zustand","label":"Condition","kind":"select","options":["New","Good","Used","Faulty"]},{"key":"seriennummer","label":"Serial number","kind":"text"}]',
+  summary = '["hersteller","modell","groesse","zustand"]'
+WHERE name = 'Werkzeug';
+
+UPDATE categories SET name = 'Hand tools', unit = 'pcs',
+  fields = '[{"key":"art","label":"Type","kind":"select","options":["Wrench","Screwdriver","Pliers","Hex / Torx","Knife / Scissors","Hammer","File / Saw"]},{"key":"groesse","label":"Size / width","kind":"text"},{"key":"antrieb","label":"Drive","kind":"select","options":["Hex","Hex socket","Torx","Phillips","Slotted","1/4\"","3/8\"","1/2\""]},{"key":"hersteller","label":"Manufacturer","kind":"text"},{"key":"zustand","label":"Condition","kind":"select","options":["New","Good","Used","Faulty"]}]',
+  summary = '["art","groesse","hersteller","zustand"]'
+WHERE name = 'Handwerkzeug';
+
+UPDATE categories SET name = 'Measuring tools', unit = 'pcs',
+  fields = '[{"key":"art","label":"Type","kind":"select","options":["Multimeter","Caliper","Micrometer","Oscilloscope","Thermometer","Scale","Tape / Ruler","Spirit level"]},{"key":"hersteller","label":"Manufacturer","kind":"text"},{"key":"modell","label":"Model","kind":"text"},{"key":"messbereich","label":"Range","kind":"text"},{"key":"genauigkeit","label":"Accuracy","kind":"text"},{"key":"stromversorgung","label":"Power supply","kind":"select","options":["None","Battery","Rechargeable","USB","Mains"]},{"key":"zustand","label":"Condition","kind":"select","options":["New","Good","Used","Faulty"]}]',
+  summary = '["art","hersteller","modell","messbereich"]'
+WHERE name = 'Messwerkzeug';
+
+UPDATE categories SET name = 'Power tools', unit = 'pcs',
+  fields = '[{"key":"art","label":"Type","kind":"select","options":["Cordless drill","Drill","Soldering iron / station","Hot air","Rotary tool","Sander","Saw","Glue gun"]},{"key":"hersteller","label":"Manufacturer","kind":"text"},{"key":"modell","label":"Model","kind":"text"},{"key":"stromversorgung","label":"Power supply","kind":"select","options":["230 V mains","12 V battery","18 V battery","USB-C","Gas"]},{"key":"leistung_w","label":"Power","kind":"number","unit":"W"},{"key":"zustand","label":"Condition","kind":"select","options":["New","Good","Used","Faulty"]}]',
+  summary = '["art","hersteller","modell","stromversorgung"]'
+WHERE name = 'Elektrowerkzeug';
 
 INSERT INTO items (id, item_type, name, category, location_id, quantity, min_quantity, unit, notes, attributes) VALUES
   (1, 'part', 'Socket head screw M3×10', 'Screws', 2, 180, 50, 'pcs', NULL,

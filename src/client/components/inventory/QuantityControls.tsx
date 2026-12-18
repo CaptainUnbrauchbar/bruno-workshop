@@ -1,4 +1,4 @@
-// Quick actions: parts −1/−5/+10/✎, filament fill level + weighing + ✎.
+// Quick actions: parts −1/−5/+10/✎, tools −1/+1/✎, filament fill level + weighing + ✎.
 
 import { Pencil } from 'lucide-react';
 import { useState } from 'react';
@@ -13,6 +13,7 @@ import { StockLevelButtons } from './StockLevel';
 import { WeighSheet } from './WeighSheet';
 
 const PART_STEPS = [-1, -5, 10] as const;
+const TOOL_STEPS = [-1, 1] as const;
 
 interface QuantityControlsProps {
   item: Item;
@@ -66,8 +67,8 @@ export function QuantityControls({ item, large = false }: QuantityControlsProps)
           </button>
         </div>
       ) : (
-        <div className="grid grid-cols-4 gap-2">
-          {PART_STEPS.map((step) => (
+        <div className={cn('grid gap-2', item.item_type === 'tool' ? 'grid-cols-3' : 'grid-cols-4')}>
+          {(item.item_type === 'tool' ? TOOL_STEPS : PART_STEPS).map((step) => (
             <button
               key={step}
               type="button"

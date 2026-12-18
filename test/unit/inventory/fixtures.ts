@@ -39,8 +39,8 @@ export function makeLocation(overrides: Partial<Location> & Pick<Location, 'id' 
 }
 
 /**
- * The starter categories as migrations/0005_inventory.sql creates them (test/api/inventory/categories.test.ts
- * checks that both agree).
+ * The starter categories as migrations/0005_inventory.sql and migrations/0009_inventory_tools.sql create them
+ * (test/api/inventory/categories.test.ts checks that both agree).
  */
 export const CATEGORIES: CategoryTemplate[] = [
   {
@@ -398,6 +398,121 @@ export const CATEGORIES: CategoryTemplate[] = [
     estimate: false,
     fields: [],
     summary: [],
+  },
+  {
+    name: 'Werkzeug',
+    item_type: 'tool',
+    unit: 'Stk',
+    estimate: false,
+    fields: [
+      { key: 'hersteller', label: 'Hersteller', kind: 'text' },
+      { key: 'modell', label: 'Modell', kind: 'text' },
+      { key: 'groesse', label: 'Größe', kind: 'text' },
+      { key: 'zustand', label: 'Zustand', kind: 'select', options: ['Neu', 'Gut', 'Gebraucht', 'Defekt'] },
+      { key: 'seriennummer', label: 'Seriennummer', kind: 'text' },
+    ],
+    summary: ['hersteller', 'modell', 'groesse', 'zustand'],
+  },
+  {
+    name: 'Handwerkzeug',
+    item_type: 'tool',
+    unit: 'Stk',
+    estimate: false,
+    fields: [
+      {
+        key: 'art',
+        label: 'Art',
+        kind: 'select',
+        options: [
+          'Schraubenschlüssel',
+          'Schraubendreher',
+          'Zange',
+          'Inbus / Torx',
+          'Messer / Schere',
+          'Hammer',
+          'Feile / Säge',
+        ],
+      },
+      { key: 'groesse', label: 'Größe / Schlüsselweite', kind: 'text' },
+      {
+        key: 'antrieb',
+        label: 'Antrieb',
+        kind: 'select',
+        options: ['Sechskant', 'Innensechskant', 'Torx', 'Kreuzschlitz', 'Schlitz', '1/4"', '3/8"', '1/2"'],
+      },
+      { key: 'hersteller', label: 'Hersteller', kind: 'text' },
+      { key: 'zustand', label: 'Zustand', kind: 'select', options: ['Neu', 'Gut', 'Gebraucht', 'Defekt'] },
+    ],
+    summary: ['art', 'groesse', 'hersteller', 'zustand'],
+  },
+  {
+    name: 'Messwerkzeug',
+    item_type: 'tool',
+    unit: 'Stk',
+    estimate: false,
+    fields: [
+      {
+        key: 'art',
+        label: 'Art',
+        kind: 'select',
+        options: [
+          'Multimeter',
+          'Messschieber',
+          'Bügelmessschraube',
+          'Oszilloskop',
+          'Thermometer',
+          'Waage',
+          'Maßband / Lineal',
+          'Wasserwaage',
+        ],
+      },
+      { key: 'hersteller', label: 'Hersteller', kind: 'text' },
+      { key: 'modell', label: 'Modell', kind: 'text' },
+      { key: 'messbereich', label: 'Messbereich', kind: 'text' },
+      { key: 'genauigkeit', label: 'Genauigkeit', kind: 'text' },
+      {
+        key: 'stromversorgung',
+        label: 'Stromversorgung',
+        kind: 'select',
+        options: ['Keine', 'Batterie', 'Akku', 'USB', 'Netzteil'],
+      },
+      { key: 'zustand', label: 'Zustand', kind: 'select', options: ['Neu', 'Gut', 'Gebraucht', 'Defekt'] },
+    ],
+    summary: ['art', 'hersteller', 'modell', 'messbereich'],
+  },
+  {
+    name: 'Elektrowerkzeug',
+    item_type: 'tool',
+    unit: 'Stk',
+    estimate: false,
+    fields: [
+      {
+        key: 'art',
+        label: 'Art',
+        kind: 'select',
+        options: [
+          'Akkuschrauber',
+          'Bohrmaschine',
+          'Lötkolben / Lötstation',
+          'Heißluft',
+          'Dremel / Multitool',
+          'Schleifer',
+          'Säge',
+          'Heißklebepistole',
+        ],
+      },
+      { key: 'hersteller', label: 'Hersteller', kind: 'text' },
+      { key: 'modell', label: 'Modell', kind: 'text' },
+      {
+        key: 'stromversorgung',
+        label: 'Stromversorgung',
+        kind: 'select',
+        options: ['230 V Netz', 'Akku 12 V', 'Akku 18 V', 'USB-C', 'Gas'],
+      },
+      { key: 'leistung_w', label: 'Leistung', kind: 'number', unit: 'W' },
+      { key: 'zustand', label: 'Zustand', kind: 'select', options: ['Neu', 'Gut', 'Gebraucht', 'Defekt'] },
+    ],
+    summary: ['art', 'hersteller', 'modell', 'stromversorgung'],
   },
 ];
 

@@ -47,8 +47,8 @@ curl "${H[@]}" $BASE/api/auth/me
 #  "language":null,"default_language":"en"}
 ```
 
-`user.permissions` lists what an admin granted the person beyond the role: `inventory.part` and
-`inventory.filament` (read the items of that kind, see “Reading the inventory”), `api_tokens` (create API
+`user.permissions` lists what an admin granted the person beyond the role: `inventory.part`,
+`inventory.filament` and `inventory.tool` (read the items of that kind, see “Reading the inventory”), `api_tokens` (create API
 tokens). Admins have every permission; for them the list does not matter.
 
 `GET /api/auth/me` can be called without sign-in; then `authenticated` is `false`.
@@ -81,8 +81,9 @@ session only, not with an API token; `null` = the default of the instance:
 curl -b jar.txt -H "Origin: $BASE" -H "$J" -X PATCH $BASE/api/auth/me -d '{"language":"de"}'
 ```
 
-Data is not translated. One value has a fixed meaning in the inventory: the built-in category is always called
-`Sonstiges` in the API, also where the app shows it as “Other”.
+Data is not translated. Two values have a fixed meaning in the inventory: the built-in fallback categories are
+always called `Sonstiges` (for parts) and `Werkzeug` (for tools) in the API, also where the app shows them as
+“Other” and “Tools”.
 
 ## Errors
 
@@ -225,9 +226,9 @@ curl "${H[@]}" -OJ $BASE/api/admin/backups/druckwarteschlange-2026-12-13T03-30-0
 
 ## Reading the inventory (with a permission)
 
-Admins can let single people read the inventory: per kind of item, with the permissions `inventory.part` and
-`inventory.filament` (`PATCH /api/admin/users/:id`). Those people, and admins, read through `/api/inventory/`;
-nothing there changes anything. Without either permission it answers 403, without sign-in 401.
+Admins can let single people read the inventory: per kind of item, with the permissions `inventory.part`,
+`inventory.filament` and `inventory.tool` (`PATCH /api/admin/users/:id`). Those people, and admins, read through `/api/inventory/`;
+nothing there changes anything. Without any inventory permission it answers 403, without sign-in 401.
 
 - `GET /api/inventory/items` – as `GET /api/admin/inventory/items` (same filters, same `Item` objects with every
   field), but only items of the kinds the person may read.
@@ -275,7 +276,7 @@ else gets 403, without sign-in 401.
 }
 ```
 
-- `item_type`: `part` or `filament`.
+- `item_type`: `part`, `filament` or `tool`.
 - `attributes`: a flat object with values of type `string | number | boolean` (a `range` field of the category is
   always a string such as `"230–250"`, see Categories). Keys: lower-case letters, digits
   and `_`, starting with a letter, the unit as a suffix (`laenge_mm`). At most 50 entries. The keys are German
@@ -286,13 +287,13 @@ else gets 403, without sign-in 401.
   `low` | `medium` | `high` (UI: Low / Medium / High). Parts only; `quantity` has no meaning then.
 - `is_low` (“running low”): with estimated stock `stock_level = low`, otherwise `min_quantity` set and
   `quantity <= min_quantity`.
-- `price`: purchase price in euros, `null` = unknown. For a `part` per unit (`unit`, for example per piece or per
+- `price`: purchase price in euros, `null` = unknown. For a `part` or `tool` per unit (`unit`, for example per piece or per
   metre), for `filament` for the whole spool; the reference then is the attribute `nenngewicht_g` (the filament
   as bought, for example 750). At most 4 decimals (the server rounds), never negative. The app computes price
   per kg and the value of the stock itself; the API does not deliver them.
 - `filament_id` (derived, read-only): for filament the Bambu filament ID the printer gets for the spool –
   `attributes.tray_info_idx` when set, otherwise the default of `attributes.material` (see the spool fields);
-  `null` for parts and for a material without a default.
+  `null` for parts, tools and for a material without a default.
 
 #### Spool fields (filament)
 
@@ -337,7 +338,7 @@ curl "${H[@]}" "$I/items/lookup?bambu_tray_uuid=A1B2C3D4E5F60718293A4B5C6D7E8F90
 | Parameter | Meaning |
 | --- | --- |
 | `q` | Search terms. Every word must occur in the name, the category, the notes, the path of the location or an attribute **value** (not in a key). Case does not matter, `×` = `x`, `1,75` = `1.75`. |
-| `type` | `part` or `filament` |
+| `type` | `part`, `filament` or `tool` |
 | `category` | Category (case does not matter) |
 | `location_id` | Only items directly at this location (for sub-locations: `GET …/locations/:id?recursive=1`) |
 | `low` | `1` = only “running low” |
@@ -367,10 +368,11 @@ A rename between two pages can move an item; the whole list in one answer (witho
 #### `POST /api/admin/inventory/items` – create (201)
 
 Only `name` is required, and for filament not even that (see below). Defaults: `item_type` = `part`, `category` =
-`Sonstiges`, `quantity` = 0, `attributes` = `{}`. `unit` comes from the category, otherwise from the language of
+`Sonstiges` (for `part`), `Filament` (for `filament`) or `Werkzeug` (for `tool`), `quantity` = 0, `attributes` = `{}`. `unit` comes from the category, otherwise from the language of
 the request (`pcs` or `Stk`). Filament always has `g`. An unknown category is created without fields. A known
 name is brought to the stored spelling (`schrauben` → `Schrauben`); that also holds for `PATCH`. For small parts
-that are not counted send `"stock_level": "medium"` (or `low`/`high`) instead of `quantity`.
+that are not counted send `"stock_level": "medium"` (or `low`/`high`) instead of `quantity`. Tools are always
+counted (`stock_level` is ignored and stays `null`).
 
 ```bash
 curl "${H[@]}" -H "$J" "$I/items" -d '{
@@ -507,10 +509,12 @@ A category defines which fields appear when an item is created, which unit new i
 as chips on the card. Items refer to their category by name (`items.category`, case does not matter).
 
 - **Starter set** of a new database: Schrauben, Muttern, Unterlegscheiben, Einschmelzgewinde, Magnete,
-  Stellringe, Spindeln, Lager, Filament and Sonstiges. They are data and can be renamed, except the last two.
+  Stellringe, Spindeln, Lager, Filament, Sonstiges, Werkzeug, Handwerkzeug, Messwerkzeug and Elektrowerkzeug.
+  They are data and can be renamed, except the three built-in ones.
 - **Filament categories** always have the fields `nenngewicht_g`, `leergewicht_g` and `bruttogewicht_g`. They are
   not in `fields` and must not appear there. Unit always `g`, never estimated.
-- **“Filament” and “Sonstiges”** cannot be renamed or deleted (409); their fields can be changed.
+- **Tool categories** (`item_type: "tool"`) allow custom units (default `Stk`/`pcs`) and are never estimated (`estimate: false`).
+- **“Filament”, “Sonstiges” and “Werkzeug”** cannot be renamed or deleted (409); their fields can be changed.
 
 ```json
 {
@@ -556,7 +560,7 @@ is `400` with the field in `details` (`attributes.temp_duese`). One decimal plac
   with the items as free attributes. Renaming changes the category of all its items in one go. `item_type` is
   fixed.
 - `DELETE /api/admin/inventory/categories/:id` – delete (204). Its items go to “Sonstiges” (filament to
-  “Filament”), their values stay as free attributes.
+  “Filament”, tools to “Werkzeug”), their values stay as free attributes.
 
 ```bash
 curl "${H[@]}" -H "$J" "$I/categories" -d '{
