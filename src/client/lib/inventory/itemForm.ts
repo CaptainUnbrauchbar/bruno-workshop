@@ -13,7 +13,11 @@ import { filamentName, numberAttribute } from '../../../shared/inventory/filamen
 import { parseNumber } from '../../../shared/inventory/format';
 import { formatRange, parseRangeInput } from '../../../shared/inventory/range';
 import { PRICE_MAX } from '../../../shared/inventory/price';
-import { FILAMENT_SPOOL_KEYS, normalizeSpoolFields } from '../../../shared/inventory/spoolFields';
+import {
+  FILAMENT_SPOOL_KEYS,
+  UNIQUE_SPOOL_KEYS,
+  normalizeSpoolFields,
+} from '../../../shared/inventory/spoolFields';
 import { SPOOL_BRANDS, spoolsFor } from '../../../shared/inventory/spools';
 import type {
   AttributeValue,
@@ -158,6 +162,16 @@ export function itemToForm(index: CategoryIndex, item: Item): ItemFormState {
     extras,
     autoSpoolWeight: null,
   };
+}
+
+/**
+ * Form for a copy of an item (`/item/new?duplicate=:id`). An NFC tag and a Bambu spool belong to one spool each,
+ * so the copy starts without them (the server would refuse them with 409); the filament ID is a profile and stays.
+ */
+export function duplicateToForm(index: CategoryIndex, item: Item): ItemFormState {
+  const attributes = { ...item.attributes };
+  for (const key of UNIQUE_SPOOL_KEYS) delete attributes[key];
+  return itemToForm(index, { ...item, attributes });
 }
 
 /**

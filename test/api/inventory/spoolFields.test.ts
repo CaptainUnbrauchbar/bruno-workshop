@@ -4,6 +4,9 @@ import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 import type { Item } from '../../../src/shared/inventory/schemas';
 import type { ApiTokenCreated, ErrorResponse, Export } from '../../../src/shared/schemas';
+import { API_MESSAGES } from '../../../src/shared/i18n/api';
+import { AppError } from '../../../src/worker/lib/errors';
+import { spoolConflictOr } from '../../../src/worker/services/inventory/spoolFields';
 import { call, loginAs } from '../helpers';
 import { api, json } from './helpers';
 
@@ -132,6 +135,30 @@ describe('spool fields on create and update', () => {
     // Items without the key are not affected.
     await createFilament({ material: 'PLA' }, 'A');
     await createFilament({ material: 'PLA' }, 'B');
+  });
+
+  it('a write the index refuses (two writes at the same moment) becomes the same 409', async () => {
+    const holder = await createFilament({ material: 'PLA', nfc_uid: UID }, 'Holder');
+    let refused: unknown;
+    try {
+      await env.DB.batch([
+        env.DB.prepare(
+          "INSERT INTO items (item_type, name, unit, attributes) VALUES ('filament', 'Late', 'g', ?)",
+        ).bind(JSON.stringify({ nfc_uid: UID })),
+      ]);
+    } catch (err) {
+      refused = err;
+    }
+    const mapped = await spoolConflictOr(env.DB, refused, { nfc_uid: UID }, null);
+    expect(mapped).toBeInstanceOf(AppError);
+    expect(mapped).toMatchObject({ status: 409, code: 'conflict' });
+    expect((mapped as AppError).toBody(API_MESSAGES.en).error).toMatchObject({
+      message: `The NFC tag ${UID} already belongs to “Holder” (#${holder.id}).`,
+      details: [{ path: 'attributes.nfc_uid' }],
+    });
+    // Any other error stays what it is.
+    const other = new Error('D1_ERROR: no such table');
+    expect(await spoolConflictOr(env.DB, other, { nfc_uid: UID }, null)).toBe(other);
   });
 });
 
