@@ -79,6 +79,8 @@ const activity = {
   deleteMessage: 'Delete message',
   you: 'You',
   deletedPerson: 'Deleted person',
+  /** Who wrote a status change the printer reported. */
+  printer: 'Printer',
   submitted: 'Submitted',
   submittedBy: (name: string | null) => `Submitted by ${name}`,
   loading: 'Loading history',
@@ -1123,6 +1125,85 @@ const detail = {
   deleted: (title: string) => `“${title}” deleted.`,
 };
 
+// The live progress of a job on its page (lib/requestProgress.ts), for its owner and for admins.
+const requestProgress = {
+  title: 'Print',
+  state: {
+    preparing: 'preparing',
+    printing: 'printing',
+    paused: 'paused',
+    stale: 'no signal',
+    finished: 'finished',
+    failed: 'failed',
+    cancelled: 'cancelled',
+  },
+  progress: 'Progress',
+  percent: (value: string) => `${value}%`,
+  remaining: 'Remaining',
+  finishAt: 'Done at',
+  layer: 'Layer',
+  approx: (time: string) => `approx. ${time}`,
+  layers: (current: string, total: string | null) => (total === null ? current : `${current} / ${total}`),
+  plate: (n: string) => `Plate ${n}`,
+  platesDone: (n: number) => `${n} finished`,
+  asOf: (time: string) => `as of ${time}`,
+  unknown: 'unknown',
+  dash: '–',
+  hint: {
+    preparing: 'The printer is getting ready.',
+    paused: 'Paused at the printer. No end time until it goes on.',
+    stale: (time: string) => `No current values from the printer. Last report ${time}.`,
+    finished: 'This plate is finished. The next one has not started.',
+    failed: 'This print failed. The history says what happens next.',
+    cancelled: 'This print was cancelled. The history says what happens next.',
+  },
+};
+
+// What the printer reported for a job, on its page (admins): prints, booked filament, the reports themselves.
+const machineRecords = {
+  title: 'On the printer',
+  empty: 'The printer has reported nothing for this job.',
+  jobs: 'Prints',
+  jobState: { printing: 'printing', completed: 'finished', failed: 'failed', cancelled: 'cancelled' },
+  neverStarted: 'never started',
+  outcome: { good: 'came out well', bad: 'called failed at the plate' },
+  plate: (n: string) => `Plate ${n}`,
+  noPlate: 'Print',
+  printTime: (time: string) => `${time} print time`,
+  energy: (wh: string, cost: string | null) => `${wh} Wh${cost ? ` · ${cost}` : ''}`,
+  usage: 'Filament booked',
+  usageNone: 'No filament booked.',
+  usageStatus: {
+    booked: 'deducted',
+    unassigned: 'no spool, not deducted',
+    spool_missing: 'spool gone, not deducted',
+  },
+  unknownSpool: 'No spool',
+  grams: (value: string) => `${value} g`,
+  total: (grams: string, cost: string | null) => `Total ${grams} g${cost ? ` · ${cost}` : ''}`,
+  reports: (n: number) => `Reports from the printer (${n})`,
+  reportType: {
+    job_started: 'Print started',
+    job_completed: 'Print finished',
+    job_failed: 'Print failed',
+    job_cancelled: 'Print cancelled',
+    job_outcome: 'Outcome at the plate',
+    job_removed: 'Taken out of the printer queue',
+  },
+  change: (before: string, after: string) => `${before} → ${after}`,
+  noChange: 'no change',
+  ignored: {
+    superseded: 'ignored: status set by hand since',
+    request_closed: 'ignored: job is closed',
+    request_not_3d: 'ignored: not a 3D job',
+    request_not_found: 'ignored',
+  },
+  ignoredOther: 'ignored',
+  openJobs: (n: number) => `${n} more queued`,
+  loading: 'Loading reports',
+  loadFailed: 'Reports not loaded.',
+};
+
 const adminJob = {
   title: 'Management',
   status: 'Status',
@@ -1789,6 +1870,8 @@ export const en = {
   materials,
   filament,
   detail,
+  requestProgress,
+  machineRecords,
   adminJob,
   form,
   // Inventory

@@ -11,7 +11,7 @@ import {
   PackageCheck,
   type LucideIcon,
 } from 'lucide-react';
-import type { ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import type { JobStatus, Printer as PrinterType } from '../../shared/jobs';
 import type { Job, QueueSummary } from '../../shared/schemas';
 import { useT } from '../i18n';
@@ -98,14 +98,20 @@ const STUB_ICONS: Record<Exclude<JobStatus, 'printing'>, { icon: LucideIcon; ton
   rejected: { icon: Ban, tone: 'text-bad' },
 };
 
-/** Stub of the queue ticket: the place in large figures, the build plate while printing, otherwise the status. */
+/**
+ * Stub of the queue ticket: the place in large figures, the build plate while printing, otherwise the status.
+ * With `percent` (the live progress of the print, where the page has it) the plate stands at that height
+ * instead of filling in a loop.
+ */
 export function TicketStub({
   job,
   queues,
+  percent,
   className,
 }: {
   job: Job;
   queues?: QueueSummary;
+  percent?: number | null;
   className?: string;
 }) {
   const t = useT();
@@ -122,9 +128,15 @@ export function TicketStub({
   if (job.status === 'printing') {
     return (
       <div className={cn('ticket-stub gap-1.5', className)}>
-        <div className="plate plate-run" aria-hidden>
-          <i />
-        </div>
+        {typeof percent === 'number' ? (
+          <div className="plate" style={{ '--p': `${percent}%` } as CSSProperties} aria-hidden>
+            <i />
+          </div>
+        ) : (
+          <div className="plate plate-run" aria-hidden>
+            <i />
+          </div>
+        )}
         <span className="lbl text-accent-ink">{t.jobs.stub.printing}</span>
       </div>
     );
