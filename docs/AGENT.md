@@ -96,8 +96,9 @@ For the inventory (admin tokens):
     tie it to its NFC tag and to the AMS; the bridge writes them when it links a spool at its touch panel. Never
     invent or move them; set them only with a value the person gives you. Leave them out of the `attributes` you
     send back (rule 8): left out, the server keeps the stored value, also one the bridge wrote after you read the
-    item. `null` removes one – only when the person asks for it. A 409 means the value belongs to another item:
-    tell the person which one instead of trying again.
+    item. `null` removes one – only when the person asks for it. To set or remove only spool fields, use
+    `PATCH $INV/items/:id/spool-fields` (`{ "nfc_uid": "04A1B2C3D4E5F6" }`): it leaves every other attribute
+    alone. A 409 means the value belongs to another item: tell the person which one instead of trying again.
 
 ---
 

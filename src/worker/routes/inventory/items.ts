@@ -8,6 +8,7 @@ import {
   ItemListSchema,
   ItemPatchSchema,
   ItemSchema,
+  SpoolFieldsPatchSchema,
   SpoolLookupQuerySchema,
   WeighSchema,
 } from '../../../shared/inventory/schemas';
@@ -27,6 +28,7 @@ import {
   deleteItem,
   getItem,
   listItems,
+  setSpoolFields,
   updateItem,
   weighFilament,
 } from '../../services/inventory/items';
@@ -155,6 +157,32 @@ app.openapi(
   }),
   async (c) => {
     const item = await updateItem(c.env.DB, c.req.valid('param').id, c.req.valid('json'));
+    return c.json(item, 200);
+  },
+);
+
+app.openapi(
+  createRoute({
+    method: 'patch',
+    path: '/api/admin/inventory/items/{id}/spool-fields',
+    tags,
+    summary: 'Set or remove spool fields',
+    description:
+      'For the bridge at the printer when it links a tag or a Bambu spool: changes only the spool fields sent ' +
+      '(`nfc_uid`, `bambu_tray_uuid`, `tray_info_idx`) and no other attribute, in one statement, so an edit, ' +
+      'adjust or weigh at the same moment keeps its values. `null` or an empty text removes a field. Values are ' +
+      'normalised, filament only (400) and unique (409 names the item that holds the value), as on a PATCH of the item.',
+    request: { params: IdParamSchema, body: jsonBody(SpoolFieldsPatchSchema) },
+    responses: {
+      200: jsonContent(ItemSchema, 'The item with its new spool fields'),
+      400: errorResponses[400],
+      403: forbiddenResponse,
+      404: errorResponses[404],
+      409: errorResponses[409],
+    },
+  }),
+  async (c) => {
+    const item = await setSpoolFields(c.env.DB, c.req.valid('param').id, c.req.valid('json'));
     return c.json(item, 200);
   },
 );

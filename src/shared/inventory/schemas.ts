@@ -317,6 +317,27 @@ export const SpoolLookupQuerySchema = z.object({
 });
 export type SpoolLookupQuery = z.infer<typeof SpoolLookupQuerySchema>;
 
+const spoolFieldValue = (description: string) =>
+  z
+    .string()
+    .max(100)
+    .nullable()
+    .optional()
+    .meta({ description: `${description}; \`null\` or "" removes it` });
+
+export const SpoolFieldsPatchSchema = z
+  .object({
+    nfc_uid: spoolFieldValue('UID of the NFC tag, normalised as when writing an item'),
+    bambu_tray_uuid: spoolFieldValue('Spool ID of an original Bambu spool (32 hex digits)'),
+    tray_info_idx: spoolFieldValue('Bambu filament ID, e.g. `GFA00`'),
+  })
+  .meta({
+    id: 'SpoolFieldsPatch',
+    description: 'Only the spool fields sent change; every other attribute of the item stays as it is.',
+    example: { nfc_uid: '04A1B2C3D4E5F6', tray_info_idx: 'GFA00' },
+  });
+export type SpoolFieldsPatch = z.infer<typeof SpoolFieldsPatchSchema>;
+
 export const ItemListSchema = z.object({ items: z.array(ItemSchema) }).meta({ id: 'ItemList' });
 
 export const LocationListSchema = z

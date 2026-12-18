@@ -21,6 +21,7 @@ import {
   type ItemCreate,
   type ItemPatch,
   type ItemType,
+  type SpoolFieldsPatch,
 } from '../../../shared/inventory/schemas';
 import { mergeAttributesPatch } from '../../../shared/inventory/spoolFields';
 import type { Msg } from '../../../shared/i18n/api';
@@ -342,6 +343,41 @@ export async function updateItem(db: D1Database, id: number, patch: ItemPatch): 
   } catch (err) {
     throw await spoolConflictOr(db, err, attributes, id);
   }
+  return getItem(db, id);
+}
+
+/**
+ * Sets or removes spool fields of an item and changes nothing else (for the bridge, which links tags and Bambu
+ * spools at its touch panel). One statement patches only these keys of `attributes`, so an edit, adjust or weigh at
+ * the same moment keeps its values. `null` or an empty text removes a field; values are checked and unique as on
+ * a PATCH of the item.
+ */
+export async function setSpoolFields(db: D1Database, id: number, fields: SpoolFieldsPatch): Promise<Item> {
+  const item = await getItem(db, id);
+  const sent = Object.entries(fields).filter(
+    (entry): entry is [string, string | null] => entry[1] !== undefined,
+  );
+  if (sent.length === 0) return item;
+  const values: Attributes = {};
+  for (const [key, value] of sent) if (value !== null) values[key] = value;
+  const normalized = checkSpoolFields(item.item_type, values);
+  await assertSpoolIdsFree(db, normalized, id);
+  // A removed field becomes null, which json_patch deletes (RFC 7396).
+  const changes = Object.fromEntries(sent.map(([key]) => [key, normalized[key] ?? null]));
+  let row: { id: number } | null;
+  try {
+    row = await db
+      .prepare(
+        `UPDATE items SET attributes = json_patch(attributes, ?), updated_at = ?
+         WHERE id = ? AND item_type = ? RETURNING id`,
+      )
+      .bind(JSON.stringify(changes), nowIso(), id, item.item_type)
+      .first<{ id: number }>();
+  } catch (err) {
+    throw await spoolConflictOr(db, err, normalized, id);
+  }
+  // The kind changed (or the item went) since the check: check again against what is there now.
+  if (!row) return setSpoolFields(db, id, fields);
   return getItem(db, id);
 }
 

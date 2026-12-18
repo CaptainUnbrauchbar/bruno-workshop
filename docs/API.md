@@ -338,6 +338,20 @@ curl "${H[@]}" "$I/items/lookup?nfc_uid=04:A1:B2:C3:D4:E5:F6"
 curl "${H[@]}" "$I/items/lookup?bambu_tray_uuid=A1B2C3D4E5F60718293A4B5C6D7E8F90"
 ```
 
+#### `PATCH /api/admin/inventory/items/:id/spool-fields` – link a tag
+
+For the bridge when it links a tag or a Bambu spool: changes only the spool fields sent (`nfc_uid`,
+`bambu_tray_uuid`, `tray_info_idx`) and no other attribute, in one statement, so an edit, `adjust` or `weigh` at
+the same moment keeps its values (unlike a `PATCH` of the whole item, which has to send all attributes). `null` or
+`""` removes a field; a field not sent stays. The same rules as on a `PATCH` of the item: normalised, filament only
+(400), unique (409 naming the holder, `details` path `attributes.nfc_uid`). 200 with the `Item`, 404 for an
+unknown ID.
+
+```bash
+curl "${H[@]}" -X PATCH -H "$J" "$I/items/7/spool-fields" -d '{ "nfc_uid": "04:A1:B2:C3:D4:E5:F6" }'
+curl "${H[@]}" -X PATCH -H "$J" "$I/items/7/spool-fields" -d '{ "nfc_uid": null }'   # remove the tag
+```
+
 #### `GET /api/admin/inventory/items` – list and search
 
 | Parameter | Meaning |

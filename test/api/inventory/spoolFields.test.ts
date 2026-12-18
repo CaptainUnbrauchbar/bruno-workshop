@@ -1,5 +1,6 @@
 // Spool fields of filament items (AP-32): normalising, the derived filament ID, uniqueness on create, update and
-// import, the merge rules of PATCH for them, the lookup by tag for the bridge, and paging through the item list.
+// import, the merge rules of PATCH for them, the key-only write and the lookup by tag for the bridge, and paging
+// through the item list.
 import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 import type { Item } from '../../../src/shared/inventory/schemas';
@@ -256,6 +257,70 @@ describe('PATCH keeps the spool fields it is not sent', () => {
       material: 'PETG',
       nfc_uid: UID,
     });
+  });
+});
+
+describe('PATCH /api/admin/inventory/items/:id/spool-fields', () => {
+  const setSpool = (id: number, body: unknown) =>
+    api(`${ITEMS}/${id}/spool-fields`, { method: 'PATCH', body });
+
+  it('sets and removes only the spool fields sent, normalised; the other attributes stay', async () => {
+    const item = await createFilament({ material: 'PLA', farbe_name: 'Weiß', tray_info_idx: 'GFL99' });
+    const res = await setSpool(item.id, {
+      nfc_uid: '04:a1:b2:c3:d4:e5:f6',
+      bambu_tray_uuid: TRAY.toLowerCase(),
+    });
+    expect(res.status).toBe(200);
+    expect((await json<Item>(res)).attributes).toEqual({
+      material: 'PLA',
+      farbe_name: 'Weiß',
+      tray_info_idx: 'GFL99',
+      nfc_uid: UID,
+      bambu_tray_uuid: TRAY,
+    });
+
+    const removed = await json<Item>(await setSpool(item.id, { nfc_uid: null, tray_info_idx: '' }));
+    expect(removed.attributes).toEqual({ material: 'PLA', farbe_name: 'Weiß', bambu_tray_uuid: TRAY });
+    // Nothing sent: nothing changes.
+    expect((await json<Item>(await setSpool(item.id, {}))).attributes).toEqual(removed.attributes);
+  });
+
+  it('a weigh between the bridge reading the item and linking it keeps its weight', async () => {
+    const item = await createFilament({
+      material: 'PLA',
+      nenngewicht_g: 1000,
+      leergewicht_g: 200,
+      bruttogewicht_g: 1200,
+    });
+    await api(`${ITEMS}/${item.id}/weigh`, { method: 'POST', body: { bruttogewicht_g: 800 } });
+    const linked = await json<Item>(await setSpool(item.id, { nfc_uid: UID }));
+    expect(linked.quantity).toBe(600);
+    expect(linked.attributes).toMatchObject({ bruttogewicht_g: 800, nfc_uid: UID });
+  });
+
+  it('refuses a value another item holds (409), an invalid one and spool fields on a part (400)', async () => {
+    const holder = await createFilament({ material: 'PLA', nfc_uid: UID }, 'Holder');
+    const other = await createFilament({ material: 'PLA' }, 'Other');
+    const taken = await setSpool(other.id, { nfc_uid: UID });
+    expect(taken.status).toBe(409);
+    expect((await json<ErrorResponse>(taken)).error).toMatchObject({
+      code: 'conflict',
+      message: `The NFC tag ${UID} already belongs to “Holder” (#${holder.id}).`,
+      details: [{ path: 'attributes.nfc_uid' }],
+    });
+
+    const invalid = await setSpool(other.id, { bambu_tray_uuid: '0'.repeat(32) });
+    expect(invalid.status).toBe(400);
+    expect((await json<ErrorResponse>(invalid)).error.details?.[0]?.path).toBe('attributes.bambu_tray_uuid');
+
+    const part = await json<Item>(await post({ name: 'Box' }));
+    const onPart = await setSpool(part.id, { nfc_uid: '04112233445566' });
+    expect(onPart.status).toBe(400);
+    expect((await json<ErrorResponse>(onPart)).error.details?.[0]?.path).toBe('attributes.nfc_uid');
+  });
+
+  it('404 for an unknown item', async () => {
+    expect((await setSpool(99999, { nfc_uid: UID })).status).toBe(404);
   });
 });
 
