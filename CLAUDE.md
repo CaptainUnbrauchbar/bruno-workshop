@@ -5,10 +5,11 @@ workshop inventory (parts, filament spools, locations, QR labels). One Cloudflar
 files in R2. Submodule of `bruno` (`../`): its `CLAUDE.md` has the agent workflow (to-do list, worktrees in
 `../.work/`).
 
-> **Status (2026-12-18):** v1.7.3 is live on Cloudflare (a missing file under `/assets/` answers 404 and a new
-> service worker repairs a page that cannot start; before that the tool category `Werkzeug` in the inventory, spool
-> fields, the bridge's print queue, the design “Konsole” in the OrcaSlicer look and the live printer view); versions
-> and changes: the GitHub releases. Push messages on real devices are still untested.
+> **Status (2026-12-18):** v1.8.0 is live on Cloudflare (the spools in the AMS slots in the printer view, plate
+> warnings with “Ignore issue”, a camera plate scan, and confirming the plate with a job to start; before that the
+> service worker repair, the tool category `Werkzeug` in the inventory, spool fields, the bridge's print queue, the
+> design “Konsole” in the OrcaSlicer look and the live printer view); versions and changes: the GitHub releases. Push
+> messages on real devices are still untested.
 
 **Details live in `docs/ARCHITECTURE.md`** (architecture, folder structure, data model, API short reference, all
 conventions, access for agents): read the section of the area you change and update it with the change. API:
