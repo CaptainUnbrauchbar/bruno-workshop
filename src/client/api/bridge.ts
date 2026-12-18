@@ -738,14 +738,21 @@ export function bridgeUploadRequest<T>(
     xhr.setRequestHeader('Accept-Language', options.language ?? getLanguage());
     xhr.setRequestHeader('Authorization', `Bearer ${settings.token}`);
     // No Content-Type: the browser writes it with the boundary of the form.
+    const markSent = () => {
+      if (sent) return;
+      sent = true;
+      options.onSent?.();
+    };
     xhr.upload.onprogress = (event) => {
       watch();
+      // The last progress event (all bytes out) comes before the upload's `load`: the bridge has the file from here,
+      // also for a cancel issued inside this event.
+      if (event.lengthComputable && event.total > 0 && event.loaded >= event.total) markSent();
       options.onProgress?.({ loaded: event.loaded, total: event.lengthComputable ? event.total : 0 });
     };
     xhr.upload.onload = () => {
-      sent = true;
       watch();
-      options.onSent?.();
+      markSent();
     };
     xhr.onload = () =>
       finish(() => {

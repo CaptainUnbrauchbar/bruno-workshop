@@ -462,6 +462,34 @@ describe('bridgeApi.uploadJob', () => {
     expect(left.xhr.aborted).toBe(true);
   });
 
+  it('counts the file as sent with the last progress event, before the upload’s load event', async () => {
+    const { xhr, create } = fakeXhr();
+    const controller = new AbortController();
+    let sentCalls = 0;
+    const done = bridgeApi.uploadJob(
+      SETTINGS,
+      { file: file(), filename: 'a.gcode.3mf' },
+      {
+        xhr: create,
+        signal: controller.signal,
+        onSent: () => (sentCalls += 1),
+        // A cancel issued inside the final progress event: the bridge has every byte by then.
+        onProgress: ({ loaded, total }) => {
+          if (total > 0 && loaded >= total) controller.abort();
+        },
+      },
+    );
+    xhr.progress(60, 100);
+    expect(sentCalls).toBe(0);
+    xhr.progress(100, 100);
+    expect(sentCalls).toBe(1);
+    xhr.upload.onload?.();
+    expect(sentCalls).toBe(1);
+    const error = await failure(done);
+    expect(error).toBeInstanceOf(UploadUnconfirmedError);
+    expect(error).toMatchObject({ reason: 'cancelled' });
+  });
+
   it('still takes the bridge’s answer after the file is sent, a job or a refusal', async () => {
     const ok = fakeXhr();
     const okDone = bridgeApi.uploadJob(

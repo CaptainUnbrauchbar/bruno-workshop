@@ -506,7 +506,7 @@ they need it. Read the section of the area you change; keep it current in the sa
   of a request body: the same headers as `bridgeRequest` (token, `Accept-Language`), no cookies, no Content-Type of
   its own (the boundary). A progress bar with percent and bytes; while the file is sent “Cancel upload” aborts it
   (as does leaving the page) and nothing is queued; the sheet cannot be closed otherwise while it runs. Once the last
-  byte is sent (`upload.onload`) there is no cancel any more and the sheet says the step cannot be cancelled: the
+  byte is sent (the progress event with all bytes, or `upload.onload`) there is no cancel any more and the sheet says the step cannot be cancelled: the
   bridge has the file and may queue it whatever the app does. No fixed time limit (a large file over the phone takes
   minutes): 60 s without progress count as `timeout` (`BRIDGE_UPLOAD_STALL_MS`). After the last byte, no answer in
   60 s, a lost connection or leaving the page end in `UploadUnconfirmedError` instead: the sheet closes onto the
