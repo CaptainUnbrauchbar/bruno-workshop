@@ -23,9 +23,9 @@ import {
   type ItemType,
   type SpoolFieldsPatch,
 } from '../../../shared/inventory/schemas';
-import { mergeAttributesPatch } from '../../../shared/inventory/spoolFields';
+import { FILAMENT_SPOOL_KEYS, mergeAttributesPatch } from '../../../shared/inventory/spoolFields';
 import type { Msg } from '../../../shared/i18n/api';
-import { notFound, validationError } from '../../lib/errors';
+import { conflict, notFound, validationError } from '../../lib/errors';
 import { nowIso } from '../common';
 import { ensureCategoryStatement, lookupCategory, lookupCategoryFields } from './categories';
 import { assertSpoolIdsFree, checkSpoolFields, keptSpoolFieldsSql, spoolConflictOr } from './spoolFields';
@@ -113,8 +113,8 @@ export async function listItems(db: D1Database, filters: ItemFilters = {}): Prom
   return results.map(mapItem);
 }
 
-export async function findItem(db: D1Database, id: number): Promise<Item | null> {
-  const row = await db
+async function findItemRow(db: D1Database, id: number): Promise<ItemRow | null> {
+  return db
     .prepare(
       `WITH RECURSIVE ${LOCATION_TREE_CTE}
        SELECT ${ITEM_COLUMNS}
@@ -123,8 +123,43 @@ export async function findItem(db: D1Database, id: number): Promise<Item | null>
     )
     .bind(id)
     .first<ItemRow>();
+}
+
+export async function findItem(db: D1Database, id: number): Promise<Item | null> {
+  const row = await findItemRow(db, id);
   return row ? mapItem(row) : null;
 }
+
+/**
+ * An item as a change reads it, with the stored row: the write goes through only while the row is still as read
+ * (`UNCHANGED_SQL`), so nothing written in between is undone. `updated_at` cannot tell, it has whole seconds.
+ */
+async function readForChange(db: D1Database, id: number): Promise<{ item: Item; seen: ItemRow }> {
+  const row = await findItemRow(db, id);
+  if (!row) throw notFound((m) => m.inventory.itemNotFound(id));
+  return { item: mapItem(row), seen: row };
+}
+
+/** The condition that the row is as `seen`: every column a PATCH writes, with `unchangedParams`. */
+const UNCHANGED_SQL = `item_type = ? AND name = ? AND category = ? AND location_id IS ? AND quantity = ?
+  AND min_quantity IS ? AND stock_level IS ? AND unit = ? AND price IS ? AND notes IS ? AND attributes = ?`;
+
+const unchangedParams = (seen: ItemRow) => [
+  seen.item_type,
+  seen.name,
+  seen.category,
+  seen.location_id,
+  seen.quantity,
+  seen.min_quantity,
+  seen.stock_level,
+  seen.unit,
+  seen.price,
+  seen.notes,
+  seen.attributes,
+];
+
+/** How often a change reads the item again when somebody wrote it between its read and its write. */
+const CHANGE_ATTEMPTS = 2;
 
 /** Kind of the item a photo belongs to (`null`: no item has this photo). */
 export async function findImageItemType(db: D1Database, key: string): Promise<ItemType | null> {
@@ -269,8 +304,24 @@ export async function createItem(db: D1Database, input: ItemCreate, lang: Langua
   return getItem(db, row.id);
 }
 
+/**
+ * A PATCH of an item. It computes the new row from what it read – the fields it does not send are written back as
+ * read – so an `adjust`, a `weigh`, a booking of the bridge, a spool field or another save between that read and
+ * the write would be undone by it. So the write is conditional on the row being as read; if it is not, the PATCH
+ * reads again and applies itself to the new state, once more; a second miss is a 409 (somebody keeps writing the
+ * item: send it again).
+ */
 export async function updateItem(db: D1Database, id: number, patch: ItemPatch): Promise<Item> {
-  const existing = await getItem(db, id);
+  for (let attempt = 1; attempt <= CHANGE_ATTEMPTS; attempt++) {
+    const updated = await updateOnce(db, id, patch);
+    if (updated) return updated;
+  }
+  throw conflict((m) => m.inventory.itemChangedMeanwhile);
+}
+
+/** One try of `updateItem`; `null` when the item changed after it was read. */
+async function updateOnce(db: D1Database, id: number, patch: ItemPatch): Promise<Item | null> {
+  const { item: existing, seen } = await readForChange(db, id);
   if (Object.keys(patch).length === 0) return existing;
 
   if (patch.location_id !== undefined && patch.location_id !== existing.location_id) {
@@ -279,9 +330,11 @@ export async function updateItem(db: D1Database, id: number, patch: ItemPatch): 
 
   const itemType = patch.item_type ?? existing.item_type;
   let quantity = patch.quantity ?? existing.quantity;
-  // `attributes` replaces the stored ones, except spool fields the request leaves out: the bridge may have written
-  // them since the client read the item.
-  const merged = patch.attributes ? mergeAttributesPatch(existing.attributes, patch.attributes) : null;
+  // `attributes` replaces the stored ones, except spool fields and the gross weight of filament the request leaves
+  // out: the bridge, `adjust` or `weigh` may have written them since the client read the item.
+  const merged = patch.attributes
+    ? mergeAttributesPatch(existing.attributes, patch.attributes, itemType)
+    : null;
   let attributes = merged
     ? await normalizeRanges(db, patch.category ?? existing.category, merged.attributes)
     : existing.attributes;
@@ -295,8 +348,9 @@ export async function updateItem(db: D1Database, id: number, patch: ItemPatch): 
 
   if (itemType === 'filament') {
     unit = FILAMENT_UNIT;
-    // Weight takes precedence, unless the client sets the quantity explicitly and the gross weight stays the same
-    // (the form always sends all attributes, including the old gross weight).
+    // Weight takes precedence, unless the client sets the quantity explicitly and the gross weight stays the same.
+    // A gross weight the request leaves out is the stored one, which `adjust` and `weigh` keep current; so a form
+    // opened before a booking or a weighing cannot put the old quantity back.
     const bruttoChanged =
       numberAttribute(attributes, 'bruttogewicht_g') !==
       numberAttribute(existing.attributes, 'bruttogewicht_g');
@@ -313,14 +367,17 @@ export async function updateItem(db: D1Database, id: number, patch: ItemPatch): 
     if (!category) ensureCategory = ensureCategoryStatement(db, categoryName, itemType, unit);
   }
 
-  // The kept spool fields come from the row itself, so that a link between reading and writing survives as well.
-  const written = keptSpoolFieldsSql(itemType === 'filament' && merged ? merged.kept : []);
+  // The kept spool fields come from the row itself, so that a link between reading and writing survives as well. Not
+  // the gross weight: the quantity written here is computed from the one read above, and the two must match.
+  const keptSpool = merged ? merged.kept.filter((key) => FILAMENT_SPOOL_KEYS.includes(key)) : [];
+  const written = keptSpoolFieldsSql(itemType === 'filament' ? keptSpool : []);
   const update = db
     .prepare(
       `UPDATE items SET item_type = ?, name = ?, category = ?, location_id = ?, quantity = ?, min_quantity = ?,
                         stock_level = ?, unit = ?, price = ?, notes = ?, attributes = ${written.sql},
                         updated_at = ?
-       WHERE id = ?`,
+       WHERE id = ? AND ${UNCHANGED_SQL}
+       RETURNING id`,
     )
     .bind(
       itemType,
@@ -337,12 +394,16 @@ export async function updateItem(db: D1Database, id: number, patch: ItemPatch): 
       ...written.params,
       nowIso(),
       id,
+      ...unchangedParams(seen),
     );
+  let results: D1Result<{ id: number }>[];
   try {
-    await db.batch(ensureCategory ? [ensureCategory, update] : [update]);
+    results = await db.batch<{ id: number }>(ensureCategory ? [ensureCategory, update] : [update]);
   } catch (err) {
     throw await spoolConflictOr(db, err, attributes, id);
   }
+  // No row: written meanwhile (or deleted, which the next read reports).
+  if (!results.at(-1)?.results[0]) return null;
   return getItem(db, id);
 }
 
@@ -410,39 +471,89 @@ export async function setItemImage(
 }
 
 /**
- * Changes the quantity atomically by `delta` (never below 0). For filament the gross weight is aligned afterwards;
- * the condition `quantity = ?` prevents a parallel adjust from being overwritten.
+ * Changes the quantity by `delta` (never below 0) in one statement, so two at once both count. A filament's gross
+ * weight follows in the same statement (`bruttogewicht_g = leergewicht_g + quantity`, as `syncFilament` keeps it),
+ * so no other write can come between the two; only an empty weight stored as text is aligned afterwards.
  */
 export async function adjustQuantity(db: D1Database, id: number, delta: number): Promise<Item> {
   const row = await db
     .prepare(
-      `UPDATE items SET quantity = max(0, round(quantity + ?, 4)), updated_at = ?
+      `UPDATE items SET
+         quantity = max(0, round(quantity + ?, 4)),
+         attributes = CASE
+           WHEN item_type = 'filament' AND json_type(attributes, '$.leergewicht_g') IN ('integer', 'real')
+           THEN json_set(attributes, '$.bruttogewicht_g',
+                         round(json_extract(attributes, '$.leergewicht_g') + max(0, round(quantity + ?, 4)), 2))
+           ELSE attributes END,
+         updated_at = ?
        WHERE id = ? AND stock_level IS NULL
        RETURNING item_type, quantity, attributes`,
     )
-    .bind(delta, nowIso(), id)
+    .bind(delta, delta, nowIso(), id)
     .first<{ item_type: ItemType; quantity: number; attributes: string }>();
   if (!row) {
     const item = await getItem(db, id); // throws 404 if the item does not exist
     throw validationError((m) => m.inventory.estimatedStock(item.name));
   }
 
-  if (row.item_type === 'filament') {
-    const attributes = parseAttributes(row.attributes);
-    const synced = syncFilament(attributes, row.quantity);
-    if (synced !== attributes) {
-      await db
-        .prepare('UPDATE items SET attributes = ? WHERE id = ? AND quantity = ?')
-        .bind(JSON.stringify(synced), id, row.quantity)
-        .run();
-    }
-  }
+  if (row.item_type === 'filament') await syncGrossWeight(db, id, row);
   return getItem(db, id);
+}
+
+/** Whether the gross weight in `attributes` is the one `syncFilament` gives for `quantity`. */
+function grossWeightInSync(attributes: Attributes, quantity: number): boolean {
+  const synced = syncFilament(attributes, quantity);
+  return numberAttribute(synced, 'bruttogewicht_g') === numberAttribute(attributes, 'bruttogewicht_g');
+}
+
+/**
+ * Aligns a filament's gross weight with its quantity when the statement of `adjust` could not (an empty weight
+ * stored as text), without undoing what another write put in the row meanwhile: the attributes are written only
+ * while quantity and attributes are still those read; otherwise it reads the row again and aligns that.
+ */
+async function syncGrossWeight(
+  db: D1Database,
+  id: number,
+  row: { quantity: number; attributes: string },
+): Promise<void> {
+  let current: { quantity: number; attributes: string } | null = row;
+  for (let attempt = 1; current && attempt <= CHANGE_ATTEMPTS + 1; attempt++) {
+    const attributes = parseAttributes(current.attributes);
+    if (grossWeightInSync(attributes, current.quantity)) return;
+    const written = await db
+      .prepare(
+        'UPDATE items SET attributes = ? WHERE id = ? AND quantity = ? AND attributes = ? RETURNING id',
+      )
+      .bind(
+        JSON.stringify(syncFilament(attributes, current.quantity)),
+        id,
+        current.quantity,
+        current.attributes,
+      )
+      .first();
+    if (written) return;
+    current = await db
+      .prepare("SELECT quantity, attributes FROM items WHERE id = ? AND item_type = 'filament'")
+      .bind(id)
+      .first<{ quantity: number; attributes: string }>();
+  }
 }
 
 /** Weigh filament: sets net remaining weight = gross − empty and the attribute `bruttogewicht_g`. */
 export async function weighFilament(db: D1Database, id: number, bruttogewicht: number): Promise<Item> {
-  const item = await getItem(db, id);
+  for (let attempt = 1; attempt <= CHANGE_ATTEMPTS; attempt++) {
+    const weighed = await weighOnce(db, id, bruttogewicht);
+    if (weighed) return weighed;
+  }
+  throw conflict((m) => m.inventory.itemChangedMeanwhile);
+}
+
+/**
+ * One try of `weighFilament`. The weighing sets the quantity outright; the attributes it writes are those read plus
+ * the gross weight, so the write is conditional on them (a spool field linked meanwhile stays); `null` on a miss.
+ */
+async function weighOnce(db: D1Database, id: number, bruttogewicht: number): Promise<Item | null> {
+  const { item, seen } = await readForChange(db, id);
   if (item.item_type !== 'filament') {
     throw validationError((m) => m.inventory.weighOnlyFilament);
   }
@@ -456,9 +567,11 @@ export async function weighFilament(db: D1Database, id: number, bruttogewicht: n
   const quantity = netWeight(bruttogewicht, leer);
   const attributes = syncFilament({ ...item.attributes, bruttogewicht_g: bruttogewicht }, quantity);
 
-  await db
-    .prepare('UPDATE items SET quantity = ?, attributes = ?, updated_at = ? WHERE id = ?')
-    .bind(quantity, JSON.stringify(attributes), nowIso(), id)
-    .run();
-  return getItem(db, id);
+  const written = await db
+    .prepare(
+      'UPDATE items SET quantity = ?, attributes = ?, updated_at = ? WHERE id = ? AND attributes = ? RETURNING id',
+    )
+    .bind(quantity, JSON.stringify(attributes), nowIso(), id, seen.attributes)
+    .first();
+  return written ? getItem(db, id) : null;
 }

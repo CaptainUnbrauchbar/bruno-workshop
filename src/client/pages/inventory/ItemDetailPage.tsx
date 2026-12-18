@@ -16,15 +16,19 @@ import { ItemThumb } from '../../components/inventory/ItemThumb';
 import { BackButton } from '../../components/PageHeader';
 import { PhotoSheet } from '../../components/inventory/PhotoSheet';
 import { QuantityControls } from '../../components/inventory/QuantityControls';
+import { SlotBadge } from '../../components/inventory/SlotBadge';
 import { StockLevelGauge } from '../../components/inventory/StockLevel';
 import { ErrorState } from '../../components/QueryState';
 import { attributeRows, isValidHex, spoolRows, type SpoolRow } from '../../lib/inventory/attributes';
 import { INVENTORY_PATHS } from '../../lib/inventory/routes';
 import { useInventoryAccess } from '../../lib/inventory/useInventoryAccess';
+import { itemSlot, slotBadgeText, slotDetailText } from '../../lib/inventory/slotBadges';
+import { useSpoolSlots } from '../../lib/inventory/useSpoolSlots';
+import { Printer3D } from '../../components/icons';
 import { useT, type Messages } from '../../i18n';
 import { appName } from '../../lib/appConfig';
 import { categoryName } from '../../lib/inventory/categoryName';
-import { formatDateTime, formatNumber, formatPrice, formatQuantity } from '../../lib/format';
+import { formatDateTime, formatNumber, formatPrice, formatQuantity, formatRelative } from '../../lib/format';
 import { useOnline } from '../../lib/online';
 import { toast } from '../../lib/toast';
 
@@ -102,6 +106,8 @@ export function ItemDetailPage() {
   const online = useOnline();
   const categoryIndex = useCategoryIndex();
   const { canEdit } = useInventoryAccess();
+  // The AMS slot from the bridge (admins with a bridge on this device); the page never waits for it.
+  const spoolSlots = useSpoolSlots();
   const listUrl = `${INVENTORY_PATHS.list}${location.search}`;
 
   const header = (title?: string) => (
@@ -148,6 +154,10 @@ export function ItemDetailPage() {
   const rows = attributeRows(categoryIndex, item);
   const spool = spoolRows(categoryIndex, item);
   const costs = costRows(t, item);
+  const slot = itemSlot(item, spoolSlots.bySpool);
+  // With a bridge set up, a spool's slot line holds its place from the start: the answer fills it, nothing below
+  // moves under the finger (a page opened by a QR scan). Without one, no line at all.
+  const slotLine = item.item_type === 'filament' && spoolSlots.configured;
 
   return (
     <article className="pb-8">
@@ -194,6 +204,25 @@ export function ItemDetailPage() {
               <p className="muted flex min-h-12 items-center gap-1 text-sm">
                 <MapPin className="size-4 shrink-0" aria-hidden />
                 {t.item.noLocation}
+              </p>
+            )}
+            {slotLine && (
+              <p className="mb-2 flex h-6 min-w-0 items-center gap-2 text-sm">
+                {slot ? (
+                  <>
+                    <SlotBadge {...slotBadgeText(slot, t)} />
+                    <span className="muted truncate" title={slotDetailText(slot, t, formatRelative)}>
+                      {slotDetailText(slot, t, formatRelative)}
+                    </span>
+                  </>
+                ) : (
+                  spoolSlots.known && (
+                    <span className="muted inline-flex items-center gap-1.5">
+                      <Printer3D className="size-4 shrink-0" aria-hidden />
+                      {t.itemDetail.notInPrinter}
+                    </span>
+                  )
+                )}
               </p>
             )}
           </div>

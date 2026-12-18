@@ -22,6 +22,8 @@ import type {
   MoveDirection,
   PinChange,
   PurgeResult,
+  PushPreferences,
+  PushPreferencesPatch,
   PushSubscriptionInput,
   PushTestResult,
   Storage,
@@ -212,6 +214,9 @@ export const api = {
   pushUnsubscribe: (endpoint: string) =>
     request<void>('/api/push/subscriptions', { method: 'DELETE', body: { endpoint } }),
   pushTest: () => request<PushTestResult>('/api/push/test', { method: 'POST' }),
+  pushPreferences: () => request<PushPreferences>('/api/push/preferences').then((r) => r.preferences),
+  setPushPreferences: (body: PushPreferencesPatch) =>
+    request<PushPreferences>('/api/push/preferences', { method: 'PATCH', body }).then((r) => r.preferences),
 
   listTokens: () => request<{ tokens: ApiToken[] }>('/api/tokens').then((r) => r.tokens),
   createToken: (name: string, kind: ApiTokenKind = 'personal') =>
