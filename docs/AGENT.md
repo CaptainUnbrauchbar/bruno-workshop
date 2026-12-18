@@ -78,7 +78,8 @@ For the inventory (admin tokens):
 7. **Change quantities with `adjust` and `weigh`**, never with `PATCH quantity`. Only there the server computes
    atomically and keeps the gross weight of filament consistent.
 8. **`PATCH` replaces `attributes` as a whole.** Read the item first, change the object, then send the complete
-   object back. Otherwise all other attributes are lost.
+   object back. Otherwise all other attributes are lost. Only the spool fields (rule 13) keep their stored value
+   when you leave them out.
 9. **Ask before deleting.** `DELETE` on items, locations and categories cannot be undone. Delete only when the
    person explicitly wants it, and name the name and ID first.
 10. **Never import on your own.** `POST /api/admin/inventory/import` replaces the whole inventory with the
@@ -92,9 +93,12 @@ For the inventory (admin tokens):
     `"230–250"` (en dash) or `"240"` for a single value, in °C. A plain number or `230-250` is accepted and
     written back in this form; split at the en dash for min and max.
 13. **Spool fields are for the printer's bridge.** `nfc_uid`, `bambu_tray_uuid` and `tray_info_idx` of a filament
-    tie it to its NFC tag and to the AMS. Never invent or move them; set them only with a value the person gives
-    you, and keep them when you send `attributes` back (rule 8). A 409 means the value belongs to another item:
-    tell the person which one instead of trying again.
+    tie it to its NFC tag and to the AMS; the bridge writes them when it links a spool at its touch panel. Never
+    invent or move them; set them only with a value the person gives you. Leave them out of the `attributes` you
+    send back (rule 8): left out, the server keeps the stored value, also one the bridge wrote after you read the
+    item. `null` removes one – only when the person asks for it. To set or remove only spool fields, use
+    `PATCH $INV/items/:id/spool-fields` (`{ "nfc_uid": "04A1B2C3D4E5F6" }`): it leaves every other attribute
+    alone. A 409 means the value belongs to another item: tell the person which one instead of trying again.
 
 ---
 
@@ -267,9 +271,10 @@ empty spool, `bruttogewicht_g` = gross weight (spool with filament).
 
 **Spool fields of a filament** (all optional): `nfc_uid` = UID of the spool's NFC tag, stored as upper-case hex
 without separators (`04:a1:…` → `04A1B2C3D4E5F6`, 4, 7 or 10 bytes); `bambu_tray_uuid` = spool ID of an original
-Bambu spool as the AMS reports it (32 hex digits); `tray_info_idx` = Bambu filament ID set by hand (`GFL99`).
-The server normalises them; invalid values are a 400. `nfc_uid` and `bambu_tray_uuid` are unique: a value another
-item holds is a 409 that names that item. Only filament can have them.
+Bambu spool as the AMS reports it (32 hex digits); `tray_info_idx` = Bambu filament ID set by hand or by the
+bridge (`GFL99`). The server normalises them; invalid values are a 400. `nfc_uid` and `bambu_tray_uuid` are
+unique: a value another item holds is a 409 that names that item. Only filament can have them. A `PATCH` that
+leaves one out keeps its stored value; `null` removes it (rule 13).
 
 **Filament:** fill level = `quantity / nenngewicht_g`. The name follows the rule `Material [variant] Colour`
 from `material`, `zusatz` and `farbe_name`: “PLA Basic Weiß”, “PLA Matte Schwarz”. “Matte” belongs to the
@@ -408,7 +413,8 @@ curl -s -H "$AUTH" -H "$J" -X PATCH $INV/items/1 -d '{ "location_id": 5, "notes"
 ```
 
 Only the fields sent change; `null` deletes `location_id`, `min_quantity`, `price` or `notes`. For attributes
-(rule 8): first `GET $INV/items/1`, then send the whole `attributes` object with the change.
+(rule 8): first `GET $INV/items/1`, then send the whole `attributes` object with the change (the spool fields may
+stay out, rule 13).
 
 ### Create a location
 
