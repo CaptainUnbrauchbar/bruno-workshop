@@ -513,8 +513,32 @@ they need it. Read the section of the area you change; keep it current in the sa
   per job. Status- and reason-like fields (job status, pre-flight state, failure/hold/wait reasons, outcome,
   pre-flight phase/scope) accept any string, so a newer bridge's value gets a neutral fallback text (an unknown job
   status: no actions) instead of the whole tab failing. The app never starts a print directly (it releases jobs
-  and confirms the plate; the bridge decides) and does not upload files (OrcaSlicer uploads); finished/cancelled
-  jobs stay collapsed below. **Spools in the AMS slots (AP-33):** every tray tile of the status tab and the
+  and confirms the plate; the bridge decides); finished/cancelled jobs stay collapsed below. **Upload into the
+  queue (`app-upload-to-bridge`):** “Upload” beside the title of the queued jobs opens a sheet
+  (`components/printer/BridgeUploadSheet.tsx`; pure helpers in `client/lib/bridgeUpload.ts`): a file picker for
+  `.3mf`, then checks before anything is sent – the name must end in `.gcode.3mf` (a project `.3mf` is not
+  sliced), and the size at most 256 MiB (`BRIDGE_UPLOAD_MAX_BYTES` in `src/shared/printer.ts`, the bridge's fixed
+  limit: for a larger body the bridge answers 413 before reading it and the connection closes, which a browser
+  that is still sending reports as a network error). The plate: the bridge takes it as the form field `plate` and
+  refuses a file with several sliced plates without one, so the app reads them first from the ZIP's central
+  directory (`readSlicedPlates`: only the end of the file through `Blob.slice`, never the whole file; a plate is
+  sliced when `Metadata/plate_N.gcode` is not empty, as the bridge parses it). Several plates: the admin chooses one
+  (chips, required); one plate: shown, nothing sent (the bridge takes it); not readable (not a ZIP, ZIP64): nothing
+  sent, the bridge decides and says why. The upload goes from this browser straight to the bridge
+  (`bridgeApi.uploadJob` → `POST /api/jobs`, `multipart/form-data` with `file` and `plate`; `request_id` is
+  supported by the client but not offered yet) through XMLHttpRequest, because `fetch` cannot report the progress
+  of a request body: the same headers as `bridgeRequest` (token, `Accept-Language`), no cookies, no Content-Type of
+  its own (the boundary). A progress bar with percent and bytes; while the file is sent “Cancel upload” aborts it
+  (as does leaving the page) and nothing is queued; the sheet cannot be closed otherwise while it runs. Once the last
+  byte is sent (the progress event with all bytes, or `upload.onload`) there is no cancel any more and the sheet says the step cannot be cancelled: the
+  bridge has the file and may queue it whatever the app does. No fixed time limit (a large file over the phone takes
+  minutes): 60 s without progress count as `timeout` (`BRIDGE_UPLOAD_STALL_MS`). After the last byte, no answer in
+  60 s, a lost connection or leaving the page end in `UploadUnconfirmedError` instead: the sheet closes onto the
+  queue, fetched again, with a long toast that the bridge received the file without answering and the job may be
+  there already – look before uploading it again (no duplicate by a hasty retry). Every refusal shows the bridge's own message in the sheet (not a sliced file, damaged
+  archive, plate missing …), which stays open to pick another file. On success a toast, the sheet closes once the
+  queue is fetched again (`useBridgeUpload`), and the job is there on hold with its pre-flight `pending`; the bridge
+  runs that pre-flight by itself as soon as it sees the printer. **Spools in the AMS slots (AP-33):** every tray tile of the status tab and the
   external spool get a line under the printer's values
   (`components/printer/SlotSpoolLine.tsx`): the spool of the app assigned to the slot – its name links to the
   inventory item (`/item/{spool_id}`, the same id) – with the grams left, or a hint (`not read yet` for an

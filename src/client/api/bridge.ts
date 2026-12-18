@@ -614,6 +614,199 @@ export async function bridgeBlobRequest(
   }
 }
 
+// --- Uploads (`POST /api/jobs`) ---------------------------------------------------------------------------------
+//
+// `fetch` cannot report how much of a request body is sent (a streamed body needs HTTP/2 and is missing in Safari
+// and Firefox), so an upload goes through XMLHttpRequest, with the same headers, rules and errors as
+// `bridgeRequest`. The browser sends no cookies (`withCredentials` false) and, cross-origin, only the app's origin as
+// the referrer, which the bridge sees as `Origin` anyway. An upload has no fixed time limit (a large file over the
+// phone network takes minutes): it fails when nothing moves for `BRIDGE_UPLOAD_STALL_MS`.
+
+/** Bytes of an upload sent so far, as the browser reports them. */
+export interface UploadProgress {
+  loaded: number;
+  /** Bytes of the whole request; 0 while the browser does not know it. */
+  total: number;
+}
+
+/**
+ * Time without any progress after which an upload counts as `timeout`; once the file is sent, the time the bridge
+ * may take to read and parse it.
+ */
+export const BRIDGE_UPLOAD_STALL_MS = 60_000;
+
+/** The part of XMLHttpRequest an upload uses: the browser's, or a fake in tests (they compile without the DOM). */
+export interface UploadXhr {
+  open(method: string, url: string): void;
+  setRequestHeader(name: string, value: string): void;
+  send(body: FormData): void;
+  abort(): void;
+  withCredentials: boolean;
+  readonly status: number;
+  readonly responseText: string;
+  readonly upload: {
+    onprogress: ((event: { loaded: number; total: number; lengthComputable: boolean }) => void) | null;
+    onload: (() => void) | null;
+  };
+  onload: (() => void) | null;
+  onerror: (() => void) | null;
+  onabort: (() => void) | null;
+}
+
+export interface BridgeUploadOptions {
+  /** Every progress event of the browser. */
+  onProgress?: (progress: UploadProgress) => void;
+  /** The browser has sent the whole request: the bridge reads the file now. */
+  onSent?: () => void;
+  /** Cancels the upload: an `AbortError`; once the file is sent, only the wait (`UploadUnconfirmedError`). */
+  signal?: AbortSignal;
+  /** Defaults to `BRIDGE_UPLOAD_STALL_MS`. */
+  stallMs?: number;
+  /** Defaults to the active language of the app. */
+  language?: Language;
+  /** For tests. */
+  xhr?: () => UploadXhr;
+}
+
+function browserXhr(): UploadXhr {
+  const Xhr = (globalThis as { XMLHttpRequest?: new () => UploadXhr }).XMLHttpRequest;
+  if (!Xhr) throw new BridgeError('network', 'network');
+  return new Xhr();
+}
+
+const uploadCancelled = () => new DOMException('The upload was cancelled.', 'AbortError');
+
+/**
+ * The whole file reached the bridge, but its answer did not: no answer in the stall time (`timeout`), the connection
+ * broke (`network`), or the caller stopped waiting (`cancelled`). The bridge may have queued the job all the same,
+ * so this is not "nothing was queued" – the caller sends the user to the queue rather than offering the same upload
+ * again. Before the file is sent, a cancel is an `AbortError` and no answer a `BridgeError`: nothing was queued then.
+ */
+export class UploadUnconfirmedError extends Error {
+  readonly reason: 'timeout' | 'network' | 'cancelled';
+
+  constructor(reason: UploadUnconfirmedError['reason']) {
+    super(`The bridge received the file but did not answer (${reason}).`);
+    this.name = 'UploadUnconfirmedError';
+    this.reason = reason;
+  }
+}
+
+/** An answer of the bridge by the rules of `bridgeRequest`: its JSON, or the matching `BridgeError`. */
+function readAnswer<T>(status: number, text: string, guard?: (value: unknown) => value is T): T {
+  let data: unknown = null;
+  try {
+    data = text ? JSON.parse(text) : null;
+  } catch {
+    data = null;
+  }
+  if (status < 200 || status >= 300) {
+    const kind: BridgeErrorKind = status === 401 ? 'unauthorized' : status === 403 ? 'forbidden' : 'http';
+    if (isBridgeErrorResponse(data)) {
+      throw new BridgeError(kind, data.error.message, status, data.error.code, data.error.details);
+    }
+    throw new BridgeError(kind === 'http' ? 'invalid_response' : kind, `HTTP ${status}`, status);
+  }
+  if (guard && !guard(data)) throw new BridgeError('invalid_response', 'invalid response', status);
+  return data as T;
+}
+
+/**
+ * A `multipart/form-data` POST to the bridge with progress (XMLHttpRequest). `path` starts with `/api/`. Two phases:
+ * while the file is sent, a cancel, a stall or a lost connection means nothing arrived (`AbortError`, `BridgeError`);
+ * once it is sent (`onSent`), the same events end in an `UploadUnconfirmedError`, since the bridge may act on it.
+ */
+export function bridgeUploadRequest<T>(
+  settings: BridgeSettings,
+  path: string,
+  form: FormData,
+  options: BridgeUploadOptions & { guard?: (value: unknown) => value is T } = {},
+): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    if (options.signal?.aborted) {
+      reject(uploadCancelled());
+      return;
+    }
+    const xhr = (options.xhr ?? browserXhr)();
+    let settled = false;
+    let sent = false;
+    let stall: ReturnType<typeof setTimeout> | undefined;
+    const cancelled = () => (sent ? new UploadUnconfirmedError('cancelled') : uploadCancelled());
+    const onAbort = () => {
+      finish(() => reject(cancelled()));
+      xhr.abort();
+    };
+    function finish(done: () => void) {
+      if (settled) return;
+      settled = true;
+      clearTimeout(stall);
+      options.signal?.removeEventListener('abort', onAbort);
+      done();
+    }
+    const watch = () => {
+      clearTimeout(stall);
+      stall = setTimeout(() => {
+        finish(() =>
+          reject(sent ? new UploadUnconfirmedError('timeout') : new BridgeError('timeout', 'timeout')),
+        );
+        xhr.abort();
+      }, options.stallMs ?? BRIDGE_UPLOAD_STALL_MS);
+    };
+
+    options.signal?.addEventListener('abort', onAbort);
+    xhr.open('POST', settings.url + path);
+    xhr.withCredentials = false;
+    xhr.setRequestHeader('Accept', 'application/json');
+    xhr.setRequestHeader('Accept-Language', options.language ?? getLanguage());
+    xhr.setRequestHeader('Authorization', `Bearer ${settings.token}`);
+    // No Content-Type: the browser writes it with the boundary of the form.
+    const markSent = () => {
+      if (sent) return;
+      sent = true;
+      options.onSent?.();
+    };
+    xhr.upload.onprogress = (event) => {
+      watch();
+      // The last progress event (all bytes out) comes before the upload's `load`: the bridge has the file from here,
+      // also for a cancel issued inside this event.
+      if (event.lengthComputable && event.total > 0 && event.loaded >= event.total) markSent();
+      options.onProgress?.({ loaded: event.loaded, total: event.lengthComputable ? event.total : 0 });
+    };
+    xhr.upload.onload = () => {
+      watch();
+      markSent();
+    };
+    xhr.onload = () =>
+      finish(() => {
+        try {
+          resolve(readAnswer(xhr.status, xhr.responseText, options.guard));
+        } catch (err) {
+          reject(err);
+        }
+      });
+    // No answer: offline, not in the VPN, CORS, or the bridge refused the body early and closed the connection.
+    // After the whole file went out, the bridge may have it all the same.
+    xhr.onerror = () =>
+      finish(() =>
+        reject(sent ? new UploadUnconfirmedError('network') : new BridgeError('network', 'network')),
+      );
+    xhr.onabort = () => finish(() => reject(cancelled()));
+    watch();
+    xhr.send(form);
+  });
+}
+
+/** What `POST /api/jobs` takes besides the file. */
+export interface JobUpload {
+  file: Blob;
+  /** The file name the bridge keeps (it names the job). */
+  filename: string;
+  /** 1-based plate; required by the bridge when the file holds several sliced plates. */
+  plate?: number;
+  /** A print request of this app the job belongs to. */
+  requestId?: number;
+}
+
 type ReadOptions = Omit<BridgeRequestOptions<unknown>, 'guard' | 'method' | 'body'>;
 
 /** A slot as the slot API addresses it. */
@@ -663,6 +856,18 @@ export const bridgeApi = {
   /** One bridge job (`GET /api/jobs/{id}`). */
   job: (settings: BridgeSettings, id: number, options: ReadOptions = {}) =>
     bridgeRequest<BridgeJob>(settings, `/api/jobs/${id}`, { ...options, guard: isBridgeJob }),
+  /**
+   * Uploads a sliced `.gcode.3mf` into the queue (`POST /api/jobs`, admin token only): the bridge parses it and
+   * queues it on hold with its pre-flight pending, which the bridge runs by itself once it sees the printer. Refused
+   * with the bridge's message: too large (413), not a sliced file or another plate needed (400).
+   */
+  uploadJob: (settings: BridgeSettings, upload: JobUpload, options: BridgeUploadOptions = {}) => {
+    const form = new FormData();
+    if (upload.plate !== undefined) form.append('plate', String(upload.plate));
+    if (upload.requestId !== undefined) form.append('request_id', String(upload.requestId));
+    form.append('file', upload.file, upload.filename);
+    return bridgeUploadRequest<BridgeJob>(settings, '/api/jobs', form, { ...options, guard: isBridgeJob });
+  },
   /** Authenticated PNG thumbnail of a job (`GET /api/jobs/{id}/thumbnail`). */
   jobThumbnail: (settings: BridgeSettings, id: number, options: ReadOptions = {}) =>
     bridgeBlobRequest(settings, `/api/jobs/${id}/thumbnail`, options),

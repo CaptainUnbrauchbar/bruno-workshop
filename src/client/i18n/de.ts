@@ -590,7 +590,7 @@ const bridgeQueue = {
   },
   emptyTitle: 'Keine Jobs in der Druckwarteschlange',
   emptyText:
-    'Lade gesliceten .gcode.3mf-Dateien aus OrcaSlicer hoch. Neue Jobs werden zurückgehalten, bis du sie freigibst.',
+    'Lade die gesliceten .gcode.3mf-Dateien hier hoch oder schick sie aus OrcaSlicer. Neue Jobs werden zurückgehalten, bis du sie freigibst.',
   jobStatus: {
     QUEUED: 'wartet',
     UPLOADING: 'lädt hoch',
@@ -689,6 +689,35 @@ const bridgeQueue = {
   unavailableText: 'Aktualisiere die Bridge, um Drucke von hier einzureihen und zu starten.',
   stale: (time: string) => `Warteschlange konnte nicht aktualisiert werden – Stand von ${time}.`,
 } satisfies UiMessages['bridgeQueue'];
+
+const bridgeUpload = {
+  open: 'Hochladen',
+  title: 'Druckdatei hochladen',
+  choose: '.gcode.3mf wählen',
+  chooseAnother: 'Andere Datei wählen',
+  chooseHint: 'Eine in OrcaSlicer geslicete Platte, exportiert als .gcode.3mf.',
+  fileLabel: 'Datei',
+  notSliced:
+    'Keine geslicete Datei: Der Name muss auf .gcode.3mf enden. Exportiere die geslicete Platte aus OrcaSlicer.',
+  tooLarge: (max: string) => `Zu groß: Die Bridge nimmt Dateien bis ${max}.`,
+  readingPlates: 'Lese die Platten …',
+  plateLabel: 'Platte',
+  plateOption: (n: string) => `Platte ${n}`,
+  plateChooseHint: 'Die Datei enthält mehrere geslicete Platten. Wähle die, die gedruckt werden soll.',
+  onHoldHint: 'Der Job wartet zurückgehalten in der Warteschlange, bis du ihn freigibst.',
+  submit: 'Hochladen',
+  uploading: 'Lädt hoch …',
+  progressLabel: 'Hochladen',
+  progressBytes: (sent: string, total: string) => `${sent} von ${total}`,
+  checking: 'Die Bridge prüft die Datei …',
+  checkingHint: 'Die ganze Datei ist bei der Bridge. Dieser Schritt lässt sich nicht mehr abbrechen.',
+  cancelUpload: 'Hochladen abbrechen',
+  cancelled: 'Hochladen abgebrochen. Nichts wurde eingereiht.',
+  refused: 'Die Bridge hat die Datei nicht eingereiht',
+  done: (name: string) => `„${name}“ ist in der Warteschlange, zurückgehalten.`,
+  unconfirmed: (name: string) =>
+    `Die Bridge hat „${name}“ erhalten, aber nicht geantwortet. Vielleicht hat sie den Job trotzdem eingereiht: Schau in die Warteschlange, bevor du die Datei noch einmal hochlädst.`,
+} satisfies UiMessages['bridgeUpload'];
 
 const slots = {
   grams: (value: string) => `${value} g`,
@@ -1818,6 +1847,7 @@ export const de = {
   printer,
   printerCamera,
   bridgeQueue,
+  bridgeUpload,
   slots,
   printerControls,
   maintenance,

@@ -22,7 +22,14 @@ import { printerPollInterval, PRINTER_POLL_MS, statusFromPrinter, type PollPolic
 import type { PrinterCommand } from '../lib/printerControls';
 import { replaceSlot, slotsPollInterval } from '../lib/slots';
 import { toast } from '../lib/toast';
-import { bridgeApi, bridgeStatus, type BridgeStatus, type SlotAddress } from './bridge';
+import {
+  bridgeApi,
+  bridgeStatus,
+  type BridgeStatus,
+  type JobUpload,
+  type SlotAddress,
+  type UploadProgress,
+} from './bridge';
 import { useCurrentUser } from './queries';
 
 export const bridgeKeys = {
@@ -324,6 +331,30 @@ export function useBridgeQueueActions(settings: BridgeSettings | null, revision:
     deleteJob,
     checkJobPreflight,
   };
+}
+
+export interface BridgeUploadVariables extends JobUpload {
+  onProgress?: (progress: UploadProgress) => void;
+  onSent?: () => void;
+  signal?: AbortSignal;
+}
+
+/**
+ * Uploading a sliced file into the queue (`POST /api/jobs`) from this browser straight to the bridge. The queue is
+ * fetched again after it, also after a refusal, and the mutation ends only once it is: the new job is in the list
+ * when the sheet closes. The caller shows the bridge's message; the app-wide mutation toast stays off.
+ */
+export function useBridgeUpload(settings: BridgeSettings | null, revision: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationKey: ['bridge', 'action', 'upload'],
+    meta: { errorToast: false },
+    mutationFn: ({ onProgress, onSent, signal, ...upload }: BridgeUploadVariables) => {
+      if (!settings) throw new Error('bridge not configured');
+      return bridgeApi.uploadJob(settings, upload, { onProgress, onSent, signal });
+    },
+    onSettled: () => queryClient.invalidateQueries({ queryKey: bridgeKeys.queue(revision) }),
+  });
 }
 
 /** Keys of the printer actions, so that every component sees one that runs (`useIsMutating`). */
