@@ -356,9 +356,9 @@ they need it. Read the section of the area you change; keep it current in the sa
   answered), `unsupported_version` (a contract of a newer version than the app reads). `describeBridgeError`
   makes the bilingual texts with hints (VPN, `APP_ORIGINS` with the app's origin, certificate, token, updating
   the app). The shapes the client reads are zod schemas in `src/shared/bridge.ts` (error body,
-  `GET /api/health`, the printer snapshot, the machine queue / plate contracts, and the results of the printer
-  actions `POST /api/printer/ignore` and `POST /api/plate/detect`); the client checks answers
-  with hand-written guards (zod stays out of
+  `GET /api/health`, the printer snapshot, the machine queue / plate contracts, the results of the printer
+  actions `POST /api/printer/ignore` and `POST /api/plate/detect`, the slots and the spool copy); the client checks
+  answers with hand-written guards (zod stays out of
   the bundle) that a unit test compares with those schemas. The connection test in the settings uses
   `GET /api/health`, cheap and token-checked, but it accepts every kind of bridge token (admin, panel, slicer), so
   it cannot tell a wrong kind apart; the printer snapshot can (the slicer's token gets 403).
@@ -445,8 +445,44 @@ they need it. Read the section of the area you change; keep it current in the sa
   per job. Status- and reason-like fields (job status, pre-flight state, failure/hold/wait reasons, outcome,
   pre-flight phase/scope) accept any string, so a newer bridge's value gets a neutral fallback text (an unknown job
   status: no actions) instead of the whole tab failing. The app never starts a print directly (it releases jobs
-  and confirms the plate; the bridge decides) and
-  does not upload files (OrcaSlicer uploads); finished/cancelled jobs stay collapsed below. **Navigation:** admins have a printer entry (rail and tab bar; on the
+  and confirms the plate; the bridge decides) and does not upload files (OrcaSlicer uploads); finished/cancelled
+  jobs stay collapsed below. **Spools in the AMS slots (AP-33):** every tray tile of the status tab and the
+  external spool get a line under the printer's values
+  (`components/printer/SlotSpoolLine.tsx`): the spool of the app assigned to the slot – its name links to the
+  inventory item (`/item/{spool_id}`, the same id) – with the grams left, or a hint (`not read yet` for an
+  `unverified` slot, `Bambu spool unknown`, `no spool assigned`; an empty slot without a spool shows no line), and a
+  pencil button that opens the slot sheet (`SlotSheet.tsx`). Data: `GET /api/slots` (`useBridgeSlots`, key
+  `['bridge', 'slots', revision]`); the live connection writes every `slots` message (sent by the bridge after each
+  change of an assignment, and once after connecting) into that query (`onSlots` in `client/lib/printerLive.ts`;
+  a list that fails the guard is ignored, the connection goes on); what the printer reports (a spool pushed in, a
+  slot read, the feeding slot) changes without such a message, so the query is fetched again whenever the snapshot's
+  tray signature changes (`traySignature`) and polled besides: 10 s without the live connection, 30 s with it or
+  after a failure, nothing in a hidden tab, after a refused token or for a bridge without the slot API (404: the
+  tiles look as before). The sheet shows what the printer reports (material, colour, filament ID, K profile, Bambu
+  spool), the assigned spool (source, since when, a link to the inventory) and the hints, and offers: **assign /
+  change** – a picker over the bridge's spool copy (`GET /api/spools?limit=200`, `useBridgeSpools` while open,
+  filtered in the browser by every word of the search in name, material, colour, code and maker, the slot's
+  reported material first, then by name; marks the current spool and one that sits in another slot and moves); for
+  an original Bambu spool only the spool whose `bambu_tray_uuid` is the slot's `tray_uuid` (the bridge refuses
+  others); confirm → `PUT /api/slots/{ams_id}/{tray_id}` with a time limit of 40 s (the bridge waits up to 10 s
+  for the write, 5 s for the K profiles, 10 s for their selection) and a progress of two steps: “write the slot ·
+  the printer confirms” is done as soon as the live snapshot shows the spool's material and colour in the slot (or
+  with the answer when the slot showed them before), then “select the K profile” until the answer; the outcome names
+  the K profile (`set`/`unchanged`: its name, `default`: printer default with the reason – none or several profiles
+  for the filament ID and the nozzle –, `failed`: a warning that the values are written and the profile has to be
+  selected at the printer; a Bambu spool: the printer keeps its own). Closing the sheet lets it run on (a toast
+  reports the end). **Link** – for an unknown original Bambu spool (or a Bambu slot no spool matches): pick a spool
+  (those without a Bambu spool ID first) → `POST /api/spools/{id}/link` with `{ bambu_tray_uuid }`; the bridge then
+  assigns it by itself with the next report; a spool that has another ID is refused (`spools.already_linked`) and
+  can be sent again with `replace: true` (“Replace the ID”). **Remove** – after an inline confirmation `DELETE
+  /api/slots/{ams_id}/{tray_id}` (nothing goes to the printer). Assigning is disabled with the reason when the
+  slot feeds the extruder, is empty, is still being read (AMS `state` not 11 or tag fields not reported), or the
+  printer reports nothing for it (the bridge's own checks, `slotAssignBlock` in `client/lib/slots.ts`); every
+  refusal of the bridge shows its own localised message (`bridgeActionErrorMessage`). Contract: `BridgeSlot*`,
+  `BridgeSpool*`, `BridgeKProfileResult` in `src/shared/bridge.ts`, tolerant like the queue (sources, statuses and
+  reasons any string with a fallback text, colours any string – only what passes `FILAMENT_COLOR_HEX` is drawn –,
+  `unverified` optional for an older bridge). The inventory does not show the slot of a spool yet: its pages have
+  no bridge data. **Navigation:** admins have a printer entry (rail and tab bar; on the
   phone the users moved to “More” to keep five tabs). It carries the status of the bridge and the printer
   (`usePrinterNav`, `navPrinter`): the same snapshot query every 30 s while visible (nothing in a hidden tab), the
   status from it once asked and from the health check (every 60 s) before; in the rail a light with the progress
@@ -531,8 +567,8 @@ src/worker/             index.ts, env.ts, lib/ (auth, session, pin, errors, open
 src/client/             main.tsx, App.tsx (routes), index.css (Tailwind component classes), api/ (client,
                         queries, bridge + bridgeQueries (the bridge, admins), inventory/: client, queries, useQuantityActions), i18n/ (store, index, en,
                         de), lib/ (DOM-free logic: jobs, jobForm, filament, model, access, pinRules,
-                        offlineAdmin, swAlive, bridge (settings of the bridge), printer (texts and polling of the printer
-                        view), inventory/: search, itemForm,
+                        offlineAdmin, swAlive, bridge (settings of the bridge), printer (texts and polling of the
+                        printer view), slots (the spools in the AMS slots), inventory/: search, itemForm,
                         categoryForm, categoryName, attributes, locations, scan, labels, labelContent,
                         routes, importPreview, photo,
                         useInventoryAccess; plus format,

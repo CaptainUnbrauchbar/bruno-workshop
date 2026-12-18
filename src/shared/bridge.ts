@@ -13,6 +13,9 @@
 import { z } from 'zod';
 import {
   BRIDGE_JOB_MOVES,
+  type BridgeKProfileReason,
+  type BridgeKProfileStatus,
+  type BridgeSlotSource,
   BRIDGE_PRINT_OUTCOMES,
   FILAMENT_COLOR_HEX,
   type BridgeFailureReason,
@@ -317,3 +320,113 @@ export const DetectPlateResultSchema = z.object({
   confirmed_at: isoTime,
 });
 export type DetectPlateResult = z.infer<typeof DetectPlateResultSchema>;
+
+// --- The spools in the AMS slots (`GET /api/slots`, `PUT|DELETE /api/slots/{ams_id}/{tray_id}`; AP-33) ---
+//
+// Mirrors `src/shared/slots.ts` and the spool copy of `src/shared/spools.ts` of the bridge by hand. Tolerant like the
+// queue: sources, statuses and reasons accept any string (a newer bridge's value gets a fallback text), colours any
+// string (the client draws only what passes `FILAMENT_COLOR_HEX` after upper-casing), and `unverified` may be absent
+// (an older bridge). Ids and numbers stay strict.
+
+/** A spool of the bridge's copy of the app's filament spools; `id` is the id of the item in the app. */
+export const BridgeSpoolSchema = z.object({
+  id: z.number().int().positive(),
+  name: z.string(),
+  material: z.string().nullable(),
+  color_name: z.string().nullable(),
+  /** `#RRGGBB`; `null` without a valid one. */
+  color_hex: z.string().nullable(),
+  maker: z.string().nullable(),
+  /** Filament left on the spool, in g. */
+  quantity_g: z.number(),
+  /** Filament on a full spool, in g; `null` when unknown. */
+  nominal_weight_g: z.number().nullable(),
+  /** The spool ID of an original Bambu spool, if the spool has one. */
+  bambu_tray_uuid: z.string().nullable(),
+  /** The filament ID to use (the spool's own, otherwise the default of its material). */
+  filament_id: z.string().nullable().optional(),
+});
+export type BridgeSpool = z.infer<typeof BridgeSpoolSchema>;
+
+/** `GET /api/spools?q=&limit=`: the copy's spools by name (at most `BRIDGE_SPOOL_LIMIT`). */
+export const BridgeSpoolListSchema = z.object({
+  spools: z.array(BridgeSpoolSchema),
+  synced_at: isoTime.nullable(),
+});
+export type BridgeSpoolList = z.infer<typeof BridgeSpoolListSchema>;
+
+/** `POST /api/spools/{id}/link`: gives a spool of the app a Bambu spool ID (the app never links tags here). */
+export const BridgeSpoolLinkRequestSchema = z.object({
+  bambu_tray_uuid: z.string().regex(/^(?!0{32}$)[0-9A-F]{32}$/),
+  replace: z.boolean().optional(),
+});
+export type BridgeSpoolLinkRequest = z.infer<typeof BridgeSpoolLinkRequestSchema>;
+
+/** What the printer reports for a position. */
+export const BridgeSlotReportedSchema = z.object({
+  tray_type: z.string().nullable(),
+  tray_info_idx: z.string().nullable(),
+  /** `#RRGGBBAA` (or `#RRGGBB`) as reported. */
+  color_hex: z.string().nullable(),
+  nozzle_temp_min: z.number().int().nullable(),
+  nozzle_temp_max: z.number().int().nullable(),
+  /** The K profile of the slot; -1 the printer default. */
+  cali_idx: z.number().int().nullable(),
+  /** An original Bambu spool (RFID). */
+  bambu: z.boolean().nullable(),
+  /** The spool ID of an original Bambu spool; `null` for any other. */
+  tray_uuid: z.string().nullable(),
+});
+export type BridgeSlotReported = z.infer<typeof BridgeSlotReportedSchema>;
+
+export const BridgeSlotAssignmentSchema = z.object({
+  spool_id: z.number().int().positive(),
+  source: openEnum<BridgeSlotSource>(),
+  assigned_at: isoTime,
+  /** The K profile the bridge selected last; `null`: none (Bambu spool, or it failed). */
+  cali_idx: z.number().int().nullable(),
+});
+export type BridgeSlotAssignment = z.infer<typeof BridgeSlotAssignmentSchema>;
+
+/** One AMS slot or the external holder (`ams_id` 255, `tray_id` 254). */
+export const BridgeSlotSchema = z.object({
+  ams_id: z.number().int(),
+  tray_id: z.number().int(),
+  external: z.boolean(),
+  /** `null` when not known (the external holder). */
+  present: z.boolean().nullable(),
+  /** The raw tray state of the AMS: 10 empty, 11 ready, others while it reads; `null` for the external holder. */
+  state: z.number().int().nullable(),
+  /** The printer feeds from here right now. */
+  in_use: z.boolean(),
+  /** `null` when the printer reports nothing for the position now. */
+  reported: BridgeSlotReportedSchema.nullable(),
+  assignment: BridgeSlotAssignmentSchema.nullable(),
+  /** The assigned spool from the copy; `null` without an assignment or when the copy lacks it. */
+  spool: BridgeSpoolSchema.nullable(),
+  /** The AMS has not read the spool since it was pushed in: the values may be the previous spool's. Absent on
+   * older bridges. */
+  unverified: z.boolean().optional(),
+  /** An original Bambu spool whose spool ID no spool of the copy has: offer to link one. */
+  unknown_bambu_spool: z.boolean(),
+});
+export type BridgeSlot = z.infer<typeof BridgeSlotSchema>;
+
+export const BridgeSlotListSchema = z.object({ slots: z.array(BridgeSlotSchema) });
+export type BridgeSlotList = z.infer<typeof BridgeSlotListSchema>;
+
+export const BridgeKProfileResultSchema = z.object({
+  status: openEnum<BridgeKProfileStatus>(),
+  /** The K profile of the slot now; -1 the printer default; `null` when it failed. */
+  cali_idx: z.number().int().nullable(),
+  name: z.string().nullable(),
+  reason: openEnum<BridgeKProfileReason>().nullable(),
+});
+export type BridgeKProfileResult = z.infer<typeof BridgeKProfileResultSchema>;
+
+/** `PUT /api/slots/{ams_id}/{tray_id}` with `{ spool_id }`. `k_profile` is `null` for an original Bambu spool. */
+export const BridgeSlotAssignResultSchema = z.object({
+  slot: BridgeSlotSchema,
+  k_profile: BridgeKProfileResultSchema.nullable(),
+});
+export type BridgeSlotAssignResult = z.infer<typeof BridgeSlotAssignResultSchema>;

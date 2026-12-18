@@ -1,11 +1,21 @@
 // The printer as the bridge's snapshot shows it (admins; design “Konsole”, screens “Admin: printer”): the job with
 // progress, layers and time left, the temperatures, the AMS slots as spools, the external spool, the plate and the
-// firmware, and a placeholder for the camera. A value the bridge does not know shows as unknown, never as 0. The
-// only control so far: a print paused with a plate warning may be let go on (“Ignore issue”).
+// firmware, and a placeholder for the camera. A value the bridge does not know shows as unknown, never as 0. Each
+// slot carries the spool of the app assigned to it (AP-33) and opens the slot sheet (assign, link, remove). The only
+// printer control so far: a print paused with a plate warning may be let go on (“Ignore issue”).
 
 import { AlertTriangle, DoorClosed, DoorOpen, LoaderCircle, Usb } from 'lucide-react';
 import { useState, type CSSProperties, type ReactNode } from 'react';
-import type { AmsTray, AmsUnit, ExternalSpool, PrinterSnapshot, Temperature } from '../../../shared/bridge';
+import type {
+  AmsTray,
+  AmsUnit,
+  BridgeSlot,
+  ExternalSpool,
+  PrinterSnapshot,
+  Temperature,
+} from '../../../shared/bridge';
+import { EXTERNAL_SLOT } from '../../../shared/printer';
+import { describeBridgeError, type SlotAddress } from '../../api/bridge';
 import { useBridgePrinterActions } from '../../api/bridgeQueries';
 import { useLanguage, useT } from '../../i18n';
 import type { BridgeSettings } from '../../lib/bridge';
@@ -28,9 +38,25 @@ import {
   unitName,
   type Tone,
 } from '../../lib/printer';
+import { findSlot, slotLabel, slotsAvailable } from '../../lib/slots';
 import { toast } from '../../lib/toast';
 import { ConfirmDialog } from '../ConfirmDialog';
 import { MachineLight } from './MachineLight';
+import { SlotSheet } from './SlotSheet';
+import { SlotSpoolLine } from './SlotSpoolLine';
+import { SpoolSwatch } from './SpoolSwatch';
+
+/** The spools in the slots (`GET /api/slots`); the slot sheet changes them with the view's `BridgeAccess`. */
+export interface SlotControl {
+  slots: BridgeSlot[] | undefined;
+  error: unknown;
+}
+
+/** What a tile needs of the slot list: its slot (when the bridge lists it) and the opener of the sheet. */
+interface SlotLink {
+  slots: BridgeSlot[] | undefined;
+  onOpen: (slot: SlotAddress) => void;
+}
 
 /** The fill of the progress bar in the tone of the printer's state: mark while it runs, warn paused, ok done, bad
  * failed. */
@@ -78,7 +104,7 @@ function TemperatureTile({ label, temp }: { label: string; temp: Temperature | n
   );
 }
 
-/** The settings of this device's bridge, for the printer's actions. */
+/** The settings of this device's bridge, for the printer's actions and the slot sheet. */
 interface BridgeAccess {
   settings: BridgeSettings;
   revision: number;
@@ -272,38 +298,17 @@ function CameraPlaceholder() {
   );
 }
 
-/** The spool in its colour; a colour the bridge does not know is drawn grey and named as unknown. */
-function SpoolSwatch({
-  color,
-  empty,
-  label,
-  className,
-}: {
-  color: string | null;
-  empty: boolean;
-  label: string;
-  className?: string;
-}) {
-  return (
-    <span
-      role="img"
-      aria-label={label}
-      title={label}
-      className={cn('spool', (empty || color === null) && 'spool-empty', className)}
-      style={color && !empty ? ({ '--c': color } as CSSProperties) : undefined}
-    />
-  );
-}
-
-function TrayTile({ unitId, tray }: { unitId: number; tray: AmsTray }) {
+function TrayTile({ unitId, tray, link }: { unitId: number; tray: AmsTray; link: SlotLink | null }) {
   const t = useT();
   const lang = useLanguage();
   const view = filamentView(tray, t, lang);
   const facts = [view.material, view.kind === 'filament' ? view.color : null].filter(Boolean).join(' · ');
+  const address = { ams_id: unitId, tray_id: tray.slot };
+  const slot = link ? findSlot(link.slots, address) : undefined;
   return (
     <li
       className={cn(
-        'flex min-w-0 items-center gap-3 rounded-field p-3',
+        'flex min-w-0 flex-col gap-2 rounded-field p-3',
         view.active
           ? 'border-[1.5px] border-mark bg-accent-soft'
           : view.kind === 'empty'
@@ -311,62 +316,81 @@ function TrayTile({ unitId, tray }: { unitId: number; tray: AmsTray }) {
             : 'border border-line bg-surface',
       )}
     >
-      <SpoolSwatch
-        color={view.color}
-        empty={view.kind !== 'filament'}
-        label={view.colorText}
-        className="size-10 lg:size-11"
-      />
-      <span className="flex min-w-0 flex-col gap-0.5">
-        <span className={cn('lbl font-mono', view.active && 'text-accent-ink')}>
-          {view.active ? `${slotName(unitId, tray.slot)} · ${t.printer.active}` : slotName(unitId, tray.slot)}
-        </span>
-        <span className="truncate font-semibold">{view.title}</span>
-        {facts && <span className="figure muted truncate text-xs">{facts}</span>}
-        {view.remain && (
-          <span
-            className={cn(
-              'text-xs',
-              // A figure in the monospaced face; "remaining unknown" as quiet text.
-              tray.remain_percent === null ? 'muted' : 'figure',
-              view.low && 'font-medium text-bad',
-              !view.low && 'muted',
-            )}
-          >
-            {view.remain}
+      <div className="flex min-w-0 items-center gap-3">
+        <SpoolSwatch
+          color={view.color}
+          empty={view.kind !== 'filament'}
+          label={view.colorText}
+          className="size-10 lg:size-11"
+        />
+        <span className="flex min-w-0 flex-col gap-0.5">
+          <span className={cn('lbl font-mono', view.active && 'text-accent-ink')}>
+            {view.active
+              ? `${slotName(unitId, tray.slot)} · ${t.printer.active}`
+              : slotName(unitId, tray.slot)}
           </span>
-        )}
-      </span>
+          <span className="truncate font-semibold">{view.title}</span>
+          {facts && <span className="figure muted truncate text-xs">{facts}</span>}
+          {view.remain && (
+            <span
+              className={cn(
+                'text-xs',
+                // A figure in the monospaced face; "remaining unknown" as quiet text.
+                tray.remain_percent === null ? 'muted' : 'figure',
+                view.low && 'font-medium text-bad',
+                !view.low && 'muted',
+              )}
+            >
+              {view.remain}
+            </span>
+          )}
+        </span>
+      </div>
+      {/* An empty slot without a spool has nothing to show or do. */}
+      {slot && link && (slot.present !== false || slot.assignment) && (
+        <SlotSpoolLine slot={slot} label={slotLabel(address, t)} onOpen={() => link.onOpen(address)} />
+      )}
     </li>
   );
 }
 
-function ExternalSpoolRow({ spool }: { spool: ExternalSpool | null }) {
+function ExternalSpoolRow({ spool, link }: { spool: ExternalSpool | null; link: SlotLink | null }) {
   const t = useT();
   const lang = useLanguage();
   const view = spool ? filamentView(spool, t, lang) : null;
+  const slot = link ? findSlot(link.slots, EXTERNAL_SLOT) : undefined;
   return (
-    <div className="flex items-center gap-2.5 border-t border-line pt-3 text-sm">
-      <SpoolSwatch
-        color={view?.color ?? null}
-        empty={view?.kind !== 'filament'}
-        label={view?.colorText ?? t.printer.externalNotReported}
-        className="size-6"
-      />
-      <span className={cn('lbl', view?.active && 'text-accent-ink')}>
-        {view?.active ? `${t.printer.external} · ${t.printer.active}` : t.printer.external}
-      </span>
-      {view === null ? (
-        <span className="muted">{t.printer.externalNotReported}</span>
-      ) : view.kind === 'filament' ? (
-        <span className="min-w-0 truncate">
-          <span className="font-medium">{view.title}</span>
-          {view.remain && (
-            <span className={cn('figure text-xs', view.low ? 'text-bad' : 'muted')}> · {view.remain}</span>
-          )}
+    <div className="flex flex-col gap-2 border-t border-line pt-3">
+      <div className="flex items-center gap-2.5 text-sm">
+        <SpoolSwatch
+          color={view?.color ?? null}
+          empty={view?.kind !== 'filament'}
+          label={view?.colorText ?? t.printer.externalNotReported}
+          className="size-6"
+        />
+        <span className={cn('lbl', view?.active && 'text-accent-ink')}>
+          {view?.active ? `${t.printer.external} · ${t.printer.active}` : t.printer.external}
         </span>
-      ) : (
-        <span className="muted">{view.kind === 'empty' ? t.printer.noSpool : t.printer.slotUnknown}</span>
+        {view === null ? (
+          <span className="muted">{t.printer.externalNotReported}</span>
+        ) : view.kind === 'filament' ? (
+          <span className="min-w-0 truncate">
+            <span className="font-medium">{view.title}</span>
+            {view.remain && (
+              <span className={cn('figure text-xs', view.low ? 'text-bad' : 'muted')}> · {view.remain}</span>
+            )}
+          </span>
+        ) : (
+          <span className="muted">{view.kind === 'empty' ? t.printer.noSpool : t.printer.slotUnknown}</span>
+        )}
+      </div>
+      {slot && link && (
+        <SlotSpoolLine
+          slot={slot}
+          label={t.printer.external}
+          onOpen={() => link.onOpen(EXTERNAL_SLOT)}
+          className="pl-[34px]"
+        />
       )}
     </div>
   );
@@ -376,11 +400,16 @@ function AmsCard({
   unit,
   unitCount,
   externalSpool,
+  link,
+  slotsError,
 }: {
   unit: AmsUnit | null;
   unitCount: number;
   /** Shown at the foot of the last card. */
   externalSpool?: ExternalSpool | null;
+  link: SlotLink | null;
+  /** The slot list could not be fetched (shown on the last card, beside the external spool). */
+  slotsError?: string | null;
 }) {
   const t = useT();
   const lang = useLanguage();
@@ -396,13 +425,14 @@ function AmsCard({
       {unit ? (
         <ul className="m-0 grid list-none grid-cols-2 gap-2.5 p-0">
           {unit.trays.map((tray) => (
-            <TrayTile key={tray.slot} unitId={unit.id} tray={tray} />
+            <TrayTile key={tray.slot} unitId={unit.id} tray={tray} link={link} />
           ))}
         </ul>
       ) : (
         <p className="muted text-sm">{t.printer.noAms}</p>
       )}
-      {externalSpool !== undefined && <ExternalSpoolRow spool={externalSpool} />}
+      {externalSpool !== undefined && <ExternalSpoolRow spool={externalSpool} link={link} />}
+      {slotsError && <p className="muted text-xs">{slotsError}</p>}
     </section>
   );
 }
@@ -471,8 +501,26 @@ function DetailsCard({ snapshot }: { snapshot: PrinterSnapshot }) {
  * The whole snapshot. On the desktop two columns as in the design (job and camera, AMS and details); on the phone
  * one column, the camera placeholder last until it shows a picture.
  */
-export function PrinterView({ snapshot, settings, revision }: { snapshot: PrinterSnapshot } & BridgeAccess) {
+export function PrinterView({
+  snapshot,
+  settings,
+  revision,
+  slotControl,
+}: {
+  snapshot: PrinterSnapshot;
+  slotControl?: SlotControl;
+} & BridgeAccess) {
+  const t = useT();
   const units = snapshot.ams;
+  const [openSlot, setOpenSlot] = useState<SlotAddress | null>(null);
+  // A bridge without the slot API (404) shows the tiles as before; another failure keeps the last list and says so.
+  const available = slotControl !== undefined && slotsAvailable(slotControl.error);
+  const link: SlotLink | null =
+    available && slotControl.slots ? { slots: slotControl.slots, onOpen: setOpenSlot } : null;
+  const slotsError =
+    available && slotControl.error
+      ? t.slots.unavailable(describeBridgeError(slotControl.error, t, window.location.origin).title)
+      : null;
   return (
     <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:gap-6">
       <div className="contents lg:flex lg:min-w-0 lg:flex-[3] lg:flex-col lg:gap-6">
@@ -486,7 +534,13 @@ export function PrinterView({ snapshot, settings, revision }: { snapshot: Printe
       <div className="contents lg:flex lg:min-w-0 lg:flex-[2] lg:flex-col lg:gap-6">
         <div className="order-2 flex flex-col gap-4 lg:order-none lg:gap-6">
           {units.length === 0 ? (
-            <AmsCard unit={null} unitCount={0} externalSpool={snapshot.external_spool} />
+            <AmsCard
+              unit={null}
+              unitCount={0}
+              externalSpool={snapshot.external_spool}
+              link={link}
+              slotsError={slotsError}
+            />
           ) : (
             units.map((unit, index) => (
               <AmsCard
@@ -494,6 +548,8 @@ export function PrinterView({ snapshot, settings, revision }: { snapshot: Printe
                 unit={unit}
                 unitCount={units.length}
                 externalSpool={index === units.length - 1 ? snapshot.external_spool : undefined}
+                link={link}
+                slotsError={index === units.length - 1 ? slotsError : null}
               />
             ))
           )}
@@ -502,6 +558,16 @@ export function PrinterView({ snapshot, settings, revision }: { snapshot: Printe
           <DetailsCard snapshot={snapshot} />
         </div>
       </div>
+      {slotControl && (
+        <SlotSheet
+          address={openSlot}
+          slots={slotControl.slots}
+          snapshot={snapshot}
+          settings={settings}
+          revision={revision}
+          onClose={() => setOpenSlot(null)}
+        />
+      )}
     </div>
   );
 }

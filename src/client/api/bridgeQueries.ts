@@ -13,12 +13,15 @@ import {
   subscribeBridgeSettings,
   type BridgeSettings,
 } from '../lib/bridge';
-import type { PrinterSnapshot } from '../../shared/bridge';
+import type { BridgeSlot, BridgeSlotList, PrinterSnapshot } from '../../shared/bridge';
 import type { BridgeJobMove, BridgePrintOutcome, PlateType } from '../../shared/printer';
-import { queuePollInterval } from '../lib/bridgeQueue';
+import { useT } from '../i18n';
+import { bridgeActionErrorMessage, queuePollInterval } from '../lib/bridgeQueue';
 import { startPrinterLive, type LiveState } from '../lib/printerLive';
 import { printerPollInterval, PRINTER_POLL_MS, statusFromPrinter, type PollPolicy } from '../lib/printer';
-import { bridgeApi, bridgeStatus, type BridgeStatus } from './bridge';
+import { replaceSlot, slotsPollInterval } from '../lib/slots';
+import { toast } from '../lib/toast';
+import { bridgeApi, bridgeStatus, type BridgeStatus, type SlotAddress } from './bridge';
 import { useCurrentUser } from './queries';
 
 export const bridgeKeys = {
@@ -26,6 +29,8 @@ export const bridgeKeys = {
   health: (revision: number) => ['bridge', 'health', revision] as const,
   printer: (revision: number) => ['bridge', 'printer', revision] as const,
   queue: (revision: number) => ['bridge', 'queue', revision] as const,
+  slots: (revision: number) => ['bridge', 'slots', revision] as const,
+  spools: (revision: number) => ['bridge', 'spools', revision] as const,
 };
 
 /** How often the status light asks the bridge while the app is open. */
@@ -134,6 +139,7 @@ export function useBridgePrinterLive(settings: BridgeSettings | null, revision: 
       url: settings.url,
       fetchTicket: async (signal) => (await bridgeApi.liveTicket(settings, { signal })).ticket,
       onSnapshot: (snapshot) => queryClient.setQueryData(bridgeKeys.printer(revision), snapshot),
+      onSlots: (slots) => queryClient.setQueryData<BridgeSlotList>(bridgeKeys.slots(revision), { slots }),
       onState: (state) => {
         setLiveState(state);
         // The socket was the data path: ask once now instead of waiting for the next poll. After a refused token
@@ -368,4 +374,102 @@ export function useBridgePrinterActions(settings: BridgeSettings | null, revisio
   const detecting = useIsMutating({ mutationKey: printerActionKeys.detectPlate }) > 0;
 
   return { ignoreWarning, detectPlate, ignoring, detecting };
+}
+
+// --- The spools in the AMS slots (AP-33) -------------------------------------------------------------------------
+
+/**
+ * The spools in the slots (`GET /api/slots`). The live connection writes every `slots` message (a change of an
+ * assignment) into this query; what the printer reports (present, reading, feeding) changes without one, so the
+ * query is fetched again whenever `traySignature` (lib/slots.ts, from the snapshot) changes, and polled slowly
+ * besides (`slotsPollInterval`). A bridge without the slot API (404) or a refused token stops the polling.
+ */
+export function useBridgeSlots(settings: BridgeSettings | null, revision: number, traySignature: string) {
+  const queryClient = useQueryClient();
+  const visible = useDocumentVisible();
+  const live = usePrinterLiveState() === 'live';
+  useEffect(() => {
+    if (settings === null || traySignature === '') return;
+    void queryClient.invalidateQueries({ queryKey: bridgeKeys.slots(revision) });
+  }, [settings, revision, traySignature, queryClient]);
+  return useQuery({
+    queryKey: bridgeKeys.slots(revision),
+    queryFn: ({ signal }) => {
+      if (!settings) throw new Error('bridge not configured');
+      return bridgeApi.slots(settings, { signal });
+    },
+    enabled: settings !== null,
+    refetchInterval: (query) => slotsPollInterval({ visible, live, error: query.state.error }),
+    refetchIntervalInBackground: false,
+    staleTime: 2_000,
+    retry: false,
+    networkMode: 'always',
+  });
+}
+
+/** The bridge's copy of the app's spools for the spool picker, fetched while `enabled` (the picker is open). */
+export function useBridgeSpools(settings: BridgeSettings | null, revision: number, enabled: boolean) {
+  return useQuery({
+    queryKey: bridgeKeys.spools(revision),
+    queryFn: ({ signal }) => {
+      if (!settings) throw new Error('bridge not configured');
+      return bridgeApi.spools(settings, '', { signal });
+    },
+    enabled: settings !== null && enabled,
+    staleTime: 15_000,
+    retry: false,
+    networkMode: 'always',
+  });
+}
+
+/**
+ * Assigning, removing and linking. The slots are fetched again after every action, also a refused one (the slot may
+ * have changed meanwhile); a successful assignment or removal goes into the list at once. Every failure shows once
+ * as a toast with the bridge's message, from the mutation itself, so also when the sheet is closed or gone; the
+ * app-wide mutation toast stays off (it would repeat it, with the raw error text).
+ */
+export function useBridgeSlotActions(settings: BridgeSettings | null, revision: number) {
+  const queryClient = useQueryClient();
+  const t = useT();
+  const requireSettings = () => {
+    if (!settings) throw new Error('bridge not configured');
+    return settings;
+  };
+  const put = (slot: BridgeSlot) =>
+    queryClient.setQueryData<BridgeSlotList>(bridgeKeys.slots(revision), (old) =>
+      old ? { slots: replaceSlot(old.slots, slot) } : old,
+    );
+  const onSettled = () => void queryClient.invalidateQueries({ queryKey: bridgeKeys.slots(revision) });
+  // In the mutation's options, not in `mutate(…)`: those run only while the calling component is mounted.
+  const onError = (error: unknown) => toast.error(bridgeActionErrorMessage(error, t, window.location.origin));
+
+  const assign = useMutation({
+    meta: { errorToast: false },
+    mutationFn: ({ slot, spoolId }: { slot: SlotAddress; spoolId: number }) =>
+      bridgeApi.assignSlot(requireSettings(), slot, spoolId),
+    onSuccess: (result) => put(result.slot),
+    onError,
+    onSettled,
+  });
+
+  const release = useMutation({
+    meta: { errorToast: false },
+    mutationFn: (slot: SlotAddress) => bridgeApi.releaseSlot(requireSettings(), slot),
+    onSuccess: put,
+    onError,
+    onSettled,
+  });
+
+  const link = useMutation({
+    meta: { errorToast: false },
+    mutationFn: ({ spoolId, trayUuid, replace }: { spoolId: number; trayUuid: string; replace?: boolean }) =>
+      bridgeApi.linkBambuSpool(requireSettings(), spoolId, trayUuid, replace),
+    onError,
+    onSettled: () => {
+      onSettled();
+      void queryClient.invalidateQueries({ queryKey: bridgeKeys.spools(revision) });
+    },
+  });
+
+  return { assign, release, link };
 }
