@@ -8,7 +8,12 @@ import type { ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import type { PrinterSnapshot } from '../../shared/bridge';
 import { BridgeError, describeBridgeError } from '../api/bridge';
-import { useBridgePrinter, useBridgePrinterLive, useBridgeSettings } from '../api/bridgeQueries';
+import {
+  useBridgePrinter,
+  useBridgePrinterLive,
+  useBridgeSettings,
+  useBridgeSlots,
+} from '../api/bridgeQueries';
 import { BridgeStatusLight } from '../components/BridgeStatusLight';
 import { EmptyState } from '../components/EmptyState';
 import { PageHeader } from '../components/PageHeader';
@@ -19,6 +24,7 @@ import { cn } from '../lib/cn';
 import { appName } from '../lib/appConfig';
 import { formatClock } from '../lib/format';
 import { statusFromPrinter } from '../lib/printer';
+import { traySignature } from '../lib/slots';
 
 const SETTINGS_LINK = '/more#bridge';
 
@@ -127,6 +133,7 @@ export function PrinterPage() {
   const live = liveState === 'live';
   const snapshot = printer.data;
   const status = statusFromPrinter(settings !== null, snapshot, printer.error);
+  const slots = useBridgeSlots(settings, revision, traySignature(snapshot));
 
   let body: ReactNode;
   if (!settings) {
@@ -214,7 +221,10 @@ export function PrinterPage() {
               active={tab === 'queue'}
             />
           ) : (
-            <PrinterView snapshot={snapshot} />
+            <PrinterView
+              snapshot={snapshot}
+              slotControl={{ slots: slots.data?.slots, error: slots.error, settings, revision }}
+            />
           )}
         </div>
       </div>

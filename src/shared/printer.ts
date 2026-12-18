@@ -92,3 +92,26 @@ export type BridgePreflightScope = (typeof BRIDGE_PREFLIGHT_SCOPES)[number];
 
 /** `#RRGGBB`, or `#RRGGBBAA` with an alpha value, upper case. */
 export const FILAMENT_COLOR_HEX = /^#[0-9A-F]{6}([0-9A-F]{2})?$/;
+
+// --- The spools in the AMS slots (`GET /api/slots`, AP-33; bridge `src/shared/slots.ts`) ---
+
+/** The external holder as the slot API addresses it (an AMS slot: `ams_id` 0–3 / AMS HT 128–135 + `tray_id`). */
+export const EXTERNAL_SLOT = { ams_id: 255, tray_id: 254 } as const;
+
+/** The raw tray state of a read AMS slot (10 is empty; every other value: still reading). */
+export const TRAY_STATE_READY = 11;
+
+/** How an assignment came about: through the API, or an original Bambu spool known by its spool ID. */
+export const BRIDGE_SLOT_SOURCES = ['manual', 'bambu'] as const;
+export type BridgeSlotSource = (typeof BRIDGE_SLOT_SOURCES)[number];
+
+/** The K profile step of an assignment: selected, selected already, the printer default, or failed. */
+export const BRIDGE_K_PROFILE_STATUSES = ['set', 'unchanged', 'default', 'failed'] as const;
+export type BridgeKProfileStatus = (typeof BRIDGE_K_PROFILE_STATUSES)[number];
+
+/** How the K profile was chosen: exactly one, none or several profiles with the filament ID and the nozzle. */
+export const BRIDGE_K_PROFILE_REASONS = ['matched', 'none', 'ambiguous'] as const;
+export type BridgeKProfileReason = (typeof BRIDGE_K_PROFILE_REASONS)[number];
+
+/** The most spools `GET /api/spools` answers with at once. */
+export const BRIDGE_SPOOL_LIMIT = 200;

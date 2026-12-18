@@ -14,10 +14,16 @@ import type {
   BridgeJob,
   BridgePlateStatus,
   BridgeQueueOverview,
+  BridgeSlot,
+  BridgeSlotAssignResult,
+  BridgeSlotList,
+  BridgeSpool,
+  BridgeSpoolList,
   LiveTicket,
   PrinterSnapshot,
 } from '../../shared/bridge';
 import {
+  BRIDGE_SPOOL_LIMIT,
   FILAMENT_COLOR_HEX,
   PLATE_STATES,
   PRINTER_SNAPSHOT_VERSION,
@@ -305,6 +311,87 @@ export function isBridgeQueueOverview(value: unknown): value is BridgeQueueOverv
   return isBridgeQueueOverviewShape(value);
 }
 
+// --- Guards of the slot and spool contracts (AP-33): the zod schemas of src/shared/bridge.ts by hand;
+// test/unit/client/bridge-slots.test.ts holds both to the same answers.
+
+const isBridgeSpoolShape = shape({
+  id: isInt(1),
+  name: isString,
+  material: nullable(isString),
+  color_name: nullable(isString),
+  color_hex: nullable(isString),
+  maker: nullable(isString),
+  quantity_g: isNumber,
+  nominal_weight_g: nullable(isNumber),
+  bambu_tray_uuid: nullable(isString),
+  filament_id: optional(nullable(isString)),
+});
+
+export function isBridgeSpool(value: unknown): value is BridgeSpool {
+  return isBridgeSpoolShape(value);
+}
+
+const isBridgeSpoolListShape = shape({ spools: arrayOf(isBridgeSpoolShape), synced_at: nullable(isTime) });
+
+export function isBridgeSpoolList(value: unknown): value is BridgeSpoolList {
+  return isBridgeSpoolListShape(value);
+}
+
+const isAnyInt = isInt(Number.MIN_SAFE_INTEGER);
+
+const isBridgeSlotShape = shape({
+  ams_id: isAnyInt,
+  tray_id: isAnyInt,
+  external: isBoolean,
+  present: nullable(isBoolean),
+  state: nullable(isAnyInt),
+  in_use: isBoolean,
+  reported: nullable(
+    shape({
+      tray_type: nullable(isString),
+      tray_info_idx: nullable(isString),
+      color_hex: nullable(isString),
+      nozzle_temp_min: nullable(isAnyInt),
+      nozzle_temp_max: nullable(isAnyInt),
+      cali_idx: nullable(isAnyInt),
+      bambu: nullable(isBoolean),
+      tray_uuid: nullable(isString),
+    }),
+  ),
+  assignment: nullable(
+    shape({ spool_id: isInt(1), source: isOpenEnum, assigned_at: isTime, cali_idx: nullable(isAnyInt) }),
+  ),
+  spool: nullable(isBridgeSpoolShape),
+  unverified: optional(isBoolean),
+  unknown_bambu_spool: isBoolean,
+});
+
+export function isBridgeSlot(value: unknown): value is BridgeSlot {
+  return isBridgeSlotShape(value);
+}
+
+const isBridgeSlotListShape = shape({ slots: arrayOf(isBridgeSlotShape) });
+
+export function isBridgeSlotList(value: unknown): value is BridgeSlotList {
+  return isBridgeSlotListShape(value);
+}
+
+const isBridgeSlotAssignResultShape = shape({
+  slot: isBridgeSlotShape,
+  k_profile: nullable(
+    shape({
+      status: isOpenEnum,
+      cali_idx: nullable(isAnyInt),
+      name: nullable(isString),
+      reason: nullable(isOpenEnum),
+    }),
+  ),
+});
+
+export function isBridgeSlotAssignResult(value: unknown): value is BridgeSlotAssignResult {
+  return isBridgeSlotAssignResultShape(value);
+}
+
 /**
  * Checks an answer of `GET /api/printer`. A snapshot of another `schema_version` is not read at all (its fields
  * may mean something else now): `unsupported_version` with the version in `message`. Anything else that does not
@@ -472,6 +559,22 @@ export async function bridgeBlobRequest(
 
 type ReadOptions = Omit<BridgeRequestOptions<unknown>, 'guard' | 'method' | 'body'>;
 
+/** A slot as the slot API addresses it. */
+export interface SlotAddress {
+  ams_id: number;
+  tray_id: number;
+}
+
+const slotPath = (slot: SlotAddress) => `/api/slots/${slot.ams_id}/${slot.tray_id}`;
+
+/**
+ * Time limit of an assignment: the bridge waits up to 10 s for the printer to confirm the write, 5 s for the list of
+ * K profiles and 10 s for the selection to be confirmed.
+ */
+export const SLOT_ASSIGN_TIMEOUT_MS = 40_000;
+/** Linking goes through to the app (10 s per attempt on the bridge, a retry after a failure). */
+export const SPOOL_LINK_TIMEOUT_MS = 35_000;
+
 /** The routes of the bridge the app uses so far. */
 export const bridgeApi = {
   /** Cheap and token-checked: accepts every kind of token of the bridge (admin, panel, slicer). */
@@ -560,6 +663,55 @@ export const bridgeApi = {
       method: 'PUT',
       body: { type },
       guard: isBridgePlateStatus,
+    }),
+  /** The spools in the AMS slots and the external holder (`GET /api/slots`; tokens admin and panel). */
+  slots: (settings: BridgeSettings, options: ReadOptions = {}) =>
+    bridgeRequest<BridgeSlotList>(settings, '/api/slots', { ...options, guard: isBridgeSlotList }),
+  /**
+   * Puts a spool into a slot (`PUT /api/slots/{ams_id}/{tray_id}`): the bridge writes the slot, waits for the
+   * printer to confirm it and selects the K profile – several seconds, so the time limit is longer.
+   */
+  assignSlot: (settings: BridgeSettings, slot: SlotAddress, spoolId: number, options: ReadOptions = {}) =>
+    bridgeRequest<BridgeSlotAssignResult>(settings, slotPath(slot), {
+      timeoutMs: SLOT_ASSIGN_TIMEOUT_MS,
+      ...options,
+      method: 'PUT',
+      body: { spool_id: spoolId },
+      guard: isBridgeSlotAssignResult,
+    }),
+  /** Forgets the spool of a slot (`DELETE /api/slots/{ams_id}/{tray_id}`); nothing goes to the printer. */
+  releaseSlot: (settings: BridgeSettings, slot: SlotAddress, options: ReadOptions = {}) =>
+    bridgeRequest<BridgeSlot>(settings, slotPath(slot), {
+      ...options,
+      method: 'DELETE',
+      guard: isBridgeSlot,
+    }),
+  /** The bridge's copy of the app's spools (`GET /api/spools`), by name; answers without the app. */
+  spools: (settings: BridgeSettings, query = '', options: ReadOptions = {}) => {
+    const params = new URLSearchParams({ limit: String(BRIDGE_SPOOL_LIMIT) });
+    if (query.trim()) params.set('q', query.trim());
+    return bridgeRequest<BridgeSpoolList>(settings, `/api/spools?${params.toString()}`, {
+      ...options,
+      guard: isBridgeSpoolList,
+    });
+  },
+  /**
+   * Gives a spool of the app the spool ID of an original Bambu spool (`POST /api/spools/{id}/link`); the bridge then
+   * assigns it to the slot that holds that spool by itself. `replace`: overwrite another ID the spool has.
+   */
+  linkBambuSpool: (
+    settings: BridgeSettings,
+    spoolId: number,
+    trayUuid: string,
+    replace = false,
+    options: ReadOptions = {},
+  ) =>
+    bridgeRequest<BridgeSpool>(settings, `/api/spools/${spoolId}/link`, {
+      timeoutMs: SPOOL_LINK_TIMEOUT_MS,
+      ...options,
+      method: 'POST',
+      body: replace ? { bambu_tray_uuid: trayUuid, replace: true } : { bambu_tray_uuid: trayUuid },
+      guard: isBridgeSpool,
     }),
 };
 

@@ -4,11 +4,13 @@
 // bridge. The React side (visibility, the query cache, the polling fallback) is `useBridgePrinterLive` in
 // api/bridgeQueries.ts.
 //
-// Messages are JSON objects with a `type`: `snapshot` (the whole snapshot, the contract of `GET /api/printer`) and
-// `heartbeat` (every 30 s of silence). Every other type is ignored: the bridge may add kinds of message.
+// Messages are JSON objects with a `type`: `snapshot` (the whole snapshot, the contract of `GET /api/printer`),
+// `slots` (the spools in the slots after every change of an assignment, the list of `GET /api/slots`; admin and
+// panel only) and `heartbeat` (every 30 s of silence). Every other type is ignored: the bridge may add kinds of
+// message.
 
-import type { PrinterSnapshot } from '../../shared/bridge';
-import { BridgeError, parsePrinterSnapshot } from '../api/bridge';
+import type { BridgeSlot, PrinterSnapshot } from '../../shared/bridge';
+import { BridgeError, isBridgeSlotList, parsePrinterSnapshot } from '../api/bridge';
 
 /** No message at all (not even a heartbeat, they come every 30 s) for this long: the connection is dead. */
 export const LIVE_SILENCE_MS = 60_000;
@@ -55,6 +57,8 @@ export interface PrinterLiveOptions {
   fetchTicket: (signal: AbortSignal) => Promise<string>;
   /** Every `snapshot` message that passed the guard of `GET /api/printer`. */
   onSnapshot: (snapshot: PrinterSnapshot) => void;
+  /** Every `slots` message whose list passed the guard of `GET /api/slots`; one that does not is ignored. */
+  onSlots?: (slots: BridgeSlot[]) => void;
   /** The state changed; `error` explains `stopped`. */
   onState: (state: LiveState, error?: unknown) => void;
   /** Defaults to the browser's. */
@@ -145,6 +149,11 @@ export function startPrinterLive(options: PrinterLiveOptions): PrinterLive {
     }
     if (typeof message !== 'object' || message === null) return;
     const { type, snapshot } = message as { type?: unknown; snapshot?: unknown };
+    if (type === 'slots') {
+      // Not a reason to give up: the slots are an addition, the snapshot is what the connection is for.
+      if (isBridgeSlotList(message)) options.onSlots?.(message.slots);
+      return;
+    }
     if (type !== 'snapshot') return;
     let parsed: PrinterSnapshot;
     try {
