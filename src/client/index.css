@@ -248,6 +248,16 @@
     -webkit-tap-highlight-color: transparent;
     scrollbar-gutter: stable;
   }
+  /* The installed app does not zoom (lib/installedZoom.ts); a browser tab keeps zoom. iOS ignores the viewport's
+     `user-scalable=no`, so the page allows panning only: no pinch and no double-tap zoom (and so no tap delay).
+     Every element, not only the root: WebKit starts over with `auto` at each scroll container (the sheets, the
+     lists). Form fields keep the browser's own behaviour (sliders, text selection); a utility wins over this
+     (zero specificity, base layer), so the 3D preview keeps `touch-none` and its own pinch. */
+  @media (display-mode: standalone) {
+    :where(:not(input, select, textarea)) {
+      touch-action: pan-x pan-y;
+    }
+  }
   body {
     @apply bg-ground text-ink antialiased;
     font-variant-numeric: tabular-nums;
@@ -302,6 +312,8 @@
     @apply px-0;
   }
 
+  /* 16 px text (`text-base`): iOS zooms into a focused field below 16 px. A field may go smaller only with a mouse
+     (`pointer-fine:text-sm`); test/unit/client/field-text-size.test.ts checks every field of the client. */
   .input {
     @apply min-h-11 w-full rounded-field border border-field bg-surface px-3 text-base text-ink
       placeholder:text-muted/75 focus:border-mark focus:ring-3 focus:ring-(--focus-ring) focus:outline-none

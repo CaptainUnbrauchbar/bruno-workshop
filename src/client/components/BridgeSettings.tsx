@@ -122,7 +122,7 @@ function BridgeForm({
           </label>
           <input
             id="bridge-url"
-            className={cn('input font-mono text-sm', errors.url && 'input-invalid')}
+            className={cn('input font-mono pointer-fine:text-sm', errors.url && 'input-invalid')}
             type="url"
             inputMode="url"
             autoComplete="off"
@@ -154,7 +154,7 @@ function BridgeForm({
           <div className="flex gap-2">
             <input
               id="bridge-token"
-              className={cn('input font-mono text-sm', errors.token && 'input-invalid')}
+              className={cn('input font-mono pointer-fine:text-sm', errors.token && 'input-invalid')}
               type={showToken ? 'text' : 'password'}
               // Not a password of this site: keep password managers from offering to save it as the sign-in.
               autoComplete="off"
