@@ -402,7 +402,9 @@ they need it. Read the section of the area you change; keep it current in the sa
   the native BarcodeDetector or zxing-wasm from the own origin) evaluates only the path (`parseScanText`), so
   labels with an old address keep working. Labels under `/print-labels` (the format last chosen is kept in `localStorage` as `labelFormat`, because the links to the page carry
   none; A4 sheet 3 × 8 with 70 × 37 mm
-  (Avery Zweckform 3474) or 70 × 36 mm (3475, 3490: 4 mm above, 5 mm below), 62 × 29 mm, 30 × 15 mm) with `@page` CSS and `window.print()`; a warning when the base is an address a phone
+  (Avery Zweckform 3474) or 70 × 36 mm (3475, 3490: 4 mm above, 5 mm below), A4 sheet 7 × 27 with 25.4 × 10 mm
+  (Avery Zweckform L4731REV: column pitch 27.9 mm, `pitchX`/`pitchY` in `LabelFormat`; QR code with error
+  correction L, the number and one line of name; the first free label by row and column), 62 × 29 mm, 30 × 15 mm) with `@page` CSS and `window.print()`; a warning when the base is an address a phone
   cannot reach. What a label says comes from `lib/inventory/labelContent.ts`: the number under the QR code;
   filament with a colour dot (`farbe_hex`, printed with `print-color-adjust: exact`), only what the name does not
   already say plus the manufacturer, and rows for nozzle, bed and spool (diameter, nominal weight); parts with

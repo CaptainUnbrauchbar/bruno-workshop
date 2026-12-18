@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import './setup';
 import {
   fitFontSize,
+  fitLineSize,
   itemLabelContent,
   locationLabelContent,
 } from '../../../../src/client/lib/inventory/labelContent';
@@ -101,5 +102,15 @@ describe('fitFontSize', () => {
 
   it('an empty text keeps the base size', () => {
     expect(fitFontSize('', 38, 11.5, 7)).toBe(11.5);
+  });
+});
+
+describe('fitLineSize', () => {
+  it('keeps the base size when the line fits and shrinks it otherwise, not below the minimum', () => {
+    expect(fitLineSize('#12', 14.4, 14, 7)).toBe(14);
+    const five = fitLineSize('#12345', 14.4, 14, 7);
+    expect(five).toBeLessThan(14);
+    expect(five * (25.4 / 72) * 0.62 * 6).toBeLessThanOrEqual(14.4);
+    expect(fitLineSize('Ort #123456789', 14.4, 14, 7)).toBe(7);
   });
 });

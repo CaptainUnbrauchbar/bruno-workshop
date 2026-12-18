@@ -1758,6 +1758,10 @@ const labels = {
       name: 'A4-Bogen 70 × 36 mm',
       description: '24 Etiketten (3 × 8), z. B. Avery Zweckform 3475 oder 3490',
     },
+    'a4-25x10': {
+      name: 'A4-Bogen 25,4 × 10 mm',
+      description: '189 Etiketten (7 × 27), z. B. Avery Zweckform L4731REV',
+    },
     roll62: {
       name: 'Etikettendrucker 62 × 29 mm',
       description: 'Ein Etikett pro Seite, z. B. Brother DK-11209',
@@ -1774,6 +1778,10 @@ const labels = {
   firstFree: 'Erstes freies Feld',
   firstFreeHint: 'Für angebrochene Bögen: Tippe auf das Feld, mit dem es losgehen soll.',
   slot: (row, column) => `Zeile ${row}, Spalte ${column}`,
+  firstFreeHintRowColumn: 'Für angebrochene Bögen: Wähle Zeile und Spalte des ersten freien Etiketts.',
+  startRow: (rows) => `Zeile (1–${rows})`,
+  startColumn: (columns) => `Spalte (1–${columns})`,
+  startSlot: (n, total) => `Beginnt mit Etikett ${n} von ${total}.`,
   selection: 'Auswahl',
   nothingSelected: 'Noch nichts ausgewählt.',
   remove: (title) => `${title} entfernen`,
