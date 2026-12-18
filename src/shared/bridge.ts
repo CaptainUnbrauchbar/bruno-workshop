@@ -18,7 +18,8 @@ import {
   type BridgeSlotSource,
   type BridgeSlotStaleReason,
   BRIDGE_PLUG_STATES,
-  type BridgePlugOffRefusal,
+  type BridgePlugOffHold,
+  type BridgePlugOffWarning,
   type BridgePlugUnavailableReason,
   BRIDGE_PRINT_OUTCOMES,
   FILAMENT_COLOR_HEX,
@@ -574,13 +575,17 @@ export type BridgeSlotAssignResult = z.infer<typeof BridgeSlotAssignResultSchema
 export const BridgePlugSwitchInfoSchema = z.object({
   /** `POST /api/plug/switch` with `on` would be taken: set up, the broker connected, the plug reachable. */
   can_on: z.boolean(),
-  /** With `off`: as `can_on`, and no refusal (`off_refused`). */
+  /** With `off`: as `can_on` (warnings do not stop it; `emergency: true` while `off_hold` is `emergency`). */
   can_off: z.boolean(),
   /** Why the plug cannot be switched at all now; `null` when it can. */
   unavailable: openEnum<BridgePlugUnavailableReason>().nullable().optional(),
-  /** Why an `off` would be refused now (judged also while the plug cannot be switched); `null` when it would be
-   * taken. */
-  off_refused: openEnum<BridgePlugOffRefusal>().nullable(),
+  /** `normal`: the off is a hold of 2 s; `emergency`: the printer prints, a hold of 10 s and `emergency: true`.
+   * Absent on an older bridge (normal). */
+  off_hold: openEnum<BridgePlugOffHold>().optional(),
+  /** What to know before the off, most important first (hints, not a refusal). Absent on an older bridge. */
+  off_warnings: z.array(openEnum<BridgePlugOffWarning>()).optional(),
+  /** An older bridge: why it would refuse an off (shown as a warning). */
+  off_refused: openEnum<BridgePlugOffWarning>().nullable().optional(),
   /** A switch published whose state the plug has not reported yet; `null` when none. */
   pending: z.enum(BRIDGE_PLUG_STATES).nullable().optional(),
 });
@@ -626,8 +631,11 @@ export const BridgePlugStatusSchema = z.object({
 });
 export type BridgePlugStatus = z.infer<typeof BridgePlugStatusSchema>;
 
-/** `POST /api/plug/switch` with `{ state }`. */
-export const BridgePlugSwitchRequestSchema = z.object({ state: z.enum(BRIDGE_PLUG_STATES) });
+/** `POST /api/plug/switch` with `{ state }`; `emergency: true` for an off while `off_hold` is `emergency`. */
+export const BridgePlugSwitchRequestSchema = z.object({
+  state: z.enum(BRIDGE_PLUG_STATES),
+  emergency: z.boolean().optional(),
+});
 export type BridgePlugSwitchRequest = z.infer<typeof BridgePlugSwitchRequestSchema>;
 
 /** The answer of a switch: 200 when the plug followed within 5 s, 202 (`followed: false`) when it was published. */

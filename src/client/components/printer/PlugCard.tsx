@@ -1,18 +1,25 @@
 // The printer's smart plug in the printer view (admins; AP-44): whether it is on, the power now, today's energy, and
 // whether the plug can be read at all ("plug offline" when the plug or the MQTT bridge that owns it is down; nothing
 // for a bridge without a plug). Switching on and off is a hold of 2 s (HoldButton.tsx; the owner's rule, as the
-// panel's plate hold) – no dialog; off is offered disabled with the bridge's reason while it would refuse (never
-// while printing). `PrinterOffPanel` stands in the camera's place while the plug is off.
+// panel's plate hold) – no dialog. The bridge's warnings never lock the off (owner, 2026-12-19): they stand under
+// the switch as hints, and while the printer prints the off is an emergency stop behind a hold of 10 s.
+// `PrinterOffPanel` stands in the camera's place while the plug is off.
 
 import { Power } from 'lucide-react';
-import { useId } from 'react';
+import { useEffect, useId, useState } from 'react';
 import type { BridgePlugStatus } from '../../../shared/bridge';
 import type { BridgePlugState } from '../../../shared/printer';
 import { useBridgePlugSwitch } from '../../api/bridgeQueries';
 import { useLanguage, useT } from '../../i18n';
 import type { BridgeSettings } from '../../lib/bridge';
 import { cn } from '../../lib/cn';
-import { plugSwitchActions, plugSwitchErrorText, plugView } from '../../lib/plug';
+import {
+  needsEmergencyHold,
+  PLUG_OFF_HOLD_MS,
+  plugSwitchActions,
+  plugSwitchErrorText,
+  plugView,
+} from '../../lib/plug';
 import { toast } from '../../lib/toast';
 import { HoldButton } from '../HoldButton';
 import { MachineLight } from './MachineLight';
@@ -24,47 +31,55 @@ interface PlugAccess {
 }
 
 /**
- * One switch of the plug as a hold of 2 s. The bridge's answer says whether the plug followed (200) or the switch was
- * only sent (202); a refusal shows the bridge's text as a toast.
+ * One switch of the plug as a hold: 2 s, or 10 s for the emergency stop (sent with `emergency: true`, only from that
+ * hold). The bridge's answer says whether the plug followed (200) or the switch was only sent (202); a refusal shows
+ * the bridge's text as a toast, and a 409 that asks for the emergency hold calls `onNeedsEmergency`.
  */
 function PlugSwitch({
   access,
   state,
   enabled,
+  emergency = false,
   primary = false,
   className,
   describedBy,
+  onNeedsEmergency,
 }: {
   access: PlugAccess;
   state: BridgePlugState;
   enabled: boolean;
+  emergency?: boolean;
   primary?: boolean;
   className?: string;
-  /** The id of the line that says why it is disabled. */
+  /** The ids of the lines that say why it is disabled or what to know. */
   describedBy?: string;
+  onNeedsEmergency?: () => void;
 }) {
   const t = useT();
   const p = t.plug;
   const { mutation, switching } = useBridgePlugSwitch(access.settings, access.revision);
-  const busy = switching && mutation.variables === state;
+  const busy = switching && mutation.variables?.state === state;
   const run = async () => {
     try {
-      const result = await mutation.mutateAsync(state);
+      const result = await mutation.mutateAsync(emergency ? { state, emergency: true } : { state });
       if (!result.followed) toast.info(p.switchPublished);
       else toast.success(state === 'on' ? p.switchedOn : p.switchedOff);
     } catch (err) {
+      if (needsEmergencyHold(err)) onNeedsEmergency?.();
       toast.error(plugSwitchErrorText(err, t, window.location.origin));
     }
   };
   return (
     <HoldButton
       label={state === 'on' ? p.switchOn : p.switchOff}
-      hint={p.holdHint}
+      hint={emergency ? p.emergencyHint : p.holdHint}
       busy={busy}
       busyLabel={state === 'on' ? p.switchingOn : p.switchingOff}
       disabled={!enabled || switching}
       tone={state === 'off' ? 'danger' : primary ? 'primary' : 'secondary'}
-      actionKey={state}
+      actionKey={emergency ? `${state}-emergency` : state}
+      holdMs={emergency ? PLUG_OFF_HOLD_MS.emergency : PLUG_OFF_HOLD_MS.normal}
+      urgent={emergency}
       className={className}
       describedBy={describedBy}
       onComplete={() => void run()}
@@ -108,11 +123,20 @@ export function PlugCard({ plug, settings, revision }: { plug: BridgePlugStatus 
   const lang = useLanguage();
   const hintId = useId();
   const offlineId = useId();
+  const warningsId = useId();
+  // A 409 `off_needs_emergency` turns the off into the emergency hold until the bridge's hold or the state changes.
+  const [forcedEmergency, setForcedEmergency] = useState(false);
+  const offHold = plug?.switch.off_hold;
+  const plugState = plug?.state;
+  useEffect(() => setForcedEmergency(false), [offHold, plugState]);
   const view = plugView(plug, t, lang);
   if (!plug || !view) return null;
   const p = t.plug;
-  const actions = plugSwitchActions(plug, t);
+  const actions = plugSwitchActions(plug, t, forcedEmergency);
+  const emergency = actions.off.hold === 'emergency';
   const offline = view.availability !== 'online' && view.availability !== 'waiting';
+  // What to know before switching off: hints under the switch, never a lock.
+  const warnings = actions.off.visible && !offline ? actions.off.warnings : [];
   // The reason under the switch: the off switch's (shown before anybody tries), else the on switch's. A plug offline
   // has its reason above already: the switch points there.
   const hint = offline
@@ -191,8 +215,14 @@ export function PlugCard({ plug, settings, revision }: { plug: BridgePlugStatus 
                 access={access}
                 state="off"
                 enabled={actions.off.enabled}
+                emergency={emergency}
                 className="flex-1 lg:flex-none"
-                describedBy={actions.off.reason ? reasonId : undefined}
+                describedBy={
+                  [actions.off.reason ? reasonId : null, warnings.length > 0 ? warningsId : null]
+                    .filter(Boolean)
+                    .join(' ') || undefined
+                }
+                onNeedsEmergency={() => setForcedEmergency(true)}
               />
             )}
           </div>
@@ -200,6 +230,15 @@ export function PlugCard({ plug, settings, revision }: { plug: BridgePlugStatus 
             <p id={hintId} className="muted m-0 text-xs lg:text-right">
               {hint}
             </p>
+          )}
+          {warnings.length > 0 && (
+            <ul id={warningsId} className="m-0 flex list-none flex-col gap-0.5 p-0 text-xs lg:text-right">
+              {warnings.map((text, index) => (
+                <li key={text} className={cn(index === 0 && emergency ? 'font-medium text-bad' : 'muted')}>
+                  {text}
+                </li>
+              ))}
+            </ul>
           )}
         </div>
       </div>

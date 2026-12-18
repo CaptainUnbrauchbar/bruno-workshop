@@ -512,7 +512,9 @@ const isBridgePlugStatusShape = shape({
     can_on: isBoolean,
     can_off: isBoolean,
     unavailable: optional(nullable(isOpenEnum)),
-    off_refused: nullable(isOpenEnum),
+    off_hold: optional(isOpenEnum),
+    off_warnings: optional(arrayOf(isOpenEnum)),
+    off_refused: optional(nullable(isOpenEnum)),
     pending: optional(nullable(isPlugState)),
   }),
   auto_off: optional(
@@ -1125,19 +1127,18 @@ export const bridgeApi = {
     bridgeRequest<BridgePlugStatus>(settings, '/api/plug', { ...options, guard: isBridgePlugStatus }),
   /**
    * Switches the plug (`POST /api/plug/switch`). The bridge waits up to 5 s for the plug to follow (200), otherwise
-   * it answers 202 with the switch published; 409 for a refused off, 503 when the plug cannot be switched – the
-   * plug's code in `details[0].path` (`plug.off_hot`), the text in the message.
+   * it answers 202 with the switch published; 409 `plug.off_needs_emergency` for an off without `emergency: true`
+   * while the printer prints, 503 when the plug cannot be switched – the plug's code in `details[0].path`, the text
+   * in the message. `emergency` is sent only when true.
    */
-  switchPlug: (
-    settings: BridgeSettings,
-    state: BridgePlugSwitchRequest['state'],
-    options: ReadOptions = {},
-  ) =>
+  switchPlug: (settings: BridgeSettings, request: BridgePlugSwitchRequest, options: ReadOptions = {}) =>
     bridgeRequest<BridgePlugSwitchResult>(settings, '/api/plug/switch', {
       timeoutMs: 15_000,
       ...options,
       method: 'POST',
-      body: { state } satisfies BridgePlugSwitchRequest,
+      body: (request.emergency
+        ? { state: request.state, emergency: true }
+        : { state: request.state }) satisfies BridgePlugSwitchRequest,
       guard: isBridgePlugSwitchResult,
     }),
   /** The spools in the AMS slots and the external holder (`GET /api/slots`; tokens admin and panel). */

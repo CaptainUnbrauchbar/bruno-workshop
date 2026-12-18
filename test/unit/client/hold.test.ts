@@ -108,6 +108,17 @@ describe('holdStep', () => {
     expect(lifted.state.phase).toBe('holding');
   });
 
+  it('holds as long as it is told: the emergency stop takes 10 s', () => {
+    const down: HoldEvent = { type: 'down', source: finger(), nowMs: 0, enabled: true };
+    let state = holdStep(HOLD_IDLE, down, 10_000).state;
+    let step = holdStep(state, { type: 'tick', nowMs: 9_999 }, 10_000);
+    expect(step.fire).toBe(false);
+    state = step.state;
+    step = holdStep(state, { type: 'tick', nowMs: 10_000 }, 10_000);
+    expect(step.fire).toBe(true);
+    expect(holdProgress(0, 5_000, 10_000)).toBe(0.5);
+  });
+
   it('holds with Space or Enter as with a finger', () => {
     const result = run([
       { type: 'down', source: key, nowMs: 0, enabled: true },

@@ -1,13 +1,13 @@
-// A button that acts when held for 2 s (lib/hold.ts; the touch panel's plate hold is the model): a fill runs over it
-// while the finger, the mouse or Space/Enter is held, letting go early runs it back and nothing happens, and the
-// action fires once when it is full. Only a press that starts on the button holds; the press that completed a hold
-// must lift before another can start, and a hold in progress ends when the button is disabled or its action
-// changes. The hint ("2 s halten") is on the button and in its accessible name.
+// A button that acts when held (2 s by default; lib/hold.ts; the touch panel's plate hold is the model): a fill runs
+// over it while the finger, the mouse or Space/Enter is held, letting go early runs it back and nothing happens, and
+// the action fires once when it is full. Only a press that starts on the button holds; the press that completed a
+// hold must lift before another can start, and a hold in progress ends when the button is disabled, its action or
+// its length changes. The hint ("2 s halten", "10 s halten – Not-Aus") is on the button and in its accessible name.
 
 import { LoaderCircle } from 'lucide-react';
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { cn } from '../lib/cn';
-import { HOLD_IDLE, holdProgress, holdStep, type HoldEvent, type HoldState } from '../lib/hold';
+import { HOLD_IDLE, HOLD_MS, holdProgress, holdStep, type HoldEvent, type HoldState } from '../lib/hold';
 
 const TONE = {
   primary: 'btn-primary',
@@ -35,6 +35,10 @@ interface HoldButtonProps {
   describedBy?: string;
   /** Which action the button stands for now: a hold in progress ends when it changes. */
   actionKey?: string;
+  /** How long to hold, in ms. */
+  holdMs?: number;
+  /** A strong red fill (the emergency stop), instead of the button's own colour. */
+  urgent?: boolean;
 }
 
 export function HoldButton({
@@ -48,6 +52,8 @@ export function HoldButton({
   className,
   describedBy,
   actionKey,
+  holdMs = HOLD_MS,
+  urgent = false,
 }: HoldButtonProps) {
   const ref = useRef<HTMLButtonElement>(null);
   const state = useRef<HoldState>(HOLD_IDLE);
@@ -56,10 +62,12 @@ export function HoldButton({
   const [holding, setHolding] = useState(false);
   const enabled = !disabled && !busy;
   const enabledRef = useRef(enabled);
+  const holdMsRef = useRef(holdMs);
 
   useEffect(() => {
     complete.current = onComplete;
     enabledRef.current = enabled;
+    holdMsRef.current = holdMs;
   });
 
   // One dispatcher for the button's life (it reads only refs), made on the first render.
@@ -68,7 +76,7 @@ export function HoldButton({
     // The fill is set on the element directly, not through React: a render during a hold must not reset it.
     const show = (ratio: number) =>
       ref.current?.style.setProperty('--hold', `${Math.round(ratio * 1000) / 10}%`);
-    const { state: next, fire } = holdStep(state.current, event);
+    const { state: next, fire } = holdStep(state.current, event, holdMsRef.current);
     state.current = next;
     const isHolding = next.phase === 'holding';
     setHolding(isHolding);
@@ -79,7 +87,7 @@ export function HoldButton({
         const current = state.current;
         if (current.phase !== 'holding') return;
         const now = performance.now();
-        show(holdProgress(current.startMs, now));
+        show(holdProgress(current.startMs, now, holdMsRef.current));
         dispatchHold({ type: 'tick', nowMs: now });
       };
       frame.current = requestAnimationFrame(tick);
@@ -117,7 +125,7 @@ export function HoldButton({
   // Disabled, busy or another action: a hold in progress ends without acting.
   useEffect(() => {
     dispatch({ type: 'reset' });
-  }, [dispatch, enabled, actionKey]);
+  }, [dispatch, enabled, actionKey, holdMs]);
 
   const onPointerDown = (event: PointerEvent<HTMLButtonElement>) => {
     if (event.button > 0) return;
@@ -185,7 +193,8 @@ export function HoldButton({
       <span
         aria-hidden
         className={cn(
-          'pointer-events-none absolute inset-y-0 left-0 w-[var(--hold,0%)] bg-current/20',
+          'pointer-events-none absolute inset-y-0 left-0 w-[var(--hold,0%)]',
+          urgent ? 'bg-bad/45' : 'bg-current/20',
           !holding && 'transition-[width] duration-200 ease-out',
         )}
       />

@@ -13,7 +13,9 @@ import {
   PLUG_NAV_FRESH_MS,
   plugAvailability,
   plugErrorCode,
-  plugOffRefusalText,
+  plugOffWarningText,
+  PLUG_OFF_HOLD_MS,
+  needsEmergencyHold,
   plugPollInterval,
   plugSwitchActions,
   plugSwitchErrorText,
@@ -53,7 +55,14 @@ const ON: BridgePlugStatus = {
   today_kwh: 0.483,
   energy_at: AT,
   energy_stale: false,
-  switch: { can_on: true, can_off: true, unavailable: null, off_refused: null, pending: null },
+  switch: {
+    can_on: true,
+    can_off: true,
+    unavailable: null,
+    off_hold: 'normal',
+    off_warnings: [],
+    pending: null,
+  },
   auto_off: { enabled: false, minutes: null, due_at: null },
 };
 const plug = (changes: Partial<BridgePlugStatus> = {}, sw: Partial<BridgePlugStatus['switch']> = {}) => ({
@@ -121,8 +130,20 @@ describe('the plug guards agree with the zod schemas', () => {
       'switch without unavailable and pending',
       { ...ON, switch: { can_on: true, can_off: false, off_refused: 'off_hot' } },
     ],
+    [
+      'an older bridge that refuses',
+      plug({}, { can_off: false, off_refused: 'off_hot', off_warnings: undefined }),
+    ],
     ['a refusal a newer bridge adds', plug({}, { can_off: false, off_refused: 'off_door_open' })],
     ['an empty refusal', plug({}, { off_refused: '' })],
+    [
+      'the emergency hold with warnings',
+      plug({}, { off_hold: 'emergency', off_warnings: ['off_printing', 'off_hot'] }),
+    ],
+    ['a hold a newer bridge adds', plug({}, { off_hold: 'very_long' as 'normal' })],
+    ['an empty hold', plug({}, { off_hold: '' as 'normal' })],
+    ['warnings not a list', plug({}, { off_warnings: 'off_hot' as unknown as string[] })],
+    ['an empty warning', plug({}, { off_warnings: [''] })],
     ['a state the app does not know', plug({ state: 'standby' as 'on' })],
     ['a pending state the app does not know', plug({}, { pending: 'toggle' as 'on' })],
     ['negative power', plug({ power_w: -1 })],
@@ -235,19 +256,53 @@ describe('plugSwitchActions', () => {
     expect(unknown.on.visible && unknown.off.visible).toBe(true);
   });
 
-  it('disables off with the bridge’s reason before anybody tries', () => {
-    const printing = plugSwitchActions(plug({}, { can_off: false, off_refused: 'off_printing' }), DE);
-    expect(printing.off).toEqual({
+  it('never locks the off for a warning: hints under it, most important first', () => {
+    const hot = plugSwitchActions(plug({}, { off_hold: 'normal', off_warnings: ['off_hot'] }), DE);
+    expect(hot.off).toEqual({
+      visible: true,
+      enabled: true,
+      reason: null,
+      hold: 'normal',
+      warnings: ['Düse oder Bett sind noch heiß.'],
+    });
+    const many = plugSwitchActions(
+      plug({}, { off_warnings: ['off_power_high', 'off_unverified', 'off_door_open'] }),
+      EN,
+    );
+    expect(many.off.warnings).toEqual([
+      EN.plug.offWarning.off_power_high,
+      EN.plug.offWarning.off_unverified,
+      EN.plug.offWarningOther,
+    ]);
+    expect(plugOffWarningText('off_job_active', EN)).toBe(EN.plug.offWarning.off_job_active);
+  });
+
+  it('makes the off the 10 s emergency hold while the printer prints, and after a 409 that asks for it', () => {
+    const printing = plugSwitchActions(
+      plug({}, { off_hold: 'emergency', off_warnings: ['off_printing', 'off_hot'] }),
+      DE,
+    );
+    expect(printing.off).toMatchObject({ enabled: true, hold: 'emergency', reason: null });
+    expect(printing.off.warnings[0]).toBe('Der Drucker druckt: Ausschalten bricht den Druck ab.');
+    expect(PLUG_OFF_HOLD_MS).toEqual({ normal: 2_000, emergency: 10_000 });
+    // The bridge's hold says normal, but it answered 409 off_needs_emergency: the app turns to the long hold.
+    expect(plugSwitchActions(plug({}, { off_hold: 'normal' }), EN, true).off.hold).toBe('emergency');
+    // An older bridge without off_hold: normal.
+    expect(plugSwitchActions(ON, EN).off.hold).toBe('normal');
+  });
+
+  it('reads an older bridge that still refuses (off_refused): its code as the reason, normal hold', () => {
+    const old = plugSwitchActions(
+      plug({}, { can_off: false, off_refused: 'off_printing', off_hold: undefined, off_warnings: undefined }),
+      EN,
+    );
+    expect(old.off).toEqual({
       visible: true,
       enabled: false,
-      reason: 'Gerade nicht: Der Drucker druckt.',
+      reason: EN.plug.offWarning.off_printing,
+      hold: 'normal',
+      warnings: [],
     });
-    for (const code of ['off_job_active', 'off_hot', 'off_power_high', 'off_unverified'] as const) {
-      const action = plugSwitchActions(plug({}, { can_off: false, off_refused: code }), EN).off;
-      expect(action.enabled).toBe(false);
-      expect(action.reason).toBe(EN.plug.offRefused[code]);
-    }
-    expect(plugOffRefusalText('off_door_open', EN)).toBe(EN.plug.offRefusedOther);
   });
 
   it('blocks both while a switch is pending or the plug cannot be switched', () => {
@@ -292,7 +347,7 @@ describe('a refused switch', () => {
       [{ path: 'plug.off_printing', message: reason }],
     );
     expect(plugSwitchErrorText(offRefused, DE, ORIGIN)).toBe(reason);
-    expect(plugSwitchErrorText(refused(409, 'off_hot', ''), EN, ORIGIN)).toBe(EN.plug.offRefused.off_hot);
+    expect(plugSwitchErrorText(refused(409, 'off_hot', ''), EN, ORIGIN)).toBe(EN.plug.offWarning.off_hot);
     expect(plugSwitchErrorText(refused(503, 'unavailable', ' '), EN, ORIGIN)).toBe(
       EN.plug.unavailable.unavailable,
     );
@@ -300,6 +355,19 @@ describe('a refused switch', () => {
       { path: 'plug.off_hot', message: '' },
     ]);
     expect(plugSwitchErrorText(generalOnly, EN, ORIGIN)).toBe('Not now.');
+  });
+
+  it('reads a 409 that asks for the emergency hold, with the bridge’s text', () => {
+    const text = 'Der Drucker druckt: Zum Ausschalten 10 s halten (Not-Aus).';
+    const error = new BridgeError('http', text, 409, 'conflict', [
+      { path: 'plug.off_needs_emergency', message: text },
+    ]);
+    expect(needsEmergencyHold(error)).toBe(true);
+    expect(plugSwitchErrorText(error, DE, ORIGIN)).toBe(text);
+    expect(plugSwitchErrorText(refused(409, 'off_needs_emergency', ''), DE, ORIGIN)).toBe(
+      DE.plug.needsEmergency,
+    );
+    expect(needsEmergencyHold(refused(409, 'off_hot', 'x'))).toBe(false);
   });
 
   it('says any other failure as the other actions do', () => {

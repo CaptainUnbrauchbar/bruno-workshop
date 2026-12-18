@@ -580,12 +580,17 @@ they need it. Read the section of the area you change; keep it current in the sa
   is held, letting go early (or moving more than 16 px off) runs it back, and the action fires once when it is full;
   only a press that starts on the button holds, the press that completed a hold must lift before another starts, a
   hold in progress ends when the button is disabled or its action changes, and “2 s halten” is on the button and in
-  its accessible name. No dialog. Both are disabled while a switch is pending or the plug cannot be switched
-  (`switch.unavailable`), off also while the bridge would refuse it (`switch.off_refused`: a queue job active,
-  printing, hot, or out of sight with a printer's power or no fresh power value) – the reason stands under the
-  switch before anybody tries; a refusal that comes anyway (409 `conflict`, 503 `unavailable`, the plug's code in
-  `details[0].path` – read only by `plugErrorCode` –, `plug.off_hot`) shows the bridge's own text of the reason
-  (`details[0].message`; the 409's message is only the general “not now”) as a toast. With the printer out of reach
+  its accessible name. No dialog. Both are disabled only while a switch is pending or the plug cannot be switched
+  (`switch.unavailable`, or `can_on`/`can_off` false) – the reason stands under the switch. **The bridge's warnings
+  never lock the off** (owner, 2026-12-19): `switch.off_warnings` (most important first: printing, a queue job
+  active, hot, a printer's power in the last 3 min, out of sight without fresh power values) stand under the switch
+  as hints; while the printer may be printing (`switch.off_hold` `emergency`) the off is an **emergency stop behind
+  a hold of 10 s** (“10 s halten – Not-Aus”, a strong red fill; `PLUG_OFF_HOLD_MS`), and only that hold sends
+  `{"state":"off","emergency":true}`. A 409 `plug.off_needs_emergency` (the bridge saw the print before the app
+  did) shows the bridge's text and turns the switch to the 10 s hold until the bridge's hold or the plug's state
+  changes (`needsEmergencyHold`). An older bridge's `off_refused` is read as the reason of a disabled off with a
+  normal hold. Every refusal (409 `conflict`, 503 `unavailable`, the plug's code in `details[0].path` – read only by
+  `plugErrorCode` –) shows the bridge's own text (`details[0].message`, else its message) as a toast. With the printer out of reach
   and a fresh report of an off plug (`printerPoweredOff`; a printer that still reports is never “off”) the printer
   is off, not away: the page's notice says so instead of “not reachable”, the camera's place (the frame with a
   camera, the compact box without one: nothing moves) shows “Printer off” with the hold to switch on, and the job

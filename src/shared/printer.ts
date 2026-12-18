@@ -169,18 +169,27 @@ export const BRIDGE_PLUG_STATES = ['on', 'off'] as const;
 export type BridgePlugState = (typeof BRIDGE_PLUG_STATES)[number];
 
 /**
- * Why the bridge would not switch the plug off now (`switch.off_refused`; `plug.<code>` in the 409's `details`): a
- * queue job is active, the printer prints, it is hot, or – out of sight – the plug draws a printer's power or its
- * power is not known. The bridge may add reasons.
+ * What the bridge warns of before the plug goes off (`switch.off_warnings`, most important first, in this order): the
+ * printer prints, a queue job is active, it is hot, the plug drew a printer's power in the last 3 min, or – out of
+ * sight – its power is not known. Hints only: the owner switches off anyway (2026-12-19); only while the printer may
+ * be printing the off is an emergency stop behind a longer hold (`off_hold`). An older bridge refused with these
+ * codes (`off_refused`). The bridge may add codes. As the bridge's `PLUG_OFF_WARNINGS`.
  */
-export const BRIDGE_PLUG_OFF_REFUSALS = [
-  'off_job_active',
+export const BRIDGE_PLUG_OFF_WARNINGS = [
   'off_printing',
+  'off_job_active',
   'off_hot',
   'off_power_high',
   'off_unverified',
 ] as const;
-export type BridgePlugOffRefusal = (typeof BRIDGE_PLUG_OFF_REFUSALS)[number];
+export type BridgePlugOffWarning = (typeof BRIDGE_PLUG_OFF_WARNINGS)[number];
+
+/** How the off is held: `normal` 2 s, `emergency` 10 s while the printer prints (sent with `emergency: true`). */
+export const BRIDGE_PLUG_OFF_HOLDS = ['normal', 'emergency'] as const;
+export type BridgePlugOffHold = (typeof BRIDGE_PLUG_OFF_HOLDS)[number];
+
+/** The plug's code of a 409 for an off without `emergency: true` while the bridge asks for the emergency hold. */
+export const BRIDGE_PLUG_OFF_NEEDS_EMERGENCY = 'off_needs_emergency';
 
 /** Why the plug cannot be switched at all (`switch.unavailable`; `plug.<code>` in the 503's `details`). */
 export const BRIDGE_PLUG_UNAVAILABLE_REASONS = [

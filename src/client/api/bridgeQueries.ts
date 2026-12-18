@@ -15,18 +15,13 @@ import {
 } from '../lib/bridge';
 import type {
   BridgePlugStatus,
+  BridgePlugSwitchRequest,
   BridgeQueueOverview,
   BridgeSlot,
   BridgeSlotList,
   PrinterSnapshot,
 } from '../../shared/bridge';
-import type {
-  BridgeJobMove,
-  BridgePlugState,
-  BridgePrintOutcome,
-  PlateType,
-  SpeedLevel,
-} from '../../shared/printer';
+import type { BridgeJobMove, BridgePrintOutcome, PlateType, SpeedLevel } from '../../shared/printer';
 import { useT } from '../i18n';
 import { bridgeActionErrorMessage, queuePollInterval, releaseRefusal, withJob } from '../lib/bridgeQueue';
 import { freshPlugForNav, plugPollInterval, printerPoweredOff } from '../lib/plug';
@@ -671,9 +666,9 @@ export function useBridgePlugSwitch(settings: BridgeSettings | null, revision: n
   const mutation = useMutation({
     mutationKey: PLUG_SWITCH_KEY,
     meta: { errorToast: false },
-    mutationFn: (state: BridgePlugState) => {
+    mutationFn: (request: BridgePlugSwitchRequest) => {
       if (!settings) throw new Error('bridge not configured');
-      return bridgeApi.switchPlug(settings, state);
+      return bridgeApi.switchPlug(settings, request);
     },
     onSuccess: (result) => queryClient.setQueryData<BridgePlugStatus>(bridgeKeys.plug(revision), result.plug),
     onSettled: () =>

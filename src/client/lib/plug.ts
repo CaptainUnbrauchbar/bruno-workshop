@@ -8,9 +8,11 @@ import { formatEuro } from '../../shared/filaments';
 import { formatClock } from '../../shared/format';
 import { formatNumber, LOCALES, type Language } from '../../shared/i18n/core';
 import {
-  BRIDGE_PLUG_OFF_REFUSALS,
+  BRIDGE_PLUG_OFF_NEEDS_EMERGENCY,
+  BRIDGE_PLUG_OFF_WARNINGS,
   BRIDGE_PLUG_UNAVAILABLE_REASONS,
-  type BridgePlugOffRefusal,
+  type BridgePlugOffHold,
+  type BridgePlugOffWarning,
   type BridgePlugUnavailableReason,
 } from '../../shared/printer';
 import { BridgeError } from '../api/bridge';
@@ -18,8 +20,8 @@ import type { Messages } from '../i18n';
 import { bridgeActionErrorMessage } from './bridgeQueue';
 import type { Light } from './printer';
 
-const isOffRefusal = (code: string): code is BridgePlugOffRefusal =>
-  (BRIDGE_PLUG_OFF_REFUSALS as readonly string[]).includes(code);
+const isOffWarning = (code: string): code is BridgePlugOffWarning =>
+  (BRIDGE_PLUG_OFF_WARNINGS as readonly string[]).includes(code);
 const isUnavailableReason = (code: string): code is BridgePlugUnavailableReason =>
   (BRIDGE_PLUG_UNAVAILABLE_REASONS as readonly string[]).includes(code);
 
@@ -152,9 +154,26 @@ export interface PlugSwitchAction {
   reason: string | null;
 }
 
-/** Why the bridge would refuse an off, in plain words; a code the app does not know in general words. */
-export function plugOffRefusalText(code: string, t: Messages): string {
-  return isOffRefusal(code) ? t.plug.offRefused[code] : t.plug.offRefusedOther;
+export interface PlugOffAction extends PlugSwitchAction {
+  /** `normal`: hold 2 s; `emergency`: the printer prints – hold 10 s, sent with `emergency: true`. */
+  hold: BridgePlugOffHold;
+  /** What to know before switching off, most important first: hints under the switch, not a lock. */
+  warnings: string[];
+}
+
+/** How long the off is held: 2 s, or 10 s as an emergency stop while the printer prints (owner, 2026-12-19). */
+export const PLUG_OFF_HOLD_MS: Record<BridgePlugOffHold, number> = { normal: 2_000, emergency: 10_000 };
+
+/** A warning before the off in plain words; a code the app does not know in general words. */
+export function plugOffWarningText(code: string, t: Messages): string {
+  return isOffWarning(code) ? t.plug.offWarning[code] : t.plug.offWarningOther;
+}
+
+/** The warnings of the status, most important first: `off_warnings`, or an older bridge's `off_refused`. */
+function offWarningCodes(plug: BridgePlugStatus): string[] {
+  const { off_warnings: warnings, off_refused: refused } = plug.switch;
+  if (warnings !== undefined) return warnings;
+  return refused ? [refused] : [];
 }
 
 /** Why the plug cannot be switched at all. */
@@ -164,30 +183,41 @@ export function plugUnavailableText(code: string, t: Messages): string {
 
 /**
  * The two switches of the card. "Switch on" while the plug is not on, "Switch off" while it is not off (both while
- * its state is unknown); off disabled with the bridge's reason (`off_refused`) before anybody tries, both while a
- * switch is pending or the plug cannot be switched.
+ * its state is unknown). Both are disabled only while a switch is pending or the plug cannot be switched (or the
+ * bridge says no, `can_on`/`can_off`); warnings never lock the off (owner, 2026-12-19): they stand under the switch,
+ * and while the printer prints the off is the 10 s emergency hold (`off_hold`, or `emergency` from a 409
+ * `off_needs_emergency`).
  */
 export function plugSwitchActions(
   plug: BridgePlugStatus,
   t: Messages,
-): { on: PlugSwitchAction; off: PlugSwitchAction } {
+  emergency = false,
+): { on: PlugSwitchAction; off: PlugOffAction } {
   const { switch: s } = plug;
   const pending = s.pending ?? null;
   const unavailable = s.unavailable ?? null;
   const blocked =
     pending !== null ? t.plug.pending : unavailable !== null ? plugUnavailableText(unavailable, t) : null;
+  const warnings = offWarningCodes(plug).map((code) => plugOffWarningText(code, t));
   const onReason = blocked ?? (s.can_on ? null : t.plug.unavailableOther);
-  const offReason =
-    blocked ??
-    (s.off_refused !== null
-      ? plugOffRefusalText(s.off_refused, t)
-      : s.can_off
-        ? null
-        : t.plug.unavailableOther);
+  // An older bridge refused with a warning's code: say that one, else the general words.
+  const offReason = blocked ?? (s.can_off ? null : (warnings[0] ?? t.plug.unavailableOther));
   return {
     on: { visible: plug.state !== 'on', enabled: onReason === null, reason: onReason },
-    off: { visible: plug.state !== 'off', enabled: offReason === null, reason: offReason },
+    off: {
+      visible: plug.state !== 'off',
+      enabled: offReason === null,
+      reason: offReason,
+      hold: emergency || s.off_hold === 'emergency' ? 'emergency' : 'normal',
+      // The reason already says the first one.
+      warnings: offReason !== null && warnings[0] === offReason ? warnings.slice(1) : warnings,
+    },
   };
+}
+
+/** A 409 that asks for the emergency hold (`plug.off_needs_emergency`): the switch turns to the 10 s hold. */
+export function needsEmergencyHold(error: unknown): boolean {
+  return plugErrorCode(error) === BRIDGE_PLUG_OFF_NEEDS_EMERGENCY;
 }
 
 /**
@@ -212,7 +242,8 @@ export function plugSwitchErrorText(error: unknown, t: Messages, appOrigin: stri
       (text) => text !== undefined && text.trim() !== '',
     );
     if (own !== undefined) return own;
-    return isOffRefusal(code) ? plugOffRefusalText(code, t) : plugUnavailableText(code, t);
+    if (code === BRIDGE_PLUG_OFF_NEEDS_EMERGENCY) return t.plug.needsEmergency;
+    return isOffWarning(code) ? plugOffWarningText(code, t) : plugUnavailableText(code, t);
   }
   return bridgeActionErrorMessage(error, t, appOrigin);
 }
