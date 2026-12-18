@@ -3,6 +3,7 @@
 import { templateForItem, type CategoryIndex } from '../../../shared/inventory/categories';
 import { displayRange } from '../../../shared/inventory/range';
 import { parseNumber } from '../../../shared/inventory/format';
+import { FILAMENT_ID_KEY, FILAMENT_SPOOL_KEYS } from '../../../shared/inventory/spoolFields';
 import type { AttributeValue, FieldDef, Item } from '../../../shared/inventory/schemas';
 import { getT } from '../../i18n';
 import { formatNumber } from '../format';
@@ -57,8 +58,14 @@ export function formatAttributeValue(key: string, value: AttributeValue, field?:
   return value;
 }
 
-// Keys that never appear as a chip (technical filament values are shown in the fill level).
-const HIDDEN_IN_SUMMARY = new Set(['farbe_hex', 'nenngewicht_g', 'leergewicht_g', 'bruttogewicht_g']);
+// Keys that never appear as a chip (technical filament values are shown in the fill level, spool IDs in the detail).
+const HIDDEN_IN_SUMMARY = new Set([
+  'farbe_hex',
+  'nenngewicht_g',
+  'leergewicht_g',
+  'bruttogewicht_g',
+  ...FILAMENT_SPOOL_KEYS,
+]);
 
 /**
  * Chips for the card, e.g. ["M3", "10 mm", "Cylinder head", "Stainless A2"]. Order as in the category's `summary`;
@@ -80,7 +87,10 @@ export function summaryChips(index: CategoryIndex, item: Item, max = 4): string[
   return chips;
 }
 
-/** All attributes for the detail view: first the fields of the category in their order, then the rest. */
+/**
+ * All attributes for the detail view: first the fields of the category in their order, then the rest. The spool
+ * fields of a filament have their own section (`spoolRows`).
+ */
 export function attributeRows(
   index: CategoryIndex,
   item: Item,
@@ -88,11 +98,35 @@ export function attributeRows(
   const template = templateForItem(index, item.item_type, item.category);
   const order = new Map(template?.fields.map((f, i) => [f.key, i]) ?? []);
   return Object.entries(item.attributes)
+    .filter(([key]) => item.item_type !== 'filament' || !FILAMENT_SPOOL_KEYS.includes(key))
     .sort(([a], [b]) => (order.get(a) ?? 999) - (order.get(b) ?? 999))
     .map(([key, raw]) => {
       const field = fieldFor(index, key, item.category);
       return { key, label: attributeLabel(key, field), value: formatAttributeValue(key, raw, field), raw };
     });
+}
+
+export interface SpoolRow {
+  key: string;
+  label: string;
+  value: string;
+  /** The filament ID comes from the material, nobody set it. */
+  derived: boolean;
+}
+
+/** Spool fields of a filament for the detail view; the filament ID also when it is only derived from the material. */
+export function spoolRows(index: CategoryIndex, item: Item): SpoolRow[] {
+  if (item.item_type !== 'filament') return [];
+  const rows: SpoolRow[] = [];
+  for (const key of FILAMENT_SPOOL_KEYS) {
+    const stored = item.attributes[key];
+    const label = attributeLabel(key, index.knownField(key));
+    if (typeof stored === 'string' && stored !== '') rows.push({ key, label, value: stored, derived: false });
+    else if (key === FILAMENT_ID_KEY && item.filament_id) {
+      rows.push({ key, label, value: item.filament_id, derived: true });
+    }
+  }
+  return rows;
 }
 
 /**

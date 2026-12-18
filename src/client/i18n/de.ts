@@ -1248,6 +1248,15 @@ const itemForm = {
   rangeTo: 'Bis',
   rangeFromLabel: (label) => `${label}, von`,
   rangeToLabel: (label) => `${label}, bis (optional)`,
+  spoolIds: 'Spulenerkennung',
+  spoolIdsHint:
+    'Tags werden am Touch-Panel beim Drucker gescannt und beschrieben. Hier siehst und korrigierst du die Werte.',
+  nfcUidHint: 'Hex, z. B. 04A1B2C3D4E5F6. Leerzeichen, Doppelpunkte und Bindestriche fallen weg.',
+  trayUuidHint: 'Nur bei Original-Bambu-Spulen: die Spulen-ID, die das AMS meldet (32 Hex-Ziffern).',
+  filamentIdHint: (id) =>
+    id
+      ? `Leer: ${id}, aus dem Material. Nur ändern, wenn der Drucker ein anderes Profil nehmen soll.`
+      : 'Leer: für dieses Material gibt es keine Vorgabe. Z. B. GFL99 für generisches PLA.',
   errors: {
     range: 'Bitte einen Bereich wie 230–250 oder eine einzelne Zahl eingeben',
     number: 'Bitte eine Zahl eingeben',
@@ -1501,6 +1510,11 @@ const itemDetail = {
   remainingValue: 'Wert des Rests',
   perUnit: (unit) => `Preis pro ${unit}`,
   stockValue: 'Wert des Bestands',
+  spoolIds: 'Spulenerkennung',
+  fromMaterial: 'aus dem Material',
+  copy: (label) => `${label} kopieren`,
+  copied: 'Kopiert.',
+  copyFailed: 'Kopieren hat nicht geklappt – bitte von Hand markieren.',
 } satisfies UiMessages['itemDetail'];
 
 const weigh = {

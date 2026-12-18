@@ -2,7 +2,7 @@
 // People who may only read the inventory see every field, but no actions: no photo change, no quick actions, no
 // link to the location page, no edit, duplicate, label or delete.
 
-import { Camera, MapPin, PackageX, X } from 'lucide-react';
+import { Camera, Check, Copy, MapPin, PackageX, X } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { numberAttribute } from '../../../shared/inventory/filament';
@@ -18,7 +18,7 @@ import { PhotoSheet } from '../../components/inventory/PhotoSheet';
 import { QuantityControls } from '../../components/inventory/QuantityControls';
 import { StockLevelGauge } from '../../components/inventory/StockLevel';
 import { ErrorState } from '../../components/QueryState';
-import { attributeRows, isValidHex } from '../../lib/inventory/attributes';
+import { attributeRows, isValidHex, spoolRows, type SpoolRow } from '../../lib/inventory/attributes';
 import { INVENTORY_PATHS } from '../../lib/inventory/routes';
 import { useInventoryAccess } from '../../lib/inventory/useInventoryAccess';
 import { useT, type Messages } from '../../i18n';
@@ -51,6 +51,42 @@ function costRows(t: Messages, item: Item): { label: string; value: string }[] {
     { label: t.itemDetail.perUnit(item.unit), value: formatPrice(item.price) },
     ...(value !== null ? [{ label: t.itemDetail.stockValue, value: formatPrice(value) }] : []),
   ];
+}
+
+/** A spool ID: small, monospace, selectable, with a copy button. */
+function SpoolIdRow({ row }: { row: SpoolRow }) {
+  const t = useT();
+  const [copied, setCopied] = useState(false);
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(row.value);
+      setCopied(true);
+      toast.success(t.itemDetail.copied);
+    } catch {
+      toast.error(t.itemDetail.copyFailed);
+    }
+  }
+
+  return (
+    <div className="flex min-h-11 items-center justify-between gap-4 px-4 py-1">
+      <dt className="muted shrink-0 text-sm">{row.label}</dt>
+      <dd className="flex min-w-0 items-center gap-1 text-right">
+        <span className="min-w-0">
+          <code className="font-mono text-xs break-all select-all">{row.value}</code>
+          {row.derived && <span className="muted block text-xs">{t.itemDetail.fromMaterial}</span>}
+        </span>
+        <button
+          type="button"
+          className="btn btn-ghost btn-icon shrink-0"
+          onClick={() => void copy()}
+          aria-label={t.itemDetail.copy(row.label)}
+        >
+          {copied ? <Check className="size-4" aria-hidden /> : <Copy className="size-4" aria-hidden />}
+        </button>
+      </dd>
+    </div>
+  );
 }
 
 export function ItemDetailPage() {
@@ -110,6 +146,7 @@ export function ItemDetailPage() {
   }
 
   const rows = attributeRows(categoryIndex, item);
+  const spool = spoolRows(categoryIndex, item);
   const costs = costRows(t, item);
 
   return (
@@ -210,6 +247,19 @@ export function ItemDetailPage() {
                     <span className={row.key === 'farbe_hex' ? 'font-mono' : undefined}>{row.value}</span>
                   </dd>
                 </div>
+              ))}
+            </dl>
+          </section>
+        )}
+
+        {spool.length > 0 && (
+          <section aria-labelledby="spool-heading">
+            <h2 id="spool-heading" className="section-title mb-2 px-0">
+              {t.itemDetail.spoolIds}
+            </h2>
+            <dl className="card divide-y divide-stone-200 dark:divide-stone-800">
+              {spool.map((row) => (
+                <SpoolIdRow key={row.key} row={row} />
               ))}
             </dl>
           </section>

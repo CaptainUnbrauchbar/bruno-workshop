@@ -10,8 +10,10 @@ import {
   isLightColor,
   isValidHex,
   normalizeAttributeKey,
+  spoolRows,
   summaryChips,
 } from '../../../../src/client/lib/inventory/attributes';
+import { buildCategoryIndex } from '../../../../src/shared/inventory/categories';
 import { AttributesSchema } from '../../../../src/shared/inventory/schemas';
 import { categoryIndex as index, makeItem } from '../../inventory/fixtures';
 
@@ -148,5 +150,41 @@ describe('colours', () => {
     expect(isValidHex('#1a1A1a')).toBe(true);
     expect(isValidHex('1A1A1A')).toBe(false);
     expect(isValidHex('#FFF')).toBe(false);
+  });
+});
+
+describe('spool fields in the display', () => {
+  const spool = (attributes: Record<string, string | number>, filament_id: string | null) =>
+    makeItem({
+      id: 20,
+      name: 'PLA Weiß',
+      item_type: 'filament',
+      category: 'Filament',
+      unit: 'g',
+      attributes,
+      filament_id,
+    });
+
+  it('have their own rows; a derived filament ID is marked as such', () => {
+    const item = spool({ material: 'PLA', nfc_uid: '04A1B2C3D4E5F6' }, 'GFL99');
+    expect(spoolRows(index, item)).toEqual([
+      { key: 'nfc_uid', label: 'NFC-Tag-UID', value: '04A1B2C3D4E5F6', derived: false },
+      { key: 'tray_info_idx', label: 'Bambu-Filament-ID', value: 'GFL99', derived: true },
+    ]);
+    expect(attributeRows(index, item).map((r) => r.key)).toEqual(['material']);
+  });
+
+  it('a filament ID set by hand is not derived; parts have no spool rows', () => {
+    const item = spool({ material: 'PLA', tray_info_idx: 'GFA00' }, 'GFA00');
+    expect(spoolRows(index, item)).toEqual([
+      { key: 'tray_info_idx', label: 'Bambu-Filament-ID', value: 'GFA00', derived: false },
+    ]);
+    expect(spoolRows(index, makeItem({ id: 21, name: 'Box' }))).toEqual([]);
+  });
+
+  it('never become chips on the card', () => {
+    const noSummary = buildCategoryIndex([], 'de');
+    const item = spool({ nfc_uid: '04A1B2C3D4E5F6', bambu_tray_uuid: 'A'.repeat(32), material: 'PLA' }, null);
+    expect(summaryChips(noSummary, item)).toEqual(['PLA']);
   });
 });

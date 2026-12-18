@@ -13,6 +13,7 @@ import { filamentName, numberAttribute } from '../../../shared/inventory/filamen
 import { parseNumber } from '../../../shared/inventory/format';
 import { formatRange, parseRangeInput } from '../../../shared/inventory/range';
 import { PRICE_MAX } from '../../../shared/inventory/price';
+import { FILAMENT_SPOOL_KEYS, normalizeSpoolFields } from '../../../shared/inventory/spoolFields';
 import { SPOOL_BRANDS, spoolsFor } from '../../../shared/inventory/spools';
 import type {
   AttributeValue,
@@ -306,7 +307,10 @@ function parseFieldValue(field: FieldDef, raw: string): { value?: AttributeValue
   }
 }
 
-/** Attributes from template fields and free rows. Errors by field: `fields.<key>` or `extras.<id>`. */
+/**
+ * Attributes from template fields and free rows. Errors by field: `fields.<key>` or `extras.<id>`. Spool fields come
+ * back in their stored form (as the server writes them) and only for filament.
+ */
 export function collectAttributes(
   index: CategoryIndex,
   state: ItemFormState,
@@ -333,9 +337,24 @@ export function collectAttributes(
       errors[`extras.${extra.id}`] = getT().itemForm.errors.attributeExists(key);
       continue;
     }
-    if (hasValue) attributes[key] = coerceAttributeValue(extra.value);
+    // A spool field typed as a free attribute stays text (a UID of digits only is no number).
+    if (hasValue) {
+      attributes[key] = FILAMENT_SPOOL_KEYS.includes(key)
+        ? extra.value.trim()
+        : coerceAttributeValue(extra.value);
+    }
   }
-  return { attributes, errors };
+
+  const spool = normalizeSpoolFields(state.item_type, attributes);
+  for (const issue of spool.issues) {
+    const message =
+      issue.code === 'filament_only'
+        ? getT().api.inventory.spoolFieldFilamentOnly(issue.key)
+        : getT().api.inventory.spoolFieldInvalid(issue.key);
+    const extra = state.extras.find((e) => normalizeAttributeKey(e.key) === issue.key);
+    errors[extra ? `extras.${extra.id}` : `fields.${issue.key}`] = message;
+  }
+  return { attributes: spool.attributes, errors };
 }
 
 function parseAmount(raw: string, required: boolean): { value: number | null; error?: string } {
@@ -431,7 +450,8 @@ export function fieldSuggestions(
 ): Record<string, string[]> {
   const result: Record<string, string[]> = {};
   for (const field of template?.fields ?? []) {
-    if (field.kind !== 'text') continue;
+    // Spool IDs belong to one spool each: other spools' values are no suggestions.
+    if (field.kind !== 'text' || FILAMENT_SPOOL_KEYS.includes(field.key)) continue;
     const values = new Map<string, string>();
     if (item_type === 'filament' && field.key === 'hersteller') {
       for (const brand of SPOOL_BRANDS) values.set(brand.toLowerCase(), brand);
