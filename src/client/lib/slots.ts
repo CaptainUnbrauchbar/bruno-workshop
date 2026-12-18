@@ -238,7 +238,8 @@ function collator(lang: Language): Intl.Collator {
 
 /**
  * The spools to offer for a slot: those that match the query, the slot's material first, then by name. For an
- * original Bambu spool only the spool with its spool ID (the bridge refuses every other).
+ * original Bambu spool only the spool with its spool ID (the bridge refuses every other); a spool with a Bambu spool
+ * ID only there or on the external holder (the AMS recognises it itself, so the bridge refuses it in another slot).
  */
 export function spoolChoices(
   spools: readonly BridgeSpool[],
@@ -251,7 +252,11 @@ export function spoolChoices(
   const placed = slotsBySpool(slots);
   const uuid = slot.reported?.tray_uuid ?? null;
   return spools
-    .filter((spool) => (slotMode(slot) === 'bambu' ? uuid !== null && spool.bambu_tray_uuid === uuid : true))
+    .filter((spool) =>
+      slotMode(slot) === 'bambu'
+        ? uuid !== null && spool.bambu_tray_uuid === uuid
+        : slot.external || spool.bambu_tray_uuid === null,
+    )
     .filter((spool) => spoolMatches(spool, query))
     .map((spool) => {
       const inSlot = placed.get(spool.id) ?? null;

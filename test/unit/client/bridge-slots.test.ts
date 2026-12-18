@@ -311,8 +311,9 @@ describe('the spool picker', () => {
       assignment: { spool_id: 7, source: 'manual', assigned_at: '2026-12-18T10:00:00Z', cali_idx: null },
     });
     const choices = spoolChoices(spools, here, [here, elsewhere], '', 'en');
-    expect(choices.map((c) => c.spool.id)).toEqual([3, 7, 2, 1]);
-    expect(choices.map((c) => c.sameMaterial)).toEqual([true, true, true, false]);
+    // The Bambu spool (3) is not offered for another AMS slot: the bridge refuses it there by hand.
+    expect(choices.map((c) => c.spool.id)).toEqual([7, 2, 1]);
+    expect(choices.map((c) => c.sameMaterial)).toEqual([true, true, false]);
     expect(choices.find((c) => c.spool.id === 7)?.current).toBe(true);
     expect(choices.find((c) => c.spool.id === 2)?.inSlot?.ams_id).toBe(1);
     expect(spoolChoices(spools, here, [here], 'red', 'en').map((c) => c.spool.id)).toEqual([2]);
@@ -322,6 +323,11 @@ describe('the spool picker', () => {
     expect(spoolChoices(spools, BAMBU, [BAMBU], '', 'en').map((c) => c.spool.id)).toEqual([3]);
     const other = { ...BAMBU, reported: { ...BAMBU.reported!, tray_uuid: 'F'.repeat(32) } };
     expect(spoolChoices(spools, other, [other], '', 'en')).toEqual([]);
+  });
+
+  it('offers a spool with a Bambu spool ID by hand only for the external holder', () => {
+    const external = slot({ ams_id: 255, tray_id: 254, external: true });
+    expect(spoolChoices(spools, external, [external], '', 'en').map((c) => c.spool.id)).toContain(3);
   });
 
   it('links spools without a Bambu spool ID first', () => {
