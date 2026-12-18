@@ -7,6 +7,7 @@ import { IMAGE_KEY_PATTERN } from './images';
 import {
   CATEGORY_NAME_MAX_LENGTH,
   INVENTORY_VALIDATION_PREFIX,
+  ITEM_PAGE_MAX,
   MAX_ATTRIBUTES,
   NAME_MAX_LENGTH,
 } from './limits';
@@ -149,6 +150,16 @@ export const ItemSchema = z
       description:
         'Estimated: `stock_level = low`. Counted: `min_quantity` set and `quantity <= min_quantity`.',
     }),
+    filament_id: z
+      .string()
+      .nullable()
+      .meta({
+        description:
+          'Filament: the Bambu filament ID to use (`tray_info_idx` of an AMS slot): `attributes.tray_info_idx` ' +
+          'when set, otherwise the default of `attributes.material` (e.g. `GFL99` for PLA). `null` for parts and ' +
+          'for a material without a default.',
+        example: 'GFL99',
+      }),
   })
   .meta({ id: 'Item' });
 export type Item = z.infer<typeof ItemSchema>;
@@ -251,8 +262,34 @@ export const ItemListQuerySchema = z.object({
     .optional()
     .meta({ description: 'Only directly at this location' }),
   low: z.enum(['1', '0', 'true', 'false']).optional().meta({ description: '`1` = only “running low”' }),
+  limit: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(ITEM_PAGE_MAX)
+    .optional()
+    .meta({
+      description: `Page size (at most ${ITEM_PAGE_MAX}). Without it: all matching items.`,
+    }),
+  offset: z.coerce
+    .number()
+    .int()
+    .min(0)
+    .optional()
+    .meta({ description: 'Items to skip, in the order of the list (name, then id). Default 0.' }),
 });
 export type ItemListQuery = z.infer<typeof ItemListQuerySchema>;
+
+export const SpoolLookupQuerySchema = z.object({
+  nfc_uid: z.string().max(100).optional().meta({
+    description: 'UID of the NFC tag; spaces, colons and dashes are ignored, case does not matter',
+    example: '04:A1:B2:C3:D4:E5:F6',
+  }),
+  bambu_tray_uuid: z.string().max(100).optional().meta({
+    description: 'Spool ID of an original Bambu spool as the AMS reports it (32 hex digits)',
+  }),
+});
+export type SpoolLookupQuery = z.infer<typeof SpoolLookupQuerySchema>;
 
 export const ItemListSchema = z.object({ items: z.array(ItemSchema) }).meta({ id: 'ItemList' });
 
@@ -519,7 +556,8 @@ export const InventoryImportSchema = z
     description:
       'Either the export of the former inventory app (`locations`, `categories`, `items` at the top level) or ' +
       'an export of this app (`inventory` with the same three lists). Derived fields (`path`, `depth`, ' +
-      '`item_count`, `child_count`, `location_path`, `is_low`) and everything else in the file are ignored.',
+      '`item_count`, `child_count`, `location_path`, `is_low`, `filament_id`) and everything else in the file are ' +
+      'ignored.',
   });
 export type InventoryImport = z.infer<typeof InventoryImportSchema>;
 

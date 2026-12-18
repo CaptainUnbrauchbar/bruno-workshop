@@ -168,6 +168,8 @@ export const en = {
           return `The field “${issue.key}” already exists`;
         case 'builtin_weight_field':
           return `“${issue.key}” is built into filament categories`;
+        case 'builtin_spool_field':
+          return `“${issue.key}” is a built-in spool field of filament`;
         case 'default_not_number':
           return 'The default must be a number';
         case 'default_not_range':
@@ -198,6 +200,29 @@ export const en = {
     weighOnlyFilament: 'Only filaments can be weighed. For parts, adjust the quantity.',
     tareMissing: 'No empty spool weight (leergewicht_g) is stored for this filament. Please add it first.',
     tareMissingShort: 'Empty spool weight missing',
+
+    // Spool fields (AP-32)
+    spoolFieldInvalid: (key: string): string => {
+      switch (key) {
+        case 'nfc_uid':
+          return 'The NFC tag UID must be 4, 7 or 10 bytes in hex (8, 14 or 20 hex digits), e.g. 04A1B2C3D4E5F6';
+        case 'bambu_tray_uuid':
+          return 'The Bambu spool ID must be 32 hex digits and not all zeros';
+        default:
+          return 'The Bambu filament ID must be 2 to 16 letters or digits, e.g. GFL99';
+      }
+    },
+    spoolFieldFilamentOnly: (key: string) => `“${key}” is a field of filament spools only`,
+    spoolIdTaken: (key: string, value: string, name: string, id: number) =>
+      `${key === 'nfc_uid' ? `The NFC tag ${value}` : `The Bambu spool ID ${value}`} already belongs to ` +
+      `“${name}” (#${id}).`,
+    spoolIdTakenShort: (name: string, id: number) => `Already belongs to “${name}” (#${id})`,
+    spoolIdTwiceInFile: (key: string, value: string, first: number, second: number) =>
+      `${key === 'nfc_uid' ? `The NFC tag ${value}` : `The Bambu spool ID ${value}`} belongs to item #${first} ` +
+      `and to item #${second} in the file; it may belong to one item only.`,
+    lookupNeedsOne: 'Give exactly one of nfc_uid and bambu_tray_uuid.',
+    spoolNotFound: (key: string, value: string) =>
+      `${key === 'nfc_uid' ? `No item has the NFC tag ${value}` : `No item has the Bambu spool ID ${value}`}.`,
 
     // Locations
     locationNotFound: (id: number) => `Location #${id} not found.`,

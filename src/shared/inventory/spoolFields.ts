@@ -1,0 +1,150 @@
+// Spool fields of filament items (AP-32): what the bridge at the printer needs to recognise a spool and to set up an
+// AMS slot for it. Stored in `attributes` like every other value; the rules live here, for the client and the Worker.
+//
+// nfc_uid          UID of the spool's own NFC tag (an NTAG sticker on a third-party spool, or one of the two tags
+//                  of an original Bambu spool). Unique across all items.
+// bambu_tray_uuid  Spool ID of an original Bambu spool as the AMS reports it (`tray_uuid`). Unique across all items.
+// tray_info_idx    Bambu filament ID (`GFL99` = generic PLA). Stored only when a person sets it; otherwise the item's
+//                  `filament_id` is derived from the material (`effectiveFilamentId`).
+//
+// The app neither reads nor writes tags: scanning and writing happen at the bridge's touch panel.
+
+import type { Attributes, ItemType } from './schemas';
+
+export const NFC_UID_KEY = 'nfc_uid';
+export const BAMBU_TRAY_UUID_KEY = 'bambu_tray_uuid';
+export const FILAMENT_ID_KEY = 'tray_info_idx';
+
+/** The spool fields every filament category has (fixed in the code, like the weight fields). */
+export const FILAMENT_SPOOL_KEYS: readonly string[] = [NFC_UID_KEY, BAMBU_TRAY_UUID_KEY, FILAMENT_ID_KEY];
+
+/** Spool fields no two items may share. */
+export const UNIQUE_SPOOL_KEYS = [NFC_UID_KEY, BAMBU_TRAY_UUID_KEY] as const;
+export type UniqueSpoolKey = (typeof UNIQUE_SPOOL_KEYS)[number];
+
+/** NFC UIDs come as 4 (single), 7 (double) or 10 (triple size) bytes; NTAG215 stickers have 7. */
+const NFC_UID_HEX_LENGTHS = [8, 14, 20];
+const TRAY_UUID_HEX_LENGTH = 32;
+/** Spaces, colons and dashes, as readers and apps print UIDs (`04:A1:B2…`, `04 A1 B2…`, `04-A1-B2…`). */
+const SEPARATORS = /[\s:-]+/g;
+const HEX = /^[0-9A-F]+$/;
+/**
+ * Bambu's own IDs look like `GFL99` or `GFA00`; filament presets of a person get IDs like `P4d64437`, so the case is
+ * kept as given.
+ */
+const FILAMENT_ID_PATTERN = /^[A-Za-z0-9]{2,16}$/;
+
+const hexDigits = (value: string): string => value.replace(SEPARATORS, '').toUpperCase();
+
+/** NFC UID in its stored form (`04A1B2C3D4E5F6`), or `null` when it is no UID. */
+export function normalizeNfcUid(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const hex = hexDigits(value);
+  return HEX.test(hex) && NFC_UID_HEX_LENGTHS.includes(hex.length) ? hex : null;
+}
+
+/** Bambu spool ID in its stored form (32 hex digits, upper case), or `null` when it is none. */
+export function normalizeTrayUuid(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const hex = hexDigits(value);
+  // The AMS reports all zeros for a slot without a Bambu spool.
+  return HEX.test(hex) && hex.length === TRAY_UUID_HEX_LENGTH && /[^0]/.test(hex) ? hex : null;
+}
+
+/** Bambu filament ID as stored (trimmed), or `null` when it cannot be one. */
+export function normalizeFilamentId(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const id = value.trim();
+  return FILAMENT_ID_PATTERN.test(id) ? id : null;
+}
+
+/**
+ * Default Bambu filament ID per material: the generic profile of the material. Keys are the material options of the
+ * built-in category “Filament” (migration 0005); change the table here, the rest follows.
+ *
+ * Source: the IDs are facts of Bambu Lab's filament catalogue, checked against `filaments.json` of the Home Assistant
+ * integration ha-bambulab (MIT licence, custom_components/bambu_lab/pybambu/filaments.json, 2026-12-18): GFL99
+ * Generic PLA, GFG99 Generic PETG, GFU99 Generic TPU, GFB99 Generic ABS, GFB98 Generic ASA, GFN99 Generic PA,
+ * GFC99 Generic PC. There is no generic matte profile (only Bambu's own PLA Matte GFA01 and PETG Matte GFG03), so a
+ * matte third-party filament gets the generic profile of its base material. TPU gets the generic TPU (soft TPU runs
+ * from the external spool), not “TPU for AMS” (GFU98); set that by hand for an AMS-capable TPU.
+ */
+export const DEFAULT_FILAMENT_IDS: Readonly<Record<string, string>> = {
+  PLA: 'GFL99',
+  'PLA Matte': 'GFL99',
+  PETG: 'GFG99',
+  'PETG Matte': 'GFG99',
+  TPU: 'GFU99',
+  ABS: 'GFB99',
+  ASA: 'GFB98',
+  PA: 'GFN99',
+  PC: 'GFC99',
+};
+
+const materialKey = (value: string): string => value.trim().replace(/\s+/g, ' ').toUpperCase();
+const DEFAULTS_BY_KEY = new Map(Object.entries(DEFAULT_FILAMENT_IDS).map(([m, id]) => [materialKey(m), id]));
+
+/**
+ * Default filament ID for a material, `null` when the table has none. Case and spacing do not matter; a material the
+ * table does not name falls back to its first word (“PLA Silk”, “PLA+”, “PETG-CF” → the generic PLA or PETG).
+ */
+export function defaultFilamentId(material: unknown): string | null {
+  if (typeof material !== 'string' || material.trim() === '') return null;
+  const key = materialKey(material);
+  const exact = DEFAULTS_BY_KEY.get(key);
+  if (exact) return exact;
+  const first = key.split(/[\s+\-/]/)[0] ?? '';
+  return DEFAULTS_BY_KEY.get(first) ?? null;
+}
+
+/** Filament ID the bridge uses for a filament: the one set by hand, otherwise the default of its material. */
+export function effectiveFilamentId(itemType: ItemType, attributes: Attributes): string | null {
+  if (itemType !== 'filament') return null;
+  return normalizeFilamentId(attributes[FILAMENT_ID_KEY]) ?? defaultFilamentId(attributes.material);
+}
+
+export type SpoolFieldIssueCode = 'invalid' | 'filament_only';
+
+export interface SpoolFieldIssue {
+  key: string;
+  code: SpoolFieldIssueCode;
+}
+
+const NORMALIZERS: Record<string, (value: unknown) => string | null> = {
+  [NFC_UID_KEY]: normalizeNfcUid,
+  [BAMBU_TRAY_UUID_KEY]: normalizeTrayUuid,
+  [FILAMENT_ID_KEY]: normalizeFilamentId,
+};
+
+/**
+ * Brings the spool fields into their stored form. An empty value removes the key (an empty text would collide in the
+ * unique index). Parts cannot carry spool fields; an invalid value is an issue, and the attributes come back with it
+ * unchanged. Returns the same object when nothing changes.
+ */
+export function normalizeSpoolFields(
+  itemType: ItemType,
+  attributes: Attributes,
+): { attributes: Attributes; issues: SpoolFieldIssue[] } {
+  const issues: SpoolFieldIssue[] = [];
+  let result = attributes;
+  for (const key of FILAMENT_SPOOL_KEYS) {
+    if (!(key in attributes)) continue;
+    const value = attributes[key];
+    if (typeof value === 'string' && value.trim() === '') {
+      if (result === attributes) result = { ...attributes };
+      delete result[key];
+      continue;
+    }
+    if (itemType !== 'filament') {
+      issues.push({ key, code: 'filament_only' });
+      continue;
+    }
+    const normalized = NORMALIZERS[key]?.(value) ?? null;
+    if (normalized === null) issues.push({ key, code: 'invalid' });
+    else if (normalized !== value) {
+      if (result === attributes) result = { ...attributes };
+      result[key] = normalized;
+    }
+  }
+  return { attributes: result, issues };
+}

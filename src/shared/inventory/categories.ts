@@ -5,6 +5,7 @@
 import type { Language } from '../i18n/core';
 import { parseRange } from './range';
 import type { CategoryTemplate, FieldDef, ItemType } from './schemas';
+import { BAMBU_TRAY_UUID_KEY, FILAMENT_ID_KEY, FILAMENT_SPOOL_KEYS, NFC_UID_KEY } from './spoolFields';
 
 // “Sonstiges” is a value in D1 and in the API (agents send it like that); only its display is translated.
 export const DEFAULT_CATEGORY = 'Sonstiges';
@@ -44,6 +45,31 @@ export function filamentWeightFields(lang: Language): readonly FieldDef[] {
   return fields;
 }
 
+const FILAMENT_SPOOL_LABELS: Record<Language, [nfc: string, tray: string, filamentId: string]> = {
+  en: ['NFC tag UID', 'Bambu spool ID', 'Bambu filament ID'],
+  de: ['NFC-Tag-UID', 'Bambu-Spulen-ID', 'Bambu-Filament-ID'],
+};
+
+const spoolFieldsCache = new Map<Language, readonly FieldDef[]>();
+
+/** Fixed spool fields of every filament category (rules in `spoolFields.ts`), labels in the language. */
+export function filamentSpoolFields(lang: Language): readonly FieldDef[] {
+  let fields = spoolFieldsCache.get(lang);
+  if (!fields) {
+    const [nfc, tray, filamentId] = FILAMENT_SPOOL_LABELS[lang];
+    fields = [
+      { key: NFC_UID_KEY, label: nfc, kind: 'text' },
+      { key: BAMBU_TRAY_UUID_KEY, label: tray, kind: 'text' },
+      { key: FILAMENT_ID_KEY, label: filamentId, kind: 'text' },
+    ];
+    spoolFieldsCache.set(lang, fields);
+  }
+  return fields;
+}
+
+/** All fields fixed in the code for filament: the weights and the spool fields. */
+export const FILAMENT_BUILTIN_KEYS: readonly string[] = [...FILAMENT_WEIGHT_KEYS, ...FILAMENT_SPOOL_KEYS];
+
 const HEX_PATTERN = /^#[0-9a-f]{6}$/i;
 
 function nameKey(name: string): string {
@@ -66,22 +92,25 @@ export interface CategoryIndex {
   find(name: string): CategoryTemplate | undefined;
   /** Field definition for a key from any category (the first wins), e.g. for free attributes. */
   knownField(key: string): FieldDef | undefined;
-  /** Filament category with the fixed weight fields in the language of the index (its own fields first). */
+  /**
+   * Filament category with the fixed weight and spool fields in the language of the index (its own fields first,
+   * then the weights, then the spool fields).
+   */
   withWeightFields(category: CategoryTemplate): CategoryTemplate;
 }
 
-/** `lang` only decides the labels of the fixed filament weight fields. */
+/** `lang` only decides the labels of the fixed filament weight and spool fields. */
 export function buildCategoryIndex(categories: readonly CategoryTemplate[], lang: Language): CategoryIndex {
-  const weightFields = filamentWeightFields(lang);
+  const builtinFields = [...filamentWeightFields(lang), ...filamentSpoolFields(lang)];
   const byName = new Map<string, CategoryTemplate>();
   const fields = new Map<string, FieldDef>();
   for (const category of categories) {
     byName.set(nameKey(category.name), category);
     for (const field of category.fields) {
-      if (!fields.has(field.key) && !FILAMENT_WEIGHT_KEYS.includes(field.key)) fields.set(field.key, field);
+      if (!fields.has(field.key) && !FILAMENT_BUILTIN_KEYS.includes(field.key)) fields.set(field.key, field);
     }
   }
-  for (const field of weightFields) fields.set(field.key, field);
+  for (const field of builtinFields) fields.set(field.key, field);
 
   // Same input → same object, so that React dependencies stay stable.
   const withWeightsCache = new WeakMap<CategoryTemplate, CategoryTemplate>();
@@ -92,8 +121,8 @@ export function buildCategoryIndex(categories: readonly CategoryTemplate[], lang
     withWeightFields(category) {
       let result = withWeightsCache.get(category);
       if (!result) {
-        const own = category.fields.filter((f) => !FILAMENT_WEIGHT_KEYS.includes(f.key));
-        result = { ...category, unit: 'g', estimate: false, fields: [...own, ...weightFields] };
+        const own = category.fields.filter((f) => !FILAMENT_BUILTIN_KEYS.includes(f.key));
+        result = { ...category, unit: 'g', estimate: false, fields: [...own, ...builtinFields] };
         withWeightsCache.set(category, result);
       }
       return result;
@@ -112,7 +141,7 @@ const FALLBACK_FILAMENT: CategoryTemplate = {
 
 /**
  * Category template for an item. Parts: the category, if it is a part category.
- * Filament: its own filament category, otherwise “Filament” – always with the weight fields.
+ * Filament: its own filament category, otherwise “Filament” – always with the weight and spool fields.
  */
 export function templateForItem(
   index: CategoryIndex,
@@ -138,6 +167,7 @@ export function defaultUnit(
 export type CategoryIssueCode =
   | 'duplicate_field'
   | 'builtin_weight_field'
+  | 'builtin_spool_field'
   | 'default_not_number'
   | 'default_not_range'
   | 'default_not_color'
@@ -169,6 +199,10 @@ export function categoryIssues(
     keys.add(field.key);
     if (itemType === 'filament' && FILAMENT_WEIGHT_KEYS.includes(field.key)) {
       issues.push({ path: `fields.${i}.key`, code: 'builtin_weight_field', key: field.key });
+    }
+    // Spool fields belong to filament only, so a part category cannot have them either.
+    if (FILAMENT_SPOOL_KEYS.includes(field.key)) {
+      issues.push({ path: `fields.${i}.key`, code: 'builtin_spool_field', key: field.key });
     }
     const value = field.default;
     if (value === undefined) return;

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  FILAMENT_BUILTIN_KEYS,
   FILAMENT_WEIGHT_KEYS,
   buildCategoryIndex,
   categoryIssues,
@@ -13,6 +14,7 @@ import {
   FieldDefSchema,
   type CategoryTemplate,
 } from '../../../src/shared/inventory/schemas';
+import { FILAMENT_SPOOL_KEYS } from '../../../src/shared/inventory/spoolFields';
 import { SPOOL_BRANDS, SPOOL_WEIGHTS, spoolsFor } from '../../../src/shared/inventory/spools';
 import { CATEGORIES, categoryIndex } from './fixtures';
 
@@ -51,11 +53,11 @@ describe('templateForItem', () => {
     expect(templateForItem(categoryIndex, 'part', 'Eigene')).toBeUndefined();
   });
 
-  it('filament: always with the fixed weight fields, otherwise the category "Filament"', () => {
+  it('filament: always with the fixed weight and spool fields, otherwise the category "Filament"', () => {
     const template = templateForItem(categoryIndex, 'filament', 'Schrauben');
     expect(template?.name).toBe('Filament');
     const keys = template?.fields.map((f) => f.key) ?? [];
-    expect(keys.slice(-3)).toEqual([...FILAMENT_WEIGHT_KEYS]);
+    expect(keys.slice(-6)).toEqual([...FILAMENT_WEIGHT_KEYS, ...FILAMENT_SPOOL_KEYS]);
     expect(keys).toContain('hersteller');
     // Stable: same input, same object.
     expect(templateForItem(categoryIndex, 'filament', 'Filament')).toBe(template);
@@ -73,10 +75,10 @@ describe('templateForItem', () => {
     const index = buildCategoryIndex([resin], 'de');
     expect(templateForItem(index, 'filament', 'proben')?.fields.map((f) => f.key)).toEqual([
       'hersteller',
-      ...FILAMENT_WEIGHT_KEYS,
+      ...FILAMENT_BUILTIN_KEYS,
     ]);
     expect(templateForItem(index, 'filament', 'Unbekannt')?.fields.map((f) => f.key)).toEqual([
-      ...FILAMENT_WEIGHT_KEYS,
+      ...FILAMENT_BUILTIN_KEYS,
     ]);
   });
 });
@@ -92,15 +94,35 @@ describe('defaultUnit', () => {
   });
 });
 
-describe('weight fields', () => {
+describe('weight and spool fields', () => {
   it('label in the language of the index, keys fixed', () => {
     const en = buildCategoryIndex([], 'en');
     expect(templateForItem(en, 'filament', 'Filament')?.fields.map((f) => f.label)).toEqual([
       'Nominal weight (full spool)',
       'Empty spool weight',
       'Gross weight (weighed)',
+      'NFC tag UID',
+      'Bambu spool ID',
+      'Bambu filament ID',
     ]);
     expect(categoryIndex.knownField('leergewicht_g')?.label).toBe('Leergewicht Spule');
+    expect(categoryIndex.knownField('nfc_uid')?.label).toBe('NFC-Tag-UID');
+    expect(categoryIndex.knownField('tray_info_idx')?.kind).toBe('text');
+  });
+
+  it('a category field of its own with a spool key gives way to the built-in one', () => {
+    const own: CategoryTemplate = {
+      name: 'Proben',
+      item_type: 'filament',
+      unit: 'g',
+      estimate: false,
+      fields: [{ key: 'nfc_uid', label: 'Eigene UID', kind: 'number' }],
+      summary: [],
+    };
+    const index = buildCategoryIndex([own], 'en');
+    const fields = templateForItem(index, 'filament', 'Proben')?.fields ?? [];
+    expect(fields.map((f) => f.key)).toEqual([...FILAMENT_BUILTIN_KEYS]);
+    expect(index.knownField('nfc_uid')?.label).toBe('NFC tag UID');
   });
 });
 
@@ -131,6 +153,19 @@ describe('categoryIssues', () => {
       'fields.3.default',
       'fields.4.default',
     ]);
+  });
+
+  it('reserves the spool keys in every category, filament or part', () => {
+    const fields = [
+      { key: 'nfc_uid', label: 'UID', kind: 'text' as const },
+      { key: 'tray_info_idx', label: 'ID', kind: 'text' as const },
+    ];
+    for (const type of ['filament', 'part'] as const) {
+      expect(categoryIssues(type, fields, [])).toEqual([
+        { path: 'fields.0.key', code: 'builtin_spool_field', key: 'nfc_uid' },
+        { path: 'fields.1.key', code: 'builtin_spool_field', key: 'tray_info_idx' },
+      ]);
+    }
   });
 
   it('checks the chips on the card', () => {

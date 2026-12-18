@@ -20,6 +20,7 @@ export function makeItem(overrides: Partial<Item> & Pick<Item, 'id' | 'name'>): 
     updated_at: '2026-12-01T10:00:00Z',
     location_path: null,
     is_low: false,
+    filament_id: null,
     ...overrides,
   };
 }

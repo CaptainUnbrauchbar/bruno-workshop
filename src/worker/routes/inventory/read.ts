@@ -49,6 +49,8 @@ app.openapi(
       category: query.category,
       locationId: query.location_id,
       lowOnly: query.low === '1' || query.low === 'true',
+      limit: query.limit,
+      offset: query.offset,
     });
     return c.json({ items }, 200);
   },
