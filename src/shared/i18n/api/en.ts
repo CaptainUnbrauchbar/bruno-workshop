@@ -70,6 +70,7 @@ export const en = {
     token_name_empty: 'Please enter a name',
     token_name_too_long: 'Name is too long (max. 60 characters)',
     language_invalid: 'Unknown language',
+    push_preferences_empty: 'Name at least one switch to change',
   },
 
   errors: {
@@ -151,6 +152,7 @@ export const en = {
       'Every event and every booking needs an id (a UUID): `id`, or the header Idempotency-Key for a single one.',
     bridgeBodyTooLarge: (maxBytes: number) =>
       `The body is larger than ${formatBytes(maxBytes, 'en')}. Send fewer events or bookings in one call.`,
+    pushEventAdminOnly: (events: string) => `Only admins have these notifications: ${events}.`,
 
     // Inventory
     photoNotFound: 'Photo was not found.',
@@ -319,6 +321,23 @@ export const en = {
     comment: (name: string, title: string) => `${name} on “${title}”`,
     testTitle: 'Notifications are working',
     testBody: 'This is how you find out when something happens with your print jobs.',
+    /** What the printer reports through the bridge (AP-40), for admins. */
+    machine: {
+      finishedTitle: 'Print finished – clear the plate',
+      finishedNothing: 'The plate has to be cleared before the next print.',
+      pausedTitle: {
+        filament_runout: 'Print paused: the filament ran out',
+        filament_change: 'Print paused for a filament change',
+        error: 'Print paused by an error',
+        unknown: 'Print paused',
+      },
+      pausedWaiting: 'The printer waits for you.',
+      printError: (code: string) => `Error ${code}.`,
+      hmsTitle: 'Printer error',
+      hmsNoText: 'The printer view shows what it means.',
+      request: (title: string) => `“${title}”`,
+      file: (name: string, plate: number) => (plate > 1 ? `${name}, plate ${plate}` : name),
+    },
   },
 };
 

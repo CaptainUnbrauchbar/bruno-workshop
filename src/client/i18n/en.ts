@@ -251,7 +251,7 @@ const push = {
     on: 'On for this device: status changes and new messages.',
   },
   checking: 'Checking …',
-  adminToo: ' As an admin, also for new jobs.',
+  adminToo: ' As an admin, also for new jobs and what the printer reports.',
   switchLabel: 'Notifications on this device',
   testSent: 'Test message sent.',
   testFailed: 'No message delivered. Switch notifications off and on again.',
@@ -263,6 +263,34 @@ const push = {
   bannerText: 'When your job prints, is done or someone writes.',
   enable: 'Switch on',
   hideHint: 'Hide hint',
+  /** A switch per kind of notification (AP-40); they apply on all devices of the person. */
+  events: {
+    title: 'What you hear about',
+    hint: 'On all your devices.',
+    /** What has no switch: it always comes while notifications are on. */
+    always: {
+      admin: 'New jobs and messages always come: they have no switch.',
+      user: 'Messages on your jobs always come: they have no switch.',
+    },
+    groups: { owner: 'Your jobs', admin: 'The printer' },
+    label: {
+      request_printing: 'Your job is being printed',
+      request_done: 'Your job is done',
+      request_other: 'Other changes to your jobs',
+      print_finished: 'Print finished',
+      print_paused: 'Paused by the printer',
+      hms_error: 'Printer error',
+    },
+    detail: {
+      request_printing: null,
+      request_done: null,
+      request_other: 'Back in the queue, rejected, picked up',
+      print_finished: 'Clear the plate for the next print',
+      print_paused: 'The filament ran out, a filament change, an error',
+      hms_error: 'An error the printer reports (HMS)',
+    },
+    loadFailed: 'The switches could not be loaded.',
+  },
 };
 
 const tokens = {
