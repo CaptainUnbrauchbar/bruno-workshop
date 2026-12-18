@@ -31,8 +31,8 @@ Two ways:
   place can therefore move back.
 - **Bridge token** (for the printer bridge, admins only): made in the same place, with the kind “Printer bridge”
   (`POST /api/tokens` with `"kind": "bridge"`). It looks like any token (`pq_…`) and reaches only
-  `/api/bridge/…` and the inventory calls the bridge makes for its spools; everything else answers 403
-  ([Printer bridge](#printer-bridge-apibridge)).
+  `/api/bridge/…` and, of the inventory, the filament spools: read them, create one, write the tag fields of
+  one. Everything else answers 403 ([Printer bridge](#printer-bridge-apibridge)).
 - **Session cookie** (as the browser does): `POST /api/auth/login` with name and PIN. Writing requests then also
   need an `Origin` header of the app (CSRF protection).
 
@@ -696,10 +696,24 @@ the app's side. Below, a **request** is a job of this app (a friend's wish) and 
 the printer, known here by the bridge's id.
 
 **Who may call:** a bridge token, or the API token of an admin (the token a bridge had before bridge tokens
-existed). Everybody else gets 403, also a signed-in browser. **A bridge token reaches nothing else** except the
-inventory calls the bridge makes for its copy of the spools: `GET` and `POST /api/admin/inventory/items`, `GET`
-and `PATCH /api/admin/inventory/items/:id` (and `PATCH …/items/:id/spool-fields`). It stops working when the
-admin who made it is deactivated or no longer an admin, and `GET /api/auth/me` does not know it.
+existed). Everybody else gets 403, also a signed-in browser. A bridge token stops working when the admin who
+made it is deactivated or no longer an admin, and `GET /api/auth/me` does not know it.
+
+**What a bridge token reaches** – `/api/bridge/…` and these five calls for the bridge's copy of the filament
+spools; every other route of the app answers 403 (`src/worker/lib/bridgeScope.ts`):
+
+| Call | With a bridge token |
+| --- | --- |
+| `GET /api/admin/inventory/items?type=filament` | The list of spools. `type=filament` must be there: 403 without it or with another kind |
+| `GET /api/admin/inventory/items/:id` | A spool. A part or a tool: 404, as if it did not exist |
+| `POST /api/admin/inventory/items` | A new spool: `"item_type": "filament"` must be there, 403 otherwise |
+| `PATCH /api/admin/inventory/items/:id/spool-fields` | The tag fields of a spool (`nfc_uid`, `bambu_tray_uuid`, `tray_info_idx`); 404 for a part or a tool |
+| `PATCH /api/admin/inventory/items/:id` | Only `{ "attributes": { … } }` (any other field: 403), and of the attributes **only the tag fields are written**, exactly as by `spool-fields`. Every other attribute sent is dropped without an error. 404 for a part or a tool |
+
+The last call is there because the bridge still links a spool by sending back all the attributes it read; that
+copy may be old (a booking has changed the weight since), so nothing but the tag fields is taken from it. It goes
+once the bridge links through `spool-fields`. A bridge token cannot change a quantity, a weight, a name, a price,
+a location or the kind of an item, cannot delete anything, and reads no part, tool, location or category.
 
 **Limits** (the app runs on the Workers Free plan): 5 events or 10 bookings a call, bodies up to 64 KiB (413
 above), one progress snapshot per request every 30 seconds.
@@ -758,18 +772,39 @@ curl "${B[@]}" -H "$J" $BASE/api/bridge/events -d '{ "events": [ {
 
 Every event has `id` (see above), `type`, `occurred_at` (ISO 8601 UTC; the time on the machine), and per type
 `job` (`id`, `request_id`, `filename`, `plate`), `data` and `expires_at`. Events are applied in the order of the
-array.
+array. Fields the app does not know are dropped, never refused.
 
-**Job events** – `job` with a `request_id` is required, `expires_at` must be left out or `null`:
+**Job events** – `job` with a `request_id` is required. A job event never expires: an `expires_at` sent with one
+is ignored, whatever it says. `data` of `job_started` may be left out or `null`.
 
 | `type` | `data` | The request becomes |
 | --- | --- | --- |
 | `job_started` | `estimated_seconds`? | `printing` |
 | `job_completed` | `open_jobs`, `print_seconds`?, `energy`? | `done` when `open_jobs` is 0, otherwise `printing` |
-| `job_failed` | `open_jobs`, `reason`, `printed_share`?, `print_seconds`?, `energy`? | back to `queued` |
-| `job_cancelled` | `open_jobs`, `printed_share`?, `print_seconds`?, `energy`? | back to `queued` |
+| `job_failed` | `open_jobs`, `reason`, `printed_share`?, `print_seconds`?, `energy`? | back to `queued` – only if the app saw this job start |
+| `job_cancelled` | `open_jobs`, `printed_share`?, `print_seconds`?, `energy`? | back to `queued` – only if the app saw this job start |
 | `job_outcome` | `outcome`: `good` \| `bad` | `bad`: back to `queued`; `good`: unchanged |
 | `job_removed` | `open_jobs` | when it is `printing` and `open_jobs` is 0: `done` if a machine job of it completed, otherwise `queued` |
+
+Three rules stand above the table:
+
+1. **Closed requests never change:** `picked_up` and `rejected` (`ignored`, `request_closed`).
+2. **A person decides last:** an event whose `occurred_at` is older than the last status change a person made on
+   the request is stored and answered `ignored` with the reason `superseded`. It changes no status, writes no
+   line and sends no push; what it says about the machine job (`machine.jobs`, the end of its progress) is kept.
+   So events that arrive late – the app was unreachable, a print ran, somebody set the request by hand – do not
+   redo what that person decided. An event from the same second or later runs its rule on the status it finds.
+   A status change by a person is a status line of the history that no event wrote (`job_events.bridge_event_id`
+   is `NULL`; the lines the app writes for an event carry that event's id). A message without a status change
+   does not count.
+3. **`done` is held back while a plate is missing:** when the table says `done`, the request goes back to
+   `queued` instead (with the line “Not complete yet: a part that failed still has to be printed again.”) as long
+   as a machine job of it that printed gave no good part – it failed or was cancelled after its start, or was
+   called `bad` – and no machine job of the same `filename` and `plate` has completed since. The job that
+   completes now counts as the reprint of its own file and plate; the same job started again clears its own
+   failure. A person who sets the status by hand after the failure has decided: older failures hold nothing back
+   any more. **Limit:** the app knows a reprint only by the same file name and plate – a part printed again from
+   a newly sliced file with another name leaves the request `queued` until a person sets it to `done`.
 
 - `open_jobs` (integer ≥ 0): how many **other** machine jobs of the same request are still queued or running in
   the bridge. **The bridge says with it whether a request is complete;** the app never counts jobs itself, since
@@ -778,14 +813,18 @@ array.
 - `energy`: `null`, or `{ "wh", "cost_eur"?, "eur_per_kwh"? }` (the smart plug, AP-44). `reason`: the bridge's
   failure reason (`print_failed`, `start_timeout`, …), kept as it is. `printed_share`: 0 to 1.
 - Back to `queued` means: to the front of the queue, `started_at` and `finished_at` cleared, and a line in the
-  history in the language of the owner (“The print failed.”). A request that is still `queued` (its job never
-  printed) is left alone. Whether a failed job re-queues a request at all is one switch: `FAILED_JOB_POLICY` in
-  `src/shared/bridgeRules.ts`.
-- Requests that are `picked_up` or `rejected` never change. An admin can set any status by hand at any time; the
-  next event applies its rule to the status it finds.
+  history in the language of the owner (“The print failed.”). A request that is `queued` anyway is left alone.
+  Whether a failed job re-queues a request at all is one switch: `FAILED_JOB_POLICY` in
+  `src/shared/bridgeRules.ts` (`keep`: the status stays and only the line is written; a missing plate then keeps
+  the request `printing`).
+- **A machine job that never printed takes nothing back:** a `job_failed` or `job_cancelled` of a job the app got
+  no `job_started` for (the upload or the start failed, it was cancelled in the bridge's queue) is recorded and
+  leaves the request as it is – also one that is `done` or `printing` because of another plate.
 - `started_at` / `finished_at` take `occurred_at`, never a time ahead of the app's clock.
 - An event that ends a machine job (`job_completed`, `job_failed`, `job_cancelled`) also ends its stored
-  progress.
+  progress. A `job_started` clears the progress captured before it: that of another machine job, and the end of
+  an earlier run of the same job id (a job run again, or a bridge that counts its jobs anew after it lost its
+  database).
 - The app marks a request `done` without touching the inventory: only bookings deduct.
 
 **Notices** – stored for the push messages per event (AP-40), no effect yet. `expires_at` is required; `job` may
@@ -801,9 +840,9 @@ be missing or `null`:
 
 | `result` | Meaning |
 | --- | --- |
-| `applied` | A job event ran its rule; `request` has the status afterwards and whether this event changed it |
+| `applied` | A job event ran its rule; `request` has the status afterwards and whether this event changed it. A repeat gets the same `request` as the first time, `changed` included |
 | `recorded` | A notice was stored |
-| `ignored` | No effect; `reason`: `request_not_found`, `request_not_3d` (a paper job) or `request_closed` |
+| `ignored` | No effect on the request; `reason`: `request_not_found`, `request_not_3d` (a paper job), `request_closed` or `superseded` (a person set the status after the event happened) |
 | `expired` | It arrived after its `expires_at`; not stored |
 | `unsupported` | This app does not know the `type`; not stored (a newer bridge may send more types) |
 
@@ -871,7 +910,8 @@ temperatures, no AMS. The app keeps one snapshot per request and shows it as `ma
 
 - A snapshot whose `captured_at` is older than the stored one is not stored: `{"stored":false,"reason":"older"}`.
 - After the end of a machine job was stored, a snapshot that says the same job is still running is not stored
-  either (`"reason":"ended"`); a snapshot of another machine job is.
+  either (`"reason":"ended"`); a snapshot of another machine job is, and so is one of the same job id once its
+  `job_started` has arrived (it clears the stored end).
 - 404 when the request does not exist or is a paper job.
 - It may arrive before the `job_started` of its machine job; it is stored whatever the status of the request.
 

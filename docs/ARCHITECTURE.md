@@ -150,8 +150,10 @@ they need it. Read the section of the area you change; keep it current in the sa
   bridge. Only an admin makes a bridge token (More › For scripts and AI agents, the choice “Printer bridge”;
   `POST /api/tokens { kind }`); it is deleted when that person stops being an admin and refused all the same
   (`findApiToken`). `requireAuth` refuses it on every call that `bridgeTokenAllows` (`lib/bridgeScope.ts`) does
-  not list – before any route runs, so a new route is closed to it until listed – and `GET /api/auth/me` does not
-  know it (`findApiTokenUser` answers personal tokens only). See “Intake for the bridge”.
+  not list – before any route runs, so a new route is closed to it until listed – the middleware
+  `bridgeInventoryScope` narrows the listed inventory calls to filament and its tag fields, and
+  `GET /api/auth/me` does not know it (`findApiTokenUser` answers personal tokens only). See “Intake for the
+  bridge”.
 - **First admin:** `npm run user:create -- --name "…" --admin [--remote]` (`scripts/create-user.ts`, runs
   directly with Node through type stripping and uses `src/worker/lib/pin.ts`). If the name exists already, it
   sets PIN and role anew, activates the account, signs out its devices and lifts a sign-in lock (emergency
@@ -517,9 +519,17 @@ they need it. Read the section of the area you change; keep it current in the sa
   rule in the zod-free `shared/bridgeRules.ts`.
   - **Access:** `app.use('/api/bridge/*', requireBridge, bodyLimit(64 KiB))`: a bridge token, or the personal
     token of an admin (the token a bridge had before bridge tokens existed keeps working); never a session. A
-    bridge token reaches besides only the inventory calls the bridge makes (`lib/bridgeScope.ts`: list, create,
-    read and patch an item, and the spool-fields patch). `test/api/bridge/scope.test.ts` calls every route of
-    the OpenAPI document with a bridge token and expects 403 on all others.
+    bridge token reaches besides only the inventory calls the bridge makes, in two steps (`lib/bridgeScope.ts`):
+    `bridgeTokenAllows` lists five calls (list, create and read an item, patch an item, patch its spool fields)
+    and `requireAuth` refuses the rest; the middleware `bridgeInventoryScope` (on `/api/admin/inventory/items`
+    and below, active for a bridge token only) then allows **filament only** – the list needs `type=filament`,
+    a new item `item_type: filament`, a part or a tool is a 404 – and turns the general `PATCH` of an item into
+    the key-only write: the body may hold nothing but `attributes`, and of those only the spool fields are
+    written (`setSpoolFields`), because the bridge still links a spool by sending back all the attributes it
+    read, which may be old by then. That call goes once the bridge links through `spool-fields`.
+    `test/api/bridge/scope.test.ts` calls every route of the OpenAPI document with a bridge token and expects
+    403 on all others, and lists by hand the routes that document leaves out (the downloads and the document
+    itself).
   - **Exactly once:** every event and booking has a UUID made by the bridge (`id` in the body, or the header
     `Idempotency-Key` for a call with one item, as the bridge's outbox sends it). The first statement of an
     item's D1 batch is a plain `INSERT` by that id (`bridge_events`, `bridge_bookings`): a second one fails and
@@ -535,21 +545,47 @@ they need it. Read the section of the area you change; keep it current in the sa
   - **Events** (`POST /api/bridge/events`, up to 5, applied in order): the body is checked in two steps – what
     every event has (`BridgeEventSchema`), then the fields of its type (`TypedBridgeEventSchema`); a type this
     app does not know is answered `unsupported` (a newer bridge must be able to talk to an older app), a known
-    type that does not fit refuses the call before anything is applied. **What a job event does to its request
-    is one pure function, `decideRequest` (`shared/bridgeRules.ts`, unit-tested row by row):** `job_started` →
-    `printing`; `job_completed` → `done` when `open_jobs` is 0, otherwise `printing`; `job_failed`,
-    `job_cancelled` and `job_outcome` `bad` → the failed-job rule; `job_removed` completes or re-queues a
-    `printing` request whose last open job is gone; `picked_up` and `rejected` never change. **Who says that a
-    request is complete: the bridge, with `open_jobs`** (the other jobs of the request it still holds) – the app
-    never counts jobs to decide, since a job that has not started is invisible to it. **The failed-job rule is
-    the constant `FAILED_JOB_POLICY`**, the one place to change it: `requeue` (back to `queued` at the front of
-    the queue, with a line in the history in the owner's language from the API catalog `bridge.history`) or
-    `keep` (only the line). The batch of an applied event: the inbox row, the machine job (`bridge_jobs`), the
-    end of its progress, the status with its times (only while the request still has the status the decision was
-    made for, so an admin's change in the same moment wins), the history line by nobody (`user_id` NULL), and
-    a read of the status for the answer. The status push goes out once per request and call, for the status the
-    request has in the end (`notifyStatus` with `actor` `null`). Notices (`print_finished`, `print_paused`,
-    `hms_error`) are only stored: the push per event is AP-40.
+    type that does not fit refuses the call before anything is applied. Only what cannot be understood is
+    refused, because the bridge parks a refused entry for good: unknown fields are dropped, a job event never
+    expires (an `expires_at` sent with one is ignored), an empty `data` may be `null`. **What a job event does to
+    its request is one pure function, `decideRequest` (`shared/bridgeRules.ts`, unit-tested row by row):**
+    `job_started` → `printing`; `job_completed` → `done` when `open_jobs` is 0, otherwise `printing`;
+    `job_failed`, `job_cancelled` and `job_outcome` `bad` → the failed-job rule; `job_removed` completes or
+    re-queues a `printing` request whose last open job is gone; `picked_up` and `rejected` never change. **Who
+    says that a request is complete: the bridge, with `open_jobs`** (the other jobs of the request it still
+    holds) – the app never counts jobs to decide that, since a job that has not started is invisible to it.
+    **The failed-job rule is the constant `FAILED_JOB_POLICY`**, the one place to change it: `requeue` (back to
+    `queued` at the front of the queue, with a line in the history in the owner's language from the API catalog
+    `bridge.history`) or `keep` (only the line). Three things the function gets from the app's own record
+    (`RequestContext`, read with the request in one statement, `REQUEST_SQL` in `services/bridge/events.ts`):
+    - **`setByHandSince` – a person decides last.** An event whose `occurred_at` is older than the last status
+      change a person made is stored as `ignored` with the reason `superseded`: no status, no line, no push
+      (events that arrive late after an outage must not redo what somebody set by hand since). **How a person's
+      change is told from an event's:** a status line of the history that an event wrote carries that event's id
+      in `job_events.bridge_event_id` (`historyStatement`); every other status line – `adminUpdateJob`, the one
+      place where a person changes a status – has `NULL` there. The author (`user_id`) would not do: it is also
+      `NULL` once the person's account is deleted.
+    - **`sawStart` – a job that never printed takes nothing back.** `job_failed` and `job_cancelled` re-queue
+      only when the app got a `job_started` for that machine job (`bridge_jobs.started_at`); a failed upload or
+      start, or a job cancelled in the bridge's queue, leaves also a `done` or `printing` request as it is.
+    - **`plateMissing` – `done` is held back.** When the rule says `done` while a machine job of the request that
+      printed gave no good part (failed or cancelled after its start, or called `bad`) and no job of the same
+      `filename` and `plate` has completed since, the request goes back to `queued` with the line
+      `plate_missing` (`keep`: it stays `printing`). The job that completes now is the reprint of its own file
+      and plate; a status a person set after the failure clears it (they decided). Known limit: a reprint from
+      a newly sliced file with another name is not recognised – the request then waits for a person.
+
+    The batch of an applied event: the inbox row, what the event says about the machine (`machineStatements`:
+    the machine job in `bridge_jobs`, the end of its progress, and at a start the removal of the progress
+    captured before it – another job's, or the end of an earlier run of the same job id, which would otherwise
+    refuse every snapshot of the new print), the status with its times (only while the request still has the
+    status the decision was made for, so an admin's change in the same moment wins; the inbox row is then set to
+    “changed nothing”, so a repeat is told the same as the first call), the history line by nobody (`user_id`
+    NULL, `bridge_event_id` the event), and a read of the status for the answer. A superseded event still writes
+    the inbox row and the machine statements. A repeat is answered from the inbox row, with the `request` and
+    `changed` of the first time. The status push goes out once per request and call, for the status the request
+    has in the end (`notifyStatus` with `actor` `null`). Notices (`print_finished`, `print_paused`, `hms_error`)
+    are only stored: the push per event is AP-40.
   - **Bookings** (`POST /api/bridge/bookings`, up to 10): only the bridge deducts filament. One batch per booking:
     the booking row (its status decided in SQL: `booked`, `unassigned` without a spool, `spool_missing`), the
     deduction with the arithmetic of `adjustQuantity` (never below 0, four decimals) and the gross weight in the
@@ -560,7 +596,8 @@ they need it. Read the section of the area you change; keep it current in the sa
     and the cost are kept with the booking, so a later price change does not rewrite it.
   - **Progress** (`PUT /api/bridge/requests/{id}/progress`): one row per request (`bridge_progress`), replaced by
     a conditional upsert: not by an older `captured_at`, and not by a running state after the end of the same
-    machine job. Stale by `received_at`, the app's own clock (`isProgressStale`, 120 s; an end state never).
+    machine job (a `job_started` of that job id clears the stored end, see “Events”). Stale by `received_at`,
+    the app's own clock (`isProgressStale`, 120 s; an end state never).
   - **Reading:** only `GET /api/jobs/{id}` carries it, as `machine` (`JobDetailSchema`; `getMachine`, one batch),
     so the owner of the request and admins read it and nobody else; the lists do not. No page shows it yet
     (to-do `app-request-follows-job`).
@@ -686,7 +723,8 @@ test/fixtures/          inventory-migrations/: the nine migrations of the former
 - `job_files(id, job_id → jobs, kind 'model'|'image'|'document', r2_key UNIQUE, filename, content_type, size,
   volume_cm3, size_x_mm, size_y_mm, size_z_mm, deleted_at, created_at)` – `deleted_at` = file deleted from R2.
 - `job_events(id, job_id → jobs CASCADE, user_id → users SET NULL, kind 'comment'|'status', status, body,
-  created_at)`, `job_reads(job_id, user_id, last_event_id)`.
+  created_at, bridge_event_id)` – `bridge_event_id` is the id of the bridge's event that wrote the line, `NULL`
+  for a line a person wrote; `job_reads(job_id, user_id, last_event_id)`.
 - `push_subscriptions(id, user_id, endpoint UNIQUE, p256dh, auth, created_at, last_success_at)`,
   `api_tokens(id, user_id, name, token_hash UNIQUE, prefix, created_at, last_used_at, kind 'personal'|'bridge')`,
   `app_settings(key, value)` (VAPID keys).
@@ -694,9 +732,10 @@ test/fixtures/          inventory-migrations/: the nine migrations of the former
   `bridge_events(id PK = the bridge's UUID, type, request_id, job_id, occurred_at, received_at,
   result 'applied'|'recorded'|'ignored', reason, status_before, status_after, payload JSON)` – the inbox, without
   a foreign key, so an id outlives its request; `bridge_jobs(request_id → jobs CASCADE, job_id, filename, plate,
-  state 'printing'|'completed'|'failed'|'cancelled', failure_reason, outcome 'good'|'bad', started_at, ended_at,
-  print_seconds, energy_wh, energy_cost_eur, energy_eur_per_kwh, updated_at, PK (request_id, job_id))` – a copy
-  for display, the bridge owns its jobs; `bridge_bookings(id PK, job_id, request_id, spool_id, grams,
+  state 'printing'|'completed'|'failed'|'cancelled', failure_reason, outcome 'good'|'bad', outcome_at, started_at
+  (`NULL`: the app never saw it start), ended_at, print_seconds, energy_wh, energy_cost_eur, energy_eur_per_kwh,
+  updated_at, PK (request_id, job_id))` – a copy for display and for the rule's memory of failed plates, the
+  bridge owns its jobs; `bridge_bookings(id PK, job_id, request_id, spool_id, grams,
   status 'booked'|'unassigned'|'spool_missing', cause, share, spool_name, material, color_hex, price_per_kg,
   cost_eur, spool_remaining_before, spool_remaining_after, filament_index, ams_id, tray_id, occurred_at,
   received_at)` – without foreign keys, a booking stays when its request or spool goes;

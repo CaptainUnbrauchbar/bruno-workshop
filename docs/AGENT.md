@@ -191,8 +191,9 @@ Other useful fields: `unread_count` (new messages from the admin), `files`, `fil
 
 **The status can change by itself.** When the admin prints a job through the printer's own queue, the printer
 bridge reports it: the job turns `printing` when its print starts and `done` when it finishes; a failed or
-cancelled print brings it back to `queued` with a line in the history that says why. Those entries of the
-history have `user_name: null`.
+cancelled print brings it back to `queued` with a line in the history that says why, and so does a job of
+several parts as long as a part that failed has not been printed again. Those entries of the history have
+`user_name: null`. A status the admin set by hand stands: reports of what happened before it change nothing.
 
 **Live progress of a 3D print:** `GET /api/jobs/42` (one job, not the list) carries `machine`:
 
