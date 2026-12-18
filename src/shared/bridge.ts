@@ -287,6 +287,21 @@ export const BridgePrintMappingSchema = z.object({
 });
 export type BridgePrintMapping = z.infer<typeof BridgePrintMappingSchema>;
 
+/**
+ * One used filament of the file in a pre-flight result: what its mapped slot held when the check read it, for
+ * "file colour → slot colour". Only the fields this app reads; both absent without a mapped slot and on older
+ * bridges.
+ */
+export const BridgeFilamentMappingSchema = z.object({
+  /** `id` of the job's filament. */
+  filament_id: z.number().int().min(1),
+  /** The material the mapped slot reported, as the printer names it. */
+  target_material: z.string().nullable().optional(),
+  /** The colour the mapped slot reported, `#RRGGBB` or `#RRGGBBAA` as given. */
+  target_color_hex: z.string().nullable().optional(),
+});
+export type BridgeFilamentMapping = z.infer<typeof BridgeFilamentMappingSchema>;
+
 /** Detailed pre-flight result carried on jobs by the parallel backend PR (optional for backwards compatibility). */
 export const BridgePreflightResultSchema = z.object({
   phase: openEnum<BridgePreflightPhase>(),
@@ -295,6 +310,8 @@ export const BridgePreflightResultSchema = z.object({
   blockers: z.array(BridgePreflightMessageSchema),
   warnings: z.array(BridgePreflightMessageSchema),
   print_mapping: BridgePrintMappingSchema.nullable(),
+  /** Each used filament and what its mapped slot held; absent on older bridges and older results. */
+  filaments: z.array(BridgeFilamentMappingSchema).optional(),
 });
 export type BridgePreflightResult = z.infer<typeof BridgePreflightResultSchema>;
 
@@ -332,8 +349,25 @@ export const BridgeJobSchema = z.object({
   /** The job's file is still stored on the bridge; `false`: an ended job lost it (the newest ended jobs keep theirs)
    * and cannot be queued again – the file must be uploaded again. Absent on older bridges (read as stored). */
   has_file: z.boolean().optional(),
+  /** Stands for what a release would start (mapping, what the mapped slots hold, warnings). Opaque: the app sends it
+   * back as shown with a release, never builds it. Absent on older bridges: a release then has no body. */
+  preflight_fingerprint: z.string().optional(),
 });
 export type BridgeJob = z.infer<typeof BridgeJobSchema>;
+
+/** `POST /api/jobs/{id}/release` with the job's `preflight_fingerprint` as the person was shown it. */
+export const BridgeReleaseRequestSchema = z.object({ preflight_fingerprint: z.string().min(1).max(400) });
+export type BridgeReleaseRequest = z.infer<typeof BridgeReleaseRequestSchema>;
+
+/**
+ * The 409 of a release whose fresh pre-flight no longer stands for what was shown (another mapping, another spool in
+ * a mapped slot, a new warning): the error and the job as it is now, with its new result and fingerprint. A 409
+ * whose `details` are `preflight.<code>` is a blocked release (no `job`).
+ */
+export const BridgeReleaseConflictSchema = BridgeErrorResponseSchema.extend({
+  job: BridgeJobSchema.optional(),
+});
+export type BridgeReleaseConflict = z.infer<typeof BridgeReleaseConflictSchema>;
 
 export const BridgeQueueDecisionSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('start'), job_id: z.number().int().min(1) }),

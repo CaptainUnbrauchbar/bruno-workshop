@@ -709,6 +709,9 @@ const bridgeQueue = {
     fileGone: 'The bridge no longer keeps the file of this job. Upload it again to print it.',
   },
   endedNewest: (shown: string, total: string) => `The newest ${shown} of ${total} ended jobs.`,
+  /** A release the bridge refused because its fresh pre-flight no longer stands for what was shown. */
+  releaseChanged:
+    'Not released: the pre-flight check changed since you looked. Check the job and release again.',
   confirmCancel: {
     uploadTitle: 'Cancel upload?',
     uploadText: (name: string) =>

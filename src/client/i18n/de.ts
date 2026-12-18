@@ -699,6 +699,8 @@ const bridgeQueue = {
     fileGone: 'Die Bridge hat die Datei dieses Jobs nicht mehr. Lade sie erneut hoch, um sie zu drucken.',
   },
   endedNewest: (shown: string, total: string) => `Die neuesten ${shown} von ${total} beendeten Jobs.`,
+  releaseChanged:
+    'Nicht freigegeben: Die Vorabprüfung hat sich geändert, seit du draufgeschaut hast. Prüf den Job und gib ihn erneut frei.',
   confirmCancel: {
     uploadTitle: 'Upload abbrechen?',
     uploadText: (name: string) =>

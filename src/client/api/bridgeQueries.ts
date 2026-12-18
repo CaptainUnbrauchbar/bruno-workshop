@@ -13,10 +13,10 @@ import {
   subscribeBridgeSettings,
   type BridgeSettings,
 } from '../lib/bridge';
-import type { BridgeSlot, BridgeSlotList, PrinterSnapshot } from '../../shared/bridge';
+import type { BridgeQueueOverview, BridgeSlot, BridgeSlotList, PrinterSnapshot } from '../../shared/bridge';
 import type { BridgeJobMove, BridgePrintOutcome, PlateType, SpeedLevel } from '../../shared/printer';
 import { useT } from '../i18n';
-import { bridgeActionErrorMessage, queuePollInterval } from '../lib/bridgeQueue';
+import { bridgeActionErrorMessage, queuePollInterval, releaseRefusal, withJob } from '../lib/bridgeQueue';
 import { startPrinterLive, type LiveState } from '../lib/printerLive';
 import { printerPollInterval, PRINTER_POLL_MS, statusFromPrinter, type PollPolicy } from '../lib/printer';
 import type { PrinterCommand } from '../lib/printerControls';
@@ -279,7 +279,19 @@ export function useBridgeQueueActions(settings: BridgeSettings | null, revision:
 
   const releaseJob = useMutation({
     meta: { errorToast: false },
-    mutationFn: (id: number) => bridgeApi.releaseJob(requireSettings(), id),
+    // `fingerprint`: the job's `preflight_fingerprint` from the same object the card or the sheet showed.
+    mutationFn: ({ id, fingerprint }: { id: number; fingerprint: string | undefined }) =>
+      bridgeApi.releaseJob(requireSettings(), id, fingerprint),
+    // The bridge refused because its fresh pre-flight changed: show that job at once (new chips, warnings and value),
+    // before the queue is fetched again; a poll on its way with the old job is dropped.
+    onError: async (error) => {
+      const refusal = releaseRefusal(error);
+      if (refusal.kind !== 'changed') return;
+      await queryClient.cancelQueries({ queryKey: bridgeKeys.queue(revision) });
+      queryClient.setQueryData<BridgeQueueOverview>(bridgeKeys.queue(revision), (old) =>
+        old ? withJob(old, refusal.job) : old,
+      );
+    },
     onSettled,
   });
 

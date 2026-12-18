@@ -858,7 +858,7 @@ describe('bridgeApi queue & plate routes (mocked fetch)', () => {
       return json(200, makeJob({ id: 3 }));
     }) as typeof globalThis.fetch;
 
-    await bridgeApi.releaseJob(SETTINGS, 3, { fetch });
+    await bridgeApi.releaseJob(SETTINGS, 3, undefined, { fetch });
     await bridgeApi.holdJob(SETTINGS, 3, { fetch });
     await bridgeApi.cancelJob(SETTINGS, 3, { fetch });
     await bridgeApi.requeueJob(SETTINGS, 3, { fetch });
@@ -883,7 +883,7 @@ describe('bridgeApi queue & plate routes (mocked fetch)', () => {
         error: { code: 'preflight_not_passed', message: 'Vorabprüfung nicht bestanden.' },
       })) as typeof globalThis.fetch;
     const conflict = await failure(
-      bridgeApi.releaseJob(SETTINGS, 1, { fetch: conflictFetch, language: 'de' }),
+      bridgeApi.releaseJob(SETTINGS, 1, undefined, { fetch: conflictFetch, language: 'de' }),
     );
     expect(conflict.kind).toBe('http');
     expect(conflict.status).toBe(409);

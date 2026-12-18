@@ -19,8 +19,17 @@ import {
   partitionBridgeJobs,
   plateTypeLabel,
   queuePollStopped,
+  releaseRefusal,
   withBusyJob,
 } from '../../lib/bridgeQueue';
+
+/** The notes without the one of `id` (the same map when it has none). */
+const withoutNote = (notes: ReadonlyMap<number, string>, id: number): ReadonlyMap<number, string> => {
+  if (!notes.has(id)) return notes;
+  const next = new Map(notes);
+  next.delete(id);
+  return next;
+};
 import { formatClock, formatNumber } from '../../lib/format';
 import { confirmPlateAndStart, type ConfirmAndStartResult } from '../../lib/plateConfirmStart';
 import { detectResultToast } from '../../lib/plateDetection';
@@ -51,6 +60,8 @@ export function BridgeQueueView({ settings, revision, snapshot, active }: Bridge
   const [cancelTarget, setCancelTarget] = useState<BridgeJob | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<BridgeJob | null>(null);
   const [uploadOpen, setUploadOpen] = useState(false);
+  /** Per job: the bridge's words when it refused a release because its pre-flight changed. */
+  const [releaseNotes, setReleaseNotes] = useState<ReadonlyMap<number, string>>(() => new Map());
 
   const handleConfirmPlate = async (outcome?: BridgePrintOutcome) => {
     try {
@@ -71,7 +82,8 @@ export function BridgeQueueView({ settings, revision, snapshot, active }: Bridge
     markBusy(job.id, true);
     try {
       const result = await confirmPlateAndStart(job.id, outcome, {
-        release: (id) => actions.releaseJob.mutateAsync(id),
+        // The value of the job the sheet showed: the bridge releases only what the person saw.
+        release: (id) => actions.releaseJob.mutateAsync({ id, fingerprint: job.preflight_fingerprint }),
         confirm: (chosen) => actions.confirmPlate.mutateAsync(chosen),
         hold: (id) => actions.holdJob.mutateAsync(id),
       });
@@ -104,6 +116,7 @@ export function BridgeQueueView({ settings, revision, snapshot, active }: Bridge
   };
 
   const runJobAction = async (jobId: number, work: () => Promise<unknown>, successToast: string) => {
+    setReleaseNotes((notes) => withoutNote(notes, jobId));
     markBusy(jobId, true);
     try {
       await work();
@@ -116,8 +129,25 @@ export function BridgeQueueView({ settings, revision, snapshot, active }: Bridge
     }
   };
 
-  const handleRelease = (id: number) => {
-    void runJobAction(id, () => actions.releaseJob.mutateAsync(id), q.toasts.released);
+  // A release sends the value of the job object the card was drawn from. When the bridge's fresh pre-flight no longer
+  // stands for it, the card shows the job as it is now at once (the mutation puts it into the queue) with the
+  // bridge's words as its note, and releasing again sends the new value.
+  const handleRelease = async (job: BridgeJob) => {
+    setReleaseNotes((notes) => withoutNote(notes, job.id));
+    markBusy(job.id, true);
+    try {
+      await actions.releaseJob.mutateAsync({ id: job.id, fingerprint: job.preflight_fingerprint });
+      toast.success(q.toasts.released);
+    } catch (err) {
+      const refusal = releaseRefusal(err);
+      if (refusal.kind === 'changed') {
+        setReleaseNotes((notes) => new Map(notes).set(job.id, refusal.message));
+      } else {
+        toast.error(bridgeActionErrorMessage(err, t, window.location.origin));
+      }
+    } finally {
+      markBusy(job.id, false);
+    }
   };
 
   const handleHold = (id: number) => {
@@ -271,7 +301,7 @@ export function BridgeQueueView({ settings, revision, snapshot, active }: Bridge
             queuedCount={queued.length}
             settings={settings}
             busy={busyIds.has(activeJob.id)}
-            onRelease={handleRelease}
+            onRelease={(job) => void handleRelease(job)}
             onHold={handleHold}
             onCancel={setCancelTarget}
             onRequeue={handleRequeue}
@@ -303,7 +333,8 @@ export function BridgeQueueView({ settings, revision, snapshot, active }: Bridge
                 queuedCount={queued.length}
                 settings={settings}
                 busy={busyIds.has(job.id)}
-                onRelease={handleRelease}
+                note={releaseNotes.get(job.id) ?? null}
+                onRelease={(job) => void handleRelease(job)}
                 onHold={handleHold}
                 onCancel={setCancelTarget}
                 onRequeue={handleRequeue}
@@ -362,7 +393,7 @@ export function BridgeQueueView({ settings, revision, snapshot, active }: Bridge
                   queuedCount={queued.length}
                   settings={settings}
                   busy={busyIds.has(job.id)}
-                  onRelease={handleRelease}
+                  onRelease={(job) => void handleRelease(job)}
                   onHold={handleHold}
                   onCancel={setCancelTarget}
                   onRequeue={handleRequeue}

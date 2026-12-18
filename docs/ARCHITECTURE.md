@@ -538,7 +538,19 @@ they need it. Read the section of the area you change; keep it current in the sa
   a 409 of the requeue still shows the bridge's text. `GET /api/queue` lists the newest 50 ended jobs: the count
   beside “Finished & cancelled” is `ended_total` (`endedJobsCount`), and the open list says “The newest 50 of n”.
   No “load more” (`?ended=`): an older job's file is gone anyway, and its print stays in the bridge's history.
-  Either field absent (an older bridge): as before. **Upload into the
+  Either field absent (an older bridge): as before. **A release applies to what was seen** (bridge
+  `release-seen-mapping`, to-do `release-seen-clients`): every job carries `preflight_fingerprint`, and every release
+  – the card's button and the plate sheet's “Confirm and start” – sends it as `{ "preflight_fingerprint": "…" }`,
+  taken from the same job object the chips and warnings were drawn from (`releaseRequestBody`; the card hands its
+  job to `onRelease`). A 409 that carries `job` (`ReleaseConflict`: the fresh pre-flight maps the filaments
+  differently, found another spool in a mapped slot or a new warning; `BridgeError.job`, `releaseRefusal`) puts that
+  job into the queue at once (`withJob` in the mutation's `onError`, a poll on its way is cancelled): new chips,
+  warnings and value; the card shows the bridge's message as its note (until the next action on it), and releasing
+  again sends the new value. A 409 with `preflight.<code>` details stays the blocked case, any other refusal a toast.
+  A job without the field (an older bridge): a release without a body, as before. The chips draw “file colour →
+  slot colour” when the result keeps what the mapped slot held (`preflight_result.filaments`: `target_color_hex`, and
+  `target_material` only when it differs from the file's; `filamentTargetView`), in the existing chip and swatch.
+  **Upload into the
   queue (`app-upload-to-bridge`):** “Upload” beside the title of the queued jobs opens a sheet
   (`components/printer/BridgeUploadSheet.tsx`; pure helpers in `client/lib/bridgeUpload.ts`): a file picker for
   `.3mf`, then checks before anything is sent – the name must end in `.gcode.3mf` (a project `.3mf` is not
