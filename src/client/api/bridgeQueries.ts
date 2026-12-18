@@ -232,7 +232,8 @@ export function useBridgeQueue(settings: BridgeSettings | null, revision: number
 
 /**
  * Mutations for the bridge's machine queue and plate clearance. Queue and printer are fetched again after every
- * action, also a refused one: a 409 may have changed the job's pre-flight, and a 404 means the job is gone.
+ * action, also a refused one: a 409 may have changed the job's pre-flight, and a 404 means the job is gone. The
+ * callers show the bridge's message themselves, so the app-wide mutation toast stays off (it would repeat it).
  */
 export function useBridgeQueueActions(settings: BridgeSettings | null, revision: number) {
   const queryClient = useQueryClient();
@@ -251,47 +252,56 @@ export function useBridgeQueueActions(settings: BridgeSettings | null, revision:
   };
 
   const confirmPlate = useMutation({
+    meta: { errorToast: false },
     mutationFn: (outcome?: BridgePrintOutcome) => bridgeApi.confirmPlate(requireSettings(), outcome),
     onSettled,
   });
 
   const setPlateType = useMutation({
+    meta: { errorToast: false },
     mutationFn: (type: PlateType | null) => bridgeApi.setPlateType(requireSettings(), type),
     onSettled,
   });
 
   const releaseJob = useMutation({
+    meta: { errorToast: false },
     mutationFn: (id: number) => bridgeApi.releaseJob(requireSettings(), id),
     onSettled,
   });
 
   const holdJob = useMutation({
+    meta: { errorToast: false },
     mutationFn: (id: number) => bridgeApi.holdJob(requireSettings(), id),
     onSettled,
   });
 
   const cancelJob = useMutation({
+    meta: { errorToast: false },
     mutationFn: (id: number) => bridgeApi.cancelJob(requireSettings(), id),
     onSettled,
   });
 
   const requeueJob = useMutation({
+    meta: { errorToast: false },
     mutationFn: (id: number) => bridgeApi.requeueJob(requireSettings(), id),
     onSettled,
   });
 
   const moveJob = useMutation({
+    meta: { errorToast: false },
     mutationFn: ({ id, to }: { id: number; to: BridgeJobMove }) =>
       bridgeApi.moveJob(requireSettings(), id, to),
     onSettled,
   });
 
   const deleteJob = useMutation({
+    meta: { errorToast: false },
     mutationFn: (id: number) => bridgeApi.deleteJob(requireSettings(), id),
     onSettled,
   });
 
   const checkJobPreflight = useMutation({
+    meta: { errorToast: false },
     mutationFn: (id: number) => bridgeApi.checkJobPreflight(requireSettings(), id),
     onSettled,
   });
