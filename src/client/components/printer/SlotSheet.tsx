@@ -263,7 +263,6 @@ export function SlotSheet({
         },
         onError: (error) => {
           setProgress((old) => (old?.startedAt === started.startedAt ? { ...old, error } : old));
-          if (!openRef.current) toast.error(bridgeActionErrorMessage(error, t, origin));
         },
       },
     );

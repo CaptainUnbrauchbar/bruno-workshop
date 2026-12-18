@@ -15,10 +15,12 @@ import {
 } from '../lib/bridge';
 import type { BridgeSlot, BridgeSlotList, PrinterSnapshot } from '../../shared/bridge';
 import type { BridgeJobMove, BridgePrintOutcome, PlateType } from '../../shared/printer';
-import { queuePollInterval } from '../lib/bridgeQueue';
+import { useT } from '../i18n';
+import { bridgeActionErrorMessage, queuePollInterval } from '../lib/bridgeQueue';
 import { startPrinterLive, type LiveState } from '../lib/printerLive';
 import { printerPollInterval, PRINTER_POLL_MS, statusFromPrinter, type PollPolicy } from '../lib/printer';
 import { replaceSlot, slotsPollInterval } from '../lib/slots';
+import { toast } from '../lib/toast';
 import { bridgeApi, bridgeStatus, type BridgeStatus, type SlotAddress } from './bridge';
 import { useCurrentUser } from './queries';
 
@@ -422,10 +424,13 @@ export function useBridgeSpools(settings: BridgeSettings | null, revision: numbe
 
 /**
  * Assigning, removing and linking. The slots are fetched again after every action, also a refused one (the slot may
- * have changed meanwhile); a successful assignment or removal goes into the list at once.
+ * have changed meanwhile); a successful assignment or removal goes into the list at once. Every failure shows once
+ * as a toast with the bridge's message, from the mutation itself, so also when the sheet is closed or gone; the
+ * app-wide mutation toast stays off (it would repeat it, with the raw error text).
  */
 export function useBridgeSlotActions(settings: BridgeSettings | null, revision: number) {
   const queryClient = useQueryClient();
+  const t = useT();
   const requireSettings = () => {
     if (!settings) throw new Error('bridge not configured');
     return settings;
@@ -435,23 +440,31 @@ export function useBridgeSlotActions(settings: BridgeSettings | null, revision: 
       old ? { slots: replaceSlot(old.slots, slot) } : old,
     );
   const onSettled = () => void queryClient.invalidateQueries({ queryKey: bridgeKeys.slots(revision) });
+  // In the mutation's options, not in `mutate(…)`: those run only while the calling component is mounted.
+  const onError = (error: unknown) => toast.error(bridgeActionErrorMessage(error, t, window.location.origin));
 
   const assign = useMutation({
+    meta: { errorToast: false },
     mutationFn: ({ slot, spoolId }: { slot: SlotAddress; spoolId: number }) =>
       bridgeApi.assignSlot(requireSettings(), slot, spoolId),
     onSuccess: (result) => put(result.slot),
+    onError,
     onSettled,
   });
 
   const release = useMutation({
+    meta: { errorToast: false },
     mutationFn: (slot: SlotAddress) => bridgeApi.releaseSlot(requireSettings(), slot),
     onSuccess: put,
+    onError,
     onSettled,
   });
 
   const link = useMutation({
+    meta: { errorToast: false },
     mutationFn: ({ spoolId, trayUuid, replace }: { spoolId: number; trayUuid: string; replace?: boolean }) =>
       bridgeApi.linkBambuSpool(requireSettings(), spoolId, trayUuid, replace),
+    onError,
     onSettled: () => {
       onSettled();
       void queryClient.invalidateQueries({ queryKey: bridgeKeys.spools(revision) });
