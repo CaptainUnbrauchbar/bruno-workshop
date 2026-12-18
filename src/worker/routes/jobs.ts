@@ -3,6 +3,8 @@
 
 import { createRoute, z } from '@hono/zod-openapi';
 import { JobDetailSchema } from '../../shared/bridgeChannel';
+import { BRIDGE_LIMITS } from '../../shared/bridgeRules';
+import { RequestProgressSchema } from '../../shared/requestProgress';
 import {
   CommentCreateSchema,
   ErrorResponseSchema,
@@ -16,6 +18,7 @@ import {
 } from '../../shared/schemas';
 import { inBackground, pushContext } from '../lib/background';
 import { IdParamSchema, createRouter, errorResponses, jsonBody, jsonContent } from '../lib/openapi';
+import { getRequestProgress } from '../services/bridge/live';
 import { EMPTY_MACHINE, getMachine } from '../services/bridge/machine';
 import { addComment, deleteComment, listEvents, markRead } from '../services/events';
 import { deleteObjects } from '../services/files';
@@ -91,6 +94,26 @@ app.openapi(
     const machine = job.printer === '3d' ? await getMachine(c.env.DB, job.id) : EMPTY_MACHINE;
     return c.json({ ...job, machine }, 200);
   },
+);
+
+app.openapi(
+  createRoute({
+    method: 'get',
+    path: '/api/jobs/{id}/progress',
+    tags,
+    summary: 'The live state of a job',
+    description:
+      'For a page that stays open while the job prints: the status, the latest progress snapshot of the printer ' +
+      'bridge and `revision`, which changes when the status, a machine job or a filament booking of the job ' +
+      `did. Ask at most every ${BRIDGE_LIMITS.progress_interval_seconds} s (the bridge sends no more often) and ` +
+      'read `GET /api/jobs/{id}` again only when `revision` changed. A snapshot is fresh for ' +
+      `${BRIDGE_LIMITS.progress_stale_seconds} s after the app received it (\`age_seconds\`); after that it is ` +
+      '`stale` and its figures must not be shown as current. Own jobs; admins all of them. Jobs of others → ' +
+      '404. A paper job has no progress.',
+    request: { params: IdParamSchema },
+    responses: { 200: jsonContent(RequestProgressSchema, 'The live state'), 404: errorResponses[404] },
+  }),
+  async (c) => c.json(await getRequestProgress(c.env.DB, c.get('user'), c.req.valid('param').id), 200),
 );
 
 app.openapi(

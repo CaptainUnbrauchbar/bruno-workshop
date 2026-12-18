@@ -4,6 +4,7 @@
 import { createRoute, z } from '@hono/zod-openapi';
 import { BridgeRecordsImportResultSchema, BridgeRecordsImportSchema } from '../../shared/bridgeRecords';
 import { ADMIN_PIN_MIN } from '../../shared/jobs';
+import { BridgeReportListSchema } from '../../shared/requestProgress';
 import {
   AdminJobPatchSchema,
   AdminJobQuerySchema,
@@ -23,6 +24,7 @@ import {
 } from '../../shared/schemas';
 import { inBackground, pushContext } from '../lib/background';
 import { IdParamSchema, createRouter, errorResponses, jsonBody, jsonContent } from '../lib/openapi';
+import { listBridgeReports } from '../services/bridge/live';
 import { restoreBridgeRecords } from '../services/bridge/records';
 import { deleteObjects } from '../services/files';
 import { resolveFilamentUsage } from '../services/inventory/spools';
@@ -162,6 +164,27 @@ app.openapi(
     const result = await purgeJobFiles(c.env.DB, c.env.FILES, c.get('user'), c.req.valid('param').id);
     return c.json(result, 200);
   },
+);
+
+app.openapi(
+  createRoute({
+    method: 'get',
+    path: '/api/admin/jobs/{id}/bridge-events',
+    tags: jobTags,
+    summary: 'What the printer bridge reported for a job',
+    description:
+      'The reports of the printer bridge about the machine jobs of this job, oldest first, each with what it ' +
+      'did: `applied` with the status before and after (equal when nothing changed), or `ignored` with the ' +
+      'reason – `superseded` when a person had set the status since, `request_closed` for a job that is picked ' +
+      'up or rejected. It answers why a job is back in the queue, or why it did not follow the printer.',
+    request: { params: IdParamSchema },
+    responses: {
+      200: jsonContent(BridgeReportListSchema, 'Reports'),
+      403: forbiddenResponse,
+      404: errorResponses[404],
+    },
+  }),
+  async (c) => c.json({ events: await listBridgeReports(c.env.DB, c.req.valid('param').id) }, 200),
 );
 
 // --- Storage, export and backups ---------------------------------------------------------------------------
