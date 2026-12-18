@@ -7,6 +7,7 @@ import type { ValidationKey } from './i18n/api';
 import { LANGUAGES } from './i18n/core';
 import { InventoryExportSchema } from './inventory/schemas';
 import { PERMISSIONS, normalizePermissions } from './permissions';
+import { PUSH_EVENTS } from './pushEvents';
 import {
   ADMIN_PIN_MIN,
   COLOR_MODES,
@@ -582,6 +583,42 @@ export const PushTestResultSchema = z
   })
   .meta({ id: 'PushTestResult' });
 export type PushTestResult = z.infer<typeof PushTestResultSchema>;
+
+export const PushEventSchema = z.enum(PUSH_EVENTS).meta({
+  id: 'PushEvent',
+  description:
+    'A kind of push. `request_printing`, `request_done`, `request_other` (back in the queue, picked up, ' +
+    'rejected): the status of your own requests. Admins only: `print_finished` (clear the plate), `print_paused` ' +
+    '(by the printer: filament ran out, a filament change, an error), `hms_error`',
+});
+
+export const PushPreferenceSchema = z
+  .object({
+    event: PushEventSchema,
+    enabled: z.boolean(),
+    default: z.boolean().meta({ description: 'What applies without a switch of your own' }),
+  })
+  .meta({ id: 'PushPreference' });
+export type PushPreference = z.infer<typeof PushPreferenceSchema>;
+
+export const PushPreferencesSchema = z
+  .object({
+    preferences: z
+      .array(PushPreferenceSchema)
+      .meta({ description: 'The switches you have, in the order of the app' }),
+  })
+  .meta({ id: 'PushPreferences' });
+export type PushPreferences = z.infer<typeof PushPreferencesSchema>;
+
+export const PushPreferencesPatchSchema = z
+  .partialRecord(PushEventSchema, z.boolean())
+  .refine((patch) => Object.keys(patch).length > 0, msg('push_preferences_empty'))
+  .meta({
+    id: 'PushPreferencesPatch',
+    description: 'Only the switches to change; an admin-only one is refused for everybody else',
+    example: { request_done: true, print_paused: false },
+  });
+export type PushPreferencesPatch = z.infer<typeof PushPreferencesPatchSchema>;
 
 // ---------------------------------------------------------------------------------------------------------
 // API tokens

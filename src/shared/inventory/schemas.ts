@@ -10,10 +10,11 @@ import {
   ITEM_PAGE_MAX,
   MAX_ATTRIBUTES,
   NAME_MAX_LENGTH,
+  SLICER_PRESET_MAX_LENGTH,
 } from './limits';
 import { PRICE_MAX } from './price';
 
-export { MAX_ATTRIBUTES, NAME_MAX_LENGTH } from './limits';
+export { MAX_ATTRIBUTES, NAME_MAX_LENGTH, SLICER_PRESET_MAX_LENGTH } from './limits';
 
 // Own messages are keys of the section `inventory.validation` in the API catalog (i18n/api); the worker translates
 // them per request (zodToAppError). zod's built-in messages come in the instance's default language.
@@ -62,8 +63,9 @@ export const AttributesSchema = z
 export type Attributes = z.infer<typeof AttributesSchema>;
 
 /**
- * `attributes` of a PATCH: like `Attributes`, and `null` removes a key. The spool fields keep their stored value
- * when the request leaves them out (`mergeAttributesPatch` in `spoolFields.ts`); every other key is replaced.
+ * `attributes` of a PATCH: like `Attributes`, and `null` removes a key. The spool fields and the gross weight of
+ * filament keep their stored value when the request leaves them out (`mergeAttributesPatch` in `spoolFields.ts`);
+ * every other key is replaced.
  */
 export const AttributesPatchSchema = z
   .record(z.string().max(64).regex(ATTRIBUTE_KEY_PATTERN), AttributeValueSchema.nullable(), {
@@ -75,9 +77,12 @@ export const AttributesPatchSchema = z
   .meta({
     id: 'AttributesPatch',
     description:
-      'The new attributes as a whole, except the spool fields `nfc_uid`, `bambu_tray_uuid` and `tray_info_idx`: ' +
-      'one left out keeps its stored value (the bridge at the printer writes them too); `null` or an empty text ' +
-      'removes it. Every other key left out (or `null`) is removed.',
+      'The new attributes as a whole, except the spool fields `nfc_uid`, `bambu_tray_uuid` and `tray_info_idx` ' +
+      'and, for filament, the gross weight `bruttogewicht_g`: one left out keeps its stored value (the bridge, ' +
+      '`adjust` and `weigh` write them too); `null` (or an empty text) removes a spool field. The gross weight ' +
+      'follows the quantity while the empty weight `leergewicht_g` is known: `null` there leaves the quantity and ' +
+      'the gross weight is derived again; without an empty weight `null` removes it. Every other key left out (or ' +
+      '`null`) is removed.',
     example: { gewinde: 'M3', laenge_mm: 12 },
   });
 export type AttributesPatch = z.infer<typeof AttributesPatchSchema>;
@@ -182,6 +187,16 @@ export const ItemSchema = z
           'for a material without a default.',
         example: 'GFL99',
       }),
+    slicer_preset: z
+      .string()
+      .nullable()
+      .meta({
+        description:
+          'Filament: the name of the OrcaSlicer filament preset for this spool, from its category ' +
+          '(`slicer_preset` of the category: one per filament type). The bridge passes it on per AMS slot. ' +
+          '`null` when the category has none, and for parts and tools.',
+        example: 'Sunlu PLA+ @BBL P2S',
+      }),
   })
   .meta({ id: 'Item' });
 export type Item = z.infer<typeof ItemSchema>;
@@ -251,8 +266,9 @@ export const ItemPatchSchema = z
   .meta({
     id: 'ItemPatch',
     description:
-      '`attributes` is replaced as a whole, except the spool fields: one left out keeps its stored value, `null` ' +
-      'removes it. Better change quantities through `adjust`/`weigh`.',
+      '`attributes` is replaced as a whole, except the spool fields and the gross weight of filament: one left out ' +
+      'keeps its stored value, `null` removes a spool field (the gross weight is derived again from quantity and ' +
+      'empty weight). Better change quantities through `adjust`/`weigh`.',
     example: { name: 'Socket head screw M3×12', attributes: { gewinde: 'M3', laenge_mm: 12 } },
   });
 export type ItemPatch = z.infer<typeof ItemPatchSchema>;
@@ -403,6 +419,16 @@ export const CategorySchema = z
     summary: z
       .array(z.string())
       .meta({ description: 'Attribute keys for the chips on the card (at most 4)' }),
+    slicer_preset: z
+      .string()
+      .nullable()
+      .meta({
+        description:
+          'Filament categories: the name of the OrcaSlicer filament preset for the spools of this category (a ' +
+          'filament type, e.g. one third-party PETG), exactly as OrcaSlicer names it. Every item of the category ' +
+          'carries it as `slicer_preset`; the bridge passes it on per AMS slot. `null` = none.',
+        example: 'Sunlu PLA+ @BBL P2S',
+      }),
     item_count: z.number().int().min(0).meta({ description: 'Items in this category' }),
     created_at: TimestampSchema,
     updated_at: TimestampSchema,
@@ -427,6 +453,20 @@ const categoryFields = {
   estimate: z.boolean(),
   fields: z.array(FieldDefSchema).max(MAX_CATEGORY_FIELDS, { error: msg('too_many_fields') }),
   summary: z.array(z.string()).max(MAX_SUMMARY_KEYS, { error: msg('too_many_summary') }),
+  slicer_preset: z
+    .string()
+    .trim()
+    .max(SLICER_PRESET_MAX_LENGTH, { error: msg('slicer_preset_too_long') })
+    // One line of text: spaces, brackets, `@` and the like are part of OrcaSlicer's names, control characters not.
+    .regex(/^[^\p{Cc}]*$/u, { error: msg('slicer_preset_line') })
+    .nullable()
+    .meta({
+      description:
+        'Filament categories only: name of the OrcaSlicer filament preset, as OrcaSlicer shows it (not checked ' +
+        `against OrcaSlicer). Trimmed, at most ${SLICER_PRESET_MAX_LENGTH} characters, one line; \`null\` or "" ` +
+        'removes it.',
+      example: 'Sunlu PLA+ @BBL P2S',
+    }),
 };
 
 export const CategoryCreateSchema = z
@@ -437,6 +477,7 @@ export const CategoryCreateSchema = z
     estimate: categoryFields.estimate.default(false),
     fields: categoryFields.fields.default([]),
     summary: categoryFields.summary.default([]),
+    slicer_preset: categoryFields.slicer_preset.optional(),
   })
   .meta({
     id: 'CategoryCreate',
@@ -534,12 +575,18 @@ const ImportCategorySchema = z
     estimate: z.boolean(),
     fields: z.array(FieldDefSchema),
     summary: z.array(z.string()),
+    // Checked as on a category of the app; files from before migration 0011 have none.
+    slicer_preset: categoryFields.slicer_preset.optional(),
     created_at: storedTimestamp,
     updated_at: storedTimestamp,
   })
   .refine((c) => c.item_type !== 'filament' || (c.unit === 'g' && !c.estimate), {
     error: msg('filament_category'),
     path: ['unit'],
+  })
+  .refine((c) => c.item_type === 'filament' || !c.slicer_preset, {
+    error: msg('slicer_preset_filament_only'),
+    path: ['slicer_preset'],
   })
   .refine((c) => c.item_type === 'part' || !c.estimate, {
     error: msg('filament_not_estimated'),

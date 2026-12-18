@@ -613,6 +613,38 @@ describe('spool fields', () => {
     });
   });
 
+  describe('editing sends the gross weight only when it changed (a booking may change it meanwhile)', () => {
+    const spool = makeItem({
+      id: 12,
+      name: 'PLA Weiß',
+      item_type: 'filament',
+      category: 'Filament',
+      unit: 'g',
+      quantity: 1000,
+      attributes: { material: 'PLA', farbe_name: 'Weiß', leergewicht_g: 200, bruttogewicht_g: 1200 },
+    });
+
+    it('an unchanged gross weight is left out, and so is the quantity', () => {
+      const state = changeField(itemToForm(index, spool), 'leergewicht_g', '250');
+      const { patch, errors } = formToPatch(index, state, spool);
+      expect(hasErrors(errors)).toBe(false);
+      expect(patch.attributes).toEqual({ material: 'PLA', farbe_name: 'Weiß', leergewicht_g: 250 });
+      expect('quantity' in patch).toBe(false);
+    });
+
+    it('a gross weight typed in goes along', () => {
+      const state = changeField(itemToForm(index, spool), 'bruttogewicht_g', '950,5');
+      expect(formToPatch(index, state, spool).patch.attributes).toMatchObject({ bruttogewicht_g: 950.5 });
+    });
+
+    it('a spool that becomes a part keeps its gross weight as a free attribute', () => {
+      const part = changeItemType(index, itemToForm(index, spool), 'part');
+      const { patch, errors } = formToPatch(index, part, spool);
+      expect(hasErrors(errors)).toBe(false);
+      expect(patch.attributes).toMatchObject({ bruttogewicht_g: 1200, leergewicht_g: 200 });
+    });
+  });
+
   it('duplicating: the copy has no NFC UID and no Bambu spool ID (they are unique), the filament ID stays', () => {
     const item = makeItem({
       id: 10,

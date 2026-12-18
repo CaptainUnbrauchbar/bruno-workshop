@@ -21,7 +21,7 @@ import { LanguageSheet } from '../components/LanguageSheet';
 import { MaintenanceSheet } from '../components/MaintenanceSheet';
 import { PinSheet } from '../components/PinSheet';
 import { PageHeader } from '../components/PageHeader';
-import { PushSettings } from '../components/PushSettings';
+import { PushEventSettings, PushSettings } from '../components/PushSettings';
 import { TokenSettings } from '../components/TokenSettings';
 import { ThemeToggle } from '../components/ThemeToggle';
 import { useT } from '../i18n';
@@ -116,6 +116,7 @@ export function MorePage() {
 
         <Section title={t.more.notifications}>
           <PushSettings isAdmin={user?.role === 'admin'} />
+          {user && <PushEventSettings role={user.role} />}
         </Section>
 
         {user && canUseApiTokens(user) && (

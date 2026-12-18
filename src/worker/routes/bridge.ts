@@ -32,7 +32,7 @@ import { BRIDGE_TIME_HEADER, bridgeClockOffset } from '../services/bridge/common
 import { receiveEvents, repeatedEvents } from '../services/bridge/events';
 import { storeProgress } from '../services/bridge/progress';
 import { nowIso } from '../services/common';
-import { notifyStatus } from '../services/push';
+import { notifyBridgeEvents } from '../services/machinePush';
 
 const tags = ['Bridge'];
 const app = createRouter();
@@ -185,11 +185,8 @@ app.openapi(
       FAILED_JOB_POLICY,
       offset,
     );
-    if (pushes.length > 0) {
-      const ctx = pushContext(c);
-      // Nobody acted: the machine did. So the owner hears of it also when the bridge's token is their own.
-      inBackground(c, Promise.all(pushes.map((push) => notifyStatus(ctx, push.request, null, push.body))));
-    }
+    // The status pushes and the printer's notices (AP-40); nobody acted, the machine did.
+    inBackground(c, notifyBridgeEvents(pushContext(c), events, { results, pushes }, now));
     // The events before the failed one are applied and stay so; the answer still has to make the bridge repeat.
     if (failure !== null) throw failure;
     return c.json({ results }, 200);

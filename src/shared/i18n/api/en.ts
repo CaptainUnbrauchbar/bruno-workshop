@@ -5,7 +5,12 @@ import { formatBytes } from '../../format';
 import type { CategoryIssue } from '../../inventory/categories';
 import { MAX_CATEGORY_FIELDS, MAX_SUMMARY_KEYS } from '../../inventory/categories';
 import { IMAGE_MAX_BYTES } from '../../inventory/images';
-import { CATEGORY_NAME_MAX_LENGTH, MAX_ATTRIBUTES, NAME_MAX_LENGTH } from '../../inventory/limits';
+import {
+  CATEGORY_NAME_MAX_LENGTH,
+  MAX_ATTRIBUTES,
+  NAME_MAX_LENGTH,
+  SLICER_PRESET_MAX_LENGTH,
+} from '../../inventory/limits';
 import { RANGE_MAX_VALUE } from '../../inventory/range';
 import {
   ADMIN_PIN_MIN,
@@ -65,6 +70,7 @@ export const en = {
     token_name_empty: 'Please enter a name',
     token_name_too_long: 'Name is too long (max. 60 characters)',
     language_invalid: 'Unknown language',
+    push_preferences_empty: 'Name at least one switch to change',
   },
 
   errors: {
@@ -149,6 +155,7 @@ export const en = {
       'Every event and every booking needs an id (a UUID): `id`, or the header Idempotency-Key for a single one.',
     bridgeBodyTooLarge: (maxBytes: number) =>
       `The body is larger than ${formatBytes(maxBytes, 'en')}. Send fewer events or bookings in one call.`,
+    pushEventAdminOnly: (events: string) => `Only admins have these notifications: ${events}.`,
 
     // Inventory
     photoNotFound: 'Photo was not found.',
@@ -175,6 +182,7 @@ export const en = {
     categoryExists: (name: string) => `The category “${name}” already exists.`,
     categoryBuiltinRename: (name: string) => `“${name}” is a built-in category and cannot be renamed.`,
     categoryBuiltinDelete: (name: string) => `“${name}” is a built-in category and cannot be deleted.`,
+    slicerPresetFilamentOnly: 'Only filament categories have an OrcaSlicer filament preset.',
     categoryIssue: (issue: CategoryIssue): string => {
       switch (issue.code) {
         case 'duplicate_field':
@@ -200,6 +208,8 @@ export const en = {
 
     // Items
     itemNotFound: (id: number) => `Item #${id} not found.`,
+    itemChangedMeanwhile:
+      'The item was changed at the same moment (a weighing, a booking or another save). Load it again and repeat.',
     locationMissing: (id: number) => `Location #${id} does not exist.`,
     unknownLocation: 'Unknown location',
     rangeInvalid: (label: string) =>
@@ -277,6 +287,9 @@ export const en = {
       category_name_too_long: `Name is too long (max. ${CATEGORY_NAME_MAX_LENGTH} characters)`,
       too_many_fields: `At most ${MAX_CATEGORY_FIELDS} fields per category`,
       too_many_summary: `At most ${MAX_SUMMARY_KEYS} fields on the card`,
+      slicer_preset_too_long: `Preset name is too long (max. ${SLICER_PRESET_MAX_LENGTH} characters)`,
+      slicer_preset_line: 'Preset name must be one line of text',
+      slicer_preset_filament_only: 'Only filament categories have an OrcaSlicer filament preset',
       import_shape:
         'Expected an inventory export with `locations`, `categories` and `items` (at the top level or under `inventory`)',
       filament_unit: 'Filament always uses the unit g',
@@ -312,6 +325,23 @@ export const en = {
     comment: (name: string, title: string) => `${name} on “${title}”`,
     testTitle: 'Notifications are working',
     testBody: 'This is how you find out when something happens with your print jobs.',
+    /** What the printer reports through the bridge (AP-40), for admins. */
+    machine: {
+      finishedTitle: 'Print finished – clear the plate',
+      finishedNothing: 'The plate has to be cleared before the next print.',
+      pausedTitle: {
+        filament_runout: 'Print paused: the filament ran out',
+        filament_change: 'Print paused for a filament change',
+        error: 'Print paused by an error',
+        unknown: 'Print paused',
+      },
+      pausedWaiting: 'The printer waits for you.',
+      printError: (code: string) => `Error ${code}.`,
+      hmsTitle: 'Printer error',
+      hmsNoText: 'The printer view shows what it means.',
+      request: (title: string) => `“${title}”`,
+      file: (name: string, plate: number) => (plate > 1 ? `${name}, plate ${plate}` : name),
+    },
   },
 };
 

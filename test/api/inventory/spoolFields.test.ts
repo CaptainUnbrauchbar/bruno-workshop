@@ -7,7 +7,7 @@ import type { Item } from '../../../src/shared/inventory/schemas';
 import type { ApiTokenCreated, ErrorResponse, Export } from '../../../src/shared/schemas';
 import { API_MESSAGES } from '../../../src/shared/i18n/api';
 import { AppError } from '../../../src/worker/lib/errors';
-import { changedSpoolFields } from '../../../src/shared/inventory/spoolFields';
+import { changedKeptAttributes } from '../../../src/shared/inventory/spoolFields';
 import { keptSpoolFieldsSql, spoolConflictOr } from '../../../src/worker/services/inventory/spoolFields';
 import { call, loginAs } from '../helpers';
 import { api, json } from './helpers';
@@ -221,7 +221,11 @@ describe('PATCH keeps the spool fields it is not sent', () => {
     const linked = await patch(item.id, { attributes: { ...current.attributes, ...SPOOL } });
     expect(linked.status).toBe(200);
     // The admin saves a new colour; the form sends the spool fields only when changed (formToPatch).
-    const body = changedSpoolFields(stale.attributes, { ...stale.attributes, farbe_name: 'Schwarz' });
+    const body = changedKeptAttributes(
+      stale.attributes,
+      { ...stale.attributes, farbe_name: 'Schwarz' },
+      'filament',
+    );
     expect(body).toEqual({ material: 'PLA', farbe_name: 'Schwarz' });
     const saved = await patch(item.id, { attributes: body });
     expect(saved.status).toBe(200);
