@@ -627,7 +627,7 @@ export interface BridgeUploadOptions {
   onProgress?: (progress: UploadProgress) => void;
   /** The browser has sent the whole request: the bridge reads the file now. */
   onSent?: () => void;
-  /** Cancels the upload; the promise then rejects with an `AbortError`. */
+  /** Cancels the upload: an `AbortError`; once the file is sent, only the wait (`UploadUnconfirmedError`). */
   signal?: AbortSignal;
   /** Defaults to `BRIDGE_UPLOAD_STALL_MS`. */
   stallMs?: number;
@@ -644,6 +644,22 @@ function browserXhr(): UploadXhr {
 }
 
 const uploadCancelled = () => new DOMException('The upload was cancelled.', 'AbortError');
+
+/**
+ * The whole file reached the bridge, but its answer did not: no answer in the stall time (`timeout`), the connection
+ * broke (`network`), or the caller stopped waiting (`cancelled`). The bridge may have queued the job all the same,
+ * so this is not "nothing was queued" – the caller sends the user to the queue rather than offering the same upload
+ * again. Before the file is sent, a cancel is an `AbortError` and no answer a `BridgeError`: nothing was queued then.
+ */
+export class UploadUnconfirmedError extends Error {
+  readonly reason: 'timeout' | 'network' | 'cancelled';
+
+  constructor(reason: UploadUnconfirmedError['reason']) {
+    super(`The bridge received the file but did not answer (${reason}).`);
+    this.name = 'UploadUnconfirmedError';
+    this.reason = reason;
+  }
+}
 
 /** An answer of the bridge by the rules of `bridgeRequest`: its JSON, or the matching `BridgeError`. */
 function readAnswer<T>(status: number, text: string, guard?: (value: unknown) => value is T): T {
@@ -664,7 +680,11 @@ function readAnswer<T>(status: number, text: string, guard?: (value: unknown) =>
   return data as T;
 }
 
-/** A `multipart/form-data` POST to the bridge with progress (XMLHttpRequest). `path` starts with `/api/`. */
+/**
+ * A `multipart/form-data` POST to the bridge with progress (XMLHttpRequest). `path` starts with `/api/`. Two phases:
+ * while the file is sent, a cancel, a stall or a lost connection means nothing arrived (`AbortError`, `BridgeError`);
+ * once it is sent (`onSent`), the same events end in an `UploadUnconfirmedError`, since the bridge may act on it.
+ */
 export function bridgeUploadRequest<T>(
   settings: BridgeSettings,
   path: string,
@@ -678,9 +698,11 @@ export function bridgeUploadRequest<T>(
     }
     const xhr = (options.xhr ?? browserXhr)();
     let settled = false;
+    let sent = false;
     let stall: ReturnType<typeof setTimeout> | undefined;
+    const cancelled = () => (sent ? new UploadUnconfirmedError('cancelled') : uploadCancelled());
     const onAbort = () => {
-      finish(() => reject(uploadCancelled()));
+      finish(() => reject(cancelled()));
       xhr.abort();
     };
     function finish(done: () => void) {
@@ -693,7 +715,9 @@ export function bridgeUploadRequest<T>(
     const watch = () => {
       clearTimeout(stall);
       stall = setTimeout(() => {
-        finish(() => reject(new BridgeError('timeout', 'timeout')));
+        finish(() =>
+          reject(sent ? new UploadUnconfirmedError('timeout') : new BridgeError('timeout', 'timeout')),
+        );
         xhr.abort();
       }, options.stallMs ?? BRIDGE_UPLOAD_STALL_MS);
     };
@@ -710,6 +734,7 @@ export function bridgeUploadRequest<T>(
       options.onProgress?.({ loaded: event.loaded, total: event.lengthComputable ? event.total : 0 });
     };
     xhr.upload.onload = () => {
+      sent = true;
       watch();
       options.onSent?.();
     };
@@ -722,8 +747,12 @@ export function bridgeUploadRequest<T>(
         }
       });
     // No answer: offline, not in the VPN, CORS, or the bridge refused the body early and closed the connection.
-    xhr.onerror = () => finish(() => reject(new BridgeError('network', 'network')));
-    xhr.onabort = () => finish(() => reject(uploadCancelled()));
+    // After the whole file went out, the bridge may have it all the same.
+    xhr.onerror = () =>
+      finish(() =>
+        reject(sent ? new UploadUnconfirmedError('network') : new BridgeError('network', 'network')),
+      );
+    xhr.onabort = () => finish(() => reject(cancelled()));
     watch();
     xhr.send(form);
   });

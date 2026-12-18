@@ -679,10 +679,13 @@ const bridgeUpload = {
   progressLabel: 'Upload',
   progressBytes: (sent: string, total: string) => `${sent} of ${total}`,
   checking: 'The bridge checks the file …',
+  checkingHint: 'The whole file has reached the bridge. This step can no longer be cancelled.',
   cancelUpload: 'Cancel upload',
   cancelled: 'Upload cancelled. Nothing was queued.',
   refused: 'The bridge did not queue the file',
   done: (name: string) => `“${name}” is in the queue, on hold.`,
+  unconfirmed: (name: string) =>
+    `The bridge received “${name}” but did not answer. It may have queued it anyway: look in the queue before you upload it again.`,
 };
 
 /** The spools in the AMS slots (AP-33): the line on a tray tile and the slot sheet with assign, link and remove. */

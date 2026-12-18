@@ -1,5 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { BridgeError, bridgeApi, type UploadXhr } from '../../../src/client/api/bridge';
+import {
+  BridgeError,
+  bridgeApi,
+  UploadUnconfirmedError,
+  type UploadXhr,
+} from '../../../src/client/api/bridge';
 import {
   isSlicedFileName,
   plateChoice,
@@ -402,7 +407,80 @@ describe('bridgeApi.uploadJob', () => {
     }
     expect(xhr.aborted).toBe(false);
     vi.advanceTimersByTime(1000);
-    expect(await settled).toMatchObject({ kind: 'timeout' });
+    const error = await settled;
+    expect(error).toBeInstanceOf(BridgeError);
+    expect(error).toMatchObject({ kind: 'timeout' });
     expect(xhr.aborted).toBe(true);
+  });
+
+  it('once the file is sent, a time-out says the bridge may have queued it', async () => {
+    vi.useFakeTimers();
+    const { xhr, create } = fakeXhr();
+    let sent = false;
+    const done = bridgeApi.uploadJob(
+      SETTINGS,
+      { file: file(), filename: 'a.gcode.3mf' },
+      { xhr: create, stallMs: 1000, onSent: () => (sent = true) },
+    );
+    const settled = failure(done);
+    xhr.progress(100, 100);
+    xhr.upload.onload?.();
+    expect(sent).toBe(true);
+    vi.advanceTimersByTime(999);
+    expect(xhr.aborted).toBe(false);
+    vi.advanceTimersByTime(1);
+    const error = await settled;
+    expect(error).toBeInstanceOf(UploadUnconfirmedError);
+    expect(error).not.toBeInstanceOf(BridgeError);
+    expect(error).toMatchObject({ reason: 'timeout' });
+    expect(xhr.aborted).toBe(true);
+  });
+
+  it('once the file is sent, a lost connection or a cancel is no "nothing was queued" either', async () => {
+    const lost = fakeXhr();
+    const lostDone = bridgeApi.uploadJob(
+      SETTINGS,
+      { file: file(), filename: 'a.gcode.3mf' },
+      { xhr: lost.create },
+    );
+    lost.xhr.upload.onload?.();
+    lost.xhr.onerror?.();
+    expect(await failure(lostDone)).toMatchObject({ name: 'UploadUnconfirmedError', reason: 'network' });
+
+    const left = fakeXhr();
+    const controller = new AbortController();
+    const leftDone = bridgeApi.uploadJob(
+      SETTINGS,
+      { file: file(), filename: 'a.gcode.3mf' },
+      { xhr: left.create, signal: controller.signal },
+    );
+    left.xhr.upload.onload?.();
+    controller.abort();
+    const error = await failure(leftDone);
+    expect(error).toBeInstanceOf(UploadUnconfirmedError);
+    expect(error).toMatchObject({ reason: 'cancelled' });
+    expect(left.xhr.aborted).toBe(true);
+  });
+
+  it('still takes the bridge’s answer after the file is sent, a job or a refusal', async () => {
+    const ok = fakeXhr();
+    const okDone = bridgeApi.uploadJob(
+      SETTINGS,
+      { file: file(), filename: 'a.gcode.3mf' },
+      { xhr: ok.create },
+    );
+    ok.xhr.upload.onload?.();
+    ok.xhr.answer(201, JOB);
+    expect(await okDone).toEqual(JOB);
+
+    const refused = fakeXhr();
+    const refusedDone = bridgeApi.uploadJob(
+      SETTINGS,
+      { file: file(), filename: 'a.gcode.3mf' },
+      { xhr: refused.create },
+    );
+    refused.xhr.upload.onload?.();
+    refused.xhr.answer(400, { error: { code: 'validation_error', message: 'Platte fehlt.' } });
+    expect(await failure(refusedDone)).toMatchObject({ kind: 'http', message: 'Platte fehlt.' });
   });
 });

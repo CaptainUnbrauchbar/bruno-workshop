@@ -472,10 +472,14 @@ they need it. Read the section of the area you change; keep it current in the sa
   (`bridgeApi.uploadJob` → `POST /api/jobs`, `multipart/form-data` with `file` and `plate`; `request_id` is
   supported by the client but not offered yet) through XMLHttpRequest, because `fetch` cannot report the progress
   of a request body: the same headers as `bridgeRequest` (token, `Accept-Language`), no cookies, no Content-Type of
-  its own (the boundary). A progress bar with percent and bytes; “Cancel upload” aborts it (as does leaving the
-  page); the sheet cannot be closed otherwise while it runs. No fixed time limit (a large file over the phone takes
-  minutes): 60 s without progress, or without an answer after the last byte, count as `timeout`
-  (`BRIDGE_UPLOAD_STALL_MS`). Every refusal shows the bridge's own message in the sheet (not a sliced file, damaged
+  its own (the boundary). A progress bar with percent and bytes; while the file is sent “Cancel upload” aborts it
+  (as does leaving the page) and nothing is queued; the sheet cannot be closed otherwise while it runs. Once the last
+  byte is sent (`upload.onload`) there is no cancel any more and the sheet says the step cannot be cancelled: the
+  bridge has the file and may queue it whatever the app does. No fixed time limit (a large file over the phone takes
+  minutes): 60 s without progress count as `timeout` (`BRIDGE_UPLOAD_STALL_MS`). After the last byte, no answer in
+  60 s, a lost connection or leaving the page end in `UploadUnconfirmedError` instead: the sheet closes onto the
+  queue, fetched again, with a long toast that the bridge received the file without answering and the job may be
+  there already – look before uploading it again (no duplicate by a hasty retry). Every refusal shows the bridge's own message in the sheet (not a sliced file, damaged
   archive, plate missing …), which stays open to pick another file. On success a toast, the sheet closes once the
   queue is fetched again (`useBridgeUpload`), and the job is there on hold with its pre-flight `pending`; the bridge
   runs that pre-flight by itself as soon as it sees the printer. **Spools in the AMS slots (AP-33):** every tray tile of the status tab and the

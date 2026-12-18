@@ -674,10 +674,13 @@ const bridgeUpload = {
   progressLabel: 'Hochladen',
   progressBytes: (sent: string, total: string) => `${sent} von ${total}`,
   checking: 'Die Bridge prüft die Datei …',
+  checkingHint: 'Die ganze Datei ist bei der Bridge. Dieser Schritt lässt sich nicht mehr abbrechen.',
   cancelUpload: 'Hochladen abbrechen',
   cancelled: 'Hochladen abgebrochen. Nichts wurde eingereiht.',
   refused: 'Die Bridge hat die Datei nicht eingereiht',
   done: (name: string) => `„${name}“ ist in der Warteschlange, zurückgehalten.`,
+  unconfirmed: (name: string) =>
+    `Die Bridge hat „${name}“ erhalten, aber nicht geantwortet. Vielleicht hat sie den Job trotzdem eingereiht: Schau in die Warteschlange, bevor du die Datei noch einmal hochlädst.`,
 } satisfies UiMessages['bridgeUpload'];
 
 const slots = {

@@ -1,12 +1,15 @@
 // Upload of a sliced file from this device into the bridge's queue (to-do `app-upload-to-bridge`): pick a
 // `.gcode.3mf`, choose its plate when it holds several, watch the upload and cancel it. The file goes from this
 // browser straight to the bridge (`POST /api/jobs`); the Worker never sees it. The bridge queues it on hold and runs
-// its pre-flight by itself; every refusal shows the bridge's own message. While the upload runs the sheet only
-// closes through "Cancel upload"; leaving the page cancels it too.
+// its pre-flight by itself; every refusal shows the bridge's own message. While the file is sent the sheet only
+// closes through "Cancel upload" (leaving the page cancels it too). Once the whole file is sent there is no cancel:
+// the bridge may queue it whatever the app does. If its answer then does not come (time-out, lost connection, the
+// page left), the sheet closes onto the refreshed queue with a notice that the job may be there already, so the
+// same file is not sent twice by mistake.
 
 import { FileBox, LoaderCircle, Upload, XCircle } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type ChangeEvent, type CSSProperties } from 'react';
-import type { UploadProgress } from '../../api/bridge';
+import { UploadUnconfirmedError, type UploadProgress } from '../../api/bridge';
 import { useBridgeUpload } from '../../api/bridgeQueries';
 import { useLanguage, useT } from '../../i18n';
 import type { BridgeSettings } from '../../lib/bridge';
@@ -24,7 +27,7 @@ import {
 } from '../../lib/bridgeUpload';
 import { cn } from '../../lib/cn';
 import { formatBytes, formatNumber } from '../../lib/format';
-import { toast } from '../../lib/toast';
+import { showToast, toast } from '../../lib/toast';
 import { BottomSheet } from '../BottomSheet';
 
 interface BridgeUploadSheetProps {
@@ -38,6 +41,9 @@ interface BridgeUploadSheetProps {
 type Plates = { reading: true } | { reading: false; choice: PlateChoice };
 
 const NO_PLATES: Plates = { reading: false, choice: { kind: 'unknown' } };
+
+/** The notice that an upload may be queued without an answer is long and matters: it stays longer than a toast. */
+const UNCONFIRMED_TOAST_MS = 12_000;
 
 export function BridgeUploadSheet({ open, onClose, settings, revision }: BridgeUploadSheetProps) {
   const t = useT();
@@ -123,7 +129,12 @@ export function BridgeUploadSheet({ open, onClose, settings, revision }: BridgeU
       reset();
       onClose();
     } catch (err) {
-      if (controller.signal.aborted) setNotice(u.cancelled);
+      if (err instanceof UploadUnconfirmedError) {
+        // The queue was fetched again before this (the mutation's onSettled): show it, not the same upload again.
+        showToast({ message: u.unconfirmed(file.name), duration: UNCONFIRMED_TOAST_MS });
+        reset();
+        onClose();
+      } else if (controller.signal.aborted) setNotice(u.cancelled);
       else setError(bridgeActionErrorMessage(err, t, window.location.origin));
     } finally {
       abort.current = null;
@@ -143,9 +154,15 @@ export function BridgeUploadSheet({ open, onClose, settings, revision }: BridgeU
       footer={
         uploading ? (
           <>
-            <button type="button" className="btn btn-secondary flex-1" onClick={() => abort.current?.abort()}>
-              {u.cancelUpload}
-            </button>
+            {!sent && (
+              <button
+                type="button"
+                className="btn btn-secondary flex-1"
+                onClick={() => abort.current?.abort()}
+              >
+                {u.cancelUpload}
+              </button>
+            )}
             <button type="button" className="btn btn-primary flex-1" disabled>
               <LoaderCircle className="size-4 animate-spin" aria-hidden />
               {sent ? u.checking : u.uploading}
@@ -286,6 +303,7 @@ export function BridgeUploadSheet({ open, onClose, settings, revision }: BridgeU
             >
               <i />
             </div>
+            {sent && <p className="muted m-0 text-xs">{u.checkingHint}</p>}
           </div>
         )}
 
