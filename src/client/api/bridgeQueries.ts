@@ -14,11 +14,12 @@ import {
   type BridgeSettings,
 } from '../lib/bridge';
 import type { BridgeSlot, BridgeSlotList, PrinterSnapshot } from '../../shared/bridge';
-import type { BridgeJobMove, BridgePrintOutcome, PlateType } from '../../shared/printer';
+import type { BridgeJobMove, BridgePrintOutcome, PlateType, SpeedLevel } from '../../shared/printer';
 import { useT } from '../i18n';
 import { bridgeActionErrorMessage, queuePollInterval } from '../lib/bridgeQueue';
 import { startPrinterLive, type LiveState } from '../lib/printerLive';
 import { printerPollInterval, PRINTER_POLL_MS, statusFromPrinter, type PollPolicy } from '../lib/printer';
+import type { PrinterCommand } from '../lib/printerControls';
 import { replaceSlot, slotsPollInterval } from '../lib/slots';
 import { toast } from '../lib/toast';
 import { bridgeApi, bridgeStatus, type BridgeStatus, type SlotAddress } from './bridge';
@@ -374,6 +375,83 @@ export function useBridgePrinterActions(settings: BridgeSettings | null, revisio
   const detecting = useIsMutating({ mutationKey: printerActionKeys.detectPlate }) > 0;
 
   return { ignoreWarning, detectPlate, ignoring, detecting };
+}
+
+// --- Printer controls: pause, resume, stop, speed, light (`app-printer-controls`) -------------------------------
+
+const controlKey = (command: PrinterCommand) => ['bridge', 'control', command] as const;
+
+/**
+ * The commands of the printer view. The bridge answers once a report of the printer shows the change; the mutation
+ * then ends only after printer and queue were fetched again (a stop also ends a job of the queue), so a command counts
+ * as done when the snapshot shows it – nothing is shown before (no optimistic state). `busy`: a command, a plate
+ * warning being ignored or a plate scan is on its way (one at a time, also across components). `bridgeAnswers`: the
+ * last call for the snapshot went through (read from the shared query, without polling of its own). The caller
+ * shows the bridge's message; the app-wide mutation toast stays off.
+ */
+export function useBridgePrinterControls(settings: BridgeSettings | null, revision: number) {
+  const queryClient = useQueryClient();
+  const onSettled = () =>
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: bridgeKeys.printer(revision) }),
+      queryClient.invalidateQueries({ queryKey: bridgeKeys.queue(revision) }),
+    ]);
+  const requireSettings = () => {
+    if (!settings) throw new Error('bridge not configured');
+    return settings;
+  };
+  const meta = { errorToast: false };
+
+  const pause = useMutation({
+    mutationKey: controlKey('pause'),
+    meta,
+    mutationFn: () => bridgeApi.pausePrint(requireSettings()),
+    onSettled,
+  });
+  const resume = useMutation({
+    mutationKey: controlKey('resume'),
+    meta,
+    mutationFn: () => bridgeApi.resumePrint(requireSettings()),
+    onSettled,
+  });
+  const stop = useMutation({
+    mutationKey: controlKey('stop'),
+    meta,
+    mutationFn: () => bridgeApi.stopPrint(requireSettings()),
+    onSettled,
+  });
+  const speed = useMutation({
+    mutationKey: controlKey('speed'),
+    meta,
+    mutationFn: (level: SpeedLevel) => bridgeApi.setSpeed(requireSettings(), level),
+    onSettled,
+  });
+  const light = useMutation({
+    mutationKey: controlKey('light'),
+    meta,
+    mutationFn: (on: boolean) => bridgeApi.setLight(requireSettings(), on),
+    onSettled,
+  });
+
+  const commands = useIsMutating({ mutationKey: ['bridge', 'control'] });
+  const ignoring = useIsMutating({ mutationKey: printerActionKeys.ignoreWarning });
+  const detecting = useIsMutating({ mutationKey: printerActionKeys.detectPlate });
+  // The state of the snapshot query the page polls, read from the cache: no observer, no fetch of its own.
+  const snapshotFailed = useSyncExternalStore(
+    useCallback((listener: () => void) => queryClient.getQueryCache().subscribe(listener), [queryClient]),
+    () => Boolean(queryClient.getQueryState(bridgeKeys.printer(revision))?.error),
+    () => false,
+  );
+
+  return {
+    pause,
+    resume,
+    stop,
+    speed,
+    light,
+    busy: commands + ignoring + detecting > 0,
+    bridgeAnswers: !snapshotFailed,
+  };
 }
 
 // --- The spools in the AMS slots (AP-33) -------------------------------------------------------------------------

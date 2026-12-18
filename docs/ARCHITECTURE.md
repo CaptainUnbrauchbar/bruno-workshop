@@ -373,8 +373,8 @@ they need it. Read the section of the area you change; keep it current in the sa
   the bridge (`bruno-bridge`, `src/shared/printer.ts`) by hand; its fixed values (states, sources, plate
   states, colour pattern, `PRINTER_SNAPSHOT_VERSION`, the plate warning codes) are in the zod-free
   `src/shared/printer.ts`, which the client's guard imports. Fields the bridge added after `schema_version` 1
-  (`print_error`, `detected_plate_id`, `detected_plate_type`) are optional and nullable: an older bridge leaves them
-  out. Every unknown value is `null` and shows as “unknown”, never as 0 (`client/lib/printer.ts`,
+  (`print_error`, `detected_plate_id`, `detected_plate_type`, `speed_level`, `chamber_light`) are optional and
+  nullable: an older bridge leaves them out. Every unknown value is `null` and shows as “unknown”, never as 0 (`client/lib/printer.ts`,
   DOM-free, makes the texts); unknown fields are ignored; a snapshot with another `schema_version` is not read at
   all (`parsePrinterSnapshot` → `unsupported_version`, the page says the bridge speaks a newer version and offers
   a reload). **Plate warnings & plate scan (`plate-detection-pwa`):** a print paused with a `print_error` shows a warn
@@ -409,8 +409,26 @@ they need it. Read the section of the area you change; keep it current in the sa
   app cannot read; none after a refused token (new settings start a new query). A failed call keeps the last
   snapshot: the page shows it under a notice with its time. States without a snapshot: not set up (a link to
   More › Printer), asking, and the error with its hints, a retry and the settings link; a `source` other than
-  `printer` gets a “Simulated” / “Replay” marker. Direct printer controls (pause, stop, speed, light) come once
-  the bridge exposes their routes. **Print queue & plate clearance (AP-26, `plate-type-in-app`):** a second tab
+  `printer` gets a “Simulated” / “Replay” marker. **Printer controls (`app-printer-controls`):** the job card carries
+  `components/printer/PrinterControls.tsx` under the temperatures: while the printer works on a print (preparing,
+  printing, paused) “Pause” or “Resume”, “Stop”, the speed level as a segmented control (silent, standard, sport,
+  ludicrous) and the chamber light as a toggle button; without a print only the light. Each is enabled only when the
+  bridge would take it (`client/lib/printerControls.ts`, DOM-free, the rules of the bridge's control read from the
+  snapshot): the printer in sight – reachable, its last report since the connection and at most 10 s older than the
+  snapshot (both times from the bridge's clock) – and the bridge answering the snapshot query (read from the query
+  cache, no observer of its own); pause while printing or preparing, resume while paused, stop and speed while
+  preparing, printing or paused, the light in any state; speed and light only when the snapshot carries
+  `speed_level` / `chamber_light` (an older bridge: neither). Out of sight one line says why everything is off.
+  `POST /api/printer/{pause,resume,stop,speed,light}` (`{ level }`, `{ on }`; speed is admin only), time limit 20 s
+  (`BRIDGE_CONTROL_TIMEOUT_MS`: the bridge answers once a report shows the change, else 504 `timeout`). A command
+  counts as done when the snapshot shows it: the mutations (`useBridgePrinterControls`, keys
+  `['bridge', 'control', …]`) end only after printer and queue were fetched again, the buttons follow the snapshot
+  (no optimistic state), the pressed one shows a spinner, and one command runs at a time (also not beside “Ignore
+  issue” or a plate scan). Every refusal and timeout shows the bridge's own message as a toast. “Stop” asks first in
+  a confirmation sheet that names the print (and says that a job of the queue ends as cancelled and the plate stays
+  occupied); a stop also ends a job of the queue as `CANCELLED` on the bridge, so the queue tab's cancel of the active
+  job stays as it is. Resume after a plate warning lets the printer check the plate again; “Ignore issue” stays in the
+  warning notice. **Print queue & plate clearance (AP-26, `plate-type-in-app`):** a second tab
   “Print queue” (`/admin/printer?tab=queue`, `components/printer/BridgeQueueView.tsx`, `BridgePlateCard.tsx`,
   `BridgeJobCard.tsx`, `BridgeThumbnail.tsx`; pure helpers in `client/lib/bridgeQueue.ts`) shows the bridge's
   machine queue (`GET /api/queue`, polled every 3 s while visible by `useBridgeQueue`, stopped when hidden,

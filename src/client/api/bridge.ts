@@ -20,9 +20,13 @@ import type {
   BridgeSpool,
   BridgeSpoolList,
   DetectPlateResult,
+  LightControlResult,
   LiveTicket,
   PrinterControlResult,
   PrinterSnapshot,
+  SetLightRequest,
+  SetSpeedRequest,
+  SpeedControlResult,
 } from '../../shared/bridge';
 import {
   BRIDGE_SPOOL_LIMIT,
@@ -31,9 +35,11 @@ import {
   PRINTER_SNAPSHOT_VERSION,
   PRINTER_SOURCES,
   PRINTER_STATES,
+  SPEED_LEVELS,
   type BridgeJobMove,
   type BridgePrintOutcome,
   type PlateType,
+  type SpeedLevel,
 } from '../../shared/printer';
 import type { Messages } from '../i18n';
 import { getLanguage } from '../i18n';
@@ -43,6 +49,8 @@ import type { BridgeSettings } from '../lib/bridge';
 export const BRIDGE_TIMEOUT_MS = 8000;
 /** `POST /api/printer/ignore` waits up to 10 s for the printer to confirm: that plus room for the network. */
 export const BRIDGE_IGNORE_TIMEOUT_MS = 20_000;
+/** Pause, resume, stop, speed and light: the bridge waits up to 10 s for a report that shows the change. */
+export const BRIDGE_CONTROL_TIMEOUT_MS = 20_000;
 /** `POST /api/plate/detect` waits for the scan (up to 90 s, then 5 s to settle): that plus room for the network. */
 export const BRIDGE_DETECT_TIMEOUT_MS = 120_000;
 
@@ -201,6 +209,8 @@ const isPrinterSnapshotShape = shape({
   print_error: optional(nullable(isInt(0))),
   detected_plate_id: optional(nullable(isString)),
   detected_plate_type: optional(nullable(isString)),
+  speed_level: optional(nullable(oneOf(SPEED_LEVELS))),
+  chamber_light: optional(nullable(isBoolean)),
 });
 
 export function isPrinterSnapshot(value: unknown): value is PrinterSnapshot {
@@ -324,6 +334,18 @@ const isPrinterControlResultShape = shape({ state: isOpenEnum, confirmed_at: isT
 
 export function isPrinterControlResult(value: unknown): value is PrinterControlResult {
   return isPrinterControlResultShape(value);
+}
+
+const isSpeedControlResultShape = shape({ speed_level: isOpenEnum, confirmed_at: isTime });
+
+export function isSpeedControlResult(value: unknown): value is SpeedControlResult {
+  return isSpeedControlResultShape(value);
+}
+
+const isLightControlResultShape = shape({ chamber_light: isBoolean, confirmed_at: isTime });
+
+export function isLightControlResult(value: unknown): value is LightControlResult {
+  return isLightControlResultShape(value);
 }
 
 const isDetectPlateResultShape = shape({
@@ -698,6 +720,48 @@ export const bridgeApi = {
       timeoutMs: options.timeoutMs ?? BRIDGE_IGNORE_TIMEOUT_MS,
       method: 'POST',
       guard: isPrinterControlResult,
+    }),
+  /** Pauses the running print (`POST /api/printer/pause`); answers once the printer reports `paused`. */
+  pausePrint: (settings: BridgeSettings, options: ReadOptions = {}) =>
+    bridgeRequest<PrinterControlResult>(settings, '/api/printer/pause', {
+      timeoutMs: BRIDGE_CONTROL_TIMEOUT_MS,
+      ...options,
+      method: 'POST',
+      guard: isPrinterControlResult,
+    }),
+  /** Resumes a paused print (`POST /api/printer/resume`); after a plate warning the printer checks the plate again. */
+  resumePrint: (settings: BridgeSettings, options: ReadOptions = {}) =>
+    bridgeRequest<PrinterControlResult>(settings, '/api/printer/resume', {
+      timeoutMs: BRIDGE_CONTROL_TIMEOUT_MS,
+      ...options,
+      method: 'POST',
+      guard: isPrinterControlResult,
+    }),
+  /** Stops the active print (`POST /api/printer/stop`); a job of the queue it stops ends as cancelled. */
+  stopPrint: (settings: BridgeSettings, options: ReadOptions = {}) =>
+    bridgeRequest<PrinterControlResult>(settings, '/api/printer/stop', {
+      timeoutMs: BRIDGE_CONTROL_TIMEOUT_MS,
+      ...options,
+      method: 'POST',
+      guard: isPrinterControlResult,
+    }),
+  /** Sets the speed level of the active print (`POST /api/printer/speed`, admin token only). */
+  setSpeed: (settings: BridgeSettings, level: SpeedLevel, options: ReadOptions = {}) =>
+    bridgeRequest<SpeedControlResult>(settings, '/api/printer/speed', {
+      timeoutMs: BRIDGE_CONTROL_TIMEOUT_MS,
+      ...options,
+      method: 'POST',
+      body: { level } satisfies SetSpeedRequest,
+      guard: isSpeedControlResult,
+    }),
+  /** Switches the chamber light (`POST /api/printer/light`). */
+  setLight: (settings: BridgeSettings, on: boolean, options: ReadOptions = {}) =>
+    bridgeRequest<LightControlResult>(settings, '/api/printer/light', {
+      timeoutMs: BRIDGE_CONTROL_TIMEOUT_MS,
+      ...options,
+      method: 'POST',
+      body: { on } satisfies SetLightRequest,
+      guard: isLightControlResult,
     }),
   /** Scans the plate with the printer's camera while idle and the plate is clear (`POST /api/plate/detect`): the
    * printer homes and moves the bed. Sets the plate type when the marker is recognised. */

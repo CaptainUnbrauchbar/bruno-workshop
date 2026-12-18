@@ -752,6 +752,39 @@ const slots = {
   unavailable: (error: string) => `Spools of the slots: ${error}`,
 };
 
+/** Pause, resume, stop, speed level and chamber light in the printer view (`app-printer-controls`). */
+const printerControls = {
+  label: 'Printer controls',
+  pause: 'Pause',
+  pausing: 'Pausing …',
+  resume: 'Resume',
+  resuming: 'Resuming …',
+  stop: 'Stop',
+  stopping: 'Stopping …',
+  speedLabel: 'Speed',
+  speed: { silent: 'Silent', standard: 'Standard', sport: 'Sport', ludicrous: 'Ludicrous' },
+  light: 'Chamber light',
+  lightOn: 'Chamber light on – switch off',
+  lightOff: 'Chamber light off – switch on',
+  lightUnknown: 'Chamber light unknown – switch on',
+  blocked: {
+    bridge: 'Controls off: the bridge does not answer.',
+    printer: 'Controls off: the bridge does not see the printer right now.',
+  },
+  stopTitle: 'Stop the print?',
+  stopText: (name: string) =>
+    `“${name}” stops at once and cannot be resumed; a job of the queue ends as cancelled. The plate stays occupied until someone clears it.`,
+  stopSubmit: 'Stop print',
+  toasts: {
+    paused: 'Print paused.',
+    resumed: 'Print resumed.',
+    stopped: 'Print stopped.',
+    speed: (level: string) => `Speed: ${level}.`,
+    lightOn: 'Chamber light on.',
+    lightOff: 'Chamber light off.',
+  },
+};
+
 const maintenance = {
   title: 'Storage & backups',
   files: 'Files',
@@ -1769,6 +1802,7 @@ export const en = {
   printer,
   bridgeQueue,
   slots,
+  printerControls,
   maintenance,
   users,
   queue,

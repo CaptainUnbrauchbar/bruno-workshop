@@ -746,6 +746,38 @@ const slots = {
   unavailable: (error: string) => `Spulen der Slots: ${error}`,
 } satisfies UiMessages['slots'];
 
+const printerControls = {
+  label: 'Druckersteuerung',
+  pause: 'Pausieren',
+  pausing: 'Pausiere …',
+  resume: 'Fortsetzen',
+  resuming: 'Setze fort …',
+  stop: 'Stoppen',
+  stopping: 'Stoppe …',
+  speedLabel: 'Tempo',
+  speed: { silent: 'Leise', standard: 'Standard', sport: 'Sport', ludicrous: 'Ludicrous' },
+  light: 'Kammerlicht',
+  lightOn: 'Kammerlicht an – ausschalten',
+  lightOff: 'Kammerlicht aus – einschalten',
+  lightUnknown: 'Kammerlicht unbekannt – einschalten',
+  blocked: {
+    bridge: 'Steuerung aus: Die Bridge antwortet nicht.',
+    printer: 'Steuerung aus: Die Bridge sieht den Drucker gerade nicht.',
+  },
+  stopTitle: 'Druck stoppen?',
+  stopText: (name: string) =>
+    `„${name}“ stoppt sofort und lässt sich nicht fortsetzen; ein Job der Warteschlange endet als abgebrochen. Die Platte bleibt belegt, bis jemand sie freigibt.`,
+  stopSubmit: 'Druck stoppen',
+  toasts: {
+    paused: 'Druck pausiert.',
+    resumed: 'Druck läuft weiter.',
+    stopped: 'Druck gestoppt.',
+    speed: (level: string) => `Tempo: ${level}.`,
+    lightOn: 'Kammerlicht an.',
+    lightOff: 'Kammerlicht aus.',
+  },
+} satisfies UiMessages['printerControls'];
+
 const maintenance = {
   title: 'Speicher & Backups',
   files: 'Dateien',
@@ -1750,6 +1782,7 @@ export const de = {
   printer,
   bridgeQueue,
   slots,
+  printerControls,
   maintenance,
   users,
   queue,

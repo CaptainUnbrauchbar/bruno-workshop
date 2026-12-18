@@ -42,6 +42,7 @@ import { findSlot, slotLabel, slotsAvailable } from '../../lib/slots';
 import { toast } from '../../lib/toast';
 import { ConfirmDialog } from '../ConfirmDialog';
 import { MachineLight } from './MachineLight';
+import { PrinterControls } from './PrinterControls';
 import { SlotSheet } from './SlotSheet';
 import { SlotSpoolLine } from './SlotSpoolLine';
 import { SpoolSwatch } from './SpoolSwatch';
@@ -258,6 +259,7 @@ function JobCard({ snapshot, settings, revision }: { snapshot: PrinterSnapshot }
       </div>
 
       <div className="flex flex-col gap-3 border-t border-line pt-4">
+        <PrinterControls snapshot={snapshot} settings={settings} revision={revision} />
         {(snapshot.door_open !== null || snapshot.usb_stick !== null) && (
           <ul className="flex flex-wrap gap-x-5 gap-y-2 text-sm">
             {snapshot.door_open !== null && (
@@ -278,7 +280,6 @@ function JobCard({ snapshot, settings, revision }: { snapshot: PrinterSnapshot }
             )}
           </ul>
         )}
-        <p className="muted text-xs">{t.printer.controlsLater}</p>
       </div>
     </section>
   );
