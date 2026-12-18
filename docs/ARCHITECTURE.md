@@ -603,8 +603,26 @@ they need it. Read the section of the area you change; keep it current in the sa
   refusal of the bridge shows its own localised message (`bridgeActionErrorMessage`). Contract: `BridgeSlot*`,
   `BridgeSpool*`, `BridgeKProfileResult` in `src/shared/bridge.ts`, tolerant like the queue (sources, statuses and
   reasons any string with a fallback text, colours any string – only what passes `FILAMENT_COLOR_HEX` is drawn –,
-  `unverified` optional for an older bridge). The inventory does not show the slot of a spool yet: its pages have
-  no bridge data. **Navigation:** admins have a printer entry (rail and tab bar; on the
+  `unverified` optional for an older bridge). **The slot in the inventory:** the list and the item page ask the
+  same query (`useSpoolSlots` in `client/lib/inventory/`, without a tray signature, so it polls as above) and join
+  it in the browser (`slotBadges`/`itemSlot`, `lib/inventory/slotBadges.ts`): a filament item whose id is a slot's
+  `assignment.spool_id` gets a badge with the slot named by `slotLabel` (A1 … A4, B1 … with a second AMS, HT1; the
+  external holder as `Ext`, as the queue's filament chips write it, its full name in the title and for screen
+  readers: `slotBadgeText`) – accent soft like the active AMS slot, in the card's location line with a negative
+  margin so that no card grows when the answer comes (measured at 360 px: every card the same height with and
+  without, the location keeps at least `min-w-12`, about six letters, beside a badge and the “Running low” chip).
+  The item page has a line of fixed height under the location (“since … · assigned by hand / recognised by its
+  Bambu spool ID”, one line, cut with the whole text as its title; “Not in the printer” once a fresh answer has
+  none): it is there from the start whenever a bridge is set up on this device, so the answer fills it and nothing
+  below moves under the finger (a page opened by a QR scan); without a bridge, no line. Whether the AMS has read the
+  spool stays in the printer view's slot sheet, which explains it. A slot the printer reports empty gets no badge.
+  Nothing waits for the bridge: no bridge on this device (every non-admin), not reachable, a refused token or an
+  old bridge without the route → no badge and no error. Never a stale badge: an answer counts
+  for 45 s (`SLOT_BADGE_MAX_AGE_MS`; polled every 10 s, so one missed poll does not drop it), and not at all once a
+  request failed after it; a clock checks the age every 15 s and when the page is shown again, so a bridge that
+  stops answering while the page is open drops the badges at its first failed request, at the latest after 45 s.
+  No filter “in the AMS”: its chip would appear late and could wrap the chip row on the desktop, moving the list.
+  **Navigation:** admins have a printer entry (rail and tab bar; on the
   phone the users moved to “More” to keep five tabs). It carries the status of the bridge and the printer
   (`usePrinterNav`, `navPrinter`): the same snapshot query every 30 s while visible (nothing in a hidden tab), the
   status from it once asked and from the health check (every 60 s) before; in the rail a light with the progress
@@ -790,7 +808,7 @@ src/client/             main.tsx, App.tsx (routes), index.css (Tailwind componen
                         printer view), printerCamera (the camera's connection), slots (the spools in the AMS
                         slots), inventory/: search, itemForm,
                         categoryForm, categoryName, attributes, locations, scan, labels, labelContent,
-                        routes, importPreview, photo,
+                        routes, importPreview, photo, slotBadges + useSpoolSlots (the slot of a spool),
                         useInventoryAccess; plus format,
                         three (lazy), push, image, theme, toast, online, cn), components/ (inventory/ for the
                         section, printer/ for the printer view and its camera), pages/ (inventory/), vendor/
