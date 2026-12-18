@@ -87,7 +87,7 @@ function subscribeVisibility(listener: () => void) {
 }
 
 /** Whether the page is visible (not a hidden tab, not a locked phone). */
-function useDocumentVisible(): boolean {
+export function useDocumentVisible(): boolean {
   return useSyncExternalStore(
     subscribeVisibility,
     () => document.visibilityState === 'visible',

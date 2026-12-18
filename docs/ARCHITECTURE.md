@@ -379,9 +379,41 @@ they need it. Read the section of the area you change; keep it current in the sa
   connection and state, the job (progress, layers, time left, an estimated finish from `generated_at` plus the
   remaining minutes), nozzle / bed / chamber, the AMS slots as spools in their colour (slot names A1 … as on the
   printer, the colour also as text, remaining amount, the active slot), the external spool, the plate
-  (clear / occupied / unknown, since when, type), firmware, USB stick and door when known, and a placeholder for the
-  camera. Layout of the design “Konsole”: two columns on the desktop, one on the phone with the camera last until
-  it shows a picture. **Contract:** `PrinterSnapshotSchema` in `src/shared/bridge.ts` mirrors `PrinterSnapshot` of
+  (clear / occupied / unknown, since when, type), firmware, USB stick and door when known, and the camera. Layout of
+  the design “Konsole”: two columns on the desktop, one on the phone with the camera on top at the full width (last,
+  as one line, when the bridge has none). **Camera (AP-15, `camera-in-app-printer-view`):**
+  `components/printer/PrinterCamera.tsx` plays the printer's camera through the bridge's camera relay, 1080p as the
+  camera sends it (no transcoding; the phone layout's 720p stream follows `camera-phone-stream-720p`). The player is
+  go2rtc's own `video-rtc.js`, the same unchanged file of go2rtc 1.10.0 as the bridge's device page (MIT; go2rtc has
+  no npm package of its own – the npm `video-rtc` is someone else's), in `src/client/vendor/go2rtc/` with its
+  licence in `NOTICE`, types in `video-rtc.d.ts`, out of Prettier; the build keeps legal comments
+  (`build.rolldownOptions.output.comments.legal` in `vite.config.ts`, which Vite 8 drops by default), so the MIT
+  notice in `cameraPlayer.ts` stands in the emitted `cameraPlayer-*.js`; `components/printer/cameraPlayer.ts` subclasses it
+  (`mode = 'webrtc,mse'`, video only, no ICE servers, never connecting or disconnecting by itself) and is loaded
+  only when the bridge has a camera. The logic is `client/lib/printerCamera.ts` (DOM-free, calls, player and timers
+  injected, tested in `printer-camera.test.ts`): `GET /api/camera` (`{ available }`; 404 from a bridge before the
+  camera counts as none), then for every connection a new single-use ticket (`POST /api/camera/live/ticket`) and
+  `wss://<bridge>/api/camera/live?ticket=…` – the token only ever in the `Authorization` header. States on the
+  frame's chip: `checking`/`connecting`, `live`, and without a picture a line, a hint and “Try now”: `away` (close
+  1014, or no picture within 20 s), `busy` (1013), `unreachable` (the bridge does not answer), `failed` (anything
+  else); `refused` (401 or 403: the bridge refuses the camera for this sign-in) waits for “Try now”; final until the
+  view opens again: `off` (no camera), `unsupported` (neither WebRTC nor MSE). A handshake the bridge refuses closes
+  with 1006 before it opened whatever the reason (503 full, 401/403), so the controller then asks `GET /api/camera`
+  with the token: refused there → `refused`, otherwise `busy`. Pauses grow from 5 s (away), 15 s (full), 2 s (bridge)
+  or 1 s (broken) by doubling to 60 s (30 s for broken), reset by a picture; 2 s after a close 1001 (the bridge
+  restarts); “Try now” starts no try sooner than 3 s after the last. It runs only while the view or sheet is open and
+  the page visible, and closes WebSocket and WebRTC at once when the view closes, the page is hidden or the printer
+  snapshot's query fails to reach the bridge (read from the query cache, no second poll; it opens again when the
+  snapshot comes through). The frame (docs/DESIGN.md of the main repository, “Camera frame”): 16:9 on `#141416` in
+  both modes, the state at the top left on an opaque dark chip – `[live]` in light red `#FF7B72` with the cursor,
+  the brackets and other states in the chip's light tones (index.css, `.camera-*`) – and full screen at the bottom
+  right where the browser offers it. The plate confirmation sheet shows the same camera above its check (decided
+  2026-12-15), decided when the sheet opens from `GET /api/camera` asked beforehand (`usePrinterCameraAvailable`,
+  kept 5 min): with a camera the frame is there from the start and keeps its height in every state, without one (or
+  not known yet) there is none, so the check box never moves under the finger. The app sends no Content-Security-Policy (neither the Worker nor a meta
+  tag); one for the whole app is still to come and would need, for the camera, the bridge's origin in
+  `connect-src` (its `https:` and `wss:` address) and `media-src blob:` for MSE; WebRTC needs no directive.
+  **Contract:** `PrinterSnapshotSchema` in `src/shared/bridge.ts` mirrors `PrinterSnapshot` of
   the bridge (`bruno-bridge`, `src/shared/printer.ts`) by hand; its fixed values (states, sources, plate
   states, colour pattern, `PRINTER_SNAPSHOT_VERSION`, the plate warning codes) are in the zod-free
   `src/shared/printer.ts`, which the client's guard imports. Fields the bridge added after `schema_version` 1
@@ -580,12 +612,14 @@ src/client/             main.tsx, App.tsx (routes), index.css (Tailwind componen
                         queries, bridge + bridgeQueries (the bridge, admins), inventory/: client, queries, useQuantityActions), i18n/ (store, index, en,
                         de), lib/ (DOM-free logic: jobs, jobForm, filament, model, access, pinRules,
                         offlineAdmin, swAlive, bridge (settings of the bridge), printer (texts and polling of the
-                        printer view), slots (the spools in the AMS slots), inventory/: search, itemForm,
+                        printer view), printerCamera (the camera's connection), slots (the spools in the AMS
+                        slots), inventory/: search, itemForm,
                         categoryForm, categoryName, attributes, locations, scan, labels, labelContent,
                         routes, importPreview, photo,
                         useInventoryAccess; plus format,
                         three (lazy), push, image, theme, toast, online, cn), components/ (inventory/ for the
-                        section, printer/ for the printer view), pages/ (inventory/)
+                        section, printer/ for the printer view and its camera), pages/ (inventory/), vendor/
+                        (third-party files, unchanged, each with a NOTICE: go2rtc/video-rtc.js)
 test/unit/              Unit tests for src/shared/ (also i18n-core), pin/session, scripts/accent.ts +
                         app-config.ts and (in client/) the DOM-free client logic (catalogs from messages.ts)
 test/unit/inventory/    Unit tests of src/shared/inventory/, fixtures.ts (starter categories, sample items)
