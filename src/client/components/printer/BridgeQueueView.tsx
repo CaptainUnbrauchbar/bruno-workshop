@@ -15,6 +15,7 @@ import {
   bridgeActionErrorMessage,
   cancelDialogTexts,
   cancelToast,
+  endedJobsCount,
   partitionBridgeJobs,
   plateTypeLabel,
   queuePollStopped,
@@ -212,6 +213,7 @@ export function BridgeQueueView({ settings, revision, snapshot, active }: Bridge
 
   const { plate, decision, jobs } = queue.data;
   const { active: activeJob, queued, ended } = partitionBridgeJobs(jobs);
+  const endedCount = endedJobsCount(ended.length, queue.data.ended_total);
   const cancelTexts = cancelTarget ? cancelDialogTexts(cancelTarget, t) : null;
   const updatedClock = queue.dataUpdatedAt ? formatClock(new Date(queue.dataUpdatedAt).toISOString()) : null;
 
@@ -344,10 +346,15 @@ export function BridgeQueueView({ settings, revision, snapshot, active }: Bridge
               )}
               <span>{q.sections.ended}</span>
             </span>
-            <span className="figure lbl">{formatNumber(ended.length)}</span>
+            <span className="figure lbl">{formatNumber(endedCount.total)}</span>
           </button>
           {endedOpen && (
             <div className="flex flex-col gap-3">
+              {endedCount.hidden > 0 && (
+                <p className="muted m-0 text-xs">
+                  {q.endedNewest(formatNumber(ended.length), formatNumber(endedCount.total))}
+                </p>
+              )}
               {ended.map((job) => (
                 <BridgeJobCard
                   key={job.id}

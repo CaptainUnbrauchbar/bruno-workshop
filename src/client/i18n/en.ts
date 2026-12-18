@@ -675,7 +675,9 @@ const bridgeQueue = {
     stopPending: 'Stop sent – waiting for the printer to confirm. If it keeps printing, send the stop again.',
     alreadyFirst: 'Already first in queue.',
     alreadyLast: 'Already last in queue.',
+    fileGone: 'The bridge no longer keeps the file of this job. Upload it again to print it.',
   },
+  endedNewest: (shown: string, total: string) => `The newest ${shown} of ${total} ended jobs.`,
   confirmCancel: {
     uploadTitle: 'Cancel upload?',
     uploadText: (name: string) =>

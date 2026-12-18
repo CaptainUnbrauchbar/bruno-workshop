@@ -523,7 +523,13 @@ they need it. Read the section of the area you change; keep it current in the sa
   per job. Status- and reason-like fields (job status, pre-flight state, failure/hold/wait reasons, outcome,
   pre-flight phase/scope) accept any string, so a newer bridge's value gets a neutral fallback text (an unknown job
   status: no actions) instead of the whole tab failing. The app never starts a print directly (it releases jobs
-  and confirms the plate; the bridge decides); finished/cancelled jobs stay collapsed below. **Upload into the
+  and confirms the plate; the bridge decides); finished/cancelled jobs stay collapsed below. **Jobs whose file is
+  gone** (bridge `has_file`, `ended_total`): the bridge keeps the files of the newest ended jobs only; for an ended
+  job with `has_file: false` “Queue again” is greyed out with the hint to upload the file again (`jobActions`), and
+  a 409 of the requeue still shows the bridge's text. `GET /api/queue` lists the newest 50 ended jobs: the count
+  beside “Finished & cancelled” is `ended_total` (`endedJobsCount`), and the open list says “The newest 50 of n”.
+  No “load more” (`?ended=`): an older job's file is gone anyway, and its print stays in the bridge's history.
+  Either field absent (an older bridge): as before. **Upload into the
   queue (`app-upload-to-bridge`):** “Upload” beside the title of the queued jobs opens a sheet
   (`components/printer/BridgeUploadSheet.tsx`; pure helpers in `client/lib/bridgeUpload.ts`): a file picker for
   `.3mf`, then checks before anything is sent – the name must end in `.gcode.3mf` (a project `.3mf` is not

@@ -82,13 +82,18 @@ export function BridgeJobCard({
         : actions.release.reason
       : null;
 
+  const requeueDisabledReason = actions.requeue && !actions.requeue.enabled ? actions.requeue.reason : null;
   const disabledHint =
-    releaseDisabledReason || (actions.cancel && !actions.cancel.enabled && actions.cancel.reason) || null;
+    releaseDisabledReason ||
+    (actions.cancel && !actions.cancel.enabled && actions.cancel.reason) ||
+    requeueDisabledReason ||
+    null;
   const stopPending = actions.cancel?.resendStop === true;
   const hintId = useId();
   const moveUpHintId = useId();
   const moveDownHintId = useId();
   const releaseDescribedBy = actions.release && !actions.release.enabled && disabledHint ? hintId : undefined;
+  const requeueDescribedBy = requeueDisabledReason ? hintId : undefined;
   const cancelDescribedBy =
     actions.cancel && (stopPending || (!actions.cancel.enabled && disabledHint)) ? hintId : undefined;
   const moveUpReason = actions.moveUp && !actions.moveUp.enabled ? actions.moveUp.reason : null;
@@ -256,7 +261,8 @@ export function BridgeJobCard({
             <button
               type="button"
               className="btn btn-secondary min-h-11"
-              disabled={busy}
+              disabled={!actions.requeue.enabled || busy}
+              aria-describedby={requeueDescribedBy}
               onClick={() => onRequeue(job.id)}
             >
               {q.actions.requeue}

@@ -316,6 +316,7 @@ const isBridgeJobShape = shape({
   finished_at: nullable(isTime),
   preflight_result: optional(nullable(isPreflightResult)),
   hold_reason: optional(nullable(isOpenEnum)),
+  has_file: optional(isBoolean),
 });
 
 export function isBridgeJob(value: unknown): value is BridgeJob {
@@ -333,6 +334,7 @@ const isBridgeQueueOverviewShape = shape({
   plate: isBridgePlateStatusShape,
   decision: isBridgeQueueDecision,
   jobs: arrayOf(isBridgeJobShape),
+  ended_total: optional(isInt(0)),
 });
 
 export function isBridgeQueueOverview(value: unknown): value is BridgeQueueOverview {

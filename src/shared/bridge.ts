@@ -286,6 +286,9 @@ export const BridgeJobSchema = z.object({
   preflight_result: BridgePreflightResultSchema.nullable().optional(),
   /** Why the bridge put the job back on hold after a start that failed before the send; absent on older bridges. */
   hold_reason: openEnum<BridgeHoldReason>().nullable().optional(),
+  /** The job's file is still stored on the bridge; `false`: an ended job lost it (the newest ended jobs keep theirs)
+   * and cannot be queued again – the file must be uploaded again. Absent on older bridges (read as stored). */
+  has_file: z.boolean().optional(),
 });
 export type BridgeJob = z.infer<typeof BridgeJobSchema>;
 
@@ -298,7 +301,10 @@ export type BridgeQueueDecision = z.infer<typeof BridgeQueueDecisionSchema>;
 export const BridgeQueueOverviewSchema = z.object({
   plate: BridgePlateStatusSchema,
   decision: BridgeQueueDecisionSchema,
+  /** The active job, every queued job, the newest ended jobs (50 by default) and the job on the plate. */
   jobs: z.array(BridgeJobSchema),
+  /** How many ended jobs there are in all (`jobs` holds only the newest); absent on older bridges, which list all. */
+  ended_total: z.number().int().min(0).optional(),
 });
 export type BridgeQueueOverview = z.infer<typeof BridgeQueueOverviewSchema>;
 

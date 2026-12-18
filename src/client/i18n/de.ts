@@ -667,7 +667,9 @@ const bridgeQueue = {
       'Stopp gesendet – wartet auf die Bestätigung des Druckers. Druckt er weiter, sende den Stopp erneut.',
     alreadyFirst: 'Schon ganz oben in der Warteschlange.',
     alreadyLast: 'Schon ganz unten in der Warteschlange.',
+    fileGone: 'Die Bridge hat die Datei dieses Jobs nicht mehr. Lade sie erneut hoch, um sie zu drucken.',
   },
+  endedNewest: (shown: string, total: string) => `Die neuesten ${shown} von ${total} beendeten Jobs.`,
   confirmCancel: {
     uploadTitle: 'Upload abbrechen?',
     uploadText: (name: string) =>

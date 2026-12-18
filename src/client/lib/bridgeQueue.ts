@@ -430,12 +430,25 @@ export function jobActions(job: BridgeJob, queuedCount: number, t: Messages): Jo
   // A status a newer bridge added: shown neutrally, no actions (the app cannot know which ones the bridge allows).
   if (!isBridgeJobEnded(job.status)) return none;
 
-  // Ended: COMPLETED, FAILED, CANCELLED
+  // Ended: COMPLETED, FAILED, CANCELLED. A job whose file the bridge no longer keeps cannot be queued again (the
+  // bridge answers 409); `has_file` absent (an older bridge) reads as stored.
   return {
     ...none,
-    requeue: { enabled: true, reason: null },
+    requeue:
+      job.has_file === false
+        ? { enabled: false, reason: t.bridgeQueue.reasons.fileGone }
+        : { enabled: true, reason: null },
     delete: { enabled: true, reason: null },
   };
+}
+
+/**
+ * How many ended jobs there are, and how many of them the list leaves out: the bridge lists only the newest ones
+ * (`ended_total` counts all). Without `ended_total` (an older bridge, which lists all) the list's length.
+ */
+export function endedJobsCount(listed: number, total: number | undefined): { total: number; hidden: number } {
+  const all = total === undefined ? listed : Math.max(total, listed);
+  return { total: all, hidden: all - listed };
 }
 
 // --- Cancel ----------------------------------------------------------------------------------------------------
