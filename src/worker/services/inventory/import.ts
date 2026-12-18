@@ -12,6 +12,9 @@
 // - Categories are linked by name, case-insensitively. "Filament" and "Sonstiges" exist afterwards.
 // - Locations form a tree: parents are inserted before their children.
 // - Photos are not touched: the keys in `image_key` point into the bucket IMAGES, which stays as it is.
+// - Codes (`T001`, `F001`, `O001`, migration 0014): a row keeps the code it carries when it is one of its kind and
+//   unique in the file; every other row gets the next free number, above the database's counter, the file's
+//   counter and every kept code, so no code is handed out twice. Counters are never lowered.
 
 import {
   DEFAULT_CATEGORY,
@@ -21,6 +24,7 @@ import {
 } from '../../../shared/inventory/categories';
 import {
   INVENTORY_TABLES,
+  type CodeCounters,
   type ImportCategory,
   type ImportItem,
   type ImportLocation,
@@ -31,12 +35,20 @@ import {
   type InventoryTable,
   type ItemType,
 } from '../../../shared/inventory/schemas';
+import {
+  CODE_PREFIXES,
+  codeNumber,
+  codePrefix,
+  formatCode,
+  isCodeOf,
+  type CodePrefix,
+} from '../../../shared/inventory/codes';
 import { upgradeAttributes, upgradeFieldDef } from '../../../shared/inventory/range';
 import { normalizeSpoolFields } from '../../../shared/inventory/spoolFields';
 import { conflict, validationError, type ErrorDetail } from '../../lib/errors';
 import { nowIso } from '../common';
 import { ensureCategoryStatement } from './categories';
-import { readSequences } from './export';
+import { readCodeCounters, readSequences } from './export';
 import { assertSpoolIdsUniqueInFile, spoolIssueMessage } from './spoolFields';
 
 /** Distance between the highest imported ID and the next ID handed out. */
@@ -214,9 +226,67 @@ function chunks(rows: unknown[]): string[] {
   return result;
 }
 
-const INSERT_LOCATIONS = `INSERT INTO locations (id, name, parent_id, notes, created_at)
-  SELECT json_extract(value, '$.id'), json_extract(value, '$.name'), json_extract(value, '$.parent_id'),
-         json_extract(value, '$.notes'), json_extract(value, '$.created_at')
+/**
+ * Codes for the rows of a file: kept where valid and unique (the first row in the file wins), otherwise the next
+ * free number of the row's letter, handed out in the order `sortKey` gives (the order of migration 0014, so an old
+ * file without codes is numbered as the migration numbers a database). Every row leaves with a code, so the insert
+ * never meets a code the trigger would hand out at the same time. Returns the counters after the file.
+ */
+export function assignImportCodes<T extends { code?: string | null | undefined }>(
+  rows: T[],
+  kindOf: (row: T) => Parameters<typeof codePrefix>[0],
+  floor: CodeCounters,
+  sortKey: (row: T) => string,
+): { rows: (T & { code: string })[]; counters: CodeCounters } {
+  const kept = new Set<string>();
+  const next: CodeCounters = { ...floor };
+  const keep = rows.map((row) => {
+    const code = row.code;
+    if (typeof code !== 'string' || !isCodeOf(code, kindOf(row)) || kept.has(code)) return null;
+    kept.add(code);
+    const prefix = codePrefix(kindOf(row));
+    next[prefix] = Math.max(next[prefix], codeNumber(code) + 1);
+    return code;
+  });
+  const given = new Map<number, string>();
+  const missing = rows
+    .map((row, i) => ({ row, i, key: sortKey(row) }))
+    .filter(({ i }) => !keep[i])
+    .sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : a.i - b.i));
+  for (const { row, i } of missing) {
+    const prefix: CodePrefix = codePrefix(kindOf(row));
+    given.set(i, formatCode(prefix, next[prefix]++));
+  }
+  const result = rows.map((row, i) => ({ ...row, code: keep[i] ?? given.get(i) ?? '' }));
+  return { rows: result, counters: next };
+}
+
+const pad = (id: number) => String(id).padStart(13, '0');
+
+/** Items as migration 0014 numbers them: category and name without regard to case, then the id. */
+const itemSortKey = (item: ImportItem): string =>
+  `${nocaseKey(item.category)}\u0002${nocaseKey(item.name)}\u0002${pad(item.id)}`;
+
+/** Locations in tree order, as the location list and migration 0014 have them (siblings by name, then id). */
+function locationSortKeys(locations: ImportLocation[]): (location: ImportLocation) => string {
+  const byId = new Map(locations.map((location) => [location.id, location]));
+  const keys = new Map<number, string>();
+  const keyOf = (location: ImportLocation, depth = 0): string => {
+    const known = keys.get(location.id);
+    if (known !== undefined) return known;
+    const own = `${nocaseKey(location.name)}\u0002${pad(location.id)}`;
+    const parent = location.parent_id === null ? undefined : byId.get(location.parent_id);
+    // The checks before refuse cycles; the depth limit only guards the recursion.
+    const key = parent && depth < 32 ? `${keyOf(parent, depth + 1)}\u0001${own}` : own;
+    keys.set(location.id, key);
+    return key;
+  };
+  return (location) => keyOf(location);
+}
+
+const INSERT_LOCATIONS = `INSERT INTO locations (id, code, name, parent_id, notes, created_at)
+  SELECT json_extract(value, '$.id'), json_extract(value, '$.code'), json_extract(value, '$.name'),
+         json_extract(value, '$.parent_id'), json_extract(value, '$.notes'), json_extract(value, '$.created_at')
   FROM json_each(?) ORDER BY key`;
 
 const INSERT_CATEGORIES = `INSERT INTO categories (id, name, item_type, unit, estimate, fields, summary, slicer_preset,
@@ -227,10 +297,11 @@ const INSERT_CATEGORIES = `INSERT INTO categories (id, name, item_type, unit, es
          json_extract(value, '$.created_at'), json_extract(value, '$.updated_at')
   FROM json_each(?) ORDER BY key`;
 
-const INSERT_ITEMS = `INSERT INTO items (id, item_type, name, category, location_id, quantity, min_quantity,
+const INSERT_ITEMS = `INSERT INTO items (id, code, item_type, name, category, location_id, quantity, min_quantity,
                                          stock_level, unit, price, image_key, notes, attributes, created_at,
                                          updated_at)
-  SELECT json_extract(value, '$.id'), json_extract(value, '$.item_type'), json_extract(value, '$.name'),
+  SELECT json_extract(value, '$.id'), json_extract(value, '$.code'), json_extract(value, '$.item_type'),
+         json_extract(value, '$.name'),
          json_extract(value, '$.category'), json_extract(value, '$.location_id'),
          json_extract(value, '$.quantity'), json_extract(value, '$.min_quantity'),
          json_extract(value, '$.stock_level'), json_extract(value, '$.unit'), json_extract(value, '$.price'),
@@ -249,9 +320,10 @@ const storedCategory = (category: ImportCategory) => ({
 const storedItem = (item: ImportItem) => ({ ...item, attributes: JSON.stringify(item.attributes) });
 
 // A row that satisfies the constraints of its table with nothing but an ID (?1), a name (?2) and a timestamp (?3).
+// Items and locations carry the code number 0, which no row ever gets: no counter moves for the placeholder.
 const PLACEHOLDER: Record<InventoryTable, { insert: string; remove: string }> = {
   locations: {
-    insert: 'INSERT INTO locations (id, name, created_at) VALUES (?1, ?2, ?3)',
+    insert: "INSERT INTO locations (id, code, name, created_at) VALUES (?1, 'O000', ?2, ?3)",
     remove: 'DELETE FROM locations WHERE id = ?',
   },
   categories: {
@@ -259,7 +331,8 @@ const PLACEHOLDER: Record<InventoryTable, { insert: string; remove: string }> = 
     remove: 'DELETE FROM categories WHERE id = ?',
   },
   items: {
-    insert: "INSERT INTO items (id, item_type, name, created_at, updated_at) VALUES (?1, 'part', ?2, ?3, ?3)",
+    insert:
+      "INSERT INTO items (id, code, item_type, name, created_at, updated_at) VALUES (?1, 'T000', 'part', ?2, ?3, ?3)",
     remove: 'DELETE FROM items WHERE id = ?',
   },
 };
@@ -330,6 +403,20 @@ export async function importInventory(
     throw conflict((m) => m.inventory.importNotEmpty(before.locations, before.categories, before.items));
   }
 
+  // Codes: above the database's counters and the file's, so that no code of a deleted row comes back.
+  const current = await readCodeCounters(db);
+  const floor = Object.fromEntries(
+    CODE_PREFIXES.map((prefix) => [prefix, Math.max(current[prefix], data.code_counters?.[prefix] ?? 1)]),
+  ) as CodeCounters;
+  const coded = assignImportCodes(checked.items, (item) => item.item_type, floor, itemSortKey);
+  const codedLocations = assignImportCodes(
+    checked.locations,
+    () => 'location' as const,
+    coded.counters,
+    locationSortKeys(checked.locations),
+  );
+  const counters = codedLocations.counters;
+
   const stamp = nowIso(now);
   const target = (table: InventoryTable): number =>
     Math.max(maxId(data[table]) + SEQUENCE_MARGIN, data.sequences?.[table] ?? 0);
@@ -340,9 +427,14 @@ export async function importInventory(
     // ON DELETE RESTRICT fires inside a single DELETE too, as soon as a parent goes before its child.
     db.prepare('UPDATE locations SET parent_id = NULL'),
     db.prepare('DELETE FROM locations'),
-    ...chunks(checked.locations).map((json) => db.prepare(INSERT_LOCATIONS).bind(json)),
+    ...chunks(codedLocations.rows).map((json) => db.prepare(INSERT_LOCATIONS).bind(json)),
     ...chunks(checked.categories.map(storedCategory)).map((json) => db.prepare(INSERT_CATEGORIES).bind(json)),
-    ...chunks(checked.items.map(storedItem)).map((json) => db.prepare(INSERT_ITEMS).bind(json)),
+    ...chunks(coded.rows.map(storedItem)).map((json) => db.prepare(INSERT_ITEMS).bind(json)),
+    ...CODE_PREFIXES.map((prefix) =>
+      db
+        .prepare('UPDATE code_counters SET next = max(next, ?) WHERE prefix = ?')
+        .bind(counters[prefix], prefix),
+    ),
     ...INVENTORY_TABLES.flatMap((table) => raiseSequenceStatements(db, table, target(table), stamp)),
     // After the counters: added categories get fresh IDs above them.
     ...checked.addedCategories.map((c) => ensureCategoryStatement(db, c.name, c.itemType, c.unit)),

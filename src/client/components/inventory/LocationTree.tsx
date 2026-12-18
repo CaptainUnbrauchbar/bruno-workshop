@@ -39,6 +39,7 @@ export function LocationTree({ locations, totals }: LocationTreeProps) {
                     <span
                       className={location.depth === 0 ? 'block truncate font-semibold' : 'block truncate'}
                     >
+                      <span className="figure muted mr-1.5 text-xs font-normal">{location.code}</span>
                       {location.name}
                     </span>
                     {location.notes && <span className="muted block truncate text-xs">{location.notes}</span>}

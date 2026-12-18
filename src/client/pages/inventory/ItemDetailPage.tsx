@@ -163,7 +163,7 @@ export function ItemDetailPage() {
   return (
     <article className="pb-8">
       <title>{`${item.name} · ${appName()}`}</title>
-      {header(`#${item.id} · ${categoryName(item.category)}`)}
+      {header(`${item.code} · ${categoryName(item.category)}`)}
 
       <div className="space-y-5 px-4 pt-2 lg:px-6">
         <div className="flex gap-4">
@@ -348,7 +348,7 @@ export function ItemDetailPage() {
 
         <p className="muted text-xs">
           {t.itemDetail.meta(
-            item.id,
+            item.code,
             categoryName(item.category),
             formatDateTime(item.created_at),
             formatDateTime(item.updated_at),
@@ -360,7 +360,7 @@ export function ItemDetailPage() {
       <ConfirmDialog
         open={confirmDelete}
         title={t.itemDetail.deleteTitle}
-        message={t.itemDetail.deleteMessage(item.name, item.id)}
+        message={t.itemDetail.deleteMessage(item.name, item.code)}
         confirmLabel={t.common.delete}
         pending={remove.isPending}
         onClose={() => setConfirmDelete(false)}
