@@ -431,7 +431,16 @@ they need it. Read the section of the area you change; keep it current in the sa
   nullable: an older bridge leaves them out. Every unknown value is `null` and shows as “unknown”, never as 0 (`client/lib/printer.ts`,
   DOM-free, makes the texts); unknown fields are ignored; a snapshot with another `schema_version` is not read at
   all (`parsePrinterSnapshot` → `unsupported_version`, the page says the bridge speaks a newer version and offers
-  a reload). **Plate warnings & plate scan (`plate-detection-pwa`):** a print paused with a `print_error` shows a warn
+  a reload). **What the printer is doing, fans, firmware** (bridge `stage`, `fans`, `firmware.check`, optional
+  like the fields above): while the printer prepares or prints, the job card's state names the stage it is in
+  (`printerStateText`): this app's own words for the 14 names of `PRINTER_STAGES` (“Levelling the bed”, “Heating
+  the nozzle” …, the house way: every UI text from the catalogs), “Unknown stage (n)” for `unknown`, and the
+  bridge's `label` (asked in the app's language) only for a name a newer bridge added; `none` and `printing`, a
+  paused print (its stage is the one it paused in) and a snapshot without `stage` keep the state as before. The
+  details list the part cooling, chamber and heat break fans in percent (`fanRows`; none without `fans`), and under
+  the printer's firmware a quiet line when it is `newer` or `older` than the one the bridge was tested with
+  (`firmwareNote`; nothing for `tested`, `unknown` or another status). `airduct_mode` is not read: its names are
+  not confirmed yet. **Plate warnings & plate scan (`plate-detection-pwa`):** a print paused with a `print_error` shows a warn
   notice on the job card with the code as the printer writes it (`0500-8051`, `formatPrintErrorCode`). The two plate
   warnings – `0500-8051` the plate does not match the sliced one (naming the plate the camera saw,
   `detected_plate_type`), `0500-8062` the plate marker not detected – get “Ignore issue”: behind a confirmation that

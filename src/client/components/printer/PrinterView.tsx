@@ -24,12 +24,15 @@ import { cn } from '../../lib/cn';
 import { formatClock, formatNumber, formatRelative } from '../../lib/format';
 import { describePrintWarning, type PrintWarning } from '../../lib/plateDetection';
 import {
+  fanRows,
   filamentView,
   finishTime,
+  firmwareNote,
   isRunning,
   isWorking,
   layerText,
   PLATE_LIGHT,
+  printerStateText,
   remainingText,
   slotName,
   STATE_LIGHT,
@@ -182,7 +185,7 @@ function JobCard({ snapshot, settings, revision }: { snapshot: PrinterSnapshot }
   return (
     <section className="card flex flex-col gap-5 p-4 lg:p-6" aria-labelledby="printer-job">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <MachineLight light={STATE_LIGHT[state]}>{t.printer.state[state]}</MachineLight>
+        <MachineLight light={STATE_LIGHT[state]}>{printerStateText(snapshot, t, lang)}</MachineLight>
         {since && <span className="figure muted text-xs">{since}</span>}
       </div>
 
@@ -438,7 +441,9 @@ function DetailRow({ label, children }: { label: string; children: ReactNode }) 
 
 function DetailsCard({ snapshot }: { snapshot: PrinterSnapshot }) {
   const t = useT();
+  const lang = useLanguage();
   const { plate, connection, firmware, ams } = snapshot;
+  const firmwareCheck = firmwareNote(firmware.check, t, lang);
   return (
     <section className="card flex flex-col gap-4 p-4 lg:p-5" aria-labelledby="printer-details">
       <h2 id="printer-details" className="text-[15px] font-semibold">
@@ -461,10 +466,16 @@ function DetailsCard({ snapshot }: { snapshot: PrinterSnapshot }) {
         </DetailRow>
         <DetailRow label={t.printer.firmware}>
           {firmware.printer ? <span className="figure">{firmware.printer}</span> : <Unknown />}
+          {firmwareCheck && <span className="muted mt-1 block text-xs">{firmwareCheck}</span>}
         </DetailRow>
         {ams.map((unit) => (
           <DetailRow key={unit.id} label={t.printer.firmwareOf(unitName(unit, ams.length, t))}>
             {unit.firmware ? <span className="figure">{unit.firmware}</span> : <Unknown />}
+          </DetailRow>
+        ))}
+        {fanRows(snapshot.fans, t, lang).map((fan) => (
+          <DetailRow key={fan.label} label={fan.label}>
+            {fan.value === null ? <Unknown /> : <span className="figure">{fan.value}</span>}
           </DetailRow>
         ))}
         <DetailRow label={t.printer.lastReport}>

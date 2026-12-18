@@ -23,6 +23,33 @@ export type PrinterSource = (typeof PRINTER_SOURCES)[number];
 export const SPEED_LEVELS = ['silent', 'standard', 'sport', 'ludicrous'] as const;
 export type SpeedLevel = (typeof SPEED_LEVELS)[number];
 
+/**
+ * What the printer is doing within a print (`stage.name`, the bridge's `PRINTER_STAGES`): `none` between prints,
+ * `unknown` for a stage number the bridge has not named (shown with its `code`). A newer bridge may add names.
+ */
+export const PRINTER_STAGES = [
+  'none',
+  'printing',
+  'auto_bed_leveling',
+  'heatbed_preheating',
+  'sweeping_xy_mech_mode',
+  'changing_filament',
+  'heating_hotend',
+  'calibrating_extrusion',
+  'identifying_build_plate_type',
+  'homing_toolhead',
+  'cleaning_nozzle_tip',
+  'print_calibration_lines',
+  'waiting_for_heatbed_temperature',
+  'purifying_chamber_air',
+  'unknown',
+] as const;
+export type PrinterStageName = (typeof PRINTER_STAGES)[number];
+
+/** Whether the printer runs the firmware the bridge was tested with (`firmware.check.status`). */
+export const FIRMWARE_STATUSES = ['tested', 'older', 'newer', 'unknown'] as const;
+export type FirmwareStatus = (typeof FIRMWARE_STATUSES)[number];
+
 /** `clear` only after a person confirmed it; `occupied` from the start of a print; `unknown` after a restart. */
 export const PLATE_STATES = ['clear', 'occupied', 'unknown'] as const;
 export type PlateState = (typeof PLATE_STATES)[number];

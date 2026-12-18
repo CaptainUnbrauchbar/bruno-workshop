@@ -5,7 +5,7 @@
 import type { MaterialKey } from '../../shared/filaments';
 import { formatNumber, plural } from '../../shared/i18n/core';
 import { ADMIN_PIN_MIN, FILE_RETENTION_DAYS, PIN_MAX, PIN_MIN } from '../../shared/jobs';
-import { PRINTER_SNAPSHOT_VERSION } from '../../shared/printer';
+import { PRINTER_SNAPSHOT_VERSION, type PrinterStageName } from '../../shared/printer';
 
 const common = {
   loading: 'Loading …',
@@ -455,6 +455,37 @@ const printer = {
   plateTypeUnset: 'not set',
   firmware: 'Firmware',
   firmwareOf: (name: string) => `Firmware ${name}`,
+  /** The printer runs another firmware than the one the bridge was tested with (a note, not an alarm). */
+  firmwareCheck: {
+    newer: (tested: string, date: string) =>
+      `Newer than the firmware the bridge was tested with (${tested}, ${date}). The bridge works on, but may misread what changed.`,
+    older: (tested: string, date: string) =>
+      `Older than the firmware the bridge was tested with (${tested}, ${date}). The bridge works on, but may misread what differs.`,
+  },
+  /** What the printer is doing while it prepares or prints (`stage`), in place of the state. */
+  stage: {
+    none: 'No stage',
+    printing: 'Printing',
+    auto_bed_leveling: 'Levelling the bed',
+    heatbed_preheating: 'Preheating the bed',
+    sweeping_xy_mech_mode: 'Calibrating vibration',
+    changing_filament: 'Changing filament',
+    heating_hotend: 'Heating the nozzle',
+    calibrating_extrusion: 'Calibrating extrusion',
+    identifying_build_plate_type: 'Identifying the plate',
+    homing_toolhead: 'Homing the toolhead',
+    cleaning_nozzle_tip: 'Cleaning the nozzle tip',
+    print_calibration_lines: 'Printing calibration lines',
+    waiting_for_heatbed_temperature: 'Waiting for the bed temperature',
+    purifying_chamber_air: 'Purifying the chamber air',
+    unknown: 'Unknown stage',
+  } satisfies Record<PrinterStageName, string>,
+  stageUnknown: (code: string) => `Unknown stage (${code})`,
+  fans: {
+    partCooling: 'Part cooling fan',
+    chamber: 'Chamber fan',
+    heatbreak: 'Heat break fan',
+  },
   lastReport: 'Last report',
   noReport: 'none yet',
   source: 'Source',

@@ -173,6 +173,8 @@ const shape =
     isRecord(value) && Object.entries(fields).every(([key, check]) => check(value[key]));
 
 const isTemperature = shape({ current: nullable(isNumber), target: nullable(isNumber) });
+/** A name of a list the bridge may extend (a stage, a firmware status): any non-empty string. */
+const isNonEmptyText: Check = (value) => typeof value === 'string' && value.length > 0;
 const filamentChecks: Record<string, Check> = {
   present: nullable(isBoolean),
   material: nullable(isString),
@@ -212,7 +214,10 @@ const isPrinterSnapshotShape = shape({
   ),
   external_spool: nullable(shape(filamentChecks)),
   plate: shape({ state: oneOf(PLATE_STATES), since: isTime, type: nullable(isString) }),
-  firmware: shape({ printer: nullable(isString) }),
+  firmware: shape({
+    printer: nullable(isString),
+    check: optional(shape({ status: isNonEmptyText, tested: isString, tested_on: isString })),
+  }),
   usb_stick: nullable(isBoolean),
   door_open: nullable(isBoolean),
   print_error: optional(nullable(isInt(0))),
@@ -220,6 +225,18 @@ const isPrinterSnapshotShape = shape({
   detected_plate_type: optional(nullable(isString)),
   speed_level: optional(nullable(oneOf(SPEED_LEVELS))),
   chamber_light: optional(nullable(isBoolean)),
+  stage: optional(
+    nullable(shape({ code: isInt(Number.MIN_SAFE_INTEGER), name: isNonEmptyText, label: isString })),
+  ),
+  fans: optional(
+    nullable(
+      shape({
+        part_cooling_percent: nullable(isInt(0, 100)),
+        chamber_percent: nullable(isInt(0, 100)),
+        heatbreak_percent: nullable(isInt(0, 100)),
+      }),
+    ),
+  ),
 });
 
 export function isPrinterSnapshot(value: unknown): value is PrinterSnapshot {

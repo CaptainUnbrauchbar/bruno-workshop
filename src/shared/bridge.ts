@@ -26,6 +26,8 @@ import {
   type BridgePreflightState,
   type BridgePrintOutcome,
   type BridgeWaitReason,
+  type FirmwareStatus,
+  type PrinterStageName,
   type PrinterState,
   PLATE_STATES,
   PLATE_TYPES,
@@ -140,6 +142,36 @@ export const PrinterConnectionSchema = z.object({
 });
 export type PrinterConnection = z.infer<typeof PrinterConnectionSchema>;
 
+/**
+ * What the printer is doing within a print (`stg_cur`): `code` the printer's number, `name` one of
+ * `PRINTER_STAGES` or a name a newer bridge added (any non-empty string), `label` the bridge's words for it in the
+ * language of the request ("Unknown stage (99)" for an `unknown` one).
+ */
+export const PrinterStageSchema = z.object({
+  code: z.number().int(),
+  name: z.string().min(1) as unknown as z.ZodType<PrinterStageName | (string & {})>,
+  label: z.string(),
+});
+export type PrinterStage = z.infer<typeof PrinterStageSchema>;
+
+const fanPercent = z.number().int().min(0).max(100).nullable();
+
+/** The fans in percent (0 off); each `null` while unknown. */
+export const PrinterFansSchema = z.object({
+  part_cooling_percent: fanPercent,
+  chamber_percent: fanPercent,
+  heatbreak_percent: fanPercent,
+});
+export type PrinterFans = z.infer<typeof PrinterFansSchema>;
+
+/** `tested_on` is a date, `YYYY-MM-DD`. */
+export const FirmwareCheckSchema = z.object({
+  status: z.string().min(1) as unknown as z.ZodType<FirmwareStatus | (string & {})>,
+  tested: z.string(),
+  tested_on: z.string(),
+});
+export type FirmwareCheck = z.infer<typeof FirmwareCheckSchema>;
+
 export const PlateInfoSchema = z.object({
   /** `clear` only after a person confirmed it; `unknown` after a start of the bridge. */
   state: z.enum(PLATE_STATES),
@@ -168,7 +200,12 @@ export const PrinterSnapshotSchema = z.object({
   /** `null` when the printer does not report it. */
   external_spool: ExternalSpoolSchema.nullable(),
   plate: PlateInfoSchema,
-  firmware: z.object({ printer: z.string().nullable() }),
+  firmware: z.object({
+    printer: z.string().nullable(),
+    /** Whether the printer runs the firmware the bridge was tested with. Informs, refuses nothing. Added after
+     * schema_version 1. */
+    check: FirmwareCheckSchema.optional(),
+  }),
   usb_stick: z.boolean().nullable(),
   door_open: z.boolean().nullable(),
   // Added after schema_version 1 (optional: absent on older bridges).
@@ -185,6 +222,11 @@ export const PrinterSnapshotSchema = z.object({
   speed_level: z.enum(SPEED_LEVELS).nullable().optional(),
   /** The chamber light is on; `null` while unknown. */
   chamber_light: z.boolean().nullable().optional(),
+  /** What the printer is doing within a print, finer than `state`; kept while paused. `null` while unknown. */
+  stage: PrinterStageSchema.nullable().optional(),
+  /** The fans the P2S reports, in percent; `null` while unknown. (`airduct_mode` is not read: its names are not
+   * confirmed yet.) */
+  fans: PrinterFansSchema.nullable().optional(),
 });
 export type PrinterSnapshot = z.infer<typeof PrinterSnapshotSchema>;
 
