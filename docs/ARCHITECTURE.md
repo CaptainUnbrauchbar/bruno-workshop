@@ -236,11 +236,16 @@ they need it. Read the section of the area you change; keep it current in the sa
     Bambu spool as the AMS reports it: 32 hex digits, upper case, not all zeros) and `tray_info_idx` (Bambu
     filament ID such as `GFL99`; trimmed, case kept, 2–16 letters or digits). Stored in `attributes`; the Worker
     normalises them on create, update and import (an empty value removes the key, an invalid one is a 400 with
-    `details`, parts cannot carry them). `nfc_uid` and `bambu_tray_uuid` are unique across all items: the Worker
+    `details`, parts cannot carry them). The bridge writes all three when it links a spool at its touch panel, so
+    `PATCH` merges them (`mergeAttributesPatch`, schema `AttributesPatch`): one the request leaves out keeps its
+    stored value, taken from the row in the `UPDATE` itself (`json_patch`, `keptSpoolFieldsSql`), and `null` or an
+    empty text removes it; the other attributes are still replaced as a whole. The edit form sends a spool field
+    only when the person changed it (`formToPatch`), so a form opened before a link does not wipe the tag.
+    `nfc_uid` and `bambu_tray_uuid` are unique across all items: the Worker
     answers 409 naming the holder (`services/inventory/spoolFields.ts`), and the partial unique indexes of
     migration 0008 (`json_extract(attributes, '$.nfc_uid')`, the same for `bambu_tray_uuid`) catch two writes at
     the same moment and serve the lookup `GET /api/admin/inventory/items/lookup`. `tray_info_idx` is stored only
-    when a person sets it; the derived field `filament_id` of every item is that value, otherwise the default of
+    when a person or the bridge sets it; the derived field `filament_id` of every item is that value, otherwise the default of
     the material (`DEFAULT_FILAMENT_IDS`, the generic Bambu profile, the source is named in the code), so it
     follows a change of the material. The app neither reads nor writes tags and does not react to scans; that is
     the bridge's touch panel. The UIDs never show on cards or labels; the detail shows them in their own section,
@@ -631,7 +636,8 @@ test/fixtures/          inventory-migrations/: the nine migrations of the former
   `Content-Type: application/json` → 415.
 - Lists: `{ "jobs": [...], "queues": { "3d": { waiting, printing }, "paper": {...} } }`, `{ "users": [...] }`,
   `{ "items": [...] }`, `{ "locations": [...] }`, `{ "categories": [...] }`.
-- Inventory: `attributes` is an object in the API, not a string; `PATCH` replaces `attributes` as a whole. Items
+- Inventory: `attributes` is an object in the API, not a string; `PATCH` replaces `attributes` as a whole, except
+  the spool fields (left out: kept; `null`: removed). Items
   also carry `location_path` and `is_low`. Set `stock_level` with `PATCH`; back to counting with
   `PATCH { "stock_level": null, "quantity": … }`.
 

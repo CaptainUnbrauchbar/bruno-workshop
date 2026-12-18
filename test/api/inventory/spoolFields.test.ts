@@ -1,12 +1,13 @@
 // Spool fields of filament items (AP-32): normalising, the derived filament ID, uniqueness on create, update and
-// import, the lookup by tag for the bridge, and paging through the item list.
+// import, the merge rules of PATCH for them, the lookup by tag for the bridge, and paging through the item list.
 import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 import type { Item } from '../../../src/shared/inventory/schemas';
 import type { ApiTokenCreated, ErrorResponse, Export } from '../../../src/shared/schemas';
 import { API_MESSAGES } from '../../../src/shared/i18n/api';
 import { AppError } from '../../../src/worker/lib/errors';
-import { spoolConflictOr } from '../../../src/worker/services/inventory/spoolFields';
+import { changedSpoolFields } from '../../../src/shared/inventory/spoolFields';
+import { keptSpoolFieldsSql, spoolConflictOr } from '../../../src/worker/services/inventory/spoolFields';
 import { call, loginAs } from '../helpers';
 import { api, json } from './helpers';
 
@@ -159,6 +160,102 @@ describe('spool fields on create and update', () => {
     // Any other error stays what it is.
     const other = new Error('D1_ERROR: no such table');
     expect(await spoolConflictOr(env.DB, other, { nfc_uid: UID }, null)).toBe(other);
+  });
+});
+
+describe('PATCH keeps the spool fields it is not sent', () => {
+  const SPOOL = { nfc_uid: UID, bambu_tray_uuid: TRAY, tray_info_idx: 'GFA00' };
+
+  it('a PATCH without them keeps them; the other attributes are replaced as a whole', async () => {
+    const item = await createFilament({ material: 'PLA', farbe_name: 'Weiß', ...SPOOL });
+    const res = await patch(item.id, { attributes: { material: 'PETG' } });
+    expect(res.status).toBe(200);
+    const changed = await json<Item>(res);
+    expect(changed.attributes).toEqual({ material: 'PETG', ...SPOOL });
+    expect(changed.filament_id).toBe('GFA00');
+    // Without `attributes` at all nothing of them changes.
+    const noted = await json<Item>(await patch(item.id, { notes: 'Dry box' }));
+    expect(noted.attributes).toEqual({ material: 'PETG', ...SPOOL });
+  });
+
+  it('an explicit value sets one, in its stored form', async () => {
+    const item = await createFilament({ material: 'PLA', ...SPOOL });
+    const other = '04112233445566';
+    const res = await patch(item.id, { attributes: { material: 'PLA', nfc_uid: '04:11:22:33:44:55:66' } });
+    expect(res.status).toBe(200);
+    expect((await json<Item>(res)).attributes).toEqual({ material: 'PLA', ...SPOOL, nfc_uid: other });
+  });
+
+  it('an explicit null or empty text removes one', async () => {
+    const item = await createFilament({ material: 'PLA', ...SPOOL });
+    const res = await patch(item.id, {
+      attributes: { material: 'PLA', nfc_uid: null, tray_info_idx: '' },
+    });
+    expect(res.status).toBe(200);
+    const changed = await json<Item>(res);
+    expect(changed.attributes).toEqual({ material: 'PLA', bambu_tray_uuid: TRAY });
+    expect(changed.filament_id).toBe('GFL99');
+  });
+
+  it('a link by the bridge survives a later save of a form opened before it', async () => {
+    const item = await createFilament({ material: 'PLA', farbe_name: 'Weiß' });
+    // The admin opens the edit form.
+    const stale = await json<Item>(await api(`${ITEMS}/${item.id}`));
+    // The bridge links a tag and a Bambu spool (v0.3.3: it reads the item and sends all attributes back).
+    const current = await json<Item>(await api(`${ITEMS}/${item.id}`));
+    const linked = await patch(item.id, { attributes: { ...current.attributes, ...SPOOL } });
+    expect(linked.status).toBe(200);
+    // The admin saves a new colour; the form sends the spool fields only when changed (formToPatch).
+    const body = changedSpoolFields(stale.attributes, { ...stale.attributes, farbe_name: 'Schwarz' });
+    expect(body).toEqual({ material: 'PLA', farbe_name: 'Schwarz' });
+    const saved = await patch(item.id, { attributes: body });
+    expect(saved.status).toBe(200);
+    expect((await json<Item>(saved)).attributes).toEqual({
+      material: 'PLA',
+      farbe_name: 'Schwarz',
+      ...SPOOL,
+    });
+  });
+
+  it('uniqueness conflicts answer as before; an item keeps its own value without a conflict', async () => {
+    const holder = await createFilament({ material: 'PLA', nfc_uid: UID }, 'Holder');
+    const other = await createFilament({ material: 'PLA', bambu_tray_uuid: TRAY }, 'Other');
+    const res = await patch(other.id, { attributes: { material: 'PLA', nfc_uid: '04 a1 b2 c3 d4 e5 f6' } });
+    expect(res.status).toBe(409);
+    const { error } = await json<ErrorResponse>(res);
+    expect(error.message).toBe(`The NFC tag ${UID} already belongs to “Holder” (#${holder.id}).`);
+    expect(error.details).toEqual([
+      { path: 'attributes.nfc_uid', message: `Already belongs to “Holder” (#${holder.id})` },
+    ]);
+
+    const kept = await patch(other.id, { attributes: { material: 'PETG' } });
+    expect(kept.status).toBe(200);
+    expect((await json<Item>(kept)).attributes.bambu_tray_uuid).toBe(TRAY);
+  });
+
+  it('an item becomes a part only when its spool fields are removed explicitly', async () => {
+    const spool = await createFilament({ material: 'PLA', nfc_uid: UID });
+    const toPart = { item_type: 'part', category: 'Sonstiges' };
+    const refused = await patch(spool.id, { ...toPart, attributes: { material: 'PLA' } });
+    expect(refused.status).toBe(400);
+    expect((await json<ErrorResponse>(refused)).error.details?.[0]?.path).toBe('attributes.nfc_uid');
+
+    const res = await patch(spool.id, { ...toPart, attributes: { material: 'PLA', nfc_uid: null } });
+    expect(res.status).toBe(200);
+    expect((await json<Item>(res)).attributes).toEqual({ material: 'PLA' });
+  });
+
+  it('the write takes the kept fields from the row itself (a link between reading and writing survives)', async () => {
+    const item = await createFilament({ material: 'PLA', nfc_uid: UID });
+    const { sql, params } = keptSpoolFieldsSql(['nfc_uid', 'bambu_tray_uuid']);
+    await env.DB.prepare(`UPDATE items SET attributes = ${sql} WHERE id = ?`)
+      .bind(JSON.stringify({ material: 'PETG' }), ...params, item.id)
+      .run();
+    // The field the row has stays; the one it lacks stays absent (no `null` value).
+    expect((await json<Item>(await api(`${ITEMS}/${item.id}`))).attributes).toEqual({
+      material: 'PETG',
+      nfc_uid: UID,
+    });
   });
 });
 

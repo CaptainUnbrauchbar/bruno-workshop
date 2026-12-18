@@ -94,6 +94,17 @@ export async function spoolConflictOr(
   return err;
 }
 
+/**
+ * The value of `attributes = …` in an UPDATE of `items`: the JSON bound first (`?`), with the spool fields `kept`
+ * taken from the row as it is at the moment of the write (one the row lacks is left out). `params` follow the JSON.
+ */
+export function keptSpoolFieldsSql(kept: readonly string[]): { sql: string; params: string[] } {
+  if (kept.length === 0) return { sql: '?', params: [] };
+  const pairs = kept.map(() => '?, json_extract(attributes, ?)').join(', ');
+  // json_patch removes a key whose new value is null (RFC 7396): a field the row lacks stays absent.
+  return { sql: `json_patch(?, json_object(${pairs}))`, params: kept.flatMap((key) => [key, `$.${key}`]) };
+}
+
 /** Import: no two items of the file may share a value. Expects the spool fields in their stored form. */
 export function assertSpoolIdsUniqueInFile(
   items: readonly { id: number; attributes: Attributes }[],

@@ -22,11 +22,12 @@ import {
   type ItemPatch,
   type ItemType,
 } from '../../../shared/inventory/schemas';
+import { mergeAttributesPatch } from '../../../shared/inventory/spoolFields';
 import type { Msg } from '../../../shared/i18n/api';
 import { notFound, validationError } from '../../lib/errors';
 import { nowIso } from '../common';
 import { ensureCategoryStatement, lookupCategory, lookupCategoryFields } from './categories';
-import { assertSpoolIdsFree, checkSpoolFields, spoolConflictOr } from './spoolFields';
+import { assertSpoolIdsFree, checkSpoolFields, keptSpoolFieldsSql, spoolConflictOr } from './spoolFields';
 import {
   IS_LOW_SQL,
   ITEM_COLUMNS,
@@ -277,8 +278,11 @@ export async function updateItem(db: D1Database, id: number, patch: ItemPatch): 
 
   const itemType = patch.item_type ?? existing.item_type;
   let quantity = patch.quantity ?? existing.quantity;
-  let attributes = patch.attributes
-    ? await normalizeRanges(db, patch.category ?? existing.category, patch.attributes)
+  // `attributes` replaces the stored ones, except spool fields the request leaves out: the bridge may have written
+  // them since the client read the item.
+  const merged = patch.attributes ? mergeAttributesPatch(existing.attributes, patch.attributes) : null;
+  let attributes = merged
+    ? await normalizeRanges(db, patch.category ?? existing.category, merged.attributes)
     : existing.attributes;
   // Spool fields: in their stored form, filament only (also when only the kind changes), unique.
   if (patch.attributes || itemType !== existing.item_type)
@@ -308,10 +312,13 @@ export async function updateItem(db: D1Database, id: number, patch: ItemPatch): 
     if (!category) ensureCategory = ensureCategoryStatement(db, categoryName, itemType, unit);
   }
 
+  // The kept spool fields come from the row itself, so that a link between reading and writing survives as well.
+  const written = keptSpoolFieldsSql(itemType === 'filament' && merged ? merged.kept : []);
   const update = db
     .prepare(
       `UPDATE items SET item_type = ?, name = ?, category = ?, location_id = ?, quantity = ?, min_quantity = ?,
-                        stock_level = ?, unit = ?, price = ?, notes = ?, attributes = ?, updated_at = ?
+                        stock_level = ?, unit = ?, price = ?, notes = ?, attributes = ${written.sql},
+                        updated_at = ?
        WHERE id = ?`,
     )
     .bind(
@@ -326,6 +333,7 @@ export async function updateItem(db: D1Database, id: number, patch: ItemPatch): 
       patch.price !== undefined ? priceOrNull(patch.price) : existing.price,
       patch.notes !== undefined ? patch.notes : existing.notes,
       JSON.stringify(attributes),
+      ...written.params,
       nowIso(),
       id,
     );
