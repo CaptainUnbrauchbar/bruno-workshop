@@ -9,6 +9,7 @@ import {
   effectiveName,
   emptyForm,
   fieldSuggestions,
+  formToPatch,
   formToPayload,
   generatedName,
   hasErrors,
@@ -559,6 +560,57 @@ describe('spool fields', () => {
     expect(state.fields.nfc_uid).toBe('04A1B2C3D4E5F6');
     expect(state.extras).toEqual([]);
     expect(formToPayload(index, state, item).payload.attributes).toEqual(item.attributes);
+  });
+
+  describe('editing sends a spool field only when it changed (the bridge may link one meanwhile)', () => {
+    const item = makeItem({
+      id: 11,
+      name: 'PLA Weiß',
+      item_type: 'filament',
+      category: 'Filament',
+      unit: 'g',
+      attributes: { material: 'PLA', farbe_name: 'Weiß', nfc_uid: '04A1B2C3D4E5F6', tray_info_idx: 'GFA00' },
+    });
+
+    it('unchanged spool fields are left out, the other attributes go along as a whole', () => {
+      const state = changeField(itemToForm(index, item), 'farbe_name', 'Schwarz');
+      const { patch, errors } = formToPatch(index, state, item);
+      expect(hasErrors(errors)).toBe(false);
+      expect(patch.attributes).toEqual({ material: 'PLA', farbe_name: 'Schwarz' });
+    });
+
+    it('a changed one is sent in its stored form, a cleared one as null', () => {
+      let state = changeField(itemToForm(index, item), 'nfc_uid', '04:11:22:33:44:55:66');
+      state = changeField(state, 'tray_info_idx', '');
+      state = changeField(state, 'bambu_tray_uuid', 'a1b2c3d4e5f60718293a4b5c6d7e8f90');
+      expect(formToPatch(index, state, item).patch.attributes).toEqual({
+        material: 'PLA',
+        farbe_name: 'Weiß',
+        nfc_uid: '04112233445566',
+        bambu_tray_uuid: 'A1B2C3D4E5F60718293A4B5C6D7E8F90',
+        tray_info_idx: null,
+      });
+    });
+
+    it('the other fields and the quantity rule are those of formToPayload', () => {
+      const state = itemToForm(index, item);
+      const { patch } = formToPatch(index, state, item);
+      const { payload } = formToPayload(index, state, item);
+      expect({ ...patch, attributes: undefined }).toEqual({ ...payload, attributes: undefined });
+      expect('quantity' in patch).toBe(false);
+    });
+
+    it('an item that becomes a part must have its spool fields cleared, which removes them', () => {
+      const part = changeItemType(index, itemToForm(index, item), 'part');
+      expect(hasErrors(formToPatch(index, part, item).errors)).toBe(true);
+      const cleared = {
+        ...part,
+        extras: part.extras.filter((e) => !['nfc_uid', 'tray_info_idx'].includes(e.key)),
+      };
+      const { patch, errors } = formToPatch(index, cleared, item);
+      expect(hasErrors(errors)).toBe(false);
+      expect(patch.attributes).toMatchObject({ nfc_uid: null, tray_info_idx: null });
+    });
   });
 
   it('duplicating: the copy has no NFC UID and no Bambu spool ID (they are unique), the filament ID stays', () => {

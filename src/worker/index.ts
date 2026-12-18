@@ -8,7 +8,8 @@ import { z } from 'zod';
 import zodDe from 'zod/v4/locales/de.js';
 // Only `version` is bundled (named JSON export), not the rest of package.json.
 import { version } from '../../package.json';
-import { DEFAULT_LANGUAGE } from '../shared/i18n/instance';
+import { appNamesFor } from '../shared/i18n/appNames';
+import { DEFAULT_LANGUAGE, INSTANCE } from '../shared/i18n/instance';
 import type { ErrorCode, ErrorResponse } from '../shared/schemas';
 import type { Bindings } from './env';
 import {
@@ -65,7 +66,8 @@ app.get('/assets/*', (c) => serveAsset(c.env.ASSETS, c.req.raw));
 app.doc31('/api/openapi.json', {
   openapi: '3.1.0',
   info: {
-    title: 'Print Queue API',
+    // The name of the instance (app.config.ts), as in the page title; never written into the code.
+    title: `${appNamesFor(INSTANCE, DEFAULT_LANGUAGE).appName} API`,
     version,
     description:
       'Print jobs for 3D and paper printers. JSON in snake_case, errors as `{ "error": { "code", "message" } }`. ' +

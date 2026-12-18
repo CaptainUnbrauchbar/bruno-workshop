@@ -18,6 +18,7 @@ describe('GET /api/openapi.json', () => {
         '/api/admin/inventory/items/{id}',
         '/api/admin/inventory/items/{id}/adjust',
         '/api/admin/inventory/items/{id}/weigh',
+        '/api/admin/inventory/items/{id}/spool-fields',
         '/api/admin/inventory/items/{id}/image',
         '/api/admin/inventory/images/{key}',
         '/api/admin/inventory/locations',

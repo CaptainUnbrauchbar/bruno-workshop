@@ -16,6 +16,7 @@ import { PRICE_MAX } from '../../../shared/inventory/price';
 import {
   FILAMENT_SPOOL_KEYS,
   UNIQUE_SPOOL_KEYS,
+  changedSpoolFields,
   normalizeSpoolFields,
 } from '../../../shared/inventory/spoolFields';
 import { SPOOL_BRANDS, spoolsFor } from '../../../shared/inventory/spools';
@@ -457,6 +458,24 @@ export function formToPayload(index: CategoryIndex, state: ItemFormState, origin
   if (!weightsKnown && quantityChanged && quantity.value !== null) payload.quantity = quantity.value;
 
   return { payload, errors };
+}
+
+/**
+ * Form → PATCH body when editing `original`. The bridge writes the spool fields when a tag or a Bambu spool is
+ * linked at the touch panel, possibly while this form is open; so they are sent only when the person changed them
+ * here (a cleared one as `null`). Left out, the server keeps what it has.
+ */
+export function formToPatch(
+  index: CategoryIndex,
+  state: ItemFormState,
+  original: Item,
+): { patch: ItemPatch; errors: FormErrors } {
+  const { payload, errors } = formToPayload(index, state, original);
+  const { attributes, ...fields } = payload;
+  return {
+    patch: { ...fields, attributes: changedSpoolFields(original.attributes, attributes ?? {}) },
+    errors,
+  };
 }
 
 export function hasErrors(errors: FormErrors): boolean {

@@ -61,6 +61,27 @@ export const AttributesSchema = z
   });
 export type Attributes = z.infer<typeof AttributesSchema>;
 
+/**
+ * `attributes` of a PATCH: like `Attributes`, and `null` removes a key. The spool fields keep their stored value
+ * when the request leaves them out (`mergeAttributesPatch` in `spoolFields.ts`); every other key is replaced.
+ */
+export const AttributesPatchSchema = z
+  .record(z.string().max(64).regex(ATTRIBUTE_KEY_PATTERN), AttributeValueSchema.nullable(), {
+    error: (issue) => (issue.code === 'invalid_key' ? msg('attribute_key') : undefined),
+  })
+  .refine((attrs) => Object.keys(attrs).length <= MAX_ATTRIBUTES, {
+    error: msg('too_many_attributes'),
+  })
+  .meta({
+    id: 'AttributesPatch',
+    description:
+      'The new attributes as a whole, except the spool fields `nfc_uid`, `bambu_tray_uuid` and `tray_info_idx`: ' +
+      'one left out keeps its stored value (the bridge at the printer writes them too); `null` or an empty text ' +
+      'removes it. Every other key left out (or `null`) is removed.',
+    example: { gewinde: 'M3', laenge_mm: 12 },
+  });
+export type AttributesPatch = z.infer<typeof AttributesPatchSchema>;
+
 const IdSchema = z.number().int().positive();
 const TimestampSchema = z.string().meta({ description: 'ISO-8601 UTC', example: '2026-12-11T14:03:00Z' });
 
@@ -225,11 +246,13 @@ export type ItemCreate = z.infer<typeof ItemCreateSchema>;
 export type ItemCreateInput = z.input<typeof ItemCreateSchema>;
 
 export const ItemPatchSchema = z
-  .object(itemFields)
+  .object({ ...itemFields, attributes: AttributesPatchSchema })
   .partial()
   .meta({
     id: 'ItemPatch',
-    description: '`attributes` is replaced as a whole. Better change quantities through `adjust`/`weigh`.',
+    description:
+      '`attributes` is replaced as a whole, except the spool fields: one left out keeps its stored value, `null` ' +
+      'removes it. Better change quantities through `adjust`/`weigh`.',
     example: { name: 'Socket head screw M3×12', attributes: { gewinde: 'M3', laenge_mm: 12 } },
   });
 export type ItemPatch = z.infer<typeof ItemPatchSchema>;
@@ -293,6 +316,27 @@ export const SpoolLookupQuerySchema = z.object({
   }),
 });
 export type SpoolLookupQuery = z.infer<typeof SpoolLookupQuerySchema>;
+
+const spoolFieldValue = (description: string) =>
+  z
+    .string()
+    .max(100)
+    .nullable()
+    .optional()
+    .meta({ description: `${description}; \`null\` or "" removes it` });
+
+export const SpoolFieldsPatchSchema = z
+  .object({
+    nfc_uid: spoolFieldValue('UID of the NFC tag, normalised as when writing an item'),
+    bambu_tray_uuid: spoolFieldValue('Spool ID of an original Bambu spool (32 hex digits)'),
+    tray_info_idx: spoolFieldValue('Bambu filament ID, e.g. `GFA00`'),
+  })
+  .meta({
+    id: 'SpoolFieldsPatch',
+    description: 'Only the spool fields sent change; every other attribute of the item stays as it is.',
+    example: { nfc_uid: '04A1B2C3D4E5F6', tray_info_idx: 'GFA00' },
+  });
+export type SpoolFieldsPatch = z.infer<typeof SpoolFieldsPatchSchema>;
 
 export const ItemListSchema = z.object({ items: z.array(ItemSchema) }).meta({ id: 'ItemList' });
 
