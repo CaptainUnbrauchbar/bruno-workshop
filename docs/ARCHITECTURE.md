@@ -477,7 +477,16 @@ they need it. Read the section of the area you change; keep it current in the sa
   nullable: an older bridge leaves them out. Every unknown value is `null` and shows as “unknown”, never as 0 (`client/lib/printer.ts`,
   DOM-free, makes the texts); unknown fields are ignored; a snapshot with another `schema_version` is not read at
   all (`parsePrinterSnapshot` → `unsupported_version`, the page says the bridge speaks a newer version and offers
-  a reload). **Plate warnings & plate scan (`plate-detection-pwa`):** a print paused with a `print_error` shows a warn
+  a reload). **What the printer is doing, fans, firmware** (bridge `stage`, `fans`, `firmware.check`, optional
+  like the fields above): while the printer prepares or prints, the job card's state names the stage it is in
+  (`printerStateText`): this app's own words for the 14 names of `PRINTER_STAGES` (“Levelling the bed”, “Heating
+  the nozzle” …, the house way: every UI text from the catalogs), “Unknown stage (n)” for `unknown`, and the
+  bridge's `label` (asked in the app's language) only for a name a newer bridge added; `none` and `printing`, a
+  paused print (its stage is the one it paused in) and a snapshot without `stage` keep the state as before. The
+  details list the part cooling, chamber and heat break fans in percent (`fanRows`; none without `fans`), and under
+  the printer's firmware a quiet line when it is `newer` or `older` than the one the bridge was tested with
+  (`firmwareNote`; nothing for `tested`, `unknown` or another status). `airduct_mode` is not read: its names are
+  not confirmed yet. **Plate warnings & plate scan (`plate-detection-pwa`):** a print paused with a `print_error` shows a warn
   notice on the job card with the code as the printer writes it (`0500-8051`, `formatPrintErrorCode`). The two plate
   warnings – `0500-8051` the plate does not match the sliced one (naming the plate the camera saw,
   `detected_plate_type`), `0500-8062` the plate marker not detected – get “Ignore issue”: behind a confirmation that
@@ -569,7 +578,25 @@ they need it. Read the section of the area you change; keep it current in the sa
   per job. Status- and reason-like fields (job status, pre-flight state, failure/hold/wait reasons, outcome,
   pre-flight phase/scope) accept any string, so a newer bridge's value gets a neutral fallback text (an unknown job
   status: no actions) instead of the whole tab failing. The app never starts a print directly (it releases jobs
-  and confirms the plate; the bridge decides); finished/cancelled jobs stay collapsed below. **Upload into the
+  and confirms the plate; the bridge decides); finished/cancelled jobs stay collapsed below. **Jobs whose file is
+  gone** (bridge `has_file`, `ended_total`): the bridge keeps the files of the newest ended jobs only; for an ended
+  job with `has_file: false` “Queue again” is greyed out with the hint to upload the file again (`jobActions`), and
+  a 409 of the requeue still shows the bridge's text. `GET /api/queue` lists the newest 50 ended jobs: the count
+  beside “Finished & cancelled” is `ended_total` (`endedJobsCount`), and the open list says “The newest 50 of n”.
+  No “load more” (`?ended=`): an older job's file is gone anyway, and its print stays in the bridge's history.
+  Either field absent (an older bridge): as before. **A release applies to what was seen** (bridge
+  `release-seen-mapping`, to-do `release-seen-clients`): every job carries `preflight_fingerprint`, and every release
+  – the card's button and the plate sheet's “Confirm and start” – sends it as `{ "preflight_fingerprint": "…" }`,
+  taken from the same job object the chips and warnings were drawn from (`releaseRequestBody`; the card hands its
+  job to `onRelease`). A 409 that carries `job` (`ReleaseConflict`: the fresh pre-flight maps the filaments
+  differently, found another spool in a mapped slot or a new warning; `BridgeError.job`, `releaseRefusal`) puts that
+  job into the queue at once (`withJob` in the mutation's `onError`, a poll on its way is cancelled): new chips,
+  warnings and value; the card shows the bridge's message as its note (until the next action on it), and releasing
+  again sends the new value. A 409 with `preflight.<code>` details stays the blocked case, any other refusal a toast.
+  A job without the field (an older bridge): a release without a body, as before. The chips draw “file colour →
+  slot colour” when the result keeps what the mapped slot held (`preflight_result.filaments`: `target_color_hex`, and
+  `target_material` only when it differs from the file's; `filamentTargetView`), in the existing chip and swatch.
+  **Upload into the
   queue (`app-upload-to-bridge`):** “Upload” beside the title of the queued jobs opens a sheet
   (`components/printer/BridgeUploadSheet.tsx`; pure helpers in `client/lib/bridgeUpload.ts`): a file picker for
   `.3mf`, then checks before anything is sent – the name must end in `.gcode.3mf` (a project `.3mf` is not
@@ -606,7 +633,15 @@ they need it. Read the section of the area you change; keep it current in the sa
   slot read, the feeding slot) changes without such a message, so the query is fetched again whenever the snapshot's
   tray signature changes (`traySignature`) and polled besides: 10 s without the live connection, 30 s with it or
   after a failure, nothing in a hidden tab, after a refused token or for a bridge without the slot API (404: the
-  tiles look as before). The sheet shows what the printer reports (material, colour, filament ID, K profile, Bambu
+  tiles look as before). **Slot values that are not the printer's now** (bridge `fresh`, `stale_since`,
+  `stale_reason` on `GET /api/slots` and the live `slots` message; the query keeps them, `slotListOf`): with
+  `fresh: false` the tiles and the external spool stay but are greyed, the first AMS card says why and since when
+  (`staleSlotsText`: “Waiting for the AMS's state from the printer” for `awaiting_slots` – never “printer
+  unreachable”, the printer reports, only not its slots yet –, “Printer not reachable”, “No report from the
+  printer”, “Not yet heard from the printer”; “as of 19:42” from `stale_since`), and the sheet shows the same
+  line and offers no assigning or linking until the values are fresh. A 503 whose `details[0].path` is
+  `slots.awaiting_slots` (`isSlotsAwaitedError`) is a passing hint (an info toast, a plain note in the progress),
+  not an error. Without `fresh` (an older bridge): as before. The sheet shows what the printer reports (material, colour, filament ID, K profile, Bambu
   spool), the assigned spool (source, since when, a link to the inventory) and the hints, and offers: **assign /
   change** – a picker over the bridge's spool copy (`GET /api/spools?limit=200`, `useBridgeSpools` while open,
   filtered in the browser by every word of the search in name, material, colour, code and maker, the slot's

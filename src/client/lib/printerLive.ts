@@ -9,8 +9,9 @@
 // panel only) and `heartbeat` (every 30 s of silence). Every other type is ignored: the bridge may add kinds of
 // message.
 
-import type { BridgeSlot, PrinterSnapshot } from '../../shared/bridge';
+import type { BridgeSlotList, PrinterSnapshot } from '../../shared/bridge';
 import { BridgeError, isBridgeSlotList, parsePrinterSnapshot } from '../api/bridge';
+import { slotListOf } from './slots';
 
 /** No message at all (not even a heartbeat, they come every 30 s) for this long: the connection is dead. */
 export const LIVE_SILENCE_MS = 60_000;
@@ -57,8 +58,9 @@ export interface PrinterLiveOptions {
   fetchTicket: (signal: AbortSignal) => Promise<string>;
   /** Every `snapshot` message that passed the guard of `GET /api/printer`. */
   onSnapshot: (snapshot: PrinterSnapshot) => void;
-  /** Every `slots` message whose list passed the guard of `GET /api/slots`; one that does not is ignored. */
-  onSlots?: (slots: BridgeSlot[]) => void;
+  /** Every `slots` message whose list passed the guard of `GET /api/slots` (with whether the slots are fresh, from a
+   * newer bridge); one that does not is ignored. */
+  onSlots?: (list: BridgeSlotList) => void;
   /** The state changed; `error` explains `stopped`. */
   onState: (state: LiveState, error?: unknown) => void;
   /** Defaults to the browser's. */
@@ -151,7 +153,7 @@ export function startPrinterLive(options: PrinterLiveOptions): PrinterLive {
     const { type, snapshot } = message as { type?: unknown; snapshot?: unknown };
     if (type === 'slots') {
       // Not a reason to give up: the slots are an addition, the snapshot is what the connection is for.
-      if (isBridgeSlotList(message)) options.onSlots?.(message.slots);
+      if (isBridgeSlotList(message)) options.onSlots?.(slotListOf(message));
       return;
     }
     if (type !== 'snapshot') return;
