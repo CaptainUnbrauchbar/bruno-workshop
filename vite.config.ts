@@ -70,6 +70,9 @@ export default defineConfig({
     allowedHosts: ['.trycloudflare.com'],
   },
   preview: { port: 5174 },
+  // Keep legal comments (`/*!`, `@license`) when minifying: Vite 8 drops them by default, and the MIT notices of the
+  // bundled code must travel with it (go2rtc's player: components/printer/cameraPlayer.ts).
+  build: { rolldownOptions: { output: { comments: { legal: true } } } },
   plugins: [
     {
       // From app.config.ts: language, the app name as the page title, description, the accent colour as CSS

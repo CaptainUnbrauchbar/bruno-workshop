@@ -255,6 +255,7 @@ export function BridgeQueueView({ settings, revision, snapshot, active }: Bridge
         detectPending={printerActions.detecting}
         onDetectPlate={handleDetectPlate}
         settings={settings}
+        revision={revision}
         onConfirmAndStart={handleConfirmAndStart}
       />
 

@@ -417,7 +417,6 @@ const printer = {
   doorClosed: 'Door closed',
   controlsLater: 'Pause, cancel and speed follow once the bridge offers them.',
   camera: 'Camera',
-  cameraLater: 'The camera image comes later – the bridge does not offer it yet.',
   ams: 'AMS',
   amsUnit: (letter: string) => `AMS ${letter}`,
   noAms: 'No AMS reported.',
@@ -489,6 +488,46 @@ const printer = {
     confirmSubmit: 'Ignore and continue',
     ignored: 'Warning ignored – the print continues.',
   },
+};
+
+/** The printer's camera (components/printer/PrinterCamera.tsx). */
+const printerCamera = {
+  /** The state on the frame's chip. */
+  state: {
+    checking: 'connecting',
+    connecting: 'connecting',
+    live: 'live',
+    off: 'off',
+    refused: 'refused',
+    unsupported: 'unsupported',
+    away: 'unreachable',
+    busy: 'full',
+    unreachable: 'offline',
+    failed: 'interrupted',
+  },
+  /** One line in the frame instead of the picture. */
+  title: {
+    off: 'No camera on the bridge',
+    refused: 'The bridge refuses the camera for this sign-in',
+    unsupported: 'This browser cannot play the camera',
+    away: 'The camera does not answer',
+    busy: 'Too many viewers',
+    unreachable: 'The bridge does not answer',
+    failed: 'The picture broke off',
+  },
+  hint: {
+    off: 'It shows here once go2rtc is set up on the server.',
+    refused: 'Check the token and the app’s address in the bridge settings, then try again.',
+    unsupported: 'It needs WebRTC or Media Source Extensions.',
+    away: 'Printer on, LAN-only liveview on? Tries again by itself.',
+    busy: 'The bridge lets four viewers watch at once. Tries again by itself.',
+    unreachable: 'The picture comes back with the bridge.',
+    failed: 'Tries again by itself.',
+  },
+  retry: 'Try now',
+  fullscreen: 'Full screen',
+  exitFullscreen: 'Exit full screen',
+  label: 'Live picture of the printer',
 };
 
 const bridgeQueue = {
@@ -1796,6 +1835,7 @@ export const en = {
   tokens,
   bridge,
   printer,
+  printerCamera,
   bridgeQueue,
   bridgeUpload,
   slots,

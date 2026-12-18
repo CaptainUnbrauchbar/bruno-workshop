@@ -35,6 +35,7 @@ import { BottomSheet } from '../BottomSheet';
 import { MachineLight } from './MachineLight';
 import { PlateConfirmJobPicker } from './PlateConfirmJobPicker';
 import { PlateDetectControl } from './PlateDetectControl';
+import { PrinterCamera, usePrinterCameraAvailable } from './PrinterCamera';
 
 interface BridgePlateCardProps {
   plate: BridgePlateStatus;
@@ -50,6 +51,8 @@ interface BridgePlateCardProps {
   detectPending: boolean;
   onDetectPlate: () => Promise<void>;
   settings: BridgeSettings;
+  /** The revision of the bridge settings: the live camera in the confirmation sheet follows the printer query. */
+  revision: number;
   /** Releases `job`, then confirms the plate (`plate-confirm-and-start`); never throws. */
   onConfirmAndStart: (job: BridgeJob, outcome?: BridgePrintOutcome) => Promise<ConfirmAndStartResult>;
 }
@@ -67,6 +70,7 @@ export function BridgePlateCard({
   detectPending,
   onDetectPlate,
   settings,
+  revision,
   onConfirmAndStart,
 }: BridgePlateCardProps) {
   const t = useT();
@@ -77,6 +81,9 @@ export function BridgePlateCard({
   const [pickedJobId, setPickedJobId] = useState<number | null>(null);
   const [starting, setStarting] = useState(false);
   const [startFailure, setStartFailure] = useState<StartAttemptFailure | null>(null);
+  // Decided when the sheet opens, from what the bridge said before: the frame never appears or vanishes later.
+  const cameraAvailable = usePrinterCameraAvailable(settings, revision);
+  const [sheetCamera, setSheetCamera] = useState(false);
   const failureRef = useRef<HTMLDivElement>(null);
 
   // The notice of a failed attempt sits at the top of the sheet, which may be scrolled down to the job choice.
@@ -104,6 +111,7 @@ export function BridgePlateCard({
     setOutcome('');
     setPickedJobId(null);
     setStartFailure(null);
+    setSheetCamera(cameraAvailable === true);
     setSheetOpen(true);
   };
 
@@ -295,6 +303,9 @@ export function BridgePlateCard({
               <p className="m-0 min-w-0 break-words">{q.plateConfirmStartsNext(startsNext.filename)}</p>
             </div>
           )}
+
+          {/* The live picture of the plate above the check (decided 2026-12-15); nothing without a camera. */}
+          {sheetCamera && <PrinterCamera settings={settings} revision={revision} variant="sheet" />}
 
           <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-field border border-line bg-sunk px-3.5 py-2.5 text-sm font-medium text-ink select-none">
             <input
