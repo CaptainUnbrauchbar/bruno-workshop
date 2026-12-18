@@ -710,8 +710,7 @@ const bridgeQueue = {
   },
   endedNewest: (shown: string, total: string) => `The newest ${shown} of ${total} ended jobs.`,
   /** A release the bridge refused because its fresh pre-flight no longer stands for what was shown. */
-  releaseChanged:
-    'Not released: the pre-flight check changed since you looked. Check the job and release again.',
+  releaseChanged: 'Not released – the pre-flight check changed since you looked.',
   confirmCancel: {
     uploadTitle: 'Cancel upload?',
     uploadText: (name: string) =>
