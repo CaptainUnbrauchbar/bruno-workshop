@@ -292,6 +292,17 @@ const tokens = {
   docsBefore: 'All endpoints are in the',
   docsLink: 'OpenAPI description',
   docsAfter: '. AI agents can read it directly.',
+  kindLabel: 'Kind',
+  kind: { personal: 'Personal', bridge: 'Printer bridge' },
+  kindHint: {
+    personal: 'For scripts and AI agents.',
+    bridge:
+      'For the bridge on the home server. It can report prints, filament usage and progress, read the filament spools, create one and write the tag fields of one (NFC UID, Bambu spool ID, filament ID). Nothing else.',
+  },
+  bridgePlaceholder: 'e.g. Bridge at the printer',
+  bridgePurposeHint: 'Only for recognising it.',
+  bridgeNext:
+    'Put it on the home server as APP_API_TOKEN of the bridge, then revoke the token the bridge used before.',
 };
 
 const bridge = {
@@ -415,9 +426,7 @@ const printer = {
   usbOut: 'No USB stick – a print needs one',
   doorOpen: 'Door open',
   doorClosed: 'Door closed',
-  controlsLater: 'Pause, cancel and speed follow once the bridge offers them.',
   camera: 'Camera',
-  cameraLater: 'The camera image comes later – the bridge does not offer it yet.',
   ams: 'AMS',
   amsUnit: (letter: string) => `AMS ${letter}`,
   noAms: 'No AMS reported.',
@@ -491,6 +500,46 @@ const printer = {
   },
 };
 
+/** The printer's camera (components/printer/PrinterCamera.tsx). */
+const printerCamera = {
+  /** The state on the frame's chip. */
+  state: {
+    checking: 'connecting',
+    connecting: 'connecting',
+    live: 'live',
+    off: 'off',
+    refused: 'refused',
+    unsupported: 'unsupported',
+    away: 'unreachable',
+    busy: 'full',
+    unreachable: 'offline',
+    failed: 'interrupted',
+  },
+  /** One line in the frame instead of the picture. */
+  title: {
+    off: 'No camera on the bridge',
+    refused: 'The bridge refuses the camera for this sign-in',
+    unsupported: 'This browser cannot play the camera',
+    away: 'The camera does not answer',
+    busy: 'Too many viewers',
+    unreachable: 'The bridge does not answer',
+    failed: 'The picture broke off',
+  },
+  hint: {
+    off: 'It shows here once go2rtc is set up on the server.',
+    refused: 'Check the token and the app’s address in the bridge settings, then try again.',
+    unsupported: 'It needs WebRTC or Media Source Extensions.',
+    away: 'Printer on, LAN-only liveview on? Tries again by itself.',
+    busy: 'The bridge lets four viewers watch at once. Tries again by itself.',
+    unreachable: 'The picture comes back with the bridge.',
+    failed: 'Tries again by itself.',
+  },
+  retry: 'Try now',
+  fullscreen: 'Full screen',
+  exitFullscreen: 'Exit full screen',
+  label: 'Live picture of the printer',
+};
+
 const bridgeQueue = {
   title: 'Print queue',
   plateCardTitle: 'Build plate & start gate',
@@ -562,7 +611,7 @@ const bridgeQueue = {
   },
   emptyTitle: 'No jobs in the print queue',
   emptyText:
-    'Upload sliced .gcode.3mf files from OrcaSlicer. New jobs always wait on hold until you release them.',
+    'Upload a sliced .gcode.3mf here or send it from OrcaSlicer. New jobs always wait on hold until you release them.',
   jobStatus: {
     QUEUED: 'queued',
     UPLOADING: 'uploading',
@@ -656,7 +705,37 @@ const bridgeQueue = {
   },
   loading: 'Loading print queue …',
   unavailable: 'The bridge does not offer the print queue API yet.',
+  unavailableText: 'Update the bridge to queue and start prints from here.',
   stale: (time: string) => `Queue could not be refreshed – showing values from ${time}.`,
+};
+
+/** Uploading a sliced file from this device into the bridge's queue (`POST /api/jobs`). */
+const bridgeUpload = {
+  open: 'Upload',
+  title: 'Upload a print file',
+  choose: 'Choose a .gcode.3mf',
+  chooseAnother: 'Choose another file',
+  chooseHint: 'A plate sliced in OrcaSlicer, exported as .gcode.3mf.',
+  fileLabel: 'File',
+  notSliced: 'Not a sliced file: the name must end in .gcode.3mf. Export the sliced plate from OrcaSlicer.',
+  tooLarge: (max: string) => `Too large: the bridge takes files up to ${max}.`,
+  readingPlates: 'Reading the plates …',
+  plateLabel: 'Plate',
+  plateOption: (n: string) => `Plate ${n}`,
+  plateChooseHint: 'The file holds several sliced plates. Choose the one to print.',
+  onHoldHint: 'The job waits on hold in the queue until you release it.',
+  submit: 'Upload',
+  uploading: 'Uploading …',
+  progressLabel: 'Upload',
+  progressBytes: (sent: string, total: string) => `${sent} of ${total}`,
+  checking: 'The bridge checks the file …',
+  checkingHint: 'The whole file has reached the bridge. This step can no longer be cancelled.',
+  cancelUpload: 'Cancel upload',
+  cancelled: 'Upload cancelled. Nothing was queued.',
+  refused: 'The bridge did not queue the file',
+  done: (name: string) => `“${name}” is in the queue, on hold.`,
+  unconfirmed: (name: string) =>
+    `The bridge received “${name}” but did not answer. It may have queued it anyway: look in the queue before you upload it again.`,
 };
 
 /** The spools in the AMS slots (AP-33): the line on a tray tile and the slot sheet with assign, link and remove. */
@@ -750,6 +829,39 @@ const slots = {
     `The bridge forgets that ${spool} is in ${slot}. Nothing is sent to the printer.`,
   removed: (slot: string) => `Spool removed from ${slot}.`,
   unavailable: (error: string) => `Spools of the slots: ${error}`,
+};
+
+/** Pause, resume, stop, speed level and chamber light in the printer view (`app-printer-controls`). */
+const printerControls = {
+  label: 'Printer controls',
+  pause: 'Pause',
+  pausing: 'Pausing …',
+  resume: 'Resume',
+  resuming: 'Resuming …',
+  stop: 'Stop',
+  stopping: 'Stopping …',
+  speedLabel: 'Speed',
+  speed: { silent: 'Silent', standard: 'Standard', sport: 'Sport', ludicrous: 'Ludicrous' },
+  light: 'Chamber light',
+  lightOn: 'Chamber light on – switch off',
+  lightOff: 'Chamber light off – switch on',
+  lightUnknown: 'Chamber light unknown – switch on',
+  blocked: {
+    bridge: 'Controls off: the bridge does not answer.',
+    printer: 'Controls off: the bridge does not see the printer right now.',
+  },
+  stopTitle: 'Stop the print?',
+  stopText: (name: string) =>
+    `“${name}” stops at once and cannot be resumed; a job of the queue ends as cancelled. The plate stays occupied until someone clears it.`,
+  stopSubmit: 'Stop print',
+  toasts: {
+    paused: 'Print paused.',
+    resumed: 'Print resumed.',
+    stopped: 'Print stopped.',
+    speed: (level: string) => `Speed: ${level}.`,
+    lightOn: 'Chamber light on.',
+    lightOff: 'Chamber light off.',
+  },
 };
 
 const maintenance = {
@@ -1772,8 +1884,11 @@ export const en = {
   tokens,
   bridge,
   printer,
+  printerCamera,
   bridgeQueue,
+  bridgeUpload,
   slots,
+  printerControls,
   maintenance,
   users,
   queue,

@@ -42,6 +42,8 @@ import { findSlot, slotLabel, slotsAvailable } from '../../lib/slots';
 import { toast } from '../../lib/toast';
 import { ConfirmDialog } from '../ConfirmDialog';
 import { MachineLight } from './MachineLight';
+import { PrinterCamera } from './PrinterCamera';
+import { PrinterControls } from './PrinterControls';
 import { SlotSheet } from './SlotSheet';
 import { SlotSpoolLine } from './SlotSpoolLine';
 import { SpoolSwatch } from './SpoolSwatch';
@@ -117,11 +119,13 @@ interface BridgeAccess {
 function PrintWarningNotice({ warning, settings, revision }: { warning: PrintWarning } & BridgeAccess) {
   const t = useT();
   const w = t.printer.warning;
-  const { ignoreWarning, ignoring: pending } = useBridgePrinterActions(settings, revision);
+  const { ignoreWarning, ignoring: pending, controlling } = useBridgePrinterActions(settings, revision);
   const [confirmOpen, setConfirmOpen] = useState(false);
 
   const ignore = async () => {
     setConfirmOpen(false);
+    // One command at a time: a pause, resume or stop of the controls is still waiting for the printer.
+    if (controlling) return;
     try {
       await ignoreWarning.mutateAsync();
       toast.success(w.ignored);
@@ -143,7 +147,7 @@ function PrintWarningNotice({ warning, settings, revision }: { warning: PrintWar
         <button
           type="button"
           className="btn btn-secondary min-h-11 shrink-0"
-          disabled={pending}
+          disabled={pending || controlling}
           onClick={() => setConfirmOpen(true)}
         >
           {pending && <LoaderCircle className="size-4 animate-spin" aria-hidden />}
@@ -258,6 +262,7 @@ function JobCard({ snapshot, settings, revision }: { snapshot: PrinterSnapshot }
       </div>
 
       <div className="flex flex-col gap-3 border-t border-line pt-4">
+        <PrinterControls snapshot={snapshot} settings={settings} revision={revision} />
         {(snapshot.door_open !== null || snapshot.usb_stick !== null) && (
           <ul className="flex flex-wrap gap-x-5 gap-y-2 text-sm">
             {snapshot.door_open !== null && (
@@ -278,21 +283,6 @@ function JobCard({ snapshot, settings, revision }: { snapshot: PrinterSnapshot }
             )}
           </ul>
         )}
-        <p className="muted text-xs">{t.printer.controlsLater}</p>
-      </div>
-    </section>
-  );
-}
-
-function CameraPlaceholder() {
-  const t = useT();
-  return (
-    <section className="card flex flex-col gap-3 p-4" aria-labelledby="printer-camera">
-      <h2 id="printer-camera" className="section-title">
-        {t.printer.camera}
-      </h2>
-      <div className="flex aspect-video w-full items-center justify-center rounded-card bg-[#141416] px-6 text-center text-[13px] font-medium text-[#a3a3a8]">
-        {t.printer.cameraLater}
       </div>
     </section>
   );
@@ -499,7 +489,7 @@ function DetailsCard({ snapshot }: { snapshot: PrinterSnapshot }) {
 
 /**
  * The whole snapshot. On the desktop two columns as in the design (job and camera, AMS and details); on the phone
- * one column, the camera placeholder last until it shows a picture.
+ * one column, the camera on top at the full width (last when the bridge has none).
  */
 export function PrinterView({
   snapshot,
@@ -527,9 +517,8 @@ export function PrinterView({
         <div className="order-1 lg:order-none">
           <JobCard snapshot={snapshot} settings={settings} revision={revision} />
         </div>
-        <div className="order-4 lg:order-none">
-          <CameraPlaceholder />
-        </div>
+        {/* Places itself: on the phone on top with a camera, last without one. */}
+        <PrinterCamera settings={settings} revision={revision} />
       </div>
       <div className="contents lg:flex lg:min-w-0 lg:flex-[2] lg:flex-col lg:gap-6">
         <div className="order-2 flex flex-col gap-4 lg:order-none lg:gap-6">

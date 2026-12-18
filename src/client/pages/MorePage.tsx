@@ -120,7 +120,7 @@ export function MorePage() {
 
         {user && canUseApiTokens(user) && (
           <Section title={t.more.scripts}>
-            <TokenSettings />
+            <TokenSettings isAdmin={user.role === 'admin'} />
           </Section>
         )}
 
