@@ -184,6 +184,8 @@ export const de = {
     },
 
     itemNotFound: (id) => `Teil #${id} wurde nicht gefunden.`,
+    itemChangedMeanwhile:
+      'Das Teil wurde im selben Moment geändert (gewogen, gebucht oder anderswo gespeichert). Lade es neu und wiederhole es.',
     locationMissing: (id) => `Lagerort #${id} existiert nicht.`,
     unknownLocation: 'Unbekannter Lagerort',
     rangeInvalid: (label) =>

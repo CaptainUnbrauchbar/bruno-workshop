@@ -16,7 +16,7 @@ import { PRICE_MAX } from '../../../shared/inventory/price';
 import {
   FILAMENT_SPOOL_KEYS,
   UNIQUE_SPOOL_KEYS,
-  changedSpoolFields,
+  changedKeptAttributes,
   normalizeSpoolFields,
 } from '../../../shared/inventory/spoolFields';
 import { SPOOL_BRANDS, spoolsFor } from '../../../shared/inventory/spools';
@@ -461,9 +461,10 @@ export function formToPayload(index: CategoryIndex, state: ItemFormState, origin
 }
 
 /**
- * Form → PATCH body when editing `original`. The bridge writes the spool fields when a tag or a Bambu spool is
- * linked at the touch panel, possibly while this form is open; so they are sent only when the person changed them
- * here (a cleared one as `null`). Left out, the server keeps what it has.
+ * Form → PATCH body when editing `original`. Others write some attributes while this form may be open: the bridge
+ * links tags and Bambu spools (the spool fields), and a booking or a weighing changes a filament's gross weight. So
+ * those are sent only when the person changed them here (a cleared one as `null`); left out, the server keeps what
+ * it has, and an old gross weight cannot put the quantity back.
  */
 export function formToPatch(
   index: CategoryIndex,
@@ -473,7 +474,10 @@ export function formToPatch(
   const { payload, errors } = formToPayload(index, state, original);
   const { attributes, ...fields } = payload;
   return {
-    patch: { ...fields, attributes: changedSpoolFields(original.attributes, attributes ?? {}) },
+    patch: {
+      ...fields,
+      attributes: changedKeptAttributes(original.attributes, attributes ?? {}, state.item_type),
+    },
     errors,
   };
 }

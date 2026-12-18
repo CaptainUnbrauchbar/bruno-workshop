@@ -346,7 +346,8 @@ function ItemForm({ mode, title, back, initial, original }: ItemFormProps) {
       setServerError(errorMessage(err));
     };
     if (mode === 'edit' && original) {
-      // The spool fields go along only when changed here: the bridge may link a tag while the form is open.
+      // Spool fields and the gross weight go along only when changed here: the bridge may link a tag, and a booking
+      // or a weighing may change the weight, while the form is open.
       const { patch, errors: found } = formToPatch(index, state, original);
       if (refused(found)) return;
       update.mutate(

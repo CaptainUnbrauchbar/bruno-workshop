@@ -209,7 +209,18 @@ they need it. Read the section of the area you change; keep it current in the sa
     level = `quantity / nenngewicht_g`. As soon as `leergewicht_g` is known, `bruttogewicht_g = leergewicht_g +
     quantity` always holds (`syncFilament`). Computed only in `src/shared/inventory/filament.ts` (client +
     server). Unit always `g`, never estimated. In a PATCH a changed gross (or empty) weight decides the quantity;
-    an explicit `quantity` only wins when the gross weight stays the same.
+    an explicit `quantity` only wins when the gross weight stays the same. A gross weight the PATCH leaves out keeps
+    the stored one (`keptAttributeKeys`, like the spool fields), and the edit form sends it only when the person
+    typed a new one (`formToPatch`): a form left open does not undo a booking (`adjust`) or a weighing made
+    meanwhile. Chosen over an `updated_at` check, which would refuse the save of every form open during a print's
+    booking and, at one-second resolution, miss writes in the same second.
+  - **Writes at the same moment:** `adjust` changes the quantity and the gross weight in one statement (two at once
+    both count; only an empty weight stored as text is aligned afterwards, `syncGrossWeight`, guarded). A PATCH
+    and a weighing compute from what they read, so their write is conditional – `WHERE quantity = ? AND
+    attributes = ?` (a weighing: the attributes only, it sets the quantity outright) – and on a miss they read
+    again and apply themselves to the new state, once more; a second miss is a 409 (`itemChangedMeanwhile`). So a
+    save at the moment of an `adjust`, a booking or a weighing no longer undoes it. The spool-field write patches
+    its keys in one statement (`json_patch`) and the bridge's bookings deduct in SQL, so neither needs the guard.
   - **Filament name:** `Material [variant] Colour` from `material`, `zusatz`, `farbe_name` (`filamentName`), for
     example “PLA Basic Weiß”. “Matte” belongs to the material (“PLA Matte”), product lines such as Basic or
     Texture to `zusatz`. `POST` without `name` builds it; `PATCH` never renames. The form follows the rule until
@@ -848,7 +859,8 @@ test/fixtures/          inventory-migrations/: the nine migrations of the former
 - Lists: `{ "jobs": [...], "queues": { "3d": { waiting, printing }, "paper": {...} } }`, `{ "users": [...] }`,
   `{ "items": [...] }`, `{ "locations": [...] }`, `{ "categories": [...] }`.
 - Inventory: `attributes` is an object in the API, not a string; `PATCH` replaces `attributes` as a whole, except
-  the spool fields (left out: kept; `null`: removed). Items
+  the spool fields and the gross weight of filament (left out: kept; `null`: a spool field removed, the gross
+  weight derived again from quantity and empty weight). Items
   also carry `location_path` and `is_low`. Set `stock_level` with `PATCH`; back to counting with
   `PATCH { "stock_level": null, "quantity": … }`.
 
