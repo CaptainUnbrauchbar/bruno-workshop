@@ -137,7 +137,8 @@ export const BridgeRecordsImportResultSchema = z
     without_request: BridgeRecordCountsSchema.meta({
       description:
         'Rows whose job is not in this database (another id, or the same id for another job): events and ' +
-        'bookings are restored without the link, machine jobs are left out',
+        'bookings written without the link (also counted in `imported`; one that was already there is not ' +
+        'counted here), machine jobs left out',
     }),
   })
   .meta({ id: 'BridgeRecordsImportResult' });

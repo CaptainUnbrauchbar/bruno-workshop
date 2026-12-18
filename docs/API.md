@@ -343,9 +343,10 @@ curl "${H[@]}" -H "$J" -X POST $BASE/api/admin/bridge-records/import -d @druckwa
 - **A record is linked to its job only if the database has that very job** – the same `id` and `created_at` as in
   the file's `jobs`. Jobs come back through no import, so in a database that was set up anew the ids of the file
   belong to other jobs: an event or a booking is then restored without the link (the spool and the grams of a
-  booking stay), a machine job is left out (`without_request`).
+  booking stay), a machine job is left out (`without_request`: the events and bookings written without the
+  link, and the machine jobs left out; a row that was already there is not counted).
 - A file from before these records existed has no `bridge`: `found: false`, nothing changes. A row that does not
-  fit refuses the whole file (400 with `details`).
+  fit refuses the whole file (400 with `details`: the first 20 problems, then one entry with how many more).
 
 ```bash
 curl "${H[@]}" -OJ $BASE/api/admin/export
@@ -1024,6 +1025,8 @@ temperatures, no AMS. The app keeps one snapshot per request and shows it as `ma
 ([above](#what-the-printer-reported-machine)).
 
 - A snapshot whose `captured_at` is older than the stored one is not stored: `{"stored":false,"reason":"older"}`.
+  A `captured_at` more than 30 s ahead of the app's clock is taken as the time the snapshot arrived (a bridge
+  clock that is ahead, then set right, loses one snapshot at most).
 - After the end of a machine job was stored, a snapshot that says the same job is still running is not stored
   either (`"reason":"ended"`); a snapshot of another machine job is, and so is one of the same job id once its
   `job_started` has arrived (it clears the stored end).

@@ -2,7 +2,7 @@
 // the snapshot is fresh – the figures of the print. What stands there in which state is decided in
 // lib/requestProgress.ts; the card never shows a figure that is not a fact any more.
 
-import type { CSSProperties, ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useT } from '../i18n';
 import { cn } from '../lib/cn';
 import { formatClock, formatMinutes, formatNumber } from '../lib/format';
@@ -32,8 +32,28 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-export function RequestProgressCard({ view }: { view: ProgressView }) {
+/**
+ * While `active`, the element never gets lower than it has been: a card that changes its state (no figures, figures,
+ * figures and a hint) keeps the height of its tallest state, so the page below it stays where it is.
+ */
+function useReservedHeight<T extends HTMLElement>(active: boolean) {
+  const ref = useRef<T>(null);
+  const [minHeight, setMinHeight] = useState(0);
+  useLayoutEffect(() => {
+    if (!active) {
+      if (minHeight !== 0) setMinHeight(0);
+      return;
+    }
+    const height = ref.current?.offsetHeight ?? 0;
+    if (height > minHeight) setMinHeight(height);
+  });
+  return { ref, style: active && minHeight > 0 ? { minHeight } : undefined };
+}
+
+/** `reserve`: the request prints – the card keeps the height of its tallest state until it stops. */
+export function RequestProgressCard({ view, reserve = false }: { view: ProgressView; reserve?: boolean }) {
   const t = useT();
+  const reserved = useReservedHeight<HTMLDivElement>(reserve);
   const p = t.requestProgress;
   const tone = barTone(view.phase);
   const running = isRunningPhase(view.phase);
@@ -55,7 +75,7 @@ export function RequestProgressCard({ view }: { view: ProgressView }) {
   return (
     <section className="space-y-2" aria-label={p.title}>
       <h2 className="section-title">{p.title}</h2>
-      <div className="card flex flex-col gap-3 p-4">
+      <div ref={reserved.ref} style={reserved.style} className="card flex flex-col gap-3 p-4">
         <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
           <span className={cn('led', LIGHT[tone], view.phase === 'printing' && 'led-live')} role="status">
             {p.state[view.phase]}

@@ -751,8 +751,10 @@ they need it. Read the section of the area you change; keep it current in the sa
     and the cost are kept with the booking, so a later price change does not rewrite it.
   - **Progress** (`PUT /api/bridge/requests/{id}/progress`): one row per request (`bridge_progress`), replaced by
     a conditional upsert: not by an older `captured_at`, and not by a running state after the end of the same
-    machine job (a `job_started` of that job id clears the stored end, see “Events”). Stale by `received_at`,
-    the app's own clock (`isProgressStale`, 120 s; an end state never).
+    machine job (a `job_started` of that job id clears the stored end, see “Events”). A `captured_at` more than
+    30 s ahead of the app's clock counts as the arrival (`capturedTime`): a bridge clock that was ahead and is set
+    right would otherwise have every later snapshot refused as older. Stale by `received_at`, the app's own clock
+    (`isProgressStale`, 120 s; an end state never).
   - **Reading:** `GET /api/jobs/{id}` carries it, as `machine` (`JobDetailSchema`; `getMachine`, one batch), so
     the owner of the request and admins read it and nobody else; the lists do not. Two more routes serve the
     request's page (`shared/requestProgress.ts`, `services/bridge/live.ts`): `GET /api/jobs/{id}/progress`
@@ -767,7 +769,14 @@ they need it. Read the section of the area you change; keep it current in the sa
       and no figure; `printing` – percent, time left, the expected end, layer, the plate and how many plates are
       finished; `paused` – percent and layer, but no time left and no end (the print waits at the printer);
       `stale` – no figure at all, only “no current values” with the time of the last report; the end of a plate
-      (`finished`, `failed`, `cancelled`) only while the request is still `printing`. **A snapshot is a fact for
+      (`finished`, `failed`, `cancelled`) only while the request is still `printing`. **The request's status
+      decides first:** the running states, an end and “no signal” only while it is `printing`; a `queued` one
+      shows at most `preparing` (a fresh snapshot of a print that starts before its `job_started` arrived); a
+      `done` or closed one shows nothing, whatever a late snapshot says. **The bridge's clock is no fact here:**
+      “as of” and the last report are the snapshot's `received_at`, the expected end is `received_at` plus
+      `remaining_minutes`. Between the `job_started` of the next plate (which clears the end of the plate before)
+      and its first snapshot the last card stays (`keptView`; not one with figures), and while the request
+      prints the card never gets lower than its tallest state, so the page below does not move. **A snapshot is a fact for
       120 s after the app received it** (`BRIDGE_LIMITS.progress_stale_seconds`; the bridge sends every 30 s):
       its age is `age_seconds` of the answer plus the time since the page got that answer (`isFresh`), so a page
       that lost its connection turns to “no current values” by itself and never shows an old figure as the
@@ -775,15 +784,16 @@ they need it. Read the section of the area you change; keep it current in the sa
       `percent`).
     - **Staying current without hammering the Worker** (`api/requestQueries.ts`, `progressPollInterval`): the
       page asks `…/progress` every 30 s while its request prints and the page is visible, every 60 s while the
-      printer is silent, and not at all for a request that waits, is done or closed, for paper, or in a hidden
-      tab. Everything else – the request with `machine`, its history, the lists, the admin's reports – is loaded
+      printer is silent, and not at all for a request that waits (unless its print shows as starting), is done
+      or closed – also after a late snapshot –, for paper, or in a hidden tab. Everything else – the request with `machine`, its history, the lists, the admin's reports – is loaded
       again only when `revision` changes. A request that waits costs nothing extra: the lists the page refreshes
       anyway (30 s) show a new status, and the page then loads the request again. **Cost of one open page while
       its request prints: 120 calls an hour, each two D1 queries (the session, `LIVE_SQL`) and about 7 rows
       read** (4 for a request with one machine job, 15 with three plates and three bookings, plus 3 for the
       session) – about 850 rows an hour, against 5 million a day and 100,000 requests a day on the free plan.
     - **For admins** (`components/MachineRecords.tsx`, section “On the printer”): the machine jobs of the
-      request (plate, file, state, the bridge's failure reason, the outcome said at the plate, print time,
+      request (plate, file, state, the bridge's failure reason in words – `machineFailureText`, the raw value only
+      for a code the app does not know –, the outcome said at the plate, print time,
       energy), the bookings (spool, grams, cost, and whether it came off a spool: `booked` or not), and – in a
       disclosure – the bridge's reports with what each did (the status before → after, “no change”, or why it
       was ignored). Shown only when the printer reported something. In the history a status line the printer

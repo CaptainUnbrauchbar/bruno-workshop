@@ -75,6 +75,7 @@ export const en = {
 
   errors: {
     invalidInput: (summary: string) => `Invalid input – ${summary}`,
+    moreIssues: (count: number) => `and ${count} more ${count === 1 ? 'problem' : 'problems'}`,
     unknownPath: (method: string, path: string) => `Unknown API path: ${method} ${path}`,
     invalidJson: 'The request body is not valid JSON.',
     unsupportedContentType: 'Unsupported Content-Type. Expected application/json.',

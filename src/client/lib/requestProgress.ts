@@ -8,7 +8,12 @@
 
 import { BRIDGE_LIMITS, isProgressEndState } from '../../shared/bridgeRules';
 import type { JobStatus, Printer } from '../../shared/jobs';
+import { BRIDGE_FAILURE_REASONS, type BridgeFailureReason } from '../../shared/printer';
 import type { RequestProgress } from '../../shared/requestProgress';
+import type { Messages } from '../i18n';
+
+const isKnownFailureReason = (reason: string): reason is BridgeFailureReason =>
+  (BRIDGE_FAILURE_REASONS as readonly string[]).includes(reason);
 
 /** What the card says: the three running states, the ends of a plate, or that there are no current values. */
 export type ProgressPhase =
@@ -21,8 +26,9 @@ export interface ProgressView {
   layer: { current: number; total: number | null } | null;
   /** `null`: unknown, or not a fact in this phase (a paused print has no end). */
   remainingMinutes: number | null;
+  /** When the app received the snapshot plus the minutes left then (the bridge's clock is no fact here). */
   expectedEndAt: string | null;
-  /** When the printer reported this (the bridge's time of the snapshot). */
+  /** When the app received the report (its own clock: the bridge's may be off). */
   reportedAt: string;
   /** The plate of the file that prints, when known. */
   plate: number | null;
@@ -38,7 +44,6 @@ export interface Fetched {
 }
 
 const RUNNING: readonly ProgressPhase[] = ['preparing', 'printing', 'paused'];
-const isClosed = (status: JobStatus) => status === 'picked_up' || status === 'rejected';
 
 /** Whether the snapshot is still a fact: received at most 120 s ago, counted on from the moment of the answer. */
 export function isFresh(live: RequestProgress, { fetchedAt, now }: Fetched): boolean {
@@ -47,17 +52,32 @@ export function isFresh(live: RequestProgress, { fetchedAt, now }: Fetched): boo
   return live.age_seconds + sinceFetch <= BRIDGE_LIMITS.progress_stale_seconds;
 }
 
-/** What the card shows, or `null` for no card. */
+/** The expected end by the app's clock: when the snapshot arrived plus the minutes it said were left. */
+function endByArrival(receivedAt: string, remainingMinutes: number | null): string | null {
+  const received = Date.parse(receivedAt);
+  if (remainingMinutes === null || Number.isNaN(received)) return null;
+  return new Date(received + remainingMinutes * 60_000).toISOString();
+}
+
+/**
+ * What the card shows, or `null` for no card. The status of the request decides first: only a request that prints
+ * shows a running print, its end or "no signal"; one that waits shows at most "preparing" (its print may be
+ * starting before the bridge's "started" arrived); a finished or closed one shows nothing, whatever a late
+ * snapshot says.
+ */
 export function progressView(live: RequestProgress | undefined, fetched: Fetched): ProgressView | null {
   const snapshot = live?.progress;
-  if (!live || !snapshot || isClosed(live.status)) return null;
-  const base = { reportedAt: snapshot.captured_at, plate: live.plate, platesDone: live.plates_done };
+  if (!live || !snapshot || (live.status !== 'printing' && live.status !== 'queued')) return null;
+  const base = { reportedAt: snapshot.received_at, plate: live.plate, platesDone: live.plates_done };
   const none = { percent: null, layer: null, remainingMinutes: null, expectedEndAt: null };
 
+  if (live.status === 'queued') {
+    const starting = !isProgressEndState(snapshot.state) && isFresh(live, fetched);
+    return starting ? { phase: 'preparing', ...none, ...base } : null;
+  }
   if (isProgressEndState(snapshot.state)) {
     // The end of a plate matters while the request is still in production (more plates follow, or it stays there
     // by the rule of the app). Otherwise the status of the request and its history say it.
-    if (live.status !== 'printing') return null;
     return { phase: snapshot.state as ProgressPhase, ...none, ...base };
   }
   if (!isFresh(live, fetched)) return { phase: 'stale', ...none, ...base };
@@ -80,7 +100,7 @@ export function progressView(live: RequestProgress | undefined, fetched: Fetched
     percent: snapshot.percent,
     layer,
     remainingMinutes: snapshot.remaining_minutes,
-    expectedEndAt: snapshot.expected_end_at,
+    expectedEndAt: endByArrival(snapshot.received_at, snapshot.remaining_minutes),
     ...base,
   };
 }
@@ -105,8 +125,9 @@ export interface ProgressPollContext {
 }
 
 /**
- * Milliseconds until the next call, or `false` for none. Only a request that prints is asked about: a waiting or
- * finished one costs nothing here (the lists, which the page refreshes anyway, tell when its status changes).
+ * Milliseconds until the next call, or `false` for none. Only a request that prints is asked about, and one that
+ * waits while its print is starting: a waiting, finished or closed one costs nothing here (the lists, which the
+ * page refreshes anyway, tell when its status changes) – also when a late snapshot came for it.
  */
 export function progressPollInterval({
   visible,
@@ -114,9 +135,9 @@ export function progressPollInterval({
   status,
   phase,
 }: ProgressPollContext): number | false {
-  if (!visible || printer !== '3d' || isClosed(status)) return false;
-  if (phase === 'stale') return PROGRESS_POLL_MS.silent;
-  if (status === 'printing' || (phase !== null && isRunningPhase(phase))) return PROGRESS_POLL_MS.printing;
+  if (!visible || printer !== '3d') return false;
+  if (status === 'printing') return phase === 'stale' ? PROGRESS_POLL_MS.silent : PROGRESS_POLL_MS.printing;
+  if (status === 'queued' && phase === 'preparing') return PROGRESS_POLL_MS.printing;
   return false;
 }
 
@@ -124,6 +145,27 @@ export function progressPollInterval({
 export function pollsPerHour(context: ProgressPollContext): number {
   const every = progressPollInterval(context);
   return every === false ? 0 : Math.round(3_600_000 / every);
+}
+
+/**
+ * The card to show while the request prints and its snapshot is gone: the bridge's "started" of the next plate
+ * clears the end of the plate before, and the first snapshot of the new one follows about a minute later. Until
+ * then the last card stays, so the card neither vanishes nor moves the page – unless it showed figures, which
+ * belong to a print that is no longer reported. `null` when there is nothing to keep.
+ */
+export function keptView(
+  current: ProgressView | null,
+  last: ProgressView | null,
+  live: RequestProgress | undefined,
+): ProgressView | null {
+  if (current !== null) return current;
+  if (last === null || last.percent !== null) return null;
+  return live?.status === 'printing' && live.progress === null ? last : null;
+}
+
+/** Why a machine job failed, in plain words; a reason the app does not know stays as the bridge wrote it. */
+export function machineFailureText(reason: string, t: Messages): string {
+  return isKnownFailureReason(reason) ? t.bridgeQueue.failureReason[reason] : reason;
 }
 
 /** The tone of the bar: the mark colour while it runs, warning paused, ok finished, danger failed, quiet else. */

@@ -9,6 +9,7 @@ import { useBridgeReports } from '../api/requestQueries';
 import { useT, type Messages } from '../i18n';
 import { cn } from '../lib/cn';
 import { formatClock, formatEuro, formatMinutes, formatNumber } from '../lib/format';
+import { machineFailureText } from '../lib/requestProgress';
 import { Swatch } from './FilamentSelector';
 
 const JOB_LIGHT: Record<MachineJob['state'], string> = {
@@ -60,7 +61,7 @@ function JobRow({ job }: { job: MachineJob }) {
         <span className={cn('led', JOB_LIGHT[job.state])}>{m.jobState[job.state]}</span>
       </div>
       <p className="muted flex flex-wrap gap-x-2 text-xs">
-        {job.failure_reason && <span className="figure text-bad">{job.failure_reason}</span>}
+        {job.failure_reason && <span className="text-bad">{machineFailureText(job.failure_reason, t)}</span>}
         {job.outcome && (
           <span className={job.outcome === 'bad' ? 'font-semibold text-bad' : undefined}>
             {m.outcome[job.outcome]}
@@ -131,7 +132,9 @@ function ReportRow({ report }: { report: BridgeReport }) {
       </div>
       <p className="flex flex-wrap gap-x-2 text-xs">
         <span className={cn('font-semibold', effect.tone)}>{effect.text}</span>
-        {report.failure_reason && <span className="figure text-bad">{report.failure_reason}</span>}
+        {report.failure_reason && (
+          <span className="text-bad">{machineFailureText(report.failure_reason, t)}</span>
+        )}
         {report.outcome === 'good' || report.outcome === 'bad' ? (
           <span className="muted">{m.outcome[report.outcome]}</span>
         ) : null}

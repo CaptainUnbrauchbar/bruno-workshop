@@ -72,6 +72,7 @@ export const de = {
 
   errors: {
     invalidInput: (summary: string) => `Ungültige Eingabe – ${summary}`,
+    moreIssues: (count: number) => (count === 1 ? 'und 1 weiterer Fehler' : `und ${count} weitere Fehler`),
     unknownPath: (method: string, path: string) => `Unbekannter API-Pfad: ${method} ${path}`,
     invalidJson: 'Der Request-Body ist kein gültiges JSON.',
     unsupportedContentType: 'Nicht unterstützter Content-Type. Erwartet wird application/json.',

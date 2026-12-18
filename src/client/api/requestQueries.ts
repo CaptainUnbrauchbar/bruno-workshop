@@ -10,7 +10,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { isProgressEndState } from '../../shared/bridgeRules';
 import type { Job } from '../../shared/schemas';
-import { progressPollInterval, progressView, type ProgressView } from '../lib/requestProgress';
+import { keptView, progressPollInterval, progressView, type ProgressView } from '../lib/requestProgress';
 import { api } from './client';
 import { queryKeys } from './queries';
 
@@ -73,9 +73,20 @@ export function useRequestProgress(
   });
 
   const live = open ? query.data : undefined;
-  // Only a snapshot of a running print grows old; the end of one stays what it is.
-  const now = useNow(live?.progress != null && !isProgressEndState(live.progress.state));
-  const view = progressView(live, { fetchedAt: query.dataUpdatedAt, now });
+  // Only a snapshot of a running print grows old, and only while the request waits or prints; the end of one stays
+  // what it is.
+  const now = useNow(
+    live?.progress != null &&
+      !isProgressEndState(live.progress.state) &&
+      (live.status === 'printing' || live.status === 'queued'),
+  );
+  const current = progressView(live, { fetchedAt: query.dataUpdatedAt, now });
+  // Between the "started" of the next plate and its first snapshot the last card stays (`keptView`).
+  const last = useRef<ProgressView | null>(null);
+  const view = keptView(current, last.current, live);
+  useEffect(() => {
+    last.current = view;
+  }, [view]);
 
   // Something of the request changed on the server: load it again, with its history, and the lists it is in.
   const revision = live?.revision;

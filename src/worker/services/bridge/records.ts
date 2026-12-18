@@ -73,9 +73,11 @@ export async function exportBridgeRecords(db: D1Database): Promise<BridgeRecords
 const CHUNK_CHARS = 250_000;
 
 const column = (name: string) => `json_extract(value, '$.${name}')`;
-const insertSql = (table: string, columns: readonly string[], guard = '') =>
+/** `returning`: the column the statement answers with for each row it wrote (a row it skipped answers nothing). */
+const insertSql = (table: string, columns: readonly string[], guard = '', returning = '') =>
   `INSERT OR IGNORE INTO ${table} (${columns.join(', ')})
-   SELECT ${columns.map(column).join(', ')} FROM json_each(?) ${guard} ORDER BY key`;
+   SELECT ${columns.map(column).join(', ')} FROM json_each(?) ${guard} ORDER BY key
+   ${returning ? `RETURNING ${returning}` : ''}`;
 
 const EVENT_COLUMNS = [
   'id',
@@ -130,14 +132,15 @@ const BOOKING_COLUMNS = [
   'received_at',
 ] as const;
 
-const INSERT_EVENTS = insertSql('bridge_events', EVENT_COLUMNS);
+// Events and bookings answer with the ids they wrote: those that came without their request count as such.
+const INSERT_EVENTS = insertSql('bridge_events', EVENT_COLUMNS, '', 'id');
 // A machine job hangs on its request: one that went since the check is skipped instead of failing the restore.
 const INSERT_JOBS = insertSql(
   'bridge_jobs',
   JOB_COLUMNS,
   `WHERE EXISTS (SELECT 1 FROM jobs WHERE jobs.id = ${column('request_id')})`,
 );
-const INSERT_BOOKINGS = insertSql('bridge_bookings', BOOKING_COLUMNS);
+const INSERT_BOOKINGS = insertSql('bridge_bookings', BOOKING_COLUMNS, '', 'id');
 
 /** One statement per chunk of rows that stays below the size D1 takes in one value. */
 function chunked(db: D1Database, sql: string, rows: readonly unknown[]): D1PreparedStatement[] {
@@ -191,11 +194,16 @@ export async function restoreBridgeRecords(
   for (const row of records.jobs) asked.add(row.request_id);
   const same = await sameRequests(db, file, asked);
 
-  const without: BridgeRecordCounts = { events: 0, jobs: 0, bookings: 0 };
+  // The ids of the events and bookings that lose their link; only those that are written count as such (one that
+  // is already there stays as it is, with or without its request).
+  const unlinked = { events: new Set<string>(), bookings: new Set<string>() };
   /** The row as it goes in: with its request when this database has it, otherwise without. */
-  const linked = <T extends { request_id: number | null }>(row: T, kind: 'events' | 'bookings'): T => {
+  const linked = <T extends { id: string; request_id: number | null }>(
+    row: T,
+    kind: 'events' | 'bookings',
+  ): T => {
     if (row.request_id === null || same.has(row.request_id)) return row;
-    without[kind] += 1;
+    unlinked[kind].add(row.id);
     return { ...row, request_id: null };
   };
   const events = records.events.map((row) => ({
@@ -204,7 +212,7 @@ export async function restoreBridgeRecords(
   }));
   const bookings = records.bookings.map((row) => linked(row, 'bookings'));
   const jobs = records.jobs.filter((row) => same.has(row.request_id));
-  without.jobs = records.jobs.length - jobs.length;
+  const without: BridgeRecordCounts = { events: 0, jobs: records.jobs.length - jobs.length, bookings: 0 };
 
   const parts = [
     { kind: 'events', statements: chunked(db, INSERT_EVENTS, events), sent: events.length },
@@ -218,7 +226,13 @@ export async function restoreBridgeRecords(
   let at = 0;
   for (const part of parts) {
     for (const _statement of part.statements) {
-      imported[part.kind] += outcome[at]?.meta.changes ?? 0;
+      const result = outcome[at];
+      imported[part.kind] += result?.meta.changes ?? 0;
+      if (part.kind !== 'jobs') {
+        for (const row of (result?.results ?? []) as { id: string }[]) {
+          if (unlinked[part.kind].has(row.id)) without[part.kind] += 1;
+        }
+      }
       at += 1;
     }
   }

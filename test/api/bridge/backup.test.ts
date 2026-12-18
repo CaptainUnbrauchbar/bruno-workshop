@@ -282,6 +282,13 @@ describe('restoring the records', () => {
       // Two job events of #2; its booking and the one of #900; both machine jobs.
       without_request: { events: 2, jobs: 2, bookings: 2 },
     });
+    // The same file again writes nothing: rows that are already there count as neither imported nor unlinked.
+    expect(await restore(foreign)).toEqual({
+      found: true,
+      imported: { events: 0, jobs: 0, bookings: 0 },
+      already_there: { events: 3, jobs: 0, bookings: 3 },
+      without_request: { events: 0, jobs: 2, bookings: 0 },
+    });
     // The records are kept, but the new request #2 shows nothing of the old one.
     expect(await count('bridge_jobs')).toBe(0);
     const links = await env.DB.prepare(
@@ -362,6 +369,21 @@ describe('restoring the records', () => {
       const { error } = await json<ErrorResponse>(res);
       expect(error.details?.map((d) => d.path)).toContain(path);
     }
+    for (const table of TABLES) expect(await count(table)).toBe(0);
+
+    // A bad field in every row of a large file: the first 20 problems and how many more, not one entry per row.
+    const bad = Array.from({ length: 300 }, () => ({ ...file.bridge.bookings[0], id: 'seven' }));
+    const res = await call(IMPORT, {
+      method: 'POST',
+      cookie: admin,
+      body: { ...file, bridge: { ...file.bridge, bookings: bad } },
+    });
+    expect(res.status).toBe(400);
+    const { error } = await json<ErrorResponse>(res);
+    expect(error.details).toHaveLength(21);
+    expect(error.details?.[0]?.path).toBe('bridge.bookings.0.id');
+    expect(error.details?.[20]).toEqual({ path: '(body)', message: 'and 280 more problems' });
+    expect(error.message).toContain('and 280 more problems');
     for (const table of TABLES) expect(await count(table)).toBe(0);
   });
 

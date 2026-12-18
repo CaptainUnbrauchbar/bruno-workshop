@@ -25,12 +25,19 @@ function issueText(message: string): Msg {
   };
 }
 
-/** Turns a zod error into a `validation_error` with a message and a field list in the language of the request. */
-export function zodToAppError(error: z.ZodError) {
-  const details = error.issues.map((issue) => ({
+/**
+ * Turns a zod error into a `validation_error` with a message and a field list in the language of the request.
+ * `limit`: at most this many issues are listed, then one entry with how many more there are (a large file with a
+ * bad field in every row must not come back as an answer of megabytes).
+ */
+export function zodToAppError(error: z.ZodError, { limit }: { limit?: number } = {}) {
+  const issues = limit === undefined ? error.issues : error.issues.slice(0, limit);
+  const details: { path: string; message: Msg }[] = issues.map((issue) => ({
     path: issue.path.map(String).join('.') || '(body)',
     message: issueText(issue.message),
   }));
+  const more = error.issues.length - issues.length;
+  if (more > 0) details.push({ path: '(body)', message: (m) => m.errors.moreIssues(more) });
   return validationError(
     (m) => m.errors.invalidInput(details.map((d) => `${d.path}: ${d.message(m)}`).join('; ')),
     details,

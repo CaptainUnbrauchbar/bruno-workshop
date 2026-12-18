@@ -1,16 +1,20 @@
 // The live progress of a request on its page: what stands there in each state, when a snapshot stops being a
 // fact, and how often the page asks.
 import { describe, expect, it } from 'vitest';
+import { BRIDGE_FAILURE_REASONS } from '../../../src/shared/printer';
 import type { RequestProgress } from '../../../src/shared/requestProgress';
 import {
   PROGRESS_POLL_MS,
   barTone,
   isFresh,
+  keptView,
+  machineFailureText,
   pollsPerHour,
   progressPollInterval,
   progressView,
   type ProgressPollContext,
 } from '../../../src/client/lib/requestProgress';
+import { DE, EN } from './messages';
 
 const T0 = Date.parse('2026-12-18T14:03:00Z');
 const at = (seconds: number) => ({ fetchedAt: T0, now: T0 + seconds * 1000 });
@@ -49,10 +53,20 @@ describe('what the card shows', () => {
       percent: 42,
       layer: { current: 120, total: 300 },
       remainingMinutes: 95,
-      expectedEndAt: '2026-12-18T15:38:00Z',
-      reportedAt: '2026-12-18T14:02:55Z',
+      // By the app's clock: received at 14:02:56, 95 minutes left then (the bridge's own end is not used).
+      expectedEndAt: '2026-12-18T15:37:56.000Z',
+      reportedAt: '2026-12-18T14:02:56Z',
       plate: 2,
       platesDone: 1,
+    });
+  });
+
+  it("the bridge's clock is no fact: the time and the end follow the arrival", () => {
+    // A bridge clock ten minutes ahead: the snapshot says 14:12:55, the app got it at 14:02:56.
+    const ahead = live({}, { captured_at: '2026-12-18T14:12:55Z', expected_end_at: '2026-12-18T15:48:00Z' });
+    expect(progressView(ahead, at(0))).toMatchObject({
+      reportedAt: '2026-12-18T14:02:56Z',
+      expectedEndAt: '2026-12-18T15:37:56.000Z',
     });
   });
 
@@ -103,10 +117,25 @@ describe('what the card shows', () => {
     }
   });
 
-  it('a fresh snapshot shows whatever the status of the request says: the machine is printing it', () => {
-    // The start of the job is reported a moment after the first snapshot, or a person set the status by hand.
-    for (const status of ['queued', 'done'] as const) {
-      expect(progressView(live({ status }), at(0))?.phase).toBe('printing');
+  it('a waiting request shows at most "preparing": its print may be starting before the start is reported', () => {
+    for (const state of ['printing', 'paused', 'preparing'] as const) {
+      expect(progressView(live({ status: 'queued' }, { state }), at(0))).toMatchObject({
+        phase: 'preparing',
+        percent: null,
+        layer: null,
+        remainingMinutes: null,
+        expectedEndAt: null,
+      });
+    }
+    // An old snapshot of a waiting request says nothing: no "no signal" for a print that is not running.
+    expect(progressView(live({ status: 'queued' }), at(200))).toBeNull();
+  });
+
+  it('a finished request shows no running print, whatever a late snapshot says', () => {
+    // Done ("ready for pickup"), then a snapshot for another machine job: no card, fresh or old.
+    for (const state of ['printing', 'paused', 'preparing', 'finished'] as const) {
+      expect(progressView(live({ status: 'done' }, { state }), at(0))).toBeNull();
+      expect(progressView(live({ status: 'done' }, { state }), at(500))).toBeNull();
     }
   });
 
@@ -136,7 +165,7 @@ describe('when a snapshot stops being a fact', () => {
       layer: null,
       remainingMinutes: null,
       expectedEndAt: null,
-      reportedAt: '2026-12-18T14:02:55Z',
+      reportedAt: '2026-12-18T14:02:56Z',
       plate: 2,
       platesDone: 1,
     });
@@ -173,8 +202,8 @@ describe('how often the open page asks', () => {
     for (const phase of ['preparing', 'paused', 'finished', null] as const) {
       expect(progressPollInterval({ ...page, phase })).toBe(30_000);
     }
-    // The machine prints it although the status has not followed yet.
-    expect(progressPollInterval({ ...page, status: 'queued', phase: 'printing' })).toBe(30_000);
+    // The machine starts it although the status has not followed yet.
+    expect(progressPollInterval({ ...page, status: 'queued', phase: 'preparing' })).toBe(30_000);
   });
 
   it('half as often while the printer is silent', () => {
@@ -186,6 +215,10 @@ describe('how often the open page asks', () => {
     const silent: ProgressPollContext[] = [
       { ...page, status: 'queued', phase: null },
       { ...page, status: 'done', phase: null },
+      // A late snapshot of a finished request: no call, neither as printing nor as "no signal".
+      { ...page, status: 'done', phase: 'printing' },
+      { ...page, status: 'done', phase: 'stale' },
+      { ...page, status: 'queued', phase: 'stale' },
       { ...page, status: 'picked_up', phase: null },
       { ...page, status: 'rejected', phase: 'printing' },
       { ...page, printer: 'paper' },
@@ -196,6 +229,39 @@ describe('how often the open page asks', () => {
       expect(progressPollInterval(context), JSON.stringify(context)).toBe(false);
       expect(pollsPerHour(context)).toBe(0);
     }
+  });
+});
+
+describe('between two plates', () => {
+  const finished = progressView(live({}, { state: 'finished' }), at(0));
+
+  it('the last card stays while the request prints and its snapshot is gone, until the next one', () => {
+    expect(finished?.phase).toBe('finished');
+    // The start of plate 2 cleared the end of plate 1; its first snapshot has not come yet.
+    const gap = live({}, null);
+    expect(keptView(progressView(gap, at(30)), finished, gap)).toBe(finished);
+    // The next snapshot replaces it.
+    const next = live({}, { job_id: 42, state: 'preparing' });
+    expect(keptView(progressView(next, at(0)), finished, next)?.phase).toBe('preparing');
+  });
+
+  it('nothing is kept once the request no longer prints, nor a card with figures', () => {
+    expect(keptView(null, finished, live({ status: 'done' }, null))).toBeNull();
+    expect(keptView(null, finished, undefined)).toBeNull();
+    const printing = progressView(live(), at(0));
+    expect(keptView(null, printing, live({}, null))).toBeNull();
+    expect(keptView(null, null, live({}, null))).toBeNull();
+  });
+});
+
+describe('why a print failed', () => {
+  it('in plain words for every code of the contract, the raw value only for an unknown one', () => {
+    for (const reason of BRIDGE_FAILURE_REASONS) {
+      expect(machineFailureText(reason, EN)).toBe(EN.bridgeQueue.failureReason[reason]);
+      expect(machineFailureText(reason, DE)).toBe(DE.bridgeQueue.failureReason[reason]);
+      expect(machineFailureText(reason, EN)).not.toBe(reason);
+    }
+    expect(machineFailureText('nozzle_clog', EN)).toBe('nozzle_clog');
   });
 });
 

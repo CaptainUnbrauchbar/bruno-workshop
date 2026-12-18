@@ -23,7 +23,14 @@ import {
   UserSchema,
 } from '../../shared/schemas';
 import { inBackground, pushContext } from '../lib/background';
-import { IdParamSchema, createRouter, errorResponses, jsonBody, jsonContent } from '../lib/openapi';
+import {
+  IdParamSchema,
+  createRouter,
+  errorResponses,
+  jsonBody,
+  jsonContent,
+  zodToAppError,
+} from '../lib/openapi';
 import { listBridgeReports } from '../services/bridge/live';
 import { restoreBridgeRecords } from '../services/bridge/records';
 import { deleteObjects } from '../services/files';
@@ -190,6 +197,8 @@ app.openapi(
 // --- Storage, export and backups ---------------------------------------------------------------------------
 
 const systemTags = ['Admin: Storage & backups'];
+/** How many problems a refused restore file names before it says how many more there are. */
+const IMPORT_ISSUES_LISTED = 20;
 
 app.openapi(
   createRoute({
@@ -314,6 +323,10 @@ app.openapi(
     },
   }),
   async (c) => c.json(await restoreBridgeRecords(c.env.DB, c.req.valid('json')), 200),
+  // A refused file names its first problems and how many more there are, not every bad row of a large backup.
+  (result) => {
+    if (!result.success) throw zodToAppError(result.error, { limit: IMPORT_ISSUES_LISTED });
+  },
 );
 
 // --- Users -----------------------------------------------------------------------------------------------

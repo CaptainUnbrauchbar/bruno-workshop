@@ -218,7 +218,7 @@ export function JobDetailPage() {
           </div>
         </div>
 
-        {progress && <RequestProgressCard view={progress} />}
+        {progress && <RequestProgressCard view={progress} reserve={job.status === 'printing'} />}
 
         {isAdmin && (
           <AdminJobPanel

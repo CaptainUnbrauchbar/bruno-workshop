@@ -8,6 +8,20 @@ import { nowIso } from '../common';
 import { channelTime } from './common';
 
 /**
+ * How far a snapshot's `captured_at` may lie ahead of the app's clock and still count as the bridge's time. Beyond
+ * it the bridge's clock is ahead, and the snapshot counts as taken when it arrived: otherwise every snapshot after
+ * the clock was set right would be older than that one and refused (and the page would say "no signal" while the
+ * printer reports). Small, so a clock that is set right loses one snapshot at most (the bridge sends every 30 s).
+ */
+export const FUTURE_CAPTURE_MARGIN_MS = 30_000;
+
+/** `captured_at` as stored: the bridge's time, or the arrival when that lies too far ahead of the app's clock. */
+export function capturedTime(capturedAt: string, now: Date): string {
+  const at = channelTime(capturedAt);
+  return Date.parse(at) - now.getTime() > FUTURE_CAPTURE_MARGIN_MS ? nowIso(now) : at;
+}
+
+/**
  * Stores the snapshot in place of the one before. Not stored: one that is older than the stored one (`older`), and
  * one that says a job is still running after its end was stored (`ended`; a late snapshot must not start a finished
  * print again). 404 for a request that does not exist or is not a 3D request.
@@ -18,7 +32,7 @@ export async function storeProgress(
   snapshot: BridgeProgress,
   now = new Date(),
 ): Promise<BridgeProgressResult> {
-  const capturedAt = channelTime(snapshot.captured_at);
+  const capturedAt = capturedTime(snapshot.captured_at, now);
   const stored = await db
     .prepare(
       `INSERT INTO bridge_progress (request_id, job_id, state, percent, layer, total_layers, remaining_minutes,
