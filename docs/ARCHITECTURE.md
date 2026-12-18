@@ -519,6 +519,30 @@ they need it. Read the section of the area you change; keep it current in the sa
   reads and deletes it). A healthy page answers and keeps the prompt (`UpdatePrompt`, `SKIP_WAITING`). Pages of
   versions before the repair never answer: with that release every open window is reloaded once; so is a page
   frozen in the background.
+- **Start watchdog (`src/client/startWatchdog.ts`, to-do `app-start-watchdog`):** the repair above heals a page
+  that cannot start only with the next release; the watchdog does it at once. It is a classic inline script in
+  `index.html`, before the entry module: `scripts/start-watchdog.ts` strips the types, removes `export`, minifies
+  it (Vite's `transformWithOxc` and `minify`) and calls `startWatchdog(window, texts)`; the plugin `app-config`
+  puts it at the marker `<!-- start-watchdog -->` in the build only (the dev server removes the marker: no service
+  worker there, and an error while editing belongs to Vite's overlay). Inline, because a separate file could be
+  the very thing a broken cache holds wrongly; the page has no Content-Security-Policy that would forbid it (if one
+  comes, it needs the script's hash). So the file imports nothing at runtime. The signal is the app's own:
+  `main.tsx` dispatches `app:started` on `window` after the first render (next to `markRendered()`), and
+  `app:start-failed` when `i18n.init()` rejects (a catalog chunk did not load). A failed start (`decideStart`, a
+  pure function) is: an `error` event at a `<script>` or `<link rel="modulepreload">` of this origin (seen in the
+  capture phase on `window`; HTML under a script's name fails the MIME check this way) or `app:start-failed` – at
+  once; an uncaught error of a script of this origin or an unhandled rejection, when the app has still not started
+  4 s after `load`; or, only for a page a service worker controls (its code comes from the cache), 20 s of
+  uninterrupted visibility without a start. Without a service worker a slow network may take as long as it takes,
+  and hidden time never counts. Then, once per 10 minutes per tab (`start-watchdog-repaired-at` in
+  `sessionStorage`, removed when the app starts), it unregisters the service worker, deletes every cache of the
+  origin and reloads. After such a repair, offline (the caches would be the only copy of the app) or without
+  `sessionStorage` (no guard against a loop) it shows instead a plain message with a Reload button, in the
+  language last chosen on the device (`language` in `localStorage`, else `<html lang>`); its texts are
+  `startFailed…` in `INSTALL_TEXTS` (`src/shared/i18n/appNames.ts`), because the catalogs may be what failed, and
+  its colours are the design tokens written out, because the stylesheet may have failed too. A start after the
+  message removes it. Tests: `test/unit/startWatchdog.test.ts` (the decision, the runtime against a fake window,
+  and the built inline script in a VM).
 
 ## Folder structure
 
@@ -545,7 +569,7 @@ db/seed.sql             Sample data for local use and the tests: 4 users, 8 jobs
 .dev.vars.example       Local variables – copy to .dev.vars
 scripts/                db-reset.mjs, create-user.ts, app-config.ts + load-app-config.ts (settings),
                         accent.ts (accent palette, build only), icons.ts, icon-files.ts (names of the
-                        icons with their revision)
+                        icons with their revision), start-watchdog.ts (the inline start watchdog, build only)
 docs/                   DEPLOY.md (Cloudflare, phone, updates, coming from two apps), API.md, AGENT.md
                         (instructions to hand to AI agents with an API token; keep it up to date when the
                         API changes), screenshots/ (README images, phone 390 × 844 at double resolution,
@@ -564,7 +588,8 @@ src/worker/             index.ts, env.ts, lib/ (auth, session, pin, errors, open
                         services/ (users, sessions, loginAttempts, jobs, events, files, push, apiTokens,
                         maintenance, common, inventory/: items, locations, categories, common, export,
                         import, spools, status)
-src/client/             main.tsx, App.tsx (routes), index.css (Tailwind component classes), api/ (client,
+src/client/             main.tsx, App.tsx (routes), startWatchdog.ts (inlined into index.html), index.css
+                        (Tailwind component classes), api/ (client,
                         queries, bridge + bridgeQueries (the bridge, admins), inventory/: client, queries, useQuantityActions), i18n/ (store, index, en,
                         de), lib/ (DOM-free logic: jobs, jobForm, filament, model, access, pinRules,
                         offlineAdmin, swAlive, bridge (settings of the bridge), printer (texts and polling of the
