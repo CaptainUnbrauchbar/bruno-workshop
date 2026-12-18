@@ -1,4 +1,4 @@
-# API – Print Queue
+# API – bruno workshop
 
 REST API of the Worker under `/api/*`: print jobs for everyone with an account, and the workshop inventory for
 admins under `/api/admin/inventory/…` (read-only under `/api/inventory/…` for people an admin allowed to). The machine-readable description (OpenAPI 3.1) is at

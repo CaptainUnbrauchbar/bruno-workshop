@@ -36,7 +36,9 @@ describe('access protection', () => {
   it('OpenAPI is available to signed-in users', async () => {
     const res = await call('/api/openapi.json', { cookie: await loginAs('lea') });
     expect(res.status).toBe(200);
-    const doc = await json<{ paths: Record<string, unknown> }>(res);
+    const doc = await json<{ info: { title: string }; paths: Record<string, unknown> }>(res);
+    // The title carries the name of the instance (default, as in vitest.config.ts: no fixed name).
+    expect(doc.info.title).toBe('bruno workshop API');
     expect(Object.keys(doc.paths)).toEqual(
       expect.arrayContaining([
         '/api/jobs',
