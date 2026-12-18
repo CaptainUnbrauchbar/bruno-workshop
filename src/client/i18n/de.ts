@@ -290,7 +290,7 @@ const tokens = {
   kindHint: {
     personal: 'Für Skripte und KI-Agenten.',
     bridge:
-      'Für die Bridge auf dem Heimserver: Sie meldet Drucke und Filamentverbrauch und liest die Spulen. Sonst erreicht sie nichts.',
+      'Für die Bridge auf dem Heimserver. Es kann Drucke, Filamentverbrauch und Fortschritt melden, die Filamentspulen lesen, eine anlegen und die Tag-Felder einer Spule schreiben (NFC-UID, Bambu-Spulen-ID, Filament-ID). Sonst nichts.',
   },
   bridgePlaceholder: 'z. B. Bridge am Drucker',
   bridgePurposeHint: 'Nur zum Wiedererkennen.',

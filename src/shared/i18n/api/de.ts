@@ -133,7 +133,8 @@ export const de = {
     tokenNotFound: (id: number) => `Token #${id} wurde nicht gefunden.`,
     bridgeTokenAdminOnly: 'Nur Admins können ein Token für die Drucker-Bridge anlegen.',
     bridgeTokenScope:
-      'Das ist ein Token der Drucker-Bridge: Es erreicht nur /api/bridge/ und die Spulen des Inventars.',
+      'Das ist ein Token der Drucker-Bridge. Es erreicht /api/bridge/ und vom Inventar nur die Filamentspulen: ' +
+      'lesen, eine anlegen, die Tag-Felder einer Spule schreiben.',
     bridgeOnly:
       'Dieser Pfad ist für die Drucker-Bridge. Ruf ihn mit einem Bridge-Token oder dem API-Token eines Admins auf.',
     bridgeIdMissing:
@@ -272,6 +273,7 @@ export const de = {
       job_cancelled: 'Der Druck wurde abgebrochen.',
       outcome_bad: 'Der Druck ist nicht gelungen.',
       job_removed: 'Der Druck wurde aus der Druckerwarteschlange genommen.',
+      plate_missing: 'Noch nicht fertig: Ein fehlgeschlagener Teil muss noch einmal gedruckt werden.',
     },
   },
 

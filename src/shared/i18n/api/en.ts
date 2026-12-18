@@ -138,7 +138,8 @@ export const en = {
     tokenNotFound: (id: number) => `Token #${id} was not found.`,
     bridgeTokenAdminOnly: 'Only admins can create a token for the printer bridge.',
     bridgeTokenScope:
-      'This is a token of the printer bridge: it only reaches /api/bridge/ and the spools of the inventory.',
+      'This is a token of the printer bridge. It reaches /api/bridge/ and, of the inventory, the filament spools ' +
+      'only: read them, create one, write the tag fields of one.',
     bridgeOnly:
       'This path is for the printer bridge. Call it with a bridge token or with the API token of an admin.',
     bridgeIdMissing:
@@ -290,6 +291,7 @@ export const en = {
       job_cancelled: 'The print was cancelled.',
       outcome_bad: 'The print did not come out well.',
       job_removed: 'The print was taken out of the printer queue.',
+      plate_missing: 'Not complete yet: a part that failed still has to be printed again.',
     },
   },
 

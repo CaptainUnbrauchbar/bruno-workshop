@@ -23,6 +23,7 @@ import {
   requireTokenPermission,
 } from './lib/auth';
 import { serveAsset } from './lib/assets';
+import { bridgeInventoryScope } from './lib/bridgeScope';
 import { AppError, payloadTooLarge } from './lib/errors';
 import { requestMessages } from './lib/language';
 import { createRouter } from './lib/openapi';
@@ -47,6 +48,9 @@ const app = createRouter();
 app.use('/api/*', requireAuth);
 app.use('/api/admin/*', requireAdmin);
 app.use('/api/inventory/*', requireInventoryRead);
+// With a bridge token the inventory is the filament spools and their tag fields, nothing else of an item.
+app.use('/api/admin/inventory/items', bridgeInventoryScope);
+app.use('/api/admin/inventory/items/*', bridgeInventoryScope);
 // The intake for the printer bridge: its own token (or an admin's), and small bodies only.
 app.use(
   '/api/bridge/*',

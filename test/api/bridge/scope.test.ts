@@ -1,6 +1,7 @@
-// The token of the bridge: who makes one, what it reaches (/api/bridge/* and the inventory calls the bridge makes)
-// and that it is refused everywhere else – on every route of the OpenAPI document, nothing listed by hand. And who
-// else reaches /api/bridge/*: the API token of an admin, nobody besides.
+// The token of the bridge: who makes one, what it reaches (/api/bridge/* and the inventory calls the bridge makes,
+// for filament spools and their tag fields only) and that it is refused everywhere else – on every route of the
+// OpenAPI document, nothing listed by hand, and on the few routes that document leaves out. And who else reaches
+// /api/bridge/*: the API token of an admin, nobody besides.
 import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 import type { BridgeEventResult, BridgeHello } from '../../../src/shared/bridgeChannel';
@@ -196,7 +197,7 @@ describe('what a bridge token reaches', () => {
     expect(personal.token).toBe('personal');
   });
 
-  it('the inventory calls the bridge makes for its spools, as an admin token did before', async () => {
+  it('the inventory calls the bridge makes for its spools', async () => {
     const token = await bridgeToken();
     const items = '/api/admin/inventory/items';
     // The list of spools, page by page.
@@ -216,13 +217,167 @@ describe('what a bridge token reaches', () => {
     });
     expect(created.status).toBe(201);
     const spool = await json<Item>(created);
-    // Linking a spool to a tag: the whole attributes, as the bridge sends them.
+    // Linking a spool to a tag: the whole attributes, as the bridge sends them today.
     const linked = await asBridge(token, `${items}/${spool.id}`, {
       method: 'PATCH',
       body: { attributes: { ...spool.attributes, bambu_tray_uuid: 'A1B2C3D4E5F60718293A4B5C6D7E8F90' } },
     });
     expect(linked.status).toBe(200);
-    expect((await json<Item>(linked)).attributes.bambu_tray_uuid).toBe('A1B2C3D4E5F60718293A4B5C6D7E8F90');
+    expect((await json<Item>(linked)).attributes).toMatchObject({
+      material: 'PLA',
+      nfc_uid: '04A1B2C3D4E5F6',
+      bambu_tray_uuid: 'A1B2C3D4E5F60718293A4B5C6D7E8F90',
+    });
+    // The key-only write, as the bridge is to send it.
+    const fields = await asBridge(token, `${items}/${spool.id}/spool-fields`, {
+      method: 'PATCH',
+      body: { tray_info_idx: 'GFA00', nfc_uid: null },
+    });
+    expect(fields.status).toBe(200);
+    const after = (await json<Item>(fields)).attributes;
+    expect(after).toMatchObject({ tray_info_idx: 'GFA00', material: 'PLA' });
+    expect(after).not.toHaveProperty('nfc_uid');
+  });
+
+  it('filament only: no part and no tool, whether read, listed or created', async () => {
+    const token = await bridgeToken();
+    const items = '/api/admin/inventory/items';
+    const before = await rowCounts();
+    // The list says in so many words that it means filament.
+    for (const query of ['', '?type=part', '?type=tool', '?limit=100', '?type=part&type=filament']) {
+      await expectRefused(await asBridge(token, `${items}${query}`), 403, `GET ${items}${query}`);
+    }
+    // Two kinds at once get past the rule on the first one and are no valid query: never a list of parts.
+    expect((await asBridge(token, `${items}?type=filament&type=part`)).status).toBe(400);
+    // An item that is no spool is not there for the bridge: the same answer as for an id nobody has.
+    const part = await env.DB.prepare("SELECT id FROM items WHERE item_type = 'part' LIMIT 1").first<{
+      id: number;
+    }>();
+    expect(part).not.toBeNull();
+    for (const id of [part?.id ?? 0, 9999]) {
+      expect((await asBridge(token, `${items}/${id}`)).status, `GET item ${id}`).toBe(404);
+      const patch = await asBridge(token, `${items}/${id}`, {
+        method: 'PATCH',
+        body: { attributes: { nfc_uid: '04A1B2C3D4E5F6' } },
+      });
+      expect(patch.status, `PATCH item ${id}`).toBe(404);
+      const fields = await asBridge(token, `${items}/${id}/spool-fields`, {
+        method: 'PATCH',
+        body: { nfc_uid: '04A1B2C3D4E5F6' },
+      });
+      expect(fields.status, `spool fields of item ${id}`).toBe(404);
+    }
+    // A new item is a spool or nothing.
+    for (const body of [
+      { item_type: 'part', name: 'Screw', category: 'Sonstiges' },
+      { item_type: 'tool', name: 'Pliers', category: 'Werkzeug' },
+      { name: 'No kind', category: 'Filament' },
+      {},
+    ]) {
+      await expectRefused(
+        await asBridge(token, items, { method: 'POST', body }),
+        403,
+        `POST ${JSON.stringify(body)}`,
+      );
+    }
+    expect(await rowCounts()).toEqual(before);
+  });
+
+  it('of a spool it writes the tag fields and nothing else', async () => {
+    const token = await bridgeToken();
+    const path = '/api/admin/inventory/items/7';
+    const stored = () =>
+      env.DB.prepare(
+        'SELECT name, quantity, price, notes, location_id, category, attributes FROM items WHERE id = 7',
+      ).first<Record<string, unknown>>();
+    const before = await stored();
+    // Anything but `attributes` is refused, alone or along with them.
+    for (const body of [
+      { quantity: 5 },
+      { name: 'Mine now' },
+      { price: 0.01 },
+      { item_type: 'part' },
+      { location_id: null },
+      { attributes: { nfc_uid: '04A1B2C3D4E5F6' }, quantity: 5 },
+      { attributes: { nfc_uid: '04A1B2C3D4E5F6' }, notes: 'x' },
+      [],
+    ]) {
+      await expectRefused(
+        await asBridge(token, path, { method: 'PATCH', body }),
+        403,
+        `PATCH ${JSON.stringify(body)}`,
+      );
+    }
+    expect(await stored()).toEqual(before);
+
+    // Attributes read a while ago come back with the tag: only the tag fields are written. The weight a booking
+    // has changed since, and every other attribute, stay as they are in the app.
+    const spool = await json<Item>(await asBridge(token, path));
+    await env.DB.prepare(
+      "UPDATE items SET quantity = 400, attributes = json_set(attributes, '$.bruttogewicht_g', 650) WHERE id = 7",
+    ).run();
+    const res = await asBridge(token, path, {
+      method: 'PATCH',
+      body: {
+        attributes: {
+          ...spool.attributes,
+          material: 'ABS',
+          farbe_name: 'Pink',
+          made_up: 'yes',
+          nfc_uid: '04:a1:b2:c3:d4:e5:f6',
+          tray_info_idx: 'GFG99',
+        },
+      },
+    });
+    expect(res.status).toBe(200);
+    const after = await json<Item>(res);
+    expect(after.quantity).toBe(400);
+    expect(after.attributes).toEqual({
+      ...spool.attributes,
+      bruttogewicht_g: 650,
+      nfc_uid: '04A1B2C3D4E5F6',
+      tray_info_idx: 'GFG99',
+    });
+    expect(after.name).toBe(spool.name);
+
+    // No tag field among them: nothing is written at all.
+    const none = await asBridge(token, path, {
+      method: 'PATCH',
+      body: { attributes: { material: 'ABS', bruttogewicht_g: 1 } },
+    });
+    expect(none.status).toBe(200);
+    expect((await json<Item>(none)).attributes).toEqual(after.attributes);
+    // A tag field that does not fit is a 400, one another spool holds a 409 – never a silent write.
+    const bad = await asBridge(token, path, { method: 'PATCH', body: { attributes: { nfc_uid: 12 } } });
+    expect(bad.status).toBe(400);
+    await asBridge(token, '/api/admin/inventory/items/8/spool-fields', {
+      method: 'PATCH',
+      body: { nfc_uid: '04FFEEDDCCBBAA' },
+    });
+    const taken = await asBridge(token, path, {
+      method: 'PATCH',
+      body: { attributes: { nfc_uid: '04FFEEDDCCBBAA' } },
+    });
+    expect(taken.status).toBe(409);
+    expect((await json<Item>(await asBridge(token, path))).attributes.nfc_uid).toBe('04A1B2C3D4E5F6');
+  });
+
+  it('an admin and their personal token keep the whole inventory: the narrowing is the bridge token’s', async () => {
+    const token = await createToken('admin', 'personal');
+    const items = '/api/admin/inventory/items';
+    expect((await asBridge(token, items)).status).toBe(200);
+    const part = await env.DB.prepare("SELECT id FROM items WHERE item_type = 'part' LIMIT 1").first<{
+      id: number;
+    }>();
+    expect((await asBridge(token, `${items}/${part?.id ?? 0}`)).status).toBe(200);
+    const patched = await asBridge(token, `${items}/7`, { method: 'PATCH', body: { notes: 'Opened' } });
+    expect(patched.status).toBe(200);
+    expect((await json<Item>(patched)).notes).toBe('Opened');
+    const cookie = await loginAs('admin');
+    expect((await call(items, { cookie })).status).toBe(200);
+    expect((await call(`${items}/7`, { method: 'PATCH', cookie, body: { notes: 'By hand' } })).status).toBe(
+      200,
+    );
   });
 
   it('nothing else of the inventory: no adjust, weigh, delete, photo, lookup, locations or categories', async () => {
@@ -259,9 +414,10 @@ describe('what a bridge token reaches', () => {
     let refused = 0;
     for (const op of all) {
       if (isPublic(op)) continue;
-      const allowed = isBridgeRoute(op) || bridgeTokenAllows(op.method, op.path);
+      // The inventory calls of the bridge have tests of their own above: what they take depends on the item.
+      if (bridgeTokenAllows(op.method, op.path) && !isBridgeRoute(op)) continue;
       const res = await send(op, { token });
-      if (allowed) {
+      if (isBridgeRoute(op)) {
         expect([401, 403], label(op)).not.toContain(res.status);
         await res.body?.cancel();
       } else {
@@ -273,25 +429,47 @@ describe('what a bridge token reaches', () => {
     // Only the calls of the bridge got through, and with an empty body none of them wrote anything.
     expect(await rowCounts()).toEqual(before);
 
-    // The rule itself: these and nothing else. The key-only write of the spool fields is listed for the bridge
-    // as well; it counts once the app has that route.
-    const SPOOL_FIELDS = 'PATCH /api/admin/inventory/items/{id}/spool-fields';
+    // The rule itself: these and nothing else.
     const reached = all.filter((op) => !isBridgeRoute(op) && bridgeTokenAllows(op.method, op.path));
-    expect(reached.map(label).sort()).toEqual(
-      [
-        'GET /api/admin/inventory/items',
-        'GET /api/admin/inventory/items/{id}',
-        'PATCH /api/admin/inventory/items/{id}',
-        'POST /api/admin/inventory/items',
-        ...(all.some((op) => label(op) === SPOOL_FIELDS) ? [SPOOL_FIELDS] : []),
-      ].sort(),
-    );
+    expect(reached.map(label).sort()).toEqual([
+      'GET /api/admin/inventory/items',
+      'GET /api/admin/inventory/items/{id}',
+      'PATCH /api/admin/inventory/items/{id}',
+      'PATCH /api/admin/inventory/items/{id}/spool-fields',
+      'POST /api/admin/inventory/items',
+    ]);
     expect(bridgeTokenAllows('PATCH', '/api/admin/inventory/items/7/spool-fields')).toBe(true);
     expect(bridgeTokenAllows('GET', '/api/admin/inventory/items/lookup')).toBe(false);
     expect(bridgeTokenAllows('DELETE', '/api/admin/inventory/items/7')).toBe(false);
     expect(bridgeTokenAllows('POST', '/api/admin/inventory/items/7/adjust')).toBe(false);
     expect(bridgeTokenAllows('GET', '/api/bridgehead')).toBe(false);
     expect(bridgeTokenAllows('HEAD', '/api/admin/inventory/items/7')).toBe(true);
+  });
+
+  it('the routes the OpenAPI document leaves out refuse it as well', async () => {
+    // Downloads and the document itself are registered outside the document, so the test above never sees them.
+    // Each exists (an admin's own token gets past the access rule) and is closed to the bridge.
+    const token = await bridgeToken();
+    const admin = await createToken('admin', 'personal');
+    const outside = [
+      '/api/admin/backups/2026-12-18.json',
+      '/api/files/1/bracket.stl',
+      '/api/filaments/1/image/spool.webp',
+      '/api/inventory/images/items/1/00000000-0000-0000-0000-000000000000.webp',
+      '/api/openapi.json',
+    ];
+    const documented = new Set((await operations()).map((op) => op.template));
+    for (const path of outside) {
+      await expectRefused(await asBridge(token, path), 403, `GET ${path} with a bridge token`);
+      // A HEAD answer has no body: the status says it.
+      expect((await asBridge(token, path, { method: 'HEAD' })).status, `HEAD ${path}`).toBe(403);
+      const asAdmin = await asBridge(admin, path);
+      expect([401, 403], `GET ${path} with an admin's token`).not.toContain(asAdmin.status);
+      await asAdmin.body?.cancel();
+      expect(bridgeTokenAllows('GET', path)).toBe(false);
+    }
+    // They are indeed not in the document: the reason this test lists them by hand.
+    expect(outside.filter((path) => documented.has(path))).toEqual([]);
   });
 
   it('it is no sign-in of a person: the status says nobody, and it cannot manage tokens', async () => {

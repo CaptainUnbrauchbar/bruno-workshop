@@ -297,7 +297,7 @@ const tokens = {
   kindHint: {
     personal: 'For scripts and AI agents.',
     bridge:
-      'For the bridge on the home server: it reports prints and filament usage and reads the spools. It reaches nothing else.',
+      'For the bridge on the home server. It can report prints, filament usage and progress, read the filament spools, create one and write the tag fields of one (NFC UID, Bambu spool ID, filament ID). Nothing else.',
   },
   bridgePlaceholder: 'e.g. Bridge at the printer',
   bridgePurposeHint: 'Only for recognising it.',
