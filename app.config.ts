@@ -1,4 +1,4 @@
-// Settings for your own instance of the Print Queue (see README, section “Configure”).
+// Settings for your own instance of bruno workshop (see README, section “Configure”).
 // Build or deploy again after a change; `npm run dev` restarts by itself.
 // Own values that should not go into the repo belong in app.config.local.json (e.g. {"language": "de"}).
 import type { AppConfig } from './scripts/app-config.ts';
@@ -12,14 +12,14 @@ const config: AppConfig = {
    */
   language: 'en',
 
-  // Names: left out, they follow the language (“Print Queue” or “Druckwarteschlange”). Set, they apply as they
-  // are, the same in every language.
+  // Names: left out, the app is “bruno workshop” (“bruno” under the icon) and the headings follow the language
+  // (“Queue” or “Warteschlange”). Set, they apply as they are, the same in every language.
   //
   // /** Name of the app: browser tab, header, sign-in, install dialog. */
-  // appName: 'Print Queue',
+  // appName: 'bruno workshop',
   //
   // /** Short name under the app icon on the home screen (ideally about 12 characters at most). */
-  // shortName: 'Print',
+  // shortName: 'bruno',
   //
   // /** Heading of the queue the admin sees. */
   // queueTitle: 'Queue',

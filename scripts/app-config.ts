@@ -7,9 +7,9 @@ import { accentPalette, type AccentColor } from './accent.ts';
 export interface AppConfig {
   /** Default language: before sign-in, for accounts without a choice of their own, for scripts and agents. */
   language: Language;
-  /** Fixed name of the app; left out, it follows the language (“Print Queue” / “Druckwarteschlange”). */
+  /** Fixed name of the app; left out, the default name (“bruno workshop”, in every language). */
   appName?: string;
-  /** Fixed short name below the app icon; left out, it follows the language. */
+  /** Fixed short name below the app icon; left out, the default short name (“bruno”, in every language). */
   shortName?: string;
   /** Fixed heading of the queue (admin); left out, it follows the language. */
   queueTitle?: string;
