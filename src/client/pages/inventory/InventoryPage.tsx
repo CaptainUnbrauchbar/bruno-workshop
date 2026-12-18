@@ -18,6 +18,8 @@ import { SearchBar } from '../../components/SearchBar';
 import { cn } from '../../lib/cn';
 import { INVENTORY_PATHS, rememberInventorySearch } from '../../lib/inventory/routes';
 import { useInventoryAccess } from '../../lib/inventory/useInventoryAccess';
+import { slotBadges } from '../../lib/inventory/slotBadges';
+import { useSpoolSlots } from '../../lib/inventory/useSpoolSlots';
 import {
   filterItems,
   inventoryQueryToParams,
@@ -71,6 +73,9 @@ export function InventoryPage() {
     [items, q, filter, category, sort],
   );
   const lowCount = useMemo(() => items?.filter((i) => i.is_low).length ?? 0, [items]);
+  // The AMS slots from the bridge (admins with a bridge on this device); the list never waits for them.
+  const { bySpool } = useSpoolSlots();
+  const badges = useMemo(() => slotBadges(items, bySpool, t), [items, bySpool, t]);
 
   useEffect(() => rememberInventorySearch(location.search), [location.search]);
 
@@ -134,6 +139,7 @@ export function InventoryPage() {
         selected={selectedId === String(item.id)}
         search={location.search}
         readOnly={!canEdit}
+        slot={badges.get(item.id) ?? null}
       />
     ));
 

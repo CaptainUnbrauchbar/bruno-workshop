@@ -3,6 +3,8 @@
 import { createRoute } from '@hono/zod-openapi';
 import {
   PushKeySchema,
+  PushPreferencesPatchSchema,
+  PushPreferencesSchema,
   PushSubscriptionSchema,
   PushTestResultSchema,
   PushUnsubscribeSchema,
@@ -10,6 +12,7 @@ import {
 import { pushContext } from '../lib/background';
 import { createRouter, errorResponses, jsonBody, jsonContent } from '../lib/openapi';
 import { deleteSubscription, getVapidKeys, notifyUsers, saveSubscription } from '../services/push';
+import { getPushPreferences, setPushPreferences } from '../services/pushPreferences';
 
 const tags = ['Notifications'];
 const app = createRouter();
@@ -34,7 +37,8 @@ app.openapi(
     summary: 'Register a device',
     description:
       'Stores the push subscription of this browser for the signed-in person. Notifications come for a new ' +
-      'status, new messages and (admins) new jobs.',
+      'status, new messages and (admins) new jobs and what the printer reports; which of them: ' +
+      '`/api/push/preferences`.',
     request: { body: jsonBody(PushSubscriptionSchema) },
     responses: { 204: { description: 'Saved' }, 400: errorResponses[400] },
   }),
@@ -80,6 +84,37 @@ app.openapi(
     }));
     return c.json(result, 200);
   },
+);
+
+app.openapi(
+  createRoute({
+    method: 'get',
+    path: '/api/push/preferences',
+    tags,
+    summary: 'Your switches per kind of notification',
+    description:
+      'Which notifications you get, on all your devices: the status of your own requests (started, finished, ' +
+      'the rest) and, for admins, what the printer reports (print finished, paused by the printer, HMS error). ' +
+      '`default` is what applies until you set a switch.',
+    responses: { 200: jsonContent(PushPreferencesSchema, 'Your switches') },
+  }),
+  async (c) => c.json({ preferences: await getPushPreferences(c.env.DB, c.get('user')) }, 200),
+);
+
+app.openapi(
+  createRoute({
+    method: 'patch',
+    path: '/api/push/preferences',
+    tags,
+    summary: 'Set switches',
+    description:
+      'Sets only the switches named; the others stay. Always your own: there is no way to set somebody else’s. ' +
+      'A switch for admins only is a 400 for everybody else.',
+    request: { body: jsonBody(PushPreferencesPatchSchema) },
+    responses: { 200: jsonContent(PushPreferencesSchema, 'Your switches now'), 400: errorResponses[400] },
+  }),
+  async (c) =>
+    c.json({ preferences: await setPushPreferences(c.env.DB, c.get('user'), c.req.valid('json')) }, 200),
 );
 
 export default app;

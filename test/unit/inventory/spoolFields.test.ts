@@ -3,9 +3,10 @@ import {
   DEFAULT_EXTRA_FILAMENT_IDS,
   DEFAULT_FIBRE_FILAMENT_IDS,
   DEFAULT_FILAMENT_IDS,
-  changedSpoolFields,
+  changedKeptAttributes,
   defaultFilamentId,
   effectiveFilamentId,
+  keptAttributeKeys,
   mergeAttributesPatch,
   normalizeFilamentId,
   normalizeNfcUid,
@@ -215,60 +216,103 @@ describe('mergeAttributesPatch', () => {
   const stored = {
     material: 'PLA',
     farbe_name: 'Weiß',
+    leergewicht_g: 200,
+    bruttogewicht_g: 1100,
     nfc_uid: '04A1B2C3D4E5F6',
     bambu_tray_uuid: TRAY_UUID,
     tray_info_idx: 'GFA00',
   };
 
-  it('replaces the other attributes as a whole but keeps spool fields that are left out', () => {
-    const { attributes, kept } = mergeAttributesPatch(stored, { material: 'PETG' });
+  it('replaces the other attributes as a whole but keeps spool fields and the gross weight left out', () => {
+    const { attributes, kept } = mergeAttributesPatch(stored, { material: 'PETG' }, 'filament');
     expect(attributes).toEqual({
       material: 'PETG',
       nfc_uid: '04A1B2C3D4E5F6',
       bambu_tray_uuid: TRAY_UUID,
       tray_info_idx: 'GFA00',
+      bruttogewicht_g: 1100,
     });
-    expect(kept).toEqual(['nfc_uid', 'bambu_tray_uuid', 'tray_info_idx']);
+    expect(kept).toEqual(['nfc_uid', 'bambu_tray_uuid', 'tray_info_idx', 'bruttogewicht_g']);
   });
 
-  it('a spool field that is sent wins; null removes any key; an empty text stays for the normaliser', () => {
-    const { attributes, kept } = mergeAttributesPatch(stored, {
+  it('a kept key that is sent wins; null removes any key; an empty text stays for the normaliser', () => {
+    const { attributes, kept } = mergeAttributesPatch(
+      stored,
+      {
+        material: 'PLA',
+        farbe_name: null,
+        bruttogewicht_g: 900,
+        nfc_uid: '04:11:22:33:44:55:66',
+        bambu_tray_uuid: null,
+        tray_info_idx: '',
+      },
+      'filament',
+    );
+    expect(attributes).toEqual({
       material: 'PLA',
-      farbe_name: null,
+      bruttogewicht_g: 900,
       nfc_uid: '04:11:22:33:44:55:66',
-      bambu_tray_uuid: null,
       tray_info_idx: '',
     });
-    expect(attributes).toEqual({ material: 'PLA', nfc_uid: '04:11:22:33:44:55:66', tray_info_idx: '' });
     expect(kept).toEqual([]);
     expect(normalizeSpoolFields('filament', attributes).attributes).toEqual({
       material: 'PLA',
+      bruttogewicht_g: 900,
       nfc_uid: '04112233445566',
     });
   });
 
-  it('a spool field the stored item lacks stays absent', () => {
-    expect(mergeAttributesPatch({ material: 'PLA' }, { material: 'PLA' }).attributes).toEqual({
+  it('a kept key the stored item lacks stays absent', () => {
+    expect(mergeAttributesPatch({ material: 'PLA' }, { material: 'PLA' }, 'filament').attributes).toEqual({
       material: 'PLA',
     });
   });
+
+  it('for parts and tools the gross weight is an ordinary attribute', () => {
+    const part = { gewicht: 'leicht', bruttogewicht_g: 50 };
+    expect(mergeAttributesPatch(part, { gewicht: 'schwer' }, 'part')).toEqual({
+      attributes: { gewicht: 'schwer' },
+      kept: ['nfc_uid', 'bambu_tray_uuid', 'tray_info_idx'],
+    });
+    expect(keptAttributeKeys('tool')).not.toContain('bruttogewicht_g');
+  });
 });
 
-describe('changedSpoolFields', () => {
-  const stored = { material: 'PLA', nfc_uid: '04A1B2C3D4E5F6', tray_info_idx: 'GFA00' };
+describe('changedKeptAttributes', () => {
+  const stored = {
+    material: 'PLA',
+    bruttogewicht_g: 1100,
+    nfc_uid: '04A1B2C3D4E5F6',
+    tray_info_idx: 'GFA00',
+  };
 
-  it('leaves out unchanged spool fields and keeps the other attributes', () => {
-    expect(changedSpoolFields(stored, { ...stored, material: 'PETG' })).toEqual({ material: 'PETG' });
+  it('leaves out unchanged spool fields and gross weight and keeps the other attributes', () => {
+    expect(changedKeptAttributes(stored, { ...stored, material: 'PETG' }, 'filament')).toEqual({
+      material: 'PETG',
+    });
   });
 
   it('sends a changed value, and a removed one as null', () => {
     expect(
-      changedSpoolFields(stored, { material: 'PLA', nfc_uid: '04112233445566', bambu_tray_uuid: TRAY_UUID }),
+      changedKeptAttributes(
+        stored,
+        { material: 'PLA', bruttogewicht_g: 950, nfc_uid: '04112233445566', bambu_tray_uuid: TRAY_UUID },
+        'filament',
+      ),
     ).toEqual({
       material: 'PLA',
+      bruttogewicht_g: 950,
       nfc_uid: '04112233445566',
       bambu_tray_uuid: TRAY_UUID,
       tray_info_idx: null,
+    });
+  });
+
+  it('an item that becomes a part sends its gross weight like any attribute', () => {
+    const next = { material: 'PLA', bruttogewicht_g: 1100, tray_info_idx: 'GFA00' };
+    expect(changedKeptAttributes(stored, next, 'part')).toMatchObject({
+      bruttogewicht_g: 1100,
+      nfc_uid: null,
     });
   });
 });

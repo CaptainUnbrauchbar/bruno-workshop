@@ -144,8 +144,12 @@ app.openapi(
     summary: 'Edit an item',
     description:
       'Only the fields sent are changed; `attributes` is replaced as a whole, except the spool fields `nfc_uid`, ' +
-      '`bambu_tray_uuid` and `tray_info_idx`: one left out keeps its stored value (the bridge writes them when it ' +
-      'links a spool), `null` or an empty text removes it. Better change quantities through `adjust`/`weigh`.',
+      '`bambu_tray_uuid` and `tray_info_idx` and, for filament, the gross weight `bruttogewicht_g`: one left out ' +
+      'keeps its stored value (the bridge writes the spool fields when it links a spool, `adjust` and `weigh` the ' +
+      'gross weight), `null` removes a spool field. The gross weight follows the quantity as long as the empty ' +
+      'weight `leergewicht_g` is known, so `null` there leaves the quantity as it is and the gross weight is ' +
+      'derived again. Better change quantities through `adjust`/`weigh`. 409 also when the item was written at ' +
+      'the same moment twice in a row (a weighing, a booking, another save): load it again and repeat.',
     request: { params: IdParamSchema, body: jsonBody(ItemPatchSchema) },
     responses: {
       200: jsonContent(ItemSchema, 'Changed item'),
@@ -240,13 +244,16 @@ app.openapi(
     tags,
     summary: 'Weigh a filament spool',
     description:
-      'Sets `quantity` = max(0, bruttogewicht_g − leergewicht_g). Only for filament with a known empty weight.',
+      'Sets `quantity` = max(0, bruttogewicht_g − leergewicht_g). Only for filament with a known empty weight. ' +
+      'The other attributes stay as they are, also a spool field written at the same moment (409 when the item ' +
+      'was written at the same moment twice in a row: weigh again).',
     request: { params: IdParamSchema, body: jsonBody(WeighSchema) },
     responses: {
       200: jsonContent(ItemSchema, 'The filament with its new remaining weight'),
       400: errorResponses[400],
       403: forbiddenResponse,
       404: errorResponses[404],
+      409: errorResponses[409],
     },
   }),
   async (c) => {

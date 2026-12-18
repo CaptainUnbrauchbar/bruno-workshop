@@ -3,7 +3,12 @@
 import { formatBytes } from '../../format';
 import { MAX_CATEGORY_FIELDS, MAX_SUMMARY_KEYS } from '../../inventory/categories';
 import { IMAGE_MAX_BYTES } from '../../inventory/images';
-import { CATEGORY_NAME_MAX_LENGTH, MAX_ATTRIBUTES, NAME_MAX_LENGTH } from '../../inventory/limits';
+import {
+  CATEGORY_NAME_MAX_LENGTH,
+  MAX_ATTRIBUTES,
+  NAME_MAX_LENGTH,
+  SLICER_PRESET_MAX_LENGTH,
+} from '../../inventory/limits';
 import { RANGE_MAX_VALUE } from '../../inventory/range';
 import {
   ADMIN_PIN_MIN,
@@ -62,6 +67,7 @@ export const de = {
     token_name_empty: 'Bitte einen Namen eingeben',
     token_name_too_long: 'Name ist zu lang (max. 60 Zeichen)',
     language_invalid: 'Unbekannte Sprache',
+    push_preferences_empty: 'Nenn mindestens einen Schalter, der sich ändern soll',
   },
 
   errors: {
@@ -141,6 +147,7 @@ export const de = {
       'Jedes Ereignis und jede Buchung braucht eine ID (eine UUID): `id` oder, bei nur einem Eintrag, den Header Idempotency-Key.',
     bridgeBodyTooLarge: (maxBytes: number) =>
       `Der Body ist größer als ${formatBytes(maxBytes, 'de')}. Schick weniger Ereignisse oder Buchungen pro Aufruf.`,
+    pushEventAdminOnly: (events: string) => `Diese Benachrichtigungen gibt es nur für Admins: ${events}.`,
 
     photoNotFound: 'Foto wurde nicht gefunden.',
     inventoryUnavailable: 'Inventar nicht verfügbar.',
@@ -160,6 +167,7 @@ export const de = {
     categoryExists: (name) => `Die Kategorie „${name}“ gibt es schon.`,
     categoryBuiltinRename: (name) => `„${name}“ ist eine Standardkategorie und kann nicht umbenannt werden.`,
     categoryBuiltinDelete: (name) => `„${name}“ ist eine Standardkategorie und kann nicht gelöscht werden.`,
+    slicerPresetFilamentOnly: 'Nur Filament-Kategorien haben ein OrcaSlicer-Filamentprofil.',
     categoryIssue: (issue) => {
       switch (issue.code) {
         case 'duplicate_field':
@@ -184,6 +192,8 @@ export const de = {
     },
 
     itemNotFound: (id) => `Teil #${id} wurde nicht gefunden.`,
+    itemChangedMeanwhile:
+      'Das Teil wurde im selben Moment geändert (gewogen, gebucht oder anderswo gespeichert). Lade es neu und wiederhole es.',
     locationMissing: (id) => `Lagerort #${id} existiert nicht.`,
     unknownLocation: 'Unbekannter Lagerort',
     rangeInvalid: (label) =>
@@ -263,6 +273,9 @@ export const de = {
       category_name_too_long: `Name ist zu lang (max. ${CATEGORY_NAME_MAX_LENGTH} Zeichen)`,
       too_many_fields: `Höchstens ${MAX_CATEGORY_FIELDS} Felder pro Kategorie`,
       too_many_summary: `Höchstens ${MAX_SUMMARY_KEYS} Felder auf der Karte`,
+      slicer_preset_too_long: `Der Profilname ist zu lang (max. ${SLICER_PRESET_MAX_LENGTH} Zeichen)`,
+      slicer_preset_line: 'Der Profilname muss eine Zeile Text sein',
+      slicer_preset_filament_only: 'Nur Filament-Kategorien haben ein OrcaSlicer-Filamentprofil',
       import_shape:
         'Erwartet wird ein Inventar-Export mit `locations`, `categories` und `items` (oben oder unter `inventory`)',
       filament_unit: 'Filament hat immer die Einheit g',
@@ -294,5 +307,21 @@ export const de = {
     comment: (name: string, title: string) => `${name} zu „${title}“`,
     testTitle: 'Benachrichtigungen funktionieren',
     testBody: 'So erfährst du, wenn sich bei deinen Druckaufträgen etwas tut.',
+    machine: {
+      finishedTitle: 'Druck fertig – Platte freiräumen',
+      finishedNothing: 'Vor dem nächsten Druck muss die Platte frei sein.',
+      pausedTitle: {
+        filament_runout: 'Druck pausiert: Das Filament ist leer',
+        filament_change: 'Druck pausiert für einen Filamentwechsel',
+        error: 'Druck pausiert wegen eines Fehlers',
+        unknown: 'Druck pausiert',
+      },
+      pausedWaiting: 'Der Drucker wartet auf dich.',
+      printError: (code: string) => `Fehler ${code}.`,
+      hmsTitle: 'Druckerfehler',
+      hmsNoText: 'Was er bedeutet, zeigt die Druckeransicht.',
+      request: (title: string) => `„${title}“`,
+      file: (name: string, plate: number) => (plate > 1 ? `${name}, Platte ${plate}` : name),
+    },
   },
 } satisfies ApiMessages;

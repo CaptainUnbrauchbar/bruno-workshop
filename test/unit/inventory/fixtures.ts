@@ -21,6 +21,7 @@ export function makeItem(overrides: Partial<Item> & Pick<Item, 'id' | 'name'>): 
     location_path: null,
     is_low: false,
     filament_id: null,
+    slicer_preset: null,
     ...overrides,
   };
 }
