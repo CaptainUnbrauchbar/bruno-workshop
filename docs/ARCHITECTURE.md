@@ -76,7 +76,9 @@ they need it. Read the section of the area you change; keep it current in the sa
   `shortName`, `queueTitle`, `inventoryTitle`, and `adminName` for texts that name the admin, so far only
   `filament.undecidedHint`; plus `loginTitle`, `loginTagline`, `loginFooter` for the sign-in page, up to 160
   characters, through `loginTexts()`) are optional: left out, they follow the language
-  (`DEFAULT_APP_NAMES` in `src/shared/i18n/appNames.ts`); set, they apply as they are. The Vite plugin
+  (`DEFAULT_APP_NAMES` in `src/shared/i18n/appNames.ts`: the app is “bruno workshop”, “bruno” under the icon, the
+  same in both languages; the headings are translated); set, they apply as they are. The title of the OpenAPI
+  document is `<appName> API` in the default language. The Vite plugin
   `app-config` puts `<html lang>`, title, description and `<noscript>` into index.html (default language) and the
   accent shades as `--accent-50 … 950` in a `<style>`; `@theme inline` in index.css turns them into the Tailwind
   colour `accent`. Language and names reach client and Worker through `define` as `__APP_CONFIG__`

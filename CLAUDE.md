@@ -1,4 +1,4 @@
-# Print Queue with workshop inventory (PWA)
+# bruno workshop: print requests with a workshop inventory (PWA)
 
 Mobile-first web app (UI in English and German): print jobs for a 3D printer and a paper printer, and for admins a
 workshop inventory (parts, filament spools, locations, QR labels). One Cloudflare Worker serves API + SPA; data in D1,

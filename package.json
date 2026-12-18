@@ -4,7 +4,7 @@
   "private": true,
   "license": "MIT",
   "type": "module",
-  "description": "Print Queue: print jobs for 3D and paper printers, with a workshop inventory, on Cloudflare Workers, D1 and R2",
+  "description": "bruno workshop: print jobs for 3D and paper printers, with a workshop inventory, on Cloudflare Workers, D1 and R2",
   "scripts": {
     "dev": "npm run db:migrate && vite",
     "build": "tsc -b && vite build",

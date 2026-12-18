@@ -1,6 +1,6 @@
-# Print Queue – instructions for AI agents
+# bruno workshop – instructions for AI agents
 
-You have access to the **Print Queue**, a web app for print jobs on a 3D printer and a paper printer. Through
+You have access to **bruno workshop**, a web app for print jobs on a 3D printer and a paper printer. Through
 its HTTP API you act on behalf of the person your API token belongs to:
 
 - **Every token:** submit print jobs, attach files, follow their status and exchange messages with the admin.
