@@ -619,7 +619,8 @@ they need it. Read the section of the area you change; keep it current in the sa
   job, off unless the job had it on, sent with its release (`power_off_after` in the release body, only when the switch
   was shown – the bridge's body is strict; `releasePowerOffAfter`), or live for the released job that starts next.
   Under the switch: “Switches off once the nozzle has cooled down.”, and while it is on and another job is released
-  to follow, “Skipped while another job is released to follow.” (`otherJobReleased`). **Print queue & plate clearance (AP-26, `plate-type-in-app`):** a second tab
+  to follow – for the job at work any other, for a queued job only one behind it in queue order (one ahead of it is
+  over by then) –, “Skipped while another job is released to follow.” (`otherJobReleased`). **Print queue & plate clearance (AP-26, `plate-type-in-app`):** a second tab
   “Print queue” (`/admin/printer?tab=queue`, `components/printer/BridgeQueueView.tsx`, `BridgePlateCard.tsx`,
   `BridgeJobCard.tsx`, `BridgeThumbnail.tsx`; pure helpers in `client/lib/bridgeQueue.ts`) shows the bridge's
   machine queue (`GET /api/queue`, polled every 3 s while visible by `useBridgeQueue`, stopped when hidden,

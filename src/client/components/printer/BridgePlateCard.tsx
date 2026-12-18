@@ -337,7 +337,7 @@ export function BridgePlateCard({
               settings={settings}
               revision={revision}
               disabled={pending}
-              othersReleased={otherJobReleased(jobs, startsNext.id)}
+              othersReleased={otherJobReleased(jobs, startsNext)}
             />
           )}
 
@@ -401,7 +401,7 @@ export function BridgePlateCard({
             <PowerOffAfterToggle
               checked={pickedPowerOff}
               disabled={pending}
-              othersReleased={otherJobReleased(jobs, pickedJob.id)}
+              othersReleased={otherJobReleased(jobs, pickedJob)}
               onChange={setPowerOffChoice}
             />
           )}

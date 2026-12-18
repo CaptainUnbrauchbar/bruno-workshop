@@ -177,14 +177,25 @@ describe('the off is skipped while another job follows', () => {
   const ended: BridgeJob = { ...JOB, id: 10, status: 'COMPLETED', queue_position: null, on_hold: false };
 
   it('says so when another job is released and waits', () => {
-    expect(otherJobReleased([printing, held, released], 7)).toBe(true);
-    expect(otherJobReleased([printing, released], 9)).toBe(false);
+    expect(otherJobReleased([printing, held, released], printing)).toBe(true);
+    expect(otherJobReleased([printing, released], released)).toBe(false);
   });
 
   it('not for jobs on hold, ended jobs or the job itself', () => {
-    expect(otherJobReleased([printing, held, ended], 7)).toBe(false);
-    expect(otherJobReleased([printing], 7)).toBe(false);
-    expect(otherJobReleased([], 7)).toBe(false);
+    expect(otherJobReleased([printing, held, ended], printing)).toBe(false);
+    expect(otherJobReleased([printing], printing)).toBe(false);
+    expect(otherJobReleased([], printing)).toBe(false);
+  });
+
+  it('for a queued job only a released job behind it counts, not one ahead of it', () => {
+    const ahead: BridgeJob = { ...JOB, id: 11, queue_position: 1, on_hold: false };
+    const mine: BridgeJob = { ...JOB, id: 12, queue_position: 2, on_hold: false };
+    const behind: BridgeJob = { ...JOB, id: 13, queue_position: 3, on_hold: false };
+    expect(otherJobReleased([ahead, mine], mine)).toBe(false);
+    expect(otherJobReleased([ahead, mine, behind], mine)).toBe(true);
+    expect(otherJobReleased([mine, { ...behind, on_hold: true }], mine)).toBe(false);
+    // The job at work: every other released job counts, wherever it stands.
+    expect(otherJobReleased([printing, ahead], printing)).toBe(true);
   });
 });
 

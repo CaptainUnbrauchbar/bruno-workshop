@@ -302,7 +302,7 @@ export function useBridgeActiveJob(settings: BridgeSettings | null, revision: nu
     networkMode: 'always',
     select: (overview) => {
       const { active } = partitionBridgeJobs(overview.jobs);
-      return { job: active, othersReleased: active ? otherJobReleased(overview.jobs, active.id) : false };
+      return { job: active, othersReleased: active ? otherJobReleased(overview.jobs, active) : false };
     },
   });
 }

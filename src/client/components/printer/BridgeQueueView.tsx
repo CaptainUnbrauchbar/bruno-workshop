@@ -315,7 +315,7 @@ export function BridgeQueueView({
             settings={settings}
             revision={revision}
             plugConfigured={plugConfigured}
-            othersReleased={otherJobReleased(jobs, activeJob.id)}
+            othersReleased={otherJobReleased(jobs, activeJob)}
             busy={busyIds.has(activeJob.id)}
             onRelease={(job) => void handleRelease(job)}
             onHold={handleHold}
@@ -350,7 +350,7 @@ export function BridgeQueueView({
                 settings={settings}
                 revision={revision}
                 plugConfigured={plugConfigured}
-                othersReleased={otherJobReleased(jobs, job.id)}
+                othersReleased={otherJobReleased(jobs, job)}
                 busy={busyIds.has(job.id)}
                 note={releaseNotes.get(job.id) ?? null}
                 onRelease={(job) => void handleRelease(job)}

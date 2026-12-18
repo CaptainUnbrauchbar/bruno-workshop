@@ -30,15 +30,26 @@ export function releasePowerOffAfter(
   return choice ?? job.power_off_after === true;
 }
 
+type QueueJob = Pick<BridgeJob, 'id' | 'status' | 'on_hold' | 'queue_position'>;
+
+/** Queue order of a queued job; one without a position counts as last. */
+const position = (job: QueueJob): number => job.queue_position ?? Number.MAX_SAFE_INTEGER;
+
 /**
- * Another job is released and waits (queued, not on hold): the bridge skips the off after `jobId` then, as the queue
- * goes on (owner 2026-12-19: the switch says so while it is on).
+ * Another job is released to follow `job` (queued, not on hold): the bridge skips the off after `job` then, as the
+ * queue goes on (owner 2026-12-19: the switch says so while it is on). For the job at work every other released job
+ * counts; for a queued job only those behind it in queue order – one ahead of it prints first and is over by the time
+ * this one ends.
  */
-export function otherJobReleased(
-  jobs: readonly Pick<BridgeJob, 'id' | 'status' | 'on_hold'>[],
-  jobId: number,
-): boolean {
-  return jobs.some((job) => job.id !== jobId && job.status === 'QUEUED' && !job.on_hold);
+export function otherJobReleased(jobs: readonly QueueJob[], job: QueueJob): boolean {
+  const queued = job.status === 'QUEUED';
+  return jobs.some(
+    (other) =>
+      other.id !== job.id &&
+      other.status === 'QUEUED' &&
+      !other.on_hold &&
+      (!queued || position(other) > position(job)),
+  );
 }
 
 /** The value a switch shows: the one on its way while the bridge has not answered, else the job's. */
