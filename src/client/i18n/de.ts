@@ -1839,6 +1839,54 @@ const transfer = {
   offline: 'Offline – der Import braucht eine Verbindung.',
 } satisfies UiMessages['transfer'];
 
+const usage = {
+  title: 'Von Drucken verbraucht',
+  loading: 'Verbrauch wird geladen …',
+  loadFailed: 'Der Verbrauch konnte nicht geladen werden.',
+  summary: (grams, count) => `${grams} g in ${plural('de', count, 'Druck', 'Drucken')}`,
+  note: 'Was die Drucker-Bridge gebucht hat. Wiegen und Änderungen von Hand ändern das Gewicht auch; sie stehen nicht hier.',
+  empty: 'Noch kein Druck hat Filament von dieser Spule gebucht.',
+  more: (shown, total) => `Die letzten ${shown} von ${total}.`,
+  noRequest: 'Druck ohne Auftrag',
+  job: (id) => `Job #${id}`,
+  file: (name, plate) => (plate !== null && plate > 1 ? `${name}, Platte ${plate}` : name),
+  deletedRequest: (id) => `Auftrag #${id} (gelöscht)`,
+  cause: {
+    completed: null,
+    failed: (percent) => (percent ? `fehlgeschlagen bei ${percent} %` : 'fehlgeschlagen'),
+    cancelled: (percent) => (percent ? `abgebrochen bei ${percent} %` : 'abgebrochen'),
+  },
+  weights: (before, after) => `${before} → ${after} g`,
+  shortfall: (before) => `nur noch ${before} g übrig`,
+  assignedBy: (name) =>
+    name ? `nachträglich zugeordnet von ${name}` : 'nachträglich zugeordnet von einem gelöschten Konto',
+  notice: (count) => `${plural('de', count, 'Buchung', 'Buchungen')} ohne Spule`,
+  openTitle: 'Filament ohne Spule',
+  openIntro:
+    'Diese Drucke haben Filament verbraucht, das von keiner Spule abgezogen wurde: Dem Slot war keine Spule zugeordnet, oder die Spule gibt es nicht mehr. Ordne jede Buchung der Spule zu, von der sie kam – dann wird sie abgezogen, einmal.',
+  openEmptyTitle: 'Jede Buchung hat ihre Spule',
+  openEmptyText: 'Nichts zuzuordnen.',
+  status: {
+    unassigned: 'Der Slot hatte keine Spule',
+    spool_missing: (id) => `Spule #${id} gibt es nicht mehr`,
+  },
+  slot: (slot) => `aus ${slot}`,
+  filament: (index) => `Filament ${index} der Datei`,
+  assign: 'Einer Spule zuordnen',
+  pickTitle: (grams) => `Welche Spule hat ${grams} g gegeben?`,
+  pickSearch: 'Spulen suchen',
+  pickPlaceholder: 'Name, Material, Farbe',
+  pickNone: 'Keine Spule passt zur Suche.',
+  pickNoSpools: 'Im Inventar gibt es keine Spulen.',
+  sameMaterial: 'gleiches Material',
+  left: (grams) => `noch ${grams} g`,
+  confirm: (grams, name) => `${grams} g von „${name}“ abziehen`,
+  confirmAction: 'Abziehen',
+  back: 'Zurück',
+  assigned: (grams, name) => `${grams} g von „${name}“ abgezogen.`,
+  assignedShort: (before, name) => `„${name}“ hatte nur noch ${before} g: Sie steht jetzt auf 0 g.`,
+} satisfies UiMessages['usage'];
+
 // --- End of the sections ---
 
 export const de = {
@@ -1895,4 +1943,5 @@ export const de = {
   itemDetail,
   weigh,
   transfer,
+  usage,
 } satisfies UiMessages;

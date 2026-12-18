@@ -234,6 +234,11 @@ export const en = {
     spoolNotFound: (key: string, value: string) =>
       `${key === 'nfc_uid' ? `No item has the NFC tag ${value}` : `No item has the Bambu spool ID ${value}`}.`,
 
+    // Filament bookings of the bridge
+    notASpool: (id: number) => `Item #${id} is no filament spool.`,
+    bookingNotFound: 'No such booking.',
+    bookingHasSpool: 'This booking has its spool already: it was deducted, and it is not deducted again.',
+
     // Locations
     locationNotFound: (id: number) => `Location #${id} not found.`,
     parentMissing: (id: number) => `Parent location #${id} does not exist.`,

@@ -36,6 +36,9 @@ export const inventoryKeys = {
   locations: [...queryKeys.inventory, 'locations'] as const,
   categories: [...queryKeys.inventory, 'categories'] as const,
   status: [...queryKeys.inventory, 'status'] as const,
+  /** The bridge's bookings: per spool, and those without a spool. */
+  usage: (id: number) => [...queryKeys.inventory, 'usage', id] as const,
+  openBookings: [...queryKeys.inventory, 'bookings', 'open'] as const,
 };
 
 /** The lists count as fresh for half a minute. */
@@ -438,5 +441,37 @@ export function useImportInventory() {
     meta: { errorToast: false },
     mutationFn: ({ file, replace }: { file: unknown; replace: boolean }) => api.importFile(file, replace),
     onSuccess: () => refreshAfterImport(qc),
+  });
+}
+
+// --- Filament usage (the bridge's bookings, admins) -------------------------------------------------------------
+
+/** What prints took from a spool; asked only for an admin looking at a spool. */
+export function useSpoolUsage(id: number, enabled: boolean) {
+  return useQuery({ queryKey: inventoryKeys.usage(id), queryFn: () => api.spoolUsage(id), enabled });
+}
+
+/** Bookings that deducted nothing (no spool named, or one that no longer exists); asked for admins only. */
+export function useOpenBookings(enabled: boolean) {
+  return useQuery({
+    queryKey: inventoryKeys.openBookings,
+    queryFn: api.openBookings,
+    enabled,
+    staleTime: STALE_MS,
+  });
+}
+
+/** Assigns a booking to a spool afterwards: the spool, its usage and the open bookings are read again. */
+export function useAssignBooking() {
+  const qc = useQueryClient();
+  return useMutation({
+    meta: { errorToast: false },
+    mutationFn: ({ id, spoolId }: { id: string; spoolId: number }) => api.assignBooking(id, spoolId),
+    onSettled: (_result, _error, { spoolId }) => {
+      void qc.invalidateQueries({ queryKey: inventoryKeys.openBookings });
+      void qc.invalidateQueries({ queryKey: inventoryKeys.usage(spoolId) });
+      void qc.invalidateQueries({ queryKey: inventoryKeys.items });
+      refreshFilamentPicker(qc);
+    },
   });
 }

@@ -674,6 +674,19 @@ they need it. Read the section of the area you change; keep it current in the sa
     (`filament_used_g`, `filament_cost_eur`, `filament_deducted`, which refuses a second deduction by hand).
     `test/api/bridge/bookings.test.ts` proves that a spool ends up exactly as after `adjust`. The price per kg
     and the cost are kept with the booking, so a later price change does not rewrite it.
+  - **Usage in the inventory** (`services/inventory/usage.ts`, read only; `routes/inventory/usage.ts`): a spool's
+    page shows its bookings (`GET …/items/{id}/usage`, newest first, at most 200, the sum over all) with request,
+    file (from `bridge_jobs`, where the app heard the start), grams, how the print ended and the weight before and
+    after, and says that weighings and corrections by hand are not in the list – the inventory keeps no history of
+    quantity changes (a follow-up, not built here). Bookings without a spool (`unassigned`, `spool_missing`) are
+    listed under `/filament-usage` (`GET …/bookings/open`), reached from a notice in the head of the item list
+    that is there only while such bookings exist. Assigning one afterwards (`assignBooking` in
+    `services/bridge/bookings.ts`, `POST …/bookings/{id}/assign`) is one batch with the rules of a booking that
+    came with its spool: the row is claimed (`status` from `unassigned`/`spool_missing` to `booked`, the remaining
+    weight after still `NULL`), the deduction runs only while that claim holds (`deductStatement` with its
+    `claimed` guard), then the remaining weight and the request's sums follow. A second assignment, also one at the
+    same moment, finds no row to claim and deducts nothing (409). Migration 0013 records who assigned it and when
+    and the spool the bridge had named (`assigned_by`, `assigned_at`, `original_spool_id`).
   - **Progress** (`PUT /api/bridge/requests/{id}/progress`): one row per request (`bridge_progress`), replaced by
     a conditional upsert: not by an older `captured_at`, and not by a running state after the end of the same
     machine job (a `job_started` of that job id clears the stored end, see “Events”). Stale by `received_at`,
@@ -733,7 +746,8 @@ vite.config.ts          React, Tailwind, PWA, Cloudflare plugin, the plugins `ap
 vitest.config.ts        Projects `unit` (Node) and `api` (workerd through @cloudflare/vitest-plugin)
 pwa-assets.config.ts    Configuration of the icon generation (background in the accent colour)
 migrations/             D1 migrations 0001_init, 0002_activity_push_tokens_filament, 0003_api_queue,
-                        0004_language, 0005_inventory … 0010_bridge_inbox (never change them afterwards)
+                        0004_language, 0005_inventory … 0010_bridge_inbox … 0013_booking_assignment (never
+                        change them afterwards)
 db/seed.sql             Sample data for local use and the tests: 4 users, 8 jobs, 7 history entries,
                         3 locations, 8 items, fixed IDs (PINs in the head of the file); job 1 uses spool 7. In English; it also
                         translates the starter categories of migration 0005 (names, field labels, unit `pcs`)
@@ -758,11 +772,12 @@ src/worker/             index.ts, env.ts, lib/ (auth, session, pin, errors, open
                         language, assets, bridgeScope = what a bridge token may call),
                         routes/ (auth, jobs, files, admin, push, tokens, filaments, bridge = the intake for
                         the printer bridge, inventory/: items,
-                        images, locations, categories, transfer = import + status, read = /api/inventory/),
+                        images, locations, categories, usage = the bridge's bookings of a spool, transfer =
+                        import + status, read = /api/inventory/),
                         services/ (users, sessions, loginAttempts, jobs, events, files, push, apiTokens,
                         maintenance, common, bridge/: events, bookings, progress, machine, common,
                         inventory/: items, locations, categories, common, export,
-                        import, spools, status)
+                        import, spools, status, usage)
 src/client/             main.tsx, App.tsx (routes), index.css (Tailwind component classes), api/ (client,
                         queries, bridge + bridgeQueries (the bridge, admins), inventory/: client, queries, useQuantityActions), i18n/ (store, index, en,
                         de), lib/ (DOM-free logic: jobs, jobForm, filament, model, access, pinRules,
@@ -770,7 +785,7 @@ src/client/             main.tsx, App.tsx (routes), index.css (Tailwind componen
                         printer view), printerCamera (the camera's connection), slots (the spools in the AMS
                         slots), inventory/: search, itemForm,
                         categoryForm, categoryName, attributes, locations, scan, labels, labelContent,
-                        routes, importPreview, photo,
+                        routes, importPreview, photo, usage (the texts of a booking, the spools to offer),
                         useInventoryAccess; plus format,
                         three (lazy), push, image, theme, toast, online, cn), components/ (inventory/ for the
                         section, printer/ for the printer view and its camera), pages/ (inventory/), vendor/
@@ -820,7 +835,9 @@ test/fixtures/          inventory-migrations/: the nine migrations of the former
   bridge owns its jobs; `bridge_bookings(id PK, job_id, request_id, spool_id, grams,
   status 'booked'|'unassigned'|'spool_missing', cause, share, spool_name, material, color_hex, price_per_kg,
   cost_eur, spool_remaining_before, spool_remaining_after, filament_index, ams_id, tray_id, occurred_at,
-  received_at)` – without foreign keys, a booking stays when its request or spool goes;
+  received_at, assigned_by → users SET NULL, assigned_at, original_spool_id (migration 0013: a booking an admin
+  assigned to a spool afterwards))` – without foreign keys to requests and spools, a booking stays when its
+  request or spool goes;
   `bridge_progress(request_id PK → jobs CASCADE, job_id, state, percent, layer, total_layers, remaining_minutes,
   expected_end_at, captured_at, received_at)`. None of them is in the export or the backup yet.
 - Inventory: `locations(id, name, parent_id → locations RESTRICT, notes, created_at)` – a tree, shelf › box ›
@@ -885,6 +902,9 @@ GET/PATCH/DELETE /api/admin/inventory/items/:id
 PATCH  /api/admin/inventory/items/:id/spool-fields { nfc_uid?, bambu_tray_uuid?, tray_info_idx? }   only these keys
 POST   /api/admin/inventory/items/:id/adjust { delta }     atomic, never < 0
 POST   /api/admin/inventory/items/:id/weigh { bruttogewicht_g }             sets the net weight left
+GET    /api/admin/inventory/items/:id/usage                what prints took from a spool (the bridge's bookings)
+GET    /api/admin/inventory/bookings/open                  bookings that deducted nothing (no spool, a gone one)
+POST   /api/admin/inventory/bookings/:id/assign { spool_id }  deducts it from that spool, once
 PUT/DELETE /api/admin/inventory/items/:id/image            GET /api/admin/inventory/images/:key
 GET/POST /api/admin/inventory/locations                    GET/PATCH/DELETE /api/admin/inventory/locations/:id
 GET/POST /api/admin/inventory/categories                   PATCH/DELETE /api/admin/inventory/categories/:id

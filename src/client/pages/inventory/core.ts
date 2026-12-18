@@ -6,3 +6,4 @@ export { ItemDetailPage } from './ItemDetailPage';
 export { ItemFormPage } from './ItemFormPage';
 export { LocationDetailPage } from './LocationDetailPage';
 export { LocationsPage } from './LocationsPage';
+export { OpenBookingsPage } from './OpenBookingsPage';

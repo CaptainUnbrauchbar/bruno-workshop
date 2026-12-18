@@ -11,6 +11,7 @@ import { useCategories, useItems } from '../../api/inventory/queries';
 import { EmptyState } from '../../components/EmptyState';
 import { FilterChips } from '../../components/inventory/FilterChips';
 import { ItemCard } from '../../components/inventory/ItemCard';
+import { OpenBookingsNotice } from '../../components/inventory/OpenBookings';
 import { InventoryHeader } from '../../components/inventory/SectionNav';
 import { CardSkeletons, ErrorState } from '../../components/QueryState';
 import { SearchBar } from '../../components/SearchBar';
@@ -141,7 +142,12 @@ export function InventoryPage() {
       <section className={cn('min-w-0 flex-1', detail && 'hidden lg:block')} aria-label={inventoryTitle()}>
         <title>{`${inventoryTitle()} · ${appName()}`}</title>
         <div className="lg:sticky lg:top-0 lg:z-20 lg:bg-ground/90 lg:pb-3 lg:backdrop-blur-md">
-          <InventoryHeader subtitle={subtitle} sticky={false} nav={canEdit} />
+          <InventoryHeader
+            subtitle={subtitle}
+            sticky={false}
+            nav={canEdit}
+            actions={canEdit ? <OpenBookingsNotice /> : undefined}
+          />
           <div
             ref={panelRef}
             className={cn(
