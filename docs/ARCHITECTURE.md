@@ -356,12 +356,13 @@ they need it. Read the section of the area you change; keep it current in the sa
   answered), `unsupported_version` (a contract of a newer version than the app reads). `describeBridgeError`
   makes the bilingual texts with hints (VPN, `APP_ORIGINS` with the app's origin, certificate, token, updating
   the app). The shapes the client reads are zod schemas in `src/shared/bridge.ts` (error body,
-  `GET /api/health`, the printer snapshot, and the machine queue / plate contracts); the client checks answers
+  `GET /api/health`, the printer snapshot, the machine queue / plate contracts, and the results of the printer
+  actions `POST /api/printer/ignore` and `POST /api/plate/detect`); the client checks answers
   with hand-written guards (zod stays out of
   the bundle) that a unit test compares with those schemas. The connection test in the settings uses
   `GET /api/health`, cheap and token-checked, but it accepts every kind of bridge token (admin, panel, slicer), so
   it cannot tell a wrong kind apart; the printer snapshot can (the slicer's token gets 403).
-- **Printer view (admins, read-only, AP-14):** `/admin/printer` (`pages/PrinterPage.tsx`, a lazy chunk;
+- **Printer view (admins, AP-14):** `/admin/printer` (`pages/PrinterPage.tsx`, a lazy chunk;
   `components/printer/`) shows the bridge's **printer snapshot** (`GET /api/printer`, tokens admin and panel):
   connection and state, the job (progress, layers, time left, an estimated finish from `generated_at` plus the
   remaining minutes), nozzle / bed / chamber, the AMS slots as spools in their colour (slot names A1 … as on the
@@ -370,11 +371,28 @@ they need it. Read the section of the area you change; keep it current in the sa
   camera. Layout of the design “Konsole”: two columns on the desktop, one on the phone with the camera last until
   it shows a picture. **Contract:** `PrinterSnapshotSchema` in `src/shared/bridge.ts` mirrors `PrinterSnapshot` of
   the bridge (`bruno-bridge`, `src/shared/printer.ts`) by hand; its fixed values (states, sources, plate
-  states, colour pattern, `PRINTER_SNAPSHOT_VERSION`) are in the zod-free `src/shared/printer.ts`, which the
-  client's guard imports. Every unknown value is `null` and shows as “unknown”, never as 0 (`client/lib/printer.ts`,
+  states, colour pattern, `PRINTER_SNAPSHOT_VERSION`, the plate warning codes) are in the zod-free
+  `src/shared/printer.ts`, which the client's guard imports. Fields the bridge added after `schema_version` 1
+  (`print_error`, `detected_plate_id`, `detected_plate_type`) are optional and nullable: an older bridge leaves them
+  out. Every unknown value is `null` and shows as “unknown”, never as 0 (`client/lib/printer.ts`,
   DOM-free, makes the texts); unknown fields are ignored; a snapshot with another `schema_version` is not read at
   all (`parsePrinterSnapshot` → `unsupported_version`, the page says the bridge speaks a newer version and offers
-  a reload). **Live connection** (bridge step 1.10; `client/lib/printerLive.ts`, DOM-free, with the WebSocket
+  a reload). **Plate warnings & plate scan (`plate-detection-pwa`):** a print paused with a `print_error` shows a warn
+  notice on the job card with the code as the printer writes it (`0500-8051`, `formatPrintErrorCode`). The two plate
+  warnings – `0500-8051` the plate does not match the sliced one (naming the plate the camera saw,
+  `detected_plate_type`), `0500-8062` the plate marker not detected – get “Ignore issue”: behind a confirmation that
+  the printer then goes on with the plate on the bed (unlike at the panel, the admin may be away from the printer),
+  `POST /api/printer/ignore` (time limit 20 s: the bridge waits up to 10 s for the printer to print again); any other
+  code shows without the button. The plate card shows under the plate type select the plate the camera saw last
+  (`detected_plate_id`/`_type`, refreshed by a print start or a scan: recognised, unread `00000`, or a marker the
+  bridge does not know) and, while the printer is reachable and idle, “Detect plate”: enabled only with the plate
+  confirmed clear and no active job, behind a confirmation (the printer homes and moves the bed for about a minute),
+  `POST /api/plate/detect` (time limit 120 s: the scan takes up to 90 s and 5 s to settle); while it runs the select
+  is disabled, and the toast says whether the bridge recognised the plate and set the plate type. A scan never changes
+  the plate state. Rules in `client/lib/plateDetection.ts` (DOM-free), the mutations in `useBridgePrinterActions`
+  (printer and queue refetched after each; their mutation keys keep an action busy on both tabs, since a scan outlasts
+  a tab switch and the bridge refuses a second command). **Live connection** (bridge step 1.10;
+  `client/lib/printerLive.ts`, DOM-free, with the WebSocket
   constructor and the ticket call injected; `useBridgePrinterLive` in `bridgeQueries.ts`): while the printer view
   is visible the app fetches a single-use ticket (`POST /api/printer/live/ticket`, 30 s) with `bridgeRequest`, opens
   `GET /api/printer/live?ticket=…` as a WebSocket (`ws(s)` from the bridge address, its path prefix kept) and writes
@@ -407,13 +425,27 @@ they need it. Read the section of the area you change; keep it current in the sa
   and state-gated actions (release only when on hold and passed, hold, cancel, move up/down, requeue ended jobs,
   delete queued/ended jobs, plus `POST /api/jobs/{id}/preflight`, hidden when `preflight_result` is absent – an
   older bridge). The bridge's queue runner starts the next released job as soon as the plate is confirmed clear:
-  the confirmation sheet names that job. Cancelling a starting, printing or paused job stops it on the printer at
+  the confirmation sheet names that job. When no job is released, the sheet offers “Start a job afterwards”
+  (`plate-confirm-and-start`; `PlateConfirmJobPicker.tsx`, pure helpers in `client/lib/plateConfirmStart.ts`):
+  “Only confirm the plate” (the default, chosen again each time the sheet opens) or one of the queued jobs on hold
+  whose pre-flight passed (`startableJobs`, queue order; thumbnail, file name, plate/time/weight and its pre-flight
+  warnings), as native radio buttons. With a job picked the submit reads “Confirm and start”, and the app first
+  releases the job (`POST /api/jobs/{id}/release`, which runs the release pre-flight again) and confirms the plate
+  only once the release went through (`confirmPlateAndStart`), so the runner starts the job at once. A refused
+  release leaves the plate unconfirmed: the sheet stays open with the bridge's message and the blockers (from the
+  refusal's `details`, else the job's fresh `preflight_result`), and the choice is back on “only confirm” (a job
+  no longer startable is no longer offered). A confirmation that fails after the release puts the job back on hold
+  (`POST /api/jobs/{id}/hold`, best effort: it was released only together with this confirmation, and would
+  otherwise start at the next confirmation from anywhere); when the hold fails too, the sheet says so and points
+  to the queue (the confirmation may have gone through after all, and the job may be starting). The check box stays required in every case, and across both steps the sheet is pending and cannot be
+  closed or changed. Cancelling a starting, printing or paused job stops it on the printer at
   once; while the stop is not confirmed (`cancel_requested`) the button stays as “Send stop again” (the bridge
   sends `stop` again). A job the bridge put back on hold shows its `hold_reason`. Every action refetches the queue,
   also a refused one (a 404 means the job is gone; its message is shown like any other refusal); buttons are busy
   per job. Status- and reason-like fields (job status, pre-flight state, failure/hold/wait reasons, outcome,
   pre-flight phase/scope) accept any string, so a newer bridge's value gets a neutral fallback text (an unknown job
-  status: no actions) instead of the whole tab failing. The app never starts a print directly (release only) and
+  status: no actions) instead of the whole tab failing. The app never starts a print directly (it releases jobs
+  and confirms the plate; the bridge decides) and
   does not upload files (OrcaSlicer uploads); finished/cancelled jobs stay collapsed below. **Navigation:** admins have a printer entry (rail and tab bar; on the
   phone the users moved to “More” to keep five tabs). It carries the status of the bridge and the printer
   (`usePrinterNav`, `navPrinter`): the same snapshot query every 30 s while visible (nothing in a hidden tab), the
@@ -630,7 +662,9 @@ GET    /api/admin/inventory/status                         row counts, ID counte
   with a mouse), cards instead of tables. No `window.confirm/alert` but `BottomSheet` and `ConfirmDialog`.
   `BottomSheet` renders through a portal below `<body>` and stops `submit` – otherwise the form of a sheet sits
   inside the form of the page, and the browser submits it natively (the page reloads, nothing is saved). Focus in
-  a dialog through `data-autofocus` (React does not write `autoFocus` into the DOM).
+  a dialog through `data-autofocus` (React does not write `autoFocus` into the DOM). Esc goes through `onClose`
+  like the close button and the backdrop, so a sheet whose page refuses to close (a request on the way) stays
+  open; one the browser closes by itself anyway (Esc again without a click) is opened again.
 - **Design “Konsole” in OrcaSlicer's look** (`docs/DESIGN.md` in the umbrella repo `bruno`: colours, type,
   texts, building blocks, screens). Two faces from npm, imported in `main.tsx`: Inter
   (`@fontsource-variable/inter`, `font-sans`) for every text and control, JetBrains Mono

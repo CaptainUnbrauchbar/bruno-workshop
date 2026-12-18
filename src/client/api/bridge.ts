@@ -14,7 +14,9 @@ import type {
   BridgeJob,
   BridgePlateStatus,
   BridgeQueueOverview,
+  DetectPlateResult,
   LiveTicket,
+  PrinterControlResult,
   PrinterSnapshot,
 } from '../../shared/bridge';
 import {
@@ -33,6 +35,10 @@ import type { BridgeSettings } from '../lib/bridge';
 
 /** How long a call may take before it counts as unreachable. */
 export const BRIDGE_TIMEOUT_MS = 8000;
+/** `POST /api/printer/ignore` waits up to 10 s for the printer to confirm: that plus room for the network. */
+export const BRIDGE_IGNORE_TIMEOUT_MS = 20_000;
+/** `POST /api/plate/detect` waits for the scan (up to 90 s, then 5 s to settle): that plus room for the network. */
+export const BRIDGE_DETECT_TIMEOUT_MS = 120_000;
 
 export type BridgeErrorKind =
   /** No answer at all: offline, wrong address, not in the network of the bridge, CORS (origin not in
@@ -129,6 +135,11 @@ const nullable =
   (check: Check): Check =>
   (value) =>
     value === null || check(value);
+/** A field a newer bridge added: absent on older ones. */
+const optional =
+  (check: Check): Check =>
+  (value) =>
+    value === undefined || check(value);
 const arrayOf =
   (check: Check): Check =>
   (value) =>
@@ -181,16 +192,14 @@ const isPrinterSnapshotShape = shape({
   firmware: shape({ printer: nullable(isString) }),
   usb_stick: nullable(isBoolean),
   door_open: nullable(isBoolean),
+  print_error: optional(nullable(isInt(0))),
+  detected_plate_id: optional(nullable(isString)),
+  detected_plate_type: optional(nullable(isString)),
 });
 
 export function isPrinterSnapshot(value: unknown): value is PrinterSnapshot {
   return isPrinterSnapshotShape(value);
 }
-
-const optional =
-  (check: Check): Check =>
-  (value) =>
-    value === undefined || check(value);
 
 const isNonNegativeNumber: Check = (value) => isNumber(value) && (value as number) >= 0;
 const isPositiveNumber: Check = (value) => isNumber(value) && (value as number) > 0;
@@ -303,6 +312,23 @@ const isBridgeQueueOverviewShape = shape({
 
 export function isBridgeQueueOverview(value: unknown): value is BridgeQueueOverview {
   return isBridgeQueueOverviewShape(value);
+}
+
+const isPrinterControlResultShape = shape({ state: isOpenEnum, confirmed_at: isTime });
+
+export function isPrinterControlResult(value: unknown): value is PrinterControlResult {
+  return isPrinterControlResultShape(value);
+}
+
+const isDetectPlateResultShape = shape({
+  detected_plate_id: nullable(isString),
+  detected_plate_type: nullable(isString),
+  plate_type: nullable(isString),
+  confirmed_at: isTime,
+});
+
+export function isDetectPlateResult(value: unknown): value is DetectPlateResult {
+  return isDetectPlateResultShape(value);
 }
 
 /**
@@ -560,6 +586,24 @@ export const bridgeApi = {
       method: 'PUT',
       body: { type },
       guard: isBridgePlateStatus,
+    }),
+  /** Lets the printer go on after a recoverable warning pause such as a plate warning (`POST /api/printer/ignore`);
+   * answers once the printer reports printing again. */
+  ignorePrinterWarning: (settings: BridgeSettings, options: ReadOptions = {}) =>
+    bridgeRequest<PrinterControlResult>(settings, '/api/printer/ignore', {
+      ...options,
+      timeoutMs: options.timeoutMs ?? BRIDGE_IGNORE_TIMEOUT_MS,
+      method: 'POST',
+      guard: isPrinterControlResult,
+    }),
+  /** Scans the plate with the printer's camera while idle and the plate is clear (`POST /api/plate/detect`): the
+   * printer homes and moves the bed. Sets the plate type when the marker is recognised. */
+  detectPlate: (settings: BridgeSettings, options: ReadOptions = {}) =>
+    bridgeRequest<DetectPlateResult>(settings, '/api/plate/detect', {
+      ...options,
+      timeoutMs: options.timeoutMs ?? BRIDGE_DETECT_TIMEOUT_MS,
+      method: 'POST',
+      guard: isDetectPlateResult,
     }),
 };
 

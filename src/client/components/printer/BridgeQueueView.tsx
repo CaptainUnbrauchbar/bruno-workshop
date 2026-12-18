@@ -7,7 +7,7 @@ import { useState } from 'react';
 import type { BridgeJob, PrinterSnapshot } from '../../../shared/bridge';
 import type { BridgeJobMove, BridgePrintOutcome, PlateType } from '../../../shared/printer';
 import { BridgeError, describeBridgeError } from '../../api/bridge';
-import { useBridgeQueue, useBridgeQueueActions } from '../../api/bridgeQueries';
+import { useBridgePrinterActions, useBridgeQueue, useBridgeQueueActions } from '../../api/bridgeQueries';
 import { useT } from '../../i18n';
 import type { BridgeSettings } from '../../lib/bridge';
 import {
@@ -20,6 +20,8 @@ import {
   withBusyJob,
 } from '../../lib/bridgeQueue';
 import { formatClock, formatNumber } from '../../lib/format';
+import { confirmPlateAndStart, type ConfirmAndStartResult } from '../../lib/plateConfirmStart';
+import { detectResultToast } from '../../lib/plateDetection';
 import { toast } from '../../lib/toast';
 import { ConfirmDialog } from '../ConfirmDialog';
 import { EmptyState } from '../EmptyState';
@@ -38,6 +40,7 @@ export function BridgeQueueView({ settings, revision, snapshot, active }: Bridge
   const q = t.bridgeQueue;
   const queue = useBridgeQueue(settings, revision, active);
   const actions = useBridgeQueueActions(settings, revision);
+  const printerActions = useBridgePrinterActions(settings, revision);
 
   const [endedOpen, setEndedOpen] = useState(false);
   const [busyIds, setBusyIds] = useState<ReadonlySet<number>>(() => new Set());
@@ -55,10 +58,42 @@ export function BridgeQueueView({ settings, revision, snapshot, active }: Bridge
     }
   };
 
+  // Plate clear + start a picked job (`plate-confirm-and-start`): release first, then confirm; a failed confirmation
+  // puts the job back on hold. The sheet shows every failure itself; the bridge decides about the start.
+  const handleConfirmAndStart = async (
+    job: BridgeJob,
+    outcome?: BridgePrintOutcome,
+  ): Promise<ConfirmAndStartResult> => {
+    markBusy(job.id, true);
+    try {
+      const result = await confirmPlateAndStart(job.id, outcome, {
+        release: (id) => actions.releaseJob.mutateAsync(id),
+        confirm: (chosen) => actions.confirmPlate.mutateAsync(chosen),
+        hold: (id) => actions.holdJob.mutateAsync(id),
+      });
+      if (result.step === 'started') toast.success(q.plateConfirmStarted(job.filename));
+      return result;
+    } finally {
+      markBusy(job.id, false);
+    }
+  };
+
   const handleSetPlateType = async (type: PlateType | null) => {
     try {
       await actions.setPlateType.mutateAsync(type);
       toast.success(q.plateTypeSaved(plateTypeLabel(type, t)));
+    } catch (err) {
+      toast.error(bridgeActionErrorMessage(err, t, window.location.origin));
+    }
+  };
+
+  // Camera scan of the plate (`plate-detection-pwa`): the bridge sets the plate type when it recognises the marker.
+  const handleDetectPlate = async () => {
+    try {
+      const result = await printerActions.detectPlate.mutateAsync();
+      const done = detectResultToast(result, t);
+      if (done.recognised) toast.success(done.text);
+      else toast.info(done.text);
     } catch (err) {
       toast.error(bridgeActionErrorMessage(err, t, window.location.origin));
     }
@@ -214,6 +249,10 @@ export function BridgeQueueView({ settings, revision, snapshot, active }: Bridge
         plateTypePending={actions.setPlateType.isPending}
         onConfirmPlate={handleConfirmPlate}
         onSetPlateType={handleSetPlateType}
+        detectPending={printerActions.detecting}
+        onDetectPlate={handleDetectPlate}
+        settings={settings}
+        onConfirmAndStart={handleConfirmAndStart}
       />
 
       {activeJob && (
