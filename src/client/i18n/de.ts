@@ -1918,6 +1918,13 @@ const usage = {
   back: 'Zurück',
   assigned: (grams, name) => `${grams} g von „${name}“ abgezogen.`,
   assignedShort: (before, name) => `„${name}“ hatte nur noch ${before} g: Sie steht jetzt auf 0 g.`,
+  weighedAfter: (name, weighed, printed, grams) =>
+    `„${name}“ wurde am ${weighed} gewogen, nach diesem Druck (${printed}). Diese Wägung enthält schon, was der Druck verbraucht hat – die ${grams} g jetzt abzuziehen, würde sie doppelt zählen.`,
+  checkingSpool: 'Prüfe, wann die Spule zuletzt gewogen wurde …',
+  recordOnly: 'Zuordnen, ohne abzuziehen',
+  deductAnyway: 'Trotzdem abziehen',
+  recorded: (name) => `„${name}“ zugeordnet, ohne abzuziehen.`,
+  notDeducted: 'ohne Abzug zugeordnet: Die Spule wurde nach dem Druck gewogen',
 } satisfies UiMessages['usage'];
 
 // --- End of the sections ---

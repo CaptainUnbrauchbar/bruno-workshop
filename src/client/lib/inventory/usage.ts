@@ -72,8 +72,17 @@ export function spoolOptions(items: readonly Item[], booking: OpenBooking, query
     .sort((a, b) => Number(b.sameMaterial) - Number(a.sameMaterial) || compareText(a.item.name, b.item.name));
 }
 
-/** The toast after an assignment: what was taken off, or that the spool ran out on the way. */
+/**
+ * Whether the spool was weighed after the print of a booking: the weighing holds what the print took, so deducting
+ * the booking as well would count those grams twice. Both times are ISO strings in UTC to the second.
+ */
+export function weighedAfter(weighedAt: string | null, occurredAt: string): boolean {
+  return weighedAt !== null && Date.parse(weighedAt) > Date.parse(occurredAt);
+}
+
+/** The toast after an assignment: what was taken off, that the spool ran out on the way, or that nothing was. */
 export function assignedText(result: BookingAssignResult, spoolName: string, t: Messages): string {
+  if (!result.deducted) return t.usage.recorded(spoolName);
   const short = shortfallBefore({ grams: result.grams, remaining_before_g: result.remaining_before_g });
   return short !== null
     ? t.usage.assignedShort(gramsText(short), spoolName)

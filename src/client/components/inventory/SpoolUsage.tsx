@@ -32,11 +32,12 @@ export function SpoolUsageSection({ spoolId }: { spoolId: number }) {
         ) : (
           <ul className="divide-y divide-stone-200 dark:divide-stone-800">
             {data.bookings.map((booking) => {
-              const short = shortfallBefore(booking);
+              const short = booking.deducted ? shortfallBefore(booking) : null;
               const extra = [
                 ...bookingFacts(booking, t),
                 ...(short !== null ? [u.shortfall(gramsText(short))] : []),
                 ...(booking.assigned ? [u.assignedBy(booking.assigned.by)] : []),
+                ...(booking.deducted ? [] : [u.notDeducted]),
               ];
               return (
                 <li key={booking.id} className="flex items-start gap-3 px-4 py-2.5">
@@ -54,15 +55,20 @@ export function SpoolUsageSection({ spoolId }: { spoolId: number }) {
                     <p className="muted text-xs break-words">{extra.join(' · ')}</p>
                   </div>
                   <div className="shrink-0 text-right">
-                    <p className="figure text-sm font-semibold">−{gramsText(booking.grams)} g</p>
-                    {booking.remaining_before_g !== null && booking.remaining_after_g !== null && (
-                      <p className="muted figure text-xs">
-                        {u.weights(
-                          formatNumber(booking.remaining_before_g),
-                          formatNumber(booking.remaining_after_g),
-                        )}
-                      </p>
-                    )}
+                    <p className="figure text-sm font-semibold">
+                      {booking.deducted ? '−' : ''}
+                      {gramsText(booking.grams)} g
+                    </p>
+                    {booking.deducted &&
+                      booking.remaining_before_g !== null &&
+                      booking.remaining_after_g !== null && (
+                        <p className="muted figure text-xs">
+                          {u.weights(
+                            formatNumber(booking.remaining_before_g),
+                            formatNumber(booking.remaining_after_g),
+                          )}
+                        </p>
+                      )}
                   </div>
                 </li>
               );

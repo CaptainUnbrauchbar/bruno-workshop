@@ -44,6 +44,11 @@ export const SpoolBookingSchema = z
     assigned: z.object({ by: z.string().nullable(), at: Timestamp }).nullable().meta({
       description: 'An admin assigned it to this spool afterwards; `by` null once that account is gone',
     }),
+    deducted: z.boolean().meta({
+      description:
+        'Its grams were taken off the spool. False: assigned afterwards without deducting, because the spool ' +
+        'was weighed after the print (the weighing holds them already)',
+    }),
   })
   .meta({ id: 'SpoolBooking' });
 export type SpoolBooking = z.infer<typeof SpoolBookingSchema>;
@@ -53,6 +58,10 @@ export const SpoolUsageSchema = z
     spool_id: IdSchema,
     total_g: z.number().meta({ description: 'The grams of all bookings on this spool' }),
     count: z.number().int().min(0),
+    weighed_at: Timestamp.nullable().meta({
+      description:
+        'When the spool was last weighed (`weigh`, or a gross weight typed in its form); null: never',
+    }),
     bookings: z.array(SpoolBookingSchema).meta({ description: 'Newest first' }),
   })
   .meta({
@@ -84,7 +93,17 @@ export const OpenBookingListSchema = z
 export type OpenBookingList = z.infer<typeof OpenBookingListSchema>;
 
 export const BookingAssignSchema = z
-  .object({ spool_id: IdSchema.meta({ description: 'The filament spool (an item of the inventory)' }) })
+  .object({
+    spool_id: IdSchema.meta({ description: 'The filament spool (an item of the inventory)' }),
+    deduct: z
+      .boolean()
+      .default(true)
+      .meta({
+        description:
+          'False: the booking gets its spool and nothing is taken off – for a spool weighed after the print, ' +
+          'whose weighing holds those grams already. Default true',
+      }),
+  })
   .meta({ id: 'BookingAssign' });
 export type BookingAssign = z.infer<typeof BookingAssignSchema>;
 
@@ -97,6 +116,14 @@ export const BookingAssignResultSchema = z
       .number()
       .meta({ description: 'Never below 0: less before than `grams` leaves 0, and the answer says so here' }),
     cost_eur: z.number().nullable(),
+    deducted: z
+      .boolean()
+      .meta({ description: 'False when it was recorded without deducting (`deduct: false`)' }),
   })
   .meta({ id: 'BookingAssignResult' });
+
+export const OpenBookingCountSchema = z
+  .object({ count: z.number().int().min(0).meta({ description: 'Bookings that wait for a spool' }) })
+  .meta({ id: 'OpenBookingCount' });
+export type OpenBookingCount = z.infer<typeof OpenBookingCountSchema>;
 export type BookingAssignResult = z.infer<typeof BookingAssignResultSchema>;

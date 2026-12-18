@@ -346,6 +346,8 @@ async function updateOnce(db: D1Database, id: number, patch: ItemPatch): Promise
   let stockLevel =
     itemType === 'part' ? (patch.stock_level !== undefined ? patch.stock_level : existing.stock_level) : null;
 
+  // A gross weight typed into the form is a weighing: its time is kept (`weighed_at`, see `weighFilament`).
+  let weighed = false;
   if (itemType === 'filament') {
     unit = FILAMENT_UNIT;
     // Weight takes precedence, unless the client sets the quantity explicitly and the gross weight stays the same.
@@ -356,6 +358,8 @@ async function updateOnce(db: D1Database, id: number, patch: ItemPatch): Promise
       numberAttribute(existing.attributes, 'bruttogewicht_g');
     const preferWeight = patch.quantity === undefined || bruttoChanged;
     ({ quantity, attributes } = applyFilamentRules(attributes, quantity, preferWeight));
+    const sentGross = patch.attributes?.bruttogewicht_g;
+    weighed = bruttoChanged && sentGross !== undefined && sentGross !== null;
   }
 
   // Other category: adopt the known spelling or create the category without fields.
@@ -375,7 +379,7 @@ async function updateOnce(db: D1Database, id: number, patch: ItemPatch): Promise
     .prepare(
       `UPDATE items SET item_type = ?, name = ?, category = ?, location_id = ?, quantity = ?, min_quantity = ?,
                         stock_level = ?, unit = ?, price = ?, notes = ?, attributes = ${written.sql},
-                        updated_at = ?
+                        weighed_at = CASE WHEN ? THEN ? ELSE weighed_at END, updated_at = ?
        WHERE id = ? AND ${UNCHANGED_SQL}
        RETURNING id`,
     )
@@ -392,6 +396,8 @@ async function updateOnce(db: D1Database, id: number, patch: ItemPatch): Promise
       patch.notes !== undefined ? patch.notes : existing.notes,
       JSON.stringify(attributes),
       ...written.params,
+      weighed ? 1 : 0,
+      nowIso(),
       nowIso(),
       id,
       ...unchangedParams(seen),
@@ -569,9 +575,10 @@ async function weighOnce(db: D1Database, id: number, bruttogewicht: number): Pro
 
   const written = await db
     .prepare(
-      'UPDATE items SET quantity = ?, attributes = ?, updated_at = ? WHERE id = ? AND attributes = ? RETURNING id',
+      `UPDATE items SET quantity = ?, attributes = ?, weighed_at = ?, updated_at = ?
+       WHERE id = ? AND attributes = ? RETURNING id`,
     )
-    .bind(quantity, JSON.stringify(attributes), nowIso(), id, seen.attributes)
+    .bind(quantity, JSON.stringify(attributes), nowIso(), nowIso(), id, seen.attributes)
     .first();
   return written ? getItem(db, id) : null;
 }

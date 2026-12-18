@@ -39,6 +39,7 @@ export const inventoryKeys = {
   /** The bridge's bookings: per spool, and those without a spool. */
   usage: (id: number) => [...queryKeys.inventory, 'usage', id] as const,
   openBookings: [...queryKeys.inventory, 'bookings', 'open'] as const,
+  openBookingCount: [...queryKeys.inventory, 'bookings', 'open', 'count'] as const,
 };
 
 /** The lists count as fresh for half a minute. */
@@ -461,12 +462,26 @@ export function useOpenBookings(enabled: boolean) {
   });
 }
 
-/** Assigns a booking to a spool afterwards: the spool, its usage and the open bookings are read again. */
+/** How many bookings wait for a spool: the notice in the head of the item list (a count, not the list). */
+export function useOpenBookingCount(enabled: boolean) {
+  return useQuery({
+    queryKey: inventoryKeys.openBookingCount,
+    queryFn: api.openBookingCount,
+    enabled,
+    staleTime: STALE_MS,
+  });
+}
+
+/**
+ * Assigns a booking to a spool afterwards (`deduct: false`: recorded without taking anything off): the spool, its
+ * usage and the open bookings (with their count) are read again.
+ */
 export function useAssignBooking() {
   const qc = useQueryClient();
   return useMutation({
     meta: { errorToast: false },
-    mutationFn: ({ id, spoolId }: { id: string; spoolId: number }) => api.assignBooking(id, spoolId),
+    mutationFn: ({ id, spoolId, deduct }: { id: string; spoolId: number; deduct: boolean }) =>
+      api.assignBooking(id, spoolId, deduct),
     onSettled: (_result, _error, { spoolId }) => {
       void qc.invalidateQueries({ queryKey: inventoryKeys.openBookings });
       void qc.invalidateQueries({ queryKey: inventoryKeys.usage(spoolId) });

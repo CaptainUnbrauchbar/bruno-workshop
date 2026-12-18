@@ -256,6 +256,8 @@ export type BookingAssignment =
       remaining_before_g: number;
       remaining_after_g: number;
       cost_eur: number | null;
+      /** False: recorded on the spool without deducting (`deduct: false`). */
+      deducted: boolean;
     }
   /** No booking with this id. */
   | { result: 'not_found' }
@@ -270,14 +272,16 @@ export type BookingAssignment =
  * rule of a booking that came with its spool – never below 0, the gross weight follows, the request's sums too –
  * with who did it and when. One batch: the row is claimed only while it is still unassigned, and the deduction runs
  * only on a row this batch claimed (`spool_remaining_after` is NULL just between the two), so a second assignment,
- * also at the same moment, deducts nothing.
+ * also at the same moment, deducts nothing. The claim also requires the spool to exist as a filament item, so a
+ * spool deleted between the check and the batch leaves the booking open (`not_a_spool`). `deduct: false` gives the
+ * booking its spool without taking anything off (a spool weighed after the print holds those grams already).
  */
 export async function assignBooking(
   db: D1Database,
   bookingId: string,
   spoolId: number,
   userId: number,
-  now = new Date(),
+  { deduct = true, now = new Date() }: { deduct?: boolean; now?: Date } = {},
 ): Promise<BookingAssignment> {
   const id = bookingId.toLowerCase();
   const booking = await db
@@ -299,16 +303,21 @@ export async function assignBooking(
     null;
   const cost = pricePerKg !== null ? filamentCost(booking.grams, pricePerKg) : null;
 
+  const quantityNow = `(SELECT quantity FROM items WHERE id = ? AND item_type = 'filament')`;
   const statements: D1PreparedStatement[] = [
+    // The claim: still waiting for a spool, and the spool still a filament item. Recorded without deducting, the
+    // weight after is the weight before at once, so nothing below takes the row for one to deduct.
     db
       .prepare(
         `UPDATE bridge_bookings SET
            original_spool_id = spool_id, spool_id = ?, status = 'booked', spool_name = ?, material = ?,
            color_hex = coalesce(?, color_hex), price_per_kg = ?, cost_eur = ?,
-           spool_remaining_before = (SELECT quantity FROM items WHERE id = ? AND item_type = 'filament'),
-           spool_remaining_after = NULL, assigned_by = ?, assigned_at = ?
+           spool_remaining_before = ${quantityNow},
+           spool_remaining_after = CASE WHEN ? THEN NULL ELSE ${quantityNow} END,
+           deducted = ?, assigned_by = ?, assigned_at = ?
          WHERE id = ? AND status IN ('unassigned', 'spool_missing')
-         RETURNING spool_remaining_before`,
+           AND EXISTS (SELECT 1 FROM items WHERE id = ? AND item_type = 'filament')
+         RETURNING spool_remaining_before, spool_remaining_after`,
       )
       .bind(
         spoolId,
@@ -318,45 +327,62 @@ export async function assignBooking(
         pricePerKg,
         cost,
         spoolId,
+        deduct ? 1 : 0,
+        spoolId,
+        deduct ? 1 : 0,
         userId,
         stamp,
         id,
+        spoolId,
       ),
-    // The deduction of `book`, only for the row claimed just now.
-    deductStatement(
-      db,
-      spoolId,
-      booking.grams,
-      tare !== undefined ? { attributes: spool.attributes, tare } : null,
-      stamp,
-      id,
-    ),
-    db
-      .prepare(
-        `UPDATE bridge_bookings SET spool_remaining_after =
-           (SELECT quantity FROM items WHERE id = ? AND item_type = 'filament')
-         WHERE ${CLAIMED}`,
-      )
-      .bind(spoolId, id, spoolId),
   ];
+  if (deduct) {
+    statements.push(
+      // The deduction of `book`, only for the row claimed just now.
+      deductStatement(
+        db,
+        spoolId,
+        booking.grams,
+        tare !== undefined ? { attributes: spool.attributes, tare } : null,
+        stamp,
+        id,
+      ),
+      db
+        .prepare(`UPDATE bridge_bookings SET spool_remaining_after = ${quantityNow} WHERE ${CLAIMED}`)
+        .bind(spoolId, id, spoolId),
+    );
+  }
   if (booking.request_id !== null) statements.push(totalsStatement(db, booking.request_id, stamp));
 
-  const batch = await db.batch<{ spool_remaining_before: number; quantity: number; attributes: string }>(
-    statements,
-  );
-  const before = batch[0]?.results[0]?.spool_remaining_before;
-  const left = batch[1]?.results[0];
-  // Somebody else assigned it between the read and the batch.
-  if (before === undefined || !left) return { result: 'already_booked' };
-  await syncAfterwards(db, spoolId, left);
-  return {
-    result: 'assigned',
+  const batch = await db.batch<{
+    spool_remaining_before: number;
+    spool_remaining_after: number | null;
+    quantity: number;
+    attributes: string;
+  }>(statements);
+  const claimed = batch[0]?.results[0];
+  if (!claimed) {
+    // Somebody assigned it between the read and the batch – or the spool went, and the booking still waits.
+    const now = await db
+      .prepare('SELECT status FROM bridge_bookings WHERE id = ?')
+      .bind(id)
+      .first<{ status: BookingStatus }>();
+    return now?.status === 'booked' ? { result: 'already_booked' } : { result: 'not_a_spool' };
+  }
+  const base = {
+    result: 'assigned' as const,
     spool_id: spoolId,
     grams: booking.grams,
-    remaining_before_g: before,
-    remaining_after_g: left.quantity,
+    remaining_before_g: claimed.spool_remaining_before,
     cost_eur: cost,
   };
+  if (!deduct) {
+    return { ...base, remaining_after_g: claimed.spool_remaining_before, deducted: false };
+  }
+  const left = batch[1]?.results[0];
+  if (!left) return { result: 'already_booked' };
+  await syncAfterwards(db, spoolId, left);
+  return { ...base, remaining_after_g: left.quantity, deducted: true };
 }
 
 /**

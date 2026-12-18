@@ -744,13 +744,21 @@ they need it. Read the section of the area you change; keep it current in the sa
     after, and says that weighings and corrections by hand are not in the list – the inventory keeps no history of
     quantity changes (a follow-up, not built here). Bookings without a spool (`unassigned`, `spool_missing`) are
     listed under `/filament-usage` (`GET …/bookings/open`), reached from a notice in the head of the item list
-    that is there only while such bookings exist. Assigning one afterwards (`assignBooking` in
+    that is there only while such bookings exist; the notice asks only their count (`GET …/bookings/open/count`,
+    the partial index `bridge_bookings_open`), and a spool's list walks `bridge_bookings_spool_time` from the newest
+    and stops at 200. Assigning one afterwards (`assignBooking` in
     `services/bridge/bookings.ts`, `POST …/bookings/{id}/assign`) is one batch with the rules of a booking that
     came with its spool: the row is claimed (`status` from `unassigned`/`spool_missing` to `booked`, the remaining
     weight after still `NULL`), the deduction runs only while that claim holds (`deductStatement` with its
     `claimed` guard), then the remaining weight and the request's sums follow. A second assignment, also one at the
-    same moment, finds no row to claim and deducts nothing (409). Migration 0013 records who assigned it and when
-    and the spool the bridge had named (`assigned_by`, `assigned_at`, `original_spool_id`).
+    same moment, finds no row to claim and deducts nothing (409). The claim also needs the spool to exist as a
+    filament item, so a spool deleted between the check and the batch leaves the booking open (400). A spool
+    weighed after the print (`items.weighed_at`, set by `weigh` and by a gross weight typed into the form) holds
+    the booking's grams already: the dialog says so and offers “Assign without deducting” (`deduct: false`: the
+    booking gets its spool, `deducted` 0, the weight stays) or “Deduct anyway”. Migration 0013 records who assigned
+    it and when, the spool the bridge had named and whether it was deducted (`assigned_by`, `assigned_at`,
+    `original_spool_id`, `deducted`). `items.weighed_at` is not in the inventory export (the `Item` schema): after
+    a restore the dialog knows no weighing until the next one.
   - **Progress** (`PUT /api/bridge/requests/{id}/progress`): one row per request (`bridge_progress`), replaced by
     a conditional upsert: not by an older `captured_at`, and not by a running state after the end of the same
     machine job (a `job_started` of that job id clears the stored end, see “Events”). Stale by `received_at`,
@@ -905,8 +913,8 @@ test/fixtures/          inventory-migrations/: the nine migrations of the former
   bridge owns its jobs; `bridge_bookings(id PK, job_id, request_id, spool_id, grams,
   status 'booked'|'unassigned'|'spool_missing', cause, share, spool_name, material, color_hex, price_per_kg,
   cost_eur, spool_remaining_before, spool_remaining_after, filament_index, ams_id, tray_id, occurred_at,
-  received_at, assigned_by → users SET NULL, assigned_at, original_spool_id (migration 0013: a booking an admin
-  assigned to a spool afterwards))` – without foreign keys to requests and spools, a booking stays when its
+  received_at, assigned_by → users SET NULL, assigned_at, original_spool_id, deducted (migration 0013: a booking an
+  admin assigned to a spool afterwards; `deducted` 0 when it was recorded without deducting))` – without foreign keys to requests and spools, a booking stays when its
   request or spool goes;
   `bridge_progress(request_id PK → jobs CASCADE, job_id, state, percent, layer, total_layers, remaining_minutes,
   expected_end_at, captured_at, received_at)`. None of them is in the export or the backup yet.
@@ -914,7 +922,7 @@ test/fixtures/          inventory-migrations/: the nine migrations of the former
   compartment; `categories(id, name UNIQUE NOCASE, item_type, unit, estimate, fields JSON, summary JSON,
   created_at, updated_at, slicer_preset)` (`slicer_preset` since migration 0011, filament categories only); `items(id, item_type 'part'|'filament', name, category, location_id → locations
   RESTRICT, quantity REAL, min_quantity, unit, image_key, notes, attributes JSON, created_at, updated_at,
-  stock_level, price)`, with partial unique indexes on `json_extract(attributes, '$.nfc_uid')` and
+  stock_level, price, weighed_at)` (`weighed_at` since migration 0013: the last weighing), with partial unique indexes on `json_extract(attributes, '$.nfc_uid')` and
   `'$.bambu_tray_uuid'` (migration 0008). Column order as in the reference migrations
   (`test/fixtures/inventory-migrations/`). A location can only be deleted when it has neither sub-locations nor
   items.
@@ -976,7 +984,8 @@ POST   /api/admin/inventory/items/:id/adjust { delta }     atomic, never < 0
 POST   /api/admin/inventory/items/:id/weigh { bruttogewicht_g }             sets the net weight left
 GET    /api/admin/inventory/items/:id/usage                what prints took from a spool (the bridge's bookings)
 GET    /api/admin/inventory/bookings/open                  bookings that deducted nothing (no spool, a gone one)
-POST   /api/admin/inventory/bookings/:id/assign { spool_id }  deducts it from that spool, once
+GET    /api/admin/inventory/bookings/open/count            how many there are (the notice)
+POST   /api/admin/inventory/bookings/:id/assign { spool_id, deduct? }  deducts it from that spool, once
 PUT/DELETE /api/admin/inventory/items/:id/image            GET /api/admin/inventory/images/:key
 GET/POST /api/admin/inventory/locations                    GET/PATCH/DELETE /api/admin/inventory/locations/:id
 GET/POST /api/admin/inventory/categories                   PATCH/DELETE /api/admin/inventory/categories/:id

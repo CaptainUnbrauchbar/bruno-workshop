@@ -5,7 +5,7 @@ import { ArrowLeft, Search, TriangleAlert } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import type { OpenBooking } from '../../../shared/inventory/usage';
-import { useAssignBooking, useItems, useOpenBookings } from '../../api/inventory/queries';
+import { useAssignBooking, useItems, useOpenBookingCount, useSpoolUsage } from '../../api/inventory/queries';
 import { errorMessage } from '../../api/client';
 import { useT } from '../../i18n';
 import { cn } from '../../lib/cn';
@@ -13,7 +13,14 @@ import { formatDateTime, formatNumber } from '../../lib/format';
 import { isValidHex } from '../../lib/inventory/attributes';
 import { INVENTORY_PATHS } from '../../lib/inventory/routes';
 import { useInventoryAccess } from '../../lib/inventory/useInventoryAccess';
-import { assignedText, bookingFacts, bookingTitle, gramsText, spoolOptions } from '../../lib/inventory/usage';
+import {
+  assignedText,
+  bookingFacts,
+  bookingTitle,
+  gramsText,
+  spoolOptions,
+  weighedAfter,
+} from '../../lib/inventory/usage';
 import { toast } from '../../lib/toast';
 import { BottomSheet } from '../BottomSheet';
 import { ColorSwatch } from './ColorSwatch';
@@ -26,15 +33,99 @@ import { ItemThumb } from './ItemThumb';
 export function OpenBookingsNotice() {
   const t = useT();
   const { canEdit } = useInventoryAccess();
-  const { data } = useOpenBookings(canEdit);
-  if (!data || data.length === 0) return null;
+  // A count, not the list: the notice is asked on every visit of the inventory.
+  const { data: count } = useOpenBookingCount(canEdit);
+  if (!count) return null;
   return (
     <Link to={INVENTORY_PATHS.filamentUsage} className="inline-flex min-h-11 items-center rounded-control">
       <span className="badge bg-warn-soft text-warn">
         <TriangleAlert className="size-3.5 shrink-0" aria-hidden />
-        {t.usage.notice(data.length)}
+        {t.usage.notice(count)}
       </span>
     </Link>
+  );
+}
+
+/**
+ * The confirmation: the grams and the spool. A spool weighed after the print holds those grams already, so then it
+ * says so and offers to assign without deducting – or to deduct anyway. The buttons wait for that answer.
+ */
+function ConfirmStep({
+  booking,
+  spool,
+  pending,
+  onBack,
+  onAssign,
+}: {
+  booking: OpenBooking;
+  spool: { id: number; name: string };
+  pending: boolean;
+  onBack: () => void;
+  onAssign: (deduct: boolean) => void;
+}) {
+  const u = useT().usage;
+  const { data: usage, isPending: checking } = useSpoolUsage(spool.id, true);
+  const grams = gramsText(booking.grams);
+  const weighed = usage ? weighedAfter(usage.weighed_at, booking.occurred_at) : false;
+  const back = (
+    <button type="button" className="btn btn-secondary" onClick={onBack}>
+      <ArrowLeft className="size-4" aria-hidden />
+      {u.back}
+    </button>
+  );
+
+  if (weighed && usage?.weighed_at) {
+    return (
+      <div className="space-y-4">
+        <p className="flex gap-2 text-sm">
+          <TriangleAlert className="mt-0.5 size-4 shrink-0 text-warn" aria-hidden />
+          <span>
+            {u.weighedAfter(
+              spool.name,
+              formatDateTime(usage.weighed_at),
+              formatDateTime(booking.occurred_at),
+              grams,
+            )}
+          </span>
+        </p>
+        <div className="flex flex-col gap-2 sm:flex-row">
+          <button
+            type="button"
+            className="btn btn-primary sm:flex-1"
+            disabled={pending}
+            onClick={() => onAssign(false)}
+          >
+            {u.recordOnly}
+          </button>
+          <button
+            type="button"
+            className="btn btn-secondary sm:flex-1"
+            disabled={pending}
+            onClick={() => onAssign(true)}
+          >
+            {u.deductAnyway}
+          </button>
+        </div>
+        {back}
+      </div>
+    );
+  }
+  return (
+    <div className="space-y-4">
+      <p className="text-sm">{u.confirm(grams, spool.name)}</p>
+      {checking && <p className="muted text-xs">{u.checkingSpool}</p>}
+      <div className="flex gap-2">
+        {back}
+        <button
+          type="button"
+          className="btn btn-primary flex-1"
+          disabled={pending || checking}
+          onClick={() => onAssign(true)}
+        >
+          {u.confirmAction}
+        </button>
+      </div>
+    </div>
   );
 }
 
@@ -54,10 +145,10 @@ function AssignSheet({ booking, onClose }: { booking: OpenBooking | null; onClos
   const options = booking ? spoolOptions(items, booking, query) : [];
   const hasSpools = items.some((item) => item.item_type === 'filament');
 
-  const confirm = () => {
+  const confirm = (deduct: boolean) => {
     if (!booking || !picked) return;
     assign.mutate(
-      { id: booking.id, spoolId: picked.id },
+      { id: booking.id, spoolId: picked.id, deduct },
       {
         onSuccess: (result) => {
           toast.success(assignedText(result, picked.name, t));
@@ -75,23 +166,13 @@ function AssignSheet({ booking, onClose }: { booking: OpenBooking | null; onClos
       title={booking ? u.pickTitle(gramsText(booking.grams)) : ''}
     >
       {picked && booking ? (
-        <div className="space-y-4">
-          <p className="text-sm">{u.confirm(gramsText(booking.grams), picked.name)}</p>
-          <div className="flex gap-2">
-            <button type="button" className="btn btn-secondary" onClick={() => setPicked(null)}>
-              <ArrowLeft className="size-4" aria-hidden />
-              {u.back}
-            </button>
-            <button
-              type="button"
-              className="btn btn-primary flex-1"
-              disabled={assign.isPending}
-              onClick={confirm}
-            >
-              {u.confirmAction}
-            </button>
-          </div>
-        </div>
+        <ConfirmStep
+          booking={booking}
+          spool={picked}
+          pending={assign.isPending}
+          onBack={() => setPicked(null)}
+          onAssign={confirm}
+        />
       ) : (
         <div className="space-y-3">
           <label className="relative block">

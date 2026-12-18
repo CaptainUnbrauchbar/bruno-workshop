@@ -380,9 +380,11 @@ is booked with `adjust` and `{ "delta": -43 }`.
 The printer bridge books what each print used. `GET $INV/items/7/usage` lists those bookings of spool 7 (newest
 first, with request, file, grams and the weight before and after); weighings and corrections by hand are not in
 it. `GET $INV/bookings/open` lists the bookings that deducted nothing because the slot had no spool or the spool
-is gone. Assigning one (`POST $INV/bookings/<id>/assign` with `{ "spool_id": 7 }`) takes its grams off that spool:
-do it only when the person names the spool, and never `adjust` the same grams as well. A 409 means it has its
-spool already.
+is gone (`GET $INV/bookings/open/count` only counts them). Assigning one (`POST $INV/bookings/<id>/assign` with
+`{ "spool_id": 7 }`) takes its grams off that spool: do it only when the person names the spool, and never `adjust`
+the same grams as well. If the spool was weighed after the print (`weighed_at` of its usage later than the
+booking's `occurred_at`), ask first and send `"deduct": false` when the weighing already holds those grams. A 409
+means it has its spool already.
 
 ### What is running low? (shopping list)
 

@@ -9,6 +9,7 @@ import {
   gramsText,
   shortfallBefore,
   spoolOptions,
+  weighedAfter,
 } from '../../../../src/client/lib/inventory/usage';
 import { makeItem } from '../../inventory/fixtures';
 import { DE, EN } from '../messages';
@@ -30,6 +31,7 @@ const spoolBooking = (overrides: Partial<SpoolBooking> = {}): SpoolBooking => ({
   remaining_before_g: 930,
   remaining_after_g: 906.6,
   assigned: null,
+  deducted: true,
   ...overrides,
 });
 
@@ -95,11 +97,47 @@ describe('a spool that ran short', () => {
       remaining_before_g: 165,
       remaining_after_g: 135,
       cost_eur: null,
+      deducted: true,
     };
     expect(assignedText(result, 'PLA Orange', EN)).toBe('30 g taken off “PLA Orange”.');
     expect(assignedText({ ...result, grams: 200, remaining_after_g: 0 }, 'PLA Orange', EN)).toBe(
       '“PLA Orange” had only 165 g left: it is at 0 g now.',
     );
+    // Recorded without deducting: no grams, also when there were fewer left than booked.
+    const recorded = { ...result, grams: 200, remaining_after_g: 165, deducted: false };
+    expect(assignedText(recorded, 'PLA Orange', EN)).toBe('Assigned to “PLA Orange” without deducting.');
+    i18n.use('de', DE);
+    expect(assignedText(recorded, 'PLA Orange', DE)).toBe('„PLA Orange“ zugeordnet, ohne abzuziehen.');
+  });
+
+  it('a spool weighed after the print holds its grams already; one weighed before or never does not', () => {
+    const printed = '2026-12-18T14:03:00Z';
+    expect(weighedAfter('2026-12-18T14:03:01Z', printed)).toBe(true);
+    expect(weighedAfter('2026-12-19T08:00:00Z', printed)).toBe(true);
+    expect(weighedAfter(printed, printed)).toBe(false);
+    expect(weighedAfter('2026-12-18T09:00:00Z', printed)).toBe(false);
+    expect(weighedAfter(null, printed)).toBe(false);
+  });
+
+  it('the confirm step names both times and the grams it would count twice, in both languages', () => {
+    i18n.use('en', EN);
+    expect(EN.usage.weighedAfter('PETG Black', '19-12-2026, 08:00', '18-12-2026, 15:03', '30')).toBe(
+      '“PETG Black” was weighed on 19-12-2026, 08:00, after this print (18-12-2026, 15:03). That weighing ' +
+        'already counts what the print took – deducting the 30 g now would count them twice.',
+    );
+    expect([EN.usage.recordOnly, EN.usage.deductAnyway]).toEqual([
+      'Assign without deducting',
+      'Deduct anyway',
+    ]);
+    i18n.use('de', DE);
+    expect(DE.usage.weighedAfter('PETG Black', '19.12.2026, 08:00', '18.12.2026, 15:03', '30')).toBe(
+      '„PETG Black“ wurde am 19.12.2026, 08:00 gewogen, nach diesem Druck (18.12.2026, 15:03). Diese Wägung ' +
+        'enthält schon, was der Druck verbraucht hat – die 30 g jetzt abzuziehen, würde sie doppelt zählen.',
+    );
+    expect([DE.usage.recordOnly, DE.usage.deductAnyway]).toEqual([
+      'Zuordnen, ohne abzuziehen',
+      'Trotzdem abziehen',
+    ]);
   });
 });
 

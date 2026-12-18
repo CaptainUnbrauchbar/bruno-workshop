@@ -52,15 +52,16 @@ type SpoolBookingRow = PrintRow & {
   spool_remaining_after: number | null;
   assigned_at: string | null;
   assigned_by_name: string | null;
+  deducted: number | null;
 };
 
 /** The bookings deducted from a spool, newest first, with their sum; `null` when the item is no filament spool. */
 export async function spoolUsage(db: D1Database, itemId: number): Promise<SpoolUsage | null> {
   const [item, sums, list] = await Promise.all([
     db
-      .prepare("SELECT id FROM items WHERE id = ? AND item_type = 'filament'")
+      .prepare("SELECT id, weighed_at FROM items WHERE id = ? AND item_type = 'filament'")
       .bind(itemId)
-      .first<{ id: number }>(),
+      .first<{ id: number; weighed_at: string | null }>(),
     db
       .prepare(
         `SELECT count(*) AS count, coalesce(round(sum(grams), 2), 0) AS total_g FROM bridge_bookings
@@ -71,11 +72,11 @@ export async function spoolUsage(db: D1Database, itemId: number): Promise<SpoolU
     db
       .prepare(
         `SELECT ${PRINT_COLUMNS}, b.cost_eur, b.spool_remaining_before, b.spool_remaining_after,
-                b.assigned_at, u.name AS assigned_by_name
+                b.assigned_at, u.name AS assigned_by_name, b.deducted
          FROM bridge_bookings b ${PRINT_JOINS}
          LEFT JOIN users u ON u.id = b.assigned_by
          WHERE b.spool_id = ? AND b.status = 'booked'
-         ORDER BY b.occurred_at DESC, b.received_at DESC, b.id
+         ORDER BY b.occurred_at DESC, b.received_at DESC
          LIMIT ?`,
       )
       .bind(itemId, SPOOL_BOOKINGS_MAX)
@@ -86,14 +87,24 @@ export async function spoolUsage(db: D1Database, itemId: number): Promise<SpoolU
     spool_id: itemId,
     total_g: sums?.total_g ?? 0,
     count: sums?.count ?? 0,
+    weighed_at: item.weighed_at,
     bookings: list.results.map((row): SpoolBooking => ({
       ...printFields(row),
       cost_eur: row.cost_eur,
       remaining_before_g: row.spool_remaining_before,
       remaining_after_g: row.spool_remaining_after,
       assigned: row.assigned_at ? { by: row.assigned_by_name, at: row.assigned_at } : null,
+      deducted: row.deducted !== 0,
     })),
   };
+}
+
+/** How many bookings wait for a spool: what the notice in the head of the item list needs (a partial index). */
+export async function openBookingCount(db: D1Database): Promise<number> {
+  const row = await db
+    .prepare("SELECT count(*) AS count FROM bridge_bookings WHERE status IN ('unassigned', 'spool_missing')")
+    .first<{ count: number }>();
+  return row?.count ?? 0;
 }
 
 /** The bookings that deducted nothing: no spool named, or one that no longer exists. Newest first. */
@@ -103,7 +114,7 @@ export async function openBookings(db: D1Database): Promise<OpenBooking[]> {
       `SELECT ${PRINT_COLUMNS}, b.status, b.spool_id, b.material, b.color_hex, b.filament_index
        FROM bridge_bookings b ${PRINT_JOINS}
        WHERE b.status IN ('unassigned', 'spool_missing')
-       ORDER BY b.occurred_at DESC, b.received_at DESC, b.id`,
+       ORDER BY b.occurred_at DESC, b.received_at DESC`,
     )
     .all<
       PrintRow & {

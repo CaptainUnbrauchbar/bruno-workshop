@@ -1949,6 +1949,14 @@ const usage = {
   back: 'Back',
   assigned: (grams: string, name: string) => `${grams} g taken off “${name}”.`,
   assignedShort: (before: string, name: string) => `“${name}” had only ${before} g left: it is at 0 g now.`,
+  /** The spool was weighed after the print: the weighing holds its grams already. */
+  weighedAfter: (name: string, weighed: string, printed: string, grams: string) =>
+    `“${name}” was weighed on ${weighed}, after this print (${printed}). That weighing already counts what the print took – deducting the ${grams} g now would count them twice.`,
+  checkingSpool: 'Checking when the spool was last weighed …',
+  recordOnly: 'Assign without deducting',
+  deductAnyway: 'Deduct anyway',
+  recorded: (name: string) => `Assigned to “${name}” without deducting.`,
+  notDeducted: 'assigned without deducting: the spool was weighed after the print',
 };
 
 export const en = {

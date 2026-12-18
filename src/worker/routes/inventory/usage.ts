@@ -6,6 +6,7 @@ import { createRoute, z } from '@hono/zod-openapi';
 import {
   BookingAssignResultSchema,
   BookingAssignSchema,
+  OpenBookingCountSchema,
   OpenBookingListSchema,
   SpoolUsageSchema,
 } from '../../../shared/inventory/usage';
@@ -19,7 +20,7 @@ import {
   jsonContent,
 } from '../../lib/openapi';
 import { assignBooking } from '../../services/bridge/bookings';
-import { openBookings, spoolUsage } from '../../services/inventory/usage';
+import { openBookingCount, openBookings, spoolUsage } from '../../services/inventory/usage';
 
 const tags = ['Inventory: Filament usage'];
 const app = createRouter();
@@ -63,6 +64,18 @@ app.openapi(
   async (c) => c.json({ bookings: await openBookings(c.env.DB) }, 200),
 );
 
+app.openapi(
+  createRoute({
+    method: 'get',
+    path: '/api/admin/inventory/bookings/open/count',
+    tags,
+    summary: 'How many bookings wait for a spool',
+    description: 'The count of `GET /api/admin/inventory/bookings/open`, for a notice that must stay cheap.',
+    responses: { 200: jsonContent(OpenBookingCountSchema, 'The count'), 403: forbiddenResponse },
+  }),
+  async (c) => c.json({ count: await openBookingCount(c.env.DB) }, 200),
+);
+
 const BookingParamSchema = z.object({
   id: z
     .string()
@@ -80,8 +93,10 @@ app.openapi(
     description:
       'For a booking without a spool: it is deducted from this spool once, by the rule of a booking that came ' +
       'with its spool – never below 0 (`remaining_after_g` is then 0 and `remaining_before_g` less than `grams`), ' +
-      'the gross weight and the sums of the request follow – and it records who assigned it. A booking that has ' +
-      'its spool already is a 409: nothing is deducted twice.',
+      'the gross weight and the sums of the request follow – and it records who assigned it. `deduct: false` ' +
+      'records it on the spool without taking anything off (the spool was weighed after the print). A booking ' +
+      'that has its spool already is a 409: nothing is deducted twice. A spool that is gone, also one deleted at ' +
+      'the same moment, is a 400 and leaves the booking open.',
     request: { params: BookingParamSchema, body: jsonBody(BookingAssignSchema) },
     responses: {
       200: jsonContent(BookingAssignResultSchema, 'Deducted'),
@@ -93,8 +108,8 @@ app.openapi(
   }),
   async (c) => {
     const { id } = c.req.valid('param');
-    const { spool_id: spoolId } = c.req.valid('json');
-    const outcome = await assignBooking(c.env.DB, id, spoolId, c.get('user').id);
+    const { spool_id: spoolId, deduct } = c.req.valid('json');
+    const outcome = await assignBooking(c.env.DB, id, spoolId, c.get('user').id, { deduct });
     switch (outcome.result) {
       case 'not_found':
         throw notFound((m) => m.inventory.bookingNotFound);
@@ -113,6 +128,7 @@ app.openapi(
             remaining_before_g: outcome.remaining_before_g,
             remaining_after_g: outcome.remaining_after_g,
             cost_eur: outcome.cost_eur,
+            deducted: outcome.deducted,
           },
           200,
         );

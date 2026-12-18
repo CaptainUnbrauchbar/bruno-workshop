@@ -16,7 +16,12 @@ import type {
   LocationCreate,
   LocationPatch,
 } from '../../../shared/inventory/schemas';
-import type { BookingAssignResult, OpenBookingList, SpoolUsage } from '../../../shared/inventory/usage';
+import type {
+  BookingAssignResult,
+  OpenBookingCount,
+  OpenBookingList,
+  SpoolUsage,
+} from '../../../shared/inventory/usage';
 import { request } from '../client';
 
 const BASE = '/api/admin/inventory';
@@ -54,10 +59,11 @@ export const inventoryApi = {
 
   spoolUsage: (id: number) => request<SpoolUsage>(`${BASE}/items/${id}/usage`),
   openBookings: () => request<OpenBookingList>(`${BASE}/bookings/open`).then((r) => r.bookings),
-  assignBooking: (id: string, spoolId: number) =>
+  openBookingCount: () => request<OpenBookingCount>(`${BASE}/bookings/open/count`).then((r) => r.count),
+  assignBooking: (id: string, spoolId: number, deduct: boolean) =>
     request<BookingAssignResult>(`${BASE}/bookings/${encodeURIComponent(id)}/assign`, {
       method: 'POST',
-      body: { spool_id: spoolId },
+      body: { spool_id: spoolId, deduct },
     }),
   /**
    * Import of an export file (the parsed JSON as it is; the worker validates it). Replaces locations, categories

@@ -4,8 +4,15 @@
 // 395 g), #1 a part; request #1 (Max) prints, #2 (Lea) waits.
 import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
-import type { BookingAssignResult, OpenBookingList, SpoolUsage } from '../../../src/shared/inventory/usage';
+import type {
+  BookingAssignResult,
+  OpenBookingCount,
+  OpenBookingList,
+  SpoolUsage,
+} from '../../../src/shared/inventory/usage';
 import type { ErrorResponse } from '../../../src/shared/schemas';
+import { assignBooking } from '../../../src/worker/services/bridge/bookings';
+import { openBookingCount, spoolUsage } from '../../../src/worker/services/inventory/usage';
 import { booking, bridgeToken, jobEvent, sendBookings, sendEvents, spool } from '../bridge/helpers';
 import { call, json, loginAs } from '../helpers';
 
@@ -23,12 +30,65 @@ async function open(): Promise<OpenBookingList['bookings']> {
   return (await json<OpenBookingList>(res)).bookings;
 }
 
-async function assign(id: string, spoolId: number, who: 'admin' | 'max' = 'admin'): Promise<Response> {
+async function assign(
+  id: string,
+  spoolId: number,
+  who: 'admin' | 'max' = 'admin',
+  more: { deduct?: boolean } = {},
+): Promise<Response> {
   return call(`/api/admin/inventory/bookings/${id}/assign`, {
     method: 'POST',
     cookie: await loginAs(who),
-    body: { spool_id: spoolId },
+    body: { spool_id: spoolId, ...more },
   });
+}
+
+async function openCount(who: 'admin' | 'lea' = 'admin'): Promise<Response> {
+  return call('/api/admin/inventory/bookings/open/count', { cookie: await loginAs(who) });
+}
+
+/**
+ * The database, counting the rows its statements read (D1's `rows_read`): `first()` and `all()` go through `all()`
+ * so that the count is there; `batch` passes as it is, with `before` run first (a write between check and batch).
+ */
+function countingDb(before?: () => Promise<unknown>): { db: D1Database; rowsRead: () => number } {
+  let read = 0;
+  const db = new Proxy(env.DB, {
+    get(target, key) {
+      if (key === 'batch') {
+        return async (statements: D1PreparedStatement[]) => {
+          await before?.();
+          return target.batch(statements);
+        };
+      }
+      if (key !== 'prepare') return Reflect.get(target, key, target) as unknown;
+      return (sql: string) => {
+        const wrap = (statement: D1PreparedStatement): D1PreparedStatement =>
+          new Proxy(statement, {
+            get(inner, name) {
+              if (name === 'bind') return (...values: unknown[]) => wrap(inner.bind(...values));
+              if (name === 'all') {
+                return async () => {
+                  const result = await inner.all();
+                  read += result.meta.rows_read ?? 0;
+                  return result;
+                };
+              }
+              if (name === 'first') {
+                return async () => {
+                  const result = await inner.all();
+                  read += result.meta.rows_read ?? 0;
+                  return result.results[0] ?? null;
+                };
+              }
+              return Reflect.get(inner, name, inner) as unknown;
+            },
+          });
+        return wrap(target.prepare(sql));
+      };
+    },
+  });
+  return { db, rowsRead: () => read };
 }
 
 describe('the usage of a spool', () => {
@@ -77,6 +137,7 @@ describe('the usage of a spool', () => {
       spool_id: PLA,
       total_g: 0,
       count: 0,
+      weighed_at: null,
       bookings: [],
     });
     expect((await usage(PART)).status).toBe(404);
@@ -149,6 +210,7 @@ describe('assigning a booking afterwards', () => {
       remaining_before_g: 930,
       remaining_after_g: 900,
       cost_eur: 0.69,
+      deducted: true,
     });
     expect(await spool(PETG)).toEqual({ quantity: 900, bruttogewicht_g: 1150 });
     expect(await open()).toEqual([]);
@@ -157,7 +219,12 @@ describe('assigning a booking afterwards', () => {
     ).first();
     expect(request).toEqual({ filament_used_g: 30, filament_cost_eur: 0.69, filament_deducted: 1 });
     const listed = (await json<SpoolUsage>(await usage(PETG))).bookings[0];
-    expect(listed).toMatchObject({ id: sent.id, assigned: { by: 'Admin' }, remaining_after_g: 900 });
+    expect(listed).toMatchObject({
+      id: sent.id,
+      assigned: { by: 'Admin' },
+      remaining_after_g: 900,
+      deducted: true,
+    });
 
     // A second time: refused, nothing deducted again – also onto another spool.
     const again = await assign(sent.id, PETG);
@@ -217,5 +284,128 @@ describe('assigning a booking afterwards', () => {
     expect((await spool(PETG))?.quantity).toBe(925);
     expect((await spool(PLA))?.quantity).toBe(165);
     expect((await open()).map((b) => b.id)).toEqual([sent.id]);
+  });
+});
+
+describe('review of the assignment (pull request 86)', () => {
+  it('a spool deleted between the check and the batch leaves the booking open and deducts nothing', async () => {
+    const token = await bridgeToken();
+    const sent = booking({ request_id: 2, spool_id: null, grams: 12 });
+    await sendBookings(token, [sent]);
+    const { db } = countingDb(() => env.DB.prepare('DELETE FROM items WHERE id = ?').bind(PLA).run());
+
+    expect(await assignBooking(db, sent.id, PLA, 1)).toEqual({ result: 'not_a_spool' });
+    expect((await open()).map((b) => b.id)).toEqual([sent.id]);
+    const row = await env.DB.prepare('SELECT status, spool_id, assigned_by FROM bridge_bookings WHERE id = ?')
+      .bind(sent.id)
+      .first();
+    expect(row).toEqual({ status: 'unassigned', spool_id: null, assigned_by: null });
+    const request = await env.DB.prepare('SELECT filament_deducted FROM jobs WHERE id = 2').first();
+    expect(request).toEqual({ filament_deducted: 0 });
+    // It can go to a spool that is there.
+    expect((await assign(sent.id, PETG)).status).toBe(200);
+    expect((await spool(PETG))?.quantity).toBe(918);
+  });
+
+  it('assigned without deducting: it gets its spool, the weight stays, the usage says so', async () => {
+    const token = await bridgeToken();
+    const sent = booking({ request_id: 2, spool_id: null, grams: 30 });
+    await sendBookings(token, [sent]);
+
+    const res = await assign(sent.id, PETG, 'admin', { deduct: false });
+    expect(res.status).toBe(200);
+    expect(await json<BookingAssignResult>(res)).toMatchObject({
+      grams: 30,
+      remaining_before_g: 930,
+      remaining_after_g: 930,
+      deducted: false,
+    });
+    expect(await spool(PETG)).toEqual({ quantity: 930, bruttogewicht_g: 1180 });
+    expect(await open()).toEqual([]);
+    const listed = await json<SpoolUsage>(await usage(PETG));
+    expect(listed).toMatchObject({ count: 1, total_g: 30 });
+    expect(listed.bookings[0]).toMatchObject({ id: sent.id, deducted: false, assigned: { by: 'Admin' } });
+    // Once only, as with a deduction.
+    expect((await assign(sent.id, PETG)).status).toBe(409);
+    expect((await spool(PETG))?.quantity).toBe(930);
+  });
+
+  it('the usage says when the spool was last weighed: by weigh, or a gross weight typed into its form', async () => {
+    const cookie = await loginAs('admin');
+    const weighedAt = async () => (await json<SpoolUsage>(await usage(PETG))).weighed_at;
+    expect(await weighedAt()).toBeNull();
+
+    await call(`/api/admin/inventory/items/${PETG}/weigh`, {
+      method: 'POST',
+      cookie,
+      body: { bruttogewicht_g: 1100 },
+    });
+    const weighed = await weighedAt();
+    expect(weighed).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/);
+
+    // A booking or a save without a new gross weight is no weighing.
+    await env.DB.prepare('UPDATE items SET weighed_at = ? WHERE id = ?')
+      .bind('2026-12-01T10:00:00Z', PETG)
+      .run();
+    await call(`/api/admin/inventory/items/${PETG}`, { method: 'PATCH', cookie, body: { notes: 'Dry box' } });
+    await call(`/api/admin/inventory/items/${PETG}/adjust`, { method: 'POST', cookie, body: { delta: -5 } });
+    expect(await weighedAt()).toBe('2026-12-01T10:00:00Z');
+
+    const item = await json<{ attributes: Record<string, unknown> }>(
+      await call(`/api/admin/inventory/items/${PETG}`, { cookie }),
+    );
+    await call(`/api/admin/inventory/items/${PETG}`, {
+      method: 'PATCH',
+      cookie,
+      body: { attributes: { ...item.attributes, bruttogewicht_g: 1000 } },
+    });
+    expect(await weighedAt()).not.toBe('2026-12-01T10:00:00Z');
+  });
+});
+
+describe('the notice’s count', () => {
+  it('counts what waits for a spool, for admins only', async () => {
+    expect(await json<OpenBookingCount>(await openCount())).toEqual({ count: 0 });
+    const token = await bridgeToken();
+    await sendBookings(token, [
+      booking({ request_id: null, spool_id: null, grams: 4 }),
+      booking({ request_id: null, spool_id: 31, grams: 5 }),
+      booking({ request_id: null, spool_id: PETG, grams: 6 }),
+    ]);
+    expect(await json<OpenBookingCount>(await openCount())).toEqual({ count: 2 });
+    expect((await openCount('lea')).status).toBe(403);
+  });
+
+  it('reads only the open bookings, and the usage of a spool reads its newest ones, however many there are', async () => {
+    // 2,000 bookings: 1,600 on spool 7, 400 waiting for a spool.
+    const rows = Array.from({ length: 2000 }, (_, i) => ({
+      id: `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`,
+      spool: i < 1600 ? PETG : null,
+      status: i < 1600 ? 'booked' : 'unassigned',
+      at: new Date(Date.parse('2026-12-01T00:00:00Z') + i * 60_000).toISOString().replace('.000Z', 'Z'),
+    }));
+    for (let start = 0; start < rows.length; start += 400) {
+      await env.DB.prepare(
+        `INSERT INTO bridge_bookings (id, job_id, request_id, spool_id, grams, status, cause, occurred_at, received_at)
+         SELECT json_extract(value, '$.id'), 41, NULL, json_extract(value, '$.spool'), 1.5,
+                json_extract(value, '$.status'), 'completed', json_extract(value, '$.at'), json_extract(value, '$.at')
+         FROM json_each(?)`,
+      )
+        .bind(JSON.stringify(rows.slice(start, start + 400)))
+        .run();
+    }
+    const counting = countingDb();
+    expect(await openBookingCount(counting.db)).toBe(400);
+    // The partial index holds the 400 open ones only.
+    expect(counting.rowsRead()).toBeLessThanOrEqual(401);
+
+    const listing = countingDb();
+    const used = await spoolUsage(listing.db, PETG);
+    expect(used).toMatchObject({ count: 1600, total_g: 2400 });
+    expect(used?.bookings).toHaveLength(200);
+    expect(used?.bookings[0]?.occurred_at).toBe(rows[1599]?.at);
+    // The sum needs every booking of the spool (1,600); the list walks the index from the newest and stops at 200
+    // (before the index by spool and print time: 4,805 rows).
+    expect(listing.rowsRead()).toBeLessThan(1900);
   });
 });
