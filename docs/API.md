@@ -298,17 +298,22 @@ else gets 403, without sign-in 401.
 #### Spool fields (filament)
 
 Every filament has three fields of its own, stored in `attributes` like the others (the scanning and the writing
-of tags happen at the bridge's touch panel; the app only keeps the values):
+of tags happen at the bridge's touch panel; the bridge writes the three when it links a spool, the app keeps the
+values):
 
 | Key | Meaning | Stored form |
 | --- | --- | --- |
 | `nfc_uid` | UID of the spool's NFC tag (an NTAG sticker, or a tag of a Bambu spool) | Upper-case hex without spaces, colons and dashes; 4, 7 or 10 bytes (8, 14 or 20 hex digits): `04:a1:b2:c3:d4:e5:f6` → `04A1B2C3D4E5F6` |
 | `bambu_tray_uuid` | Spool ID of an original Bambu spool as the AMS reports it (`tray_uuid`) | 32 hex digits, upper case (spaces, colons, dashes removed), not all zeros |
-| `tray_info_idx` | Bambu filament ID (`ams_filament_setting`), set by hand | Trimmed, case kept, 2–16 letters or digits, e.g. `GFL99`, `GFA00` |
+| `tray_info_idx` | Bambu filament ID (`ams_filament_setting`), set by hand or by the bridge | Trimmed, case kept, 2–16 letters or digits, e.g. `GFL99`, `GFA00` |
 
 - The server writes the stored form on `POST`, `PATCH` and import; an empty value removes the key, an invalid one
   is 400 with `details` (`path: "attributes.nfc_uid"`). Parts cannot carry the three keys (400), and a category
   cannot list them as fields.
+- **`PATCH` merges them:** a spool field the `attributes` of a `PATCH` leave out keeps its stored value; `null` or
+  an empty text removes it; any other value replaces it. So a client that read the item before the bridge linked
+  a tag does not wipe the tag with its next save. An item becomes a part only when its spool fields are removed
+  in the same `PATCH` (`"nfc_uid": null`), otherwise 400.
 - **Unique:** no two items share an `nfc_uid`, nor a `bambu_tray_uuid`. Otherwise 409 `conflict`, naming the item
   that holds the value, with `details` for the field:
 
@@ -331,6 +336,20 @@ value or none or both parameters.
 ```bash
 curl "${H[@]}" "$I/items/lookup?nfc_uid=04:A1:B2:C3:D4:E5:F6"
 curl "${H[@]}" "$I/items/lookup?bambu_tray_uuid=A1B2C3D4E5F60718293A4B5C6D7E8F90"
+```
+
+#### `PATCH /api/admin/inventory/items/:id/spool-fields` – link a tag
+
+For the bridge when it links a tag or a Bambu spool: changes only the spool fields sent (`nfc_uid`,
+`bambu_tray_uuid`, `tray_info_idx`) and no other attribute, in one statement, so an edit, `adjust` or `weigh` at
+the same moment keeps its values (unlike a `PATCH` of the whole item, which has to send all attributes). `null` or
+`""` removes a field; a field not sent stays. The same rules as on a `PATCH` of the item: normalised, filament only
+(400), unique (409 naming the holder, `details` path `attributes.nfc_uid`). 200 with the `Item`, 404 for an
+unknown ID.
+
+```bash
+curl "${H[@]}" -X PATCH -H "$J" "$I/items/7/spool-fields" -d '{ "nfc_uid": "04:A1:B2:C3:D4:E5:F6" }'
+curl "${H[@]}" -X PATCH -H "$J" "$I/items/7/spool-fields" -d '{ "nfc_uid": null }'   # remove the tag
 ```
 
 #### `GET /api/admin/inventory/items` – list and search
@@ -406,12 +425,17 @@ curl "${H[@]}" -H "$J" "$I/items" -d '{
 
 #### `PATCH /api/admin/inventory/items/:id` – edit
 
-Only the fields sent change. **`attributes` is replaced as a whole**, so always send the complete object
-(including the spool fields: an `nfc_uid` left out is removed). `null`
+Only the fields sent change. **`attributes` is replaced as a whole**, so always send the complete object; a key
+left out (or `null`) is removed. The exception are the spool fields `nfc_uid`, `bambu_tray_uuid` and
+`tray_info_idx`: left out, they keep their stored value; `null` or `""` removes one (see the spool fields). `null`
 deletes `location_id`, `min_quantity`, `price` or `notes`.
 
 ```bash
 curl "${H[@]}" -X PATCH -H "$J" "$I/items/1" -d '{ "min_quantity": 100, "notes": "Compartment B2" }'
+# A new colour for spool 7; its nfc_uid and the other spool fields stay as they are
+# (with "nfc_uid": null in the same object the tag would be removed)
+curl "${H[@]}" -X PATCH -H "$J" "$I/items/7" -d '{ "attributes": { "material": "PETG", "farbe_name": "Blue",
+  "farbe_hex": "#1E40AF", "nenngewicht_g": 1000, "leergewicht_g": 250, "bruttogewicht_g": 1180 } }'
 ```
 
 Estimated stock: set the level, or go back to counting (for filament `stock_level` is ignored and stays `null`):

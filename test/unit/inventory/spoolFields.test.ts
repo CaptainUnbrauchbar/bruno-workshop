@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_FILAMENT_IDS,
+  changedSpoolFields,
   defaultFilamentId,
   effectiveFilamentId,
+  mergeAttributesPatch,
   normalizeFilamentId,
   normalizeNfcUid,
   normalizeSpoolFields,
@@ -134,6 +136,68 @@ describe('normalizeSpoolFields', () => {
     expect(normalizeSpoolFields('part', { nfc_uid: '04A1B2C3D4E5F6', tray_info_idx: '' })).toEqual({
       attributes: { nfc_uid: '04A1B2C3D4E5F6' },
       issues: [{ key: 'nfc_uid', code: 'filament_only' }],
+    });
+  });
+});
+
+describe('mergeAttributesPatch', () => {
+  const stored = {
+    material: 'PLA',
+    farbe_name: 'Weiß',
+    nfc_uid: '04A1B2C3D4E5F6',
+    bambu_tray_uuid: TRAY_UUID,
+    tray_info_idx: 'GFA00',
+  };
+
+  it('replaces the other attributes as a whole but keeps spool fields that are left out', () => {
+    const { attributes, kept } = mergeAttributesPatch(stored, { material: 'PETG' });
+    expect(attributes).toEqual({
+      material: 'PETG',
+      nfc_uid: '04A1B2C3D4E5F6',
+      bambu_tray_uuid: TRAY_UUID,
+      tray_info_idx: 'GFA00',
+    });
+    expect(kept).toEqual(['nfc_uid', 'bambu_tray_uuid', 'tray_info_idx']);
+  });
+
+  it('a spool field that is sent wins; null removes any key; an empty text stays for the normaliser', () => {
+    const { attributes, kept } = mergeAttributesPatch(stored, {
+      material: 'PLA',
+      farbe_name: null,
+      nfc_uid: '04:11:22:33:44:55:66',
+      bambu_tray_uuid: null,
+      tray_info_idx: '',
+    });
+    expect(attributes).toEqual({ material: 'PLA', nfc_uid: '04:11:22:33:44:55:66', tray_info_idx: '' });
+    expect(kept).toEqual([]);
+    expect(normalizeSpoolFields('filament', attributes).attributes).toEqual({
+      material: 'PLA',
+      nfc_uid: '04112233445566',
+    });
+  });
+
+  it('a spool field the stored item lacks stays absent', () => {
+    expect(mergeAttributesPatch({ material: 'PLA' }, { material: 'PLA' }).attributes).toEqual({
+      material: 'PLA',
+    });
+  });
+});
+
+describe('changedSpoolFields', () => {
+  const stored = { material: 'PLA', nfc_uid: '04A1B2C3D4E5F6', tray_info_idx: 'GFA00' };
+
+  it('leaves out unchanged spool fields and keeps the other attributes', () => {
+    expect(changedSpoolFields(stored, { ...stored, material: 'PETG' })).toEqual({ material: 'PETG' });
+  });
+
+  it('sends a changed value, and a removed one as null', () => {
+    expect(
+      changedSpoolFields(stored, { material: 'PLA', nfc_uid: '04112233445566', bambu_tray_uuid: TRAY_UUID }),
+    ).toEqual({
+      material: 'PLA',
+      nfc_uid: '04112233445566',
+      bambu_tray_uuid: TRAY_UUID,
+      tray_info_idx: null,
     });
   });
 });

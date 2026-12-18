@@ -4,12 +4,16 @@
 // nfc_uid          UID of the spool's own NFC tag (an NTAG sticker on a third-party spool, or one of the two tags
 //                  of an original Bambu spool). Unique across all items.
 // bambu_tray_uuid  Spool ID of an original Bambu spool as the AMS reports it (`tray_uuid`). Unique across all items.
-// tray_info_idx    Bambu filament ID (`GFL99` = generic PLA). Stored only when a person sets it; otherwise the item's
+// tray_info_idx    Bambu filament ID (`GFL99` = generic PLA). Stored only when someone sets it; otherwise the item's
 //                  `filament_id` is derived from the material (`effectiveFilamentId`).
 //
 // The app neither reads nor writes tags: scanning and writing happen at the bridge's touch panel.
+//
+// The bridge writes all three when a tag or a Bambu spool is linked at the touch panel, so a PATCH treats them apart
+// from the other attributes (`mergeAttributesPatch`): left out, a spool field keeps its stored value. An edit form
+// opened before the link thus cannot wipe what the bridge wrote in the meantime.
 
-import type { Attributes, ItemType } from './schemas';
+import type { Attributes, AttributesPatch, ItemType } from './schemas';
 
 export const NFC_UID_KEY = 'nfc_uid';
 export const BAMBU_TRAY_UUID_KEY = 'bambu_tray_uuid';
@@ -101,6 +105,44 @@ export function defaultFilamentId(material: unknown): string | null {
 export function effectiveFilamentId(itemType: ItemType, attributes: Attributes): string | null {
   if (itemType !== 'filament') return null;
   return normalizeFilamentId(attributes[FILAMENT_ID_KEY]) ?? defaultFilamentId(attributes.material);
+}
+
+/**
+ * The attributes after a PATCH: `sent` replaces `stored` as a whole, except the spool fields. A spool field `sent`
+ * leaves out keeps its stored value; `null` removes a key (an empty text removes a spool field too, in
+ * `normalizeSpoolFields`). `kept` names the spool fields taken from `stored`, so that the write can take them from
+ * the row itself.
+ */
+export function mergeAttributesPatch(
+  stored: Attributes,
+  sent: AttributesPatch,
+): { attributes: Attributes; kept: string[] } {
+  const attributes: Attributes = {};
+  for (const [key, value] of Object.entries(sent)) {
+    if (value !== null) attributes[key] = value;
+  }
+  const kept: string[] = [];
+  for (const key of FILAMENT_SPOOL_KEYS) {
+    if (key in sent) continue;
+    kept.push(key);
+    const value = stored[key];
+    if (value !== undefined) attributes[key] = value;
+  }
+  return { attributes, kept };
+}
+
+/**
+ * The spool fields of `next` as a PATCH sends them after an edit of `stored`: only those that changed, a removed one
+ * as `null`. The other attributes come back as they are.
+ */
+export function changedSpoolFields(stored: Attributes, next: Attributes): AttributesPatch {
+  const result: AttributesPatch = { ...next };
+  for (const key of FILAMENT_SPOOL_KEYS) {
+    const value = next[key];
+    if (value === stored[key]) delete result[key];
+    else if (value === undefined) result[key] = null;
+  }
+  return result;
 }
 
 export type SpoolFieldIssueCode = 'invalid' | 'filament_only';
