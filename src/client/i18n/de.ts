@@ -410,7 +410,6 @@ const printer = {
   doorClosed: 'Tür zu',
   controlsLater: 'Pausieren, Abbrechen und Tempo folgen, sobald die Bridge sie anbietet.',
   camera: 'Kamera',
-  cameraLater: 'Das Kamerabild kommt später – die Bridge bietet es noch nicht an.',
   ams: 'AMS',
   amsUnit: (letter: string) => `AMS ${letter}`,
   noAms: 'Kein AMS gemeldet.',
@@ -481,6 +480,43 @@ const printer = {
     ignored: 'Warnung ignoriert – der Druck läuft weiter.',
   },
 } satisfies UiMessages['printer'];
+
+const printerCamera = {
+  state: {
+    checking: 'verbindet',
+    connecting: 'verbindet',
+    live: 'live',
+    off: 'aus',
+    refused: 'abgelehnt',
+    unsupported: 'nicht unterstützt',
+    away: 'nicht erreichbar',
+    busy: 'voll',
+    unreachable: 'offline',
+    failed: 'unterbrochen',
+  },
+  title: {
+    off: 'Keine Kamera an der Bridge',
+    refused: 'Die Bridge hat den Token abgelehnt',
+    unsupported: 'Dieser Browser kann die Kamera nicht abspielen',
+    away: 'Die Kamera antwortet nicht',
+    busy: 'Zu viele Zuschauer',
+    unreachable: 'Die Bridge antwortet nicht',
+    failed: 'Das Bild ist abgerissen',
+  },
+  hint: {
+    off: 'Sie erscheint hier, sobald go2rtc auf dem Server eingerichtet ist.',
+    refused: 'Prüf den Token in den Bridge-Einstellungen.',
+    unsupported: 'Er braucht WebRTC oder Media Source Extensions.',
+    away: 'Drucker an, LAN-only-Liveview an? Versucht es von selbst wieder.',
+    busy: 'Die Bridge lässt vier Zuschauer gleichzeitig zu. Versucht es von selbst wieder.',
+    unreachable: 'Das Bild kommt mit der Bridge zurück.',
+    failed: 'Versucht es von selbst wieder.',
+  },
+  retry: 'Jetzt versuchen',
+  fullscreen: 'Vollbild',
+  exitFullscreen: 'Vollbild beenden',
+  label: 'Livebild des Druckers',
+} satisfies UiMessages['printerCamera'];
 
 const bridgeQueue = {
   title: 'Druckwarteschlange',
@@ -1748,6 +1784,7 @@ export const de = {
   tokens,
   bridge,
   printer,
+  printerCamera,
   bridgeQueue,
   slots,
   maintenance,

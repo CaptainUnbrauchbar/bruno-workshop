@@ -61,6 +61,14 @@ export const LiveTicketSchema = z.object({
 });
 export type LiveTicket = z.infer<typeof LiveTicketSchema>;
 
+/**
+ * `GET /api/camera` (tokens admin, panel and slicer): whether the bridge offers the printer's camera through its
+ * relay `GET /api/camera/live`. Says what is set up, not whether a picture comes through right now. The ticket of
+ * the camera's WebSocket (`POST /api/camera/live/ticket`, 503 without a camera) has the shape of `LiveTicket`.
+ */
+export const BridgeCameraStatusSchema = z.object({ available: z.boolean() });
+export type BridgeCameraStatus = z.infer<typeof BridgeCameraStatusSchema>;
+
 // --- The printer snapshot (`GET /api/printer`, tokens admin and panel) ---
 //
 // What the bridge knows about the printer right now. Every value the bridge does not know is `null` – the app shows

@@ -1,0 +1,219 @@
+// The printer's camera for admins (AP-15): go2rtc's player on the bridge's camera relay, 1080p as the camera sends
+// it. It plays only while it is on the screen and the page is visible, and closes its connection at once when the
+// view or sheet closes, the page is hidden or the bridge stops answering (the printer usually allows one camera
+// connection; go2rtc fans it out, the bridge lets 4 viewers in). The connection logic is lib/printerCamera.ts; the
+// player, loaded only when the bridge has a camera, is ./cameraPlayer.ts.
+//
+// The frame (docs/DESIGN.md, “Camera frame”): 16:9 on a dark ground in both modes, the state at the top left on an
+// opaque dark chip – `[live]` in light red – and full screen at the bottom right. In the printer view it is a card
+// on the desktop and the full width on top on the phone; without a camera it is one line in a card at the end. In
+// the plate confirmation it is the frame alone, and nothing without a camera.
+
+import { useQueryClient } from '@tanstack/react-query';
+import { LoaderCircle, Maximize, Minimize } from 'lucide-react';
+import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore, type RefObject } from 'react';
+import { bridgeApi } from '../../api/bridge';
+import { bridgeKeys, useDocumentVisible } from '../../api/bridgeQueries';
+import { useT } from '../../i18n';
+import type { BridgeSettings } from '../../lib/bridge';
+import { cn } from '../../lib/cn';
+import {
+  canPlayCamera,
+  canRetryCamera,
+  isBridgeAway,
+  startPrinterCamera,
+  type CameraPhase,
+  type CameraState,
+  type PrinterCamera as CameraControl,
+} from '../../lib/printerCamera';
+
+const INITIAL: CameraState = { phase: 'checking', retryAt: null };
+
+/**
+ * The printer snapshot's query of the printer view, only read: its error says whether the bridge answers. Read from
+ * the cache rather than through a second observer, which would poll the bridge as well.
+ */
+function usePrinterQuery(revision: number): { error: unknown; fetching: boolean } {
+  const queryClient = useQueryClient();
+  const subscribe = useCallback(
+    (listener: () => void) => queryClient.getQueryCache().subscribe(listener),
+    [queryClient],
+  );
+  const error = useSyncExternalStore(
+    subscribe,
+    () => queryClient.getQueryState(bridgeKeys.printer(revision))?.error ?? null,
+  );
+  const fetching = useSyncExternalStore(
+    subscribe,
+    () => queryClient.getQueryState(bridgeKeys.printer(revision))?.fetchStatus === 'fetching',
+  );
+  return { error, fetching };
+}
+
+/** The phases that show a line of text in the frame instead of a picture or the spinner. */
+type MessagePhase = Exclude<CameraPhase, 'checking' | 'connecting' | 'live'>;
+const isMessagePhase = (phase: CameraPhase): phase is MessagePhase =>
+  phase !== 'checking' && phase !== 'connecting' && phase !== 'live';
+
+function useFullscreen(frame: RefObject<HTMLDivElement | null>) {
+  const [full, setFull] = useState(false);
+  useEffect(() => {
+    const update = () =>
+      setFull(document.fullscreenElement !== null && document.fullscreenElement === frame.current);
+    document.addEventListener('fullscreenchange', update);
+    return () => document.removeEventListener('fullscreenchange', update);
+  }, [frame]);
+  const toggle = () => {
+    if (full) void document.exitFullscreen().catch(() => undefined);
+    else void frame.current?.requestFullscreen().catch(() => undefined);
+  };
+  // iOS on the iPhone has no full screen for elements.
+  return { full, toggle, available: typeof document !== 'undefined' && document.fullscreenEnabled === true };
+}
+
+interface PrinterCameraProps {
+  settings: BridgeSettings;
+  revision: number;
+  /** `view`: the printer view (a card on the desktop, the full width on top on the phone). `sheet`: the frame
+   * alone, for the plate confirmation. */
+  variant?: 'view' | 'sheet';
+}
+
+export function PrinterCamera({ settings, revision, variant = 'view' }: PrinterCameraProps) {
+  const t = useT();
+  const c = t.printerCamera;
+  const headingId = useId();
+  const visible = useDocumentVisible();
+  const printer = usePrinterQuery(revision);
+  const bridgeAway = isBridgeAway(printer.error);
+  const [supported] = useState(() => canPlayCamera(window));
+  const [state, setState] = useState<CameraState>(INITIAL);
+  const hostRef = useRef<HTMLDivElement>(null);
+  const frameRef = useRef<HTMLDivElement>(null);
+  const controlRef = useRef<CameraControl | null>(null);
+  const queryClient = useQueryClient();
+  const fullscreen = useFullscreen(frameRef);
+
+  const running = visible && !bridgeAway && supported;
+  useEffect(() => {
+    const host = hostRef.current;
+    if (!running || !host) return;
+    let closed = false;
+    const control = startPrinterCamera({
+      url: settings.url,
+      fetchStatus: (signal) => bridgeApi.camera(settings, { signal }),
+      fetchTicket: async (signal) => (await bridgeApi.cameraTicket(settings, { signal })).ticket,
+      createPlayer: async (hooks) => {
+        const { createCameraPlayer } = await import('./cameraPlayer');
+        if (closed) throw new Error('closed');
+        return createCameraPlayer(host, hooks);
+      },
+      onState: setState,
+    });
+    controlRef.current = control;
+    return () => {
+      closed = true;
+      control.stop();
+      controlRef.current = null;
+      host.replaceChildren();
+      setState(INITIAL);
+    };
+  }, [running, settings]);
+
+  const phase: CameraPhase = !supported ? 'unsupported' : bridgeAway ? 'unreachable' : state.phase;
+  const retry = () => {
+    // The bridge does not answer: ask it again with the printer view's own query; the camera follows.
+    if (bridgeAway) void queryClient.refetchQueries({ queryKey: bridgeKeys.printer(revision) });
+    else controlRef.current?.retry();
+  };
+
+  if (phase === 'off') {
+    if (variant === 'sheet') return null;
+    return (
+      <div className="order-4 lg:order-none">
+        <section className="card flex flex-col gap-2 p-4" aria-labelledby={headingId}>
+          <h2 id={headingId} className="section-title">
+            {t.printer.camera}
+          </h2>
+          <p className="muted px-1 text-sm">{c.title.off}</p>
+          <p className="muted px-1 text-xs">{c.hint.off}</p>
+        </section>
+      </div>
+    );
+  }
+
+  const live = phase === 'live';
+  const waiting = phase === 'checking' || phase === 'connecting';
+  const message = isMessagePhase(phase) ? phase : null;
+  const frame = (
+    <div
+      ref={frameRef}
+      role="group"
+      aria-label={c.label}
+      className={cn(
+        'camera-frame relative aspect-video w-full overflow-hidden [&:fullscreen]:rounded-none',
+        variant === 'view' ? 'rounded-none lg:rounded-card' : 'rounded-card',
+      )}
+    >
+      <div ref={hostRef} className="absolute inset-0" />
+      <span className="camera-chip">
+        <span className={cn('led', live && 'led-live camera-live')}>{c.state[phase]}</span>
+      </span>
+      {waiting && (
+        <div className="absolute inset-0 flex items-center justify-center" role="status">
+          <LoaderCircle className="camera-muted size-6 animate-spin" aria-hidden />
+          <span className="sr-only">{c.state[phase]}</span>
+        </div>
+      )}
+      {message && (
+        <div
+          role="status"
+          className="absolute inset-0 flex flex-col items-center justify-center gap-1 px-6 pt-6 text-center"
+        >
+          <p className="camera-ink m-0 text-sm font-medium">{c.title[message]}</p>
+          <p className="camera-muted m-0 max-w-sm text-xs">{c.hint[message]}</p>
+          {canRetryCamera(message) && (
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm mt-2"
+              disabled={bridgeAway && printer.fetching}
+              onClick={retry}
+            >
+              {bridgeAway && printer.fetching && <LoaderCircle className="size-4 animate-spin" aria-hidden />}
+              {c.retry}
+            </button>
+          )}
+        </div>
+      )}
+      {live && fullscreen.available && (
+        <button
+          type="button"
+          className="camera-button absolute right-2 bottom-2"
+          aria-label={fullscreen.full ? c.exitFullscreen : c.fullscreen}
+          onClick={fullscreen.toggle}
+        >
+          {fullscreen.full ? (
+            <Minimize className="size-[18px]" aria-hidden />
+          ) : (
+            <Maximize className="size-[18px]" aria-hidden />
+          )}
+        </button>
+      )}
+    </div>
+  );
+
+  if (variant === 'sheet') return frame;
+  return (
+    <div className="order-0 lg:order-none">
+      <section
+        className="-mx-4 lg:mx-0 lg:flex lg:flex-col lg:gap-3 lg:rounded-card lg:bg-surface lg:p-4 lg:inset-ring lg:inset-ring-line"
+        aria-labelledby={headingId}
+      >
+        <h2 id={headingId} className="section-title sr-only lg:not-sr-only">
+          {t.printer.camera}
+        </h2>
+        {frame}
+      </section>
+    </div>
+  );
+}
