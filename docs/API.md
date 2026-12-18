@@ -1,7 +1,8 @@
 # API – bruno workshop
 
 REST API of the Worker under `/api/*`: print jobs for everyone with an account, and the workshop inventory for
-admins under `/api/admin/inventory/…` (read-only under `/api/inventory/…` for people an admin allowed to). The machine-readable description (OpenAPI 3.1) is at
+admins under `/api/admin/inventory/…` (read-only under `/api/inventory/…` for people an admin allowed to). The
+printer bridge reports what happens on the machine to `/api/bridge/…` ([below](#printer-bridge-apibridge)). The machine-readable description (OpenAPI 3.1) is at
 `GET /api/openapi.json` (after sign-in). This document explains the behaviour and shows the most important calls
 with curl. Instructions written for AI agents are in [AGENT.md](AGENT.md).
 
@@ -28,6 +29,10 @@ Two ways:
   only work signed in in the app (403 with a token). Jobs submitted with a token have **lower priority**
   (`via_api: true`): they go to the end of the queue, and new jobs from the app line up in front of them. Their
   place can therefore move back.
+- **Bridge token** (for the printer bridge, admins only): made in the same place, with the kind “Printer bridge”
+  (`POST /api/tokens` with `"kind": "bridge"`). It looks like any token (`pq_…`) and reaches only
+  `/api/bridge/…` and, of the inventory, the filament spools: read them, create one, write the tag fields of
+  one. Everything else answers 403 ([Printer bridge](#printer-bridge-apibridge)).
 - **Session cookie** (as the browser does): `POST /api/auth/login` with name and PIN. Writing requests then also
   need an `Origin` header of the app (CSRF protection).
 
@@ -97,7 +102,7 @@ Every error has the same form; `details` names the fields of a `validation_error
 | --- | --- | --- |
 | `validation_error` | 400 / 411 / 413 / 415 | Invalid fields, broken JSON, wrong content type, upload without `Content-Length` or too large, wrong current PIN when changing the PIN, `weigh` on something that is not filament, `adjust` on estimated stock |
 | `unauthorized` | 401 | Not signed in, session expired, wrong name or PIN, invalid API token |
-| `forbidden` | 403 | Not an admin, job can no longer be changed, writing request with a cookie from a foreign origin (CSRF), tokens / PIN / language with an API token |
+| `forbidden` | 403 | Not an admin, job can no longer be changed, writing request with a cookie from a foreign origin (CSRF), tokens / PIN / language with an API token, a bridge token anywhere but on its own calls, `/api/bridge/…` without a bridge token or an admin's token |
 | `not_found` | 404 | Job, item, location or photo does not exist; also jobs and files of other people and deleted files; unknown API path |
 | `conflict` | 409 | Name taken, filament already taken off, location not empty or moved into its own sub-location, built-in category renamed or deleted, import into an inventory that holds data, NFC UID or Bambu spool ID of another item |
 | `rate_limited` | 429 | Too many wrong PINs, with `Retry-After` |
@@ -135,6 +140,46 @@ curl "${H[@]}" -X DELETE $BASE/api/jobs/9
 Files: `model` (`.stl`, `.3mf`, `.obj`, `.step`, `.stp`, up to 50 MB), `image` (`.webp`, `.jpg`, up to 1 MB),
 `document` (`.pdf`, up to 25 MB); at most 20 files per job. The type follows from the extension in `name`.
 `DELETE /api/jobs/:id/files/:fileId` removes one; `GET /api/files/:fileId/:name` delivers it.
+
+### What the printer reported (`machine`)
+
+`GET /api/jobs/:id` – and only this call, so only the owner of the job and admins – carries `machine`: what the
+printer bridge reported for the job. The lists do not have it. For a paper job, and before the bridge said
+anything, it is empty (`progress: null`, empty lists).
+
+```json
+"machine": {
+  "progress": {
+    "job_id": 41, "state": "printing", "percent": 42, "layer": 120, "total_layers": 300,
+    "remaining_minutes": 95, "expected_end_at": "2026-12-18T15:38:00Z",
+    "captured_at": "2026-12-18T14:03:00Z", "received_at": "2026-12-18T14:03:01Z", "stale": false
+  },
+  "jobs": [
+    { "job_id": 41, "filename": "bracket.gcode.3mf", "plate": 1, "state": "printing", "failure_reason": null,
+      "outcome": null, "started_at": "2026-12-18T12:30:00Z", "ended_at": null, "print_seconds": null,
+      "energy_wh": null, "energy_cost_eur": null }
+  ],
+  "usage": [
+    { "id": "0193e3a2-7c1e-7b3a-9d5e-2f1d3b4c5a6f", "job_id": 40, "spool_id": 7, "spool_name": "PETG Black",
+      "material": "PETG", "color_hex": "#1A1A1A", "grams": 23.4, "cost_eur": 0.54, "status": "booked",
+      "booked_at": "2026-12-17T19:20:00Z" }
+  ],
+  "totals": { "grams": 23.4, "filament_cost_eur": 0.54, "energy_wh": null, "energy_cost_eur": null }
+}
+```
+
+- `progress`: the latest snapshot of the print, or `null`. `state` is `preparing`, `printing`, `paused`, or the
+  end of the print: `finished`, `failed`, `cancelled`. Values the printer did not tell are `null`. **`stale: true`**
+  means the app got no snapshot for more than 120 seconds: show “no current values”, not the numbers. An end
+  state is never stale.
+- `jobs`: the machine jobs (one plate of a sliced file each) the bridge reported for this job, oldest first:
+  `state` `printing`, `completed`, `failed` or `cancelled`; `outcome` is what a person said when clearing the
+  plate (`good`, `bad`); `energy_wh` / `energy_cost_eur` once the smart plug measures them.
+- `usage`: the filament the bridge booked, per spool and print. `status` `booked` (taken off the spool),
+  `unassigned` (the slot had no spool: nothing deducted) or `spool_missing` (the spool was deleted). The sums are
+  also in the job itself (`filament_used_g`, `filament_cost_eur`).
+- In the history (`GET /api/jobs/:id/events`) a status change the printer caused has `user_id` and `user_name`
+  `null`; a failed or cancelled print brings the job back to `queued` with a line that says so.
 
 ## History (messages)
 
@@ -183,7 +228,8 @@ curl "${H[@]}" "$BASE/api/admin/jobs?status=queued&printer=3d"
 curl "${H[@]}" -X PATCH -H "$J" \
   -d '{"status":"rejected","comment":"Too large – can you upload it in parts?"}' $BASE/api/admin/jobs/8
 
-# Mark as done with the filament used; deduct takes it off the spool in the inventory (once per job)
+# Mark as done with the filament used; deduct takes it off the spool in the inventory (once per job, and not
+# after the printer bridge booked the usage of this job: then filament_deducted is true already, 409)
 curl "${H[@]}" -X PATCH -H "$J" \
   -d '{"status":"done","comment":"It is on the shelf.","filament":{"spool_id":7,"grams":23,"deduct":true}}' \
   $BASE/api/admin/jobs/2
@@ -643,6 +689,236 @@ curl "${H[@]}" -H "$J" --data-binary @druckwarteschlange-2026-12-13.json "$I/imp
 `GET /api/admin/inventory/status` delivers the row counts (`counts`: `locations`, `categories`, `items`), the ID
 counters (`sequences`) and `public_base_url`, the base address of the QR labels (the Worker variable
 `PUBLIC_BASE_URL`; `null` = the address of the app).
+
+---
+
+## Printer bridge (`/api/bridge/…`)
+
+The bridge (`bruno-bridge`, on the home server at the printer) reports what happens on the machine, so that the
+jobs here follow it. It starts every call; nothing else calls these paths. The contract both sides are built
+against is `docs/BRIDGE_APP_CHANNEL.md` in the umbrella repo `bruno` (contract 1); this section is the same from
+the app's side. Below, a **request** is a job of this app (a friend's wish) and a **machine job** is one plate on
+the printer, known here by the bridge's id.
+
+**Who may call:** a bridge token, or the API token of an admin (the token a bridge had before bridge tokens
+existed). Everybody else gets 403, also a signed-in browser. A bridge token stops working when the admin who
+made it is deactivated or no longer an admin, and `GET /api/auth/me` does not know it.
+
+**What a bridge token reaches** – `/api/bridge/…` and these five calls for the bridge's copy of the filament
+spools; every other route of the app answers 403 (`src/worker/lib/bridgeScope.ts`):
+
+| Call | With a bridge token |
+| --- | --- |
+| `GET /api/admin/inventory/items?type=filament` | The list of spools. `type=filament` must be there: 403 without it or with another kind |
+| `GET /api/admin/inventory/items/:id` | A spool. A part or a tool: 404, as if it did not exist |
+| `POST /api/admin/inventory/items` | A new spool: `"item_type": "filament"` must be there, 403 otherwise |
+| `PATCH /api/admin/inventory/items/:id/spool-fields` | The tag fields of a spool (`nfc_uid`, `bambu_tray_uuid`, `tray_info_idx`); 404 for a part or a tool |
+| `PATCH /api/admin/inventory/items/:id` | Only `{ "attributes": { … } }` (any other field: 403), and of the attributes **only the tag fields are written**, exactly as by `spool-fields`. Every other attribute sent is dropped without an error. 404 for a part or a tool |
+
+The last call is there because the bridge still links a spool by sending back all the attributes it read; that
+copy may be old (a booking has changed the weight since), so nothing but the tag fields is taken from it. It goes
+once the bridge links through `spool-fields`. A bridge token cannot change a quantity, a weight, a name, a price,
+a location or the kind of an item, cannot delete anything, and reads no part, tool, location or category.
+
+**Limits** (the app runs on the Workers Free plan): 5 events or 10 bookings a call, bodies up to 64 KiB (413
+above), one progress snapshot per request every 30 seconds.
+
+**The status of the answer says it all,** so a sender needs to read nothing else:
+
+| Status | Meaning | The bridge |
+| --- | --- | --- |
+| 200 | Every item of the call is done with; the body tells what became of each | Delivered |
+| 400, 413, 415 | The call does not fit and never will (`validation_error` with `details`) | Parks it: no retry |
+| 401, 403 | The token is wrong or may not call this | Pauses until its settings are right |
+| 404 | Progress only: no such request | Sends no further snapshot for this machine job |
+| 5xx, 429 | The app failed; nothing of the failing item was stored | Sends the same call again |
+
+**Exactly once:** every event and every booking has an id, a UUID the bridge makes when it queues the item: `id`
+in the body, or – for a call with exactly one item – the header `Idempotency-Key`, as the bridge's outbox sends
+it. A repeat is answered with the first result and `"duplicate": true` and has no second effect.
+
+- **An id the app has acted on is always answered 200**, never 409 or 422 – also when the body that comes with
+  it no longer fits (the bridge parks an entry on a 4xx for good). And two calls with the same id at the same
+  moment cannot both act: everything an item does is one database transaction that begins by storing the id.
+- **Ids are kept for good:** nothing is ever removed from `bridge_events` and `bridge_bookings`; the rows are also
+  what `machine` shows. An entry that waited for weeks in the bridge still has one effect only.
+- **A 4xx is only for the body itself** – something no state of the app can make right: not JSON (400), a field
+  that is missing, of the wrong type or out of range (400, `details[].path` such as `bookings.0.grams`), no id
+  (400, `events.0.id`), no items or too many (400), too large (413), not sent as JSON (415). All of them are
+  `validation_error`. Whatever depends on a state is a 200 with a `result`: an unknown or deleted spool, an
+  unknown, closed or paper request, an unknown event type, a notice past its time, a repeat.
+
+```bash
+B=(-H "Authorization: Bearer pq_…")     # a bridge token
+curl "${B[@]}" $BASE/api/bridge/hello
+# {"contract":1,"contracts":[1],"app_version":"1.9.0","now":"2026-12-18T14:03:00Z","token":"bridge",
+#  "limits":{"events_per_call":5,"bookings_per_call":10,"body_bytes":65536,
+#            "progress_interval_seconds":30,"progress_stale_seconds":120},
+#  "event_types":["job_started","job_completed","job_failed","job_cancelled","job_outcome","job_removed",
+#                 "print_finished","print_paused","hms_error"]}
+```
+
+`GET /api/bridge/hello` changes nothing: the bridge asks it before it sends anything else. `token` is `bridge`
+or `personal` (an admin's own token).
+
+### `POST /api/bridge/events` – what happened to a machine job
+
+```bash
+curl "${B[@]}" -H "$J" $BASE/api/bridge/events -d '{ "events": [ {
+  "id": "0193e3a2-7c1e-7b3a-9d5e-2f1d3b4c5a6e",
+  "type": "job_completed",
+  "occurred_at": "2026-12-18T14:03:00Z",
+  "job": { "id": 41, "request_id": 7, "filename": "bracket.gcode.3mf", "plate": 1 },
+  "data": { "open_jobs": 0, "print_seconds": 5321, "energy": null }
+} ] }'
+# {"results":[{"id":"0193e3a2-…","result":"applied","duplicate":false,
+#              "request":{"id":7,"status":"done","changed":true}}]}
+```
+
+Every event has `id` (see above), `type`, `occurred_at` (ISO 8601 UTC; the time on the machine), and per type
+`job` (`id`, `request_id`, `filename`, `plate`), `data` and `expires_at`. Events are applied in the order of the
+array. Fields the app does not know are dropped, never refused.
+
+**Job events** – `job` with a `request_id` is required. A job event never expires: an `expires_at` sent with one
+is ignored, whatever it says. `data` of `job_started` may be left out or `null`.
+
+| `type` | `data` | The request becomes |
+| --- | --- | --- |
+| `job_started` | `estimated_seconds`? | `printing` |
+| `job_completed` | `open_jobs`, `print_seconds`?, `energy`? | `done` when `open_jobs` is 0, otherwise `printing` |
+| `job_failed` | `open_jobs`, `reason`, `printed_share`?, `print_seconds`?, `energy`? | back to `queued` – only if the app saw this job start |
+| `job_cancelled` | `open_jobs`, `printed_share`?, `print_seconds`?, `energy`? | back to `queued` – only if the app saw this job start |
+| `job_outcome` | `outcome`: `good` \| `bad` | `bad`: back to `queued`; `good`: unchanged |
+| `job_removed` | `open_jobs` | when it is `printing` and `open_jobs` is 0: `done` if a machine job of it completed, otherwise `queued` |
+
+Three rules stand above the table:
+
+1. **Closed requests never change:** `picked_up` and `rejected` (`ignored`, `request_closed`).
+2. **A person decides last:** an event whose `occurred_at` is older than the last status change a person made on
+   the request is stored and answered `ignored` with the reason `superseded`. It changes no status, writes no
+   line and sends no push; what it says about the machine job (`machine.jobs`, the end of its progress) is kept.
+   So events that arrive late – the app was unreachable, a print ran, somebody set the request by hand – do not
+   redo what that person decided. An event from the same second or later runs its rule on the status it finds.
+   A status change by a person is a status line of the history that no event wrote (`job_events.bridge_event_id`
+   is `NULL`; the lines the app writes for an event carry that event's id). A message without a status change
+   does not count.
+3. **`done` is held back while a plate is missing:** when the table says `done`, the request goes back to
+   `queued` instead (with the line “Not complete yet: a part that failed still has to be printed again.”) as long
+   as a machine job of it that printed gave no good part – it failed or was cancelled after its start, or was
+   called `bad` – and no machine job of the same `filename` and `plate` has completed since. The job that
+   completes now counts as the reprint of its own file and plate; the same job started again clears its own
+   failure. A person who sets the status by hand after the failure has decided: older failures hold nothing back
+   any more. **Limit:** the app knows a reprint only by the same file name and plate – a part printed again from
+   a newly sliced file with another name leaves the request `queued` until a person sets it to `done`.
+
+- `open_jobs` (integer ≥ 0): how many **other** machine jobs of the same request are still queued or running in
+  the bridge. **The bridge says with it whether a request is complete;** the app never counts jobs itself, since
+  a job that has not started is invisible to it. A request with several plates therefore stays `printing`
+  between them, turns `done` with the last, and a job started later (a reprint) opens it again.
+- `energy`: `null`, or `{ "wh", "cost_eur"?, "eur_per_kwh"? }` (the smart plug, AP-44). `reason`: the bridge's
+  failure reason (`print_failed`, `start_timeout`, …), kept as it is. `printed_share`: 0 to 1.
+- Back to `queued` means: to the front of the queue, `started_at` and `finished_at` cleared, and a line in the
+  history in the language of the owner (“The print failed.”). A request that is `queued` anyway is left alone.
+  Whether a failed job re-queues a request at all is one switch: `FAILED_JOB_POLICY` in
+  `src/shared/bridgeRules.ts` (`keep`: the status stays and only the line is written; a missing plate then keeps
+  the request `printing`).
+- **A machine job that never printed takes nothing back:** a `job_failed` or `job_cancelled` of a job the app got
+  no `job_started` for (the upload or the start failed, it was cancelled in the bridge's queue) is recorded and
+  leaves the request as it is – also one that is `done` or `printing` because of another plate.
+- `started_at` / `finished_at` take `occurred_at`, never a time ahead of the app's clock.
+- An event that ends a machine job (`job_completed`, `job_failed`, `job_cancelled`) also ends its stored
+  progress. A `job_started` clears the progress captured before it: that of another machine job, and the end of
+  an earlier run of the same job id (a job run again, or a bridge that counts its jobs anew after it lost its
+  database).
+- The app marks a request `done` without touching the inventory: only bookings deduct.
+
+**Notices** – stored for the push messages per event (AP-40), no effect yet. `expires_at` is required; `job` may
+be missing or `null`:
+
+| `type` | `data` |
+| --- | --- |
+| `print_finished` | `name`? (what was printed, when there is no job) |
+| `print_paused` | `cause`: `filament_runout` \| `filament_change` \| `error` \| `user` \| `unknown`; `print_error`? (integer) |
+| `hms_error` | `code` (as the printer writes it), `message`?: `{ "en", "de" }` |
+
+**Results** – one per event, each of them final:
+
+| `result` | Meaning |
+| --- | --- |
+| `applied` | A job event ran its rule; `request` has the status afterwards and whether this event changed it. A repeat gets the same `request` as the first time, `changed` included |
+| `recorded` | A notice was stored |
+| `ignored` | No effect on the request; `reason`: `request_not_found`, `request_not_3d` (a paper job), `request_closed` or `superseded` (a person set the status after the event happened) |
+| `expired` | It arrived after its `expires_at`; not stored |
+| `unsupported` | This app does not know the `type`; not stored (a newer bridge may send more types) |
+
+An event of a known type whose fields do not fit makes the whole call a 400, before anything is applied;
+`details` names the field (`events.0.data.open_jobs`).
+
+**Push:** a status the events of a call changed sends the usual status push to the owner of the request – one
+per request and call, for the status it has in the end, with the line of the history as text; also when the
+request is the admin's own. A repeat sends none.
+
+### `POST /api/bridge/bookings` – filament used, per spool
+
+Only the bridge deducts filament: after a print one booking per filament the print used.
+
+```bash
+curl "${B[@]}" -H "$J" $BASE/api/bridge/bookings -d '{ "bookings": [ {
+  "id": "0193e3a2-7c1e-7b3a-9d5e-2f1d3b4c5a6f",
+  "job_id": 41, "request_id": 7, "spool_id": 7, "grams": 23.4,
+  "occurred_at": "2026-12-18T14:03:00Z", "cause": "completed", "share": 1,
+  "filament": { "index": 1, "material": "PETG", "color_hex": "#1A1A1A" },
+  "slot": { "ams_id": 0, "tray_id": 2 }
+} ] }'
+# {"results":[{"id":"0193e3a2-…","result":"booked","duplicate":false,
+#              "spool":{"id":7,"remaining_g":906.6},"cost_eur":0.54}]}
+```
+
+| Field | |
+| --- | --- |
+| `job_id` | The bridge's machine job |
+| `request_id` | The request, or `null`; the spool is booked either way, also for a request the app does not have |
+| `spool_id` | The filament item (`items.id`), or `null` when the slot had no spool assigned |
+| `grams` | More than 0, at most 10,000; rounded to 0.01 g |
+| `occurred_at` | When the print ended |
+| `cause` | `completed`, `failed` or `cancelled` |
+| `share`? | The printed share the grams were scaled with (0 to 1) |
+| `filament`? | `index`, `material`?, `color_hex`?: which filament of the file; shown where there is no spool |
+| `slot`? | `ams_id`, `tray_id` |
+
+Each booking is one transaction: the booking is stored, the grams come off the spool by the rule of `adjust`
+(never below 0, `bruttogewicht_g` follows), and the request gets the sums of its bookings: `filament_used_g`,
+`filament_cost_eur`, and `filament_deducted: true` once something was deducted, which refuses a second
+deduction by hand. `cost_eur` is the grams at the spool's price per kg on that day; without a price, the typical
+price of the material; without that, `null`.
+
+| `result` | Meaning |
+| --- | --- |
+| `booked` | Stored and taken off the spool; `spool.remaining_g` is what was left after this booking |
+| `unassigned` | No spool was named: stored for the request, nothing deducted |
+| `spool_missing` | The spool no longer exists, or the id is no filament: stored, nothing deducted |
+
+### `PUT /api/bridge/requests/:request_id/progress` – the latest progress
+
+```bash
+curl "${B[@]}" -X PUT -H "$J" $BASE/api/bridge/requests/7/progress -d '{
+  "job_id": 41, "state": "printing", "percent": 42, "layer": 120, "total_layers": 300,
+  "remaining_minutes": 95, "expected_end_at": "2026-12-18T15:38:00Z", "captured_at": "2026-12-18T14:03:00Z"
+}'
+# {"stored":true}
+```
+
+All eight fields are required; `percent`, `layer`, `total_layers`, `remaining_minutes` and `expected_end_at` may
+be `null` (unknown, never 0). Anything else in the body is dropped: the snapshot carries no camera, no
+temperatures, no AMS. The app keeps one snapshot per request and shows it as `machine.progress`
+([above](#what-the-printer-reported-machine)).
+
+- A snapshot whose `captured_at` is older than the stored one is not stored: `{"stored":false,"reason":"older"}`.
+- After the end of a machine job was stored, a snapshot that says the same job is still running is not stored
+  either (`"reason":"ended"`); a snapshot of another machine job is, and so is one of the same job id once its
+  `job_started` has arrived (it clears the stored end).
+- 404 when the request does not exist or is a paper job.
+- It may arrive before the `job_started` of its machine job; it is stored whatever the status of the request.
 
 ---
 
