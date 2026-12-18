@@ -179,7 +179,9 @@ anything, it is empty (`progress: null`, empty lists).
   `unassigned` (the slot had no spool: nothing deducted) or `spool_missing` (the spool was deleted). The sums are
   also in the job itself (`filament_used_g`, `filament_cost_eur`).
 - In the history (`GET /api/jobs/:id/events`) a status change the printer caused has `user_id` and `user_name`
-  `null`; a failed or cancelled print brings the job back to `queued` with a line that says so.
+  `null` and carries `bridge_event_id`, the id of the bridge's report that wrote it (`null` on every entry a
+  person wrote, also one whose account is gone); a failed or cancelled print brings the job back to `queued` with
+  a line that says so.
 
 ## History (messages)
 
@@ -254,12 +256,36 @@ curl "${H[@]}" -X POST $BASE/api/admin/storage/purge          # delete expired f
 ## Admin: export and backups
 
 `GET /api/admin/export` delivers everything as one JSON download
-(`druckwarteschlange-YYYY-MM-DD.json`): `{ exported_at, users, jobs, events, inventory }` – users without PINs,
-all jobs, the history, and the inventory as `{ locations, categories, items, sequences }`. Files of jobs and
-photos are not included. `sequences` are the ID counters of the three inventory tables (the highest ID ever
-handed out, also of rows deleted since).
+(`druckwarteschlange-YYYY-MM-DD.json`): `{ exported_at, users, jobs, events, inventory, bridge }` – users without
+PINs, all jobs, the history, the inventory as `{ locations, categories, items, sequences }`, and what the printer
+bridge reported as `bridge: { events, jobs, bookings }` (its events, its machine jobs and its filament bookings,
+row for row as the app keeps them). Files of jobs, photos and API tokens are not included, and neither is the
+live progress of a print: a snapshot is replaced every 30 seconds and worth nothing two minutes later.
+`sequences` are the ID counters of the three inventory tables (the highest ID ever handed out, also of rows
+deleted since).
 
 Every Sunday (03:30 UTC) a cron trigger stores the same content in R2. The newest 5 backups stay.
+
+Two parts of such a file come back: the inventory through [the import](#import-restore-from-a-backup), and the
+bridge's records through `POST /api/admin/bridge-records/import` (body: the export or backup as it is; inventory
+first):
+
+```bash
+curl "${H[@]}" -H "$J" -X POST $BASE/api/admin/bridge-records/import -d @druckwarteschlange-2026-12-13.json
+# {"found":true,"imported":{"events":3,"jobs":1,"bookings":2},
+#  "already_there":{"events":0,"jobs":0,"bookings":0},"without_request":{"events":0,"jobs":0,"bookings":0}}
+```
+
+- **It adds, it never replaces:** a row whose id the database has stays exactly as it is, nothing is deleted, and
+  the same file a second time changes nothing (`already_there`). All of it is one transaction.
+- **It deducts nothing:** a booking comes back as a record. What it took off its spool is in the inventory of the
+  same file.
+- **A record is linked to its job only if the database has that very job** – the same `id` and `created_at` as in
+  the file's `jobs`. Jobs come back through no import, so in a database that was set up anew the ids of the file
+  belong to other jobs: an event or a booking is then restored without the link (the spool and the grams of a
+  booking stay), a machine job is left out (`without_request`).
+- A file from before these records existed has no `bridge`: `found: false`, nothing changes. A row that does not
+  fit refuses the whole file (400 with `details`).
 
 ```bash
 curl "${H[@]}" -OJ $BASE/api/admin/export

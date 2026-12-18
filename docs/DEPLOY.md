@@ -201,13 +201,17 @@ anyone with the address can sign in with them – use it only briefly.
   The jobs themselves stay in the archive for good, with their history. By hand: “Delete files now” in the job,
   or under **More › Storage & backups**.
 - **Backups:** on Sundays the same cron run stores a JSON backup in R2 under `backups/` (users without PINs,
-  jobs, history and the inventory; no files, no photos); the newest 5 stay. List, download and “Back up now”
+  jobs, history, the inventory and what the printer bridge reported: its events, machine jobs and filament
+  bookings; no files, no photos, no API tokens, no live progress); the newest 5 stay. List, download and “Back up now”
   under **More › Storage & backups**, where “Download current state as JSON” gives the same content at once.
   Trigger it locally: `POST http://localhost:5174/cdn-cgi/local/explorer/api/local/scheduled?worker=printing-queue-app`
   with the body `{"cron":"30 3 * * *"}`.
 - **Restoring the inventory:** **More › Administration › Import & restore** takes such a backup or export and replaces
   locations, categories and items with its content (the jobs and users in the file are ignored). Numbers stay,
   photos are not touched.
+- **Restoring what the printer bridge reported:** `POST /api/admin/bridge-records/import` with the same file
+  (docs/API.md, “Admin: export and backups”) adds the events, machine jobs and bookings the database does not
+  have. It deducts nothing, so restore the inventory first. There is no button for it in the app yet.
 - **Photos of the inventory** are in the bucket `inventory-images` and in no JSON backup; a deleted photo is
   gone.
 - **D1 Time Travel:** Cloudflare can reset the database to any minute of the last 7 days

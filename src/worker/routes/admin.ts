@@ -2,6 +2,7 @@
 // `requireAdmin` applies to /api/admin/* (src/worker/index.ts).
 
 import { createRoute, z } from '@hono/zod-openapi';
+import { BridgeRecordsImportResultSchema, BridgeRecordsImportSchema } from '../../shared/bridgeRecords';
 import { ADMIN_PIN_MIN } from '../../shared/jobs';
 import {
   AdminJobPatchSchema,
@@ -22,6 +23,7 @@ import {
 } from '../../shared/schemas';
 import { inBackground, pushContext } from '../lib/background';
 import { IdParamSchema, createRouter, errorResponses, jsonBody, jsonContent } from '../lib/openapi';
+import { restoreBridgeRecords } from '../services/bridge/records';
 import { deleteObjects } from '../services/files';
 import { resolveFilamentUsage } from '../services/inventory/spools';
 import {
@@ -197,8 +199,9 @@ app.openapi(
     tags: systemTags,
     summary: 'Export (JSON)',
     description:
-      'Users without PINs, all jobs, the history and the inventory (locations, categories, items, ID ' +
-      'counters). Files and photos are not included.',
+      'Users without PINs, all jobs, the history, the inventory (locations, categories, items, ID counters) and ' +
+      'under `bridge` what the printer bridge reported (its events, machine jobs and filament bookings; not the ' +
+      'live progress). Files, photos and API tokens are not included.',
     responses: { 200: jsonContent(ExportSchema, 'All data'), 403: forbiddenResponse },
   }),
   async (c) => {
@@ -216,7 +219,8 @@ app.openapi(
     tags: systemTags,
     summary: 'Backups',
     description:
-      'Stored backups in R2 (jobs and inventory). The cron run creates one on Sundays; the newest 5 are kept.',
+      'Stored backups in R2 (the content of the export). The cron run creates one on Sundays; the newest 5 ' +
+      'are kept.',
     responses: { 200: jsonContent(BackupListSchema, 'Backups'), 403: forbiddenResponse },
   }),
   async (c) => c.json({ backups: await listBackups(c.env.FILES) }, 200),
@@ -263,6 +267,31 @@ app.get('/api/admin/backups/:name', async (c) => {
     },
   });
 });
+
+app.openapi(
+  createRoute({
+    method: 'post',
+    path: '/api/admin/bridge-records/import',
+    tags: systemTags,
+    summary: 'Restore what the printer bridge reported',
+    description:
+      'Body: an export of this app (`GET /api/admin/export`) or a stored backup. Takes its part `bridge` – the ' +
+      'events, machine jobs and filament bookings of the printer bridge – and adds every row this database does ' +
+      'not have; a row with a known id stays exactly as it is, nothing is deleted, and a second import of the ' +
+      'same file changes nothing. Nothing is deducted: a booking comes back as a record, the stock of its spool ' +
+      'is in the inventory of the same file (`POST /api/admin/inventory/import`, first). A row is linked to its ' +
+      'job only if this database has that very job (the same `id` and `created_at` as in the file): otherwise an ' +
+      'event or a booking is restored without the link and a machine job is left out. A file from before these ' +
+      'records existed has no `bridge`: the answer is `found: false` and nothing changes.',
+    request: { body: jsonBody(BridgeRecordsImportSchema) },
+    responses: {
+      200: jsonContent(BridgeRecordsImportResultSchema, 'What was restored'),
+      400: errorResponses[400],
+      403: forbiddenResponse,
+    },
+  }),
+  async (c) => c.json(await restoreBridgeRecords(c.env.DB, c.req.valid('json')), 200),
+);
 
 // --- Users -----------------------------------------------------------------------------------------------
 

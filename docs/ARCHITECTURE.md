@@ -177,9 +177,20 @@ they need it. Read the section of the area you change; keep it current in the sa
   (`FILE_RETENTION_DAYS`) and `job_files.deleted_at` is set – job, history and file row stay in the archive.
   Admin: “delete files now” per job, a storage overview. On Sundays the same run writes a JSON backup to
   `FILES` under `backups/` (`druckwarteschlange-<time>.json`, the newest 5 stay). `GET /api/admin/export` and the
-  backup hold users (without PINs), jobs, history and the inventory under `inventory` (`locations`, `categories`,
-  `items`, `sequences`) – no files, no photos. Old backups of the former inventory app lie untouched in the bucket
-  `IMAGES` under `backups/`: the app does not list them, the import accepts them.
+  backup hold users (without PINs), jobs, history, the inventory under `inventory` (`locations`, `categories`,
+  `items`, `sequences`) and what the printer bridge reported under `bridge` (`events`, `jobs`, `bookings`: the
+  rows of `bridge_events`, `bridge_jobs`, `bridge_bookings`; `services/bridge/records.ts`,
+  `shared/bridgeRecords.ts`) – no files, no photos, no API tokens (so no `api_tokens.kind`: a bridge token is made
+  anew), and not `bridge_progress`, which is live data: replaced every 30 s, stale after two minutes, and the end
+  of a job is in its machine job. Two parts come back: the inventory through its import, and the bridge's records
+  through `POST /api/admin/bridge-records/import` (`restoreBridgeRecords`): `INSERT OR IGNORE` by id in one batch –
+  it adds what is missing, never replaces or deletes, deducts nothing (the stock is in the inventory of the same
+  file), and links a row to a request only when the database has that very request (the same `id` and
+  `created_at` as in the file's `jobs`; requests come back through no import, so in a database set up anew the
+  ids belong to others): otherwise events and bookings come back without the link and machine jobs are left out.
+  The page “Import & restore” does not call it yet (to-do `bridge-records-restore-in-app`). Old backups of the
+  former inventory app lie untouched in the bucket `IMAGES` under `backups/`: the app does not list them, the
+  import accepts them.
 - **History:** `job_events` (messages and status changes, optionally with a reason); `job_reads` holds how far
   each person has read. `unread_count` counts entries with text from others.
 - **Web push** (`lib/webpush.ts`, without a library): VAPID JWT (ES256) + RFC 8291 (aes128gcm) with WebCrypto,
@@ -671,7 +682,8 @@ src/shared/             schemas.ts, jobs.ts, permissions.ts, filaments.ts, forma
                         client reads of the bridge's API), printer.ts (fixed values of the printer snapshot,
                         without zod), bridgeChannel.ts (what the bridge sends to /api/bridge/* and the
                         `machine` part of a job), bridgeRules.ts (its fixed values and what a machine job
-                        does to its request, without zod), i18n/ (core, appNames, instance,
+                        does to its request, without zod), bridgeRecords.ts (the bridge's records in the
+                        export and their import), i18n/ (core, appNames, instance,
                         api/ – the catalog of the Worker), inventory/ (schemas, categories, filament, stock,
                         price, spools, images, limits, format)
 src/worker/             index.ts, env.ts, lib/ (auth, session, pin, errors, openapi, webpush, background,
@@ -681,6 +693,7 @@ src/worker/             index.ts, env.ts, lib/ (auth, session, pin, errors, open
                         images, locations, categories, transfer = import + status, read = /api/inventory/),
                         services/ (users, sessions, loginAttempts, jobs, events, files, push, apiTokens,
                         maintenance, common, bridge/: events, bookings, progress, machine, common,
+                        records = export and restore of the bridge's records,
                         inventory/: items, locations, categories, common, export,
                         import, spools, status)
 src/client/             main.tsx, App.tsx (routes), index.css (Tailwind component classes), api/ (client,
@@ -740,7 +753,8 @@ test/fixtures/          inventory-migrations/: the nine migrations of the former
   cost_eur, spool_remaining_before, spool_remaining_after, filament_index, ams_id, tray_id, occurred_at,
   received_at)` – without foreign keys, a booking stays when its request or spool goes;
   `bridge_progress(request_id PK → jobs CASCADE, job_id, state, percent, layer, total_layers, remaining_minutes,
-  expected_end_at, captured_at, received_at)`. None of them is in the export or the backup yet.
+  expected_end_at, captured_at, received_at)`. The first three are in the export and the backup, the progress is
+  not (“Retention and backups”).
 - Inventory: `locations(id, name, parent_id → locations RESTRICT, notes, created_at)` – a tree, shelf › box ›
   compartment; `categories(id, name UNIQUE NOCASE, item_type, unit, estimate, fields JSON, summary JSON,
   created_at, updated_at)`; `items(id, item_type 'part'|'filament', name, category, location_id → locations
@@ -785,6 +799,7 @@ POST   /api/admin/jobs/:id/move { direction: top|up|down|bottom }   DELETE /api/
 GET    /api/admin/users   POST /api/admin/users   PATCH/DELETE /api/admin/users/:id   (permissions: [...])
 GET    /api/admin/storage   POST /api/admin/storage/purge   GET /api/admin/export
 GET    /api/admin/backups   POST /api/admin/backups   GET /api/admin/backups/:name
+POST   /api/admin/bridge-records/import                    (body: an export or backup; its part `bridge`)
 
 The printer bridge (a bridge token, or the API token of an admin; never a session):
 GET    /api/bridge/hello                                    contract, limits, kind of the token

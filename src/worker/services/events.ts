@@ -5,7 +5,8 @@ import type { JobEvent, SessionUser } from '../../shared/schemas';
 import { forbidden, notFound } from '../lib/errors';
 import { nowIso } from './common';
 
-const EVENT_SELECT = `SELECT e.id, e.job_id, e.user_id, u.name AS user_name, e.kind, e.status, e.body, e.created_at
+const EVENT_SELECT = `SELECT e.id, e.job_id, e.user_id, u.name AS user_name, e.kind, e.status, e.body, e.created_at,
+         e.bridge_event_id
   FROM job_events e LEFT JOIN users u ON u.id = e.user_id`;
 
 export async function listEvents(db: D1Database, jobId: number): Promise<JobEvent[]> {

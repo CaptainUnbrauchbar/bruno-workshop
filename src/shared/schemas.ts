@@ -2,6 +2,7 @@
 // Own messages are keys (`msg('title_empty')`); the Worker translates them into the language of the request
 // (src/shared/i18n/api/). zod's built-in messages come in the default language (z.config in the Worker).
 import { z } from 'zod';
+import { BridgeRecordsSchema } from './bridgeRecords';
 import { API_TOKEN_KINDS } from './bridgeRules';
 import type { ValidationKey } from './i18n/api';
 import { LANGUAGES } from './i18n/core';
@@ -498,6 +499,14 @@ export const JobEventSchema = z
     status: JobStatusSchema.nullable().meta({ description: 'Only with `kind: status`: the new status' }),
     body: z.string().nullable().meta({ description: 'Text of the message (optional with status changes)' }),
     created_at: TimestampSchema,
+    bridge_event_id: z
+      .string()
+      .nullable()
+      .meta({
+        description:
+          'Set on a status change the printer reported (the id of the report of the printer bridge); `null` on ' +
+          'everything a person wrote. Such an entry has no author: `user_id` and `user_name` are `null`',
+      }),
   })
   .meta({ id: 'JobEvent' });
 export type JobEvent = z.infer<typeof JobEventSchema>;
@@ -664,6 +673,7 @@ export const ExportSchema = z
     jobs: z.array(JobSchema),
     events: z.array(JobEventSchema),
     inventory: InventoryExportSchema,
+    bridge: BridgeRecordsSchema,
   })
   .meta({ id: 'Export', description: 'All data except PINs, sessions, tokens and the files themselves' });
 export type Export = z.infer<typeof ExportSchema>;

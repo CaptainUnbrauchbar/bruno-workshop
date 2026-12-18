@@ -90,7 +90,8 @@ For the inventory (admin tokens):
 10. **Ask before deleting.** `DELETE` on items, locations and categories cannot be undone. Delete only when the
     person explicitly wants it, and name the name and ID first.
 11. **Never import on your own.** `POST /api/admin/inventory/import` replaces the whole inventory with the
-    content of a file. Use it only when the person explicitly asks to restore a backup.
+    content of a file. Use it only when the person explicitly asks to restore a backup. The same goes for
+    `POST /api/admin/bridge-records/import`, which adds the printer's records of a backup.
 12. **Write in the language of the data.** Names, notes and categories stay as the person entered them; look at
     existing items and write new ones the same way (in a German inventory numbers in names with a comma,
     `1,75 mm`). The built-in fallback categories are always called `Sonstiges` (parts) and `Werkzeug` (tools) in the
@@ -469,9 +470,9 @@ photo that was there. Fetch it: `GET $INV/images/<image_key>`.
 
 ### Backup
 
-`GET /api/admin/export` delivers everything as JSON (users without PINs, jobs, history, and the inventory under
-`inventory`). `POST /api/admin/backups` stores a backup right away; every Sunday that happens automatically
-anyway.
+`GET /api/admin/export` delivers everything as JSON (users without PINs, jobs, history, the inventory under
+`inventory`, and under `bridge` what the printer reported: its events, machine jobs and filament bookings).
+`POST /api/admin/backups` stores a backup right away; every Sunday that happens automatically anyway.
 
 ---
 
