@@ -565,6 +565,55 @@
   }
 }
 
+/* Camera frame (PrinterCamera.tsx): the picture on a dark ground in both modes. The state sits at the top left on an
+   opaque dark chip, so that it reads over a bright picture too: `[live]` in light red (#FF7B72, 7.3:1 on the chip),
+   the brackets and the other states in the chip's light tones (7.3:1 and 16:1); the same rule as the bridge's
+   device page. */
+@layer components {
+  .camera-frame {
+    --video: #141416;
+    --video-ink: #efeff0;
+    --video-muted: #a3a3a8;
+    --video-live: #ff7b72;
+    background: var(--video);
+  }
+  .camera-frame printer-camera-video {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+  .camera-frame video {
+    object-fit: contain;
+    background: var(--video);
+  }
+  .camera-chip {
+    @apply pointer-events-none absolute top-2 left-2 z-10 rounded-control px-1.5 py-0.5;
+    background: var(--video);
+    color: var(--video-ink);
+  }
+  .camera-chip .led::before,
+  .camera-chip .led::after {
+    color: var(--video-muted);
+  }
+  .camera-chip .camera-live {
+    color: var(--video-live);
+  }
+  .camera-ink {
+    color: var(--video-ink);
+  }
+  .camera-muted {
+    color: var(--video-muted);
+  }
+  .camera-button {
+    @apply z-10 flex size-11 items-center justify-center rounded-control lg:size-9;
+    background: var(--video);
+    color: var(--video-ink);
+  }
+  .camera-button:focus-visible {
+    @apply outline-2 outline-offset-2 outline-focus;
+  }
+}
+
 @keyframes plate-build {
   from {
     height: 0;
