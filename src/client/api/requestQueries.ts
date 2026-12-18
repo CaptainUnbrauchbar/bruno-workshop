@@ -8,6 +8,7 @@
 
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { isProgressEndState } from '../../shared/bridgeRules';
 import type { Job } from '../../shared/schemas';
 import { progressPollInterval, progressView, type ProgressView } from '../lib/requestProgress';
 import { api } from './client';
@@ -72,7 +73,8 @@ export function useRequestProgress(
   });
 
   const live = open ? query.data : undefined;
-  const now = useNow(live?.progress != null);
+  // Only a snapshot of a running print grows old; the end of one stays what it is.
+  const now = useNow(live?.progress != null && !isProgressEndState(live.progress.state));
   const view = progressView(live, { fetchedAt: query.dataUpdatedAt, now });
 
   // Something of the request changed on the server: load it again, with its history, and the lists it is in.
