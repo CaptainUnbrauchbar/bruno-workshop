@@ -1,8 +1,9 @@
 // Plate status, build plate type selector (`plate-type-in-app`), queue decision in plain words, and the
-// deliberate "Plate is clear" safety confirmation sheet (AP-26).
+// deliberate "Plate is clear" safety confirmation sheet (AP-26), with the choice of a job to start right after it
+// (`plate-confirm-and-start`).
 
-import { AlertTriangle, Check, LoaderCircle, Play } from 'lucide-react';
-import { useState } from 'react';
+import { AlertTriangle, Check, LoaderCircle, Play, XCircle } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 import type {
   BridgeJob,
   BridgePlateStatus,
@@ -11,6 +12,7 @@ import type {
 } from '../../../shared/bridge';
 import { PLATE_TYPES, type BridgePrintOutcome, type PlateType } from '../../../shared/printer';
 import { useT } from '../../i18n';
+import type { BridgeSettings } from '../../lib/bridge';
 import {
   canConfirmPlate,
   describeQueueDecision,
@@ -21,9 +23,17 @@ import {
 } from '../../lib/bridgeQueue';
 import { cn } from '../../lib/cn';
 import { formatRelative } from '../../lib/format';
+import {
+  pickedStartJob,
+  startableJobs,
+  startFailureView,
+  type ConfirmAndStartResult,
+  type StartAttemptFailure,
+} from '../../lib/plateConfirmStart';
 import { PLATE_LIGHT } from '../../lib/printer';
 import { BottomSheet } from '../BottomSheet';
 import { MachineLight } from './MachineLight';
+import { PlateConfirmJobPicker } from './PlateConfirmJobPicker';
 import { PlateDetectControl } from './PlateDetectControl';
 
 interface BridgePlateCardProps {
@@ -39,6 +49,9 @@ interface BridgePlateCardProps {
   /** A camera scan of the plate runs (`POST /api/plate/detect`). */
   detectPending: boolean;
   onDetectPlate: () => Promise<void>;
+  settings: BridgeSettings;
+  /** Releases `job`, then confirms the plate (`plate-confirm-and-start`); never throws. */
+  onConfirmAndStart: (job: BridgeJob, outcome?: BridgePrintOutcome) => Promise<ConfirmAndStartResult>;
 }
 
 export function BridgePlateCard({
@@ -53,12 +66,23 @@ export function BridgePlateCard({
   onSetPlateType,
   detectPending,
   onDetectPlate,
+  settings,
+  onConfirmAndStart,
 }: BridgePlateCardProps) {
   const t = useT();
   const q = t.bridgeQueue;
   const [sheetOpen, setSheetOpen] = useState(false);
   const [checkedEmpty, setCheckedEmpty] = useState(false);
   const [outcome, setOutcome] = useState<BridgePrintOutcome | ''>('');
+  const [pickedJobId, setPickedJobId] = useState<number | null>(null);
+  const [starting, setStarting] = useState(false);
+  const [startFailure, setStartFailure] = useState<StartAttemptFailure | null>(null);
+  const failureRef = useRef<HTMLDivElement>(null);
+
+  // The notice of a failed attempt sits at the top of the sheet, which may be scrolled down to the job choice.
+  useEffect(() => {
+    if (startFailure) failureRef.current?.scrollIntoView({ block: 'nearest' });
+  }, [startFailure]);
 
   const decisionView = describeQueueDecision(decision, jobs, t);
   const confirmState = canConfirmPlate(plate, snapshot, activeJob, t);
@@ -67,15 +91,42 @@ export function BridgePlateCard({
     plate.last_job_id !== null
       ? jobs.find((j) => j.id === plate.last_job_id && isBridgeJobEnded(j.status))
       : null;
+  // A job released already starts after the confirmation: then the sheet names it and offers no choice.
+  const startable = startsNext ? [] : startableJobs(jobs);
+  // A picked job that is no longer startable is dropped, so that it is never picked again behind the person's back.
+  if (pickedJobId !== null && !startable.some((job) => job.id === pickedJobId)) setPickedJobId(null);
+  const pickedJob = pickedStartJob(startable, pickedJobId);
+  const pending = confirmPending || starting;
+  const failureView = startFailure ? startFailureView(startFailure, jobs, t, window.location.origin) : null;
 
   const openConfirmSheet = () => {
     setCheckedEmpty(false);
     setOutcome('');
+    setPickedJobId(null);
+    setStartFailure(null);
     setSheetOpen(true);
   };
 
   const handleConfirm = async () => {
-    if (!checkedEmpty || confirmPending) return;
+    if (!checkedEmpty || pending) return;
+    setStartFailure(null);
+    if (pickedJob) {
+      // Release first, then confirm; across both steps the sheet stays pending and cannot be closed.
+      setStarting(true);
+      try {
+        const result = await onConfirmAndStart(pickedJob, outcome || undefined);
+        if (result.step === 'started') {
+          setSheetOpen(false);
+        } else {
+          setStartFailure({ job: pickedJob, result });
+          // The plate is still unconfirmed: a further attempt needs a deliberate choice again.
+          setPickedJobId(null);
+        }
+      } finally {
+        setStarting(false);
+      }
+      return;
+    }
     try {
       await onConfirmPlate(outcome || undefined);
       setSheetOpen(false);
@@ -164,13 +215,13 @@ export function BridgePlateCard({
               <button
                 type="button"
                 className="btn btn-primary min-h-11 w-full sm:w-auto"
-                disabled={!confirmState.enabled || confirmPending}
+                disabled={!confirmState.enabled || pending}
                 aria-describedby={
                   !confirmState.enabled && confirmState.reason ? 'bridge-plate-clear-hint' : undefined
                 }
                 onClick={openConfirmSheet}
               >
-                {confirmPending && <LoaderCircle className="size-4 animate-spin" aria-hidden />}
+                {pending && <LoaderCircle className="size-4 animate-spin" aria-hidden />}
                 {q.plateClearAction}
               </button>
               {!confirmState.enabled && confirmState.reason && (
@@ -186,14 +237,14 @@ export function BridgePlateCard({
       {/* Deliberate confirmation BottomSheet — prevents accidental single-tap clearance */}
       <BottomSheet
         open={sheetOpen}
-        onClose={() => !confirmPending && setSheetOpen(false)}
+        onClose={() => !pending && setSheetOpen(false)}
         title={q.plateConfirmTitle}
         footer={
           <>
             <button
               type="button"
               className="btn btn-secondary flex-1"
-              disabled={confirmPending}
+              disabled={pending}
               onClick={() => setSheetOpen(false)}
             >
               {t.common.cancel}
@@ -201,15 +252,38 @@ export function BridgePlateCard({
             <button
               type="button"
               className="btn btn-primary flex-1"
-              disabled={!checkedEmpty || confirmPending}
+              disabled={!checkedEmpty || pending}
               onClick={() => void handleConfirm()}
             >
-              {confirmPending ? t.common.pleaseWait : q.plateConfirmSubmit}
+              {pending ? t.common.pleaseWait : pickedJob ? q.plateConfirmStartSubmit : q.plateConfirmSubmit}
             </button>
           </>
         }
       >
         <div className="flex flex-col gap-4">
+          {failureView && (
+            <div
+              ref={failureRef}
+              role="alert"
+              className="flex items-start gap-2.5 rounded-field border border-bad/40 bg-bad-soft px-3.5 py-3 text-sm text-ink"
+            >
+              <XCircle className="mt-0.5 size-4 shrink-0 text-bad" aria-hidden />
+              <div className="flex min-w-0 flex-col gap-1">
+                <p className="m-0 font-medium break-words">{failureView.title}</p>
+                <p className="m-0 break-words">{failureView.message}</p>
+                {failureView.blockers.length > 0 && (
+                  <ul className="m-0 flex list-disc flex-col gap-0.5 pl-4 text-xs">
+                    {failureView.blockers.map((blocker, idx) => (
+                      <li key={`${idx}-${blocker}`} className="break-words">
+                        {blocker}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            </div>
+          )}
+
           <div className="flex items-start gap-2.5 rounded-field border border-warn/40 bg-warn-soft px-3.5 py-3 text-sm text-ink">
             <AlertTriangle className="mt-0.5 size-4 shrink-0 text-warn" aria-hidden />
             <p className="m-0">{q.plateConfirmWarning}</p>
@@ -227,6 +301,7 @@ export function BridgePlateCard({
               type="checkbox"
               className="size-5 shrink-0 accent-(--accent)"
               checked={checkedEmpty}
+              disabled={pending}
               onChange={(e) => setCheckedEmpty(e.target.checked)}
             />
             <span>{q.plateConfirmCheck}</span>
@@ -254,6 +329,7 @@ export function BridgePlateCard({
                       outcome === value ? 'seg-item-active' : 'seg-item hover:bg-surface/60',
                     )}
                     aria-pressed={outcome === value}
+                    disabled={pending}
                     onClick={() => setOutcome(value)}
                   >
                     {label}
@@ -261,6 +337,16 @@ export function BridgePlateCard({
                 ))}
               </div>
             </fieldset>
+          )}
+
+          {startable.length > 0 && (
+            <PlateConfirmJobPicker
+              jobs={startable}
+              pickedId={pickedJob?.id ?? null}
+              settings={settings}
+              disabled={pending}
+              onPick={setPickedJobId}
+            />
           )}
         </div>
       </BottomSheet>

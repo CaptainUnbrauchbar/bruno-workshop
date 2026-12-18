@@ -20,6 +20,7 @@ import {
   withBusyJob,
 } from '../../lib/bridgeQueue';
 import { formatClock, formatNumber } from '../../lib/format';
+import { confirmPlateAndStart, type ConfirmAndStartResult } from '../../lib/plateConfirmStart';
 import { detectResultToast } from '../../lib/plateDetection';
 import { toast } from '../../lib/toast';
 import { ConfirmDialog } from '../ConfirmDialog';
@@ -54,6 +55,26 @@ export function BridgeQueueView({ settings, revision, snapshot, active }: Bridge
     } catch (err) {
       toast.error(bridgeActionErrorMessage(err, t, window.location.origin));
       throw err;
+    }
+  };
+
+  // Plate clear + start a picked job (`plate-confirm-and-start`): release first, then confirm; a failed confirmation
+  // puts the job back on hold. The sheet shows every failure itself; the bridge decides about the start.
+  const handleConfirmAndStart = async (
+    job: BridgeJob,
+    outcome?: BridgePrintOutcome,
+  ): Promise<ConfirmAndStartResult> => {
+    markBusy(job.id, true);
+    try {
+      const result = await confirmPlateAndStart(job.id, outcome, {
+        release: (id) => actions.releaseJob.mutateAsync(id),
+        confirm: (chosen) => actions.confirmPlate.mutateAsync(chosen),
+        hold: (id) => actions.holdJob.mutateAsync(id),
+      });
+      if (result.step === 'started') toast.success(q.plateConfirmStarted(job.filename));
+      return result;
+    } finally {
+      markBusy(job.id, false);
     }
   };
 
@@ -230,6 +251,8 @@ export function BridgeQueueView({ settings, revision, snapshot, active }: Bridge
         onSetPlateType={handleSetPlateType}
         detectPending={printerActions.detecting}
         onDetectPlate={handleDetectPlate}
+        settings={settings}
+        onConfirmAndStart={handleConfirmAndStart}
       />
 
       {activeJob && (

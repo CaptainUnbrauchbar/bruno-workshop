@@ -534,6 +534,15 @@ const bridgeQueue = {
   plateConfirmStartsNext: (name: string) => `The bridge will start “${name}” right away.`,
   plateConfirmSubmit: 'Confirm plate clear',
   plateConfirmed: 'Plate confirmed clear.',
+  plateConfirmStartLabel: 'Start a job afterwards',
+  plateConfirmOnly: 'Only confirm the plate',
+  plateConfirmOnlyHint: 'No job starts.',
+  plateConfirmStartSubmit: 'Confirm and start',
+  plateConfirmStarted: (name: string) => `Plate confirmed – “${name}” starts now.`,
+  plateConfirmReleaseRefused: (name: string) => `“${name}” was not released. The plate is not confirmed.`,
+  plateConfirmFailedHeld: (name: string) => `The plate is not confirmed. “${name}” is back on hold.`,
+  plateConfirmFailedReleased: (name: string) =>
+    `“${name}” could not be put back on hold. Check the queue: a released job starts as soon as the plate is confirmed clear.`,
   decisionLabel: 'Queue status',
   decisionStart: (job: string) => `Ready to start: ${job}`,
   decisionWait: {

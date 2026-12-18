@@ -525,6 +525,17 @@ const bridgeQueue = {
   plateConfirmStartsNext: (name: string) => `Die Bridge startet danach sofort „${name}“.`,
   plateConfirmSubmit: 'Als frei bestätigen',
   plateConfirmed: 'Platte als frei bestätigt.',
+  plateConfirmStartLabel: 'Danach einen Job starten',
+  plateConfirmOnly: 'Nur die Platte bestätigen',
+  plateConfirmOnlyHint: 'Es startet kein Job.',
+  plateConfirmStartSubmit: 'Bestätigen und starten',
+  plateConfirmStarted: (name: string) => `Platte bestätigt – „${name}“ startet jetzt.`,
+  plateConfirmReleaseRefused: (name: string) =>
+    `„${name}“ wurde nicht freigegeben. Die Platte ist nicht bestätigt.`,
+  plateConfirmFailedHeld: (name: string) =>
+    `Die Platte ist nicht bestätigt. „${name}“ ist wieder zurückgehalten.`,
+  plateConfirmFailedReleased: (name: string) =>
+    `„${name}“ ließ sich nicht wieder zurückhalten. Sieh in der Warteschlange nach: Ein freigegebener Job startet, sobald die Platte als frei bestätigt ist.`,
   decisionLabel: 'Warteschlangen-Status',
   decisionStart: (job: string) => `Bereit zum Start: ${job}`,
   decisionWait: {

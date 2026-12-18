@@ -420,13 +420,27 @@ they need it. Read the section of the area you change; keep it current in the sa
   and state-gated actions (release only when on hold and passed, hold, cancel, move up/down, requeue ended jobs,
   delete queued/ended jobs, plus `POST /api/jobs/{id}/preflight`, hidden when `preflight_result` is absent – an
   older bridge). The bridge's queue runner starts the next released job as soon as the plate is confirmed clear:
-  the confirmation sheet names that job. Cancelling a starting, printing or paused job stops it on the printer at
+  the confirmation sheet names that job. When no job is released, the sheet offers “Start a job afterwards”
+  (`plate-confirm-and-start`; `PlateConfirmJobPicker.tsx`, pure helpers in `client/lib/plateConfirmStart.ts`):
+  “Only confirm the plate” (the default, chosen again each time the sheet opens) or one of the queued jobs on hold
+  whose pre-flight passed (`startableJobs`, queue order; thumbnail, file name, plate/time/weight and its pre-flight
+  warnings), as native radio buttons. With a job picked the submit reads “Confirm and start”, and the app first
+  releases the job (`POST /api/jobs/{id}/release`, which runs the release pre-flight again) and confirms the plate
+  only once the release went through (`confirmPlateAndStart`), so the runner starts the job at once. A refused
+  release leaves the plate unconfirmed: the sheet stays open with the bridge's message and the blockers (from the
+  refusal's `details`, else the job's fresh `preflight_result`), and the choice is back on “only confirm” (a job
+  no longer startable is no longer offered). A confirmation that fails after the release puts the job back on hold
+  (`POST /api/jobs/{id}/hold`, best effort: it was released only together with this confirmation, and would
+  otherwise start at the next confirmation from anywhere); when the hold fails too, the sheet says so and points
+  to the queue (the confirmation may have gone through after all, and the job may be starting). The check box stays required in every case, and across both steps the sheet is pending and cannot be
+  closed or changed. Cancelling a starting, printing or paused job stops it on the printer at
   once; while the stop is not confirmed (`cancel_requested`) the button stays as “Send stop again” (the bridge
   sends `stop` again). A job the bridge put back on hold shows its `hold_reason`. Every action refetches the queue,
   also a refused one (a 404 means the job is gone; its message is shown like any other refusal); buttons are busy
   per job. Status- and reason-like fields (job status, pre-flight state, failure/hold/wait reasons, outcome,
   pre-flight phase/scope) accept any string, so a newer bridge's value gets a neutral fallback text (an unknown job
-  status: no actions) instead of the whole tab failing. The app never starts a print directly (release only) and
+  status: no actions) instead of the whole tab failing. The app never starts a print directly (it releases jobs
+  and confirms the plate; the bridge decides) and
   does not upload files (OrcaSlicer uploads); finished/cancelled jobs stay collapsed below. **Navigation:** admins have a printer entry (rail and tab bar; on the
   phone the users moved to “More” to keep five tabs). It carries the status of the bridge and the printer
   (`usePrinterNav`, `navPrinter`): the same snapshot query every 30 s while visible (nothing in a hidden tab), the
@@ -626,7 +640,9 @@ GET    /api/admin/inventory/status                         row counts, ID counte
   with a mouse), cards instead of tables. No `window.confirm/alert` but `BottomSheet` and `ConfirmDialog`.
   `BottomSheet` renders through a portal below `<body>` and stops `submit` – otherwise the form of a sheet sits
   inside the form of the page, and the browser submits it natively (the page reloads, nothing is saved). Focus in
-  a dialog through `data-autofocus` (React does not write `autoFocus` into the DOM).
+  a dialog through `data-autofocus` (React does not write `autoFocus` into the DOM). Esc goes through `onClose`
+  like the close button and the backdrop, so a sheet whose page refuses to close (a request on the way) stays
+  open; one the browser closes by itself anyway (Esc again without a click) is opened again.
 - **Design “Konsole” in OrcaSlicer's look** (`docs/DESIGN.md` in the umbrella repo `bruno`: colours, type,
   texts, building blocks, screens). Two faces from npm, imported in `main.tsx`: Inter
   (`@fontsource-variable/inter`, `font-sans`) for every text and control, JetBrains Mono
