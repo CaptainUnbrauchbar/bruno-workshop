@@ -1,6 +1,7 @@
 // fetch wrapper for the app's own API: JSON in and out, errors as ApiError with the message in the active language
 // (`Accept-Language`). Files are uploaded with XMLHttpRequest, because fetch reports no upload progress.
 
+import type { ApiTokenKind } from '../../shared/bridgeRules';
 import type { FileKind } from '../../shared/jobs';
 import type {
   AccountPatch,
@@ -200,7 +201,8 @@ export const api = {
   pushTest: () => request<PushTestResult>('/api/push/test', { method: 'POST' }),
 
   listTokens: () => request<{ tokens: ApiToken[] }>('/api/tokens').then((r) => r.tokens),
-  createToken: (name: string) => request<ApiTokenCreated>('/api/tokens', { method: 'POST', body: { name } }),
+  createToken: (name: string, kind: ApiTokenKind = 'personal') =>
+    request<ApiTokenCreated>('/api/tokens', { method: 'POST', body: { name, kind } }),
   deleteToken: (id: number) => request<void>(`/api/tokens/${id}`, { method: 'DELETE' }),
 
   purgeJobFiles: (id: number) => request<PurgeResult>(`/api/admin/jobs/${id}/files`, { method: 'DELETE' }),

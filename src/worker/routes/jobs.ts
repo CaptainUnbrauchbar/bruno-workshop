@@ -2,6 +2,7 @@
 // Admins may view, change and delete any job through the same routes.
 
 import { createRoute, z } from '@hono/zod-openapi';
+import { JobDetailSchema } from '../../shared/bridgeChannel';
 import {
   CommentCreateSchema,
   ErrorResponseSchema,
@@ -15,6 +16,7 @@ import {
 } from '../../shared/schemas';
 import { inBackground, pushContext } from '../lib/background';
 import { IdParamSchema, createRouter, errorResponses, jsonBody, jsonContent } from '../lib/openapi';
+import { EMPTY_MACHINE, getMachine } from '../services/bridge/machine';
 import { addComment, deleteComment, listEvents, markRead } from '../services/events';
 import { deleteObjects } from '../services/files';
 import { createJob, deleteJob, getVisibleJob, listJobs, queueSummary, updateJob } from '../services/jobs';
@@ -76,11 +78,19 @@ app.openapi(
     path: '/api/jobs/{id}',
     tags,
     summary: 'Get a job',
-    description: 'Own jobs; admins all of them. Jobs of others → 404.',
+    description:
+      'Own jobs; admins all of them. Jobs of others → 404. With `machine`: what the printer bridge reported ' +
+      'for this job – the live progress of its print (`stale` when there are no fresh values), its machine jobs ' +
+      'and the filament used per spool. Only this call carries it, so only the owner and admins read it.',
     request: { params: IdParamSchema },
-    responses: { 200: jsonContent(JobSchema, 'The job'), 404: errorResponses[404] },
+    responses: { 200: jsonContent(JobDetailSchema, 'The job'), 404: errorResponses[404] },
   }),
-  async (c) => c.json(await getVisibleJob(c.env.DB, c.get('user'), c.req.valid('param').id), 200),
+  async (c) => {
+    const job = await getVisibleJob(c.env.DB, c.get('user'), c.req.valid('param').id);
+    // The bridge only knows the 3D printer.
+    const machine = job.printer === '3d' ? await getMachine(c.env.DB, job.id) : EMPTY_MACHINE;
+    return c.json({ ...job, machine }, 200);
+  },
 );
 
 app.openapi(

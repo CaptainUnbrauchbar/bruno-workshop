@@ -136,6 +136,16 @@ export const en = {
     cannotDeleteSelf: 'You cannot delete yourself.',
     tooManyTokens: (max: number) => `At most ${max} tokens. Delete an old one first.`,
     tokenNotFound: (id: number) => `Token #${id} was not found.`,
+    bridgeTokenAdminOnly: 'Only admins can create a token for the printer bridge.',
+    bridgeTokenScope:
+      'This is a token of the printer bridge. It reaches /api/bridge/ and, of the inventory, the filament spools ' +
+      'only: read them, create one, write the tag fields of one.',
+    bridgeOnly:
+      'This path is for the printer bridge. Call it with a bridge token or with the API token of an admin.',
+    bridgeIdMissing:
+      'Every event and every booking needs an id (a UUID): `id`, or the header Idempotency-Key for a single one.',
+    bridgeBodyTooLarge: (maxBytes: number) =>
+      `The body is larger than ${formatBytes(maxBytes, 'en')}. Send fewer events or bookings in one call.`,
 
     // Inventory
     photoNotFound: 'Photo was not found.',
@@ -270,6 +280,18 @@ export const en = {
       filament_not_estimated: 'Only parts can have an estimated stock, filament is weighed',
       filament_category: 'Filament categories use the unit g and are never estimated',
       image_key_invalid: 'Not a photo of the inventory (expected items/{id}/{uuid}.webp or .jpg)',
+    },
+  },
+
+  /** The printer bridge reports what happens on the machine (src/worker/services/bridge/). */
+  bridge: {
+    /** Lines the app writes into the history of a job, in the language of its owner. */
+    history: {
+      job_failed: 'The print failed.',
+      job_cancelled: 'The print was cancelled.',
+      outcome_bad: 'The print did not come out well.',
+      job_removed: 'The print was taken out of the printer queue.',
+      plate_missing: 'Not complete yet: a part that failed still has to be printed again.',
     },
   },
 

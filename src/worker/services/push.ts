@@ -170,7 +170,8 @@ async function adminIds(db: D1Database, except: number): Promise<number[]> {
 
 const shorten = (text: string, max = 140) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
 
-const jobPath = (job: Job, forAdmin: boolean) => (forAdmin ? `/admin/job/${job.id}` : `/job/${job.id}`);
+const jobPath = (job: Pick<Job, 'id'>, forAdmin: boolean) =>
+  forAdmin ? `/admin/job/${job.id}` : `/job/${job.id}`;
 
 /** New job → all admins except the submitting person. */
 export async function notifyNewJob(ctx: PushContext, job: Job): Promise<void> {
@@ -183,14 +184,17 @@ export async function notifyNewJob(ctx: PushContext, job: Job): Promise<void> {
   }));
 }
 
-/** Status change → the owner, if someone else changed it. */
+/**
+ * Status change → the owner, if someone else changed it. `actor` `null`: nobody did, the printer bridge reported
+ * it (services/bridge/events.ts); the owner then always hears of it.
+ */
 export async function notifyStatus(
   ctx: PushContext,
-  job: Job,
-  actor: SessionUser,
+  job: Pick<Job, 'id' | 'user_id' | 'status' | 'title'>,
+  actor: Pick<SessionUser, 'id'> | null,
   comment: string | null,
 ): Promise<void> {
-  if (job.user_id === actor.id) return;
+  if (job.user_id === actor?.id) return;
   await notifyUsers(ctx, [job.user_id], (m) => {
     const text = m.push.statusText[job.status];
     return {

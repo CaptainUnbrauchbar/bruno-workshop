@@ -292,6 +292,17 @@ const tokens = {
   docsBefore: 'All endpoints are in the',
   docsLink: 'OpenAPI description',
   docsAfter: '. AI agents can read it directly.',
+  kindLabel: 'Kind',
+  kind: { personal: 'Personal', bridge: 'Printer bridge' },
+  kindHint: {
+    personal: 'For scripts and AI agents.',
+    bridge:
+      'For the bridge on the home server. It can report prints, filament usage and progress, read the filament spools, create one and write the tag fields of one (NFC UID, Bambu spool ID, filament ID). Nothing else.',
+  },
+  bridgePlaceholder: 'e.g. Bridge at the printer',
+  bridgePurposeHint: 'Only for recognising it.',
+  bridgeNext:
+    'Put it on the home server as APP_API_TOKEN of the bridge, then revoke the token the bridge used before.',
 };
 
 const bridge = {

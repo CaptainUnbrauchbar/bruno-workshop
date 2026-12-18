@@ -2,6 +2,7 @@
 // Own messages are keys (`msg('title_empty')`); the Worker translates them into the language of the request
 // (src/shared/i18n/api/). zod's built-in messages come in the default language (z.config in the Worker).
 import { z } from 'zod';
+import { API_TOKEN_KINDS } from './bridgeRules';
 import type { ValidationKey } from './i18n/api';
 import { LANGUAGES } from './i18n/core';
 import { InventoryExportSchema } from './inventory/schemas';
@@ -586,10 +587,18 @@ export type PushTestResult = z.infer<typeof PushTestResultSchema>;
 // API tokens
 // ---------------------------------------------------------------------------------------------------------
 
+export const ApiTokenKindSchema = z.enum(API_TOKEN_KINDS).meta({
+  id: 'ApiTokenKind',
+  description:
+    '`personal`: acts with the rights of its person. `bridge` (admins only): the token of the printer bridge, ' +
+    'which reaches /api/bridge/* and the inventory calls the bridge makes, and nothing else',
+});
+
 export const ApiTokenSchema = z
   .object({
     id: IdSchema,
     name: z.string(),
+    kind: ApiTokenKindSchema,
     prefix: z.string().meta({ description: 'Start of the token, to recognise it', example: 'pq_3fA9x' }),
     created_at: TimestampSchema,
     last_used_at: TimestampSchema.nullable(),
@@ -602,6 +611,7 @@ export const ApiTokenListSchema = z.object({ tokens: z.array(ApiTokenSchema) }).
 export const ApiTokenCreateSchema = z
   .object({
     name: z.string().trim().min(1, msg('token_name_empty')).max(60, msg('token_name_too_long')),
+    kind: ApiTokenKindSchema.default('personal'),
   })
   .meta({ id: 'ApiTokenCreate', example: { name: 'Claude' } });
 

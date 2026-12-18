@@ -1,29 +1,66 @@
-// Personal API tokens for scripts and AI agents (page “More”): create, show once, revoke.
+// API tokens (page “More”): create, show once, revoke. Personal ones for scripts and AI agents; admins also make
+// the token of the printer bridge here, which reaches only what the bridge needs.
 
 import { Bot, Check, Copy, KeyRound, LoaderCircle, Trash2 } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
+import { API_TOKEN_KINDS, type ApiTokenKind } from '../../shared/bridgeRules';
 import type { ApiToken, ApiTokenCreated } from '../../shared/schemas';
 import { errorMessage } from '../api/client';
 import { useCreateToken, useDeleteToken, useTokens } from '../api/queries';
 import { useT } from '../i18n';
+import { cn } from '../lib/cn';
 import { formatRelative } from '../lib/format';
 import { toast } from '../lib/toast';
 import { BottomSheet } from './BottomSheet';
 import { ConfirmDialog } from './ConfirmDialog';
 
-function CreateTokenForm({ onCreated }: { onCreated: (token: ApiTokenCreated) => void }) {
+function CreateTokenForm({
+  isAdmin,
+  onCreated,
+}: {
+  isAdmin: boolean;
+  onCreated: (token: ApiTokenCreated) => void;
+}) {
   const t = useT();
   const create = useCreateToken();
   const [name, setName] = useState('');
+  const [kind, setKind] = useState<ApiTokenKind>('personal');
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!name.trim()) return;
-    create.mutate(name.trim(), { onSuccess: onCreated });
+    create.mutate({ name: name.trim(), kind }, { onSuccess: onCreated });
   }
 
   return (
     <form onSubmit={submit} className="space-y-4" noValidate>
+      {isAdmin && (
+        <div>
+          <span className="label">{t.tokens.kindLabel}</span>
+          <div
+            role="radiogroup"
+            aria-label={t.tokens.kindLabel}
+            className="seg grid grid-cols-2 gap-0.5 p-[3px]"
+          >
+            {API_TOKEN_KINDS.map((value) => (
+              <button
+                key={value}
+                type="button"
+                role="radio"
+                aria-checked={kind === value}
+                onClick={() => setKind(value)}
+                className={cn(
+                  'btn btn-sm min-h-12',
+                  kind === value ? 'seg-item-active' : 'seg-item hover:bg-surface/60',
+                )}
+              >
+                {t.tokens.kind[value]}
+              </button>
+            ))}
+          </div>
+          <p className="muted mt-1 text-xs">{t.tokens.kindHint[kind]}</p>
+        </div>
+      )}
       <div>
         <label htmlFor="token-name" className="label">
           {t.tokens.purpose}
@@ -32,12 +69,14 @@ function CreateTokenForm({ onCreated }: { onCreated: (token: ApiTokenCreated) =>
           id="token-name"
           className="input"
           maxLength={60}
-          placeholder={t.tokens.purposePlaceholder}
+          placeholder={kind === 'bridge' ? t.tokens.bridgePlaceholder : t.tokens.purposePlaceholder}
           value={name}
           onChange={(e) => setName(e.target.value)}
           data-autofocus
         />
-        <p className="muted mt-1 text-xs">{t.tokens.purposeHint}</p>
+        <p className="muted mt-1 text-xs">
+          {kind === 'bridge' ? t.tokens.bridgePurposeHint : t.tokens.purposeHint}
+        </p>
       </div>
       {create.isError && <p className="field-error">{errorMessage(create.error)}</p>}
       <button type="submit" className="btn btn-primary w-full" disabled={!name.trim() || create.isPending}>
@@ -81,24 +120,35 @@ function ShowToken({ token }: { token: ApiTokenCreated }) {
           {copied ? <Check className="size-5" /> : <Copy className="size-5" />}
         </button>
       </div>
-      <details className="text-sm">
-        <summary className="muted cursor-pointer">{t.tokens.example}</summary>
-        <pre className="mt-2 overflow-x-auto rounded-xl bg-stone-100 p-3 text-xs dark:bg-stone-800">
-          {example}
-        </pre>
-        <p className="muted mt-2 text-xs">
-          {t.tokens.docsBefore}{' '}
-          <a href="/api/openapi.json" target="_blank" rel="noreferrer" className="underline">
-            {t.tokens.docsLink}
-          </a>
-          {t.tokens.docsAfter}
-        </p>
-      </details>
+      {token.kind === 'bridge' ? (
+        <p className="muted text-sm">{t.tokens.bridgeNext}</p>
+      ) : (
+        <PersonalTokenHelp example={example} />
+      )}
     </div>
   );
 }
 
-export function TokenSettings() {
+function PersonalTokenHelp({ example }: { example: string }) {
+  const t = useT();
+  return (
+    <details className="text-sm">
+      <summary className="muted cursor-pointer">{t.tokens.example}</summary>
+      <pre className="mt-2 overflow-x-auto rounded-xl bg-stone-100 p-3 text-xs dark:bg-stone-800">
+        {example}
+      </pre>
+      <p className="muted mt-2 text-xs">
+        {t.tokens.docsBefore}{' '}
+        <a href="/api/openapi.json" target="_blank" rel="noreferrer" className="underline">
+          {t.tokens.docsLink}
+        </a>
+        {t.tokens.docsAfter}
+      </p>
+    </details>
+  );
+}
+
+export function TokenSettings({ isAdmin = false }: { isAdmin?: boolean }) {
   const t = useT();
   const { data: tokens, isPending } = useTokens();
   const remove = useDeleteToken();
@@ -130,6 +180,7 @@ export function TokenSettings() {
           <span className="min-w-0 flex-1">
             <span className="block truncate text-sm font-medium">{token.name}</span>
             <span className="muted block truncate text-xs">
+              {token.kind === 'bridge' && `${t.tokens.kind.bridge} · `}
               <code>{token.prefix}…</code> ·{' '}
               {token.last_used_at
                 ? t.tokens.lastUsed(formatRelative(token.last_used_at))
@@ -148,7 +199,12 @@ export function TokenSettings() {
       ))}
 
       <BottomSheet open={open} onClose={close} title={created ? t.tokens.createdTitle : t.tokens.newTitle}>
-        {open && (created ? <ShowToken token={created} /> : <CreateTokenForm onCreated={setCreated} />)}
+        {open &&
+          (created ? (
+            <ShowToken token={created} />
+          ) : (
+            <CreateTokenForm isAdmin={isAdmin} onCreated={setCreated} />
+          ))}
       </BottomSheet>
 
       <ConfirmDialog

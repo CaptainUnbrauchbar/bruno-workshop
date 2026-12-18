@@ -1,5 +1,6 @@
-// Access protection for /api/*: bearer token (personal API token) → session cookie (with CSRF check) → otherwise 401.
+// Access protection for /api/*: bearer token (API token) → session cookie (with CSRF check) → otherwise 401.
 // /api/admin/* additionally for admins only. An invalid bearer token gives 401, even if a cookie is present.
+// A bridge token reaches only the calls of the bridge (lib/bridgeScope.ts); /api/bridge/* is for the bridge only.
 //
 // Devices stay signed in: a session older than one day is extended to the full 180 days on the next request
 // (sliding expiry).
@@ -10,8 +11,9 @@ import { csrf } from 'hono/csrf';
 import { createMiddleware } from 'hono/factory';
 import { canReadInventory, canUseApiTokens } from '../../shared/permissions';
 import type { AppEnv } from '../env';
-import { findApiTokenUser } from '../services/apiTokens';
+import { findApiToken } from '../services/apiTokens';
 import { findSession, renewSession, type SessionInfo } from '../services/sessions';
+import { bridgeTokenAllows } from './bridgeScope';
 import { forbidden, unauthorized } from './errors';
 import { SESSION_COOKIE, SESSION_MAX_AGE_SECONDS, SESSION_RENEW_AFTER_SECONDS } from './session';
 
@@ -54,12 +56,17 @@ export const requireAuth = createMiddleware<AppEnv>(async (c, next) => {
   const header = c.req.header('Authorization');
   if (header !== undefined) {
     const match = /^Bearer\s+(\S+)$/i.exec(header.trim());
-    const user = match?.[1] ? await findApiTokenUser(c.env.DB, match[1]) : null;
-    if (!user) throw unauthorized((m) => m.errors.invalidToken);
+    const found = match?.[1] ? await findApiToken(c.env.DB, match[1]) : null;
+    if (!found) throw unauthorized((m) => m.errors.invalidToken);
+    // The token of the bridge is refused everywhere but on the calls of the bridge.
+    if (found.kind === 'bridge' && !bridgeTokenAllows(c.req.method, c.req.path)) {
+      throw forbidden((m) => m.errors.bridgeTokenScope);
+    }
     // No cookie involved → no CSRF risk.
-    c.set('user', user);
+    c.set('user', found.user);
     c.set('sessionTokenHash', '');
     c.set('authMethod', 'token');
+    c.set('tokenKind', found.kind);
     return next();
   }
 
@@ -69,6 +76,7 @@ export const requireAuth = createMiddleware<AppEnv>(async (c, next) => {
   c.set('user', session.user);
   c.set('sessionTokenHash', session.tokenHash);
   c.set('authMethod', 'session');
+  c.set('tokenKind', null);
   const age = (Date.now() - Date.parse(session.renewedAt)) / 1000;
   if (age > SESSION_RENEW_AFTER_SECONDS) {
     await renewSession(c.env.DB, session.tokenHash);
@@ -85,6 +93,18 @@ export const requireSession = createMiddleware<AppEnv>(async (c, next) => {
 
 export const requireAdmin = createMiddleware<AppEnv>(async (c, next) => {
   if (c.get('user').role !== 'admin') throw forbidden((m) => m.errors.adminOnly);
+  return next();
+});
+
+/**
+ * The bridge's endpoints (/api/bridge/*): a bridge token, or the personal API token of an admin – the token the
+ * bridge had before bridge tokens existed keeps working until the owner swaps it. Never a session: no browser
+ * calls these.
+ */
+export const requireBridge = createMiddleware<AppEnv>(async (c, next) => {
+  const allowed =
+    c.get('authMethod') === 'token' && (c.get('tokenKind') === 'bridge' || c.get('user').role === 'admin');
+  if (!allowed) throw forbidden((m) => m.errors.bridgeOnly);
   return next();
 });
 
