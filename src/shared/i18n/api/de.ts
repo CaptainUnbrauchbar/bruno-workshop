@@ -135,6 +135,9 @@ export const de = {
     bridgeTokenScope:
       'Das ist ein Token der Drucker-Bridge. Es erreicht /api/bridge/ und vom Inventar nur die Filamentspulen: ' +
       'lesen, eine anlegen, die Tag-Felder einer Spule schreiben.',
+    bridgeSpoolCategory: (name: string) =>
+      `„${name}“ ist keine Filament-Kategorie des Inventars. Die Drucker-Bridge legt Spulen nur in einer ` +
+      'vorhandenen Filament-Kategorie an.',
     bridgeOnly:
       'Dieser Pfad ist für die Drucker-Bridge. Ruf ihn mit einem Bridge-Token oder dem API-Token eines Admins auf.',
     bridgeIdMissing:
@@ -274,6 +277,7 @@ export const de = {
       outcome_bad: 'Der Druck ist nicht gelungen.',
       job_removed: 'Der Druck wurde aus der Druckerwarteschlange genommen.',
       plate_missing: 'Noch nicht fertig: Ein fehlgeschlagener Teil muss noch einmal gedruckt werden.',
+      not_started: 'Ein Druck ist nicht gestartet, und am Drucker ist nichts weiter eingeplant.',
     },
   },
 

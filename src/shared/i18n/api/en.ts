@@ -140,6 +140,9 @@ export const en = {
     bridgeTokenScope:
       'This is a token of the printer bridge. It reaches /api/bridge/ and, of the inventory, the filament spools ' +
       'only: read them, create one, write the tag fields of one.',
+    bridgeSpoolCategory: (name: string) =>
+      `“${name}” is no filament category of the inventory. The printer bridge creates spools in an existing ` +
+      'filament category only.',
     bridgeOnly:
       'This path is for the printer bridge. Call it with a bridge token or with the API token of an admin.',
     bridgeIdMissing:
@@ -292,6 +295,7 @@ export const en = {
       outcome_bad: 'The print did not come out well.',
       job_removed: 'The print was taken out of the printer queue.',
       plate_missing: 'Not complete yet: a part that failed still has to be printed again.',
+      not_started: 'A print did not start, and nothing else is queued at the printer.',
     },
   },
 

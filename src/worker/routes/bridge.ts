@@ -16,13 +16,19 @@ import {
   BridgeProgressSchema,
   CHANNEL_ID_PATTERN,
 } from '../../shared/bridgeChannel';
-import { BRIDGE_CONTRACT, BRIDGE_EVENT_TYPES, BRIDGE_LIMITS } from '../../shared/bridgeRules';
+import {
+  BRIDGE_CONTRACT,
+  BRIDGE_EVENT_TYPES,
+  BRIDGE_LIMITS,
+  FAILED_JOB_POLICY,
+} from '../../shared/bridgeRules';
 import { ErrorResponseSchema } from '../../shared/schemas';
 import type { AppEnv } from '../env';
 import { inBackground, pushContext } from '../lib/background';
 import { validationError } from '../lib/errors';
 import { createRouter, errorResponses, jsonBody, jsonContent, zodToAppError } from '../lib/openapi';
 import { receiveBookings, repeatedBookings } from '../services/bridge/bookings';
+import { BRIDGE_TIME_HEADER, bridgeClockOffset } from '../services/bridge/common';
 import { receiveEvents, repeatedEvents } from '../services/bridge/events';
 import { storeProgress } from '../services/bridge/progress';
 import { nowIso } from '../services/common';
@@ -42,6 +48,8 @@ const failedResponse = {
   content: errorContent,
 };
 
+const BRIDGE_TIME_FIELD = BRIDGE_TIME_HEADER.toLowerCase();
+
 const IdempotencyHeaderSchema = z.object({
   'idempotency-key': z
     .string()
@@ -51,6 +59,24 @@ const IdempotencyHeaderSchema = z.object({
         'The id of the one item of the call, as the outbox of the bridge sends it. Read only when that item has ' +
         'no `id` of its own',
       example: '0193e3a2-7c1e-7b3a-9d5e-2f1d3b4c5a6e',
+    }),
+});
+
+/**
+ * The bridge's clock, sent with every call. Only the events use it; any text is accepted here, because a header
+ * the app cannot read must never make a call fail (`bridgeClockOffset` decides what it is worth).
+ */
+const EventHeadersSchema = IdempotencyHeaderSchema.extend({
+  [BRIDGE_TIME_FIELD]: z
+    .string()
+    .optional()
+    .meta({
+      description:
+        "The bridge's clock at the moment this attempt is sent (ISO 8601 UTC), made anew for every attempt. The " +
+        'app takes the difference to its own clock as the offset of the bridge and adds it to `occurred_at` ' +
+        'before it compares an event with a status a person set. Left out or unreadable: the times are compared ' +
+        'as they are; more than 24 hours off: ignored',
+      example: '2026-12-18T14:03:00Z',
     }),
 });
 
@@ -140,7 +166,7 @@ app.openapi(
       'answered with the first result and `duplicate: true`. A changed status sends the status push to the ' +
       'owner, at most once per request and call. The status of the answer says it all: 200 – every event is ' +
       'done with; 400 – an event does not fit and never will; 5xx – send the call again.',
-    request: { headers: IdempotencyHeaderSchema, body: jsonBody(BridgeEventsSchema) },
+    request: { headers: EventHeadersSchema, body: jsonBody(BridgeEventsSchema) },
     responses: {
       200: jsonContent(BridgeEventResultsSchema, 'One result per event; each of them is final'),
       400: errorResponses[400],
@@ -150,7 +176,15 @@ app.openapi(
   }),
   async (c) => {
     const events = withIds(c.req.valid('json').events, 'events', c.req.valid('header')['idempotency-key']);
-    const { results, pushes, failure } = await receiveEvents(c.env.DB, events);
+    const now = new Date();
+    const offset = bridgeClockOffset(c.req.header(BRIDGE_TIME_HEADER), now);
+    const { results, pushes, failure } = await receiveEvents(
+      c.env.DB,
+      events,
+      now,
+      FAILED_JOB_POLICY,
+      offset,
+    );
     if (pushes.length > 0) {
       const ctx = pushContext(c);
       // Nobody acted: the machine did. So the owner hears of it also when the bridge's token is their own.

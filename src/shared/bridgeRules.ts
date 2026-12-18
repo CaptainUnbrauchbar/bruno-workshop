@@ -131,7 +131,8 @@ export type FailedJobPolicy = 'requeue' | 'keep';
 export const FAILED_JOB_POLICY: FailedJobPolicy = 'requeue';
 
 /** The lines the app writes into the history of a request; the texts are in the API catalogs (`bridge.history`). */
-export type HistoryLine = 'job_failed' | 'job_cancelled' | 'outcome_bad' | 'job_removed' | 'plate_missing';
+export type HistoryLine =
+  'job_failed' | 'job_cancelled' | 'outcome_bad' | 'job_removed' | 'plate_missing' | 'not_started';
 
 /** The facts of a job event the rule needs. */
 export type JobEventFacts =
@@ -146,13 +147,17 @@ export interface RequestContext {
    * that no event made.
    */
   setByHandSince: boolean;
-  /** The app saw this job start: a job that never printed does not re-queue a request. */
+  /**
+   * The app saw this job start. A job that never printed takes nothing back – unless it was the last thing the
+   * bridge held for a request that is printing.
+   */
   sawStart: boolean;
   /** A job of the request has completed and was not called bad. */
   hasCompletedJob: boolean;
   /**
-   * A plate of the request printed and gave no good part (failed, cancelled, called bad), and no job of the same
-   * file and plate has completed since – not counting the job of this event when it completes now.
+   * A job of the request that printed and gave no good part (failed, cancelled, called bad) has no replacement
+   * of its own yet: `hasMissingPart` below, with the job of this event counted as completed when it completes
+   * now.
    */
   plateMissing: boolean;
 }
@@ -204,10 +209,12 @@ export function decideRequest(
     case 'job_completed':
       return event.openJobs === 0 ? complete() : change('printing');
     case 'job_failed':
-      // A job that never printed (a failed upload or start, cancelled before the print) took nothing away.
-      return context.sawStart ? noGoodPart('job_failed') : stay;
     case 'job_cancelled':
-      return context.sawStart ? noGoodPart('job_cancelled') : stay;
+      if (context.sawStart) return noGoodPart(event.type);
+      // A job that never printed (a failed upload or start, cancelled before the print) took nothing away. But
+      // when it was the last job the bridge held for a request that is printing, nothing prints for that
+      // request any more: it must not stay "printing".
+      return status === 'printing' && event.openJobs === 0 ? noGoodPart('not_started') : stay;
     case 'job_outcome':
       return event.outcome === 'bad' ? noGoodPart('outcome_bad') : stay;
     case 'job_removed':
@@ -215,4 +222,95 @@ export function decideRequest(
       if (status !== 'printing' || event.openJobs > 0) return stay;
       return context.hasCompletedJob ? complete() : change('queued', 'job_removed');
   }
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Which parts of a request are still missing
+// ---------------------------------------------------------------------------------------------------------
+
+/** A machine job of a request, as far as the rule below needs it. */
+export interface PlateJob {
+  id: number;
+  filename: string | null;
+  plate: number | null;
+  /**
+   * When the job showed itself: its start, or – a job that never started – its end. `null`: the app does not know
+   * (such a job follows no loss).
+   */
+  at: string | null;
+  /** It completed and was not called bad (the job that completes right now counts). */
+  good: boolean;
+  /** It printed and gave no good part: it failed or was cancelled after its start, or was called bad. */
+  lost: {
+    /** The end of its print. */
+    at: string;
+    /** When the loss was known: the end, or for a job called bad the moment that was said. */
+    knownAt: string;
+    /** How many other jobs of the request the bridge held when the print ended (`open_jobs` of that event). */
+    openJobs: number;
+  } | null;
+}
+
+/** A job that left the bridge's queue without printing (`job_removed`). */
+export interface RemovedJob {
+  id: number;
+  at: string;
+}
+
+/**
+ * Whether a lost job of the request has no replacement of its own (the contract, section 4.2).
+ *
+ * A lost job is made good by a completed job of the same file and plate that was queued AFTER the loss, and one
+ * such job makes good one lost job. A job that was queued anyway – the second copy of a plate, queued together
+ * with the first – is no replacement: two copies of which one failed are one part short, however the other
+ * ended.
+ *
+ * Which jobs were queued after a loss the app is not told directly. It knows two things: the event that ended the
+ * lost job says how many other jobs of the request the bridge held at that moment (`openJobs`), and job ids grow
+ * in the order in which jobs are queued. So of the jobs that show themselves after the loss – they start, end
+ * without a start, or are removed – the `openJobs` with the lowest ids were queued before it, and only a job
+ * beyond them can be a replacement.
+ *
+ * `since`: losses a person has answered by setting the status afterwards do not count (`null`: all count).
+ */
+export function hasMissingPart(
+  jobs: readonly PlateJob[],
+  removed: readonly RemovedJob[],
+  since: string | null,
+): boolean {
+  const lost = jobs.filter((job) => job.lost !== null && (since === null || job.lost.knownAt >= since));
+  if (lost.length === 0) return false;
+
+  /** For each lost job the ids of the jobs that can replace it. */
+  const candidates = lost.map((loss) => {
+    const { at, openJobs } = loss.lost as NonNullable<PlateJob['lost']>;
+    const followers = new Map<number, PlateJob | null>();
+    for (const gone of removed) if (gone.id !== loss.id && gone.at >= at) followers.set(gone.id, null);
+    for (const job of jobs) {
+      if (job.id !== loss.id && job.at !== null && job.at >= at) followers.set(job.id, job);
+    }
+    return [...followers.entries()]
+      .sort(([a], [b]) => a - b)
+      .slice(openJobs)
+      .flatMap(([id, job]) =>
+        job !== null && job.good && job.filename === loss.filename && job.plate === loss.plate ? [id] : [],
+      );
+  });
+
+  // Every lost job needs a replacement of its own: a matching of lost jobs to distinct replacements (augmenting
+  // paths; a request has a handful of jobs).
+  const takenBy = new Map<number, number>();
+  const assign = (index: number, seen: Set<number>): boolean => {
+    for (const id of candidates[index] ?? []) {
+      if (seen.has(id)) continue;
+      seen.add(id);
+      const other = takenBy.get(id);
+      if (other === undefined || assign(other, seen)) {
+        takenBy.set(id, index);
+        return true;
+      }
+    }
+    return false;
+  };
+  return lost.some((_loss, index) => !assign(index, new Set()));
 }

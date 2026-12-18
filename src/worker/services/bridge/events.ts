@@ -15,13 +15,16 @@ import {
 import {
   FAILED_JOB_POLICY,
   decideRequest,
+  hasMissingPart,
   isBridgeEventType,
   type EventResult,
   type FailedJobPolicy,
   type IgnoreReason,
   type JobEventFacts,
   type MachineJobState,
+  type PlateJob,
   type ProgressState,
+  type RemovedJob,
 } from '../../../shared/bridgeRules';
 import { API_MESSAGES } from '../../../shared/i18n/api';
 import { isLanguage } from '../../../shared/i18n/core';
@@ -133,7 +136,6 @@ interface RequestRow {
   set_by_hand_at: string | null;
   saw_start: number;
   has_completed: number;
-  plate_missing: number;
 }
 
 function factsOf(event: BridgeJobEvent): JobEventFacts {
@@ -320,50 +322,106 @@ interface Applied {
   change: { request: RequestRow; before: JobStatus; after: JobStatus; body: string | null } | null;
 }
 
-// When job `f` gave no good part: the moment it was called bad, otherwise its end.
-const LOST_AT = `coalesce(CASE WHEN f.outcome = 'bad' THEN f.outcome_at END, f.ended_at, f.updated_at)`;
-
 /**
- * The request of a job event with what the rule asks of the app's own record (?1 the request, ?2 the job, ?3
- * whether the job completes now, ?4 and ?5 its file and plate).
- *
+ * The request of a job event with what the rule asks of the app's own record (?1 the request, ?2 the job).
  * `set_by_hand_at`: the last status change a person made – a status line of the history that no event wrote.
- * `plate_missing`: a job of the request printed and gave no good part (it failed or was cancelled after its start,
- * or was called bad), no job of the same file and plate has completed since, and no person has set the status
- * since – a person who does has decided what the request is. The job that completes now is the reprint of its own
- * file and plate.
  */
 const REQUEST_SQL = `
-  WITH hand AS (
-    SELECT max(created_at) AS at FROM job_events
-    WHERE job_id = ?1 AND kind = 'status' AND bridge_event_id IS NULL
-  )
-  SELECT j.id, j.user_id, j.printer, j.status, j.title, u.language, hand.at AS set_by_hand_at,
+  SELECT j.id, j.user_id, j.printer, j.status, j.title, u.language,
+         (SELECT max(e.created_at) FROM job_events e
+          WHERE e.job_id = j.id AND e.kind = 'status' AND e.bridge_event_id IS NULL) AS set_by_hand_at,
          EXISTS (SELECT 1 FROM bridge_jobs b
                  WHERE b.request_id = j.id AND b.job_id = ?2 AND b.started_at IS NOT NULL) AS saw_start,
          EXISTS (SELECT 1 FROM bridge_jobs b
                  WHERE b.request_id = j.id AND b.state = 'completed'
-                   AND coalesce(b.outcome, 'good') <> 'bad') AS has_completed,
-         EXISTS (SELECT 1 FROM bridge_jobs f
-                 WHERE f.request_id = j.id AND f.job_id <> ?2
-                   AND ((f.state IN ('failed', 'cancelled') AND f.started_at IS NOT NULL) OR f.outcome = 'bad')
-                   AND (hand.at IS NULL OR ${LOST_AT} >= hand.at)
-                   AND NOT (?3 = 1 AND f.filename IS ?4 AND f.plate IS ?5)
-                   AND NOT EXISTS (
-                     SELECT 1 FROM bridge_jobs c
-                     WHERE c.request_id = f.request_id AND c.job_id <> f.job_id
-                       AND c.state = 'completed' AND coalesce(c.outcome, 'good') <> 'bad'
-                       AND c.filename IS f.filename AND c.plate IS f.plate
-                       AND coalesce(c.ended_at, c.updated_at) >= ${LOST_AT})
-                ) AS plate_missing
-  FROM jobs j JOIN users u ON u.id = j.user_id, hand
+                   AND coalesce(b.outcome, 'good') <> 'bad') AS has_completed
+  FROM jobs j JOIN users u ON u.id = j.user_id
   WHERE j.id = ?1`;
+
+/**
+ * The machine jobs of the request for the question whether a part is still missing (`hasMissingPart`), each with
+ * the `open_jobs` the bridge reported when its print ended: that count is in the event of the end, which the
+ * inbox keeps.
+ */
+const PLATE_JOBS_SQL = `
+  SELECT b.job_id, b.filename, b.plate, b.state, b.outcome, b.outcome_at, b.started_at, b.ended_at, b.updated_at,
+         (SELECT json_extract(e.payload, '$.data.open_jobs') FROM bridge_events e
+          WHERE e.request_id = b.request_id AND e.job_id = b.job_id
+            AND e.type IN ('job_completed', 'job_failed', 'job_cancelled')
+          ORDER BY e.rowid DESC LIMIT 1) AS open_jobs
+  FROM bridge_jobs b WHERE b.request_id = ?`;
+
+/** The jobs of the request that left the bridge's queue without printing. */
+const REMOVED_JOBS_SQL = `
+  SELECT job_id, occurred_at FROM bridge_events
+  WHERE request_id = ? AND type = 'job_removed' AND job_id IS NOT NULL`;
+
+interface PlateJobRow {
+  job_id: number;
+  filename: string | null;
+  plate: number | null;
+  state: MachineJobState;
+  outcome: string | null;
+  outcome_at: string | null;
+  started_at: string | null;
+  ended_at: string | null;
+  updated_at: string;
+  open_jobs: number | null;
+}
+
+/**
+ * Whether a part of the request is missing once this event is applied (`hasMissingPart`): the job of a
+ * `job_completed` counts as completed, the job of a `job_removed` as removed.
+ */
+function partMissing(
+  rows: PlateJobRow[],
+  removedRows: { job_id: number; occurred_at: string }[],
+  event: BridgeJobEvent,
+  at: string,
+  setByHandAt: string | null,
+): boolean {
+  const completes = event.type === 'job_completed';
+  const jobs: PlateJob[] = rows.map((row) => {
+    const current = row.job_id === event.job.id;
+    const state: MachineJobState = current && completes ? 'completed' : row.state;
+    const bad = row.outcome === 'bad' && !(current && completes);
+    const printed = row.started_at !== null;
+    const ended = row.ended_at ?? row.updated_at;
+    const lost =
+      bad || (printed && (state === 'failed' || state === 'cancelled'))
+        ? { at: ended, knownAt: bad ? (row.outcome_at ?? ended) : ended, openJobs: row.open_jobs ?? 0 }
+        : null;
+    return {
+      id: row.job_id,
+      filename: row.filename,
+      plate: row.plate,
+      at: row.started_at ?? row.ended_at,
+      good: state === 'completed' && !bad,
+      lost,
+    };
+  });
+  // A job the app never saw start that completes now.
+  if (completes && !rows.some((row) => row.job_id === event.job.id)) {
+    jobs.push({
+      id: event.job.id,
+      filename: event.job.filename,
+      plate: event.job.plate,
+      at,
+      good: true,
+      lost: null,
+    });
+  }
+  const removed: RemovedJob[] = removedRows.map((row) => ({ id: row.job_id, at: row.occurred_at }));
+  if (event.type === 'job_removed') removed.push({ id: event.job.id, at });
+  return hasMissingPart(jobs, removed, setByHandAt);
+}
 
 async function applyJobEvent(
   db: D1Database,
   event: BridgeJobEvent,
   now: Date,
   policy: FailedJobPolicy,
+  clockOffsetMs: number,
 ): Promise<Applied> {
   const stamp = nowIso(now);
   const { job } = event;
@@ -371,11 +429,19 @@ async function applyJobEvent(
   // The machine's time, but never ahead of the app's clock.
   const occurred = channelTime(event.occurred_at);
   const at = occurred > stamp ? stamp : occurred;
-  const completes = event.type === 'job_completed' ? 1 : 0;
-  const request = await db
-    .prepare(REQUEST_SQL)
-    .bind(requestId, job.id, completes, job.filename, job.plate)
-    .first<RequestRow>();
+  // The same moment by the app's clock, for the one comparison with something a person did: the bridge's time
+  // plus how far its clock is behind (`X-Bridge-Time`; 0 when the bridge did not say).
+  const judged =
+    clockOffsetMs === 0 ? occurred : nowIso(new Date(Date.parse(event.occurred_at) + clockOffsetMs));
+  // One round trip: the request, its machine jobs and the jobs that were removed.
+  const [requestResult, jobsResult, removedResult] = await db.batch<
+    RequestRow | PlateJobRow | { job_id: number; occurred_at: string }
+  >([
+    db.prepare(REQUEST_SQL).bind(requestId, job.id),
+    db.prepare(PLATE_JOBS_SQL).bind(requestId),
+    db.prepare(REMOVED_JOBS_SQL).bind(requestId),
+  ]);
+  const request = (requestResult?.results[0] ?? null) as RequestRow | null;
 
   const ignored = (reason: IgnoreReason): Applied => ({
     result: { id: event.id, result: 'ignored', duplicate: false, reason },
@@ -398,10 +464,17 @@ async function applyJobEvent(
     request.status,
     factsOf(event),
     {
-      setByHandSince: request.set_by_hand_at !== null && occurred < request.set_by_hand_at,
+      // By the app's clock: the bridge's time of the event, corrected by how far its clock is off.
+      setByHandSince: request.set_by_hand_at !== null && judged < request.set_by_hand_at,
       sawStart: request.saw_start === 1,
       hasCompletedJob: request.has_completed === 1,
-      plateMissing: request.plate_missing === 1,
+      plateMissing: partMissing(
+        (jobsResult?.results ?? []) as PlateJobRow[],
+        (removedResult?.results ?? []) as { job_id: number; occurred_at: string }[],
+        event,
+        at,
+        request.set_by_hand_at,
+      ),
     },
     policy,
   );
@@ -543,6 +616,8 @@ export async function receiveEvents(
   events: IdentifiedEvent[],
   now = new Date(),
   policy: FailedJobPolicy = FAILED_JOB_POLICY,
+  /** `bridgeClockOffset` of the call: what to add to the bridge's times to get the app's. */
+  clockOffsetMs = 0,
 ): Promise<EventsOutcome> {
   const stored = await findStored(
     db,
@@ -574,7 +649,7 @@ export async function receiveEvents(
 
     try {
       if (isJobEvent(event)) {
-        const applied = await applyJobEvent(db, event, now, policy);
+        const applied = await applyJobEvent(db, event, now, policy, clockOffsetMs);
         results.push(applied.result);
         stored.set(id, applied.stored);
         if (applied.change) {
