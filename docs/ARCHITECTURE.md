@@ -403,9 +403,14 @@ they need it. Read the section of the area you change; keep it current in the sa
   labels with an old address keep working. Labels under `/print-labels` (the format last chosen is kept in `localStorage` as `labelFormat`, because the links to the page carry
   none; A4 sheet 3 × 8 with 70 × 37 mm
   (Avery Zweckform 3474) or 70 × 36 mm (3475, 3490: 4 mm above, 5 mm below), A4 sheet 7 × 27 with 25.4 × 10 mm
-  (Avery Zweckform L4731REV: column pitch 27.9 mm, `pitchX`/`pitchY` in `LabelFormat`; the number and one line of
-  name; the first free label by row and column), 62 × 29 mm, 30 × 15 mm) with `@page` CSS and
-  `window.print()`; a warning when the base is an address a phone cannot reach. Formats with `shortCode` (today
+  (Avery Zweckform L4731REV: column pitch 27.9 mm, `pitchX`/`pitchY` in `LabelFormat`; the first label 13.2 mm from
+  the top and 8.65 mm from the left, the owner's measurement of 2026-12-19; content inset 1.5 mm on the left,
+  0.8 mm elsewhere; the number and one line of name; the first free label by row and column), 62 × 29 mm,
+  30 × 15 mm) with `@page` CSS and `window.print()`; a warning when the base is an address a phone cannot reach.
+  Every A4 sheet can be calibrated on the device (“Bogen ausmessen”: top and left margin of the first label,
+  column and row pitch, inner margin and inner margin left; `LabelCalibration`, `calibrate` in `labels.ts`;
+  `localStorage` `labelCalibration:<format id>`, defaults = the format's values, 0.05 mm steps, a warning when the
+  last column or row runs off the sheet); the printer margin then scales the content as before. Formats with `shortCode` (today
   only the 25.4 × 10 mm sheet) carry a short code instead of the link: `BW:I<id>` for an item, `BW:L<id>` for a
   location (`shortCode` in `lib/inventory/scan.ts`, understood by `parseScanText`; alphanumeric mode, QR version 1
   with 21 × 21 modules at error correction M up to 16-digit ids, 7.2 mm on the label). Only the app's scanner opens

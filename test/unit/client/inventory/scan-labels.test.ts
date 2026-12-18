@@ -10,6 +10,14 @@ import {
   clampEdgeOffset,
   placeContent,
   qrContent,
+  calibrate,
+  calibrationBounds,
+  calibrationOverflow,
+  clampCalibrationValue,
+  contentInsets,
+  defaultCalibration,
+  isCalibratable,
+  normalizeCalibration,
   slotPosition,
   slotsPerPage,
 } from '../../../../src/client/lib/inventory/labels';
@@ -92,16 +100,14 @@ describe('label formats', () => {
     expect(f.sideTrim).toBe(1);
   });
 
-  it('A4 sheet 25.4 × 10 mm (Avery L4731REV): 7 × 27 with gaps between the columns, symmetric on the page', () => {
+  it('A4 sheet 25.4 × 10 mm (Avery L4731REV): 7 × 27 with gaps between the columns, measured first label', () => {
     const f = labelFormat('a4-25x10');
     expect(slotsPerPage(f)).toBe(189);
-    expect(slotPosition(f, 0)).toEqual({ top: 13.5, left: 8.6 });
+    expect(slotPosition(f, 0)).toEqual({ top: 13.2, left: 8.65 });
     // Row 14, column 4: the middle of the sheet.
-    expect(slotPosition(f, 13 * 7 + 3)).toEqual({ top: 143.5, left: 92.3 });
-    expect(slotPosition(f, 188)).toEqual({ top: 273.5, left: 176 });
-    // The last label ends as far from the right and bottom edge as the first starts from the left and top.
-    expect(f.pageWidth - (slotPosition(f, 188).left + f.width)).toBeCloseTo(8.6, 10);
-    expect(f.pageHeight - (slotPosition(f, 188).top + f.height)).toBeCloseTo(13.5, 10);
+    expect(slotPosition(f, 13 * 7 + 3)).toEqual({ top: 143.2, left: 92.35 });
+    expect(slotPosition(f, 188)).toEqual({ top: 273.2, left: 176.05 });
+    expect(calibrationOverflow(f)).toEqual({ right: false, bottom: false });
   });
 
   it('QR content: the small sheet carries the short code, every other format the link', () => {
@@ -118,10 +124,77 @@ describe('label formats', () => {
 
   it('A4 sheet 25.4 × 10 mm: the default printer margin does not shrink the content', () => {
     const f = labelFormat('a4-25x10');
-    const { scale, at } = placeContent(f, 0.8, 5.5);
+    const { scale, at, boxWidth, boxHeight } = placeContent(f, contentInsets(f), 5.5);
     expect(scale).toBeCloseTo(1, 10);
-    expect(at(0).left).toBeCloseTo(0.8, 10);
+    // 1.5 mm on the left, 0.8 mm on the other sides.
+    expect(at(0).left).toBeCloseTo(1.5, 10);
     expect(at(188).top).toBeCloseTo(0.8, 10);
+    expect(boxWidth).toBeCloseTo(25.4 - 1.5 - 0.8, 10);
+    expect(boxHeight).toBeCloseTo(8.4, 10);
+    // Centred: the box stays in the middle of the area inside the insets, so the left inset holds.
+    expect(placeContent(f, contentInsets(f), 5.5, true).at(94).left).toBeCloseTo(1.5, 10);
+  });
+
+  it('calibration: the defaults reproduce every format exactly', () => {
+    for (const f of LABEL_FORMATS) {
+      const c = calibrate(f, defaultCalibration(f));
+      for (let i = 0; i < slotsPerPage(f); i++) expect(slotPosition(c, i)).toEqual(slotPosition(f, i));
+      expect(contentInsets(c)).toEqual(contentInsets(f));
+    }
+    expect(defaultCalibration(labelFormat('a4'))).toEqual({
+      marginTop: 0.5,
+      marginLeft: 0,
+      pitchX: 70,
+      pitchY: 37,
+      padding: 2.5,
+      paddingLeft: 2.5,
+    });
+  });
+
+  it('calibration: moves the first, a middle and the last slot', () => {
+    const f = labelFormat('a4-25x10');
+    const c = calibrate(f, {
+      ...defaultCalibration(f),
+      marginTop: 13,
+      marginLeft: 9,
+      pitchX: 28,
+      pitchY: 10.05,
+    });
+    expect(slotPosition(c, 0)).toEqual({ top: 13, left: 9 });
+    expect(slotPosition(c, 13 * 7 + 3)).toEqual({ top: 143.65, left: 93 });
+    expect(slotPosition(c, 188)).toEqual({ top: 274.3, left: 177 });
+    const p = calibrate(f, { ...defaultCalibration(f), padding: 1, paddingLeft: 2 });
+    const first = placeContent(p, contentInsets(p), 0).at(0);
+    expect(first.left).toBeCloseTo(2, 10);
+    expect(first.top).toBeCloseTo(1, 10);
+  });
+
+  it('calibration: bounds, steps of 0.05 mm, stored values completed and clamped, overflow detected', () => {
+    const f = labelFormat('a4-25x10');
+    expect(clampCalibrationValue(f, 'marginTop', -3)).toBe(0);
+    expect(clampCalibrationValue(f, 'marginTop', 13.23)).toBe(13.25);
+    expect(clampCalibrationValue(f, 'pitchX', 20)).toBe(25.4);
+    expect(clampCalibrationValue(f, 'padding', 9)).toBe(2.5);
+    expect(clampCalibrationValue(f, 'marginLeft', Number.NaN)).toBe(8.65);
+    expect(calibrationBounds(f, 'marginLeft')).toEqual({ min: 0, max: 210 - 25.4 });
+    expect(normalizeCalibration(f, { marginTop: 12.9, pitchX: 'x', padding: -1 })).toEqual({
+      ...defaultCalibration(f),
+      marginTop: 12.9,
+      padding: 0,
+    });
+    expect(normalizeCalibration(f, null)).toEqual(defaultCalibration(f));
+    const wide = calibrate(f, { ...defaultCalibration(f), pitchX: 30 });
+    expect(calibrationOverflow(wide)).toEqual({ right: true, bottom: false });
+    const tall = calibrate(f, { ...defaultCalibration(f), pitchY: 11 });
+    expect(calibrationOverflow(tall)).toEqual({ right: false, bottom: true });
+  });
+
+  it('calibration: roll and mini labels are not calibrated', () => {
+    for (const id of ['roll62', 'mini'] as const) {
+      const f = labelFormat(id);
+      expect(isCalibratable(f)).toBe(false);
+      expect(calibrate(f, { ...defaultCalibration(f), marginTop: 5 })).toBe(f);
+    }
   });
 
   it('paginate: 189 per page of the 25.4 × 10 mm sheet, start position up to the last label', () => {
