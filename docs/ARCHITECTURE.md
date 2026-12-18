@@ -76,7 +76,9 @@ they need it. Read the section of the area you change; keep it current in the sa
   `shortName`, `queueTitle`, `inventoryTitle`, and `adminName` for texts that name the admin, so far only
   `filament.undecidedHint`; plus `loginTitle`, `loginTagline`, `loginFooter` for the sign-in page, up to 160
   characters, through `loginTexts()`) are optional: left out, they follow the language
-  (`DEFAULT_APP_NAMES` in `src/shared/i18n/appNames.ts`); set, they apply as they are. The Vite plugin
+  (`DEFAULT_APP_NAMES` in `src/shared/i18n/appNames.ts`: the app is “bruno workshop”, “bruno” under the icon, the
+  same in both languages; the headings are translated); set, they apply as they are. The title of the OpenAPI
+  document is `<appName> API` in the default language. The Vite plugin
   `app-config` puts `<html lang>`, title, description and `<noscript>` into index.html (default language) and the
   accent shades as `--accent-50 … 950` in a `<style>`; `@theme inline` in index.css turns them into the Tailwind
   colour `accent`. Language and names reach client and Worker through `define` as `__APP_CONFIG__`
@@ -236,13 +238,23 @@ they need it. Read the section of the area you change; keep it current in the sa
     Bambu spool as the AMS reports it: 32 hex digits, upper case, not all zeros) and `tray_info_idx` (Bambu
     filament ID such as `GFL99`; trimmed, case kept, 2–16 letters or digits). Stored in `attributes`; the Worker
     normalises them on create, update and import (an empty value removes the key, an invalid one is a 400 with
-    `details`, parts cannot carry them). `nfc_uid` and `bambu_tray_uuid` are unique across all items: the Worker
+    `details`, parts cannot carry them). The bridge writes all three when it links a spool at its touch panel, so
+    `PATCH` merges them (`mergeAttributesPatch`, schema `AttributesPatch`): one the request leaves out keeps its
+    stored value, taken from the row in the `UPDATE` itself (`json_patch`, `keptSpoolFieldsSql`), and `null` or an
+    empty text removes it; the other attributes are still replaced as a whole. The edit form sends a spool field
+    only when the person changed it (`formToPatch`), so a form opened before a link does not wipe the tag. For the
+    bridge's link there is `PATCH /api/admin/inventory/items/:id/spool-fields` (`setSpoolFields`): one
+    `json_patch` of only those keys, so the bridge need not send the other attributes back and cannot undo an
+    edit, adjust or weigh.
+    `nfc_uid` and `bambu_tray_uuid` are unique across all items: the Worker
     answers 409 naming the holder (`services/inventory/spoolFields.ts`), and the partial unique indexes of
     migration 0008 (`json_extract(attributes, '$.nfc_uid')`, the same for `bambu_tray_uuid`) catch two writes at
     the same moment and serve the lookup `GET /api/admin/inventory/items/lookup`. `tray_info_idx` is stored only
-    when a person sets it; the derived field `filament_id` of every item is that value, otherwise the default of
+    when a person or the bridge sets it; the derived field `filament_id` of every item is that value, otherwise the default of
     the material (`DEFAULT_FILAMENT_IDS`, the generic Bambu profile, the source is named in the code), so it
-    follows a change of the material. The app neither reads nor writes tags and does not react to scans; that is
+    follows a change of the material; further materials such as `PCTG` and variants such as `PETG HF` have theirs
+    in `DEFAULT_EXTRA_FILAMENT_IDS`, and a fibre-filled one (`PETG-CF`) gets the generic profile of its variant
+    (`DEFAULT_FIBRE_FILAMENT_IDS`). The app neither reads nor writes tags and does not react to scans; that is
     the bridge's touch panel. The UIDs never show on cards or labels; the detail shows them in their own section,
     monospace and copyable. Duplicating a filament leaves `nfc_uid` and `bambu_tray_uuid` out of the copy (each
     tag belongs to one spool); `tray_info_idx` stays.
@@ -659,7 +671,8 @@ test/fixtures/          inventory-migrations/: the nine migrations of the former
   `Content-Type: application/json` → 415.
 - Lists: `{ "jobs": [...], "queues": { "3d": { waiting, printing }, "paper": {...} } }`, `{ "users": [...] }`,
   `{ "items": [...] }`, `{ "locations": [...] }`, `{ "categories": [...] }`.
-- Inventory: `attributes` is an object in the API, not a string; `PATCH` replaces `attributes` as a whole. Items
+- Inventory: `attributes` is an object in the API, not a string; `PATCH` replaces `attributes` as a whole, except
+  the spool fields (left out: kept; `null`: removed). Items
   also carry `location_path` and `is_low`. Set `stock_level` with `PATCH`; back to counting with
   `PATCH { "stock_level": null, "quantity": … }`.
 
@@ -687,6 +700,7 @@ Inventory, admins only:
 GET    /api/admin/inventory/items?q=&type=&category=&location_id=&low=1&limit=&offset=    POST …/items
 GET    /api/admin/inventory/items/lookup?nfc_uid=|bambu_tray_uuid=   the spool of a tag (404 when none)
 GET/PATCH/DELETE /api/admin/inventory/items/:id
+PATCH  /api/admin/inventory/items/:id/spool-fields { nfc_uid?, bambu_tray_uuid?, tray_info_idx? }   only these keys
 POST   /api/admin/inventory/items/:id/adjust { delta }     atomic, never < 0
 POST   /api/admin/inventory/items/:id/weigh { bruttogewicht_g }             sets the net weight left
 PUT/DELETE /api/admin/inventory/items/:id/image            GET /api/admin/inventory/images/:key

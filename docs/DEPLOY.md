@@ -1,4 +1,4 @@
-# Deploy – Print Queue on Cloudflare
+# Deploy – bruno workshop on Cloudflare
 
 The app runs as one Cloudflare Worker (API + app) with D1 (database) and R2 (two buckets: the files of the jobs
 and the photos of the inventory). The free Workers plan is enough for a group of friends. Run all commands in the

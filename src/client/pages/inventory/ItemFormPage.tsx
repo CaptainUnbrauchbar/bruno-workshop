@@ -50,6 +50,7 @@ import {
   effectiveName,
   emptyForm,
   fieldSuggestions,
+  formToPatch,
   formToPayload,
   generatedName,
   hasErrors,
@@ -334,24 +335,29 @@ function ItemForm({ mode, title, back, initial, original }: ItemFormProps) {
 
   function save(next: boolean) {
     setServerError(null);
-    const { payload, errors: found } = formToPayload(index, state, original);
-    setErrors(found);
-    if (hasErrors(found)) {
-      setServerError(t.common.checkFields);
-      return;
-    }
+    /** Shows the errors of the form; `true` when there are some. */
+    const refused = (found: FormErrors) => {
+      setErrors(found);
+      if (hasErrors(found)) setServerError(t.common.checkFields);
+      return hasErrors(found);
+    };
     const onError = (err: unknown) => {
       if (err instanceof ApiError) setErrors(mapServerErrors(index, err, state));
       setServerError(errorMessage(err));
     };
     if (mode === 'edit' && original) {
+      // The spool fields go along only when changed here: the bridge may link a tag while the form is open.
+      const { patch, errors: found } = formToPatch(index, state, original);
+      if (refused(found)) return;
       update.mutate(
-        { id: original.id, patch: payload },
+        { id: original.id, patch },
         { onSuccess: (item) => void finishSave(item, false), onError },
       );
-    } else {
-      create.mutate(payload, { onSuccess: (item) => void finishSave(item, next), onError });
+      return;
     }
+    const { payload, errors: found } = formToPayload(index, state);
+    if (refused(found)) return;
+    create.mutate(payload, { onSuccess: (item) => void finishSave(item, next), onError });
   }
 
   const properties = template && template.fields.some((f) => !FILAMENT_BUILTIN_KEYS.includes(f.key)) && (
