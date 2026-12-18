@@ -266,6 +266,7 @@ export const de = {
       too_many_summary: `Höchstens ${MAX_SUMMARY_KEYS} Felder auf der Karte`,
       slicer_preset_too_long: `Der Profilname ist zu lang (max. ${SLICER_PRESET_MAX_LENGTH} Zeichen)`,
       slicer_preset_line: 'Der Profilname muss eine Zeile Text sein',
+      slicer_preset_filament_only: 'Nur Filament-Kategorien haben ein OrcaSlicer-Filamentprofil',
       import_shape:
         'Erwartet wird ein Inventar-Export mit `locations`, `categories` und `items` (oben oder unter `inventory`)',
       filament_unit: 'Filament hat immer die Einheit g',

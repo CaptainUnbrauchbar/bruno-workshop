@@ -570,14 +570,18 @@ const ImportCategorySchema = z
     estimate: z.boolean(),
     fields: z.array(FieldDefSchema),
     summary: z.array(z.string()),
-    // Files from before migration 0011 have none.
-    slicer_preset: z.string().nullable().optional(),
+    // Checked as on a category of the app; files from before migration 0011 have none.
+    slicer_preset: categoryFields.slicer_preset.optional(),
     created_at: storedTimestamp,
     updated_at: storedTimestamp,
   })
   .refine((c) => c.item_type !== 'filament' || (c.unit === 'g' && !c.estimate), {
     error: msg('filament_category'),
     path: ['unit'],
+  })
+  .refine((c) => c.item_type === 'filament' || !c.slicer_preset, {
+    error: msg('slicer_preset_filament_only'),
+    path: ['slicer_preset'],
   })
   .refine((c) => c.item_type === 'part' || !c.estimate, {
     error: msg('filament_not_estimated'),

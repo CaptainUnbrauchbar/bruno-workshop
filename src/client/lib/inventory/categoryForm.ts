@@ -73,15 +73,33 @@ export function emptyCategoryForm(item_type: ItemType = 'part', name = ''): Cate
 
 /**
  * The fields a new filament category starts with: those of the built-in category “Filament” (material, maker,
- * colour …) with their keys, so that its spools get a name, a default filament ID and the same chips.
+ * colour …) with their keys, so that its spools get a name, a default filament ID and the same chips. Called on
+ * every change of the kind: switched to another kind, the copy goes again as long as nobody changed it, so a part
+ * category is never saved with the fields of a spool; fields the person made or changed stay.
  */
 export function withFilamentFields(
   state: CategoryFormState,
   filament: Category | undefined,
 ): CategoryFormState {
-  if (state.item_type !== 'filament' || state.fields.length > 0 || !filament) return state;
+  if (!filament) return state;
+  if (state.item_type !== 'filament') {
+    return isFilamentCopy(state, filament) ? { ...state, fields: [], summary: [] } : state;
+  }
+  if (state.fields.length > 0) return state;
   const copy = categoryToForm(filament);
   return { ...state, fields: copy.fields, summary: copy.summary };
+}
+
+/** Whether the fields and chips of `state` are still the copy of the built-in “Filament” (draft IDs aside). */
+function isFilamentCopy(state: CategoryFormState, filament: Category): boolean {
+  if (state.fields.length === 0) return false;
+  const copy = categoryToForm(filament);
+  const shape = (s: Pick<CategoryFormState, 'fields' | 'summary'>) =>
+    JSON.stringify({
+      fields: s.fields.map(({ id: _id, ...field }) => field),
+      summary: s.summary.map((id) => s.fields.findIndex((field) => field.id === id)),
+    });
+  return shape(state) === shape(copy);
 }
 
 function valueToInput(value: AttributeValue | undefined): string {

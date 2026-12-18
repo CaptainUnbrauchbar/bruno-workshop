@@ -181,9 +181,11 @@ function check(data: InventoryImportData, prefix: string): Checked {
 
   // Files from before ranges (this app before the change, the former inventory app ≤ 1.0.0) hold the nozzle and bed
   // temperature as plain numbers: convert them like migration 0006 does, so a restored backup matches.
+  // The preset as the app stores it: an empty text is none.
   const categories = data.categories.map((category) => ({
     ...category,
     fields: category.fields.map(upgradeFieldDef),
+    slicer_preset: category.slicer_preset || null,
   }));
   const items = data.items.map((item, i) => ({
     ...item,

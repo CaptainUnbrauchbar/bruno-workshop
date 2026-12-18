@@ -282,6 +282,7 @@ export const en = {
       too_many_summary: `At most ${MAX_SUMMARY_KEYS} fields on the card`,
       slicer_preset_too_long: `Preset name is too long (max. ${SLICER_PRESET_MAX_LENGTH} characters)`,
       slicer_preset_line: 'Preset name must be one line of text',
+      slicer_preset_filament_only: 'Only filament categories have an OrcaSlicer filament preset',
       import_shape:
         'Expected an inventory export with `locations`, `categories` and `items` (at the top level or under `inventory`)',
       filament_unit: 'Filament always uses the unit g',

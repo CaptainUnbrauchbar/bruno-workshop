@@ -196,4 +196,25 @@ describe('the OrcaSlicer preset of a filament category', () => {
     const own = { ...fresh, fields: [newFieldDraft({ label: 'Härte' })] };
     expect(withFilamentFields(own, filament)).toBe(own);
   });
+
+  it('switched to another kind, the untouched copy goes again; changed fields stay', () => {
+    const fresh = withFilamentFields(emptyCategoryForm('filament', 'Sunlu PLA+'), filament);
+    // part → filament → part: a part category without the fields of a spool.
+    const part = withFilamentFields({ ...fresh, item_type: 'part' }, filament);
+    expect([part.fields, part.summary]).toEqual([[], []]);
+    expect(formToCategory(part).payload.fields).toEqual([]);
+    // … and back to filament: the copy again.
+    const again = withFilamentFields({ ...part, item_type: 'filament' }, filament);
+    expect(again.fields.map((f) => fieldKey(f))).toEqual(filament.fields.map((f) => f.key));
+
+    const [first, ...rest] = fresh.fields;
+    const changed = {
+      ...fresh,
+      item_type: 'tool' as const,
+      fields: [{ ...first!, label: 'Werkstoff' }, ...rest],
+    };
+    expect(withFilamentFields(changed, filament)).toBe(changed);
+    const fewerChips = { ...fresh, item_type: 'part' as const, summary: fresh.summary.slice(1) };
+    expect(withFilamentFields(fewerChips, filament)).toBe(fewerChips);
+  });
 });

@@ -598,7 +598,8 @@ as chips on the card. Items refer to their category by name (`items.category`, c
   those spools, exactly as OrcaSlicer shows it (free text, trimmed, one line, at most 120 characters; not checked
   against OrcaSlicer); `null` or `""` removes it. Every spool of the category carries it as its derived
   `slicer_preset`, and the bridge passes it on per slot so that the OrcaSlicer plug-in selects that preset. Only
-  filament categories have one (400 otherwise). Bambu spools need none: they are matched by their `filament_id`.
+  filament categories have one (400 otherwise), also in an import, which checks it the same way. Bambu spools need
+  none: they are matched by their `filament_id`.
 - **Tool categories** (`item_type: "tool"`) allow custom units (default `Stk`/`pcs`) and are never estimated (`estimate: false`).
 - **“Filament”, “Sonstiges” and “Werkzeug”** cannot be renamed or deleted (409); their fields can be changed.
 

@@ -149,4 +149,55 @@ describe('the OrcaSlicer preset of a filament category', () => {
     expect((await restore(older)).status).toBe(200);
     expect((await json<Item>(await api(`${ITEMS}/${spool.id}`))).slicer_preset).toBeNull();
   });
+
+  it('an import checks it as the app does: one line, at most 120, filament categories only', async () => {
+    await createCategory({ name: 'Sunlu PLA+', item_type: 'filament', slicer_preset: PRESET });
+    const spool = await createSpool('Sunlu PLA+');
+    const { inventory } = await json<Export>(await api('/api/admin/export'));
+    const restore = (preset: unknown, name = 'Sunlu PLA+') =>
+      api('/api/admin/inventory/import?replace=true', {
+        method: 'POST',
+        body: {
+          inventory: {
+            ...inventory,
+            categories: inventory.categories.map((c) =>
+              c.name === name ? { ...c, slicer_preset: preset } : c,
+            ),
+          },
+        },
+      });
+    const refusedAt = async (res: Response) => {
+      expect(res.status).toBe(400);
+      const { error } = await json<ErrorResponse>(res);
+      // The fields refused (a value may break two rules).
+      return [...new Set(error.details?.map((d) => d.path))];
+    };
+
+    const index = inventory.categories.findIndex((c) => c.name === 'Sunlu PLA+');
+    expect(await refusedAt(await restore(`${'x'.repeat(320)}\nPETG`))).toEqual([
+      `inventory.categories.${index}.slicer_preset`,
+    ]);
+    expect(await refusedAt(await restore('PLA\tPETG'))).toEqual([
+      `inventory.categories.${index}.slicer_preset`,
+    ]);
+    expect(await refusedAt(await restore('x'.repeat(121)))).toEqual([
+      `inventory.categories.${index}.slicer_preset`,
+    ]);
+    const part = inventory.categories.findIndex((c) => c.item_type === 'part');
+    const partName = inventory.categories[part]?.name;
+    expect(await refusedAt(await restore(PRESET, partName))).toEqual([
+      `inventory.categories.${part}.slicer_preset`,
+    ]);
+    // Nothing was replaced by the refused files.
+    expect((await json<Item>(await api(`${ITEMS}/${spool.id}`))).slicer_preset).toBe(PRESET);
+
+    // Trimmed as on a category; an empty text is none, on a part category too.
+    expect((await restore(`  ${PRESET}  `)).status).toBe(200);
+    expect((await json<Item>(await api(`${ITEMS}/${spool.id}`))).slicer_preset).toBe(PRESET);
+    expect((await restore('', partName)).status).toBe(200);
+    expect((await restore('   ')).status).toBe(200);
+    const { categories } = await json<{ categories: Category[] }>(await api(CATEGORIES));
+    expect(categories.find((c) => c.name === 'Sunlu PLA+')?.slicer_preset).toBeNull();
+    expect(categories.find((c) => c.name === partName)?.slicer_preset).toBeNull();
+  });
 });
