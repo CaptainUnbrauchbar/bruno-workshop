@@ -496,7 +496,7 @@ const printerCamera = {
   },
   title: {
     off: 'Keine Kamera an der Bridge',
-    refused: 'Die Bridge hat den Token abgelehnt',
+    refused: 'Die Bridge lässt die Kamera für diese Anmeldung nicht zu',
     unsupported: 'Dieser Browser kann die Kamera nicht abspielen',
     away: 'Die Kamera antwortet nicht',
     busy: 'Zu viele Zuschauer',
@@ -505,7 +505,7 @@ const printerCamera = {
   },
   hint: {
     off: 'Sie erscheint hier, sobald go2rtc auf dem Server eingerichtet ist.',
-    refused: 'Prüf den Token in den Bridge-Einstellungen.',
+    refused: 'Prüf Token und App-Adresse in den Bridge-Einstellungen, dann versuch es noch einmal.',
     unsupported: 'Er braucht WebRTC oder Media Source Extensions.',
     away: 'Drucker an, LAN-only-Liveview an? Versucht es von selbst wieder.',
     busy: 'Die Bridge lässt vier Zuschauer gleichzeitig zu. Versucht es von selbst wieder.',

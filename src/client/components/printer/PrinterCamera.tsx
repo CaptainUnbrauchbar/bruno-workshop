@@ -7,9 +7,10 @@
 // The frame (docs/DESIGN.md, “Camera frame”): 16:9 on a dark ground in both modes, the state at the top left on an
 // opaque dark chip – `[live]` in light red – and full screen at the bottom right. In the printer view it is a card
 // on the desktop and the full width on top on the phone; without a camera it is one line in a card at the end. In
-// the plate confirmation it is the frame alone, and nothing without a camera.
+// the plate confirmation it is the frame alone: the sheet shows it only when the bridge has said before the sheet
+// opened that it has a camera (`usePrinterCameraAvailable`), so that nothing under the finger moves afterwards.
 
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { LoaderCircle, Maximize, Minimize } from 'lucide-react';
 import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore, type RefObject } from 'react';
 import { bridgeApi } from '../../api/bridge';
@@ -28,6 +29,29 @@ import {
 } from '../../lib/printerCamera';
 
 const INITIAL: CameraState = { phase: 'checking', retryAt: null };
+
+/**
+ * Whether the bridge offers a camera (`GET /api/camera`), kept for a few minutes: `undefined` while unknown, after an
+ * error or for a bridge from before the camera. For a place that must know before it lays itself out (the plate
+ * confirmation sheet).
+ */
+export function usePrinterCameraAvailable(
+  settings: BridgeSettings | null,
+  revision: number,
+): boolean | undefined {
+  const query = useQuery({
+    queryKey: [...bridgeKeys.all, 'camera', revision],
+    queryFn: ({ signal }) => {
+      if (!settings) throw new Error('bridge not configured');
+      return bridgeApi.camera(settings, { signal });
+    },
+    enabled: settings !== null,
+    staleTime: 5 * 60_000,
+    retry: false,
+    networkMode: 'always',
+  });
+  return query.data?.available;
+}
 
 /**
  * The printer snapshot's query of the printer view, only read: its error says whether the bridge answers. Read from
@@ -75,7 +99,7 @@ interface PrinterCameraProps {
   settings: BridgeSettings;
   revision: number;
   /** `view`: the printer view (a card on the desktop, the full width on top on the phone). `sheet`: the frame
-   * alone, for the plate confirmation. */
+   * alone, for the plate confirmation; mount it only when `usePrinterCameraAvailable` said yes. */
   variant?: 'view' | 'sheet';
 }
 
@@ -127,8 +151,8 @@ export function PrinterCamera({ settings, revision, variant = 'view' }: PrinterC
     else controlRef.current?.retry();
   };
 
-  if (phase === 'off') {
-    if (variant === 'sheet') return null;
+  // The sheet keeps its frame (with the line) once it has one: nothing in it moves.
+  if (phase === 'off' && variant === 'view') {
     return (
       <div className="order-4 lg:order-none">
         <section className="card flex flex-col gap-2 p-4" aria-labelledby={headingId}>

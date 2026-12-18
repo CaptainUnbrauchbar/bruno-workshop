@@ -117,8 +117,9 @@ describe('what a close or an error means', () => {
   it('reads the close codes of the relay', () => {
     expect(cameraClosePhase(1014, true)).toBe('away');
     expect(cameraClosePhase(1013, true)).toBe('busy');
-    // A handshake the bridge refused (full) shows as 1006 before the socket opened.
-    expect(cameraClosePhase(1006, false)).toBe('busy');
+    // A refused handshake shows as 1006 before the socket opened, full (503) or refused (401, 403) alike: the
+    // controller has to ask.
+    expect(cameraClosePhase(1006, false)).toBe('handshake');
     expect(cameraClosePhase(1001, true)).toBe('unreachable');
     expect(cameraClosePhase(1006, true)).toBe('failed');
     expect(cameraClosePhase(1008, true)).toBe('failed');
@@ -148,8 +149,8 @@ describe('what a close or an error means', () => {
     expect(canPlayCamera({ MediaSource: 1 })).toBe(true);
     expect(canPlayCamera({ ManagedMediaSource: 1 })).toBe(true);
     expect(canPlayCamera({})).toBe(false);
-    const retryable: CameraPhase[] = ['away', 'busy', 'unreachable', 'failed'];
-    const final: CameraPhase[] = ['checking', 'connecting', 'live', 'off', 'refused', 'unsupported'];
+    const retryable: CameraPhase[] = ['away', 'busy', 'unreachable', 'failed', 'refused'];
+    const final: CameraPhase[] = ['checking', 'connecting', 'live', 'off', 'unsupported'];
     expect(retryable.every(canRetryCamera)).toBe(true);
     expect(final.some(canRetryCamera)).toBe(false);
   });
@@ -219,7 +220,7 @@ describe('startPrinterCamera', () => {
     expect(t.statusCalls).toHaveBeenCalledTimes(1);
   });
 
-  it('takes a bridge from before the camera (404) as no camera, and a refused token as final', async () => {
+  it('takes a bridge from before the camera (404) as no camera, and a refused sign-in as final', async () => {
     const old = setup({
       status: async () => {
         throw status(404);
@@ -290,13 +291,63 @@ describe('startPrinterCamera', () => {
     expect(t.phase()).toBe('busy');
     expect(t.states[t.states.length - 1]!.retryAt! - Date.now()).toBe(15_000);
     await vi.advanceTimersByTimeAsync(15_000);
+    // A refused handshake: the bridge still takes the token, so the relay was full.
     t.player().hooks.closed(1006, false);
+    expect(t.player().closes).toBe(2);
+    await settle();
+    expect(t.statusCalls).toHaveBeenCalledTimes(2);
     expect(t.phase()).toBe('busy');
     expect(t.states[t.states.length - 1]!.retryAt! - Date.now()).toBe(30_000);
     await vi.advanceTimersByTimeAsync(30_000);
     t.player().hooks.closed(1001, true);
     expect(t.phase()).toBe('unreachable');
     expect(t.states[t.states.length - 1]!.retryAt! - Date.now()).toBe(2_000);
+    t.camera.stop();
+  });
+
+  it('shows a handshake refused for this sign-in as refused, and tries again only when asked', async () => {
+    let refuse = false;
+    const t = setup({
+      status: async () => {
+        if (refuse) throw status(403, 'forbidden');
+        return { available: true };
+      },
+    });
+    await settle();
+    refuse = true;
+    t.player().hooks.closed(1006, false);
+    await settle();
+    expect(t.phase()).toBe('refused');
+    expect(t.states[t.states.length - 1]!.retryAt).toBeNull();
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    expect(t.ticketCalls).toHaveBeenCalledTimes(1);
+
+    refuse = false;
+    t.camera.retry();
+    await settle();
+    expect(t.ticketCalls).toHaveBeenCalledTimes(2);
+    expect(t.player().opened).toHaveLength(2);
+    expect(t.phase()).toBe('connecting');
+    t.camera.stop();
+  });
+
+  it('starts again after a refused ticket only when asked', async () => {
+    let refuse = true;
+    const t = setup({
+      ticket: async (n) => {
+        if (refuse) throw status(401, 'unauthorized');
+        return `t-${n}`;
+      },
+    });
+    await settle();
+    expect(t.phase()).toBe('refused');
+    refuse = false;
+    // Pressed at once: held until 3 s after the last try, then it starts.
+    t.camera.retry();
+    await settle();
+    expect(t.player().opened).toEqual([]);
+    await vi.advanceTimersByTimeAsync(CAMERA_RETRY_GAP_MS);
+    expect(t.player().opened).toEqual(['wss://bridge.example.net/api/camera/live?ticket=t-2']);
     t.camera.stop();
   });
 

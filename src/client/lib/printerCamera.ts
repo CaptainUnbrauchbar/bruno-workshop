@@ -17,9 +17,10 @@ import { BridgeError } from '../api/bridge';
 /**
  * `checking`: asking whether there is a camera. `connecting`: ticket, WebSocket and negotiation, until the picture
  * plays. `live`: it plays. Given up until the view opens again or the settings change: `off` (the bridge offers no
- * camera), `refused` (the bridge refused the token), `unsupported` (this browser has neither WebRTC nor MSE). Tried
- * again after a pause: `away` (go2rtc or the camera cannot be reached, or no picture came), `busy` (too many viewers),
- * `unreachable` (the bridge does not answer), `failed` (anything else: an error answer, a broken connection).
+ * camera), `unsupported` (this browser has neither WebRTC nor MSE). `refused`: the bridge refused the camera for this
+ * sign-in (401 or 403) – nothing by itself, only when the person tries again. Tried again after a pause: `away`
+ * (go2rtc or the camera cannot be reached, or no picture came), `busy` (too many viewers), `unreachable` (the bridge
+ * does not answer), `failed` (anything else: an error answer, a broken connection).
  */
 export type CameraPhase =
   | 'checking'
@@ -94,12 +95,15 @@ export function cameraErrorPhase(error: unknown): 'off' | 'refused' | 'unreachab
   return 'failed';
 }
 
-/** What a close of the relay's WebSocket before or without a WebRTC picture means. `opened`: the handshake went
- * through (a handshake the bridge refuses – full, as a rule, right after it issued the ticket – closes with 1006
- * before that). */
-export function cameraClosePhase(code: number, opened: boolean): CameraRetryPhase {
+/**
+ * What a close of the relay's WebSocket before or without a WebRTC picture means. `opened`: the handshake went
+ * through. A handshake the bridge refuses closes with 1006 before that, and a browser does not learn why – full (503)
+ * looks the same as a refused sign-in (401, 403): `handshake`, the controller then asks the bridge with the token.
+ */
+export function cameraClosePhase(code: number, opened: boolean): CameraRetryPhase | 'handshake' {
   if (code === CAMERA_CLOSE.away) return 'away';
-  if (code === CAMERA_CLOSE.tryAgainLater || !opened) return 'busy';
+  if (code === CAMERA_CLOSE.tryAgainLater) return 'busy';
+  if (!opened) return 'handshake';
   if (code === CAMERA_CLOSE.goingAway) return 'unreachable';
   return 'failed';
 }
@@ -115,9 +119,15 @@ export function canPlayCamera(scope: object): boolean {
   return 'RTCPeerConnection' in scope || 'MediaSource' in scope || 'ManagedMediaSource' in scope;
 }
 
-/** Whether “try now” makes sense: a try is planned anyway. */
+/** Whether “try now” makes sense: a try is planned anyway, or – after a refusal – only the person starts one. */
 export function canRetryCamera(phase: CameraPhase): boolean {
-  return phase === 'away' || phase === 'busy' || phase === 'unreachable' || phase === 'failed';
+  return (
+    phase === 'away' ||
+    phase === 'busy' ||
+    phase === 'unreachable' ||
+    phase === 'failed' ||
+    phase === 'refused'
+  );
 }
 
 /** What the player reports. */
@@ -231,13 +241,36 @@ export function startPrinterCamera(options: PrinterCameraOptions): PrinterCamera
     closed: (code, opened) => {
       if (!connecting()) return;
       const phase = cameraClosePhase(code, opened);
-      if (code === CAMERA_CLOSE.goingAway) later(phase, CAMERA_RESTART_MS);
+      if (phase === 'handshake') probe();
+      else if (code === CAMERA_CLOSE.goingAway) later(phase, CAMERA_RESTART_MS);
       else later(phase);
     },
     dropped: () => {
       if (connecting()) later('failed');
     },
   };
+
+  /** After a refused handshake: asks the bridge with the token whether it refuses this sign-in (then `refused`, as
+   * for the ticket) or not (then the relay was full, as a rule). */
+  function probe() {
+    closePlayer();
+    call?.abort();
+    const signal = new AbortController();
+    call = signal;
+    options.fetchStatus(signal.signal).then(
+      (status) => {
+        if (stopped || call !== signal) return;
+        call = null;
+        if (status.available) later('busy');
+        else giveUp('off');
+      },
+      (error: unknown) => {
+        if (stopped || call !== signal) return;
+        call = null;
+        failed(error);
+      },
+    );
+  }
 
   const loadPlayer = (): Promise<CameraPlayerPort> => {
     loading ??= options.createPlayer(hooks).then(
