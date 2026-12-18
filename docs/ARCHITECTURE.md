@@ -603,10 +603,12 @@ they need it. Read the section of the area you change; keep it current in the sa
     `bridgeTokenAllows` lists five calls (list, create and read an item, patch an item, patch its spool fields)
     and `requireAuth` refuses the rest; the middleware `bridgeInventoryScope` (on `/api/admin/inventory/items`
     and below, active for a bridge token only) then allows **filament only** – the list needs `type=filament`,
-    a new item `item_type: filament`, a part or a tool is a 404 – and turns the general `PATCH` of an item into
-    the key-only write: the body may hold nothing but `attributes`, and of those only the spool fields are
-    written (`setSpoolFields`), because the bridge still links a spool by sending back all the attributes it
-    read, which may be old by then. That call goes once the bridge links through `spool-fields`.
+    a new item `item_type: filament` and, when it names a `category`, a filament category the inventory has
+    (400 otherwise: the route would create a missing category, and the bridge creates none), a part or a tool is
+    a 404 – and turns the general `PATCH` of an item into the key-only write: the body has to hold `attributes`
+    as an object (400 without) and nothing else, and of those only the spool fields are written
+    (`setSpoolFields`), because the bridge still links a spool by sending back all the attributes it read, which
+    may be old by then. That call goes once the bridge links through `spool-fields`.
     `test/api/bridge/scope.test.ts` calls every route of the OpenAPI document with a bridge token and expects
     403 on all others, and lists by hand the routes that document leaves out (the downloads and the document
     itself).
@@ -637,23 +639,38 @@ they need it. Read the section of the area you change; keep it current in the sa
     **The failed-job rule is the constant `FAILED_JOB_POLICY`**, the one place to change it: `requeue` (back to
     `queued` at the front of the queue, with a line in the history in the owner's language from the API catalog
     `bridge.history`) or `keep` (only the line). Three things the function gets from the app's own record
-    (`RequestContext`, read with the request in one statement, `REQUEST_SQL` in `services/bridge/events.ts`):
+    (`RequestContext`; one batch of three reads in `services/bridge/events.ts`: the request with `REQUEST_SQL`,
+    its machine jobs with `PLATE_JOBS_SQL` and the jobs removed from the bridge's queue):
     - **`setByHandSince` – a person decides last.** An event whose `occurred_at` is older than the last status
       change a person made is stored as `ignored` with the reason `superseded`: no status, no line, no push
       (events that arrive late after an outage must not redo what somebody set by hand since). **How a person's
       change is told from an event's:** a status line of the history that an event wrote carries that event's id
       in `job_events.bridge_event_id` (`historyStatement`); every other status line – `adminUpdateJob`, the one
       place where a person changes a status – has `NULL` there. The author (`user_id`) would not do: it is also
-      `NULL` once the person's account is deleted.
-    - **`sawStart` – a job that never printed takes nothing back.** `job_failed` and `job_cancelled` re-queue
-      only when the app got a `job_started` for that machine job (`bridge_jobs.started_at`); a failed upload or
-      start, or a job cancelled in the bridge's queue, leaves also a `done` or `printing` request as it is.
-    - **`plateMissing` – `done` is held back.** When the rule says `done` while a machine job of the request that
-      printed gave no good part (failed or cancelled after its start, or called `bad`) and no job of the same
-      `filename` and `plate` has completed since, the request goes back to `queued` with the line
-      `plate_missing` (`keep`: it stays `printing`). The job that completes now is the reprint of its own file
-      and plate; a status a person set after the failure clears it (they decided). Known limit: a reprint from
-      a newly sliced file with another name is not recognised – the request then waits for a person.
+      `NULL` once the person's account is deleted. **The two clocks:** `occurred_at` is the bridge's time, the
+      person's line the app's. Every call of the bridge carries `X-Bridge-Time`, its clock when the attempt is
+      sent; `bridgeClockOffset` (`services/bridge/common.ts`) turns it into the milliseconds to add to a time of
+      the bridge (the app's clock at arrival minus the header; 0 without the header, with one that is no
+      timestamp, and beyond 24 hours – that is logged once per running Worker), and only this comparison uses
+      it (`judged` in `applyJobEvent`): stored times stay the bridge's own.
+    - **`sawStart` – a job that never printed takes nothing back.** `job_failed` and `job_cancelled` run the
+      failed-job rule only when the app got a `job_started` for that machine job (`bridge_jobs.started_at`); a
+      failed upload or start, or a job cancelled in the bridge's queue, leaves a `done` or waiting request as it
+      is, and a `printing` one while other jobs are open. The exception keeps a request from staying `printing`
+      with nothing printing: such a job with `open_jobs` 0 on a `printing` request re-queues it with the line
+      `not_started`.
+    - **`plateMissing` – `done` is held back** (`hasMissingPart`, a pure function in `shared/bridgeRules.ts`).
+      A machine job that printed and gave no good part (failed or cancelled after its start, or called `bad`)
+      is lost, and each lost job needs a replacement of its own: a completed job of the same `filename` and
+      `plate` that was **queued after the loss**. A job that was queued anyway – the second copy of a plate – is
+      none. Which jobs were queued after a loss follows from two things the events carry: `open_jobs` of the
+      event that ended the lost job (read from the inbox's `payload`, which is kept for good) and the job ids,
+      which grow as jobs are queued – of the jobs that start, end without a start or are removed after the loss,
+      the `open_jobs` lowest ids were queued before it. Lost jobs and replacements are matched one to one. While
+      one is unmatched and the rule says `done`, the request goes back to `queued` with the line `plate_missing`
+      (`keep`: it stays `printing`). The job that completes now counts as completed; a status a person set after
+      the loss clears it (they decided). Known limit: a reprint from a newly sliced file with another name is
+      not recognised – the request then waits for a person.
 
     The batch of an applied event: the inbox row, what the event says about the machine (`machineStatements`:
     the machine job in `bridge_jobs`, the end of its progress, and at a start the removal of the progress
