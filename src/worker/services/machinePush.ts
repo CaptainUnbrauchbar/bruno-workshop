@@ -22,8 +22,14 @@ import { NOTICE_TYPES, type JobEventType, type NoticeType } from '../../shared/b
 import type { JobStatus } from '../../shared/jobs';
 import type { ApiMessages } from '../../shared/i18n/api';
 import type { Language } from '../../shared/i18n/core';
-import { MACHINE_TWIN, NOTICE_PUSH_EVENT, statusPushEvent, twinJobEvent } from '../../shared/pushEvents';
-import type { StatusPush } from './bridge/common';
+import {
+  LATE_EVENT_MS,
+  MACHINE_TWIN,
+  NOTICE_PUSH_EVENT,
+  statusPushEvent,
+  twinJobEvent,
+} from '../../shared/pushEvents';
+import { noticeTimeLeftMs, type StatusPush } from './bridge/common';
 import type { IdentifiedEvent } from './bridge/events';
 import { notifyStatus, notifyUsers, shorten, type PushContext, type PushMessage } from './push';
 import { adminsWithPushOn, withPushOn } from './pushPreferences';
@@ -34,11 +40,15 @@ export const PRINTER_PATH = '/admin/printer';
 const isNoticeType = (type: string): type is NoticeType => (NOTICE_TYPES as readonly string[]).includes(type);
 const isJobEventType = (type: string): type is JobEventType => type.startsWith('job_');
 
-/** The events of a call that the intake took for the first time as notices, and that are not past their time. */
+/**
+ * The events of a call that the intake took for the first time as notices, and that are not past their time – by
+ * the app's clock: `clockOffsetMs` is the call's `bridgeClockOffset`.
+ */
 export function freshNotices(
   events: readonly IdentifiedEvent[],
   results: readonly BridgeEventResult[],
   now: Date,
+  clockOffsetMs = 0,
 ): BridgeNotice[] {
   const byId = new Map(events.map((event) => [event.id.toLowerCase(), event]));
   return results.flatMap((result) => {
@@ -48,7 +58,7 @@ export function freshNotices(
     const parsed = TypedBridgeEventSchema.safeParse({ ...raw, id: result.id });
     if (!parsed.success) return [];
     const notice = parsed.data as BridgeNotice;
-    return Date.parse(notice.expires_at) > now.getTime() ? [notice] : [];
+    return noticeTimeLeftMs(notice.expires_at, now, clockOffsetMs) > 0 ? [notice] : [];
   });
 }
 
@@ -175,14 +185,15 @@ async function twinNoticeCame(
 
 /**
  * The owner of the request a notice is about, when the status push of its twin job event has told them already:
- * the job event came before the notice, in an earlier call, and changed the request's status, and the owner's switch
- * for that status push is on. `null` otherwise. The other side of `twinNoticeCame`: of the two orders, exactly one
+ * the job event came before the notice, in an earlier call, changed the request's status and was not late (a late
+ * one pushes nothing, `lateBy`), and the owner's switch for that status push is on. `null` otherwise. The other side of `twinNoticeCame`: of the two orders, exactly one
  * sends the push, so the person gets it once and never not at all.
  */
 async function ownerToldBefore(
   db: D1Database,
   notice: BridgeNotice,
   callEvents: readonly string[],
+  clockOffsetMs: number,
 ): Promise<number | null> {
   const twin = twinJobEvent(notice.type);
   if (!twin || !notice.job?.request_id) return null;
@@ -193,10 +204,11 @@ async function ownerToldBefore(
                            AND c.job_id = n.job_id AND c.rowid < n.rowid
                            AND c.id NOT IN (SELECT value FROM json_each(?))
                            AND c.status_after IS NOT c.status_before
+                           AND (julianday(c.received_at) - julianday(c.occurred_at)) * 86400000 - ? <= ?
        JOIN jobs j ON j.id = n.request_id
        WHERE n.id = ? LIMIT 1`,
     )
-    .bind(twin, JSON.stringify(callEvents), notice.id)
+    .bind(twin, JSON.stringify(callEvents), clockOffsetMs, LATE_EVENT_MS, notice.id)
     .first<{ user_id: number; status_after: JobStatus | null }>();
   if (!row?.status_after) return null;
   const told = await withPushOn(db, statusPushEvent(row.status_after), [row.user_id]);
@@ -209,13 +221,14 @@ async function noticePush(
   notice: BridgeNotice,
   callEvents: readonly string[],
   now: Date,
+  clockOffsetMs: number,
 ): Promise<void> {
   if (!noticeWanted(notice)) return;
-  const told = await ownerToldBefore(ctx.db, notice, callEvents);
+  const told = await ownerToldBefore(ctx.db, notice, callEvents, clockOffsetMs);
   const admins = (await adminsWithPushOn(ctx.db, NOTICE_PUSH_EVENT[notice.type])).filter((id) => id !== told);
   if (admins.length === 0) return;
   const subject = { requestTitle: await requestTitle(ctx.db, notice) };
-  const ttl = (Date.parse(notice.expires_at) - now.getTime()) / 1000;
+  const ttl = noticeTimeLeftMs(notice.expires_at, now, clockOffsetMs) / 1000;
   if (ttl <= 0) return;
   await notifyUsers(ctx, admins, (m, lang) => noticeMessage(notice, subject, m, lang), { ttl });
 }
@@ -242,19 +255,28 @@ async function statusPush(
   await notifyStatus(ctx, push.request, null, push.body);
 }
 
-/** Everything a call to POST /api/bridge/events sends (after the answer, in the background). */
+/**
+ * Everything a call to POST /api/bridge/events sends (after the answer, in the background). A status set by a job
+ * event that arrived more than an hour after it happened sends nothing (`late`, `lateBy` in shared/pushEvents.ts):
+ * the outbox of a bridge that was offline delivers yesterday's prints, which nobody wants to hear about now. The
+ * notices are judged by their own `expires_at`, by the app's clock. `clockOffsetMs`: how far the bridge's clock is
+ * behind the app's.
+ */
 export async function notifyBridgeEvents(
   ctx: PushContext,
   events: readonly IdentifiedEvent[],
   outcome: { results: readonly BridgeEventResult[]; pushes: readonly StatusPush[] },
   now = new Date(),
+  clockOffsetMs = 0,
 ): Promise<void> {
   const causes = statusCauses(events, outcome.results);
-  const notices = freshNotices(events, outcome.results, now);
+  const notices = freshNotices(events, outcome.results, now, clockOffsetMs);
   const noticeIds = notices.map((notice) => notice.id.toLowerCase());
   const eventIds = events.map((event) => event.id.toLowerCase());
   await Promise.all([
-    ...outcome.pushes.map((push) => statusPush(ctx, push, causes.get(push.request.id), noticeIds)),
-    ...notices.map((notice) => noticePush(ctx, notice, eventIds, now)),
+    ...outcome.pushes
+      .filter((push) => !push.late)
+      .map((push) => statusPush(ctx, push, causes.get(push.request.id), noticeIds)),
+    ...notices.map((notice) => noticePush(ctx, notice, eventIds, now, clockOffsetMs)),
   ]);
 }

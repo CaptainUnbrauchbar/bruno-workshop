@@ -16,6 +16,7 @@ import {
   type BridgeKProfileReason,
   type BridgeKProfileStatus,
   type BridgeSlotSource,
+  type BridgeSlotStaleReason,
   BRIDGE_PRINT_OUTCOMES,
   FILAMENT_COLOR_HEX,
   type BridgeFailureReason,
@@ -26,6 +27,8 @@ import {
   type BridgePreflightState,
   type BridgePrintOutcome,
   type BridgeWaitReason,
+  type FirmwareStatus,
+  type PrinterStageName,
   type PrinterState,
   PLATE_STATES,
   PLATE_TYPES,
@@ -140,6 +143,36 @@ export const PrinterConnectionSchema = z.object({
 });
 export type PrinterConnection = z.infer<typeof PrinterConnectionSchema>;
 
+/**
+ * What the printer is doing within a print (`stg_cur`): `code` the printer's number, `name` one of
+ * `PRINTER_STAGES` or a name a newer bridge added (any non-empty string), `label` the bridge's words for it in the
+ * language of the request ("Unknown stage (99)" for an `unknown` one).
+ */
+export const PrinterStageSchema = z.object({
+  code: z.number().int(),
+  name: z.string().min(1) as unknown as z.ZodType<PrinterStageName | (string & {})>,
+  label: z.string(),
+});
+export type PrinterStage = z.infer<typeof PrinterStageSchema>;
+
+const fanPercent = z.number().int().min(0).max(100).nullable();
+
+/** The fans in percent (0 off); each `null` while unknown. */
+export const PrinterFansSchema = z.object({
+  part_cooling_percent: fanPercent,
+  chamber_percent: fanPercent,
+  heatbreak_percent: fanPercent,
+});
+export type PrinterFans = z.infer<typeof PrinterFansSchema>;
+
+/** `tested_on` is a date, `YYYY-MM-DD`. */
+export const FirmwareCheckSchema = z.object({
+  status: z.string().min(1) as unknown as z.ZodType<FirmwareStatus | (string & {})>,
+  tested: z.string(),
+  tested_on: z.string(),
+});
+export type FirmwareCheck = z.infer<typeof FirmwareCheckSchema>;
+
 export const PlateInfoSchema = z.object({
   /** `clear` only after a person confirmed it; `unknown` after a start of the bridge. */
   state: z.enum(PLATE_STATES),
@@ -168,7 +201,12 @@ export const PrinterSnapshotSchema = z.object({
   /** `null` when the printer does not report it. */
   external_spool: ExternalSpoolSchema.nullable(),
   plate: PlateInfoSchema,
-  firmware: z.object({ printer: z.string().nullable() }),
+  firmware: z.object({
+    printer: z.string().nullable(),
+    /** Whether the printer runs the firmware the bridge was tested with. Informs, refuses nothing. Added after
+     * schema_version 1. */
+    check: FirmwareCheckSchema.optional(),
+  }),
   usb_stick: z.boolean().nullable(),
   door_open: z.boolean().nullable(),
   // Added after schema_version 1 (optional: absent on older bridges).
@@ -185,6 +223,11 @@ export const PrinterSnapshotSchema = z.object({
   speed_level: z.enum(SPEED_LEVELS).nullable().optional(),
   /** The chamber light is on; `null` while unknown. */
   chamber_light: z.boolean().nullable().optional(),
+  /** What the printer is doing within a print, finer than `state`; kept while paused. `null` while unknown. */
+  stage: PrinterStageSchema.nullable().optional(),
+  /** The fans the P2S reports, in percent; `null` while unknown. (`airduct_mode` is not read: its names are not
+   * confirmed yet.) */
+  fans: PrinterFansSchema.nullable().optional(),
 });
 export type PrinterSnapshot = z.infer<typeof PrinterSnapshotSchema>;
 
@@ -244,6 +287,21 @@ export const BridgePrintMappingSchema = z.object({
 });
 export type BridgePrintMapping = z.infer<typeof BridgePrintMappingSchema>;
 
+/**
+ * One used filament of the file in a pre-flight result: what its mapped slot held when the check read it, for
+ * "file colour → slot colour". Only the fields this app reads; both absent without a mapped slot and on older
+ * bridges.
+ */
+export const BridgeFilamentMappingSchema = z.object({
+  /** `id` of the job's filament. */
+  filament_id: z.number().int().min(1),
+  /** The material the mapped slot reported, as the printer names it. */
+  target_material: z.string().nullable().optional(),
+  /** The colour the mapped slot reported, `#RRGGBB` or `#RRGGBBAA` as given. */
+  target_color_hex: z.string().nullable().optional(),
+});
+export type BridgeFilamentMapping = z.infer<typeof BridgeFilamentMappingSchema>;
+
 /** Detailed pre-flight result carried on jobs by the parallel backend PR (optional for backwards compatibility). */
 export const BridgePreflightResultSchema = z.object({
   phase: openEnum<BridgePreflightPhase>(),
@@ -252,6 +310,8 @@ export const BridgePreflightResultSchema = z.object({
   blockers: z.array(BridgePreflightMessageSchema),
   warnings: z.array(BridgePreflightMessageSchema),
   print_mapping: BridgePrintMappingSchema.nullable(),
+  /** Each used filament and what its mapped slot held; absent on older bridges and older results. */
+  filaments: z.array(BridgeFilamentMappingSchema).optional(),
 });
 export type BridgePreflightResult = z.infer<typeof BridgePreflightResultSchema>;
 
@@ -286,8 +346,28 @@ export const BridgeJobSchema = z.object({
   preflight_result: BridgePreflightResultSchema.nullable().optional(),
   /** Why the bridge put the job back on hold after a start that failed before the send; absent on older bridges. */
   hold_reason: openEnum<BridgeHoldReason>().nullable().optional(),
+  /** The job's file is still stored on the bridge; `false`: an ended job lost it (the newest ended jobs keep theirs)
+   * and cannot be queued again – the file must be uploaded again. Absent on older bridges (read as stored). */
+  has_file: z.boolean().optional(),
+  /** Stands for what a release would start (mapping, what the mapped slots hold, warnings). Opaque: the app sends it
+   * back as shown with a release, never builds it. Absent on older bridges: a release then has no body. */
+  preflight_fingerprint: z.string().optional(),
 });
 export type BridgeJob = z.infer<typeof BridgeJobSchema>;
+
+/** `POST /api/jobs/{id}/release` with the job's `preflight_fingerprint` as the person was shown it. */
+export const BridgeReleaseRequestSchema = z.object({ preflight_fingerprint: z.string().min(1).max(400) });
+export type BridgeReleaseRequest = z.infer<typeof BridgeReleaseRequestSchema>;
+
+/**
+ * The 409 of a release whose fresh pre-flight no longer stands for what was shown (another mapping, another spool in
+ * a mapped slot, a new warning): the error and the job as it is now, with its new result and fingerprint. A 409
+ * whose `details` are `preflight.<code>` is a blocked release (no `job`).
+ */
+export const BridgeReleaseConflictSchema = BridgeErrorResponseSchema.extend({
+  job: BridgeJobSchema.optional(),
+});
+export type BridgeReleaseConflict = z.infer<typeof BridgeReleaseConflictSchema>;
 
 export const BridgeQueueDecisionSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('start'), job_id: z.number().int().min(1) }),
@@ -298,7 +378,10 @@ export type BridgeQueueDecision = z.infer<typeof BridgeQueueDecisionSchema>;
 export const BridgeQueueOverviewSchema = z.object({
   plate: BridgePlateStatusSchema,
   decision: BridgeQueueDecisionSchema,
+  /** The active job, every queued job, the newest ended jobs (50 by default) and the job on the plate. */
   jobs: z.array(BridgeJobSchema),
+  /** How many ended jobs there are in all (`jobs` holds only the newest); absent on older bridges, which list all. */
+  ended_total: z.number().int().min(0).optional(),
 });
 export type BridgeQueueOverview = z.infer<typeof BridgeQueueOverviewSchema>;
 
@@ -446,8 +529,21 @@ export const BridgeSlotSchema = z.object({
 });
 export type BridgeSlot = z.infer<typeof BridgeSlotSchema>;
 
-export const BridgeSlotListSchema = z.object({ slots: z.array(BridgeSlotSchema) });
+/**
+ * The slot list of `GET /api/slots` and of the live `slots` message. `fresh` `false`: the reported values are the
+ * last ones known, not the printer's now (assigning answers 503 until they are), as of `stale_since` (`null` when
+ * there was no such report since the bridge started), for `stale_reason` (`no_report`, `printer_unreachable`,
+ * `printer_silent`, `awaiting_slots`; the bridge may add reasons). All three absent on older bridges: as before.
+ */
+export const BridgeSlotListSchema = z.object({
+  slots: z.array(BridgeSlotSchema),
+  fresh: z.boolean().optional(),
+  stale_since: isoTime.nullable().optional(),
+  stale_reason: openEnum<BridgeSlotStaleReason>().nullable().optional(),
+});
 export type BridgeSlotList = z.infer<typeof BridgeSlotListSchema>;
+/** Whether the slot list is the printer's now (the fields of `BridgeSlotList` besides `slots`). */
+export type BridgeSlotFreshness = Pick<BridgeSlotList, 'fresh' | 'stale_since' | 'stale_reason'>;
 
 export const BridgeKProfileResultSchema = z.object({
   status: openEnum<BridgeKProfileStatus>(),

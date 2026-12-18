@@ -1,11 +1,12 @@
 // POST /api/bridge/events: a request follows its machine jobs, every event exactly once.
 import { env } from 'cloudflare:workers';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import type { BridgeEventResult } from '../../../src/shared/bridgeChannel';
 import type { ErrorResponse, JobList } from '../../../src/shared/schemas';
 import { receiveEvents } from '../../../src/worker/services/bridge/events';
 import { stubOutbound } from '../helpers';
 import {
+  appClockAt,
   asBridge,
   bridgeToken,
   call,
@@ -20,6 +21,9 @@ import {
   setByHand,
   uuid,
 } from './helpers';
+
+// The events arrive soon after they happened, as from a bridge that is online (late ones: lateEvents.test.ts).
+beforeEach(() => appClockAt(10));
 
 // Seed: #2 (Lea), #3 (Max) and #4 (Admin) wait, #1 (Max) is printing (set by the admin, days before the events).
 const QUEUED = 2;
@@ -207,6 +211,7 @@ describe('a request follows its job', () => {
   });
 
   it('a plate that never printed does not take back a request, whatever its status', async () => {
+    appClockAt(50);
     const pushes = pushService();
     await subscribe(await loginAs('lea'), 'https://push.test/lea');
     const token = await bridgeToken();
@@ -293,6 +298,7 @@ describe('a request with several plates is done when every plate is', () => {
   it('done is held back while a plate that failed has not been printed again', async () => {
     const token = await bridgeToken();
     // Plate 1 fails; the bridge goes on with plate 2, the last job it holds for the request.
+    appClockAt(65);
     const results = await sendEvents(token, [
       plateEvent('job_started', QUEUED, 41, 1, 0),
       plateEvent('job_failed', QUEUED, 41, 1, 10, { open_jobs: 1, reason: 'print_failed' }),
@@ -310,6 +316,7 @@ describe('a request with several plates is done when every plate is', () => {
     });
 
     // The reprint of plate 1 (a new job of the same file and plate) completes: now it is done.
+    appClockAt(115);
     const reprint = await sendEvents(token, [
       plateEvent('job_started', QUEUED, 43, 1, 70),
       plateEvent('job_completed', QUEUED, 43, 1, 110, { open_jobs: 0 }),
@@ -353,15 +360,90 @@ describe('a request with several plates is done when every plate is', () => {
     expect(first?.request).toEqual({ id: QUEUED, status: 'done', changed: true });
   });
 
-  it('the failed job run again under its own id is its own reprint', async () => {
+  it('a start that arrives after the end of its job opens nothing again: a line, nothing else', async () => {
+    appClockAt(70);
+    const token = await bridgeToken();
+    // The start was parked at the bridge; the end arrived first.
+    const start = plateEvent('job_started', QUEUED, 41, 1, 0);
+    const [ended] = await sendEvents(token, [
+      plateEvent('job_completed', QUEUED, 41, 1, 60, { open_jobs: 0 }),
+    ]);
+    expect(ended?.request?.status).toBe('done');
+    const lines = (await history(QUEUED)).length;
+
+    // An admin sends the parked start again.
+    const [late] = await sendEvents(token, [start]);
+    expect(late).toMatchObject({
+      result: 'applied',
+      request: { id: QUEUED, status: 'done', changed: false },
+    });
+    const job = await request(QUEUED);
+    expect(job.status).toBe('done');
+    expect(job.machine.jobs).toMatchObject([
+      { job_id: 41, state: 'completed', started_at: null, ended_at: minutesLater(60) },
+    ]);
+    const after = await history(QUEUED);
+    expect(after).toHaveLength(lines + 1);
+    expect(after.at(-1)).toMatchObject({
+      kind: 'status',
+      status: 'done',
+      user_id: null,
+      body: "The printer's start of a print arrived after its end: nothing changed.",
+    });
+  });
+
+  it('a late start after a failed copy and a completed second one keeps the request done', async () => {
+    appClockAt(70);
     const token = await bridgeToken();
     const results = await sendEvents(token, [
       plateEvent('job_started', QUEUED, 41, 1, 0),
       plateEvent('job_failed', QUEUED, 41, 1, 10, { open_jobs: 0, reason: 'print_failed' }),
-      plateEvent('job_started', QUEUED, 41, 1, 20),
-      plateEvent('job_completed', QUEUED, 41, 1, 60, { open_jobs: 0 }),
+      // The copy that replaces it: its start was parked, its end came.
+      plateEvent('job_completed', QUEUED, 42, 1, 60, { open_jobs: 0 }),
     ]);
-    expect(results.map((r) => r.request?.status)).toEqual(['printing', 'queued', 'printing', 'done']);
+    expect(results.map((r) => r.request?.status)).toEqual(['printing', 'queued', 'done']);
+
+    // Both starts are sent again: the one of the completed copy and the one of the failed job.
+    const late = await sendEvents(token, [
+      plateEvent('job_started', QUEUED, 42, 1, 20),
+      plateEvent('job_started', QUEUED, 41, 1, 0),
+    ]);
+    expect(late.map((r) => [r.result, r.request?.status, r.request?.changed])).toEqual([
+      ['applied', 'done', false],
+      ['applied', 'done', false],
+    ]);
+    const job = await request(QUEUED);
+    expect(job.status).toBe('done');
+    expect(job.machine.jobs.map((m) => [m.job_id, m.state])).toEqual([
+      [41, 'failed'],
+      [42, 'completed'],
+    ]);
+  });
+
+  it('a job removed before a loss counts as removed before it, also from a bridge whose clock is ahead', async () => {
+    const token = await bridgeToken();
+    // Three copies of plate 1 queued together; the bridge's clock is an hour ahead of the app's.
+    const ahead = (minutes: number) =>
+      new Date(Date.now() + (60 + minutes) * 60_000).toISOString().replace(/\.\d{3}Z$/, 'Z');
+    const event = (type: string, jobId: number, minutes: number, data?: Record<string, unknown>) =>
+      jobEvent(type, QUEUED, data, jobId, { plate: 1, at: ahead(minutes) });
+    await sendEvents(token, [event('job_started', 41, -30)]);
+    const removed = event('job_removed', 42, -25, { open_jobs: 2 });
+    await sendEvents(token, [removed]);
+    // It arrived a minute before the loss.
+    await env.DB.prepare('UPDATE bridge_events SET received_at = ? WHERE id = ?')
+      .bind(new Date(Date.now() - 60_000).toISOString().replace(/\.\d{3}Z$/, 'Z'), removed.id)
+      .run();
+    // Copy 1 fails while copy 3 is still held; copy 3 was queued with it, so it is no replacement.
+    const results = await sendEvents(token, [
+      event('job_failed', 41, -20, { open_jobs: 1, reason: 'print_failed' }),
+      event('job_started', 43, -15),
+      event('job_completed', 43, -5, { open_jobs: 0 }),
+    ]);
+    expect(results.map((r) => r.request?.status)).toEqual(['queued', 'printing', 'queued']);
+    expect((await history(QUEUED)).at(-1)?.body).toBe(
+      'Not complete yet: a part that failed still has to be printed again.',
+    );
   });
 
   it('a plate that never printed, or printed under another request, holds nothing back', async () => {
@@ -417,6 +499,319 @@ describe('a request with several plates is done when every plate is', () => {
   });
 });
 
+describe('a request does not stay printing with nothing printing', () => {
+  it('the last open job never starts: the request goes back to the queue and says why', async () => {
+    const pushes = pushService();
+    await subscribe(await loginAs('lea'), 'https://push.test/lea');
+    const token = await bridgeToken();
+    // Plate 1 is finished, plate 2 is still to come: in production.
+    await sendEvents(token, [
+      plateEvent('job_started', QUEUED, 41, 1, 0),
+      plateEvent('job_completed', QUEUED, 41, 1, 40, { open_jobs: 1 }),
+    ]);
+    expect((await request(QUEUED)).status).toBe('printing');
+    const sent = pushes.length;
+
+    // The job of plate 2 fails before it prints, and the bridge holds nothing else for the request.
+    const [failed] = await sendEvents(token, [
+      plateEvent('job_failed', QUEUED, 42, 2, 45, { open_jobs: 0, reason: 'start_timeout' }),
+    ]);
+    expect(failed?.request).toEqual({ id: QUEUED, status: 'queued', changed: true });
+    const job = await request(QUEUED);
+    expect(job).toMatchObject({ status: 'queued', queue_position: 1, started_at: null, finished_at: null });
+    expect((await history(QUEUED)).at(-1)).toMatchObject({
+      kind: 'status',
+      status: 'queued',
+      user_id: null,
+      body: 'A print did not start, and nothing else is queued at the printer.',
+    });
+    expect(pushes).toHaveLength(sent + 1);
+
+    // Plate 2 is queued again and prints: nothing was lost, so the request is done.
+    const again = await sendEvents(token, [
+      plateEvent('job_started', QUEUED, 43, 2, 60),
+      plateEvent('job_completed', QUEUED, 43, 2, 90, { open_jobs: 0 }),
+    ]);
+    expect(again.map((r) => r.request?.status)).toEqual(['printing', 'done']);
+  });
+
+  it('the same for a job cancelled during its upload, in the language of the owner', async () => {
+    const token = await bridgeToken();
+    await env.DB.prepare("UPDATE users SET language = 'de' WHERE id = 3").run();
+    await sendEvents(token, [
+      plateEvent('job_started', QUEUED, 41, 1, 0),
+      plateEvent('job_completed', QUEUED, 41, 1, 40, { open_jobs: 1 }),
+    ]);
+    const [cancelled] = await sendEvents(token, [
+      plateEvent('job_cancelled', QUEUED, 42, 2, 41, { open_jobs: 0 }),
+    ]);
+    expect(cancelled?.request).toEqual({ id: QUEUED, status: 'queued', changed: true });
+    expect((await history(QUEUED)).at(-1)?.body).toBe(
+      'Ein Druck ist nicht gestartet, und am Drucker ist nichts weiter eingeplant.',
+    );
+  });
+
+  it('with other jobs still open, or a request that is not printing, nothing changes', async () => {
+    const token = await bridgeToken();
+    const lines = await count('job_events');
+    // Waiting: its only job fails before the start.
+    const [waiting] = await sendEvents(token, [
+      plateEvent('job_failed', QUEUED, 41, 1, 0, { open_jobs: 0, reason: 'upload_failed' }),
+    ]);
+    expect(waiting?.request).toEqual({ id: QUEUED, status: 'queued', changed: false });
+    expect(await count('job_events')).toBe(lines);
+
+    // Printing, and another job is still queued.
+    await sendEvents(token, [plateEvent('job_started', QUEUED, 42, 1, 5)]);
+    const [open] = await sendEvents(token, [
+      plateEvent('job_cancelled', QUEUED, 43, 2, 10, { open_jobs: 1 }),
+    ]);
+    expect(open?.request).toEqual({ id: QUEUED, status: 'printing', changed: false });
+
+    // Done: a late job that never starts does not take it back.
+    await sendEvents(token, [plateEvent('job_completed', QUEUED, 42, 1, 50, { open_jobs: 0 })]);
+    const [done] = await sendEvents(token, [
+      plateEvent('job_failed', QUEUED, 44, 2, 55, { open_jobs: 0, reason: 'start_timeout' }),
+    ]);
+    expect(done?.request).toEqual({ id: QUEUED, status: 'done', changed: false });
+  });
+
+  it('the other choice, keep: the status stays and the line says that nothing is queued', async () => {
+    const events = [
+      plateEvent('job_started', QUEUED, 41, 1, 0),
+      plateEvent('job_completed', QUEUED, 41, 1, 40, { open_jobs: 1 }),
+      plateEvent('job_failed', QUEUED, 42, 2, 45, { open_jobs: 0, reason: 'start_timeout' }),
+    ].map((event) => ({ ...event, id: uuid() }));
+    const outcome = await receiveEvents(env.DB, events, new Date(), 'keep');
+    expect(outcome.results.at(-1)?.request).toEqual({ id: QUEUED, status: 'printing', changed: false });
+    expect((await history(QUEUED)).at(-1)?.body).toBe(
+      'A print did not start, and nothing else is queued at the printer.',
+    );
+  });
+});
+
+describe('copies of a plate as several jobs', () => {
+  it('two copies, the first fails: the second does not make the request done, a third job does', async () => {
+    const token = await bridgeToken();
+    const results = await sendEvents(token, [
+      plateEvent('job_started', QUEUED, 41, 1, 0),
+      // Copy 2 is queued already when copy 1 fails.
+      plateEvent('job_failed', QUEUED, 41, 1, 10, { open_jobs: 1, reason: 'print_failed' }),
+      plateEvent('job_started', QUEUED, 42, 1, 15),
+      plateEvent('job_completed', QUEUED, 42, 1, 50, { open_jobs: 0 }),
+    ]);
+    expect(results.map((r) => r.request?.status)).toEqual(['printing', 'queued', 'printing', 'queued']);
+    expect((await history(QUEUED)).at(-1)?.body).toBe(
+      'Not complete yet: a part that failed still has to be printed again.',
+    );
+    // The replacement of the failed copy, queued after the failure.
+    const third = await sendEvents(token, [
+      plateEvent('job_started', QUEUED, 43, 1, 60),
+      plateEvent('job_completed', QUEUED, 43, 1, 95, { open_jobs: 0 }),
+    ]);
+    expect(third.map((r) => r.request?.status)).toEqual(['printing', 'done']);
+  });
+
+  it('three copies, the second fails: done only after a fourth job', async () => {
+    const token = await bridgeToken();
+    const results = await sendEvents(token, [
+      plateEvent('job_started', QUEUED, 41, 1, 0),
+      plateEvent('job_completed', QUEUED, 41, 1, 30, { open_jobs: 2 }),
+      plateEvent('job_started', QUEUED, 42, 1, 35),
+      plateEvent('job_failed', QUEUED, 42, 1, 45, { open_jobs: 1, reason: 'print_failed' }),
+    ]);
+    expect(results.map((r) => r.request?.status)).toEqual(['printing', 'printing', 'printing', 'queued']);
+    const last = await sendEvents(token, [
+      plateEvent('job_started', QUEUED, 43, 1, 50),
+      plateEvent('job_completed', QUEUED, 43, 1, 80, { open_jobs: 0 }),
+    ]);
+    expect(last.map((r) => r.request?.status)).toEqual(['printing', 'queued']);
+    const fourth = await sendEvents(token, [
+      plateEvent('job_started', QUEUED, 44, 1, 90),
+      plateEvent('job_completed', QUEUED, 44, 1, 120, { open_jobs: 0 }),
+    ]);
+    expect(fourth.map((r) => r.request?.status)).toEqual(['printing', 'done']);
+  });
+
+  it('three copies, two fail: one reprint is not enough, each lost copy needs its own', async () => {
+    const token = await bridgeToken();
+    await sendEvents(token, [
+      plateEvent('job_started', QUEUED, 41, 1, 0),
+      plateEvent('job_failed', QUEUED, 41, 1, 10, { open_jobs: 2, reason: 'print_failed' }),
+      plateEvent('job_started', QUEUED, 42, 1, 15),
+      plateEvent('job_cancelled', QUEUED, 42, 1, 20, { open_jobs: 1 }),
+    ]);
+    const third = await sendEvents(token, [
+      plateEvent('job_started', QUEUED, 43, 1, 25),
+      plateEvent('job_completed', QUEUED, 43, 1, 55, { open_jobs: 0 }),
+    ]);
+    expect(third.at(-1)?.request?.status).toBe('queued');
+    // One reprint, with nothing else queued.
+    const fourth = await sendEvents(token, [
+      plateEvent('job_started', QUEUED, 44, 1, 60),
+      plateEvent('job_completed', QUEUED, 44, 1, 90, { open_jobs: 0 }),
+    ]);
+    expect(fourth.at(-1)?.request?.status).toBe('queued');
+    const fifth = await sendEvents(token, [
+      plateEvent('job_started', QUEUED, 45, 1, 100),
+      plateEvent('job_completed', QUEUED, 45, 1, 130, { open_jobs: 0 }),
+    ]);
+    expect(fifth.at(-1)?.request).toEqual({ id: QUEUED, status: 'done', changed: true });
+  });
+
+  it('a second copy that was called bad at the plate: the same count', async () => {
+    const token = await bridgeToken();
+    const results = await sendEvents(token, [
+      plateEvent('job_started', QUEUED, 41, 1, 0),
+      plateEvent('job_completed', QUEUED, 41, 1, 30, { open_jobs: 1 }),
+      // Copy 1 did not come out well; copy 2 was queued anyway.
+      plateEvent('job_outcome', QUEUED, 41, 1, 31, { outcome: 'bad' }),
+      plateEvent('job_started', QUEUED, 42, 1, 35),
+      plateEvent('job_completed', QUEUED, 42, 1, 65, { open_jobs: 0 }),
+    ]);
+    expect(results.map((r) => r.request?.status)).toEqual([
+      'printing',
+      'printing',
+      'queued',
+      'printing',
+      'queued',
+    ]);
+    const [, replaced] = await sendEvents(token, [
+      plateEvent('job_started', QUEUED, 43, 1, 70),
+      plateEvent('job_completed', QUEUED, 43, 1, 100, { open_jobs: 0 }),
+    ]);
+    expect(replaced?.request?.status).toBe('done');
+  });
+
+  it('a job that was queued at the failure and then removed is not mistaken for the reprint', async () => {
+    const token = await bridgeToken();
+    await sendEvents(token, [
+      plateEvent('job_started', QUEUED, 41, 1, 0),
+      // Plate 2 (job 42) is queued when plate 1 fails …
+      plateEvent('job_failed', QUEUED, 41, 1, 10, { open_jobs: 1, reason: 'print_failed' }),
+      // … and is then taken out of the queue; plate 1 is queued again as job 43.
+      plateEvent('job_removed', QUEUED, 42, 2, 12, { open_jobs: 1 }),
+    ]);
+    const reprint = await sendEvents(token, [
+      plateEvent('job_started', QUEUED, 43, 1, 20),
+      plateEvent('job_completed', QUEUED, 43, 1, 50, { open_jobs: 0 }),
+    ]);
+    expect(reprint.map((r) => r.request?.status)).toEqual(['printing', 'done']);
+  });
+});
+
+describe('the clocks of the bridge and the app', () => {
+  const sendAt = async (token: string, event: unknown, bridgeTime: string | undefined) => {
+    const res = await asBridge(token, '/api/bridge/events', {
+      method: 'POST',
+      body: { events: [event] },
+      headers: bridgeTime === undefined ? {} : { 'X-Bridge-Time': bridgeTime },
+    });
+    expect(res.status).toBe(200);
+    return (await json<{ results: BridgeEventResult[] }>(res)).results[0];
+  };
+  /** The clock of a bridge that is `minutes` behind the app (negative: ahead), right now. */
+  const bridgeClock = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+
+  it('a bridge three minutes behind: its fresh event is not thrown away as late', async () => {
+    const token = await bridgeToken();
+    // A person sets the request to printing at minute 10 (by the app's clock).
+    await setByHand(QUEUED, 'printing', minutesLater(10));
+    // One minute later the print ends. The bridge, three minutes behind, writes minute 8.
+    const fresh = () => plateEvent('job_completed', QUEUED, 41, 1, 8, { open_jobs: 0 });
+
+    // Without the header the times are compared as they are: it looks older than the person's change.
+    expect(await sendAt(token, fresh(), undefined)).toMatchObject({
+      result: 'ignored',
+      reason: 'superseded',
+    });
+    expect((await request(QUEUED)).status).toBe('printing');
+    // With the bridge's clock the app knows it happened at minute 11.
+    expect(await sendAt(token, fresh(), bridgeClock(3))).toMatchObject({
+      result: 'applied',
+      request: { id: QUEUED, status: 'done', changed: true },
+    });
+    // What is stored stays the bridge's own time.
+    const job = await request(QUEUED);
+    expect(job.machine.jobs[0]).toMatchObject({ job_id: 41, ended_at: minutesLater(8) });
+  });
+
+  it('a bridge three minutes ahead: its late event does not slip past a person’s decision', async () => {
+    const token = await bridgeToken();
+    await sendEvents(token, [plateEvent('job_started', QUEUED, 41, 1, 0)]);
+    // A person puts the request back at minute 10. The print had ended a minute before, at minute 9 – the
+    // bridge, three minutes ahead, wrote minute 12.
+    await setByHand(QUEUED, 'queued', minutesLater(10));
+    const late = () => plateEvent('job_completed', QUEUED, 41, 1, 12, { open_jobs: 0 });
+
+    expect(await sendAt(token, late(), bridgeClock(-3))).toMatchObject({
+      result: 'ignored',
+      reason: 'superseded',
+    });
+    expect((await request(QUEUED)).status).toBe('queued');
+    // Without the header it would have gone through: that is why the bridge sends it.
+    expect(await sendAt(token, late(), undefined)).toMatchObject({
+      result: 'applied',
+      request: { status: 'done' },
+    });
+  });
+
+  it('the offset is that of the clock, not of the event: an event that waited for hours is judged the same', async () => {
+    const token = await bridgeToken();
+    await setByHand(QUEUED, 'printing', minutesLater(10));
+    // Delivered now, hours after it happened, by a bridge that is three minutes behind – then as now.
+    const waited = plateEvent('job_completed', QUEUED, 41, 1, 5, { open_jobs: 0 });
+    expect(await sendAt(token, waited, bridgeClock(3))).toMatchObject({
+      result: 'ignored',
+      reason: 'superseded',
+    });
+    const after = plateEvent('job_completed', QUEUED, 41, 1, 7, { open_jobs: 0 });
+    expect(await sendAt(token, after, bridgeClock(3))).toMatchObject({ result: 'applied' });
+  });
+
+  it('a loss is compared with a person’s change by the app’s clock too', async () => {
+    const token = await bridgeToken();
+    // A person sets the request to printing at minute 10. The bridge is ten minutes behind and says so with every
+    // call: plate 1 starts at minute 10, the bridge writes minute 0.
+    await setByHand(QUEUED, 'printing', minutesLater(10));
+    await sendAt(token, plateEvent('job_started', QUEUED, 41, 1, 0), bridgeClock(10));
+    // Plate 1 fails at minute 11; the bridge writes minute 1.
+    const failed = plateEvent('job_failed', QUEUED, 41, 1, 1, { open_jobs: 1, reason: 'print_failed' });
+    expect(await sendAt(token, failed, bridgeClock(10))).toMatchObject({
+      result: 'applied',
+      request: { status: 'queued' },
+    });
+    // Plate 2 completes as the last job: the part of plate 1 was lost after the person's change, it is missing.
+    await sendAt(token, plateEvent('job_started', QUEUED, 42, 2, 2), bridgeClock(10));
+    const completed = plateEvent('job_completed', QUEUED, 42, 2, 30, { open_jobs: 0 });
+    expect(await sendAt(token, completed, bridgeClock(10))).toMatchObject({
+      result: 'applied',
+      request: { status: 'queued' },
+    });
+  });
+
+  it('a header the app cannot read, or one more than a day off, is as good as none – never an error', async () => {
+    const token = await bridgeToken();
+    await setByHand(QUEUED, 'printing', minutesLater(10));
+    const event = () => plateEvent('job_completed', QUEUED, 41, 1, 8, { open_jobs: 1 });
+    for (const header of [
+      'yesterday',
+      '',
+      '2026-12-18 14:03',
+      '1766066580',
+      bridgeClock(25 * 60),
+      bridgeClock(-25 * 60),
+    ]) {
+      expect(await sendAt(token, event(), header), header).toMatchObject({
+        result: 'ignored',
+        reason: 'superseded',
+      });
+    }
+    // Just inside the bound it counts: 23 hours behind moves the event far past the person's change.
+    expect(await sendAt(token, event(), bridgeClock(23 * 60))).toMatchObject({ result: 'applied' });
+  });
+});
+
 describe('a person decides last', () => {
   it('the outage: events of a print that a person has dealt with by hand since change nothing', async () => {
     const pushes = pushService();
@@ -424,6 +819,7 @@ describe('a person decides last', () => {
     const token = await bridgeToken();
     // The app was unreachable. The print started and ended at the machine; the admin, who saw the part, set the
     // request to printing and then to done by hand. Then the bridge's outbox delivers what it kept.
+    appClockAt(58);
     await setByHand(QUEUED, 'printing', minutesLater(5));
     await setByHand(QUEUED, 'done', minutesLater(55));
     const before = await request(QUEUED);

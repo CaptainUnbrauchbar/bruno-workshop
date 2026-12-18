@@ -350,6 +350,21 @@ describe('what a bridge token reaches', () => {
     // A tag field that does not fit is a 400, one another spool holds a 409 – never a silent write.
     const bad = await asBridge(token, path, { method: 'PATCH', body: { attributes: { nfc_uid: 12 } } });
     expect(bad.status).toBe(400);
+    // A body with nothing to write is a mistake, not a success: no `attributes`, or something that is no object.
+    for (const body of [
+      {},
+      { attributes: 'x' },
+      { attributes: null },
+      { attributes: ['nfc_uid'] },
+      { attributes: 7 },
+    ]) {
+      const res = await asBridge(token, path, { method: 'PATCH', body });
+      expect(res.status, JSON.stringify(body)).toBe(400);
+      const { error } = await json<ErrorResponse>(res);
+      expect(error.code).toBe('validation_error');
+      expect(error.details?.map((d) => d.path)).toEqual(['attributes']);
+    }
+    expect((await json<Item>(await asBridge(token, path))).attributes).toEqual(after.attributes);
     await asBridge(token, '/api/admin/inventory/items/8/spool-fields', {
       method: 'PATCH',
       body: { nfc_uid: '04FFEEDDCCBBAA' },
@@ -360,6 +375,57 @@ describe('what a bridge token reaches', () => {
     });
     expect(taken.status).toBe(409);
     expect((await json<Item>(await asBridge(token, path))).attributes.nfc_uid).toBe('04A1B2C3D4E5F6');
+  });
+
+  it('a new spool goes into a filament category the app has: no other kind’s, and no new one', async () => {
+    const token = await bridgeToken();
+    const items = '/api/admin/inventory/items';
+    const categories = () =>
+      env.DB.prepare('SELECT name, item_type FROM categories ORDER BY id').all<{
+        name: string;
+        item_type: string;
+      }>();
+    const before = (await categories()).results;
+    const counts = await rowCounts();
+    const part = before.find((category) => category.item_type === 'part');
+    expect(part).toBeDefined();
+
+    for (const category of [part?.name ?? '', 'Werkzeug', 'Brand new shelf', 'filament 2']) {
+      const res = await asBridge(token, items, {
+        method: 'POST',
+        body: { item_type: 'filament', category, attributes: { material: 'PLA', farbe_name: 'Blue' } },
+      });
+      expect(res.status, category).toBe(400);
+      const { error } = await json<ErrorResponse>(res);
+      expect(error.code).toBe('validation_error');
+      expect(error.details?.map((d) => d.path)).toEqual(['category']);
+      expect(error.message).toContain(category);
+    }
+    // Nothing was created, neither an item nor a category.
+    expect(await rowCounts()).toEqual(counts);
+    expect((await categories()).results).toEqual(before);
+
+    // The filament category itself, in any case of its letters, and no category at all (the built-in one).
+    for (const body of [
+      { item_type: 'filament', category: 'Filament', attributes: { material: 'PLA', farbe_name: 'Blue' } },
+      { item_type: 'filament', category: 'filament', attributes: { material: 'PETG', farbe_name: 'Red' } },
+      { item_type: 'filament', attributes: { material: 'PLA', farbe_name: 'Green' } },
+    ]) {
+      const res = await asBridge(token, items, { method: 'POST', body });
+      expect(res.status, JSON.stringify(body)).toBe(201);
+      expect(await json<Item>(res)).toMatchObject({ item_type: 'filament', category: 'Filament' });
+    }
+    expect((await categories()).results).toEqual(before);
+    // An admin's own token still creates categories on the way, as before.
+    const own = await asBridge(await createToken('admin', 'personal'), items, {
+      method: 'POST',
+      body: {
+        item_type: 'filament',
+        category: 'Resin',
+        attributes: { material: 'PLA', farbe_name: 'Clear' },
+      },
+    });
+    expect(own.status).toBe(201);
   });
 
   it('an admin and their personal token keep the whole inventory: the narrowing is the bridge token’s', async () => {
@@ -460,6 +526,7 @@ describe('what a bridge token reaches', () => {
       '/api/files/1/bracket.stl',
       '/api/filaments/1/image/spool.webp',
       '/api/inventory/images/items/1/00000000-0000-0000-0000-000000000000.webp',
+      '/api/admin/inventory/images/items/1/00000000-0000-0000-0000-000000000000.webp',
       '/api/openapi.json',
     ];
     const documented = new Set((await operations()).map((op) => op.template));

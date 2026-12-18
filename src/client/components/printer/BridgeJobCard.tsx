@@ -2,7 +2,15 @@
 // facts, filament swatches with resolved AMS/external slot labels, pre-flight blockers & warnings, and
 // state-gated actions (release only, never a direct print start).
 
-import { AlertTriangle, ChevronDown, ChevronUp, LoaderCircle, RefreshCw, XCircle } from 'lucide-react';
+import {
+  AlertTriangle,
+  ArrowRight,
+  ChevronDown,
+  ChevronUp,
+  LoaderCircle,
+  RefreshCw,
+  XCircle,
+} from 'lucide-react';
 import { useId, type CSSProperties } from 'react';
 import type { BridgeJob } from '../../../shared/bridge';
 import { useLanguage, useT } from '../../i18n';
@@ -10,6 +18,7 @@ import type { BridgeSettings } from '../../lib/bridge';
 import {
   failureReasonText,
   filamentSlotDisplay,
+  filamentTargetView,
   holdReasonText,
   isBridgeJobActive,
   jobActions,
@@ -30,7 +39,10 @@ interface BridgeJobCardProps {
   queuedCount: number;
   settings: BridgeSettings;
   busy: boolean;
-  onRelease: (id: number) => void;
+  /** The bridge's words after it refused a release because its pre-flight changed (the card shows the new job). */
+  note?: string | null;
+  /** Gets the job object the card was drawn from: its `preflight_fingerprint` goes with the release. */
+  onRelease: (job: BridgeJob) => void;
   onHold: (id: number) => void;
   onCancel: (job: BridgeJob) => void;
   onRequeue: (id: number) => void;
@@ -44,6 +56,7 @@ export function BridgeJobCard({
   queuedCount,
   settings,
   busy,
+  note = null,
   onRelease,
   onHold,
   onCancel,
@@ -82,13 +95,18 @@ export function BridgeJobCard({
         : actions.release.reason
       : null;
 
+  const requeueDisabledReason = actions.requeue && !actions.requeue.enabled ? actions.requeue.reason : null;
   const disabledHint =
-    releaseDisabledReason || (actions.cancel && !actions.cancel.enabled && actions.cancel.reason) || null;
+    releaseDisabledReason ||
+    (actions.cancel && !actions.cancel.enabled && actions.cancel.reason) ||
+    requeueDisabledReason ||
+    null;
   const stopPending = actions.cancel?.resendStop === true;
   const hintId = useId();
   const moveUpHintId = useId();
   const moveDownHintId = useId();
   const releaseDescribedBy = actions.release && !actions.release.enabled && disabledHint ? hintId : undefined;
+  const requeueDescribedBy = requeueDisabledReason ? hintId : undefined;
   const cancelDescribedBy =
     actions.cancel && (stopPending || (!actions.cancel.enabled && disabledHint)) ? hintId : undefined;
   const moveUpReason = actions.moveUp && !actions.moveUp.enabled ? actions.moveUp.reason : null;
@@ -145,6 +163,11 @@ export function BridgeJobCard({
           {job.filaments.map((filament) => {
             const slot = filamentSlotDisplay(filament, mapping, t);
             const grams = jobWeightText(filament.used_grams, lang);
+            // What the mapped slot held when the pre-flight read it: "file colour → slot colour".
+            const target =
+              slot.kind === 'slot' || slot.kind === 'external'
+                ? filamentTargetView(filament, preflightResult)
+                : null;
             return (
               <li
                 key={filament.id}
@@ -160,8 +183,26 @@ export function BridgeJobCard({
                 />
                 <span className="font-medium text-ink">{filament.type}</span>
                 {grams && <span className="figure muted">{grams}</span>}
+                {target && <ArrowRight className="size-3 shrink-0 text-muted" aria-hidden />}
                 {(slot.kind === 'slot' || slot.kind === 'external') && (
-                  <span className="figure rounded-xs bg-accent-soft px-1.5 py-0.5 font-semibold text-accent-ink">
+                  <span
+                    className="figure inline-flex items-center gap-1 rounded-xs bg-accent-soft px-1.5 py-0.5 font-semibold text-accent-ink"
+                    title={
+                      target
+                        ? [target.material, target.color ? t.printer.color(target.color) : null]
+                            .filter(Boolean)
+                            .join(' · ') || undefined
+                        : undefined
+                    }
+                  >
+                    {target && (
+                      <span
+                        className={cn('spool size-3', !target.color && 'spool-empty')}
+                        style={target.color ? ({ '--c': target.color } as CSSProperties) : undefined}
+                        aria-hidden
+                      />
+                    )}
+                    {target?.material && <span className="font-sans font-medium">{target.material}</span>}
                     {slot.label}
                   </span>
                 )}
@@ -205,6 +246,20 @@ export function BridgeJobCard({
         </div>
       )}
 
+      {/* A release the bridge refused because its pre-flight changed: the card shows the job as it is now. */}
+      {note && (
+        <div
+          role="status"
+          className="flex items-start gap-2 rounded-field border border-warn/40 bg-warn-soft px-3 py-2 text-xs text-ink"
+        >
+          <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-warn" aria-hidden />
+          <span className="flex min-w-0 flex-col gap-0.5">
+            <span className="font-medium">{q.releaseChanged}</span>
+            <span className="break-words">{note}</span>
+          </span>
+        </div>
+      )}
+
       {/* Actions (≥ 44 px touch targets) */}
       <div className="flex flex-col gap-1.5 border-t border-line pt-3">
         <div className="flex flex-wrap items-center gap-2">
@@ -214,7 +269,7 @@ export function BridgeJobCard({
               className="btn btn-tonal min-h-11"
               disabled={!actions.release.enabled || busy}
               aria-describedby={releaseDescribedBy}
-              onClick={() => onRelease(job.id)}
+              onClick={() => onRelease(job)}
             >
               {busy && <LoaderCircle className="size-4 animate-spin" aria-hidden />}
               {q.actions.release}
@@ -256,7 +311,8 @@ export function BridgeJobCard({
             <button
               type="button"
               className="btn btn-secondary min-h-11"
-              disabled={busy}
+              disabled={!actions.requeue.enabled || busy}
+              aria-describedby={requeueDescribedBy}
               onClick={() => onRequeue(job.id)}
             >
               {q.actions.requeue}

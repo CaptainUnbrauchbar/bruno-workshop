@@ -15,6 +15,7 @@ import type {
   BridgeJob,
   BridgePlateStatus,
   BridgeQueueOverview,
+  BridgeReleaseRequest,
   BridgeSlot,
   BridgeSlotAssignResult,
   BridgeSlotList,
@@ -79,6 +80,9 @@ export class BridgeError extends Error {
   /** Error code of the bridge (`not_found`, `validation_error` …), empty without an error body. */
   readonly code: string;
   readonly details: { path: string; message: string }[];
+  /** The job as it is now, when the error body carries one (a release whose pre-flight changed, `ReleaseConflict`);
+   * `null` otherwise and for a `job` that does not pass the guard. */
+  readonly job: BridgeJob | null;
 
   constructor(
     kind: BridgeErrorKind,
@@ -86,6 +90,7 @@ export class BridgeError extends Error {
     status = 0,
     code = '',
     details: { path: string; message: string }[] = [],
+    job: BridgeJob | null = null,
   ) {
     super(message);
     this.name = 'BridgeError';
@@ -93,7 +98,21 @@ export class BridgeError extends Error {
     this.status = status;
     this.code = code;
     this.details = details;
+    this.job = job;
   }
+}
+
+/** The error of an error body, with the job it may carry. */
+function errorOfBody(kind: BridgeErrorKind, status: number, data: BridgeErrorResponse): BridgeError {
+  const job = (data as { job?: unknown }).job;
+  return new BridgeError(
+    kind,
+    data.error.message,
+    status,
+    data.error.code,
+    data.error.details,
+    isBridgeJob(job) ? job : null,
+  );
 }
 
 export function isBridgeErrorResponse(value: unknown): value is BridgeErrorResponse {
@@ -173,6 +192,8 @@ const shape =
     isRecord(value) && Object.entries(fields).every(([key, check]) => check(value[key]));
 
 const isTemperature = shape({ current: nullable(isNumber), target: nullable(isNumber) });
+/** A name of a list the bridge may extend (a stage, a firmware status): any non-empty string. */
+const isNonEmptyText: Check = (value) => typeof value === 'string' && value.length > 0;
 const filamentChecks: Record<string, Check> = {
   present: nullable(isBoolean),
   material: nullable(isString),
@@ -212,7 +233,10 @@ const isPrinterSnapshotShape = shape({
   ),
   external_spool: nullable(shape(filamentChecks)),
   plate: shape({ state: oneOf(PLATE_STATES), since: isTime, type: nullable(isString) }),
-  firmware: shape({ printer: nullable(isString) }),
+  firmware: shape({
+    printer: nullable(isString),
+    check: optional(shape({ status: isNonEmptyText, tested: isString, tested_on: isString })),
+  }),
   usb_stick: nullable(isBoolean),
   door_open: nullable(isBoolean),
   print_error: optional(nullable(isInt(0))),
@@ -220,6 +244,18 @@ const isPrinterSnapshotShape = shape({
   detected_plate_type: optional(nullable(isString)),
   speed_level: optional(nullable(oneOf(SPEED_LEVELS))),
   chamber_light: optional(nullable(isBoolean)),
+  stage: optional(
+    nullable(shape({ code: isInt(Number.MIN_SAFE_INTEGER), name: isNonEmptyText, label: isString })),
+  ),
+  fans: optional(
+    nullable(
+      shape({
+        part_cooling_percent: nullable(isInt(0, 100)),
+        chamber_percent: nullable(isInt(0, 100)),
+        heatbreak_percent: nullable(isInt(0, 100)),
+      }),
+    ),
+  ),
 });
 
 export function isPrinterSnapshot(value: unknown): value is PrinterSnapshot {
@@ -278,6 +314,12 @@ const isPrintMapping = shape({
   ),
 });
 
+const isFilamentMapping = shape({
+  filament_id: isInt(1),
+  target_material: optional(nullable(isString)),
+  target_color_hex: optional(nullable(isString)),
+});
+
 const isPreflightResult = shape({
   phase: isOpenEnum,
   status: oneOf(['passed', 'blocked']),
@@ -285,6 +327,7 @@ const isPreflightResult = shape({
   blockers: arrayOf(isPreflightMessage),
   warnings: arrayOf(isPreflightMessage),
   print_mapping: nullable(isPrintMapping),
+  filaments: optional(arrayOf(isFilamentMapping)),
 });
 
 const isBridgeJobShape = shape({
@@ -316,6 +359,8 @@ const isBridgeJobShape = shape({
   finished_at: nullable(isTime),
   preflight_result: optional(nullable(isPreflightResult)),
   hold_reason: optional(nullable(isOpenEnum)),
+  has_file: optional(isBoolean),
+  preflight_fingerprint: optional(isString),
 });
 
 export function isBridgeJob(value: unknown): value is BridgeJob {
@@ -333,6 +378,7 @@ const isBridgeQueueOverviewShape = shape({
   plate: isBridgePlateStatusShape,
   decision: isBridgeQueueDecision,
   jobs: arrayOf(isBridgeJobShape),
+  ended_total: optional(isInt(0)),
 });
 
 export function isBridgeQueueOverview(value: unknown): value is BridgeQueueOverview {
@@ -427,7 +473,12 @@ export function isBridgeSlot(value: unknown): value is BridgeSlot {
   return isBridgeSlotShape(value);
 }
 
-const isBridgeSlotListShape = shape({ slots: arrayOf(isBridgeSlotShape) });
+const isBridgeSlotListShape = shape({
+  slots: arrayOf(isBridgeSlotShape),
+  fresh: optional(isBoolean),
+  stale_since: optional(nullable(isTime)),
+  stale_reason: optional(nullable(isOpenEnum)),
+});
 
 export function isBridgeSlotList(value: unknown): value is BridgeSlotList {
   return isBridgeSlotListShape(value);
@@ -536,9 +587,7 @@ export async function bridgeRequest<T>(
     if (!res.ok) {
       const kind: BridgeErrorKind =
         res.status === 401 ? 'unauthorized' : res.status === 403 ? 'forbidden' : 'http';
-      if (isBridgeErrorResponse(data)) {
-        throw new BridgeError(kind, data.error.message, res.status, data.error.code, data.error.details);
-      }
+      if (isBridgeErrorResponse(data)) throw errorOfBody(kind, res.status, data);
       // An error without the bridge's error body: something else answered (a proxy, another server).
       throw new BridgeError(kind === 'http' ? 'invalid_response' : kind, `HTTP ${res.status}`, res.status);
     }
@@ -702,9 +751,7 @@ function readAnswer<T>(status: number, text: string, guard?: (value: unknown) =>
   }
   if (status < 200 || status >= 300) {
     const kind: BridgeErrorKind = status === 401 ? 'unauthorized' : status === 403 ? 'forbidden' : 'http';
-    if (isBridgeErrorResponse(data)) {
-      throw new BridgeError(kind, data.error.message, status, data.error.code, data.error.details);
-    }
+    if (isBridgeErrorResponse(data)) throw errorOfBody(kind, status, data);
     throw new BridgeError(kind === 'http' ? 'invalid_response' : kind, `HTTP ${status}`, status);
   }
   if (guard && !guard(data)) throw new BridgeError('invalid_response', 'invalid response', status);
@@ -825,6 +872,11 @@ export const SLOT_ASSIGN_TIMEOUT_MS = 40_000;
 /** Linking goes through to the app (10 s per attempt on the bridge, a retry after a failure). */
 export const SPOOL_LINK_TIMEOUT_MS = 35_000;
 
+/** The body of a release: the fingerprint the person saw, or none (an older bridge sends none to give back). */
+export function releaseRequestBody(fingerprint: string | undefined): BridgeReleaseRequest | undefined {
+  return fingerprint ? { preflight_fingerprint: fingerprint } : undefined;
+}
+
 /** The routes of the bridge the app uses so far. */
 export const bridgeApi = {
   /** Cheap and token-checked: accepts every kind of token of the bridge (admin, panel, slicer). */
@@ -871,11 +923,22 @@ export const bridgeApi = {
   /** Authenticated PNG thumbnail of a job (`GET /api/jobs/{id}/thumbnail`). */
   jobThumbnail: (settings: BridgeSettings, id: number, options: ReadOptions = {}) =>
     bridgeBlobRequest(settings, `/api/jobs/${id}/thumbnail`, options),
-  /** Releases a queued job whose pre-flight passed (`POST /api/jobs/{id}/release`). */
-  releaseJob: (settings: BridgeSettings, id: number, options: ReadOptions = {}) =>
+  /**
+   * Releases a queued job whose pre-flight passed (`POST /api/jobs/{id}/release`), for the pre-flight result the
+   * person saw: `fingerprint` is the job's `preflight_fingerprint` from the same job object the chips and warnings
+   * were drawn from. The bridge refuses (409, with the job as it is now in `BridgeError.job`) when its fresh check
+   * no longer stands for it. Without a fingerprint (an older bridge) no body, as before.
+   */
+  releaseJob: (
+    settings: BridgeSettings,
+    id: number,
+    fingerprint: string | undefined,
+    options: ReadOptions = {},
+  ) =>
     bridgeRequest<BridgeJob>(settings, `/api/jobs/${id}/release`, {
       ...options,
       method: 'POST',
+      body: releaseRequestBody(fingerprint),
       guard: isBridgeJob,
     }),
   /** Puts a queued job back on hold (`POST /api/jobs/{id}/hold`). */

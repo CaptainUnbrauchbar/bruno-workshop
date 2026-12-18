@@ -17,8 +17,9 @@ import { z } from 'zod';
 import { SpoolFieldsPatchSchema } from '../../shared/inventory/schemas';
 import { FILAMENT_SPOOL_KEYS } from '../../shared/inventory/spoolFields';
 import type { AppEnv } from '../env';
+import { lookupCategory } from '../services/inventory/categories';
 import { findItem, setSpoolFields } from '../services/inventory/items';
-import { forbidden, notFound } from './errors';
+import { forbidden, notFound, validationError } from './errors';
 import { zodToAppError } from './openapi';
 
 interface AllowedCall {
@@ -72,6 +73,19 @@ export const bridgeInventoryScope = createMiddleware<AppEnv>(async (c, next) => 
     if (method !== 'POST') throw refused();
     const body: unknown = await c.req.json().catch(() => undefined);
     if (!isRecord(body) || body.item_type !== 'filament') throw refused();
+    // A spool goes into a filament category the app has. The route would create a category that does not exist
+    // and take one of another kind: the bridge creates spools, not categories. Left out, it is the built-in one.
+    const { category } = body;
+    if (typeof category === 'string' && category.trim() !== '') {
+      const known = await lookupCategory(c.env.DB, category);
+      if (!known || known.item_type !== 'filament') {
+        const name = category.trim();
+        throw validationError(
+          (m) => m.errors.bridgeSpoolCategory(name),
+          [{ path: 'category', message: (m) => m.errors.bridgeSpoolCategory(name) }],
+        );
+      }
+    }
     return next();
   }
 
@@ -90,10 +104,14 @@ export const bridgeInventoryScope = createMiddleware<AppEnv>(async (c, next) => 
   // the bridge read may be old by now (a weight a booking has changed since), and it is none of its business.
   const body: unknown = await c.req.json().catch(() => undefined);
   if (!isRecord(body) || Object.keys(body).some((key) => key !== 'attributes')) throw refused();
-  const attributes = isRecord(body.attributes) ? body.attributes : {};
-  const sent = Object.fromEntries(
-    FILAMENT_SPOOL_KEYS.filter((key) => key in attributes).map((key) => [key, attributes[key]]),
-  );
+  // Without `attributes`, or with something that is no object, there is nothing to write: that is a mistake of
+  // the caller and is said so (400), not answered as if it had worked.
+  const { attributes } = body;
+  const sent = isRecord(attributes)
+    ? Object.fromEntries(
+        FILAMENT_SPOOL_KEYS.filter((key) => key in attributes).map((key) => [key, attributes[key]]),
+      )
+    : attributes;
   const fields = TagFieldsSchema.safeParse({ attributes: sent });
   if (!fields.success) throw zodToAppError(fields.error);
   return c.json(await setSpoolFields(c.env.DB, id, fields.data.attributes), 200);

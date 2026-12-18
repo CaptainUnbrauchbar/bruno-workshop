@@ -88,6 +88,26 @@ export const MACHINE_TWIN: Partial<Record<JobEventType, NoticeType>> = {
   job_completed: 'print_finished',
 };
 
+/**
+ * How long after it happened a job event may arrive and still send its push. The bridge's job events never expire:
+ * after an outage, or when the bridge ran before the app had the channel, its outbox delivers them late and in
+ * order. They are applied all the same (the status and the history must be right), but a push about yesterday's
+ * print would only mislead. Notices have their own `expires_at` and are not judged by this.
+ */
+export const LATE_EVENT_MS = 60 * 60 * 1000;
+
+/**
+ * Minutes a job event arrived after it happened, when that is more than `LATE_EVENT_MS`; `null` for one in time.
+ * `occurredAt` is the bridge's time; `clockOffsetMs` is how far the bridge's clock is behind the app's (0 when
+ * unknown), so that a bridge clock that is off neither silences fresh events nor lets old ones push.
+ */
+export function lateBy(occurredAt: string, arrival: Date, clockOffsetMs = 0): number | null {
+  const happened = Date.parse(occurredAt) + clockOffsetMs;
+  if (Number.isNaN(happened)) return null;
+  const late = arrival.getTime() - happened;
+  return late > LATE_EVENT_MS ? Math.round(late / 60_000) : null;
+}
+
 /** The job event a notice is the twin of, if any. */
 export function twinJobEvent(notice: NoticeType): JobEventType | undefined {
   return (Object.keys(MACHINE_TWIN) as JobEventType[]).find((type) => MACHINE_TWIN[type] === notice);

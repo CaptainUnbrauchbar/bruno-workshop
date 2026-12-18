@@ -11,9 +11,9 @@ import type {
   PrinterSnapshot,
   Temperature,
 } from '../../shared/bridge';
-import { formatClock, formatMinutes } from '../../shared/format';
+import { formatClock, formatMinutes, formatShortDate } from '../../shared/format';
 import { formatNumber, type Language } from '../../shared/i18n/core';
-import type { PrinterState } from '../../shared/printer';
+import { PRINTER_STAGES, type PrinterStageName, type PrinterState } from '../../shared/printer';
 import { BridgeError, type BridgeStatus } from '../api/bridge';
 import type { Messages } from '../i18n';
 
@@ -94,6 +94,71 @@ export const STATE_LIGHT: Record<PrinterState, Light> = {
 /** The printer works on a print (the job's progress and remaining time mean something). */
 export const isWorking = (state: PrinterState): boolean =>
   state === 'preparing' || state === 'printing' || state === 'paused';
+
+// --- What the printer is doing (`stage`) -----------------------------------------------------------------------
+
+const isKnownStage = (name: string): name is PrinterStageName =>
+  (PRINTER_STAGES as readonly string[]).includes(name);
+
+/** Stages that say no more than the state: between prints, and the print itself. */
+const PLAIN_STAGES: ReadonlySet<string> = new Set<PrinterStageName>(['none', 'printing']);
+
+/**
+ * The words for the printer's state on the job card: while it prepares or prints, the stage it is in when that says
+ * more ("Levelling the bed", "Heating the nozzle", "Changing filament" …) – in this app's words for the names it
+ * knows, "Unknown stage (n)" for an `unknown` one, the bridge's own label (in the language the app asked for) for
+ * a name a newer bridge added. Otherwise, and without a stage (an older bridge), the state as before; a paused
+ * print keeps "Paused" (its stage is the one it paused in).
+ */
+export function printerStateText(
+  snapshot: Pick<PrinterSnapshot, 'state' | 'stage'>,
+  t: Messages,
+  lang: Language,
+): string {
+  const plain = t.printer.state[snapshot.state];
+  const stage = snapshot.stage;
+  if (!stage || (snapshot.state !== 'preparing' && snapshot.state !== 'printing')) return plain;
+  if (PLAIN_STAGES.has(stage.name)) return plain;
+  const unknown = t.printer.stageUnknown(formatNumber(stage.code, lang));
+  if (!isKnownStage(stage.name)) return stage.label.trim() || unknown;
+  return stage.name === 'unknown' ? unknown : t.printer.stage[stage.name];
+}
+
+// --- Fans and firmware -----------------------------------------------------------------------------------------
+
+/** The fans the details show, in their order; each value `null` while the printer does not say. */
+export function fanRows(
+  fans: PrinterSnapshot['fans'],
+  t: Messages,
+  lang: Language,
+): { label: string; value: string | null }[] {
+  if (!fans) return [];
+  const value = (percent: number | null) => percentText(percent, t, lang);
+  return [
+    { label: t.printer.fans.partCooling, value: value(fans.part_cooling_percent) },
+    { label: t.printer.fans.chamber, value: value(fans.chamber_percent) },
+    { label: t.printer.fans.heatbreak, value: value(fans.heatbreak_percent) },
+  ];
+}
+
+/**
+ * A quiet note when the printer runs another firmware than the one the bridge was tested with (`newer`, `older`);
+ * `null` for the tested one, an unknown version, a status this app does not know and an older bridge.
+ */
+export function firmwareNote(
+  check: PrinterSnapshot['firmware']['check'],
+  t: Messages,
+  lang: Language,
+): string | null {
+  const note =
+    check?.status === 'newer'
+      ? t.printer.firmwareCheck.newer
+      : check?.status === 'older'
+        ? t.printer.firmwareCheck.older
+        : null;
+  if (!check || !note) return null;
+  return note(check.tested, formatShortDate(check.tested_on, lang));
+}
 
 // --- Values ----------------------------------------------------------------------------------------------------
 

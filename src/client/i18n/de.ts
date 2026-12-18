@@ -475,6 +475,35 @@ const printer = {
   plateTypeUnset: 'nicht gesetzt',
   firmware: 'Firmware',
   firmwareOf: (name: string) => `Firmware ${name}`,
+  firmwareCheck: {
+    newer: (tested: string, date: string) =>
+      `Neuer als die Firmware, mit der die Bridge getestet wurde (${tested}, ${date}). Die Bridge arbeitet weiter, kann Geändertes aber falsch lesen.`,
+    older: (tested: string, date: string) =>
+      `Älter als die Firmware, mit der die Bridge getestet wurde (${tested}, ${date}). Die Bridge arbeitet weiter, kann Abweichendes aber falsch lesen.`,
+  },
+  stage: {
+    none: 'Keine Phase',
+    printing: 'Druckt',
+    auto_bed_leveling: 'Bettnivellierung',
+    heatbed_preheating: 'Bett heizt vor',
+    sweeping_xy_mech_mode: 'Vibrationskalibrierung',
+    changing_filament: 'Filamentwechsel',
+    heating_hotend: 'Düse heizt auf',
+    calibrating_extrusion: 'Extrusionskalibrierung',
+    identifying_build_plate_type: 'Druckplatte wird erkannt',
+    homing_toolhead: 'Referenzfahrt',
+    cleaning_nozzle_tip: 'Düsenspitze wird gereinigt',
+    print_calibration_lines: 'Kalibrierlinien werden gedruckt',
+    waiting_for_heatbed_temperature: 'Wartet auf die Betttemperatur',
+    purifying_chamber_air: 'Kammerluft wird gereinigt',
+    unknown: 'Unbekannte Phase',
+  },
+  stageUnknown: (code: string) => `Unbekannte Phase (${code})`,
+  fans: {
+    partCooling: 'Bauteillüfter',
+    chamber: 'Kammerlüfter',
+    heatbreak: 'Heatbreak-Lüfter',
+  },
   lastReport: 'Letzte Meldung',
   noReport: 'noch keine',
   source: 'Quelle',
@@ -694,7 +723,10 @@ const bridgeQueue = {
       'Stopp gesendet – wartet auf die Bestätigung des Druckers. Druckt er weiter, sende den Stopp erneut.',
     alreadyFirst: 'Schon ganz oben in der Warteschlange.',
     alreadyLast: 'Schon ganz unten in der Warteschlange.',
+    fileGone: 'Die Bridge hat die Datei dieses Jobs nicht mehr. Lade sie erneut hoch, um sie zu drucken.',
   },
+  endedNewest: (shown: string, total: string) => `Die neuesten ${shown} von ${total} beendeten Jobs.`,
+  releaseChanged: 'Nicht freigegeben – die Vorabprüfung hat sich geändert, seit du draufgeschaut hast.',
   confirmCancel: {
     uploadTitle: 'Upload abbrechen?',
     uploadText: (name: string) =>
@@ -847,6 +879,17 @@ const slots = {
     `Die Bridge vergisst, dass ${spool} in ${slot} steckt. An den Drucker geht nichts.`,
   removed: (slot: string) => `Spule aus ${slot} entfernt.`,
   unavailable: (error: string) => `Spulen der Slots: ${error}`,
+  stale: {
+    awaiting: 'Warte auf den Stand des AMS vom Drucker',
+    unreachable: 'Drucker nicht erreichbar',
+    silent: 'Keine Meldung vom Drucker',
+    noReport: 'Noch nichts vom Drucker gehört',
+    other: 'Nicht der aktuelle Stand des Druckers',
+    line: (reason: string, time: string | null) =>
+      time
+        ? `${reason} – die Slots mit Stand ${time}. Zuordnen geht erst wieder, wenn sie aktuell sind.`
+        : `${reason}. Zuordnen geht erst wieder, wenn die Slots aktuell sind.`,
+  },
 } satisfies UiMessages['slots'];
 
 const printerControls = {

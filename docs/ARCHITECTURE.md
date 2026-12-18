@@ -488,7 +488,16 @@ they need it. Read the section of the area you change; keep it current in the sa
   nullable: an older bridge leaves them out. Every unknown value is `null` and shows as “unknown”, never as 0 (`client/lib/printer.ts`,
   DOM-free, makes the texts); unknown fields are ignored; a snapshot with another `schema_version` is not read at
   all (`parsePrinterSnapshot` → `unsupported_version`, the page says the bridge speaks a newer version and offers
-  a reload). **Plate warnings & plate scan (`plate-detection-pwa`):** a print paused with a `print_error` shows a warn
+  a reload). **What the printer is doing, fans, firmware** (bridge `stage`, `fans`, `firmware.check`, optional
+  like the fields above): while the printer prepares or prints, the job card's state names the stage it is in
+  (`printerStateText`): this app's own words for the 14 names of `PRINTER_STAGES` (“Levelling the bed”, “Heating
+  the nozzle” …, the house way: every UI text from the catalogs), “Unknown stage (n)” for `unknown`, and the
+  bridge's `label` (asked in the app's language) only for a name a newer bridge added; `none` and `printing`, a
+  paused print (its stage is the one it paused in) and a snapshot without `stage` keep the state as before. The
+  details list the part cooling, chamber and heat break fans in percent (`fanRows`; none without `fans`), and under
+  the printer's firmware a quiet line when it is `newer` or `older` than the one the bridge was tested with
+  (`firmwareNote`; nothing for `tested`, `unknown` or another status). `airduct_mode` is not read: its names are
+  not confirmed yet. **Plate warnings & plate scan (`plate-detection-pwa`):** a print paused with a `print_error` shows a warn
   notice on the job card with the code as the printer writes it (`0500-8051`, `formatPrintErrorCode`). The two plate
   warnings – `0500-8051` the plate does not match the sliced one (naming the plate the camera saw,
   `detected_plate_type`), `0500-8062` the plate marker not detected – get “Ignore issue”: behind a confirmation that
@@ -580,7 +589,25 @@ they need it. Read the section of the area you change; keep it current in the sa
   per job. Status- and reason-like fields (job status, pre-flight state, failure/hold/wait reasons, outcome,
   pre-flight phase/scope) accept any string, so a newer bridge's value gets a neutral fallback text (an unknown job
   status: no actions) instead of the whole tab failing. The app never starts a print directly (it releases jobs
-  and confirms the plate; the bridge decides); finished/cancelled jobs stay collapsed below. **Upload into the
+  and confirms the plate; the bridge decides); finished/cancelled jobs stay collapsed below. **Jobs whose file is
+  gone** (bridge `has_file`, `ended_total`): the bridge keeps the files of the newest ended jobs only; for an ended
+  job with `has_file: false` “Queue again” is greyed out with the hint to upload the file again (`jobActions`), and
+  a 409 of the requeue still shows the bridge's text. `GET /api/queue` lists the newest 50 ended jobs: the count
+  beside “Finished & cancelled” is `ended_total` (`endedJobsCount`), and the open list says “The newest 50 of n”.
+  No “load more” (`?ended=`): an older job's file is gone anyway, and its print stays in the bridge's history.
+  Either field absent (an older bridge): as before. **A release applies to what was seen** (bridge
+  `release-seen-mapping`, to-do `release-seen-clients`): every job carries `preflight_fingerprint`, and every release
+  – the card's button and the plate sheet's “Confirm and start” – sends it as `{ "preflight_fingerprint": "…" }`,
+  taken from the same job object the chips and warnings were drawn from (`releaseRequestBody`; the card hands its
+  job to `onRelease`). A 409 that carries `job` (`ReleaseConflict`: the fresh pre-flight maps the filaments
+  differently, found another spool in a mapped slot or a new warning; `BridgeError.job`, `releaseRefusal`) puts that
+  job into the queue at once (`withJob` in the mutation's `onError`, a poll on its way is cancelled): new chips,
+  warnings and value; the card shows the bridge's message as its note (until the next action on it), and releasing
+  again sends the new value. A 409 with `preflight.<code>` details stays the blocked case, any other refusal a toast.
+  A job without the field (an older bridge): a release without a body, as before. The chips draw “file colour →
+  slot colour” when the result keeps what the mapped slot held (`preflight_result.filaments`: `target_color_hex`, and
+  `target_material` only when it differs from the file's; `filamentTargetView`), in the existing chip and swatch.
+  **Upload into the
   queue (`app-upload-to-bridge`):** “Upload” beside the title of the queued jobs opens a sheet
   (`components/printer/BridgeUploadSheet.tsx`; pure helpers in `client/lib/bridgeUpload.ts`): a file picker for
   `.3mf`, then checks before anything is sent – the name must end in `.gcode.3mf` (a project `.3mf` is not
@@ -617,7 +644,15 @@ they need it. Read the section of the area you change; keep it current in the sa
   slot read, the feeding slot) changes without such a message, so the query is fetched again whenever the snapshot's
   tray signature changes (`traySignature`) and polled besides: 10 s without the live connection, 30 s with it or
   after a failure, nothing in a hidden tab, after a refused token or for a bridge without the slot API (404: the
-  tiles look as before). The sheet shows what the printer reports (material, colour, filament ID, K profile, Bambu
+  tiles look as before). **Slot values that are not the printer's now** (bridge `fresh`, `stale_since`,
+  `stale_reason` on `GET /api/slots` and the live `slots` message; the query keeps them, `slotListOf`): with
+  `fresh: false` the tiles and the external spool stay but are greyed, the first AMS card says why and since when
+  (`staleSlotsText`: “Waiting for the AMS's state from the printer” for `awaiting_slots` – never “printer
+  unreachable”, the printer reports, only not its slots yet –, “Printer not reachable”, “No report from the
+  printer”, “Not yet heard from the printer”; “as of 19:42” from `stale_since`), and the sheet shows the same
+  line and offers no assigning or linking until the values are fresh. A 503 whose `details[0].path` is
+  `slots.awaiting_slots` (`isSlotsAwaitedError`) is a passing hint (an info toast, a plain note in the progress),
+  not an error. Without `fresh` (an older bridge): as before. The sheet shows what the printer reports (material, colour, filament ID, K profile, Bambu
   spool), the assigned spool (source, since when, a link to the inventory) and the hints, and offers: **assign /
   change** – a picker over the bridge's spool copy (`GET /api/spools?limit=200`, `useBridgeSpools` while open,
   filtered in the browser by every word of the search in name, material, colour, code and maker, the slot's
@@ -678,10 +713,12 @@ they need it. Read the section of the area you change; keep it current in the sa
     `bridgeTokenAllows` lists five calls (list, create and read an item, patch an item, patch its spool fields)
     and `requireAuth` refuses the rest; the middleware `bridgeInventoryScope` (on `/api/admin/inventory/items`
     and below, active for a bridge token only) then allows **filament only** – the list needs `type=filament`,
-    a new item `item_type: filament`, a part or a tool is a 404 – and turns the general `PATCH` of an item into
-    the key-only write: the body may hold nothing but `attributes`, and of those only the spool fields are
-    written (`setSpoolFields`), because the bridge still links a spool by sending back all the attributes it
-    read, which may be old by then. That call goes once the bridge links through `spool-fields`.
+    a new item `item_type: filament` and, when it names a `category`, a filament category the inventory has
+    (400 otherwise: the route would create a missing category, and the bridge creates none), a part or a tool is
+    a 404 – and turns the general `PATCH` of an item into the key-only write: the body has to hold `attributes`
+    as an object (400 without) and nothing else, and of those only the spool fields are written
+    (`setSpoolFields`), because the bridge still links a spool by sending back all the attributes it read, which
+    may be old by then. That call goes once the bridge links through `spool-fields`.
     `test/api/bridge/scope.test.ts` calls every route of the OpenAPI document with a bridge token and expects
     403 on all others, and lists by hand the routes that document leaves out (the downloads and the document
     itself).
@@ -712,23 +749,50 @@ they need it. Read the section of the area you change; keep it current in the sa
     **The failed-job rule is the constant `FAILED_JOB_POLICY`**, the one place to change it: `requeue` (back to
     `queued` at the front of the queue, with a line in the history in the owner's language from the API catalog
     `bridge.history`) or `keep` (only the line). Three things the function gets from the app's own record
-    (`RequestContext`, read with the request in one statement, `REQUEST_SQL` in `services/bridge/events.ts`):
+    (`RequestContext`; one batch of three reads in `services/bridge/events.ts`: the request with `REQUEST_SQL`,
+    its machine jobs with `PLATE_JOBS_SQL` and the jobs removed from the bridge's queue):
     - **`setByHandSince` – a person decides last.** An event whose `occurred_at` is older than the last status
       change a person made is stored as `ignored` with the reason `superseded`: no status, no line, no push
       (events that arrive late after an outage must not redo what somebody set by hand since). **How a person's
       change is told from an event's:** a status line of the history that an event wrote carries that event's id
       in `job_events.bridge_event_id` (`historyStatement`); every other status line – `adminUpdateJob`, the one
       place where a person changes a status – has `NULL` there. The author (`user_id`) would not do: it is also
-      `NULL` once the person's account is deleted.
-    - **`sawStart` – a job that never printed takes nothing back.** `job_failed` and `job_cancelled` re-queue
-      only when the app got a `job_started` for that machine job (`bridge_jobs.started_at`); a failed upload or
-      start, or a job cancelled in the bridge's queue, leaves also a `done` or `printing` request as it is.
-    - **`plateMissing` – `done` is held back.** When the rule says `done` while a machine job of the request that
-      printed gave no good part (failed or cancelled after its start, or called `bad`) and no job of the same
-      `filename` and `plate` has completed since, the request goes back to `queued` with the line
-      `plate_missing` (`keep`: it stays `printing`). The job that completes now is the reprint of its own file
-      and plate; a status a person set after the failure clears it (they decided). Known limit: a reprint from
-      a newly sliced file with another name is not recognised – the request then waits for a person.
+      `NULL` once the person's account is deleted. **The two clocks:** `occurred_at` is the bridge's time, the
+      person's line the app's. Every call of the bridge carries `X-Bridge-Time`, its clock when the attempt is
+      sent; `bridgeClockOffset` (`services/bridge/common.ts`) turns it into the milliseconds to add to a time of
+      the bridge (the app's clock at arrival minus the header; 0 without the header, with one that is no
+      timestamp, and beyond 24 hours – that is logged once per running Worker). The one offset of the call is
+      used wherever a time of the bridge meets the app's clock: the comparisons with a person's change – the
+      event's time (`judged` in `applyJobEvent`) and the time a loss became known (`knownAt` in `partMissing`,
+      from the inbox's uncapped `occurred_at` of the end or the outcome) –, how late an event arrived (`lateBy`),
+      and how long a notice counts (`noticeTimeLeftMs`: the intake's `expired`, `freshNotices` and the push's
+      TTL), so a bridge two hours behind still has its notices pushed. Stored times stay the bridge's own.
+    - **`sawStart` – a job that never printed takes nothing back.** `job_failed` and `job_cancelled` run the
+      failed-job rule only when the app got a `job_started` for that machine job (`bridge_jobs.started_at`); a
+      failed upload or start, or a job cancelled in the bridge's queue, leaves a `done` or waiting request as it
+      is, and a `printing` one while other jobs are open. The exception keeps a request from staying `printing`
+      with nothing printing: such a job with `open_jobs` 0 on a `printing` request re-queues it with the line
+      `not_started`.
+    - **`plateMissing` – `done` is held back** (`hasMissingPart`, a pure function in `shared/bridgeRules.ts`).
+      A machine job that printed and gave no good part (failed or cancelled after its start, or called `bad`)
+      is lost, and each lost job needs a replacement of its own: a completed job of the same `filename` and
+      `plate` that was **queued after the loss**. A job that was queued anyway – the second copy of a plate – is
+      none. Which jobs were queued after a loss follows from two things the events carry: `open_jobs` of the
+      event that ended the lost job (read from the inbox's `payload`, which is kept for good) and the job ids,
+      which grow as jobs are queued – of the jobs that start, end without a start or are removed after the loss,
+      the `open_jobs` lowest ids were queued before it. A removal counts at its time capped at its arrival
+      (`min(occurred_at, received_at)`), like the times of `bridge_jobs`, so a bridge clock that is ahead does not
+      move a removal past a loss. Lost jobs and replacements are matched one to one. While
+      one is unmatched and the rule says `done`, the request goes back to `queued` with the line `plate_missing`
+      (`keep`: it stays `printing`). The job that completes now counts as completed; a status a person set after
+      the loss clears it (they decided). Known limit: a reprint from a newly sliced file with another name is
+      not recognised – the request then waits for a person.
+    - **`lateStart` – a start after the end is late.** The bridge never takes a job out of a final state (a
+      print run again is a new job), so a `job_started` that happened before the end the app has of its job (both
+      the bridge's times: the inbox's `occurred_at` of the end) – an entry an admin sent again after the job had
+      ended – changes nothing: not the request, not `bridge_jobs`, not the progress (no `machineStatements`). It
+      is `applied` with the status unchanged and writes the line `start_after_end`. A start after that end is a
+      new print under the same id (a bridge that starts over with an empty database) and runs the rule as ever.
 
     The batch of an applied event: the inbox row, what the event says about the machine (`machineStatements`:
     the machine job in `bridge_jobs`, the end of its progress, and at a start the removal of the progress
@@ -739,7 +803,12 @@ they need it. Read the section of the area you change; keep it current in the sa
     NULL, `bridge_event_id` the event), and a read of the status for the answer. A superseded event still writes
     the inbox row and the machine statements. A repeat is answered from the inbox row, with the `request` and
     `changed` of the first time. The status push goes out once per request and call, for the status the request
-    has in the end (`notifyStatus` with `actor` `null`). Notices (`print_finished`, `print_paused`, `hms_error`)
+    has in the end (`notifyStatus` with `actor` `null`) – unless the event that set it arrived more than an hour
+    after it happened (`lateBy` and `LATE_EVENT_MS` in `shared/pushEvents.ts`; the change carries `late`, and
+    `notifyBridgeEvents` drops it): the backlog of an outbox after an outage is applied in full but rings no
+    phone, and its history line says that it came late. The offset of the bridge's clock enters at one place, the
+    route (`bridgeClockOffset` of `X-Bridge-Time`, “The two clocks” above); a notice after a late twin job event still
+    reaches its owner (`ownerToldBefore` counts only a status push that went out). Notices (`print_finished`, `print_paused`, `hms_error`)
     are stored and become pushes to the admins (“Pushes of the printer” above).
   - **Bookings** (`POST /api/bridge/bookings`, up to 10): only the bridge deducts filament. One batch per booking:
     the booking row (its status decided in SQL: `booked`, `unassigned` without a spool, `spool_missing`), the
