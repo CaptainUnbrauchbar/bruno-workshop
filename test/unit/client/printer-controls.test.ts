@@ -13,6 +13,7 @@ import {
   printerControlState,
   printerInSight,
   printName,
+  queueJobIdOfPrint,
 } from '../../../src/client/lib/printerControls';
 import {
   LightControlResultSchema,
@@ -142,20 +143,52 @@ describe('which control the printer view offers', () => {
     expect(unknown.chamberLight).toBeNull();
   });
 
-  it('names a print of the queue by its file, as the queue shows it, else as the printer does', () => {
-    const job = (status: string, filename: string) => ({ status, filename });
-    const printing = at({ job: PRINTING.job && { ...PRINTING.job, name: 'bonzai-2-bracket' } });
-    expect(
-      printName(printing, [job('COMPLETED', 'old.gcode.3mf'), job('PRINTING', 'bracket.gcode.3mf')]),
-    ).toBe('bracket.gcode.3mf');
-    expect(printName(printing, [job('PAUSED', 'bracket.gcode.3mf')])).toBe('bracket.gcode.3mf');
-    expect(printName(printing, [job('STARTING', 'bracket.gcode.3mf')])).toBe('bracket.gcode.3mf');
-    // Not printing yet, or done: the printer's own name.
-    expect(printName(printing, [job('UPLOADING', 'next.gcode.3mf'), job('QUEUED', 'later.gcode.3mf')])).toBe(
-      'bonzai-2-bracket',
-    );
-    expect(printName(printing, undefined)).toBe('bonzai-2-bracket');
-    expect(printName(at({ job: null }), [])).toBeNull();
+  describe('the name of the print the stop names', () => {
+    const job = (id: number, filename: string) => ({ id, filename });
+    const printingFile = (name: string) => at({ job: PRINTING.job && { ...PRINTING.job, name } });
+    const jobFour = printingFile('bonzai-4-bracket');
+
+    it('reads the queue job from the name of the file on the stick', () => {
+      expect(queueJobIdOfPrint('bonzai-4-bracket')).toBe(4);
+      expect(queueJobIdOfPrint('bonzai-12-a.gcode.3mf')).toBe(12);
+      for (const name of [
+        'bracket',
+        'bonzai-notes',
+        'bonzai-4-',
+        'my-bonzai-4-bracket',
+        '',
+        null,
+        undefined,
+      ]) {
+        expect(queueJobIdOfPrint(name)).toBeNull();
+      }
+    });
+
+    it('names the queue job the printer prints by its file, as the queue shows it', () => {
+      expect(printName(jobFour, [job(1, 'clip.gcode.3mf'), job(4, 'Bracket v2.gcode.3mf')])).toBe(
+        'Bracket v2.gcode.3mf',
+      );
+      expect(printName(printingFile('bonzai-4-bracket.gcode.3mf'), [job(4, 'Bracket v2.gcode.3mf')])).toBe(
+        'Bracket v2.gcode.3mf',
+      );
+    });
+
+    it('never names another job from a queue fetched earlier: the printer’s name then', () => {
+      // Seen at the queue tab while job 1 printed; job 4 runs now.
+      expect(printName(jobFour, [job(1, 'clip.gcode.3mf'), job(2, 'hook.gcode.3mf')])).toBe(
+        'bonzai-4-bracket',
+      );
+    });
+
+    it('takes the printer’s name without queue data (a failed or pending fetch)', () => {
+      expect(printName(jobFour, undefined)).toBe('bonzai-4-bracket');
+      expect(printName(jobFour, [])).toBe('bonzai-4-bracket');
+    });
+
+    it('takes the printer’s name for a print of no queue job, and none without a name', () => {
+      expect(printName(printingFile('bracket'), [job(4, 'Bracket v2.gcode.3mf')])).toBe('bracket');
+      expect(printName(at({ job: null }), [job(4, 'Bracket v2.gcode.3mf')])).toBeNull();
+    });
   });
 
   it('switches the light to the other state, an unknown light on', () => {

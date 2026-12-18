@@ -33,7 +33,8 @@ export function PrinterControls({ snapshot, settings, revision }: PrinterControl
   const [stopAsked, setStopAsked] = useState(false);
   // Set before the first await: two clicks in the same task (before React disables the buttons) send one command.
   const sending = useRef(false);
-  // The queue names a job of the bridge as the queue tab does; fetched only while the stop is being asked.
+  // The queue names a job of the bridge as the queue tab does, matched by the job id in the printer's file name
+  // (`printName`: never another job, also from older queue data); fetched only while the stop is being asked.
   const queue = useBridgeQueue(settings, revision, stopAsked);
 
   const run = async (work: () => Promise<unknown>, done: string): Promise<boolean> => {

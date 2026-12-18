@@ -9,7 +9,7 @@
 //   neither control.
 
 import type { BridgeJob, PrinterSnapshot } from '../../shared/bridge';
-import type { BridgeJobStatus, SpeedLevel } from '../../shared/printer';
+import type { SpeedLevel } from '../../shared/printer';
 import { isRunning, isWorking } from './printer';
 
 /** How old the printer's last report may be for a command (bridge `REPORT_STALE_MS`). */
@@ -79,22 +79,30 @@ export function nextLight(current: boolean | null | undefined): boolean {
   return current !== true;
 }
 
-/** Statuses of a queue job that is the print on the printer (an upload is not printing yet). */
-const QUEUE_PRINT_STATUSES: ReadonlySet<string> = new Set<BridgeJobStatus>([
-  'STARTING',
-  'PRINTING',
-  'PAUSED',
-]);
+/**
+ * The name the bridge gives a queue job's file on the printer's stick, `bonzai-<job id>-<stem>.gcode.3mf` (bridge
+ * `adapters/printer/ftps.ts`); the printer reports it as the print's name, with or without the extension.
+ */
+const QUEUE_FILE_ON_STICK = /^bonzai-(\d+)-./;
+
+/** The id of the queue job a print of the printer is, read from its name; `null` for a print of no queue job. */
+export function queueJobIdOfPrint(name: string | null | undefined): number | null {
+  const id = name ? QUEUE_FILE_ON_STICK.exec(name)?.[1] : undefined;
+  return id === undefined ? null : Number(id);
+}
 
 /**
  * The name the stop confirmation gives the print. The printer reports the file on its stick, which for a job of
- * the bridge's queue carries a technical prefix: while the queue has a job on the printer, its file as the queue
- * shows it (the bridge runs one print at a time, so that job is the print); otherwise the printer's name, if any.
+ * the bridge's queue carries a technical prefix: that job's file as the queue shows it – but only when the queue
+ * data holds the job whose id the printer's name carries, so a queue fetched earlier, or not at all, can never name
+ * another print. Otherwise the printer's own name, if any.
  */
 export function printName(
   snapshot: PrinterSnapshot,
-  jobs: readonly Pick<BridgeJob, 'status' | 'filename'>[] | undefined,
+  jobs: readonly Pick<BridgeJob, 'id' | 'filename'>[] | undefined,
 ): string | null {
-  const queued = jobs?.find((job) => QUEUE_PRINT_STATUSES.has(job.status));
-  return queued?.filename ?? snapshot.job?.name ?? null;
+  const printer = snapshot.job?.name ?? null;
+  const id = queueJobIdOfPrint(printer);
+  const queued = id === null ? undefined : jobs?.find((job) => job.id === id);
+  return queued?.filename ?? printer;
 }

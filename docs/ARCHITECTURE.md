@@ -472,9 +472,11 @@ they need it. Read the section of the area you change; keep it current in the sa
   (`controlling` of `useBridgePrinterActions`); two clicks in the same task send one command (a ref set before the
   first `await`). Every refusal and timeout shows the bridge's own message as a toast. “Stop” asks first in a
   confirmation sheet that names the print (and says that a job of the queue ends as cancelled and the plate stays
-  occupied): a job of the bridge's queue on the printer (starting, printing, paused) by its file as the queue tab
-  shows it – the queue is fetched only while the sheet is open – otherwise by the printer's name of the print
-  (`printName`); a stop also ends a job of the queue as `CANCELLED` on the bridge, so the queue tab's cancel of the active
+  occupied): a job of the bridge's queue by its file as the queue tab shows it, but only when the queue data holds
+  the job whose id the printer's name of the print carries (the bridge names the file on the stick
+  `bonzai-<job id>-<stem>`; `queueJobIdOfPrint`), so a queue fetched at an earlier visit or a failed fetch never names
+  another print; otherwise, and for a print of no queue job, the printer's own name (`printName`); the queue is
+  fetched only while the sheet is open; a stop also ends a job of the queue as `CANCELLED` on the bridge, so the queue tab's cancel of the active
   job stays as it is. Resume after a plate warning lets the printer check the plate again; “Ignore issue” stays in the
   warning notice. **Print queue & plate clearance (AP-26, `plate-type-in-app`):** a second tab
   “Print queue” (`/admin/printer?tab=queue`, `components/printer/BridgeQueueView.tsx`, `BridgePlateCard.tsx`,
