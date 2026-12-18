@@ -300,6 +300,7 @@ An item (`Item`):
 | `attributes` | A flat object, values `string`, `number` or `boolean`, at most 50 |
 | `location_path` | Path of the location, e.g. `Workshop shelf › Screw assortment box` |
 | `filament_id` | Read-only. Filament: the Bambu filament ID for the printer – `tray_info_idx` when set, otherwise derived from `material` (`PLA` → `GFL99`, `PCTG` → `GFG97`, `PETG-CF` → `GFG98`); `null` for parts and tools |
+| `slicer_preset` | Read-only. Filament: the OrcaSlicer filament preset of its category (`slicer_preset` of the category, one per filament type); `null` when the category has none, and for parts and tools |
 
 The attribute keys are German: `hersteller` = manufacturer, `farbe_name` / `farbe_hex` = colour name / colour
 value, `zusatz` = variant, `nenngewicht_g` = nominal weight (filament as bought), `leergewicht_g` = weight of the
@@ -311,6 +312,11 @@ Bambu spool as the AMS reports it (32 hex digits); `tray_info_idx` = Bambu filam
 bridge (`GFL99`). The server normalises them; invalid values are a 400. `nfc_uid` and `bambu_tray_uuid` are
 unique: a value another item holds is a 409 that names that item. Only filament can have them. A `PATCH` that
 leaves one out keeps its stored value; `null` removes it (rule 14).
+
+**OrcaSlicer preset of a filament type:** a filament category can hold one filament type (for example all spools
+of one third-party PLA); its `slicer_preset` is the name of the person's OrcaSlicer filament preset for them, set
+with `PATCH $INV/categories/:id { "slicer_preset": "…" }` (exactly as OrcaSlicer names it; `null` removes it).
+Set it only with the name the person gives you; never guess a preset name.
 
 **Filament:** fill level = `quantity / nenngewicht_g`. The name follows the rule `Material [variant] Colour`
 from `material`, `zusatz` and `farbe_name`: “PLA Basic Weiß”, “PLA Matte Schwarz”. “Matte” belongs to the

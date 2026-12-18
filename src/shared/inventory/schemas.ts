@@ -10,10 +10,11 @@ import {
   ITEM_PAGE_MAX,
   MAX_ATTRIBUTES,
   NAME_MAX_LENGTH,
+  SLICER_PRESET_MAX_LENGTH,
 } from './limits';
 import { PRICE_MAX } from './price';
 
-export { MAX_ATTRIBUTES, NAME_MAX_LENGTH } from './limits';
+export { MAX_ATTRIBUTES, NAME_MAX_LENGTH, SLICER_PRESET_MAX_LENGTH } from './limits';
 
 // Own messages are keys of the section `inventory.validation` in the API catalog (i18n/api); the worker translates
 // them per request (zodToAppError). zod's built-in messages come in the instance's default language.
@@ -185,6 +186,16 @@ export const ItemSchema = z
           'when set, otherwise the default of `attributes.material` (e.g. `GFL99` for PLA). `null` for parts and ' +
           'for a material without a default.',
         example: 'GFL99',
+      }),
+    slicer_preset: z
+      .string()
+      .nullable()
+      .meta({
+        description:
+          'Filament: the name of the OrcaSlicer filament preset for this spool, from its category ' +
+          '(`slicer_preset` of the category: one per filament type). The bridge passes it on per AMS slot. ' +
+          '`null` when the category has none, and for parts and tools.',
+        example: 'Sunlu PLA+ @BBL P2S',
       }),
   })
   .meta({ id: 'Item' });
@@ -408,6 +419,16 @@ export const CategorySchema = z
     summary: z
       .array(z.string())
       .meta({ description: 'Attribute keys for the chips on the card (at most 4)' }),
+    slicer_preset: z
+      .string()
+      .nullable()
+      .meta({
+        description:
+          'Filament categories: the name of the OrcaSlicer filament preset for the spools of this category (a ' +
+          'filament type, e.g. one third-party PETG), exactly as OrcaSlicer names it. Every item of the category ' +
+          'carries it as `slicer_preset`; the bridge passes it on per AMS slot. `null` = none.',
+        example: 'Sunlu PLA+ @BBL P2S',
+      }),
     item_count: z.number().int().min(0).meta({ description: 'Items in this category' }),
     created_at: TimestampSchema,
     updated_at: TimestampSchema,
@@ -432,6 +453,20 @@ const categoryFields = {
   estimate: z.boolean(),
   fields: z.array(FieldDefSchema).max(MAX_CATEGORY_FIELDS, { error: msg('too_many_fields') }),
   summary: z.array(z.string()).max(MAX_SUMMARY_KEYS, { error: msg('too_many_summary') }),
+  slicer_preset: z
+    .string()
+    .trim()
+    .max(SLICER_PRESET_MAX_LENGTH, { error: msg('slicer_preset_too_long') })
+    // One line of text: spaces, brackets, `@` and the like are part of OrcaSlicer's names, control characters not.
+    .regex(/^[^\p{Cc}]*$/u, { error: msg('slicer_preset_line') })
+    .nullable()
+    .meta({
+      description:
+        'Filament categories only: name of the OrcaSlicer filament preset, as OrcaSlicer shows it (not checked ' +
+        `against OrcaSlicer). Trimmed, at most ${SLICER_PRESET_MAX_LENGTH} characters, one line; \`null\` or "" ` +
+        'removes it.',
+      example: 'Sunlu PLA+ @BBL P2S',
+    }),
 };
 
 export const CategoryCreateSchema = z
@@ -442,6 +477,7 @@ export const CategoryCreateSchema = z
     estimate: categoryFields.estimate.default(false),
     fields: categoryFields.fields.default([]),
     summary: categoryFields.summary.default([]),
+    slicer_preset: categoryFields.slicer_preset.optional(),
   })
   .meta({
     id: 'CategoryCreate',
@@ -539,12 +575,18 @@ const ImportCategorySchema = z
     estimate: z.boolean(),
     fields: z.array(FieldDefSchema),
     summary: z.array(z.string()),
+    // Checked as on a category of the app; files from before migration 0011 have none.
+    slicer_preset: categoryFields.slicer_preset.optional(),
     created_at: storedTimestamp,
     updated_at: storedTimestamp,
   })
   .refine((c) => c.item_type !== 'filament' || (c.unit === 'g' && !c.estimate), {
     error: msg('filament_category'),
     path: ['unit'],
+  })
+  .refine((c) => c.item_type === 'filament' || !c.slicer_preset, {
+    error: msg('slicer_preset_filament_only'),
+    path: ['slicer_preset'],
   })
   .refine((c) => c.item_type === 'part' || !c.estimate, {
     error: msg('filament_not_estimated'),

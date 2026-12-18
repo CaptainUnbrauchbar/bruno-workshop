@@ -1555,6 +1555,11 @@ const categoryForm = {
   filamentInfo:
     'Filament is kept in g and weighed. Nominal weight, empty spool weight and gross weight are always ' +
     'included, so they are not in the list below.',
+  slicerPreset: 'OrcaSlicer filament preset',
+  slicerPresetHint:
+    'For spools of other makers: the name of your filament preset in OrcaSlicer, exactly as it appears there. ' +
+    'The bridge passes it on for each AMS slot, so that OrcaSlicer picks it. Bambu spools do not need it.',
+  slicerPresetPlaceholder: 'optional, e.g. Sunlu PLA+ @BBL P2S',
   defaultUnit: 'Default unit',
   defaultUnitHint: 'For new items of this category.',
   units: 'Units',

@@ -3,7 +3,12 @@
 import { formatBytes } from '../../format';
 import { MAX_CATEGORY_FIELDS, MAX_SUMMARY_KEYS } from '../../inventory/categories';
 import { IMAGE_MAX_BYTES } from '../../inventory/images';
-import { CATEGORY_NAME_MAX_LENGTH, MAX_ATTRIBUTES, NAME_MAX_LENGTH } from '../../inventory/limits';
+import {
+  CATEGORY_NAME_MAX_LENGTH,
+  MAX_ATTRIBUTES,
+  NAME_MAX_LENGTH,
+  SLICER_PRESET_MAX_LENGTH,
+} from '../../inventory/limits';
 import { RANGE_MAX_VALUE } from '../../inventory/range';
 import {
   ADMIN_PIN_MIN,
@@ -160,6 +165,7 @@ export const de = {
     categoryExists: (name) => `Die Kategorie „${name}“ gibt es schon.`,
     categoryBuiltinRename: (name) => `„${name}“ ist eine Standardkategorie und kann nicht umbenannt werden.`,
     categoryBuiltinDelete: (name) => `„${name}“ ist eine Standardkategorie und kann nicht gelöscht werden.`,
+    slicerPresetFilamentOnly: 'Nur Filament-Kategorien haben ein OrcaSlicer-Filamentprofil.',
     categoryIssue: (issue) => {
       switch (issue.code) {
         case 'duplicate_field':
@@ -260,6 +266,9 @@ export const de = {
       category_name_too_long: `Name ist zu lang (max. ${CATEGORY_NAME_MAX_LENGTH} Zeichen)`,
       too_many_fields: `Höchstens ${MAX_CATEGORY_FIELDS} Felder pro Kategorie`,
       too_many_summary: `Höchstens ${MAX_SUMMARY_KEYS} Felder auf der Karte`,
+      slicer_preset_too_long: `Der Profilname ist zu lang (max. ${SLICER_PRESET_MAX_LENGTH} Zeichen)`,
+      slicer_preset_line: 'Der Profilname muss eine Zeile Text sein',
+      slicer_preset_filament_only: 'Nur Filament-Kategorien haben ein OrcaSlicer-Filamentprofil',
       import_shape:
         'Erwartet wird ein Inventar-Export mit `locations`, `categories` und `items` (oben oder unter `inventory`)',
       filament_unit: 'Filament hat immer die Einheit g',

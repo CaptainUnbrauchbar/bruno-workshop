@@ -4,6 +4,8 @@
 export const NAME_MAX_LENGTH = 200;
 export const MAX_ATTRIBUTES = 50;
 export const CATEGORY_NAME_MAX_LENGTH = 100;
+/** Name of an OrcaSlicer filament preset (`categories.slicer_preset`), e.g. “Sunlu PLA+ @BBL P2S 0.4 nozzle”. */
+export const SLICER_PRESET_MAX_LENGTH = 120;
 /** Largest page of `GET …/items?limit=`. */
 export const ITEM_PAGE_MAX = 500;
 

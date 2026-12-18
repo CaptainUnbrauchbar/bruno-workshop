@@ -1532,6 +1532,11 @@ const categoryForm = {
   filamentInfo:
     'Filament wird in g geführt und gewogen. Nenngewicht, Leergewicht und Bruttogewicht sind immer dabei und ' +
     'stehen deshalb nicht in der Liste unten.',
+  slicerPreset: 'OrcaSlicer-Filamentprofil',
+  slicerPresetHint:
+    'Für Spulen anderer Hersteller: der Name deines Filamentprofils in OrcaSlicer, genau wie er dort steht. ' +
+    'Die Bridge gibt ihn für jeden AMS-Slot weiter, damit OrcaSlicer es auswählt. Bambu-Spulen brauchen das nicht.',
+  slicerPresetPlaceholder: 'optional, z. B. Sunlu PLA+ @BBL P2S',
   defaultUnit: 'Standard-Einheit',
   defaultUnitHint: 'Für neue Teile dieser Kategorie.',
   units: 'Einheiten',
