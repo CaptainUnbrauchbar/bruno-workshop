@@ -1792,7 +1792,7 @@ const labels = {
     },
     'a4-25x10': {
       name: 'A4 sheet 25.4 × 10 mm',
-      description: '189 labels (7 × 27), e.g. Avery Zweckform L4731REV',
+      description: "189 labels (7 × 27), e.g. Avery Zweckform L4731REV; QR for the app's scanner only",
     },
     roll62: { name: 'Label printer 62 × 29 mm', description: 'One label per page, e.g. Brother DK-11209' },
     mini: { name: 'Mini 30 × 15 mm', description: 'Only QR code and number, one label per page' },
