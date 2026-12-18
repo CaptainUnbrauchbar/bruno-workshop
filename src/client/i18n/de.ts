@@ -76,6 +76,7 @@ const activity = {
   deleteMessage: 'Nachricht löschen',
   you: 'Du',
   deletedPerson: 'Gelöschte Person',
+  printer: 'Drucker',
   submitted: 'Eingereicht',
   submittedBy: (name: string | null) => `Eingereicht von ${name}`,
   loading: 'Lade Verlauf',
@@ -1270,6 +1271,85 @@ const detail = {
   deleted: (title: string) => `„${title}“ gelöscht.`,
 } satisfies UiMessages['detail'];
 
+// The live progress of a job on its page (lib/requestProgress.ts), for its owner and for admins.
+const requestProgress = {
+  title: 'Druck',
+  state: {
+    preparing: 'bereitet vor',
+    printing: 'druckt',
+    paused: 'pausiert',
+    stale: 'kein Signal',
+    finished: 'fertig',
+    failed: 'fehlgeschlagen',
+    cancelled: 'abgebrochen',
+  },
+  progress: 'Fortschritt',
+  percent: (value: string) => `${value} %`,
+  remaining: 'Rest',
+  finishAt: 'Fertig um',
+  layer: 'Schicht',
+  approx: (time: string) => `ca. ${time}`,
+  layers: (current: string, total: string | null) => (total === null ? current : `${current} / ${total}`),
+  plate: (n: string) => `Platte ${n}`,
+  platesDone: (n: number) => `${n} fertig`,
+  asOf: (time: string) => `Stand ${time}`,
+  unknown: 'unbekannt',
+  dash: '–',
+  hint: {
+    preparing: 'Der Drucker bereitet den Druck vor.',
+    paused: 'Am Drucker pausiert. Keine Endzeit, bis es weitergeht.',
+    stale: (time: string) => `Keine aktuellen Werte vom Drucker. Letzte Meldung ${time}.`,
+    finished: 'Diese Platte ist fertig. Die nächste hat noch nicht begonnen.',
+    failed: 'Dieser Druck ist fehlgeschlagen. Der Verlauf sagt, wie es weitergeht.',
+    cancelled: 'Dieser Druck wurde abgebrochen. Der Verlauf sagt, wie es weitergeht.',
+  },
+} satisfies UiMessages['requestProgress'];
+
+// What the printer reported for a job, on its page (admins): prints, booked filament, the reports themselves.
+const machineRecords = {
+  title: 'Am Drucker',
+  empty: 'Der Drucker hat zu diesem Auftrag nichts gemeldet.',
+  jobs: 'Drucke',
+  jobState: { printing: 'druckt', completed: 'fertig', failed: 'fehlgeschlagen', cancelled: 'abgebrochen' },
+  neverStarted: 'nie gestartet',
+  outcome: { good: 'gut geworden', bad: 'an der Platte als misslungen gemeldet' },
+  plate: (n: string) => `Platte ${n}`,
+  noPlate: 'Druck',
+  printTime: (time: string) => `${time} Druckzeit`,
+  energy: (wh: string, cost: string | null) => `${wh} Wh${cost ? ` · ${cost}` : ''}`,
+  usage: 'Gebuchtes Filament',
+  usageNone: 'Kein Filament gebucht.',
+  usageStatus: {
+    booked: 'abgezogen',
+    unassigned: 'keine Spule, nicht abgezogen',
+    spool_missing: 'Spule weg, nicht abgezogen',
+  },
+  unknownSpool: 'Keine Spule',
+  grams: (value: string) => `${value} g`,
+  total: (grams: string, cost: string | null) => `Gesamt ${grams} g${cost ? ` · ${cost}` : ''}`,
+  reports: (n: number) => `Meldungen des Druckers (${n})`,
+  reportType: {
+    job_started: 'Druck gestartet',
+    job_completed: 'Druck fertig',
+    job_failed: 'Druck fehlgeschlagen',
+    job_cancelled: 'Druck abgebrochen',
+    job_outcome: 'Ergebnis an der Platte',
+    job_removed: 'Aus der Druckerwarteschlange genommen',
+  },
+  change: (before: string, after: string) => `${before} → ${after}`,
+  noChange: 'keine Änderung',
+  ignored: {
+    superseded: 'ignoriert: Status seither von Hand gesetzt',
+    request_closed: 'ignoriert: Auftrag ist abgeschlossen',
+    request_not_3d: 'ignoriert: kein 3D-Auftrag',
+    request_not_found: 'ignoriert',
+  },
+  ignoredOther: 'ignoriert',
+  openJobs: (n: number) => `${n} weitere in der Warteschlange`,
+  loading: 'Lade Meldungen',
+  loadFailed: 'Meldungen nicht geladen.',
+} satisfies UiMessages['machineRecords'];
+
 const adminJob = {
   title: 'Verwaltung',
   status: 'Status',
@@ -2001,6 +2081,8 @@ export const de = {
   materials,
   filament,
   detail,
+  requestProgress,
+  machineRecords,
   adminJob,
   form,
   // Inventory

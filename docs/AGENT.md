@@ -93,7 +93,8 @@ For the inventory (admin tokens):
 10. **Ask before deleting.** `DELETE` on items, locations and categories cannot be undone. Delete only when the
     person explicitly wants it, and name the name and ID first.
 11. **Never import on your own.** `POST /api/admin/inventory/import` replaces the whole inventory with the
-    content of a file. Use it only when the person explicitly asks to restore a backup.
+    content of a file. Use it only when the person explicitly asks to restore a backup. The same goes for
+    `POST /api/admin/bridge-records/import`, which adds the printer's records of a backup.
 12. **Write in the language of the data.** Names, notes and categories stay as the person entered them; look at
     existing items and write new ones the same way (in a German inventory numbers in names with a comma,
     `1,75 mm`). The built-in fallback categories are always called `Sonstiges` (parts) and `Werkzeug` (tools) in the
@@ -216,6 +217,10 @@ several parts as long as a part that failed has not been printed again. Those en
   progress is unknown right now.
 - `usage` lists the filament the print took, per spool (`spool_name`, `grams`, `cost_eur`); `jobs` the prints on
   the machine that belong to the job (a job with several plates has several).
+- **To follow a print, ask `GET /api/jobs/42/progress`**, not the whole job: it carries `status`, the same
+  `progress`, `age_seconds` (how old the snapshot was when you got the answer; it is a fact for 120 seconds),
+  `plate`, `plates_done` and `revision`. Read the job itself again only when `revision` changed. While `state`
+  is `paused`, do not quote a time left or an end: the print waits at the printer.
 - The progress changes every 30 seconds at most. Rule 2 stands: ask once a minute at most.
 
 ### Messages (history)
@@ -489,9 +494,9 @@ photo that was there. Fetch it: `GET $INV/images/<image_key>`.
 
 ### Backup
 
-`GET /api/admin/export` delivers everything as JSON (users without PINs, jobs, history, and the inventory under
-`inventory`). `POST /api/admin/backups` stores a backup right away; every Sunday that happens automatically
-anyway.
+`GET /api/admin/export` delivers everything as JSON (users without PINs, jobs, history, the inventory under
+`inventory`, and under `bridge` what the printer reported: its events, machine jobs and filament bookings).
+`POST /api/admin/backups` stores a backup right away; every Sunday that happens automatically anyway.
 
 ---
 

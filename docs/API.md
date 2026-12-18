@@ -179,7 +179,56 @@ anything, it is empty (`progress: null`, empty lists).
   `unassigned` (the slot had no spool: nothing deducted) or `spool_missing` (the spool was deleted). The sums are
   also in the job itself (`filament_used_g`, `filament_cost_eur`).
 - In the history (`GET /api/jobs/:id/events`) a status change the printer caused has `user_id` and `user_name`
-  `null`; a failed or cancelled print brings the job back to `queued` with a line that says so.
+  `null` and carries `bridge_event_id`, the id of the bridge's report that wrote it (`null` on every entry a
+  person wrote, also one whose account is gone); a failed or cancelled print brings the job back to `queued` with
+  a line that says so.
+
+### The live state of a job (`GET /api/jobs/:id/progress`)
+
+For a page – or a script – that stays with a job while it prints. One small answer, made for being asked again
+and again; the owner of the job and admins, a job of somebody else is a 404, a paper job has no progress.
+
+```bash
+curl "${H[@]}" $BASE/api/jobs/9/progress
+# {"status":"printing",
+#  "progress":{"job_id":41,"state":"printing","percent":42,"layer":120,"total_layers":300,
+#              "remaining_minutes":95,"expected_end_at":"2026-12-18T15:38:00Z",
+#              "captured_at":"2026-12-18T14:03:00Z","received_at":"2026-12-18T14:03:01Z","stale":false},
+#  "age_seconds":12,"plate":2,"plates_done":1,"revision":"printing|2026-12-18T13:20:00Z|2.1.0.2026-12-18T13:20:00Z|1"}
+```
+
+- `progress`: the latest snapshot of the bridge, as in `machine`; `null` when it sent none.
+- **How fresh:** a snapshot is a fact for 120 seconds after the app received it. `age_seconds` says how old it
+  was when this answer was made; add the time since you got the answer. After that – and whenever `stale` is
+  `true` – say that there are no current values instead of showing the figures. A snapshot of the end of a print
+  (`finished`, `failed`, `cancelled`) never goes stale. While `state` is `paused`, where the print stands is a
+  fact, the time left and the end are not.
+- `plate`: the plate of the file that prints, once the bridge reported the start of that machine job.
+  `plates_done`: plates of the job that are finished and were not called failed. How many plates a job has in
+  all the app does not know.
+- `revision` changes whenever the status, a machine job or a filament booking of the job changes – and not with
+  a new snapshot. Read `GET /api/jobs/:id` again when it changed, and only then.
+- **How often:** every 30 seconds at most; the bridge sends no more often. The app's own page asks every 30 s
+  while the job prints and the page is visible, once a minute while the printer is silent, and not at all for a
+  job that waits, is done or closed.
+
+### What the printer reported, report by report (`GET /api/admin/jobs/:id/bridge-events`)
+
+Admins: the reports of the printer bridge about the machine jobs of a job, oldest first (the newest 200), each
+with what it did. It answers why a job is back in the queue, or why it did not follow the printer.
+
+```bash
+curl "${H[@]}" $BASE/api/admin/jobs/9/bridge-events
+# {"events":[{"id":"0193e3a2-…","type":"job_failed","job_id":41,"filename":"bracket.gcode.3mf","plate":1,
+#   "occurred_at":"2026-12-18T14:13:00Z","received_at":"2026-12-18T14:13:02Z","result":"applied","reason":null,
+#   "status_before":"printing","status_after":"queued","failure_reason":"print_failed","outcome":null,
+#   "open_jobs":1}]}
+```
+
+`result` `applied`: the rule ran, `status_before` and `status_after` say what it did (equal: nothing changed).
+`ignored` with `reason`: `superseded` – a person had set the status after the report happened; `request_closed`
+– the job was picked up or rejected. `failure_reason` is the bridge's own word for a failed print, `outcome`
+what a person said at the plate, `open_jobs` how many other machine jobs of the job the bridge still held.
 
 ## History (messages)
 
@@ -267,12 +316,39 @@ curl "${H[@]}" -X POST $BASE/api/admin/storage/purge          # delete expired f
 ## Admin: export and backups
 
 `GET /api/admin/export` delivers everything as one JSON download
-(`druckwarteschlange-YYYY-MM-DD.json`): `{ exported_at, users, jobs, events, inventory }` – users without PINs,
-all jobs, the history, and the inventory as `{ locations, categories, items, sequences }`. Files of jobs and
-photos are not included. `sequences` are the ID counters of the three inventory tables (the highest ID ever
-handed out, also of rows deleted since).
+(`druckwarteschlange-YYYY-MM-DD.json`): `{ exported_at, users, jobs, events, inventory, bridge }` – users without
+PINs, all jobs, the history, the inventory as `{ locations, categories, items, sequences }`, and what the printer
+bridge reported as `bridge: { events, jobs, bookings }` (its events, its machine jobs and its filament bookings,
+row for row as the app keeps them). Files of jobs, photos and API tokens are not included, and neither is the
+live progress of a print: a snapshot is replaced every 30 seconds and worth nothing two minutes later.
+`sequences` are the ID counters of the three inventory tables (the highest ID ever handed out, also of rows
+deleted since).
 
 Every Sunday (03:30 UTC) a cron trigger stores the same content in R2. The newest 5 backups stay.
+
+Two parts of such a file come back: the inventory through [the import](#import-restore-from-a-backup), and the
+bridge's records through `POST /api/admin/bridge-records/import` (body: the export or backup as it is; inventory
+first):
+
+```bash
+curl "${H[@]}" -H "$J" -X POST $BASE/api/admin/bridge-records/import -d @druckwarteschlange-2026-12-13.json
+# {"found":true,"imported":{"events":3,"jobs":1,"bookings":2},
+#  "already_there":{"events":0,"jobs":0,"bookings":0},"without_request":{"events":0,"jobs":0,"bookings":0}}
+```
+
+- **It adds, it never replaces:** a row whose id the database has stays exactly as it is, nothing is deleted, and
+  the same file a second time changes nothing (`already_there`). All of it is one transaction.
+- **It deducts nothing:** a booking comes back as a record. What it took off its spool is in the inventory of the
+  same file. A booking assigned to a spool afterwards keeps `assigned_at`, `original_spool_id` and `deducted`;
+  `assigned_by` only if this database has that user (users come back through no import), otherwise `null`. A
+  backup from before these four fields restores without them.
+- **A record is linked to its job only if the database has that very job** – the same `id` and `created_at` as in
+  the file's `jobs`. Jobs come back through no import, so in a database that was set up anew the ids of the file
+  belong to other jobs: an event or a booking is then restored without the link (the spool and the grams of a
+  booking stay), a machine job is left out (`without_request`: the events and bookings written without the
+  link, and the machine jobs left out; a row that was already there is not counted).
+- A file from before these records existed has no `bridge`: `found: false`, nothing changes. A row that does not
+  fit refuses the whole file (400 with `details`: the first 20 problems, then one entry with how many more).
 
 ```bash
 curl "${H[@]}" -OJ $BASE/api/admin/export
@@ -1014,6 +1090,8 @@ temperatures, no AMS. The app keeps one snapshot per request and shows it as `ma
 ([above](#what-the-printer-reported-machine)).
 
 - A snapshot whose `captured_at` is older than the stored one is not stored: `{"stored":false,"reason":"older"}`.
+  A `captured_at` more than 30 s ahead of the app's clock is taken as the time the snapshot arrived (a bridge
+  clock that is ahead, then set right, loses one snapshot at most).
 - After the end of a machine job was stored, a snapshot that says the same job is still running is not stored
   either (`"reason":"ended"`); a snapshot of another machine job is, and so is one of the same job id once its
   `job_started` has arrived (it clears the stored end).

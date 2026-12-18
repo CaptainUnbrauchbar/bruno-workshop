@@ -32,7 +32,12 @@ function StatusRow({ event }: { event: JobEvent }) {
         <Icon className="size-3.5" aria-hidden />
         <span>
           <span className="font-semibold text-stone-700 dark:text-stone-300">{t.api.status[status]}</span>
-          {event.user_name ? ` · ${event.user_name}` : ''} · <Time iso={event.created_at} />
+          {event.user_name
+            ? ` · ${event.user_name}`
+            : event.bridge_event_id
+              ? ` · ${t.activity.printer}`
+              : ''}{' '}
+          · <Time iso={event.created_at} />
         </span>
       </p>
       {event.body && (

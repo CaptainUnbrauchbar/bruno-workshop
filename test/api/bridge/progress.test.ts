@@ -123,6 +123,25 @@ describe('the progress of a request', () => {
     ).toBe(1);
   });
 
+  it('a bridge clock ahead of the app counts as the arrival, so the snapshots after it was set right are stored', async () => {
+    const token = await bridgeToken();
+    const now = Date.now();
+    const at = (ms: number) => new Date(now + ms).toISOString().replace(/\.\d{3}Z$/, 'Z');
+    // Ten minutes ahead: stored as taken when it arrived (to the second).
+    expect(await store(token, snapshot({ percent: 50, captured_at: at(10 * 60_000) }))).toEqual({
+      stored: true,
+    });
+    const ahead = (await request(REQUEST)).machine.progress;
+    expect(Date.parse(ahead?.captured_at ?? '')).toBeLessThanOrEqual(Date.now());
+    expect(Date.parse(ahead?.captured_at ?? '')).toBeGreaterThanOrEqual(now - 2_000);
+    // The clock was set right: the next snapshot is newer than the arrival and is stored.
+    expect(await store(token, snapshot({ percent: 51, captured_at: at(5_000) }))).toEqual({ stored: true });
+    expect((await request(REQUEST)).machine.progress).toMatchObject({ percent: 51, captured_at: at(5_000) });
+    // A clock a few seconds ahead is the bridge's time as it is.
+    expect(await store(token, snapshot({ percent: 52, captured_at: at(20_000) }))).toEqual({ stored: true });
+    expect((await request(REQUEST)).machine.progress).toMatchObject({ percent: 52, captured_at: at(20_000) });
+  });
+
   it('the end of a job stays the end: a late snapshot does not start it again, the next job does', async () => {
     const token = await bridgeToken();
     await store(token, snapshot({ state: 'finished', percent: 100, captured_at: '2026-12-18T15:40:00Z' }));

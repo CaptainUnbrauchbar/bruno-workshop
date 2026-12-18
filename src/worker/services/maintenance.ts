@@ -6,6 +6,7 @@ import type { Backup, Export, PurgeResult, SessionUser, Storage } from '../../sh
 import { notFound, validationError } from '../lib/errors';
 import { nowIso } from './common';
 import { listAllEvents } from './events';
+import { exportBridgeRecords } from './bridge/records';
 import { buildInventoryExport } from './inventory/export';
 import { getJob, listJobs } from './jobs';
 import { listUsers } from './users';
@@ -110,17 +111,19 @@ export const BACKUP_KEEP = 5;
 const BACKUP_NAME_PATTERN = /^druckwarteschlange-\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}Z\.json$/;
 
 /**
- * Users (without PINs), jobs, history and the inventory. `unread_count` is always from nobody's point of view.
- * The part `inventory` is what `POST /api/admin/inventory/import` takes back.
+ * Users (without PINs), jobs, history, the inventory and what the printer bridge reported. `unread_count` is always
+ * from nobody's point of view. Two parts come back: `inventory` through `POST /api/admin/inventory/import`,
+ * `bridge` through `POST /api/admin/bridge-records/import`.
  */
 export async function buildExport(db: D1Database, now = new Date()): Promise<Export> {
-  const [users, jobs, events, inventory] = await Promise.all([
+  const [users, jobs, events, inventory, bridge] = await Promise.all([
     listUsers(db),
     listJobs(db, 0),
     listAllEvents(db),
     buildInventoryExport(db),
+    exportBridgeRecords(db),
   ]);
-  return { exported_at: nowIso(now), users, jobs, events, inventory };
+  return { exported_at: nowIso(now), users, jobs, events, inventory, bridge };
 }
 
 /** File name without colons (Windows), e.g. `druckwarteschlange-2026-12-13T03-30-00Z.json`. */
