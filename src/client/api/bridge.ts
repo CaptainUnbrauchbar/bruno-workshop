@@ -9,6 +9,7 @@
 
 import type { Language } from '../../shared/i18n/core';
 import type {
+  BridgeCameraStatus,
   BridgeErrorResponse,
   BridgeHealth,
   BridgeJob,
@@ -20,9 +21,13 @@ import type {
   BridgeSpool,
   BridgeSpoolList,
   DetectPlateResult,
+  LightControlResult,
   LiveTicket,
   PrinterControlResult,
   PrinterSnapshot,
+  SetLightRequest,
+  SetSpeedRequest,
+  SpeedControlResult,
 } from '../../shared/bridge';
 import {
   BRIDGE_SPOOL_LIMIT,
@@ -31,9 +36,11 @@ import {
   PRINTER_SNAPSHOT_VERSION,
   PRINTER_SOURCES,
   PRINTER_STATES,
+  SPEED_LEVELS,
   type BridgeJobMove,
   type BridgePrintOutcome,
   type PlateType,
+  type SpeedLevel,
 } from '../../shared/printer';
 import type { Messages } from '../i18n';
 import { getLanguage } from '../i18n';
@@ -43,6 +50,8 @@ import type { BridgeSettings } from '../lib/bridge';
 export const BRIDGE_TIMEOUT_MS = 8000;
 /** `POST /api/printer/ignore` waits up to 10 s for the printer to confirm: that plus room for the network. */
 export const BRIDGE_IGNORE_TIMEOUT_MS = 20_000;
+/** Pause, resume, stop, speed and light: the bridge waits up to 10 s for a report that shows the change. */
+export const BRIDGE_CONTROL_TIMEOUT_MS = 20_000;
 /** `POST /api/plate/detect` waits for the scan (up to 90 s, then 5 s to settle): that plus room for the network. */
 export const BRIDGE_DETECT_TIMEOUT_MS = 120_000;
 
@@ -112,6 +121,14 @@ export function isLiveTicket(value: unknown): value is LiveTicket {
     v.ticket.length > 0 &&
     typeof v.expires_at === 'string' &&
     typeof v.expires_in_seconds === 'number'
+  );
+}
+
+export function isBridgeCameraStatus(value: unknown): value is BridgeCameraStatus {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    typeof (value as Partial<BridgeCameraStatus>).available === 'boolean'
   );
 }
 
@@ -201,6 +218,8 @@ const isPrinterSnapshotShape = shape({
   print_error: optional(nullable(isInt(0))),
   detected_plate_id: optional(nullable(isString)),
   detected_plate_type: optional(nullable(isString)),
+  speed_level: optional(nullable(oneOf(SPEED_LEVELS))),
+  chamber_light: optional(nullable(isBoolean)),
 });
 
 export function isPrinterSnapshot(value: unknown): value is PrinterSnapshot {
@@ -324,6 +343,18 @@ const isPrinterControlResultShape = shape({ state: isOpenEnum, confirmed_at: isT
 
 export function isPrinterControlResult(value: unknown): value is PrinterControlResult {
   return isPrinterControlResultShape(value);
+}
+
+const isSpeedControlResultShape = shape({ speed_level: isOpenEnum, confirmed_at: isTime });
+
+export function isSpeedControlResult(value: unknown): value is SpeedControlResult {
+  return isSpeedControlResultShape(value);
+}
+
+const isLightControlResultShape = shape({ chamber_light: isBoolean, confirmed_at: isTime });
+
+export function isLightControlResult(value: unknown): value is LightControlResult {
+  return isLightControlResultShape(value);
 }
 
 const isDetectPlateResultShape = shape({
@@ -583,6 +614,199 @@ export async function bridgeBlobRequest(
   }
 }
 
+// --- Uploads (`POST /api/jobs`) ---------------------------------------------------------------------------------
+//
+// `fetch` cannot report how much of a request body is sent (a streamed body needs HTTP/2 and is missing in Safari
+// and Firefox), so an upload goes through XMLHttpRequest, with the same headers, rules and errors as
+// `bridgeRequest`. The browser sends no cookies (`withCredentials` false) and, cross-origin, only the app's origin as
+// the referrer, which the bridge sees as `Origin` anyway. An upload has no fixed time limit (a large file over the
+// phone network takes minutes): it fails when nothing moves for `BRIDGE_UPLOAD_STALL_MS`.
+
+/** Bytes of an upload sent so far, as the browser reports them. */
+export interface UploadProgress {
+  loaded: number;
+  /** Bytes of the whole request; 0 while the browser does not know it. */
+  total: number;
+}
+
+/**
+ * Time without any progress after which an upload counts as `timeout`; once the file is sent, the time the bridge
+ * may take to read and parse it.
+ */
+export const BRIDGE_UPLOAD_STALL_MS = 60_000;
+
+/** The part of XMLHttpRequest an upload uses: the browser's, or a fake in tests (they compile without the DOM). */
+export interface UploadXhr {
+  open(method: string, url: string): void;
+  setRequestHeader(name: string, value: string): void;
+  send(body: FormData): void;
+  abort(): void;
+  withCredentials: boolean;
+  readonly status: number;
+  readonly responseText: string;
+  readonly upload: {
+    onprogress: ((event: { loaded: number; total: number; lengthComputable: boolean }) => void) | null;
+    onload: (() => void) | null;
+  };
+  onload: (() => void) | null;
+  onerror: (() => void) | null;
+  onabort: (() => void) | null;
+}
+
+export interface BridgeUploadOptions {
+  /** Every progress event of the browser. */
+  onProgress?: (progress: UploadProgress) => void;
+  /** The browser has sent the whole request: the bridge reads the file now. */
+  onSent?: () => void;
+  /** Cancels the upload: an `AbortError`; once the file is sent, only the wait (`UploadUnconfirmedError`). */
+  signal?: AbortSignal;
+  /** Defaults to `BRIDGE_UPLOAD_STALL_MS`. */
+  stallMs?: number;
+  /** Defaults to the active language of the app. */
+  language?: Language;
+  /** For tests. */
+  xhr?: () => UploadXhr;
+}
+
+function browserXhr(): UploadXhr {
+  const Xhr = (globalThis as { XMLHttpRequest?: new () => UploadXhr }).XMLHttpRequest;
+  if (!Xhr) throw new BridgeError('network', 'network');
+  return new Xhr();
+}
+
+const uploadCancelled = () => new DOMException('The upload was cancelled.', 'AbortError');
+
+/**
+ * The whole file reached the bridge, but its answer did not: no answer in the stall time (`timeout`), the connection
+ * broke (`network`), or the caller stopped waiting (`cancelled`). The bridge may have queued the job all the same,
+ * so this is not "nothing was queued" – the caller sends the user to the queue rather than offering the same upload
+ * again. Before the file is sent, a cancel is an `AbortError` and no answer a `BridgeError`: nothing was queued then.
+ */
+export class UploadUnconfirmedError extends Error {
+  readonly reason: 'timeout' | 'network' | 'cancelled';
+
+  constructor(reason: UploadUnconfirmedError['reason']) {
+    super(`The bridge received the file but did not answer (${reason}).`);
+    this.name = 'UploadUnconfirmedError';
+    this.reason = reason;
+  }
+}
+
+/** An answer of the bridge by the rules of `bridgeRequest`: its JSON, or the matching `BridgeError`. */
+function readAnswer<T>(status: number, text: string, guard?: (value: unknown) => value is T): T {
+  let data: unknown = null;
+  try {
+    data = text ? JSON.parse(text) : null;
+  } catch {
+    data = null;
+  }
+  if (status < 200 || status >= 300) {
+    const kind: BridgeErrorKind = status === 401 ? 'unauthorized' : status === 403 ? 'forbidden' : 'http';
+    if (isBridgeErrorResponse(data)) {
+      throw new BridgeError(kind, data.error.message, status, data.error.code, data.error.details);
+    }
+    throw new BridgeError(kind === 'http' ? 'invalid_response' : kind, `HTTP ${status}`, status);
+  }
+  if (guard && !guard(data)) throw new BridgeError('invalid_response', 'invalid response', status);
+  return data as T;
+}
+
+/**
+ * A `multipart/form-data` POST to the bridge with progress (XMLHttpRequest). `path` starts with `/api/`. Two phases:
+ * while the file is sent, a cancel, a stall or a lost connection means nothing arrived (`AbortError`, `BridgeError`);
+ * once it is sent (`onSent`), the same events end in an `UploadUnconfirmedError`, since the bridge may act on it.
+ */
+export function bridgeUploadRequest<T>(
+  settings: BridgeSettings,
+  path: string,
+  form: FormData,
+  options: BridgeUploadOptions & { guard?: (value: unknown) => value is T } = {},
+): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    if (options.signal?.aborted) {
+      reject(uploadCancelled());
+      return;
+    }
+    const xhr = (options.xhr ?? browserXhr)();
+    let settled = false;
+    let sent = false;
+    let stall: ReturnType<typeof setTimeout> | undefined;
+    const cancelled = () => (sent ? new UploadUnconfirmedError('cancelled') : uploadCancelled());
+    const onAbort = () => {
+      finish(() => reject(cancelled()));
+      xhr.abort();
+    };
+    function finish(done: () => void) {
+      if (settled) return;
+      settled = true;
+      clearTimeout(stall);
+      options.signal?.removeEventListener('abort', onAbort);
+      done();
+    }
+    const watch = () => {
+      clearTimeout(stall);
+      stall = setTimeout(() => {
+        finish(() =>
+          reject(sent ? new UploadUnconfirmedError('timeout') : new BridgeError('timeout', 'timeout')),
+        );
+        xhr.abort();
+      }, options.stallMs ?? BRIDGE_UPLOAD_STALL_MS);
+    };
+
+    options.signal?.addEventListener('abort', onAbort);
+    xhr.open('POST', settings.url + path);
+    xhr.withCredentials = false;
+    xhr.setRequestHeader('Accept', 'application/json');
+    xhr.setRequestHeader('Accept-Language', options.language ?? getLanguage());
+    xhr.setRequestHeader('Authorization', `Bearer ${settings.token}`);
+    // No Content-Type: the browser writes it with the boundary of the form.
+    const markSent = () => {
+      if (sent) return;
+      sent = true;
+      options.onSent?.();
+    };
+    xhr.upload.onprogress = (event) => {
+      watch();
+      // The last progress event (all bytes out) comes before the upload's `load`: the bridge has the file from here,
+      // also for a cancel issued inside this event.
+      if (event.lengthComputable && event.total > 0 && event.loaded >= event.total) markSent();
+      options.onProgress?.({ loaded: event.loaded, total: event.lengthComputable ? event.total : 0 });
+    };
+    xhr.upload.onload = () => {
+      watch();
+      markSent();
+    };
+    xhr.onload = () =>
+      finish(() => {
+        try {
+          resolve(readAnswer(xhr.status, xhr.responseText, options.guard));
+        } catch (err) {
+          reject(err);
+        }
+      });
+    // No answer: offline, not in the VPN, CORS, or the bridge refused the body early and closed the connection.
+    // After the whole file went out, the bridge may have it all the same.
+    xhr.onerror = () =>
+      finish(() =>
+        reject(sent ? new UploadUnconfirmedError('network') : new BridgeError('network', 'network')),
+      );
+    xhr.onabort = () => finish(() => reject(cancelled()));
+    watch();
+    xhr.send(form);
+  });
+}
+
+/** What `POST /api/jobs` takes besides the file. */
+export interface JobUpload {
+  file: Blob;
+  /** The file name the bridge keeps (it names the job). */
+  filename: string;
+  /** 1-based plate; required by the bridge when the file holds several sliced plates. */
+  plate?: number;
+  /** A print request of this app the job belongs to. */
+  requestId?: number;
+}
+
 type ReadOptions = Omit<BridgeRequestOptions<unknown>, 'guard' | 'method' | 'body'>;
 
 /** A slot as the slot API addresses it. */
@@ -616,12 +840,34 @@ export const bridgeApi = {
       method: 'POST',
       guard: isLiveTicket,
     }),
+  /** Whether the bridge offers the camera (`GET /api/camera`); a bridge from before the camera answers 404. */
+  camera: (settings: BridgeSettings, options: ReadOptions = {}) =>
+    bridgeRequest<BridgeCameraStatus>(settings, '/api/camera', { ...options, guard: isBridgeCameraStatus }),
+  /** A single-use ticket for the camera's WebSocket (`GET /api/camera/live?ticket=…`); 503 without a camera. */
+  cameraTicket: (settings: BridgeSettings, options: ReadOptions = {}) =>
+    bridgeRequest<LiveTicket>(settings, '/api/camera/live/ticket', {
+      ...options,
+      method: 'POST',
+      guard: isLiveTicket,
+    }),
   /** Queue overview: plate status, scheduler decision and all jobs (`GET /api/queue`). */
   queue: (settings: BridgeSettings, options: ReadOptions = {}) =>
     bridgeRequest<BridgeQueueOverview>(settings, '/api/queue', { ...options, guard: isBridgeQueueOverview }),
   /** One bridge job (`GET /api/jobs/{id}`). */
   job: (settings: BridgeSettings, id: number, options: ReadOptions = {}) =>
     bridgeRequest<BridgeJob>(settings, `/api/jobs/${id}`, { ...options, guard: isBridgeJob }),
+  /**
+   * Uploads a sliced `.gcode.3mf` into the queue (`POST /api/jobs`, admin token only): the bridge parses it and
+   * queues it on hold with its pre-flight pending, which the bridge runs by itself once it sees the printer. Refused
+   * with the bridge's message: too large (413), not a sliced file or another plate needed (400).
+   */
+  uploadJob: (settings: BridgeSettings, upload: JobUpload, options: BridgeUploadOptions = {}) => {
+    const form = new FormData();
+    if (upload.plate !== undefined) form.append('plate', String(upload.plate));
+    if (upload.requestId !== undefined) form.append('request_id', String(upload.requestId));
+    form.append('file', upload.file, upload.filename);
+    return bridgeUploadRequest<BridgeJob>(settings, '/api/jobs', form, { ...options, guard: isBridgeJob });
+  },
   /** Authenticated PNG thumbnail of a job (`GET /api/jobs/{id}/thumbnail`). */
   jobThumbnail: (settings: BridgeSettings, id: number, options: ReadOptions = {}) =>
     bridgeBlobRequest(settings, `/api/jobs/${id}/thumbnail`, options),
@@ -698,6 +944,48 @@ export const bridgeApi = {
       timeoutMs: options.timeoutMs ?? BRIDGE_IGNORE_TIMEOUT_MS,
       method: 'POST',
       guard: isPrinterControlResult,
+    }),
+  /** Pauses the running print (`POST /api/printer/pause`); answers once the printer reports `paused`. */
+  pausePrint: (settings: BridgeSettings, options: ReadOptions = {}) =>
+    bridgeRequest<PrinterControlResult>(settings, '/api/printer/pause', {
+      timeoutMs: BRIDGE_CONTROL_TIMEOUT_MS,
+      ...options,
+      method: 'POST',
+      guard: isPrinterControlResult,
+    }),
+  /** Resumes a paused print (`POST /api/printer/resume`); after a plate warning the printer checks the plate again. */
+  resumePrint: (settings: BridgeSettings, options: ReadOptions = {}) =>
+    bridgeRequest<PrinterControlResult>(settings, '/api/printer/resume', {
+      timeoutMs: BRIDGE_CONTROL_TIMEOUT_MS,
+      ...options,
+      method: 'POST',
+      guard: isPrinterControlResult,
+    }),
+  /** Stops the active print (`POST /api/printer/stop`); a job of the queue it stops ends as cancelled. */
+  stopPrint: (settings: BridgeSettings, options: ReadOptions = {}) =>
+    bridgeRequest<PrinterControlResult>(settings, '/api/printer/stop', {
+      timeoutMs: BRIDGE_CONTROL_TIMEOUT_MS,
+      ...options,
+      method: 'POST',
+      guard: isPrinterControlResult,
+    }),
+  /** Sets the speed level of the active print (`POST /api/printer/speed`, admin token only). */
+  setSpeed: (settings: BridgeSettings, level: SpeedLevel, options: ReadOptions = {}) =>
+    bridgeRequest<SpeedControlResult>(settings, '/api/printer/speed', {
+      timeoutMs: BRIDGE_CONTROL_TIMEOUT_MS,
+      ...options,
+      method: 'POST',
+      body: { level } satisfies SetSpeedRequest,
+      guard: isSpeedControlResult,
+    }),
+  /** Switches the chamber light (`POST /api/printer/light`). */
+  setLight: (settings: BridgeSettings, on: boolean, options: ReadOptions = {}) =>
+    bridgeRequest<LightControlResult>(settings, '/api/printer/light', {
+      timeoutMs: BRIDGE_CONTROL_TIMEOUT_MS,
+      ...options,
+      method: 'POST',
+      body: { on } satisfies SetLightRequest,
+      guard: isLightControlResult,
     }),
   /** Scans the plate with the printer's camera while idle and the plate is clear (`POST /api/plate/detect`): the
    * printer homes and moves the bed. Sets the plate type when the marker is recognised. */

@@ -3,6 +3,7 @@
 // After every change both lists are loaded again (places in the queue shift).
 
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import type { ApiTokenKind } from '../../shared/bridgeRules';
 import type { Language } from '../../shared/i18n/core';
 import type {
   AdminJobPatch,
@@ -336,7 +337,7 @@ export function useCreateToken() {
   const qc = useQueryClient();
   return useMutation({
     meta: { errorToast: false },
-    mutationFn: (name: string) => api.createToken(name),
+    mutationFn: ({ name, kind }: { name: string; kind: ApiTokenKind }) => api.createToken(name, kind),
     onSuccess: () => void qc.invalidateQueries({ queryKey: queryKeys.tokens }),
   });
 }

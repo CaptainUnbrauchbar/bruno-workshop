@@ -1,4 +1,5 @@
-// Personal API tokens for scripts and AI agents. Managed only when signed in to the app (requireSession).
+// API tokens: personal ones for scripts and AI agents, and (admins) the token of the printer bridge. Managed only
+// when signed in to the app (requireSession).
 
 import { createRoute } from '@hono/zod-openapi';
 import {
@@ -38,7 +39,9 @@ app.openapi(
     tags,
     summary: 'Create an API token',
     description:
-      'The token acts with your rights (`Authorization: Bearer pq_…`) and is visible only in this response.',
+      'The token is visible only in this response (`Authorization: Bearer pq_…`). `kind: personal` (the default) ' +
+      'acts with your rights. `kind: bridge` (admins only, otherwise `forbidden`) is the token of the printer ' +
+      'bridge: it reaches /api/bridge/* and the inventory calls the bridge makes for its spools, nothing else.',
     request: { body: jsonBody(ApiTokenCreateSchema) },
     responses: {
       201: jsonContent(ApiTokenCreatedSchema, 'New token'),
@@ -46,7 +49,10 @@ app.openapi(
       403: sessionOnly,
     },
   }),
-  async (c) => c.json(await createApiToken(c.env.DB, c.get('user'), c.req.valid('json').name), 201),
+  async (c) => {
+    const { name, kind } = c.req.valid('json');
+    return c.json(await createApiToken(c.env.DB, c.get('user'), name, kind), 201);
+  },
 );
 
 app.openapi(
