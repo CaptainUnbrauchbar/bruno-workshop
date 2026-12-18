@@ -5,3 +5,5 @@ worker-configuration.d.ts
 package-lock.json
 *.md
 .claude/settings.local.json
+# Third-party files, vendored unchanged (see the NOTICE beside each)
+src/client/vendor/*/*.js
