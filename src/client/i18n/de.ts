@@ -892,6 +892,73 @@ const slots = {
   },
 } satisfies UiMessages['slots'];
 
+const plug = {
+  title: 'Steckdose',
+  state: {
+    on: 'an',
+    off: 'aus',
+    unknown: 'unbekannt',
+    offline: 'offline',
+    switchingOn: 'schaltet ein',
+    switchingOff: 'schaltet aus',
+  },
+  offline: {
+    broker: 'Steckdose offline: Die Bridge hat keine Verbindung zum MQTT-Broker.',
+    bridge: 'Steckdose offline: Die MQTT-Bridge, die sie steuert, ist offline.',
+    plug: 'Steckdose offline: Die MQTT-Bridge erreicht sie nicht.',
+  },
+  waiting: 'Warte auf die erste Meldung der Steckdose.',
+  power: 'Leistung',
+  today: 'Heute',
+  voltage: 'Spannung',
+  current: 'Strom',
+  frequency: 'Frequenz',
+  watts: (value: string) => `${value}\u00a0W`,
+  volts: (value: string) => `${value}\u00a0V`,
+  amperes: (value: string) => `${value}\u00a0A`,
+  hertz: (value: string) => `${value}\u00a0Hz`,
+  kwh: (value: string) => `${value}\u00a0kWh`,
+  asOf: (time: string) => `Stand ${time} – keine aktuellen Werte von der Steckdose.`,
+  energyStale: 'nicht aktuell',
+  autoOff: (time: string) => `Schaltet um ${time} von selbst aus`,
+  simulated: 'simuliert',
+  switchOn: 'Einschalten',
+  switchOff: 'Ausschalten',
+  switchingOn: 'Schalte ein …',
+  switchingOff: 'Schalte aus …',
+  pending: 'Die Steckdose hat das letzte Schalten noch nicht gemeldet.',
+  offRefused: {
+    off_job_active: 'Gerade nicht: Ein Job der Warteschlange wird gesendet, gestartet oder gedruckt.',
+    off_printing: 'Gerade nicht: Der Drucker druckt.',
+    off_hot: 'Gerade nicht: Düse oder Bett sind noch heiß.',
+    off_power_high:
+      'Gerade nicht: Der Drucker ist außer Sicht und die Steckdose zieht die Leistung eines Drucks.',
+    off_unverified: 'Gerade nicht: Der Drucker ist außer Sicht und die Leistung der Steckdose ist unbekannt.',
+  },
+  offRefusedOther: 'Die Bridge schaltet die Steckdose gerade nicht aus.',
+  unavailable: {
+    not_configured: 'Die Bridge hat keine Steckdose eingerichtet.',
+    broker_unreachable: 'Die Bridge hat keine Verbindung zum MQTT-Broker.',
+    unavailable: 'Die Steckdose oder die MQTT-Bridge, die sie steuert, ist offline.',
+  },
+  unavailableOther: 'Die Steckdose lässt sich gerade nicht schalten.',
+  onTitle: 'Drucker einschalten',
+  onText: 'Die Steckdose schaltet den Drucker ein. Er braucht etwa eine Minute, bis die Bridge ihn sieht.',
+  onSubmit: 'Einschalten',
+  offTitle: 'Drucker ausschalten',
+  offWarning:
+    'Die Steckdose nimmt dem Drucker den Strom. Ein laufender Druck geht dann verloren. Nur wenn der Drucker frei und abgekühlt ist.',
+  offCheck: 'Der Drucker ist frei und darf ausgeschaltet werden',
+  offSubmit: 'Ausschalten',
+  switchedOn: 'Die Steckdose ist an. Der Drucker startet.',
+  switchedOff: 'Die Steckdose ist aus.',
+  switchPublished: 'Schaltbefehl gesendet. Die Steckdose hat ihn noch nicht gemeldet.',
+  printerOff:
+    'Der Drucker ist aus: Seine Steckdose ist ausgeschaltet. Das sind die letzten Werte, die die Bridge kennt.',
+  printerOffTitle: 'Drucker aus',
+  printerOffHint: 'Schalte ihn über die Steckdose ein. Er startet in etwa einer Minute.',
+} satisfies UiMessages['plug'];
+
 const printerControls = {
   label: 'Druckersteuerung',
   pause: 'Pausieren',
@@ -909,6 +976,7 @@ const printerControls = {
   blocked: {
     bridge: 'Steuerung aus: Die Bridge antwortet nicht.',
     printer: 'Steuerung aus: Die Bridge sieht den Drucker gerade nicht.',
+    poweredOff: 'Steuerung aus: Der Drucker ist aus.',
   },
   stopTitle: 'Druck stoppen?',
   stopText: (name: string) =>
@@ -1316,7 +1384,8 @@ const machineRecords = {
   plate: (n: string) => `Platte ${n}`,
   noPlate: 'Druck',
   printTime: (time: string) => `${time} Druckzeit`,
-  energy: (wh: string, cost: string | null) => `${wh} Wh${cost ? ` · ${cost}` : ''}`,
+  energy: (energy: string) => `Strom\u00a0${energy}`,
+  energyTotal: (energy: string) => `Strom gesamt ${energy}`,
   usage: 'Gebuchtes Filament',
   usageNone: 'Kein Filament gebucht.',
   usageStatus: {
@@ -2071,6 +2140,7 @@ export const de = {
   bridgeQueue,
   bridgeUpload,
   slots,
+  plug,
   printerControls,
   maintenance,
   users,

@@ -1,0 +1,364 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  BridgeError,
+  isBridgePlugStatus,
+  isBridgePlugSwitchResult,
+  plugOfLiveMessage,
+} from '../../../src/client/api/bridge';
+import {
+  energyText,
+  plugAvailability,
+  plugErrorCode,
+  plugOffRefusalText,
+  plugPollInterval,
+  plugSwitchActions,
+  plugSwitchErrorText,
+  plugView,
+  PLUG_POLL_MS,
+  printerPoweredOff,
+} from '../../../src/client/lib/plug';
+import { startPrinterLive, type LiveSocket } from '../../../src/client/lib/printerLive';
+import {
+  BridgePlugStatusSchema,
+  BridgePlugSwitchResultSchema,
+  type BridgePlugStatus,
+} from '../../../src/shared/bridge';
+import { formatEuro } from '../../../src/shared/filaments';
+import { formatClock } from '../../../src/shared/format';
+import { DE, EN } from './messages';
+
+const AT = '2026-12-18T21:40:00.000Z';
+const ORIGIN = 'https://app.example.net';
+
+/** A plug that is on and reports, as `GET /api/plug` answers. */
+const ON: BridgePlugStatus = {
+  configured: true,
+  simulated: false,
+  broker_connected: true,
+  bridge_online: true,
+  available: true,
+  state: 'on',
+  power_w: 13.22,
+  voltage_v: 230,
+  current_a: 0.185,
+  freq_hz: 49,
+  state_at: AT,
+  state_stale: false,
+  today_kwh: 0.483,
+  energy_at: AT,
+  energy_stale: false,
+  switch: { can_on: true, can_off: true, unavailable: null, off_refused: null, pending: null },
+  auto_off: { enabled: false, minutes: null, due_at: null },
+};
+const plug = (changes: Partial<BridgePlugStatus> = {}, sw: Partial<BridgePlugStatus['switch']> = {}) => ({
+  ...ON,
+  ...changes,
+  switch: { ...ON.switch, ...sw },
+});
+const OFF = plug({ state: 'off', power_w: 0, current_a: 0 });
+/** The answer of a bridge without a plug (`offPlugStatus` of the bridge). */
+const NOT_CONFIGURED = plug(
+  {
+    configured: false,
+    broker_connected: false,
+    bridge_online: null,
+    available: null,
+    state: null,
+    power_w: null,
+    voltage_v: null,
+    current_a: null,
+    freq_hz: null,
+    state_at: null,
+    state_stale: true,
+    today_kwh: null,
+    energy_at: null,
+    energy_stale: true,
+  },
+  { can_on: false, can_off: false, unavailable: 'not_configured' },
+);
+
+const refused = (status: number, code: string, message: string) =>
+  new BridgeError('http', message, status, status === 409 ? 'conflict' : 'unavailable', [
+    { path: `plug.${code}`, message },
+  ]);
+
+describe('the plug guards agree with the zod schemas', () => {
+  const samples: [string, unknown][] = [
+    ['on', ON],
+    ['off', OFF],
+    ['not configured', NOT_CONFIGURED],
+    ['without the newer fields', (({ simulated: _s, auto_off: _a, ...rest }) => rest)(ON)],
+    [
+      'switch without unavailable and pending',
+      { ...ON, switch: { can_on: true, can_off: false, off_refused: 'off_hot' } },
+    ],
+    ['a refusal a newer bridge adds', plug({}, { can_off: false, off_refused: 'off_door_open' })],
+    ['an empty refusal', plug({}, { off_refused: '' })],
+    ['a state the app does not know', plug({ state: 'standby' as 'on' })],
+    ['a pending state the app does not know', plug({}, { pending: 'toggle' as 'on' })],
+    ['negative power', plug({ power_w: -1 })],
+    ['power as text', plug({ power_w: '13' as unknown as number })],
+    ['infinite power', plug({ power_w: Infinity })],
+    ['stale as text', plug({ state_stale: 'no' as unknown as boolean })],
+    ['without switch', (({ switch: _s, ...rest }) => rest)(ON)],
+    ['an empty time', plug({ state_at: '' })],
+    ['auto off with minutes 0', plug({ auto_off: { enabled: true, minutes: 0, due_at: null } })],
+    ['auto off due', plug({ auto_off: { enabled: true, minutes: 30, due_at: AT } })],
+    ['null', null],
+  ];
+  it.each(samples)('status: %s', (_name, sample) => {
+    expect(isBridgePlugStatus(sample)).toBe(BridgePlugStatusSchema.safeParse(sample).success);
+  });
+
+  const results: [string, unknown][] = [
+    ['followed', { requested: 'off', followed: true, plug: OFF }],
+    ['published', { requested: 'on', followed: false, plug: plug({ state: 'off' }, { pending: 'on' }) }],
+    ['without the plug', { requested: 'on', followed: true }],
+    ['an unknown request', { requested: 'toggle', followed: true, plug: ON }],
+  ];
+  it.each(results)('switch result: %s', (_name, sample) => {
+    expect(isBridgePlugSwitchResult(sample)).toBe(BridgePlugSwitchResultSchema.safeParse(sample).success);
+  });
+
+  it('reads the plug of a live message, and nothing of a broken one', () => {
+    expect(plugOfLiveMessage({ type: 'plug', plug: ON })).toEqual(ON);
+    expect(plugOfLiveMessage({ type: 'plug', plug: { configured: true } })).toBeNull();
+    expect(plugOfLiveMessage({ type: 'plug' })).toBeNull();
+  });
+});
+
+describe('plugAvailability', () => {
+  it('names what is down, the broker connection first', () => {
+    expect(plugAvailability(ON)).toBe('online');
+    expect(plugAvailability(plug({ broker_connected: false, bridge_online: false }))).toBe('broker');
+    expect(plugAvailability(plug({ bridge_online: false, available: false }))).toBe('bridge');
+    expect(plugAvailability(plug({ available: false }))).toBe('plug');
+  });
+  it('waits for the first word of the MQTT bridge and the first state', () => {
+    expect(plugAvailability(plug({ bridge_online: null }))).toBe('waiting');
+    expect(plugAvailability(plug({ available: null }))).toBe('waiting');
+    expect(plugAvailability(plug({ state: null }))).toBe('waiting');
+  });
+});
+
+describe('plugView', () => {
+  it('shows nothing for a bridge without a plug and before the first answer', () => {
+    expect(plugView(undefined, EN, 'en')).toBeNull();
+    expect(plugView(NOT_CONFIGURED, EN, 'en')).toBeNull();
+  });
+
+  it('shows the state, the power, today’s energy and the mains values in German', () => {
+    const view = plugView(ON, DE, 'de')!;
+    expect(view.stateText).toBe('an');
+    expect(view.light.tone).toBe('ok');
+    expect(view.power).toBe('13,2\u00a0W');
+    expect(view.today).toBe('0,48\u00a0kWh');
+    expect(view.facts.map((f) => f.value)).toEqual(['230\u00a0V', '0,19\u00a0A', '49\u00a0Hz']);
+    expect(view.offlineText).toBeNull();
+    expect(view.staleText).toBeNull();
+  });
+
+  it('says "plug offline" and why when the plug or its MQTT bridge is down', () => {
+    const bridge = plugView(plug({ bridge_online: false }), EN, 'en')!;
+    expect(bridge.stateText).toBe('offline');
+    expect(bridge.light.tone).toBe('warn');
+    expect(bridge.offlineText).toMatch(/^Plug offline: the MQTT bridge that controls it is offline/);
+    expect(plugView(plug({ available: false }), DE, 'de')!.offlineText).toMatch(/^Steckdose offline/);
+    expect(plugView(plug({ broker_connected: false }), EN, 'en')!.offlineText).toContain('MQTT broker');
+  });
+
+  it('marks values older than the bridge trusts with their time', () => {
+    const view = plugView(plug({ state_stale: true, energy_stale: true }), EN, 'en')!;
+    expect(view.staleText).toBe(`As of ${formatClock(AT)} – no current values from the plug.`);
+    expect(view.energyStale).toBe(true);
+    // Never reported: no time to name, the values are null anyway.
+    expect(plugView(plug({ state_stale: true, state_at: null }), EN, 'en')!.staleText).toBeNull();
+  });
+
+  it('shows a pending switch as running, and the automatic off while it is due', () => {
+    const pending = plugView(plug({}, { pending: 'off' }), DE, 'de')!;
+    expect(pending.stateText).toBe('schaltet aus');
+    expect(pending.light).toEqual({ tone: 'accent', live: true });
+    const due = plugView(plug({ auto_off: { enabled: true, minutes: 30, due_at: AT } }), EN, 'en')!;
+    expect(due.autoOffText).toBe(`Switches off by itself at ${formatClock(AT)}`);
+    expect(plugView(OFF, EN, 'en')!.autoOffText).toBeNull();
+  });
+
+  it('keeps unknown values unknown, never 0', () => {
+    const view = plugView(plug({ power_w: null, today_kwh: null, voltage_v: null }), EN, 'en')!;
+    expect(view.power).toBeNull();
+    expect(view.today).toBeNull();
+    expect(view.facts.map((f) => f.label)).toEqual(['Current', 'Frequency']);
+  });
+});
+
+describe('plugSwitchActions', () => {
+  it('offers off while on and on while off, both while the state is unknown', () => {
+    expect(plugSwitchActions(ON, EN)).toMatchObject({
+      on: { visible: false },
+      off: { visible: true, enabled: true },
+    });
+    expect(plugSwitchActions(OFF, EN)).toMatchObject({
+      on: { visible: true, enabled: true },
+      off: { visible: false },
+    });
+    const unknown = plugSwitchActions(plug({ state: null }), EN);
+    expect(unknown.on.visible && unknown.off.visible).toBe(true);
+  });
+
+  it('disables off with the bridge’s reason before anybody tries', () => {
+    const printing = plugSwitchActions(plug({}, { can_off: false, off_refused: 'off_printing' }), DE);
+    expect(printing.off).toEqual({
+      visible: true,
+      enabled: false,
+      reason: 'Gerade nicht: Der Drucker druckt.',
+    });
+    for (const code of ['off_job_active', 'off_hot', 'off_power_high', 'off_unverified'] as const) {
+      const action = plugSwitchActions(plug({}, { can_off: false, off_refused: code }), EN).off;
+      expect(action.enabled).toBe(false);
+      expect(action.reason).toBe(EN.plug.offRefused[code]);
+    }
+    expect(plugOffRefusalText('off_door_open', EN)).toBe(EN.plug.offRefusedOther);
+  });
+
+  it('blocks both while a switch is pending or the plug cannot be switched', () => {
+    const pending = plugSwitchActions(plug({ state: null }, { pending: 'on' }), EN);
+    expect(pending.on).toMatchObject({ enabled: false, reason: EN.plug.pending });
+    expect(pending.off).toMatchObject({ enabled: false, reason: EN.plug.pending });
+    const down = plugSwitchActions(
+      plug({ state: null, available: false }, { can_on: false, can_off: false, unavailable: 'unavailable' }),
+      EN,
+    );
+    expect(down.on.reason).toBe(EN.plug.unavailable.unavailable);
+    expect(down.off.reason).toBe(EN.plug.unavailable.unavailable);
+  });
+
+  it('follows can_on and can_off of an older answer without reasons', () => {
+    const old = plugSwitchActions(
+      plug({ state: null }, { can_on: false, can_off: false, unavailable: undefined }),
+      EN,
+    );
+    expect(old.on).toMatchObject({ enabled: false, reason: EN.plug.unavailableOther });
+    expect(old.off).toMatchObject({ enabled: false, reason: EN.plug.unavailableOther });
+  });
+});
+
+describe('a refused switch', () => {
+  it('reads the plug’s code from details[0].path', () => {
+    expect(plugErrorCode(refused(409, 'off_hot', 'hot'))).toBe('off_hot');
+    expect(plugErrorCode(refused(503, 'broker_unreachable', 'x'))).toBe('broker_unreachable');
+    expect(
+      plugErrorCode(new BridgeError('http', 'x', 409, 'conflict', [{ path: 'state', message: 'x' }])),
+    ).toBeNull();
+    expect(plugErrorCode(new Error('x'))).toBeNull();
+  });
+
+  it('says the bridge’s own text of the reason, else its message, else the catalog’s words', () => {
+    const reason = 'Der Drucker druckt oder pausiert. Schalte aus, wenn der Druck zu Ende ist.';
+    const offRefused = new BridgeError(
+      'http',
+      'Der Drucker wird jetzt nicht ausgeschaltet.',
+      409,
+      'conflict',
+      [{ path: 'plug.off_printing', message: reason }],
+    );
+    expect(plugSwitchErrorText(offRefused, DE, ORIGIN)).toBe(reason);
+    expect(plugSwitchErrorText(refused(409, 'off_hot', ''), EN, ORIGIN)).toBe(EN.plug.offRefused.off_hot);
+    expect(plugSwitchErrorText(refused(503, 'unavailable', ' '), EN, ORIGIN)).toBe(
+      EN.plug.unavailable.unavailable,
+    );
+    const generalOnly = new BridgeError('http', 'Not now.', 409, 'conflict', [
+      { path: 'plug.off_hot', message: '' },
+    ]);
+    expect(plugSwitchErrorText(generalOnly, EN, ORIGIN)).toBe('Not now.');
+  });
+
+  it('says any other failure as the other actions do', () => {
+    const timeout = new BridgeError('timeout', 'timeout');
+    expect(plugSwitchErrorText(timeout, EN, ORIGIN)).not.toBe('');
+  });
+});
+
+describe('printerPoweredOff', () => {
+  it('only for a printer out of reach and a fresh report of an off plug that can be read', () => {
+    expect(printerPoweredOff(OFF, false)).toBe(true);
+    expect(printerPoweredOff(OFF, true)).toBe(false);
+    expect(printerPoweredOff(ON, false)).toBe(false);
+    expect(printerPoweredOff(undefined, false)).toBe(false);
+    expect(printerPoweredOff({ ...NOT_CONFIGURED, state: 'off' }, false)).toBe(false);
+    expect(printerPoweredOff({ ...OFF, state_stale: true }, false)).toBe(false);
+    expect(printerPoweredOff({ ...OFF, available: false }, false)).toBe(false);
+    expect(printerPoweredOff({ ...OFF, broker_connected: false }, false)).toBe(false);
+  });
+});
+
+describe('plugPollInterval', () => {
+  it('asks as often as the plug reports, slowly besides the live connection, never in a hidden tab', () => {
+    expect(plugPollInterval({ visible: true, live: false, error: null })).toBe(PLUG_POLL_MS.visible);
+    expect(plugPollInterval({ visible: true, live: true, error: null })).toBe(PLUG_POLL_MS.live);
+    expect(plugPollInterval({ visible: false, live: false, error: null })).toBe(false);
+  });
+  it('stops for an older bridge without the plug API and a refused token, retries other failures', () => {
+    expect(plugPollInterval({ visible: true, live: false, error: new BridgeError('http', 'x', 404) })).toBe(
+      false,
+    );
+    expect(
+      plugPollInterval({ visible: true, live: false, error: new BridgeError('unauthorized', 'x', 401) }),
+    ).toBe(false);
+    expect(plugPollInterval({ visible: true, live: false, error: new BridgeError('network', 'x') })).toBe(
+      PLUG_POLL_MS.error,
+    );
+  });
+});
+
+describe('energyText', () => {
+  it('shows a print’s energy in kWh, with the bridge’s cost when it has a price', () => {
+    expect(energyText(523, 0.16, DE, 'de')).toBe(`0,52\u00a0kWh · ${formatEuro(0.16, 'de')}`);
+    expect(energyText(1234.5, null, EN, 'en')).toBe('1.23\u00a0kWh');
+    expect(energyText(0, null, EN, 'en')).toBe('0\u00a0kWh');
+    expect(energyText(null, 0.2, EN, 'en')).toBeNull();
+  });
+});
+
+describe('the live plug message', () => {
+  class FakeSocket implements LiveSocket {
+    static last: FakeSocket | null = null;
+    onmessage: LiveSocket['onmessage'] = null;
+    onclose: LiveSocket['onclose'] = null;
+    onerror: LiveSocket['onerror'] = null;
+    constructor(readonly url: string) {
+      FakeSocket.last = this;
+    }
+    close() {}
+    send(message: unknown) {
+      this.onmessage?.({ data: JSON.stringify(message) });
+    }
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    FakeSocket.last = null;
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it('hands every plug that passes the guard on and ignores a broken one, without giving up', async () => {
+    const plugs: BridgePlugStatus[] = [];
+    const states: string[] = [];
+    const live = startPrinterLive({
+      url: 'https://bridge.example.net',
+      fetchTicket: async () => 'ticket',
+      onSnapshot: () => {},
+      onPlug: (p) => plugs.push(p),
+      onState: (state) => states.push(state),
+      WebSocket: FakeSocket,
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    const socket = FakeSocket.last!;
+    socket.send({ type: 'plug', plug: OFF });
+    socket.send({ type: 'plug', plug: { configured: 'yes' } });
+    socket.send({ type: 'plug', plug: ON });
+    expect(plugs).toEqual([OFF, ON]);
+    expect(states).not.toContain('stopped');
+    live.stop();
+  });
+});

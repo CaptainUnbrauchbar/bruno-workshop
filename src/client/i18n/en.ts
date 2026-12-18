@@ -908,6 +908,72 @@ const slots = {
   },
 };
 
+/** The printer's smart plug (AP-44), in the printer view. */
+const plug = {
+  title: 'Smart plug',
+  state: {
+    on: 'on',
+    off: 'off',
+    unknown: 'unknown',
+    offline: 'offline',
+    switchingOn: 'switching on',
+    switchingOff: 'switching off',
+  },
+  offline: {
+    broker: 'Plug offline: the bridge has no connection to the MQTT broker.',
+    bridge: 'Plug offline: the MQTT bridge that controls it is offline.',
+    plug: 'Plug offline: the MQTT bridge does not reach it.',
+  },
+  waiting: 'Waiting for the first report of the plug.',
+  power: 'Power',
+  today: 'Today',
+  voltage: 'Voltage',
+  current: 'Current',
+  frequency: 'Frequency',
+  watts: (value: string) => `${value}\u00a0W`,
+  volts: (value: string) => `${value}\u00a0V`,
+  amperes: (value: string) => `${value}\u00a0A`,
+  hertz: (value: string) => `${value}\u00a0Hz`,
+  kwh: (value: string) => `${value}\u00a0kWh`,
+  asOf: (time: string) => `As of ${time} – no current values from the plug.`,
+  energyStale: 'not current',
+  autoOff: (time: string) => `Switches off by itself at ${time}`,
+  simulated: 'simulated',
+  switchOn: 'Switch on',
+  switchOff: 'Switch off',
+  switchingOn: 'Switching on …',
+  switchingOff: 'Switching off …',
+  pending: 'The plug has not reported the last switch yet.',
+  offRefused: {
+    off_job_active: 'Not now: a job of the queue is being sent, started or printed.',
+    off_printing: 'Not now: the printer is printing.',
+    off_hot: 'Not now: the nozzle or the bed is still hot.',
+    off_power_high: 'Not now: the printer is out of sight and the plug draws the power of a print.',
+    off_unverified: 'Not now: the printer is out of sight and the plug’s power is not known.',
+  },
+  offRefusedOther: 'The bridge does not switch the plug off now.',
+  unavailable: {
+    not_configured: 'The bridge has no plug set up.',
+    broker_unreachable: 'The bridge has no connection to the MQTT broker.',
+    unavailable: 'The plug or the MQTT bridge that controls it is offline.',
+  },
+  unavailableOther: 'The plug cannot be switched now.',
+  onTitle: 'Switch the printer on',
+  onText: 'The plug switches the printer on. It needs about a minute to start before the bridge sees it.',
+  onSubmit: 'Switch on',
+  offTitle: 'Switch the printer off',
+  offWarning:
+    'The plug cuts the printer’s power. A print that runs then is lost. Do it only when the printer is idle and cool.',
+  offCheck: 'The printer is idle and may be switched off',
+  offSubmit: 'Switch off',
+  switchedOn: 'The plug is on. The printer starts.',
+  switchedOff: 'The plug is off.',
+  switchPublished: 'Switch sent. The plug has not reported it yet.',
+  printerOff: 'The printer is off: its plug is switched off. These are the last values the bridge knows.',
+  printerOffTitle: 'Printer off',
+  printerOffHint: 'Switch it on with its plug. It starts in about a minute.',
+};
+
 /** Pause, resume, stop, speed level and chamber light in the printer view (`app-printer-controls`). */
 const printerControls = {
   label: 'Printer controls',
@@ -926,6 +992,7 @@ const printerControls = {
   blocked: {
     bridge: 'Controls off: the bridge does not answer.',
     printer: 'Controls off: the bridge does not see the printer right now.',
+    poweredOff: 'Controls off: the printer is off.',
   },
   stopTitle: 'Stop the print?',
   stopText: (name: string) =>
@@ -1346,7 +1413,8 @@ const machineRecords = {
   plate: (n: string) => `Plate ${n}`,
   noPlate: 'Print',
   printTime: (time: string) => `${time} print time`,
-  energy: (wh: string, cost: string | null) => `${wh} Wh${cost ? ` · ${cost}` : ''}`,
+  energy: (energy: string) => `energy\u00a0${energy}`,
+  energyTotal: (energy: string) => `Energy in total ${energy}`,
   usage: 'Filament booked',
   usageNone: 'No filament booked.',
   usageStatus: {
@@ -2106,6 +2174,7 @@ export const en = {
   bridgeQueue,
   bridgeUpload,
   slots,
+  plug,
   printerControls,
   maintenance,
   users,

@@ -3,13 +3,15 @@
 // (PrinterControls.tsx; a print paused with a plate warning may be let go on, “Ignore issue”), the camera, the AMS
 // slots as spools, the external spool, the plate, the firmware and the fans. A value the bridge does not know shows
 // as unknown, never as 0. Each slot carries the spool of the app assigned to it (AP-33) and opens the slot sheet
-// (assign, link, remove); slot values that are not the printer's now are greyed, with why and since when.
+// (assign, link, remove); slot values that are not the printer's now are greyed, with why and since when. The smart
+// plug (AP-44, PlugCard.tsx) is the last card; while it is off, "Switch on" stands where the camera would be.
 
 import { AlertTriangle, DoorClosed, DoorOpen, History, LoaderCircle, Usb } from 'lucide-react';
 import { useState, type CSSProperties, type ReactNode } from 'react';
 import type {
   AmsTray,
   AmsUnit,
+  BridgePlugStatus,
   BridgeSlot,
   BridgeSlotFreshness,
   ExternalSpool,
@@ -43,10 +45,12 @@ import {
   unitName,
   type Tone,
 } from '../../lib/printer';
+import { printerPoweredOff } from '../../lib/plug';
 import { findSlot, slotLabel, slotsAvailable, staleSlotsText } from '../../lib/slots';
 import { toast } from '../../lib/toast';
 import { ConfirmDialog } from '../ConfirmDialog';
 import { MachineLight } from './MachineLight';
+import { PlugCard, PrinterOffPanel } from './PlugCard';
 import { PrinterCamera } from './PrinterCamera';
 import { PrinterControls } from './PrinterControls';
 import { SlotSheet } from './SlotSheet';
@@ -176,7 +180,12 @@ function PrintWarningNotice({ warning, settings, revision }: { warning: PrintWar
   );
 }
 
-function JobCard({ snapshot, settings, revision }: { snapshot: PrinterSnapshot } & BridgeAccess) {
+function JobCard({
+  snapshot,
+  settings,
+  revision,
+  poweredOff,
+}: { snapshot: PrinterSnapshot; poweredOff: boolean } & BridgeAccess) {
   const t = useT();
   const lang = useLanguage();
   const { job, state, temperatures } = snapshot;
@@ -271,7 +280,12 @@ function JobCard({ snapshot, settings, revision }: { snapshot: PrinterSnapshot }
       </div>
 
       <div className="flex flex-col gap-3 border-t border-line pt-4">
-        <PrinterControls snapshot={snapshot} settings={settings} revision={revision} />
+        <PrinterControls
+          snapshot={snapshot}
+          settings={settings}
+          revision={revision}
+          poweredOff={poweredOff}
+        />
         {(snapshot.door_open !== null || snapshot.usb_stick !== null) && (
           <ul className="flex flex-wrap gap-x-5 gap-y-2 text-sm">
             {snapshot.door_open !== null && (
@@ -522,11 +536,15 @@ export function PrinterView({
   settings,
   revision,
   slotControl,
+  plug,
 }: {
   snapshot: PrinterSnapshot;
   slotControl?: SlotControl;
+  /** The smart plug (AP-44); `undefined` before its first answer and on a bridge without the plug API. */
+  plug?: BridgePlugStatus;
 } & BridgeAccess) {
   const t = useT();
+  const poweredOff = printerPoweredOff(plug, snapshot.connection.reachable);
   const units = snapshot.ams;
   const [openSlot, setOpenSlot] = useState<SlotAddress | null>(null);
   // A bridge without the slot API (404) shows the tiles as before; another failure keeps the last list and says so.
@@ -545,10 +563,15 @@ export function PrinterView({
     <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:gap-6">
       <div className="contents lg:flex lg:min-w-0 lg:flex-[3] lg:flex-col lg:gap-6">
         <div className="order-1 lg:order-none">
-          <JobCard snapshot={snapshot} settings={settings} revision={revision} />
+          <JobCard snapshot={snapshot} settings={settings} revision={revision} poweredOff={poweredOff} />
         </div>
-        {/* Places itself: on the phone on top with a camera, last without one. */}
-        <PrinterCamera settings={settings} revision={revision} />
+        {/* Places itself: on the phone on top with a camera, last without one. With the plug off, "Switch on"
+            stands in the camera's frame. */}
+        {poweredOff && plug ? (
+          <PrinterOffPanel plug={plug} settings={settings} revision={revision} />
+        ) : (
+          <PrinterCamera settings={settings} revision={revision} />
+        )}
       </div>
       <div className="contents lg:flex lg:min-w-0 lg:flex-[2] lg:flex-col lg:gap-6">
         <div className="order-2 flex flex-col gap-4 lg:order-none lg:gap-6">
@@ -578,6 +601,12 @@ export function PrinterView({
         <div className="order-3 lg:order-none">
           <DetailsCard snapshot={snapshot} />
         </div>
+        {/* Last on both layouts: a plug state that comes after the snapshot moves nothing. */}
+        {plug?.configured && (
+          <div className="order-5 lg:order-none">
+            <PlugCard plug={plug} settings={settings} revision={revision} />
+          </div>
+        )}
       </div>
       {slotControl && (
         <SlotSheet

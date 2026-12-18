@@ -13,10 +13,23 @@ import {
   subscribeBridgeSettings,
   type BridgeSettings,
 } from '../lib/bridge';
-import type { BridgeQueueOverview, BridgeSlot, BridgeSlotList, PrinterSnapshot } from '../../shared/bridge';
-import type { BridgeJobMove, BridgePrintOutcome, PlateType, SpeedLevel } from '../../shared/printer';
+import type {
+  BridgePlugStatus,
+  BridgeQueueOverview,
+  BridgeSlot,
+  BridgeSlotList,
+  PrinterSnapshot,
+} from '../../shared/bridge';
+import type {
+  BridgeJobMove,
+  BridgePlugState,
+  BridgePrintOutcome,
+  PlateType,
+  SpeedLevel,
+} from '../../shared/printer';
 import { useT } from '../i18n';
 import { bridgeActionErrorMessage, queuePollInterval, releaseRefusal, withJob } from '../lib/bridgeQueue';
+import { plugPollInterval } from '../lib/plug';
 import { startPrinterLive, type LiveState } from '../lib/printerLive';
 import { printerPollInterval, PRINTER_POLL_MS, statusFromPrinter, type PollPolicy } from '../lib/printer';
 import type { PrinterCommand } from '../lib/printerControls';
@@ -39,6 +52,7 @@ export const bridgeKeys = {
   queue: (revision: number) => ['bridge', 'queue', revision] as const,
   slots: (revision: number) => ['bridge', 'slots', revision] as const,
   spools: (revision: number) => ['bridge', 'spools', revision] as const,
+  plug: (revision: number) => ['bridge', 'plug', revision] as const,
 };
 
 /** How often the status light asks the bridge while the app is open. */
@@ -148,6 +162,7 @@ export function useBridgePrinterLive(settings: BridgeSettings | null, revision: 
       fetchTicket: async (signal) => (await bridgeApi.liveTicket(settings, { signal })).ticket,
       onSnapshot: (snapshot) => queryClient.setQueryData(bridgeKeys.printer(revision), snapshot),
       onSlots: (list) => queryClient.setQueryData<BridgeSlotList>(bridgeKeys.slots(revision), list),
+      onPlug: (plug) => queryClient.setQueryData<BridgePlugStatus>(bridgeKeys.plug(revision), plug),
       onState: (state) => {
         setLiveState(state);
         // The socket was the data path: ask once now instead of waiting for the next poll. After a refused token
@@ -601,4 +616,57 @@ export function useBridgeSlotActions(settings: BridgeSettings | null, revision: 
   });
 
   return { assign, release, link };
+}
+
+// --- The printer's smart plug (AP-44) ----------------------------------------------------------------------------
+
+/**
+ * The smart plug (`GET /api/plug`). The live connection writes every `plug` message into this query; without it
+ * the query is polled as often as the plug reports (`plugPollInterval`). An older bridge without the plug API (404)
+ * or a refused token stops the polling; the card then shows nothing.
+ */
+export function useBridgePlug(settings: BridgeSettings | null, revision: number) {
+  const visible = useDocumentVisible();
+  const live = usePrinterLiveState() === 'live';
+  return useQuery({
+    queryKey: bridgeKeys.plug(revision),
+    queryFn: ({ signal }) => {
+      if (!settings) throw new Error('bridge not configured');
+      return bridgeApi.plug(settings, { signal });
+    },
+    enabled: settings !== null,
+    refetchInterval: (query) => plugPollInterval({ visible, live, error: query.state.error }),
+    refetchIntervalInBackground: false,
+    staleTime: 2_000,
+    retry: false,
+    networkMode: 'always',
+  });
+}
+
+const PLUG_SWITCH_KEY = ['bridge', 'plug', 'switch'] as const;
+
+/**
+ * Switches the plug (`POST /api/plug/switch`). The answer carries the plug as it is then (written into the query);
+ * the snapshot is fetched again besides, since the printer goes away or comes back with its power. The caller shows
+ * the bridge's message of a refused switch; the app-wide mutation toast stays off. `switching`: a switch is on its
+ * way, also from another component (the card and the printer-off state share it).
+ */
+export function useBridgePlugSwitch(settings: BridgeSettings | null, revision: number) {
+  const queryClient = useQueryClient();
+  const mutation = useMutation({
+    mutationKey: PLUG_SWITCH_KEY,
+    meta: { errorToast: false },
+    mutationFn: (state: BridgePlugState) => {
+      if (!settings) throw new Error('bridge not configured');
+      return bridgeApi.switchPlug(settings, state);
+    },
+    onSuccess: (result) => queryClient.setQueryData<BridgePlugStatus>(bridgeKeys.plug(revision), result.plug),
+    onSettled: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: bridgeKeys.plug(revision) }),
+        queryClient.invalidateQueries({ queryKey: bridgeKeys.printer(revision) }),
+      ]),
+  });
+  const switching = useIsMutating({ mutationKey: PLUG_SWITCH_KEY }) > 0;
+  return { mutation, switching };
 }

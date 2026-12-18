@@ -14,6 +14,9 @@ import type {
   BridgeHealth,
   BridgeJob,
   BridgePlateStatus,
+  BridgePlugStatus,
+  BridgePlugSwitchRequest,
+  BridgePlugSwitchResult,
   BridgeQueueOverview,
   BridgeReleaseRequest,
   BridgeSlot,
@@ -31,6 +34,7 @@ import type {
   SpeedControlResult,
 } from '../../shared/bridge';
 import {
+  BRIDGE_PLUG_STATES,
   BRIDGE_SPOOL_LIMIT,
   FILAMENT_COLOR_HEX,
   PLATE_STATES,
@@ -482,6 +486,62 @@ const isBridgeSlotListShape = shape({
 
 export function isBridgeSlotList(value: unknown): value is BridgeSlotList {
   return isBridgeSlotListShape(value);
+}
+
+// --- The smart plug (AP-44) ---
+
+const isPlugValue = nullable((value) => isNumber(value) && (value as number) >= 0);
+const isPlugState = oneOf(BRIDGE_PLUG_STATES);
+const isBridgePlugStatusShape = shape({
+  configured: isBoolean,
+  simulated: optional(isBoolean),
+  broker_connected: isBoolean,
+  bridge_online: nullable(isBoolean),
+  available: nullable(isBoolean),
+  state: nullable(isPlugState),
+  power_w: isPlugValue,
+  voltage_v: isPlugValue,
+  current_a: isPlugValue,
+  freq_hz: isPlugValue,
+  state_at: nullable(isTime),
+  state_stale: isBoolean,
+  today_kwh: isPlugValue,
+  energy_at: nullable(isTime),
+  energy_stale: isBoolean,
+  switch: shape({
+    can_on: isBoolean,
+    can_off: isBoolean,
+    unavailable: optional(nullable(isOpenEnum)),
+    off_refused: nullable(isOpenEnum),
+    pending: optional(nullable(isPlugState)),
+  }),
+  auto_off: optional(
+    shape({
+      enabled: isBoolean,
+      minutes: nullable(isInt(1)),
+      due_at: nullable(isTime),
+    }),
+  ),
+});
+
+export function isBridgePlugStatus(value: unknown): value is BridgePlugStatus {
+  return isBridgePlugStatusShape(value);
+}
+
+const isBridgePlugSwitchResultShape = shape({
+  requested: isPlugState,
+  followed: isBoolean,
+  plug: isBridgePlugStatusShape,
+});
+
+export function isBridgePlugSwitchResult(value: unknown): value is BridgePlugSwitchResult {
+  return isBridgePlugSwitchResultShape(value);
+}
+
+/** The plug of a live `plug` message (`{ type: "plug", plug }`), or `null` when it does not pass the guard. */
+export function plugOfLiveMessage(message: unknown): BridgePlugStatus | null {
+  const plug = isRecord(message) ? message.plug : undefined;
+  return isBridgePlugStatus(plug) ? plug : null;
 }
 
 const isBridgeSlotAssignResultShape = shape({
@@ -1058,6 +1118,27 @@ export const bridgeApi = {
       timeoutMs: options.timeoutMs ?? BRIDGE_DETECT_TIMEOUT_MS,
       method: 'POST',
       guard: isDetectPlateResult,
+    }),
+  /** The printer's smart plug (`GET /api/plug`; admin token). A bridge without one answers `configured: false`, an
+   * older bridge 404. */
+  plug: (settings: BridgeSettings, options: ReadOptions = {}) =>
+    bridgeRequest<BridgePlugStatus>(settings, '/api/plug', { ...options, guard: isBridgePlugStatus }),
+  /**
+   * Switches the plug (`POST /api/plug/switch`). The bridge waits up to 5 s for the plug to follow (200), otherwise
+   * it answers 202 with the switch published; 409 for a refused off, 503 when the plug cannot be switched – the
+   * plug's code in `details[0].path` (`plug.off_hot`), the text in the message.
+   */
+  switchPlug: (
+    settings: BridgeSettings,
+    state: BridgePlugSwitchRequest['state'],
+    options: ReadOptions = {},
+  ) =>
+    bridgeRequest<BridgePlugSwitchResult>(settings, '/api/plug/switch', {
+      timeoutMs: 15_000,
+      ...options,
+      method: 'POST',
+      body: { state } satisfies BridgePlugSwitchRequest,
+      guard: isBridgePlugSwitchResult,
     }),
   /** The spools in the AMS slots and the external holder (`GET /api/slots`; tokens admin and panel). */
   slots: (settings: BridgeSettings, options: ReadOptions = {}) =>

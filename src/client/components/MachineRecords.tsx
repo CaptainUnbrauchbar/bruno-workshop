@@ -6,9 +6,10 @@ import type { ReactNode } from 'react';
 import type { Machine, MachineJob, MachineUsage } from '../../shared/bridgeChannel';
 import type { BridgeReport } from '../../shared/requestProgress';
 import { useBridgeReports } from '../api/requestQueries';
-import { useT, type Messages } from '../i18n';
+import { useLanguage, useT, type Messages } from '../i18n';
 import { cn } from '../lib/cn';
 import { formatClock, formatEuro, formatMinutes, formatNumber } from '../lib/format';
+import { energyText } from '../lib/plug';
 import { machineFailureText } from '../lib/requestProgress';
 import { Swatch } from './FilamentSelector';
 
@@ -34,7 +35,9 @@ function plateOf(plate: number | null, t: Messages): string {
 
 function JobRow({ job }: { job: MachineJob }) {
   const t = useT();
+  const lang = useLanguage();
   const m = t.machineRecords;
+  const energy = energyText(job.energy_wh, job.energy_cost_eur, t, lang);
   const facts = [
     // A job that ended without a start never printed: the request did not move because of it.
     job.started_at === null && job.state !== 'completed' ? m.neverStarted : null,
@@ -44,12 +47,8 @@ function JobRow({ job }: { job: MachineJob }) {
       : job.started_at !== null
         ? formatClock(job.started_at)
         : null,
-    job.energy_wh !== null
-      ? m.energy(
-          formatNumber(Math.round(job.energy_wh)),
-          job.energy_cost_eur !== null ? formatEuro(job.energy_cost_eur) : null,
-        )
-      : null,
+    // The print's energy from the smart plug and its cost by the bridge's price per kWh (AP-44).
+    energy !== null ? m.energy(energy) : null,
   ].filter((fact): fact is string => fact !== null);
   return (
     <li className="flex flex-col gap-1 px-4 py-2.5">
@@ -146,6 +145,7 @@ function ReportRow({ report }: { report: BridgeReport }) {
 
 export function MachineRecords({ jobId, machine }: { jobId: number; machine: Machine | undefined }) {
   const t = useT();
+  const lang = useLanguage();
   const m = t.machineRecords;
   const { data: reports, isError } = useBridgeReports(jobId, true);
   const jobs = machine?.jobs ?? [];
@@ -154,6 +154,8 @@ export function MachineRecords({ jobId, machine }: { jobId: number; machine: Mac
   if (jobs.length === 0 && usage.length === 0 && (reports?.length ?? 0) === 0) return null;
 
   const totals = machine?.totals;
+  const energyTotal =
+    totals && jobs.length > 1 ? energyText(totals.energy_wh, totals.energy_cost_eur, t, lang) : null;
   return (
     <section className="space-y-2" aria-label={m.title}>
       <h2 className="section-title">{m.title}</h2>
@@ -164,6 +166,9 @@ export function MachineRecords({ jobId, machine }: { jobId: number; machine: Mac
               {jobs.map((job) => (
                 <JobRow key={job.job_id} job={job} />
               ))}
+              {energyTotal && (
+                <li className="figure muted px-4 py-2 text-right text-xs">{m.energyTotal(energyTotal)}</li>
+              )}
             </ul>
           </Group>
         )}

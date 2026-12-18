@@ -23,9 +23,11 @@ interface PrinterControlsProps {
   snapshot: PrinterSnapshot;
   settings: BridgeSettings;
   revision: number;
+  /** The smart plug says the printer has no power: the controls say so instead of "not in sight". */
+  poweredOff?: boolean;
 }
 
-export function PrinterControls({ snapshot, settings, revision }: PrinterControlsProps) {
+export function PrinterControls({ snapshot, settings, revision, poweredOff = false }: PrinterControlsProps) {
   const t = useT();
   const c = t.printerControls;
   const controls = useBridgePrinterControls(settings, revision);
@@ -166,7 +168,11 @@ export function PrinterControls({ snapshot, settings, revision }: PrinterControl
           })}
         </div>
       )}
-      {state.blocked && <p className="muted m-0 text-xs">{c.blocked[state.blocked]}</p>}
+      {state.blocked && (
+        <p className="muted m-0 text-xs">
+          {state.blocked === 'printer' && poweredOff ? c.blocked.poweredOff : c.blocked[state.blocked]}
+        </p>
+      )}
 
       <ConfirmDialog
         open={stopAsked && (state.print || stopping)}

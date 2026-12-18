@@ -162,6 +162,34 @@ export const BRIDGE_SLOT_STALE_REASONS = [
 ] as const;
 export type BridgeSlotStaleReason = (typeof BRIDGE_SLOT_STALE_REASONS)[number];
 
+// --- The printer's smart plug (`GET /api/plug`, `POST /api/plug/switch`; AP-44) ---
+
+/** Whether the plug is on. */
+export const BRIDGE_PLUG_STATES = ['on', 'off'] as const;
+export type BridgePlugState = (typeof BRIDGE_PLUG_STATES)[number];
+
+/**
+ * Why the bridge would not switch the plug off now (`switch.off_refused`; `plug.<code>` in the 409's `details`): a
+ * queue job is active, the printer prints, it is hot, or – out of sight – the plug draws a printer's power or its
+ * power is not known. The bridge may add reasons.
+ */
+export const BRIDGE_PLUG_OFF_REFUSALS = [
+  'off_job_active',
+  'off_printing',
+  'off_hot',
+  'off_power_high',
+  'off_unverified',
+] as const;
+export type BridgePlugOffRefusal = (typeof BRIDGE_PLUG_OFF_REFUSALS)[number];
+
+/** Why the plug cannot be switched at all (`switch.unavailable`; `plug.<code>` in the 503's `details`). */
+export const BRIDGE_PLUG_UNAVAILABLE_REASONS = [
+  'not_configured',
+  'broker_unreachable',
+  'unavailable',
+] as const;
+export type BridgePlugUnavailableReason = (typeof BRIDGE_PLUG_UNAVAILABLE_REASONS)[number];
+
 /** The K profile step of an assignment: selected, selected already, the printer default, or failed. */
 export const BRIDGE_K_PROFILE_STATUSES = ['set', 'unchanged', 'default', 'failed'] as const;
 export type BridgeKProfileStatus = (typeof BRIDGE_K_PROFILE_STATUSES)[number];

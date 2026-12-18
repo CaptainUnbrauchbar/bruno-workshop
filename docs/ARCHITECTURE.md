@@ -554,7 +554,32 @@ they need it. Read the section of the area you change; keep it current in the sa
   another print; otherwise, and for a print of no queue job, the printer's own name (`printName`); the queue is
   fetched only while the sheet is open; a stop also ends a job of the queue as `CANCELLED` on the bridge, so the queue tab's cancel of the active
   job stays as it is. Resume after a plate warning lets the printer check the plate again; “Ignore issue” stays in the
-  warning notice. **Print queue & plate clearance (AP-26, `plate-type-in-app`):** a second tab
+  warning notice. **Smart plug (AP-44):** the printer's plug is a Voltcraft SEM6000 that an MQTT bridge on the server
+  owns (Home Assistant uses it too, and the plug takes one Bluetooth connection at a time); the bruno bridge reads it
+  and switches it over MQTT, the app only talks to the bridge: `GET /api/plug` and `POST /api/plug/switch`
+  (`{ state: "on" | "off" }`, time limit 15 s: the bridge waits up to 5 s for the plug to follow and answers 200,
+  else 202 with the switch published), admin token; the live connection writes every `plug` message into the same
+  query (`['bridge', 'plug', revision]`, `useBridgePlug`), polled besides every 10 s (the plug reports that often),
+  every 60 s while live, not in a hidden tab, not at all after a 404 (a bridge before the plug) or a refused token.
+  `BridgePlugStatusSchema` in `src/shared/bridge.ts` mirrors `PlugStatus` of the bridge (`src/shared/plug.ts`) by
+  hand, the client guard `isBridgePlugStatus` agrees with it (`bridge-plug.test.ts`); the fixed values are in
+  `src/shared/printer.ts` (`BRIDGE_PLUG_*`). `components/printer/PlugCard.tsx` (texts and rules in
+  `client/lib/plug.ts`, DOM-free) is the last card of the view (a plug state that comes after the snapshot moves
+  nothing), only on a bridge with a plug (`configured`): the state word (`[an]`, `[aus]`, `[schaltet aus]` while a
+  switch is `pending`, `[offline]`), the power now and today's kWh as tiles, voltage, current and frequency in one
+  line, values older than the bridge trusts (`state_stale` 60 s, `energy_stale` 5 min) greyed with their time, the
+  automatic off while it is due, and “plug offline” with why: no broker connection, the MQTT bridge offline, or it
+  does not reach the plug. “Switch on” takes one confirmation; “Switch off” the double one of the plate (a sheet
+  with a warning, a check to tick, then the danger button: the admin may be far from the printer). Both are
+  disabled while a switch is pending or the plug cannot be switched (`switch.unavailable`), off also while the
+  bridge would refuse it (`switch.off_refused`: a queue job active, printing, hot, or out of sight with a printer's
+  power or no fresh power value) – the reason stands under the buttons before anybody tries; a refusal that comes
+  anyway (409 `conflict`, 503 `unavailable`, the plug's code in `details[0].path`, `plug.off_hot`) shows the
+  bridge's own text of the reason (`details[0].message`; the 409's message is only the general “not now”), in the
+  sheet for off, as a toast for on. With the printer out of reach and a fresh report of an off plug
+  (`printerPoweredOff`; a printer that still reports is never “off”) the printer is off, not away: the page's notice
+  says so instead of “not reachable”, the controls' line says “the printer is off”, and the camera's frame (same
+  size, nothing moves) shows “Printer off” with “Switch on”. **Print queue & plate clearance (AP-26, `plate-type-in-app`):** a second tab
   “Print queue” (`/admin/printer?tab=queue`, `components/printer/BridgeQueueView.tsx`, `BridgePlateCard.tsx`,
   `BridgeJobCard.tsx`, `BridgeThumbnail.tsx`; pure helpers in `client/lib/bridgeQueue.ts`) shows the bridge's
   machine queue (`GET /api/queue`, polled every 3 s while visible by `useBridgeQueue`, stopped when hidden,
@@ -884,7 +909,8 @@ they need it. Read the section of the area you change; keep it current in the sa
     - **For admins** (`components/MachineRecords.tsx`, section “On the printer”): the machine jobs of the
       request (plate, file, state, the bridge's failure reason in words – `machineFailureText`, the raw value only
       for a code the app does not know –, the outcome said at the plate, print time,
-      energy), the bookings (spool, grams, cost, and whether it came off a spool: `booked` or not), and – in a
+      the energy from the smart plug in kWh with its cost as the bridge computed it by its price per kWh – the app
+      has no price of its own –, and the energy in total under several prints), the bookings (spool, grams, cost, and whether it came off a spool: `booked` or not), and – in a
       disclosure – the bridge's reports with what each did (the status before → after, “no change”, or why it
       was ignored). Shown only when the printer reported something. In the history a status line the printer
       wrote names “Printer” as its author (`bridge_event_id`).
@@ -985,7 +1011,7 @@ src/client/             main.tsx, App.tsx (routes), index.css (Tailwind componen
                         offlineAdmin, swAlive, requestProgress (the live progress of a request: states,
                         freshness, polling), bridge (settings of the bridge), printer (texts and polling of the
                         printer view), printerCamera (the camera's connection), slots (the spools in the AMS
-                        slots), inventory/: search, itemForm,
+                        slots), plug (the smart plug), inventory/: search, itemForm,
                         categoryForm, categoryName, attributes, locations, scan, labels, labelContent,
                         routes, importPreview, photo, slotBadges + useSpoolSlots (the slot of a spool),
                         usage (the texts of a booking, the spools to offer),
