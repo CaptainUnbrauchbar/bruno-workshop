@@ -8,6 +8,7 @@ import { formatNumber } from '../../lib/format';
 import { AttributeChips } from './AttributeChips';
 import { ItemThumb } from './ItemThumb';
 import { QuantityControls } from './QuantityControls';
+import { SlotBadge } from './SlotBadge';
 import { StockLevelGauge } from './StockLevel';
 
 interface ItemCardProps {
@@ -17,6 +18,8 @@ interface ItemCardProps {
   search?: string;
   /** Without the quick actions (people who may only read the inventory). */
   readOnly?: boolean;
+  /** The AMS slot the spool sits in (`A1`, `External` …), from the bridge; `null` for none or not known. */
+  slot?: string | null;
 }
 
 export const ItemCard = memo(function ItemCard({
@@ -24,6 +27,7 @@ export const ItemCard = memo(function ItemCard({
   selected = false,
   search = '',
   readOnly = false,
+  slot = null,
 }: ItemCardProps) {
   const t = useT();
   return (
@@ -42,6 +46,8 @@ export const ItemCard = memo(function ItemCard({
           <p className="muted mt-1 flex items-center gap-1 text-xs">
             <MapPin className="size-3.5 shrink-0" aria-hidden />
             <span className="truncate">{item.location_path ?? t.item.noLocation}</span>
+            {/* Arrives with the bridge's answer: the negative margin keeps the line's height, so no card grows. */}
+            {slot !== null && <SlotBadge label={slot} className="-my-0.5 ml-1" />}
           </p>
         </div>
         <div className="flex shrink-0 flex-col items-end">

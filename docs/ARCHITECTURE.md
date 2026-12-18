@@ -493,8 +493,20 @@ they need it. Read the section of the area you change; keep it current in the sa
   refusal of the bridge shows its own localised message (`bridgeActionErrorMessage`). Contract: `BridgeSlot*`,
   `BridgeSpool*`, `BridgeKProfileResult` in `src/shared/bridge.ts`, tolerant like the queue (sources, statuses and
   reasons any string with a fallback text, colours any string – only what passes `FILAMENT_COLOR_HEX` is drawn –,
-  `unverified` optional for an older bridge). The inventory does not show the slot of a spool yet: its pages have
-  no bridge data. **Navigation:** admins have a printer entry (rail and tab bar; on the
+  `unverified` optional for an older bridge). **The slot in the inventory:** the list and the item page ask the
+  same query (`useSpoolSlots` in `client/lib/inventory/`, without a tray signature, so it polls as above) and join
+  it in the browser (`slotBadges`/`itemSlot`, `lib/inventory/slotBadges.ts`): a filament item whose id is a slot's
+  `assignment.spool_id` gets a badge with the slot named by `slotLabel` (A1 … A4, B1 … with a second AMS, HT1,
+  External) – accent soft like the active AMS slot, in the card's location line with a negative margin so that no
+  card grows when the answer comes; the item page adds a line under the location (“In the printer · assigned by
+  hand / recognised by its Bambu spool ID · since … · not read yet”). A slot the printer reports empty gets no badge.
+  Nothing waits for the bridge and nothing is reserved: no bridge on this device (every non-admin), not reachable,
+  a refused token or an old bridge without the route → no badge and no error. Never a stale badge: an answer counts
+  for 45 s (`SLOT_BADGE_MAX_AGE_MS`; polled every 10 s, so one missed poll does not drop it), and not at all once a
+  request failed after it; a clock checks the age every 15 s and when the page is shown again, so a bridge that
+  stops answering while the page is open drops the badges at its first failed request, at the latest after 45 s.
+  No filter “in the AMS”: its chip would appear late and could wrap the chip row on the desktop, moving the list.
+  **Navigation:** admins have a printer entry (rail and tab bar; on the
   phone the users moved to “More” to keep five tabs). It carries the status of the bridge and the printer
   (`usePrinterNav`, `navPrinter`): the same snapshot query every 30 s while visible (nothing in a hidden tab), the
   status from it once asked and from the health check (every 60 s) before; in the rail a light with the progress
@@ -582,7 +594,7 @@ src/client/             main.tsx, App.tsx (routes), index.css (Tailwind componen
                         offlineAdmin, swAlive, bridge (settings of the bridge), printer (texts and polling of the
                         printer view), slots (the spools in the AMS slots), inventory/: search, itemForm,
                         categoryForm, categoryName, attributes, locations, scan, labels, labelContent,
-                        routes, importPreview, photo,
+                        routes, importPreview, photo, slotBadges + useSpoolSlots (the slot of a spool),
                         useInventoryAccess; plus format,
                         three (lazy), push, image, theme, toast, online, cn), components/ (inventory/ for the
                         section, printer/ for the printer view), pages/ (inventory/)

@@ -1199,6 +1199,7 @@ const item = {
   noLocation: 'Kein Lagerort',
   lowBadge: 'Bald leer',
   properties: 'Eigenschaften',
+  slotBadge: (slot) => `Im Drucker: ${slot}`,
 } satisfies UiMessages['item'];
 
 const fill = {
@@ -1651,6 +1652,7 @@ const itemDetail = {
   stockValue: 'Wert des Bestands',
   spoolIds: 'Spulenerkennung',
   fromMaterial: 'aus dem Material',
+  inPrinter: 'Im Drucker',
   copy: (label) => `${label} kopieren`,
   copied: 'Kopiert.',
   copyFailed: 'Kopieren hat nicht geklappt – bitte von Hand markieren.',

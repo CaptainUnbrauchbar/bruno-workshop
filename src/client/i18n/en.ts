@@ -1218,6 +1218,8 @@ const item = {
   noLocation: 'No location',
   lowBadge: 'Running low',
   properties: 'Properties',
+  /** The badge of a spool in an AMS slot (from the bridge); the slot as the printer view names it. */
+  slotBadge: (slot: string) => `In the printer: ${slot}`,
 };
 
 const fill = {
@@ -1668,6 +1670,7 @@ const itemDetail = {
   stockValue: 'Value of the stock',
   spoolIds: 'Spool identification',
   fromMaterial: 'from the material',
+  inPrinter: 'In the printer',
   copy: (label: string) => `Copy ${label}`,
   copied: 'Copied.',
   copyFailed: 'Copying did not work – please select it by hand.',
