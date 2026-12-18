@@ -7,7 +7,10 @@ import {
 } from '../../../src/client/api/bridge';
 import {
   energyText,
+  freshPlugForNav,
+  kwhText,
   lastKnownText,
+  PLUG_NAV_FRESH_MS,
   plugAvailability,
   plugErrorCode,
   plugOffRefusalText,
@@ -178,7 +181,7 @@ describe('plugView', () => {
     expect(view.stateText).toBe('an');
     expect(view.light.tone).toBe('ok');
     expect(view.power).toBe('13,2\u00a0W');
-    expect(view.today).toBe('0,48\u00a0kWh');
+    expect(view.today).toBe('0,483\u00a0kWh');
     expect(view.facts.map((f) => f.value)).toEqual(['230\u00a0V', '0,19\u00a0A', '49\u00a0Hz']);
     expect(view.offlineText).toBeNull();
     expect(view.staleText).toBeNull();
@@ -320,13 +323,13 @@ describe('printerPoweredOff', () => {
 
 describe('the printer off after a power cut mid-print', () => {
   const LAST_REPORT = '2026-12-18T21:25:00.000Z';
-  /** What the bridge still says: printing, out of reach since the power went. */
+  /** What the bridge keeps: the last job with the state `unknown`, out of reach since the power went. */
   const CUT: PrinterSnapshot = {
     schema_version: 1,
     generated_at: '2026-12-18T21:40:00.000Z',
     source: 'printer',
     connection: { reachable: false, since: LAST_REPORT, last_report_at: LAST_REPORT },
-    state: 'printing',
+    state: 'unknown',
     job: {
       name: 'bracket',
       plate: 1,
@@ -346,11 +349,13 @@ describe('the printer off after a power cut mid-print', () => {
   };
 
   it('says what the bridge saw last, plainly as such', () => {
-    expect(lastKnownText(CUT, DE, 'de')).toBe(
-      `Letzter Stand ${formatClock(LAST_REPORT)}: druckt · bracket · 82 %`,
+    const time = formatClock(LAST_REPORT);
+    expect(lastKnownText(CUT, DE, 'de')).toBe(`Zuletzt: bracket · 82 %, ${time}`);
+    // A snapshot that still has a state names it.
+    expect(lastKnownText({ ...CUT, state: 'printing' }, EN, 'en')).toBe(
+      `Last seen: printing · bracket · 82%, ${time}`,
     );
-    const idle = { ...CUT, state: 'idle' as const, job: null };
-    expect(lastKnownText(idle, EN, 'en')).toBe(`Last known at ${formatClock(LAST_REPORT)}: idle`);
+    expect(lastKnownText({ ...CUT, job: null }, DE, 'de')).toBe(`Zuletzt gesehen ${time}`);
     const never = {
       ...CUT,
       state: 'unknown' as const,
@@ -372,11 +377,25 @@ describe('the printer off after a power cut mid-print', () => {
   });
 });
 
+describe('freshPlugForNav', () => {
+  it('takes a cached plug answer of the last minute only', () => {
+    expect(freshPlugForNav(OFF, 1_000, 1_000 + PLUG_NAV_FRESH_MS)).toBe(OFF);
+    expect(freshPlugForNav(OFF, 1_000, 1_001 + PLUG_NAV_FRESH_MS)).toBeUndefined();
+    expect(freshPlugForNav(undefined, 1_000, 1_000)).toBeUndefined();
+  });
+});
+
 describe('plugPollInterval', () => {
   it('asks as often as the plug reports, slowly besides the live connection, never in a hidden tab', () => {
     expect(plugPollInterval({ visible: true, live: false, error: null })).toBe(PLUG_POLL_MS.visible);
     expect(plugPollInterval({ visible: true, live: true, error: null })).toBe(PLUG_POLL_MS.live);
     expect(plugPollInterval({ visible: false, live: false, error: null })).toBe(false);
+  });
+  it('stops for a bridge without a plug', () => {
+    expect(plugPollInterval({ visible: true, live: false, error: null, configured: false })).toBe(false);
+    expect(plugPollInterval({ visible: true, live: true, error: null, configured: true })).toBe(
+      PLUG_POLL_MS.live,
+    );
   });
   it('stops for an older bridge without the plug API and a refused token, retries other failures', () => {
     expect(plugPollInterval({ visible: true, live: false, error: new BridgeError('http', 'x', 404) })).toBe(
@@ -393,9 +412,13 @@ describe('plugPollInterval', () => {
 
 describe('energyText', () => {
   it('shows a print’s energy in kWh, with the bridge’s cost when it has a price', () => {
-    expect(energyText(523, 0.16, DE, 'de')).toBe(`0,52\u00a0kWh · ${formatEuro(0.16, 'de')}`);
+    expect(energyText(523, 0.16, DE, 'de')).toBe(`0,523\u00a0kWh · ${formatEuro(0.16, 'de')}`);
     expect(energyText(1234.5, null, EN, 'en')).toBe('1.23\u00a0kWh');
     expect(energyText(0, null, EN, 'en')).toBe('0\u00a0kWh');
+    // A short print and a small counter keep their Wh: three decimals below 1 kWh.
+    expect(energyText(4, null, DE, 'de')).toBe('0,004\u00a0kWh');
+    expect(kwhText(0.003, 'de')).toBe('0,003');
+    expect(kwhText(12.3456, 'en')).toBe('12.35');
     expect(energyText(null, 0.2, EN, 'en')).toBeNull();
   });
 });

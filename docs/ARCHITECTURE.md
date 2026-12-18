@@ -446,9 +446,11 @@ they need it. Read the section of the area you change; keep it current in the sa
   connection and state, the job (progress, layers, time left, an estimated finish from `generated_at` plus the
   remaining minutes), nozzle / bed / chamber, the AMS slots as spools in their colour (slot names A1 … as on the
   printer, the colour also as text, remaining amount, the active slot), the external spool, the plate
-  (clear / occupied / unknown, since when, type), firmware, USB stick and door when known, and the camera. Layout of
-  the design “Konsole”: two columns on the desktop, one on the phone with the camera on top at the full width (last,
-  as one line, when the bridge has none). **Camera (AP-15, `camera-in-app-printer-view`):**
+  (clear / occupied / unknown, since when, type), firmware, USB stick and door when known, and the camera. Layout
+  in the owner's order (2026-12-18), the same on both layouts: the camera on top (centred, at most 960 px wide on the
+  desktop, the full width on the phone; without a camera a compact box of one height in its place), below it one
+  status block with all controls (on the desktop the job left, temperatures and controls right), then the AMS and the
+  details (two columns on the desktop), and last the smart plug. **Camera (AP-15, `camera-in-app-printer-view`):**
   `components/printer/PrinterCamera.tsx` plays the printer's camera through the bridge's camera relay, 1080p as the
   camera sends it (no transcoding; the phone layout's 720p stream follows `camera-phone-stream-720p`). The player is
   go2rtc's own `video-rtc.js`, the same unchanged file of go2rtc 1.10.0 as the bridge's device page (MIT; go2rtc has
@@ -560,29 +562,35 @@ they need it. Read the section of the area you change; keep it current in the sa
   (`{ state: "on" | "off" }`, time limit 15 s: the bridge waits up to 5 s for the plug to follow and answers 200,
   else 202 with the switch published), admin token; the live connection writes every `plug` message into the same
   query (`['bridge', 'plug', revision]`, `useBridgePlug`), polled besides every 10 s (the plug reports that often),
-  every 60 s while live, not in a hidden tab, not at all after a 404 (a bridge before the plug) or a refused token.
+  every 60 s while live, not in a hidden tab, not at all after a 404 (a bridge before the plug), a refused token or
+  an answer `configured: false`.
   `BridgePlugStatusSchema` in `src/shared/bridge.ts` mirrors `PlugStatus` of the bridge (`src/shared/plug.ts`) by
   hand, the client guard `isBridgePlugStatus` agrees with it (`bridge-plug.test.ts`); the fixed values are in
   `src/shared/printer.ts` (`BRIDGE_PLUG_*`). `components/printer/PlugCard.tsx` (texts and rules in
   `client/lib/plug.ts`, DOM-free) is the last card of the view (a plug state that comes after the snapshot moves
   nothing), only on a bridge with a plug (`configured`): the state word (`[an]`, `[aus]`, `[schaltet aus]` while a
   switch is `pending`, `[offline]`), the power now and today's kWh as tiles, voltage, current and frequency in one
-  line, values older than the bridge trusts (`state_stale` 60 s, `energy_stale` 5 min) greyed with their time, the
-  automatic off while it is due, and “plug offline” with why: no broker connection, the MQTT bridge offline, or it
-  does not reach the plug. “Switch on” takes one confirmation; “Switch off” the double one of the plate (a sheet
-  with a warning, a check to tick, then the danger button: the admin may be far from the printer). Both are
-  disabled while a switch is pending or the plug cannot be switched (`switch.unavailable`), off also while the
-  bridge would refuse it (`switch.off_refused`: a queue job active, printing, hot, or out of sight with a printer's
-  power or no fresh power value) – the reason stands under the buttons before anybody tries; a refusal that comes
-  anyway (409 `conflict`, 503 `unavailable`, the plug's code in `details[0].path`, `plug.off_hot`) shows the
-  bridge's own text of the reason (`details[0].message`; the 409's message is only the general “not now”), in the
-  sheet for off, as a toast for on. With the printer out of reach and a fresh report of an off plug
-  (`printerPoweredOff`; a printer that still reports is never “off”) the printer is off, not away: the page's notice
-  says so instead of “not reachable”, the camera's frame (same size, nothing moves) shows “Printer off” with
-  “Switch on”, and the job card claims no running print – after a power cut mid-print the snapshot still says
-  “printing” – but shows `[aus]` and only what the bridge saw last (`lastKnownText`: “Letzter Stand 22:25: druckt ·
-  bracket · 82 %”), without figures, bar or controls. The navigation entry then shows a quiet “off” instead of the
-  alarm of a printer out of reach (`navPrinter`, the plug read from the query cache without polling of its own). **Print queue & plate clearance (AP-26, `plate-type-in-app`):** a second tab
+  line, kWh with three decimals below 1 kWh (`kwhText`; the plug sends three), values older than the bridge trusts
+  (`state_stale` 60 s, `energy_stale` 5 min) greyed with their time, the automatic off while it is due, and “plug
+  offline” with why: no broker connection, the MQTT bridge offline, or it does not reach the plug. Switching on and
+  off is a **hold of 2 s** (the owner's rule, as the panel's plate hold; `components/HoldButton.tsx`, the timing in
+  `client/lib/hold.ts`, DOM-free and tested): a fill runs over the button while the finger, the mouse or Space/Enter
+  is held, letting go early (or moving more than 16 px off) runs it back, and the action fires once when it is full;
+  only a press that starts on the button holds, the press that completed a hold must lift before another starts, a
+  hold in progress ends when the button is disabled or its action changes, and “2 s halten” is on the button and in
+  its accessible name. No dialog. Both are disabled while a switch is pending or the plug cannot be switched
+  (`switch.unavailable`), off also while the bridge would refuse it (`switch.off_refused`: a queue job active,
+  printing, hot, or out of sight with a printer's power or no fresh power value) – the reason stands under the
+  switch before anybody tries; a refusal that comes anyway (409 `conflict`, 503 `unavailable`, the plug's code in
+  `details[0].path` – read only by `plugErrorCode` –, `plug.off_hot`) shows the bridge's own text of the reason
+  (`details[0].message`; the 409's message is only the general “not now”) as a toast. With the printer out of reach
+  and a fresh report of an off plug (`printerPoweredOff`; a printer that still reports is never “off”) the printer
+  is off, not away: the page's notice says so instead of “not reachable”, the camera's place (the frame with a
+  camera, the compact box without one: nothing moves) shows “Printer off” with the hold to switch on, and the job
+  card shows `[aus]` and only what the bridge saw last – out of reach it keeps the last job (name, progress) with
+  the state `unknown` (`lastKnownText`: “Zuletzt: bracket · 82 %, 22:25”) –, without figures, bar or controls. The
+  navigation entry then shows a quiet “off” instead of the alarm of a printer out of reach (`navPrinter`; the plug
+  read from the query cache without polling of its own, only an answer of the last 60 s, `freshPlugForNav`). **Print queue & plate clearance (AP-26, `plate-type-in-app`):** a second tab
   “Print queue” (`/admin/printer?tab=queue`, `components/printer/BridgeQueueView.tsx`, `BridgePlateCard.tsx`,
   `BridgeJobCard.tsx`, `BridgeThumbnail.tsx`; pure helpers in `client/lib/bridgeQueue.ts`) shows the bridge's
   machine queue (`GET /api/queue`, polled every 3 s while visible by `useBridgeQueue`, stopped when hidden,
@@ -1014,7 +1022,7 @@ src/client/             main.tsx, App.tsx (routes), index.css (Tailwind componen
                         offlineAdmin, swAlive, requestProgress (the live progress of a request: states,
                         freshness, polling), bridge (settings of the bridge), printer (texts and polling of the
                         printer view), printerCamera (the camera's connection), slots (the spools in the AMS
-                        slots), plug (the smart plug), inventory/: search, itemForm,
+                        slots), plug (the smart plug), hold (hold to act), inventory/: search, itemForm,
                         categoryForm, categoryName, attributes, locations, scan, labels, labelContent,
                         routes, importPreview, photo, slotBadges + useSpoolSlots (the slot of a spool),
                         usage (the texts of a booking, the spools to offer),

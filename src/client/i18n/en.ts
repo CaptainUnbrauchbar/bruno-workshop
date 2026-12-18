@@ -939,6 +939,7 @@ const plug = {
   energyStale: 'not current',
   autoOff: (time: string) => `Switches off by itself at ${time}`,
   simulated: 'simulated',
+  holdHint: 'hold for 2 s',
   switchOn: 'Switch on',
   switchOff: 'Switch off',
   switchingOn: 'Switching on …',
@@ -958,21 +959,13 @@ const plug = {
     unavailable: 'The plug or the MQTT bridge that controls it is offline.',
   },
   unavailableOther: 'The plug cannot be switched now.',
-  onTitle: 'Switch the printer on',
-  onText: 'The plug switches the printer on. It needs about a minute to start before the bridge sees it.',
-  onSubmit: 'Switch on',
-  offTitle: 'Switch the printer off',
-  offWarning:
-    'The plug cuts the printer’s power. A print that runs then is lost. Do it only when the printer is idle and cool.',
-  offCheck: 'The printer is idle and may be switched off',
-  offSubmit: 'Switch off',
   switchedOn: 'The plug is on. The printer starts.',
   switchedOff: 'The plug is off.',
   switchPublished: 'Switch sent. The plug has not reported it yet.',
   printerOff: 'The printer is off: its plug is switched off. These are the last values the bridge knows.',
   printerOffShort: 'Printer: off',
-  lastKnown: (time: string | null, facts: string) =>
-    `Last known${time ? ` at ${time}` : ''}${facts ? `: ${facts}` : ''}`,
+  lastKnown: (facts: string, time: string | null) =>
+    facts ? `Last seen: ${facts}${time ? `, ${time}` : ''}` : `Last seen${time ? ` at ${time}` : ''}`,
   printerOffTitle: 'Printer off',
   printerOffHint: 'Switch it on with its plug. It starts in about a minute.',
 };

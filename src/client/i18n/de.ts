@@ -922,6 +922,7 @@ const plug = {
   energyStale: 'nicht aktuell',
   autoOff: (time: string) => `Schaltet um ${time} von selbst aus`,
   simulated: 'simuliert',
+  holdHint: '2 s halten',
   switchOn: 'Einschalten',
   switchOff: 'Ausschalten',
   switchingOn: 'Schalte ein …',
@@ -942,22 +943,14 @@ const plug = {
     unavailable: 'Die Steckdose oder die MQTT-Bridge, die sie steuert, ist offline.',
   },
   unavailableOther: 'Die Steckdose lässt sich gerade nicht schalten.',
-  onTitle: 'Drucker einschalten',
-  onText: 'Die Steckdose schaltet den Drucker ein. Er braucht etwa eine Minute, bis die Bridge ihn sieht.',
-  onSubmit: 'Einschalten',
-  offTitle: 'Drucker ausschalten',
-  offWarning:
-    'Die Steckdose nimmt dem Drucker den Strom. Ein laufender Druck geht dann verloren. Nur wenn der Drucker frei und abgekühlt ist.',
-  offCheck: 'Der Drucker ist frei und darf ausgeschaltet werden',
-  offSubmit: 'Ausschalten',
   switchedOn: 'Die Steckdose ist an. Der Drucker startet.',
   switchedOff: 'Die Steckdose ist aus.',
   switchPublished: 'Schaltbefehl gesendet. Die Steckdose hat ihn noch nicht gemeldet.',
   printerOff:
     'Der Drucker ist aus: Seine Steckdose ist ausgeschaltet. Das sind die letzten Werte, die die Bridge kennt.',
   printerOffShort: 'Drucker: aus',
-  lastKnown: (time: string | null, facts: string) =>
-    `Letzter Stand${time ? ` ${time}` : ''}${facts ? `: ${facts}` : ''}`,
+  lastKnown: (facts: string, time: string | null) =>
+    facts ? `Zuletzt: ${facts}${time ? `, ${time}` : ''}` : `Zuletzt gesehen${time ? ` ${time}` : ''}`,
   printerOffTitle: 'Drucker aus',
   printerOffHint: 'Schalte ihn über die Steckdose ein. Er startet in etwa einer Minute.',
 } satisfies UiMessages['plug'];

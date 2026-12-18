@@ -5,8 +5,9 @@
 // player, loaded only when the bridge has a camera, is ./cameraPlayer.ts.
 //
 // The frame (docs/DESIGN.md, “Camera frame”): 16:9 on a dark ground in both modes, the state at the top left on an
-// opaque dark chip – `[live]` in light red – and full screen at the bottom right. In the printer view it is a card
-// on the desktop and the full width on top on the phone; without a camera it is one line in a card at the end. In
+// opaque dark chip – `[live]` in light red – and full screen at the bottom right. In the printer view it is on top:
+// a card centred at most 960 px wide on the desktop, the full width on the phone; without a camera a compact box in
+// its place (the printer-off state uses the same place). In
 // the plate confirmation it is the frame alone: the sheet shows it only when the bridge has said before the sheet
 // opened that it has a camera (`usePrinterCameraAvailable`), so that nothing under the finger moves afterwards.
 
@@ -30,10 +31,16 @@ import {
 
 const INITIAL: CameraState = { phase: 'checking', retryAt: null };
 
+/** The camera's place on the desktop: on top, centred, at most 960 px wide (16:9). */
+export const CAMERA_PLACE = 'lg:mx-auto lg:w-full lg:max-w-[960px]';
+/** The camera's place when the bridge has no camera: a compact box of one height whatever it holds (the printer-off
+ * state uses the same box). */
+export const COMPACT_PLACE = 'min-h-40 lg:min-h-30';
+
 /**
  * Whether the bridge offers a camera (`GET /api/camera`), kept for a few minutes: `undefined` while unknown, after an
  * error or for a bridge from before the camera. For a place that must know before it lays itself out (the plate
- * confirmation sheet).
+ * confirmation sheet, the printer-off state).
  */
 export function usePrinterCameraAvailable(
   settings: BridgeSettings | null,
@@ -154,15 +161,16 @@ export function PrinterCamera({ settings, revision, variant = 'view' }: PrinterC
   // The sheet keeps its frame (with the line) once it has one: nothing in it moves.
   if (phase === 'off' && variant === 'view') {
     return (
-      <div className="order-4 lg:order-none">
-        <section className="card flex flex-col gap-2 p-4" aria-labelledby={headingId}>
-          <h2 id={headingId} className="section-title">
-            {t.printer.camera}
-          </h2>
-          <p className="muted px-1 text-sm">{c.title.off}</p>
-          <p className="muted px-1 text-xs">{c.hint.off}</p>
-        </section>
-      </div>
+      <section
+        className={cn('card flex flex-col justify-center gap-1 p-4 lg:px-5', COMPACT_PLACE, CAMERA_PLACE)}
+        aria-labelledby={headingId}
+      >
+        <h2 id={headingId} className="m-0 text-[15px] font-semibold">
+          {t.printer.camera}
+        </h2>
+        <p className="muted m-0 text-sm">{c.title.off}</p>
+        <p className="muted m-0 text-xs">{c.hint.off}</p>
+      </section>
     );
   }
 
@@ -228,7 +236,7 @@ export function PrinterCamera({ settings, revision, variant = 'view' }: PrinterC
 
   if (variant === 'sheet') return frame;
   return (
-    <div className="order-0 lg:order-none">
+    <div className={CAMERA_PLACE}>
       <section
         className="-mx-4 lg:mx-0 lg:flex lg:flex-col lg:gap-3 lg:rounded-card lg:bg-surface lg:p-4 lg:inset-ring lg:inset-ring-line"
         aria-labelledby={headingId}

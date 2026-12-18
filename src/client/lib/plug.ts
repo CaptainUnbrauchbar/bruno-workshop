@@ -6,7 +6,7 @@
 import type { BridgePlugStatus, PrinterSnapshot } from '../../shared/bridge';
 import { formatEuro } from '../../shared/filaments';
 import { formatClock } from '../../shared/format';
-import { formatNumber, type Language } from '../../shared/i18n/core';
+import { formatNumber, LOCALES, type Language } from '../../shared/i18n/core';
 import {
   BRIDGE_PLUG_OFF_REFUSALS,
   BRIDGE_PLUG_UNAVAILABLE_REASONS,
@@ -16,7 +16,7 @@ import {
 import { BridgeError } from '../api/bridge';
 import type { Messages } from '../i18n';
 import { bridgeActionErrorMessage } from './bridgeQueue';
-import { isWorking, type Light } from './printer';
+import type { Light } from './printer';
 
 const isOffRefusal = (code: string): code is BridgePlugOffRefusal =>
   (BRIDGE_PLUG_OFF_REFUSALS as readonly string[]).includes(code);
@@ -65,7 +65,21 @@ export interface PlugView {
   autoOffText: string | null;
 }
 
-const kwhText = (kwh: number, lang: Language) => formatNumber(Math.round(kwh * 100) / 100, lang);
+const kwhFormats = new Map<string, Intl.NumberFormat>();
+/**
+ * "0,483", "1,25": three decimals below 1 kWh (the plug sends three; a short print uses a few Wh), two above. Not
+ * `formatNumber`, which stops at two.
+ */
+export function kwhText(kwh: number, lang: Language): string {
+  const digits = Math.abs(kwh) < 1 ? 3 : 2;
+  const key = `${lang}:${digits}`;
+  let format = kwhFormats.get(key);
+  if (!format) {
+    format = new Intl.NumberFormat(LOCALES[lang], { maximumFractionDigits: digits });
+    kwhFormats.set(key, format);
+  }
+  return format.format(kwh);
+}
 
 /** "13,2 W". */
 export function wattText(watts: number, t: Messages, lang: Language): string {
@@ -222,9 +236,10 @@ export function printerPoweredOff(plug: BridgePlugStatus | undefined, printerRea
 }
 
 /**
- * What the printer did when the bridge last saw it, for the printer view while it is off (after a power cut
- * mid-print the snapshot still says "printing"): "Letzter Stand 22:25: druckt · bracket · 82 %". `null` when
- * nothing is known.
+ * What the bridge saw last, for the printer view while the printer is off: "Zuletzt: bracket · 82 %, 22:25". Out of
+ * reach the bridge keeps the last job (name, progress) with the state `unknown` (bridge
+ * src/services/printer/state.ts), so the line names the job and its progress, and the state only when the snapshot
+ * still has one. `null` when nothing is known.
  */
 export function lastKnownText(snapshot: PrinterSnapshot, t: Messages, lang: Language): string | null {
   const { state, job, connection } = snapshot;
@@ -233,11 +248,26 @@ export function lastKnownText(snapshot: PrinterSnapshot, t: Messages, lang: Lang
   const facts = [
     // The state as the design writes states: one lowercase word.
     state === 'unknown' ? null : t.printer.state[state].toLocaleLowerCase(lang),
-    job?.name ?? null,
-    job && isWorking(state) && progress !== null ? t.printer.percent(formatNumber(progress, lang)) : null,
+    job ? (job.name ?? t.printer.jobUnnamed) : null,
+    job && progress !== null ? t.printer.percent(formatNumber(progress, lang)) : null,
   ].filter((fact): fact is string => fact !== null);
   if (time === null && facts.length === 0) return null;
-  return t.plug.lastKnown(time === null ? null : formatClock(time), facts.join(' · '));
+  return t.plug.lastKnown(facts.join(' · '), time === null ? null : formatClock(time));
+}
+
+/**
+ * How old a cached plug answer may be for the navigation's "off" (it reads the printer view's query without polling
+ * of its own; after leaving the page the answer ages).
+ */
+export const PLUG_NAV_FRESH_MS = 60_000;
+
+/** The cached plug answer if it is fresh enough for the navigation's "off", else `undefined`. */
+export function freshPlugForNav(
+  plug: BridgePlugStatus | undefined,
+  updatedAtMs: number,
+  nowMs: number,
+): BridgePlugStatus | undefined {
+  return plug !== undefined && nowMs - updatedAtMs <= PLUG_NAV_FRESH_MS ? plug : undefined;
 }
 
 // --- How often the app asks ------------------------------------------------------------------------------------
@@ -250,17 +280,23 @@ export const PLUG_POLL_MS = {
   error: 30_000,
 } as const;
 
-/** `false`: not at all – a hidden tab, an older bridge without the plug API (404), a token it refuses. */
+/**
+ * `false`: not at all – a hidden tab, a bridge without a plug (`configured: false`), an older bridge without the
+ * plug API (404), a token it refuses.
+ */
 export function plugPollInterval({
   visible,
   live,
   error,
+  configured,
 }: {
   visible: boolean;
   live: boolean;
   error: unknown;
+  /** From the last answer; `undefined` before the first. */
+  configured?: boolean;
 }): number | false {
-  if (!visible) return false;
+  if (!visible || configured === false) return false;
   if (error) {
     if (
       error instanceof BridgeError &&
@@ -289,6 +325,6 @@ export function energyText(
   lang: Language,
 ): string | null {
   if (wh === null) return null;
-  const kwh = t.plug.kwh(formatNumber(Math.round(wh / 10) / 100, lang));
+  const kwh = t.plug.kwh(kwhText(wh / 1000, lang));
   return costEur === null ? kwh : `${kwh} · ${formatEuro(costEur, lang)}`;
 }

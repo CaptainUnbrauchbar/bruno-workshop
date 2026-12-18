@@ -29,7 +29,7 @@ import type {
 } from '../../shared/printer';
 import { useT } from '../i18n';
 import { bridgeActionErrorMessage, queuePollInterval, releaseRefusal, withJob } from '../lib/bridgeQueue';
-import { plugPollInterval, printerPoweredOff } from '../lib/plug';
+import { freshPlugForNav, plugPollInterval, printerPoweredOff } from '../lib/plug';
 import { startPrinterLive, type LiveState } from '../lib/printerLive';
 import { printerPollInterval, PRINTER_POLL_MS, statusFromPrinter, type PollPolicy } from '../lib/printer';
 import type { PrinterCommand } from '../lib/printerControls';
@@ -233,11 +233,14 @@ export function usePrinterNav(): {
   const health = useBridgeHealth(settings, revision);
   const printer = useBridgePrinter(settings, revision, PRINTER_NAV_POLL);
   const queryClient = useQueryClient();
-  // Read from the cache without an observer: the entry does not poll the plug. An old answer cannot mislead: "off"
-  // counts only while the printer is out of reach.
+  // Read from the cache without an observer: the entry does not poll the plug. "Off" counts only while the printer
+  // is out of reach, and only from an answer of the last minute (after leaving the printer view it ages).
   const plug = useSyncExternalStore(
     useCallback((listener: () => void) => queryClient.getQueryCache().subscribe(listener), [queryClient]),
-    () => queryClient.getQueryData<BridgePlugStatus>(bridgeKeys.plug(revision)),
+    () => {
+      const query = queryClient.getQueryState<BridgePlugStatus>(bridgeKeys.plug(revision));
+      return freshPlugForNav(query?.data, query?.dataUpdatedAt ?? 0, Date.now());
+    },
     () => undefined,
   );
   const configured = settings !== null;
@@ -646,7 +649,8 @@ export function useBridgePlug(settings: BridgeSettings | null, revision: number)
       return bridgeApi.plug(settings, { signal });
     },
     enabled: settings !== null,
-    refetchInterval: (query) => plugPollInterval({ visible, live, error: query.state.error }),
+    refetchInterval: (query) =>
+      plugPollInterval({ visible, live, error: query.state.error, configured: query.state.data?.configured }),
     refetchIntervalInBackground: false,
     staleTime: 2_000,
     retry: false,
