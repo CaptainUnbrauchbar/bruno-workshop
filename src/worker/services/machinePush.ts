@@ -29,7 +29,7 @@ import {
   statusPushEvent,
   twinJobEvent,
 } from '../../shared/pushEvents';
-import type { StatusPush } from './bridge/common';
+import { noticeTimeLeftMs, type StatusPush } from './bridge/common';
 import type { IdentifiedEvent } from './bridge/events';
 import { notifyStatus, notifyUsers, shorten, type PushContext, type PushMessage } from './push';
 import { adminsWithPushOn, withPushOn } from './pushPreferences';
@@ -40,11 +40,15 @@ export const PRINTER_PATH = '/admin/printer';
 const isNoticeType = (type: string): type is NoticeType => (NOTICE_TYPES as readonly string[]).includes(type);
 const isJobEventType = (type: string): type is JobEventType => type.startsWith('job_');
 
-/** The events of a call that the intake took for the first time as notices, and that are not past their time. */
+/**
+ * The events of a call that the intake took for the first time as notices, and that are not past their time – by
+ * the app's clock: `clockOffsetMs` is the call's `bridgeClockOffset`.
+ */
 export function freshNotices(
   events: readonly IdentifiedEvent[],
   results: readonly BridgeEventResult[],
   now: Date,
+  clockOffsetMs = 0,
 ): BridgeNotice[] {
   const byId = new Map(events.map((event) => [event.id.toLowerCase(), event]));
   return results.flatMap((result) => {
@@ -54,7 +58,7 @@ export function freshNotices(
     const parsed = TypedBridgeEventSchema.safeParse({ ...raw, id: result.id });
     if (!parsed.success) return [];
     const notice = parsed.data as BridgeNotice;
-    return Date.parse(notice.expires_at) > now.getTime() ? [notice] : [];
+    return noticeTimeLeftMs(notice.expires_at, now, clockOffsetMs) > 0 ? [notice] : [];
   });
 }
 
@@ -224,7 +228,7 @@ async function noticePush(
   const admins = (await adminsWithPushOn(ctx.db, NOTICE_PUSH_EVENT[notice.type])).filter((id) => id !== told);
   if (admins.length === 0) return;
   const subject = { requestTitle: await requestTitle(ctx.db, notice) };
-  const ttl = (Date.parse(notice.expires_at) - now.getTime()) / 1000;
+  const ttl = noticeTimeLeftMs(notice.expires_at, now, clockOffsetMs) / 1000;
   if (ttl <= 0) return;
   await notifyUsers(ctx, admins, (m, lang) => noticeMessage(notice, subject, m, lang), { ttl });
 }
@@ -255,7 +259,8 @@ async function statusPush(
  * Everything a call to POST /api/bridge/events sends (after the answer, in the background). A status set by a job
  * event that arrived more than an hour after it happened sends nothing (`late`, `lateBy` in shared/pushEvents.ts):
  * the outbox of a bridge that was offline delivers yesterday's prints, which nobody wants to hear about now. The
- * notices are judged by their own `expires_at`. `clockOffsetMs`: how far the bridge's clock is behind the app's.
+ * notices are judged by their own `expires_at`, by the app's clock. `clockOffsetMs`: how far the bridge's clock is
+ * behind the app's.
  */
 export async function notifyBridgeEvents(
   ctx: PushContext,
@@ -265,7 +270,7 @@ export async function notifyBridgeEvents(
   clockOffsetMs = 0,
 ): Promise<void> {
   const causes = statusCauses(events, outcome.results);
-  const notices = freshNotices(events, outcome.results, now);
+  const notices = freshNotices(events, outcome.results, now, clockOffsetMs);
   const noticeIds = notices.map((notice) => notice.id.toLowerCase());
   const eventIds = events.map((event) => event.id.toLowerCase());
   await Promise.all([

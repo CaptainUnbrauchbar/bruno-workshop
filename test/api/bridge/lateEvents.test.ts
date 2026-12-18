@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { decryptPush, pushService, subscribe } from '../pushHelpers';
 import {
   appClockAt,
+  asBridge,
   bridgeToken,
   history,
   jobEvent,
@@ -16,6 +17,7 @@ import {
   sendEvents,
   uuid,
 } from './helpers';
+import type { BridgeEventResult } from '../../../src/shared/bridgeChannel';
 
 const LEA = 2;
 const MAX = 3;
@@ -155,5 +157,71 @@ describe('the notices are judged by their own time to live', () => {
     expect(await decryptPush(calls[0]?.body ?? new Uint8Array())).toMatchObject({
       title: 'Print finished – clear the plate',
     });
+  });
+});
+
+describe('late by the app’s clock: the bridge says how far its own is off', () => {
+  /** A call with the bridge's clock in `X-Bridge-Time` (`undefined`: no header). */
+  async function sendWithClock(token: string, events: unknown[], bridgeTime: string | undefined) {
+    const res = await asBridge(token, '/api/bridge/events', {
+      method: 'POST',
+      body: { events },
+      headers: bridgeTime === undefined ? {} : { 'X-Bridge-Time': bridgeTime },
+    });
+    expect(res.status).toBe(200);
+    return ((await res.json()) as { results: BridgeEventResult[] }).results;
+  }
+  /** The clock of a bridge `minutes` behind the app, right now (by the app's faked clock). */
+  const bridgeClock = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+
+  it('a bridge two hours behind: an event 30 minutes old by the app’s clock still pushes', async () => {
+    const calls = await friendsSubscribed();
+    const token = await bridgeToken();
+    // App minute 150; the print started at app minute 120, the bridge (two hours behind) wrote minute 0.
+    appClockAt(150);
+    await sendWithClock(token, [jobEvent('job_started', LEA)], bridgeClock(120));
+    expect(calls.map((c) => c.url)).toEqual(['https://push.test/lea']);
+    expect(await statusLines(LEA)).toContainEqual(['printing', null]);
+  });
+
+  it('without the header, or with one more than 25 hours off, the same event is 150 minutes late', async () => {
+    const calls = await friendsSubscribed();
+    const token = await bridgeToken();
+    appClockAt(150);
+    await sendWithClock(token, [jobEvent('job_started', LEA)], undefined);
+    await sendWithClock(token, [jobEvent('job_started', MAX, undefined, 51)], bridgeClock(25 * 60 + 30));
+    expect(calls).toHaveLength(0);
+    for (const id of [LEA, MAX]) {
+      expect(await statusLines(id)).toContainEqual([
+        'printing',
+        'The printer reported this only 3 hours later, so no notification went out.',
+      ]);
+    }
+  });
+
+  it('a notice of a bridge two hours behind is judged by the app’s clock, not answered expired', async () => {
+    const calls = pushService();
+    const token = await bridgeToken();
+    await subscribe(await loginAs('admin'), 'https://push.test/admin');
+    appClockAt(150);
+    // Paused at app minute 140; the bridge wrote minute 20 and gave it an hour – minute 80 by its clock.
+    const paused = (expires: string) => ({
+      id: uuid(),
+      type: 'print_paused',
+      occurred_at: minutesLater(20),
+      expires_at: expires,
+      job: null,
+      data: { cause: 'filament_runout' },
+    });
+    const [kept] = await sendWithClock(token, [paused(minutesLater(80))], bridgeClock(120));
+    expect(kept?.result).toBe('recorded');
+    expect(calls.map((c) => c.url)).toEqual(['https://push.test/admin']);
+    // Past its time by the app's clock as well (minute 25 by the bridge's is minute 145 by the app's): expired.
+    const [gone] = await sendWithClock(token, [paused(minutesLater(25))], bridgeClock(120));
+    expect(gone?.result).toBe('expired');
+    // Without the header the first one would have been expired: its time is the bridge's own.
+    const [raw] = await sendWithClock(token, [paused(minutesLater(80))], undefined);
+    expect(raw?.result).toBe('expired');
+    expect(calls).toHaveLength(1);
   });
 });
