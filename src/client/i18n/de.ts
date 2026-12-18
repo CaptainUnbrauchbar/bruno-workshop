@@ -922,7 +922,7 @@ const plug = {
   switchingOff: 'Schalte aus …',
   pending: 'Die Steckdose hat das letzte Schalten noch nicht gemeldet.',
   offWarning: {
-    off_job_active: 'Ein Job der Warteschlange wird gesendet, gestartet oder gedruckt.',
+    off_job_active: 'Ein Auftrag der Warteschlange wird gerade gesendet, gestartet oder gedruckt.',
     off_printing: 'Der Drucker druckt: Ausschalten bricht den Druck ab.',
     off_hot: 'Düse oder Bett sind noch heiß.',
     off_power_high: 'Der Drucker ist außer Sicht und die Steckdose zieht die Leistung eines Drucks.',
