@@ -6,9 +6,9 @@ its HTTP API you act on behalf of the person your API token belongs to:
 - **Every token:** submit print jobs, attach files, follow their status and exchange messages with the admin.
   The admin prints the jobs and marks them as done.
 - **Token of an admin:** in addition the **workshop inventory** behind the app – small parts (screws, nuts,
-  magnets, bearings …), mechanical parts and 3D printing filament: search items, change stock, weigh filament
-  spools, create items and locations and move things around.
-- **Token of a person allowed to read the inventory:** look up parts and/or filament spools, read-only (see
+  magnets, bearings …), mechanical parts, 3D printing filament and tools (multimeters, wrenches, power tools …):
+  search items, change stock, weigh filament spools, create items and locations and move things around.
+- **Token of a person allowed to read the inventory:** look up parts, filament spools and/or tools, read-only (see
   “Reading the inventory”).
 
 ## Access
@@ -45,7 +45,7 @@ curl -s -H "$AUTH" $BASE/api/auth/me
 - `user.role` tells what you may do: `user` = the jobs of this person only. `admin` = also everything under
   `/api/admin/…`, including the inventory. With the token of a `user` those paths answer `403 forbidden`; that is
   not an error to retry.
-- `user.permissions` adds to the role of a `user`: `inventory.part` / `inventory.filament` = may read the items
+- `user.permissions` adds to the role of a `user`: `inventory.part` / `inventory.filament` / `inventory.tool` = may read the items
   of that kind under `/api/inventory/…` (read-only). `api_tokens` only says that the person may create tokens.
   If the admin takes that permission away, your token is deleted and answers 401.
 
@@ -85,8 +85,8 @@ For the inventory (admin tokens):
     content of a file. Use it only when the person explicitly asks to restore a backup.
 11. **Write in the language of the data.** Names, notes and categories stay as the person entered them; look at
     existing items and write new ones the same way (in a German inventory numbers in names with a comma,
-    `1,75 mm`). The built-in category is always called `Sonstiges` in the API, even though the app shows it as
-    “Other” in English. Attribute keys: lower case, no umlauts, snake_case, the unit as a suffix (`laenge_mm`,
+    `1,75 mm`). The built-in fallback categories are always called `Sonstiges` (parts) and `Werkzeug` (tools) in the
+    API, even though the app shows them as “Other” and “Tools” in English. Attribute keys: lower case, no umlauts, snake_case, the unit as a suffix (`laenge_mm`,
     `kraft_kg`, `temp_duese`).
 12. **Temperatures are ranges.** `temp_duese` (nozzle) and `temp_bett` (bed) of a filament are text ranges:
     `"230–250"` (en dash) or `"240"` for a single value, in °C. A plain number or `230-250` is accepted and
@@ -250,16 +250,16 @@ An item (`Item`):
 
 | Field | Meaning |
 | --- | --- |
-| `item_type` | `part` or `filament` (a spool) |
+| `item_type` | `part`, `filament` (a spool) or `tool` |
 | `quantity` | Stock in `unit`. For filament: **net weight left in g** (without the spool) |
 | `min_quantity` | Minimum stock, `null` = none |
 | `stock_level` | `null` = counted. Otherwise estimated: `low` / `medium` / `high`, parts only; `quantity` has no meaning then |
 | `is_low` | “Running low”: estimated `low`, or counted with `quantity <= min_quantity` |
-| `price` | Euros, `null` = unknown. A part: per unit. Filament: the whole spool (relative to `nenngewicht_g`) |
+| `price` | Euros, `null` = unknown. A part or tool: per unit. Filament: the whole spool (relative to `nenngewicht_g`) |
 | `category` | Name of a category. It defines the usual attribute keys (`GET $INV/categories`) |
 | `attributes` | A flat object, values `string`, `number` or `boolean`, at most 50 |
 | `location_path` | Path of the location, e.g. `Workshop shelf › Screw assortment box` |
-| `filament_id` | Read-only. Filament: the Bambu filament ID for the printer – `tray_info_idx` when set, otherwise derived from `material` (`PLA` → `GFL99`); `null` for parts |
+| `filament_id` | Read-only. Filament: the Bambu filament ID for the printer – `tray_info_idx` when set, otherwise derived from `material` (`PLA` → `GFL99`); `null` for parts and tools |
 
 The attribute keys are German: `hersteller` = manufacturer, `farbe_name` / `farbe_hex` = colour name / colour
 value, `zusatz` = variant, `nenngewicht_g` = nominal weight (filament as bought), `leergewicht_g` = weight of the
@@ -289,7 +289,7 @@ curl -s -H "$AUTH" "$INV/items?q=m3%20senkkopf"
 ```
 
 Every word in `q` must occur, in the name, the category, the notes, the path of the location or an attribute
-value. Case does not matter, `×` = `x`, `1,75` = `1.75`. Further filters: `type=part|filament`,
+value. Case does not matter, `×` = `x`, `1,75` = `1.75`. Further filters: `type=part|filament|tool`,
 `category=Schrauben`, `location_id=2` (directly at this location only), `low=1`. Answer: `{ "items": [...] }`,
 sorted by name, then ID. Several matches: ask the person which item is meant instead of guessing. Pages:
 `limit` (1–500) and `offset`; raise `offset` by `limit` until a page has fewer items. Without `limit`: all.
@@ -386,6 +386,21 @@ With `leergewicht_g` and `bruttogewicht_g` the server computes `quantity` itself
 out and give `quantity` (net, in g). `nenngewicht_g` is the amount as bought (1000, 750, 800 …). A spool with
 filament left is offered in the job form.
 
+### Create a new tool
+
+```bash
+curl -s -H "$AUTH" -H "$J" -X POST $INV/items -d '{
+  "item_type": "tool",
+  "name": "Fluke 117 Multimeter",
+  "category": "Messwerkzeug",
+  "location_id": 1,
+  "quantity": 1,
+  "attributes": { "art": "Multimeter", "hersteller": "Fluke", "modell": "117", "zustand": "Gut" }
+}'
+```
+
+Without `category` the server uses `Werkzeug`. Tools are always counted (`stock_level` is ignored).
+
 ### Change or move an item
 
 ```bash
@@ -443,7 +458,7 @@ German-speaking person send `-H "Accept-Language: de"`:
 | 429 | `rate_limited` | Wait for the value of `Retry-After` (seconds) |
 | 500 | `internal` | Try once more later, otherwise report it |
 
-## Reading the inventory (permission `inventory.part` / `inventory.filament`)
+## Reading the inventory (permission `inventory.part` / `inventory.filament` / `inventory.tool`)
 
 With the token of a person an admin allowed to read the inventory (admins too):
 

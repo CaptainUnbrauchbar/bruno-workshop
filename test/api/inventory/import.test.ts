@@ -101,8 +101,8 @@ describe('POST /api/admin/inventory/import', () => {
     const newestLocation = await created<Location>('locations', { name: 'Box that is gone' });
     const newestCategory = await created<Category>('categories', { name: 'Kabel' });
     expect(newestItems.map((i) => i.id)).toEqual([9, 10]);
-    expect([newestLocation.id, newestCategory.id]).toEqual([4, 11]);
-    for (const path of ['items/9', 'items/10', 'locations/4', 'categories/11']) {
+    expect([newestLocation.id, newestCategory.id]).toEqual([4, 15]);
+    for (const path of ['items/9', 'items/10', 'locations/4', 'categories/15']) {
       expect((await api(`/api/admin/inventory/${path}`, { method: 'DELETE' })).status, path).toBe(204);
     }
     // Rows the import has to bring over unchanged.
@@ -116,11 +116,11 @@ describe('POST /api/admin/inventory/import', () => {
     expect(res.status).toBe(200);
     const result = await json<InventoryImportResult>(res);
     expect(result).toEqual({
-      imported: { locations: 3, categories: 10, items: 8 },
+      imported: { locations: 3, categories: 14, items: 8 },
       added_categories: [],
-      replaced: { locations: 0, categories: 10, items: 0 },
+      replaced: { locations: 0, categories: 14, items: 0 },
       // 1000 above the highest imported ID each.
-      sequences: { locations: 1003, categories: 1010, items: 1008 },
+      sequences: { locations: 1003, categories: 1014, items: 1008 },
     });
 
     // Everything is back: same IDs, same timestamps, same values, and the derived fields are computed again.
@@ -138,7 +138,7 @@ describe('POST /api/admin/inventory/import', () => {
     const category = await created<Category>('categories', { name: 'First category in the merged app' });
     expect(item.id).toBe(1009);
     expect(place.id).toBe(1004);
-    expect(category.id).toBe(1011);
+    expect(category.id).toBe(1015);
     for (const used of [9, 10]) expect(item.id).not.toBe(used);
     expect((await api('/api/admin/inventory/items/9')).status).toBe(404);
     expect((await api('/api/admin/inventory/items/10')).status).toBe(404);
@@ -156,22 +156,22 @@ describe('POST /api/admin/inventory/import', () => {
     expect(refused.status).toBe(409);
     const { error } = await json<ErrorResponse>(refused);
     expect(error.code).toBe('conflict');
-    expect(error.message).toContain('3 locations, 10 categories, 8 items');
+    expect(error.message).toContain('3 locations, 14 categories, 8 items');
     expect(error.message).toContain('replace=true');
     expect((await exportAll()).inventory).toEqual(before.inventory);
 
     const res = await post(`${IMPORT}?replace=true`, file);
     expect(res.status).toBe(200);
     const result = await json<InventoryImportResult>(res);
-    expect(result.replaced).toEqual({ locations: 3, categories: 10, items: 8 });
+    expect(result.replaced).toEqual({ locations: 3, categories: 14, items: 8 });
     expect(result.imported).toEqual({ locations: 1, categories: 0, items: 1 });
 
-    // Nothing of the old content is left; the two built-in categories exist again.
+    // Nothing of the old content is left; the three built-in categories exist again.
     const { inventory } = await exportAll();
     expect(inventory.locations.map((l) => l.id)).toEqual([40]);
     expect(inventory.items.map((i) => [i.id, i.name, i.location_path])).toEqual([[70, 'Zange', 'Garage']]);
-    expect(inventory.categories.map((c) => c.name)).toEqual(['Filament', 'Sonstiges']);
-    expect(result.added_categories.sort()).toEqual(['Filament', 'Sonstiges']);
+    expect(inventory.categories.map((c) => c.name)).toEqual(['Filament', 'Sonstiges', 'Werkzeug']);
+    expect(result.added_categories.sort()).toEqual(['Filament', 'Sonstiges', 'Werkzeug']);
   });
 
   it('untouched starter categories are no data: a fresh database takes the first import as it is', async () => {
@@ -208,7 +208,7 @@ describe('POST /api/admin/inventory/import', () => {
     await created<Item>('items', { name: 'Gone' });
     expect((await api('/api/admin/inventory/items/9', { method: 'DELETE' })).status).toBe(204);
     const backup = await exportAll();
-    expect(backup.inventory.sequences).toEqual({ locations: 3, categories: 10, items: 9 });
+    expect(backup.inventory.sequences).toEqual({ locations: 3, categories: 14, items: 9 });
     expect(backup.users).toHaveLength(4);
 
     await freshDatabase();
@@ -218,7 +218,7 @@ describe('POST /api/admin/inventory/import', () => {
     expect(res.status).toBe(200);
     const result = await json<InventoryImportResult>(res);
     // locations: the counter in the file is lower than 3 + 1000; categories: none given; items: 5000 wins.
-    expect(result.sequences).toEqual({ locations: 1003, categories: 1010, items: 5000 });
+    expect(result.sequences).toEqual({ locations: 1003, categories: 1014, items: 5000 });
     expect((await created<Item>('items', { name: 'New' })).id).toBe(5001);
     expect((await exportAll()).inventory.items.map((i) => i.id)).toEqual(
       expect.arrayContaining(backup.inventory.items.map((i) => i.id)),
@@ -260,7 +260,7 @@ describe('POST /api/admin/inventory/import', () => {
     expect(item.location_path).toBe('Regal › Kiste › Fach › Schublade');
   });
 
-  it('links categories by name without regard to case and guarantees "Filament" and "Sonstiges"', async () => {
+  it('links categories by name without regard to case and guarantees "Filament", "Sonstiges" and "Werkzeug"', async () => {
     const category = (id: number, name: string, item_type = 'part', unit = 'Stk') => ({
       id,
       name,
@@ -274,42 +274,48 @@ describe('POST /api/admin/inventory/import', () => {
     });
     const file = {
       locations: [],
-      // No "Sonstiges"; the filament category is spelled differently.
+      // No "Sonstiges" or "Werkzeug"; the filament category is spelled differently.
       categories: [category(4, 'Schrauben'), category(6, 'FILAMENT', 'filament', 'g')],
       items: [
         part(1, 'M3', { category: 'schrauben' }),
-        part(2, 'Hammer', { category: 'Werkzeug' }),
-        part(3, 'Zange', { category: 'werkzeug' }),
+        part(2, 'Litze rot', { category: 'Kabel' }),
+        part(3, 'Litze schwarz', { category: 'kabel' }),
         part(4, 'PLA Rot', { item_type: 'filament', unit: 'g', category: 'Proben' }),
         // Only a spool names the built-in category: it is still the one for parts.
         part(5, 'PLA Blau', { item_type: 'filament', unit: 'g', category: 'sonstiges' }),
+        part(6, 'Multimeter', { item_type: 'tool', category: 'Messwerkzeug' }),
       ],
     };
     const res = await post(`${IMPORT}?replace=true`, file);
     expect(res.status).toBe(200);
     const result = await json<InventoryImportResult>(res);
-    expect(result.added_categories).toEqual(['Sonstiges', 'Werkzeug', 'Proben']);
+    expect(result.added_categories).toEqual(['Sonstiges', 'Werkzeug', 'Kabel', 'Proben', 'Messwerkzeug']);
 
     const { categories } = await json<{ categories: Category[] }>(
       await api('/api/admin/inventory/categories'),
     );
     expect(categories.map((c) => [c.name, c.item_type, c.unit, c.item_count, c.fields.length])).toEqual([
       ['FILAMENT', 'filament', 'g', 0, 1],
+      ['Kabel', 'part', 'Stk', 2, 0],
+      ['Messwerkzeug', 'tool', 'Stk', 1, 0],
       ['Proben', 'filament', 'g', 1, 0],
       ['Schrauben', 'part', 'Stk', 1, 1],
       ['Sonstiges', 'part', 'Stk', 1, 0],
-      ['Werkzeug', 'part', 'Stk', 2, 0],
+      ['Werkzeug', 'tool', 'Stk', 0, 0],
     ]);
     // Imported categories keep their IDs, added ones get new ones above the counter.
     expect(categories.find((c) => c.name === 'Schrauben')?.id).toBe(4);
     expect(categories.find((c) => c.name === 'Sonstiges')?.id).toBeGreaterThan(1006);
     // The item keeps the spelling it had.
     expect((await json<Item>(await api('/api/admin/inventory/items/1'))).category).toBe('schrauben');
-    // The built-in one is still protected, whatever its spelling.
-    const filament = categories.find((c) => c.name === 'FILAMENT');
-    expect((await api(`/api/admin/inventory/categories/${filament?.id}`, { method: 'DELETE' })).status).toBe(
-      409,
-    );
+    // The built-in ones are still protected, whatever their spelling.
+    for (const name of ['FILAMENT', 'Sonstiges', 'Werkzeug']) {
+      const cat = categories.find((c) => c.name === name);
+      expect(
+        (await api(`/api/admin/inventory/categories/${cat?.id}`, { method: 'DELETE' })).status,
+        name,
+      ).toBe(409);
+    }
   });
 
   it('photos stay where they are: the key comes over, the object in the bucket is not touched', async () => {
@@ -434,7 +440,7 @@ describe('POST /api/admin/inventory/import', () => {
       expect(error.details?.find((d) => d.path === path)?.message).toContain(message);
     }
     expect((await exportAll()).inventory).toEqual(before);
-    expect(await counts()).toEqual({ locations: 3, categories: 10, items: 8 });
+    expect(await counts()).toEqual({ locations: 3, categories: 14, items: 8 });
   });
 
   it('is one transaction: a row the database rejects leaves everything as it was', async () => {
@@ -458,7 +464,7 @@ describe('POST /api/admin/inventory/import', () => {
       headers: { 'Accept-Language': 'de' },
     });
     expect(res.status).toBe(409);
-    expect((await json<ErrorResponse>(res)).error.message).toContain('3 Lagerorte, 10 Kategorien, 8 Teile');
+    expect((await json<ErrorResponse>(res)).error.message).toContain('3 Lagerorte, 14 Kategorien, 8 Teile');
   });
 });
 
@@ -467,8 +473,8 @@ describe('GET /api/admin/inventory/status', () => {
 
   it('delivers the row counts, the ID counters and the base address of the labels', async () => {
     expect(await json<InventoryStatus>(await api(STATUS))).toEqual({
-      counts: { locations: 3, categories: 10, items: 8 },
-      sequences: { locations: 3, categories: 10, items: 8 },
+      counts: { locations: 3, categories: 14, items: 8 },
+      sequences: { locations: 3, categories: 14, items: 8 },
       public_base_url: null,
     });
     const configured = await api(STATUS, { env: { PUBLIC_BASE_URL: ' https://inventar.example/ ' } });
@@ -479,8 +485,8 @@ describe('GET /api/admin/inventory/status', () => {
     const res = await post(`${IMPORT}?replace=true`, await oldExport());
     expect(res.status).toBe(200);
     expect(await json<InventoryStatus>(await api(STATUS))).toMatchObject({
-      counts: { locations: 3, categories: 10, items: 8 },
-      sequences: { locations: 1003, categories: 1010, items: 1008 },
+      counts: { locations: 3, categories: 14, items: 8 },
+      sequences: { locations: 1003, categories: 1014, items: 1008 },
     });
   });
 

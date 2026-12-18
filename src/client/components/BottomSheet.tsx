@@ -6,7 +6,7 @@
 // nested forms natively and reloads the page.
 
 import { X } from 'lucide-react';
-import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useT } from '../i18n';
 
@@ -23,6 +23,9 @@ export function BottomSheet({ open, onClose, title, description, children, foote
   const t = useT();
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
+  // Counts the closes of the dialog, so that the effect opens it again when the browser closed it by itself
+  // while the page keeps it open.
+  const [closes, setCloses] = useState(0);
 
   useEffect(() => {
     const dialog = ref.current;
@@ -33,13 +36,23 @@ export function BottomSheet({ open, onClose, title, description, children, foote
       // data-autofocus get the focus instead – React does not write autoFocus into the DOM.
       dialog.querySelector<HTMLElement>('[data-autofocus]')?.focus();
     } else if (!open && dialog.open) dialog.close();
-  }, [open]);
+  }, [open, closes]);
 
   return createPortal(
     <dialog
       ref={ref}
       aria-labelledby={titleId}
-      onClose={onClose}
+      // Esc asks the page like the close button and the backdrop do: a sheet the page keeps open (a request on
+      // the way) stays open.
+      onCancel={(event) => {
+        event.preventDefault();
+        onClose();
+      }}
+      onClose={() => {
+        onClose();
+        // The browser may still close it by itself (Esc pressed again without a click in between).
+        setCloses((count) => count + 1);
+      }}
       // React events still bubble through the component tree despite the portal: keep a submit inside the
       // sheet away from a form around it.
       onSubmit={(event) => event.stopPropagation()}

@@ -465,6 +465,21 @@ const printer = {
     status: 'Status',
     queue: 'Druckwarteschlange',
   },
+  warning: {
+    plateMismatch: (plate: string | null) =>
+      plate
+        ? `Platte passt nicht zum Slicing: Die Kamera sieht ${plate}. Am Drucker wechseln und dort fortsetzen, oder ignorieren.`
+        : 'Platte passt nicht zum Slicing. Am Drucker wechseln und dort fortsetzen, oder ignorieren.',
+    plateMarkerMissing:
+      'Plattenmarker nicht erkannt. Platte am Drucker prüfen und dort fortsetzen, oder ignorieren.',
+    other: 'Pausiert mit einer Druckerwarnung. Prüf den Drucker.',
+    ignore: 'Ignorieren',
+    ignoring: 'Wird ignoriert …',
+    confirmTitle: 'Warnung ignorieren?',
+    confirmText: 'Der Drucker setzt den Druck dann mit der Platte fort, die gerade auf dem Bett liegt.',
+    confirmSubmit: 'Ignorieren und fortsetzen',
+    ignored: 'Warnung ignoriert – der Druck läuft weiter.',
+  },
 } satisfies UiMessages['printer'];
 
 const bridgeQueue = {
@@ -472,6 +487,20 @@ const bridgeQueue = {
   plateCardTitle: 'Druckplatte & Startfreigabe',
   plateTypeLabel: 'Platte auf dem Bett',
   plateTypeHint: 'Das Ändern des Plattentyps bestätigt die Platte niemals als frei.',
+  detectPlate: 'Platte erkennen',
+  detectScanning: 'Scan läuft …',
+  detectNeedsClear: 'Bestätige die Platte erst als frei: Der Scan bewegt das Bett.',
+  detectBlockedJobActive: 'Nicht möglich, solange ein Job aktiv ist.',
+  detectedPlate: (plate: string, id: string) => `Kamera sah zuletzt: ${plate} (${id})`,
+  detectedUnread: (id: string) => `Kamera konnte den Plattenmarker nicht lesen (${id})`,
+  detectedUnknown: (id: string) => `Kamera sah einen unbekannten Plattenmarker (${id})`,
+  detectConfirmTitle: 'Platte erkennen?',
+  detectConfirmText:
+    'Der Drucker fährt in die Ausgangsposition und bewegt etwa eine Minute lang das Bett. Halte die Hände aus dem Drucker.',
+  detectConfirmSubmit: 'Scan starten',
+  detectSet: (plate: string) => `${plate} erkannt – Plattentyp gesetzt.`,
+  detectUnread: 'Plattenmarker nicht lesbar – Plattentyp unverändert.',
+  detectUnknown: (id: string) => `Unbekannter Plattenmarker ${id} – Plattentyp unverändert.`,
   plateTypes: {
     cool_plate: 'Cool Plate',
     eng_plate: 'Engineering Plate',
@@ -496,6 +525,17 @@ const bridgeQueue = {
   plateConfirmStartsNext: (name: string) => `Die Bridge startet danach sofort „${name}“.`,
   plateConfirmSubmit: 'Als frei bestätigen',
   plateConfirmed: 'Platte als frei bestätigt.',
+  plateConfirmStartLabel: 'Danach einen Job starten',
+  plateConfirmOnly: 'Nur die Platte bestätigen',
+  plateConfirmOnlyHint: 'Es startet kein Job.',
+  plateConfirmStartSubmit: 'Bestätigen und starten',
+  plateConfirmStarted: (name: string) => `Platte bestätigt – „${name}“ startet jetzt.`,
+  plateConfirmReleaseRefused: (name: string) =>
+    `„${name}“ wurde nicht freigegeben. Die Platte ist nicht bestätigt.`,
+  plateConfirmFailedHeld: (name: string) =>
+    `Die Platte ist nicht bestätigt. „${name}“ ist wieder zurückgehalten.`,
+  plateConfirmFailedReleased: (name: string) =>
+    `„${name}“ ließ sich nicht wieder zurückhalten. Sieh in der Warteschlange nach: Ein freigegebener Job startet, sobald die Platte als frei bestätigt ist.`,
   decisionLabel: 'Warteschlangen-Status',
   decisionStart: (job: string) => `Bereit zum Start: ${job}`,
   decisionWait: {
@@ -780,11 +820,13 @@ const users = {
   permissionLabels: {
     'inventory.part': 'Inventar: Bauteile',
     'inventory.filament': 'Inventar: Filamente',
+    'inventory.tool': 'Inventar: Werkzeuge',
     api_tokens: 'API-Tokens',
   },
   permissionHints: {
     'inventory.part': 'Sieht die Bauteile im Inventar (nur lesen).',
     'inventory.filament': 'Sieht die Filamentspulen im Inventar (nur lesen).',
+    'inventory.tool': 'Sieht die Werkzeuge im Inventar (nur lesen).',
     api_tokens: 'Darf eigene Tokens für Skripte und KI-Agenten anlegen.',
   },
   adminHasAllPermissions: 'Admins haben alle Berechtigungen.',
@@ -1200,7 +1242,7 @@ const quantity = {
 
 const filter = {
   label: 'Filter',
-  quick: { all: 'Alle', part: 'Bauteile', filament: 'Filamente', low: 'Bald leer' },
+  quick: { all: 'Alle', part: 'Bauteile', filament: 'Filamente', tool: 'Werkzeuge', low: 'Bald leer' },
   category: 'Kategorie',
   removeCategory: (name) => `Kategorie ${name} entfernen`,
   byCategory: 'Nach Kategorie filtern',
@@ -1299,10 +1341,12 @@ const itemForm = {
   properties: (category) => `Eigenschaften · ${category}`,
   namePlaceholderFilament: 'Entsteht aus Material, Zusatz und Farbe',
   namePlaceholder: 'z. B. Zylinderkopfschraube M3×10',
+  namePlaceholderTool: 'z. B. Multimeter, Maulschlüssel SW 10',
   auto: (name) => `Automatisch: ${name}`,
   categoryNewHint:
     'Neue Kategorie – wird beim Speichern angelegt. Felder dafür legst du unter Inventar › Kategorien fest.',
   categoryPlaceholder: 'z. B. Schrauben',
+  categoryPlaceholderTool: 'z. B. Handwerkzeug, Messwerkzeug',
   categorySuggestions: 'Kategorie-Vorschläge',
   location: 'Lagerort',
   preview: 'Vorschau',
@@ -1367,6 +1411,7 @@ const categoryForm = {
   saved: (name) => `Kategorie „${name}“ gespeichert.`,
   typePart: 'Bauteil',
   typeFilament: 'Filament',
+  typeTool: 'Werkzeug',
   basics: 'Grunddaten',
   name: 'Name',
   fixedName: 'Standardkategorie – der Name ist fest.',
@@ -1393,7 +1438,7 @@ const categoryForm = {
   deleteTitle: (name) => `„${name}“ löschen?`,
   deleteItems: (n) =>
     `${n === 1 ? 'Das Teil darin kommt' : `Die ${n} Teile darin kommen`} nach „Sonstiges“ (Filament nach ` +
-    '„Filament“). Ihre Werte bleiben als weitere Attribute erhalten.',
+    '„Filament“, Werkzeuge nach „Werkzeug“). Ihre Werte bleiben als weitere Attribute erhalten.',
   unused: 'Kein Teil benutzt diese Kategorie.',
   deleted: (name) => `Kategorie „${name}“ gelöscht.`,
   placeholders: {
@@ -1515,6 +1560,7 @@ const scan = {
 
 const categories = {
   other: 'Sonstiges',
+  toolBuiltin: 'Werkzeug',
   title: 'Kategorien',
   count: (n) => plural('de', n, 'Kategorie', 'Kategorien'),
   new: 'Neue Kategorie',
@@ -1525,6 +1571,7 @@ const categories = {
   emptyText: 'Lege die erste Kategorie an, z. B. „Schrauben“ mit Gewinde und Länge.',
   parts: 'Bauteile',
   filament: 'Filament',
+  tools: 'Werkzeuge',
   fields: (n) => plural('de', n, 'Feld', 'Felder'),
   notCreated: 'noch nicht angelegt',
   estimated: 'geschätzt',

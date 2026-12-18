@@ -27,7 +27,7 @@ const BACKGROUND = '#f1f1f1';
 // the service worker precaches every chunk it is told about, for everybody. So the chunks that are reachable
 // only through a page of the inventory (its screens, the QR code and the scanner library) are taken out of the
 // precache. Decided from the real chunk graph, not from names: a chunk the rest of the app also needs stays in.
-// Admins get them through the runtime cache instead (`inventory-code` below, warmed by preloadInventory()).
+// Admins get them through the runtime cache instead (`inventory-code-v2` below, warmed by preloadInventory()).
 const INVENTORY_PAGE = /\/src\/client\/pages\/inventory\//;
 const inventoryOnlyChunks = new Set<string>();
 
@@ -129,6 +129,11 @@ export default defineConfig({
         ],
       },
       workbox: {
+        // Fresh cache names after 1.7.2: the precache is `app-precache-v2-<scope>` (Workbox's default prefix
+        // `workbox` replaced), the runtime caches for code carry `-v2`. Devices that kept the SPA fallback (HTML) as
+        // a script fetch everything anew; public/sw-repair.js deletes the old caches on activate. Keep the names in
+        // step with its list of old names (test/unit/swRepair.test.ts checks that it never deletes one of these).
+        cacheId: 'app',
         // Fonts: the Latin subsets (German included) are precached, the rest is cached when a text needs it.
         globPatterns: ['**/*.{js,css,html}', '**/*-latin-{wght,wdth}-normal-*.woff2'],
         // three.js (3D preview) is not precached; it lands in the runtime cache when first opened.
@@ -141,8 +146,9 @@ export default defineConfig({
             warnings: [],
           }),
         ],
-        // Push notifications (push, notificationclick) – public/push-sw.js
-        importScripts: ['/push-sw.js'],
+        // Repair (old caches, taking over when no open page answers) – public/sw-repair.js; push notifications
+        // (push, notificationclick) – public/push-sw.js. Both run before precacheAndRoute.
+        importScripts: ['/sw-repair.js', '/push-sw.js'],
         navigateFallback: '/index.html',
         navigateFallbackDenylist: [/^\/api\//],
         cleanupOutdatedCaches: true,
@@ -174,7 +180,7 @@ export default defineConfig({
               sameOrigin && /^\/assets\/(three|ModelViewer)-[\w-]+\.js$/.test(url.pathname),
             handler: 'CacheFirst',
             options: {
-              cacheName: 'viewer-code',
+              cacheName: 'viewer-code-v2',
               cacheableResponse: { statuses: [200] },
               expiration: { maxEntries: 6 },
             },
@@ -217,7 +223,7 @@ export default defineConfig({
             urlPattern: ({ url, sameOrigin }) => sameOrigin && /^\/assets\/[\w.-]+\.js$/.test(url.pathname),
             handler: 'CacheFirst',
             options: {
-              cacheName: 'inventory-code',
+              cacheName: 'inventory-code-v2',
               cacheableResponse: { statuses: [200] },
               expiration: { maxEntries: 60 },
             },

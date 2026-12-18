@@ -3,13 +3,13 @@
 //
 // Admins have every permission without it being stored. For everybody else the admin grants single permissions
 // (table `user_permissions`):
-// - `inventory.part`, `inventory.filament`: read the items of that kind (list and detail, read-only);
+// - `inventory.part`, `inventory.filament`, `inventory.tool`: read the items of that kind (list and detail, read-only);
 // - `api_tokens`: create personal API tokens. Taking it away deletes the person's tokens.
 
 import type { ItemType } from './inventory/schemas';
 import type { Role } from './schemas';
 
-export const PERMISSIONS = ['inventory.part', 'inventory.filament', 'api_tokens'] as const;
+export const PERMISSIONS = ['inventory.part', 'inventory.filament', 'inventory.tool', 'api_tokens'] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 
 export function isPermission(value: string): value is Permission {
@@ -20,6 +20,7 @@ export function isPermission(value: string): value is Permission {
 export const INVENTORY_PERMISSION: Record<ItemType, Permission> = {
   part: 'inventory.part',
   filament: 'inventory.filament',
+  tool: 'inventory.tool',
 };
 
 /** Who is asked: the signed-in person (SessionUser) or a row of the user list. */

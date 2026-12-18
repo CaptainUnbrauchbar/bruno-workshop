@@ -29,33 +29,41 @@ describe('GET /api/admin/inventory/categories', () => {
       fields,
       summary,
     });
-    // The seed renames the eight parts categories to English (names, labels, options, unit pcs); the keys, the
-    // summary and the two built-in categories are those of the migration.
+    // The seed renames the eight part categories and three tool categories to English (names, labels, options, unit pcs);
+    // the keys, the summary and the three built-in categories ("Filament", "Sonstiges", "Werkzeug") keep their names.
     expect(categories.map((c) => c.name)).toEqual([
       'Bearings',
       'Filament',
+      'Hand tools',
       'Heat-set inserts',
       'Lead screws',
       'Magnets',
+      'Measuring tools',
       'Nuts',
+      'Power tools',
       'Screws',
       'Shaft collars',
       'Sonstiges',
       'Washers',
+      'Werkzeug',
     ]);
     const german = [...CATEGORIES].sort((a, b) => a.name.localeCompare(b.name));
     const byGerman = (name: string) => german.find((c) => c.name === name);
     const order = [
       'Lager',
       'Filament',
+      'Handwerkzeug',
       'Einschmelzgewinde',
       'Spindeln',
       'Magnete',
+      'Messwerkzeug',
       'Muttern',
+      'Elektrowerkzeug',
       'Schrauben',
       'Stellringe',
       'Sonstiges',
       'Unterlegscheiben',
+      'Werkzeug',
     ];
     categories.forEach((c, i) => {
       const original = byGerman(order[i] ?? '');
@@ -127,6 +135,13 @@ describe('POST /api/admin/inventory/categories', () => {
       await create({ name: 'Proben', item_type: 'filament', unit: 'Stk', estimate: true }),
     );
     expect(category).toMatchObject({ item_type: 'filament', unit: 'g', estimate: false });
+  });
+
+  it('tool: custom unit allowed, never estimated', async () => {
+    const category = await json<Category>(
+      await create({ name: 'Wrench sets', item_type: 'tool', unit: 'Set', estimate: true }),
+    );
+    expect(category).toMatchObject({ item_type: 'tool', unit: 'Set', estimate: false });
   });
 
   it('rejects duplicate names (409) and invalid fields (400)', async () => {
@@ -202,13 +217,16 @@ describe('PATCH /api/admin/inventory/categories/:id', () => {
     expect(taken.status).toBe(409);
   });
 
-  it('"Filament" and "Sonstiges" cannot be renamed, their fields can be changed', async () => {
+  it('"Filament", "Sonstiges" and "Werkzeug" cannot be renamed, their fields can be changed', async () => {
+    for (const name of ['Filament', 'Sonstiges', 'Werkzeug']) {
+      const cat = await byName(name);
+      const rename = await api(`/api/admin/inventory/categories/${cat.id}`, {
+        method: 'PATCH',
+        body: { name: `${name} renamed` },
+      });
+      expect(rename.status, name).toBe(409);
+    }
     const filament = await byName('Filament');
-    const rename = await api(`/api/admin/inventory/categories/${filament.id}`, {
-      method: 'PATCH',
-      body: { name: 'Filamentrollen' },
-    });
-    expect(rename.status).toBe(409);
     const fields = [...filament.fields, { key: 'trocknung', label: 'Trocknung', kind: 'text' }];
     const res = await api(`/api/admin/inventory/categories/${filament.id}`, {
       method: 'PATCH',
@@ -246,8 +264,22 @@ describe('DELETE /api/admin/inventory/categories/:id', () => {
     expect((await json<Item>(await api('/api/admin/inventory/items/7'))).category).toBe('Filament');
   });
 
-  it('"Sonstiges" and "Filament" cannot be deleted', async () => {
-    for (const name of ['Sonstiges', 'Filament']) {
+  it('tool items go to "Werkzeug"', async () => {
+    const specialty = await json<Category>(await create({ name: 'Specialty tools', item_type: 'tool' }));
+    const tool = await json<Item>(
+      await api('/api/admin/inventory/items', {
+        method: 'POST',
+        body: { item_type: 'tool', name: 'Fluke 87V', category: 'Specialty tools', quantity: 1 },
+      }),
+    );
+    expect((await api(`/api/admin/inventory/categories/${specialty.id}`, { method: 'DELETE' })).status).toBe(
+      204,
+    );
+    expect((await json<Item>(await api(`/api/admin/inventory/items/${tool.id}`))).category).toBe('Werkzeug');
+  });
+
+  it('"Sonstiges", "Filament" and "Werkzeug" cannot be deleted', async () => {
+    for (const name of ['Sonstiges', 'Filament', 'Werkzeug']) {
       const category = await byName(name);
       expect((await api(`/api/admin/inventory/categories/${category.id}`, { method: 'DELETE' })).status).toBe(
         409,

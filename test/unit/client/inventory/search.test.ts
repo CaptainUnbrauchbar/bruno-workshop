@@ -64,7 +64,16 @@ const scheibe = makeItem({
   stock_level: 'medium',
   updated_at: '2026-12-01T10:00:00Z',
 });
-const items = [zylinder, mutter, pla, lager, senkkopf, scheibe];
+const multimeter = makeItem({
+  id: 7,
+  name: 'Multimeter Fluke 117',
+  item_type: 'tool',
+  category: 'Messwerkzeug',
+  quantity: 1,
+  attributes: { art: 'Multimeter', hersteller: 'Fluke' },
+  updated_at: '2026-12-01T09:00:00Z',
+});
+const items = [zylinder, mutter, pla, lager, senkkopf, scheibe, multimeter];
 
 const query = (overrides: Partial<InventoryQuery> = {}): InventoryQuery => ({
   q: '',
@@ -107,6 +116,7 @@ describe('filterItems – search', () => {
 describe('filterItems – filters', () => {
   it('quick filter type and "Running low"', () => {
     expect(ids(filterItems(items, query({ filter: 'filament' })))).toEqual([3]);
+    expect(ids(filterItems(items, query({ filter: 'tool' })))).toEqual([7]);
     expect(filterItems(items, query({ filter: 'part' }))).toHaveLength(5);
     expect(ids(filterItems(items, query({ filter: 'low' }))).sort()).toEqual([2, 3]);
   });
@@ -131,8 +141,8 @@ describe('sortItems', () => {
   });
 
   it('stock: running low first, then counted by quantity, then estimated by level', () => {
-    // Running low: PLA (counted) before Mutter (estimated). Then Lager 12, Zylinder 180, medium, high.
-    expect(ids(sortItems(items, 'quantity'))).toEqual([3, 2, 4, 1, 6, 5]);
+    // Running low: PLA (counted) before Mutter (estimated). Then Multimeter 1, Lager 12, Zylinder 180, medium, high.
+    expect(ids(sortItems(items, 'quantity'))).toEqual([3, 2, 7, 4, 1, 6, 5]);
   });
 
   it('does not modify the input', () => {
@@ -157,6 +167,7 @@ describe('URL state', () => {
     expect(inventoryQueryToParams(query()).toString()).toBe('');
     const q = query({ q: 'm3 messing', filter: 'part', sort: 'updated' });
     expect(parseInventoryQuery(inventoryQueryToParams(q))).toEqual(q);
+    expect(parseInventoryQuery(new URLSearchParams('f=tool')).filter).toBe('tool');
   });
 
   it('default means: no search, no filter (sorting does not matter)', () => {

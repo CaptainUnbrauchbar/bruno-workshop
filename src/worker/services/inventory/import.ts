@@ -13,7 +13,12 @@
 // - Locations form a tree: parents are inserted before their children.
 // - Photos are not touched: the keys in `image_key` point into the bucket IMAGES, which stays as it is.
 
-import { DEFAULT_CATEGORY, DEFAULT_UNIT, FILAMENT_CATEGORY } from '../../../shared/inventory/categories';
+import {
+  DEFAULT_CATEGORY,
+  DEFAULT_UNIT,
+  FILAMENT_CATEGORY,
+  TOOL_CATEGORY,
+} from '../../../shared/inventory/categories';
 import {
   INVENTORY_TABLES,
   type ImportCategory,
@@ -151,10 +156,11 @@ function check(data: InventoryImportData, prefix: string): Checked {
     prefix,
   );
 
-  // The two built-in categories always exist afterwards, with their fixed kind.
+  // The built-in categories always exist afterwards, with their fixed kind.
   const builtIn: Checked['addedCategories'] = [
     { name: DEFAULT_CATEGORY, itemType: 'part', unit: DEFAULT_UNIT },
     { name: FILAMENT_CATEGORY, itemType: 'filament', unit: 'g' },
+    { name: TOOL_CATEGORY, itemType: 'tool', unit: DEFAULT_UNIT },
   ];
   const addedCategories = builtIn.filter((category) => !categoryKeys.has(nocaseKey(category.name)));
   for (const category of addedCategories) categoryKeys.add(nocaseKey(category.name));

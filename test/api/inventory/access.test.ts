@@ -113,7 +113,7 @@ describe('access to the inventory', () => {
     }
     // Nothing got through: no row was changed, deleted or imported.
     expect(await inventoryRows()).toEqual(before);
-    expect(before).toEqual({ locations: 3, categories: 10, items: 8 });
+    expect(before).toEqual({ locations: 3, categories: 14, items: 8 });
   });
 
   it('an admin reaches every inventory route, by session and by API token', async () => {

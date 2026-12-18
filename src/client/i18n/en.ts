@@ -473,6 +473,22 @@ const printer = {
     status: 'Status',
     queue: 'Print queue',
   },
+  /** A print paused with a printer warning (`print_error`); the two plate warnings may be ignored. */
+  warning: {
+    plateMismatch: (plate: string | null) =>
+      plate
+        ? `Plate does not match the sliced one: the camera sees ${plate}. Swap it at the printer and resume there, or ignore.`
+        : 'Plate does not match the sliced one. Swap it at the printer and resume there, or ignore.',
+    plateMarkerMissing:
+      'Plate marker not detected. Check the plate at the printer and resume there, or ignore.',
+    other: 'Paused with a printer warning. Check the printer.',
+    ignore: 'Ignore issue',
+    ignoring: 'Ignoring …',
+    confirmTitle: 'Ignore the warning?',
+    confirmText: 'The printer then continues the print with the plate that lies on the bed right now.',
+    confirmSubmit: 'Ignore and continue',
+    ignored: 'Warning ignored – the print continues.',
+  },
 };
 
 const bridgeQueue = {
@@ -480,6 +496,20 @@ const bridgeQueue = {
   plateCardTitle: 'Build plate & start gate',
   plateTypeLabel: 'Plate on the bed',
   plateTypeHint: 'Changing the plate type never confirms the plate as clear.',
+  detectPlate: 'Detect plate',
+  detectScanning: 'Scanning …',
+  detectNeedsClear: 'Confirm the plate clear first: the scan moves the bed.',
+  detectBlockedJobActive: 'Not while a job is active.',
+  detectedPlate: (plate: string, id: string) => `Camera last saw: ${plate} (${id})`,
+  detectedUnread: (id: string) => `Camera could not read the plate marker (${id})`,
+  detectedUnknown: (id: string) => `Camera saw an unknown plate marker (${id})`,
+  detectConfirmTitle: 'Detect the plate?',
+  detectConfirmText:
+    'The printer homes and moves the bed for about a minute. Keep your hands out of the printer.',
+  detectConfirmSubmit: 'Start scan',
+  detectSet: (plate: string) => `Detected ${plate} – plate type set.`,
+  detectUnread: 'Could not read the plate marker – plate type unchanged.',
+  detectUnknown: (id: string) => `Unknown plate marker ${id} – plate type unchanged.`,
   plateTypes: {
     cool_plate: 'Cool Plate',
     eng_plate: 'Engineering Plate',
@@ -504,6 +534,15 @@ const bridgeQueue = {
   plateConfirmStartsNext: (name: string) => `The bridge will start “${name}” right away.`,
   plateConfirmSubmit: 'Confirm plate clear',
   plateConfirmed: 'Plate confirmed clear.',
+  plateConfirmStartLabel: 'Start a job afterwards',
+  plateConfirmOnly: 'Only confirm the plate',
+  plateConfirmOnlyHint: 'No job starts.',
+  plateConfirmStartSubmit: 'Confirm and start',
+  plateConfirmStarted: (name: string) => `Plate confirmed – “${name}” starts now.`,
+  plateConfirmReleaseRefused: (name: string) => `“${name}” was not released. The plate is not confirmed.`,
+  plateConfirmFailedHeld: (name: string) => `The plate is not confirmed. “${name}” is back on hold.`,
+  plateConfirmFailedReleased: (name: string) =>
+    `“${name}” could not be put back on hold. Check the queue: a released job starts as soon as the plate is confirmed clear.`,
   decisionLabel: 'Queue status',
   decisionStart: (job: string) => `Ready to start: ${job}`,
   decisionWait: {
@@ -786,11 +825,13 @@ const users = {
   permissionLabels: {
     'inventory.part': 'Inventory: parts',
     'inventory.filament': 'Inventory: filaments',
+    'inventory.tool': 'Inventory: tools',
     api_tokens: 'API tokens',
   },
   permissionHints: {
     'inventory.part': 'Sees the parts in the inventory (read-only).',
     'inventory.filament': 'Sees the filament spools in the inventory (read-only).',
+    'inventory.tool': 'Sees the tools in the inventory (read-only).',
     api_tokens: 'May create personal tokens for scripts and AI agents.',
   },
   adminHasAllPermissions: 'Admins have every permission.',
@@ -1221,7 +1262,7 @@ const quantity = {
 
 const filter = {
   label: 'Filter',
-  quick: { all: 'All', part: 'Parts', filament: 'Filaments', low: 'Running low' },
+  quick: { all: 'All', part: 'Parts', filament: 'Filaments', tool: 'Tools', low: 'Running low' },
   category: 'Category',
   removeCategory: (name: string) => `Remove category ${name}`,
   byCategory: 'Filter by category',
@@ -1320,9 +1361,11 @@ const itemForm = {
   properties: (category: string) => `Properties · ${category}`,
   namePlaceholderFilament: 'Built from material, variant and colour',
   namePlaceholder: 'e.g. Socket head screw M3×10',
+  namePlaceholderTool: 'e.g. Multimeter Fluke 117',
   auto: (name: string) => `Automatic: ${name}`,
   categoryNewHint: 'New category – created when you save. Set up its fields under Inventory › Categories.',
   categoryPlaceholder: 'e.g. Screws',
+  categoryPlaceholderTool: 'e.g. Hand tools, Measuring tools',
   categorySuggestions: 'Category suggestions',
   location: 'Location',
   preview: 'Preview',
@@ -1387,6 +1430,7 @@ const categoryForm = {
   saved: (name: string) => `Category “${name}” saved.`,
   typePart: 'Part',
   typeFilament: 'Filament',
+  typeTool: 'Tool',
   basics: 'Basics',
   name: 'Name',
   fixedName: 'Built-in category – the name cannot be changed.',
@@ -1413,8 +1457,8 @@ const categoryForm = {
   deleteTitle: (name: string) => `Delete “${name}”?`,
   deleteItems: (n: number) =>
     n === 1
-      ? 'The item in it moves to “Other” (filament to “Filament”). Its values stay as further attributes.'
-      : `The ${n} items in it move to “Other” (filament to “Filament”). Their values stay as further attributes.`,
+      ? 'The item in it moves to “Other” (filament to “Filament”, tools to “Tools”). Its values stay as further attributes.'
+      : `The ${n} items in it move to “Other” (filament to “Filament”, tools to “Tools”). Their values stay as further attributes.`,
   unused: 'No item uses this category.',
   deleted: (name: string) => `Category “${name}” deleted.`,
   placeholders: {
@@ -1534,6 +1578,7 @@ const scan = {
 
 const categories = {
   other: 'Other',
+  toolBuiltin: 'Tools',
   title: 'Categories',
   count: (n: number) => plural('en', n, 'category', 'categories'),
   new: 'New category',
@@ -1543,6 +1588,7 @@ const categories = {
   emptyText: 'Create the first category, e.g. “Screws” with thread and length.',
   parts: 'Parts',
   filament: 'Filament',
+  tools: 'Tools',
   fields: (n: number) => plural('en', n, 'field', 'fields'),
   notCreated: 'not created yet',
   estimated: 'estimated',

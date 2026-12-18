@@ -1,4 +1,5 @@
-// Worker entry: Hono API under /api/*. Workers Static Assets (SPA) serve everything else.
+// Worker entry: Hono API under /api/* and the build files under /assets/* (a missing one answers 404, never the SPA
+// fallback: lib/assets.ts). Workers Static Assets (SPA) serve everything else without the Worker.
 // `scheduled` runs daily by cron trigger (wrangler.jsonc): delete files after the retention period, backup on Sundays.
 
 import { HTTPException } from 'hono/http-exception';
@@ -17,6 +18,7 @@ import {
   requireSession,
   requireTokenPermission,
 } from './lib/auth';
+import { serveAsset } from './lib/assets';
 import { AppError } from './lib/errors';
 import { requestMessages } from './lib/language';
 import { createRouter } from './lib/openapi';
@@ -56,6 +58,9 @@ app.route('/', admin);
 // Every inventory route that changes something is under /api/admin/inventory/ and so behind `requireAdmin` above;
 // reading for people with an inventory permission is under /api/inventory/ (`requireInventoryRead`).
 app.route('/', inventory);
+
+// Public: `requireAuth` above covers /api/* only. Hono answers HEAD through the GET route (without the body).
+app.get('/assets/*', (c) => serveAsset(c.env.ASSETS, c.req.raw));
 
 app.doc31('/api/openapi.json', {
   openapi: '3.1.0',

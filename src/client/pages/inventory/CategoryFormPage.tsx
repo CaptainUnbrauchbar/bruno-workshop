@@ -2,7 +2,7 @@
 // When creating, optionally ?name=…&type=filament (e.g. from the list, for a category that items use but
 // that has not been created yet).
 
-import { Boxes, ChevronDown, Cylinder, Tags } from 'lucide-react';
+import { Boxes, ChevronDown, Cylinder, Tags, Wrench } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 import {
@@ -86,9 +86,13 @@ export function CategoryFormPage({ mode }: { mode: Mode }) {
     );
   }
 
+  const typeParam = search.get('type');
   const initial = category
     ? categoryToForm(category)
-    : emptyCategoryForm(search.get('type') === 'filament' ? 'filament' : 'part', search.get('name') ?? '');
+    : emptyCategoryForm(
+        typeParam === 'filament' || typeParam === 'tool' ? typeParam : 'part',
+        search.get('name') ?? '',
+      );
   const itemCount = category ? (entries.find((e) => sameCategory(e.name, category.name))?.count ?? 0) : 0;
 
   return (
@@ -200,7 +204,13 @@ function CategoryForm({ title, initial, category, itemCount }: CategoryFormProps
   const typeOptions: { value: ItemType; label: string; icon: typeof Boxes }[] = [
     { value: 'part', label: t.categoryForm.typePart, icon: Boxes },
     { value: 'filament', label: t.categoryForm.typeFilament, icon: Cylinder },
+    { value: 'tool', label: t.categoryForm.typeTool, icon: Wrench },
   ];
+  const typeLabel: Record<ItemType, string> = {
+    part: t.categoryForm.typePart,
+    filament: t.categoryForm.typeFilament,
+    tool: t.categoryForm.typeTool,
+  };
 
   return (
     <form
@@ -246,15 +256,14 @@ function CategoryForm({ title, initial, category, itemCount }: CategoryFormProps
 
           {category ? (
             <p className="text-sm">
-              {t.categoryForm.typeLabel}{' '}
-              <strong>{filament ? t.categoryForm.typeFilament : t.categoryForm.typePart}</strong>
+              {t.categoryForm.typeLabel} <strong>{typeLabel[state.item_type]}</strong>
               <span className="muted"> {t.categoryForm.typeFixed}</span>
             </p>
           ) : (
             <div
               role="radiogroup"
               aria-label={t.categoryForm.type}
-              className="grid grid-cols-2 gap-0.5 seg p-[3px]"
+              className="grid grid-cols-3 gap-0.5 seg p-[3px]"
             >
               {typeOptions.map(({ value, label, icon: Icon }) => (
                 <button
@@ -300,18 +309,20 @@ function CategoryForm({ title, initial, category, itemCount }: CategoryFormProps
                   </>
                 )}
               </FormField>
-              <label className="flex min-h-12 cursor-pointer items-start gap-3 py-1">
-                <input
-                  type="checkbox"
-                  className="mt-0.5 size-5 shrink-0 accent-accent"
-                  checked={state.estimate}
-                  onChange={(e) => setState((s) => ({ ...s, estimate: e.target.checked }))}
-                />
-                <span>
-                  <span className="block font-medium">{t.categoryForm.estimate}</span>
-                  <span className="muted block text-sm">{t.categoryForm.estimateHint}</span>
-                </span>
-              </label>
+              {state.item_type === 'part' && (
+                <label className="flex min-h-12 cursor-pointer items-start gap-3 py-1">
+                  <input
+                    type="checkbox"
+                    className="mt-0.5 size-5 shrink-0 accent-accent"
+                    checked={state.estimate}
+                    onChange={(e) => setState((s) => ({ ...s, estimate: e.target.checked }))}
+                  />
+                  <span>
+                    <span className="block font-medium">{t.categoryForm.estimate}</span>
+                    <span className="muted block text-sm">{t.categoryForm.estimateHint}</span>
+                  </span>
+                </label>
+              )}
             </>
           )}
         </Section>

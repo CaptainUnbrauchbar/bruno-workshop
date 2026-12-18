@@ -6,13 +6,18 @@ they need it. Read the section of the area you change; keep it current in the sa
 ## Architecture
 
 - **One Worker, one origin.** Hono API under `/api/*`; the React SPA is served as Workers Static Assets
-  (`not_found_handling: single-page-application`, `run_worker_first: ["/api/*"]`). No CORS. (Cloudflare
-  recommends Workers + Static Assets over Pages Functions; deploy with `wrangler deploy`.)
+  (binding `ASSETS`, `not_found_handling: single-page-application`, `run_worker_first: ["/api/*", "/assets/*"]`).
+  No CORS. (Cloudflare recommends Workers + Static Assets over Pages Functions; deploy with `wrangler deploy`.)
+  The Worker runs first for `/assets/*` (public, no sign-in) and fetches the file from `ASSETS`; a file that does
+  not exist there would get the SPA fallback (index.html with 200, also a 304 for it), which the service worker
+  would keep as a script for good. That answer becomes a plain `404` with `Cache-Control: no-store`
+  (`src/worker/lib/assets.ts`); every real asset passes unchanged. Every other path is served by the assets
+  without the Worker.
 - **Local development:** `@cloudflare/vite-plugin`. `npm run dev` starts Vite (HMR) and the Worker in workerd with
   a local D1 and local R2 (state in `.wrangler/state`). The only configuration is `wrangler.jsonc`. The plugin is
   pinned to `~1.72` (2.x only reads `cloudflare.config.ts`); therefore `compatibility_date` must not be newer
   than its workerd (currently `2026-12-01`).
-- **Bindings and env types:** D1 `DB` (database `printqueue`), R2 `FILES` (bucket `printqueue-files`: files of the
+- **Bindings and env types:** static assets `ASSETS`, D1 `DB` (database `printqueue`), R2 `FILES` (bucket `printqueue-files`: files of the
   jobs under `jobs/`, backups under `backups/`), R2 `IMAGES` (bucket `inventory-images`: photos of the inventory
   under `items/`; the bucket name comes from the former inventory app) and the variable `PUBLIC_BASE_URL` (base
   address in the QR labels, empty = the address of the app; locally through `.dev.vars`).
@@ -41,7 +46,7 @@ they need it. Read the section of the area you change; keep it current in the sa
   (`isInventoryReadPath`: `/inventory`, `/item/:id`), read-only. The API checks anyway; this is about a clear
   message and about friends not loading the admin screens.
 - **Permissions** (`src/shared/permissions.ts`, table `user_permissions`): beyond the role an admin grants single
-  people `inventory.part` / `inventory.filament` (read the items of that kind) and `api_tokens` (create API
+  people `inventory.part` / `inventory.filament` / `inventory.tool` (read the items of that kind) and `api_tokens` (create API
   tokens), in the user sheet when creating or editing. Admins have every permission without a row. The session
   user (`SessionUser.permissions`, also in `GET /api/auth/me`) carries them; sessions and tokens read them on
   every request, so a change applies at once. Rules in shared code (`hasPermission`, `readableItemTypes`,
@@ -50,7 +55,7 @@ they need it. Read the section of the area you change; keep it current in the sa
   `listItems({ types })` and `listCategories(types)`; an item or photo of another kind is 404) and
   `requireTokenPermission` for `/api/tokens*`. Client: `useInventoryAccess()` (`canEdit`, `types`) hides the
   tabs of the section, “new item”, the quick actions, the photo sheet, the link to the location and the actions
-  of the detail; the filter chips Parts/Filaments only show with both kinds. The list and the categories come
+  of the detail; the filter chips Parts/Filaments/Tools only show when more than one kind is readable (and only for the kinds granted). The list and the categories come
   from `/api/inventory/…` for admins as well, and so do the photos (`imageUrl`); everything that changes stays
   under `/api/admin/inventory/`.
 - **Navigation:** friends have three entries (My jobs, New, More), four with an inventory permission (Inventory
@@ -107,9 +112,8 @@ they need it. Read the section of the area you change; keep it current in the sa
   (`z.config` in the Worker). Push goes to every recipient in their language (payload with `lang`). Fixed choices
   are stored as codes and shown translated: `material` `undecided` (no idea) and `any` (doesn't matter), `color`
   `any` (`MATERIAL_UNDECIDED`, `MATERIAL_ANY`, `COLOR_ANY` in `shared/jobs.ts`, shown through
-  `displayMaterial`/`displayColor` in `client/lib/jobs.ts`). Data is not translated, with one exception: the
-  built-in category “Sonstiges” is shown as “Other” in English (`categoryName`/`categoryValue` in
-  `client/lib/inventory/categoryName.ts`). The OpenAPI document (title, tags, summaries, descriptions, examples)
+  `displayMaterial`/`displayColor` in `client/lib/jobs.ts`). Data is not translated, with two exceptions: the built-in categories “Sonstiges” and “Werkzeug” are shown as
+  “Other” and “Tools” in English (`categoryName`/`categoryValue` in `client/lib/inventory/categoryName.ts`). The OpenAPI document (title, tags, summaries, descriptions, examples)
   is English and is not translated per request.
 - **Auth:** sign-in with name + PIN (`POST /api/auth/login`). PIN hash PBKDF2-SHA256, 10,000 iterations
   (`src/worker/lib/pin.ts`, deliberately moderate because of the 10 ms CPU of the free plan). A session is a
@@ -174,7 +178,7 @@ they need it. Read the section of the area you change; keep it current in the sa
   `public/push-sw.js` (through `workbox.importScripts`). The dev mode has no service worker → push only with
   `npm run build && npm run preview`.
 - **Inventory (admin section):** locations (a tree), categories (fields of the form, unit, chips) and items
-  (parts and filament spools) with photos in the bucket `IMAGES`. The code is in folders named `inventory`:
+  (parts, filament spools and tools) with photos in the bucket `IMAGES`. The code is in folders named `inventory`:
   `src/shared/inventory/`, `src/worker/routes/inventory/`, `src/worker/services/inventory/`,
   `src/client/api/inventory/`, `src/client/components/inventory/`, `src/client/lib/inventory/`,
   `src/client/pages/inventory/`, `test/api/inventory/`, `test/unit/inventory/`, `test/unit/client/inventory/`.
@@ -204,12 +208,13 @@ they need it. Read the section of the area you change; keep it current in the sa
     category sets the fields of the form (`fields`: `key`, `label`, `kind` `text|number|range|select|color`, `unit` for
     numbers and ranges, `options` for select, `default`), the unit of new items, whether new items are estimated
     (`estimate`), and up to 4 keys for the chips on the card (`summary`). An item with an unknown category
-    creates it without fields. “Filament” and “Sonstiges” are built in: they cannot be renamed or deleted, and
-    “Sonstiges” stays the stored value in both languages. Filament categories always have `nenngewicht_g`,
+    creates it without fields. “Filament”, “Sonstiges” and “Werkzeug” are built in: they cannot be renamed or deleted, and
+    “Sonstiges” / “Werkzeug” stay the stored values in both languages. Filament categories always have `nenngewicht_g`,
     `leergewicht_g`, `bruttogewicht_g` (`FILAMENT_WEIGHT_KEYS`, in the code, not in the database, with labels in
     the active language) and must not list them in `fields`; the same holds for the spool fields below, which no
-    category of either kind may list (`builtin_spool_field`). Renaming a category renames it in all its items;
-    deleting one moves its items to “Sonstiges” (filament to “Filament”). Removed fields delete no values (they
+    category of any kind may list (`builtin_spool_field`). Tool categories are always counted (`estimate = 0`,
+    like filament) and allow custom units (default `Stk`/`pcs`). Renaming a category renames it in all its items;
+    deleting one moves its items to “Sonstiges” (filament to “Filament”, tools to “Werkzeug”). Removed fields delete no values (they
     then show up as free attributes).
   - **Ranges:** the kind `range` (`src/shared/inventory/range.ts`, pure) stores a range as the canonical text
     `"230–250"` (en dash) or `"240"`; the Worker checks and normalises it when an item is written (400 with
@@ -254,7 +259,7 @@ they need it. Read the section of the area you change; keep it current in the sa
     `inventory` of this app's export or backup, or the export format of the former inventory app (≤ 1.0.0: three
     lists at the top level). It replaces the three tables in one D1 batch and merges nothing; it keeps IDs and
     timestamps; 409 unless `?replace=true` when there is data (untouched starter categories are no data); parents
-    before children; categories by name, with “Filament” and “Sonstiges” guaranteed; derived fields are ignored;
+    before children; categories by name, with “Filament”, “Sonstiges” and “Werkzeug” guaranteed; derived fields are ignored;
     spool fields are normalised as on create, and an NFC UID or Bambu spool ID twice in the file is a 409.
     Afterwards the AUTOINCREMENT counter of each table is at least 1000 above the highest imported ID
     (`sequences` in the file wins if higher, a counter is never lowered) – raised by inserting and deleting a
@@ -351,12 +356,13 @@ they need it. Read the section of the area you change; keep it current in the sa
   answered), `unsupported_version` (a contract of a newer version than the app reads). `describeBridgeError`
   makes the bilingual texts with hints (VPN, `APP_ORIGINS` with the app's origin, certificate, token, updating
   the app). The shapes the client reads are zod schemas in `src/shared/bridge.ts` (error body,
-  `GET /api/health`, the printer snapshot, the machine queue / plate contracts, the slots and the spool copy); the client checks answers
-  with hand-written guards (zod stays out of
+  `GET /api/health`, the printer snapshot, the machine queue / plate contracts, the results of the printer
+  actions `POST /api/printer/ignore` and `POST /api/plate/detect`, the slots and the spool copy); the client checks
+  answers with hand-written guards (zod stays out of
   the bundle) that a unit test compares with those schemas. The connection test in the settings uses
   `GET /api/health`, cheap and token-checked, but it accepts every kind of bridge token (admin, panel, slicer), so
   it cannot tell a wrong kind apart; the printer snapshot can (the slicer's token gets 403).
-- **Printer view (admins, read-only, AP-14):** `/admin/printer` (`pages/PrinterPage.tsx`, a lazy chunk;
+- **Printer view (admins, AP-14):** `/admin/printer` (`pages/PrinterPage.tsx`, a lazy chunk;
   `components/printer/`) shows the bridge's **printer snapshot** (`GET /api/printer`, tokens admin and panel):
   connection and state, the job (progress, layers, time left, an estimated finish from `generated_at` plus the
   remaining minutes), nozzle / bed / chamber, the AMS slots as spools in their colour (slot names A1 … as on the
@@ -365,11 +371,28 @@ they need it. Read the section of the area you change; keep it current in the sa
   camera. Layout of the design “Konsole”: two columns on the desktop, one on the phone with the camera last until
   it shows a picture. **Contract:** `PrinterSnapshotSchema` in `src/shared/bridge.ts` mirrors `PrinterSnapshot` of
   the bridge (`bruno-bridge`, `src/shared/printer.ts`) by hand; its fixed values (states, sources, plate
-  states, colour pattern, `PRINTER_SNAPSHOT_VERSION`) are in the zod-free `src/shared/printer.ts`, which the
-  client's guard imports. Every unknown value is `null` and shows as “unknown”, never as 0 (`client/lib/printer.ts`,
+  states, colour pattern, `PRINTER_SNAPSHOT_VERSION`, the plate warning codes) are in the zod-free
+  `src/shared/printer.ts`, which the client's guard imports. Fields the bridge added after `schema_version` 1
+  (`print_error`, `detected_plate_id`, `detected_plate_type`) are optional and nullable: an older bridge leaves them
+  out. Every unknown value is `null` and shows as “unknown”, never as 0 (`client/lib/printer.ts`,
   DOM-free, makes the texts); unknown fields are ignored; a snapshot with another `schema_version` is not read at
   all (`parsePrinterSnapshot` → `unsupported_version`, the page says the bridge speaks a newer version and offers
-  a reload). **Live connection** (bridge step 1.10; `client/lib/printerLive.ts`, DOM-free, with the WebSocket
+  a reload). **Plate warnings & plate scan (`plate-detection-pwa`):** a print paused with a `print_error` shows a warn
+  notice on the job card with the code as the printer writes it (`0500-8051`, `formatPrintErrorCode`). The two plate
+  warnings – `0500-8051` the plate does not match the sliced one (naming the plate the camera saw,
+  `detected_plate_type`), `0500-8062` the plate marker not detected – get “Ignore issue”: behind a confirmation that
+  the printer then goes on with the plate on the bed (unlike at the panel, the admin may be away from the printer),
+  `POST /api/printer/ignore` (time limit 20 s: the bridge waits up to 10 s for the printer to print again); any other
+  code shows without the button. The plate card shows under the plate type select the plate the camera saw last
+  (`detected_plate_id`/`_type`, refreshed by a print start or a scan: recognised, unread `00000`, or a marker the
+  bridge does not know) and, while the printer is reachable and idle, “Detect plate”: enabled only with the plate
+  confirmed clear and no active job, behind a confirmation (the printer homes and moves the bed for about a minute),
+  `POST /api/plate/detect` (time limit 120 s: the scan takes up to 90 s and 5 s to settle); while it runs the select
+  is disabled, and the toast says whether the bridge recognised the plate and set the plate type. A scan never changes
+  the plate state. Rules in `client/lib/plateDetection.ts` (DOM-free), the mutations in `useBridgePrinterActions`
+  (printer and queue refetched after each; their mutation keys keep an action busy on both tabs, since a scan outlasts
+  a tab switch and the bridge refuses a second command). **Live connection** (bridge step 1.10;
+  `client/lib/printerLive.ts`, DOM-free, with the WebSocket
   constructor and the ticket call injected; `useBridgePrinterLive` in `bridgeQueries.ts`): while the printer view
   is visible the app fetches a single-use ticket (`POST /api/printer/live/ticket`, 30 s) with `bridgeRequest`, opens
   `GET /api/printer/live?ticket=…` as a WebSocket (`ws(s)` from the bridge address, its path prefix kept) and writes
@@ -402,15 +425,29 @@ they need it. Read the section of the area you change; keep it current in the sa
   and state-gated actions (release only when on hold and passed, hold, cancel, move up/down, requeue ended jobs,
   delete queued/ended jobs, plus `POST /api/jobs/{id}/preflight`, hidden when `preflight_result` is absent – an
   older bridge). The bridge's queue runner starts the next released job as soon as the plate is confirmed clear:
-  the confirmation sheet names that job. Cancelling a starting, printing or paused job stops it on the printer at
+  the confirmation sheet names that job. When no job is released, the sheet offers “Start a job afterwards”
+  (`plate-confirm-and-start`; `PlateConfirmJobPicker.tsx`, pure helpers in `client/lib/plateConfirmStart.ts`):
+  “Only confirm the plate” (the default, chosen again each time the sheet opens) or one of the queued jobs on hold
+  whose pre-flight passed (`startableJobs`, queue order; thumbnail, file name, plate/time/weight and its pre-flight
+  warnings), as native radio buttons. With a job picked the submit reads “Confirm and start”, and the app first
+  releases the job (`POST /api/jobs/{id}/release`, which runs the release pre-flight again) and confirms the plate
+  only once the release went through (`confirmPlateAndStart`), so the runner starts the job at once. A refused
+  release leaves the plate unconfirmed: the sheet stays open with the bridge's message and the blockers (from the
+  refusal's `details`, else the job's fresh `preflight_result`), and the choice is back on “only confirm” (a job
+  no longer startable is no longer offered). A confirmation that fails after the release puts the job back on hold
+  (`POST /api/jobs/{id}/hold`, best effort: it was released only together with this confirmation, and would
+  otherwise start at the next confirmation from anywhere); when the hold fails too, the sheet says so and points
+  to the queue (the confirmation may have gone through after all, and the job may be starting). The check box stays required in every case, and across both steps the sheet is pending and cannot be
+  closed or changed. Cancelling a starting, printing or paused job stops it on the printer at
   once; while the stop is not confirmed (`cancel_requested`) the button stays as “Send stop again” (the bridge
   sends `stop` again). A job the bridge put back on hold shows its `hold_reason`. Every action refetches the queue,
   also a refused one (a 404 means the job is gone; its message is shown like any other refusal); buttons are busy
   per job. Status- and reason-like fields (job status, pre-flight state, failure/hold/wait reasons, outcome,
   pre-flight phase/scope) accept any string, so a newer bridge's value gets a neutral fallback text (an unknown job
-  status: no actions) instead of the whole tab failing. The app never starts a print directly (release only) and
-  does not upload files (OrcaSlicer uploads); finished/cancelled jobs stay collapsed below. **Spools in the AMS
-  slots (AP-33):** every tray tile of the status tab and the external spool get a line under the printer's values
+  status: no actions) instead of the whole tab failing. The app never starts a print directly (it releases jobs
+  and confirms the plate; the bridge decides) and does not upload files (OrcaSlicer uploads); finished/cancelled
+  jobs stay collapsed below. **Spools in the AMS slots (AP-33):** every tray tile of the status tab and the
+  external spool get a line under the printer's values
   (`components/printer/SlotSpoolLine.tsx`): the spool of the app assigned to the slot – its name links to the
   inventory item (`/item/{spool_id}`, the same id) – with the grams left, or a hint (`not read yet` for an
   `unverified` slot, `Bambu spool unknown`, `no spool assigned`; an empty slot without a spool shows no line), and a
@@ -459,13 +496,29 @@ they need it. Read the section of the area you change; keep it current in the sa
   CacheFirst (`api-inventory-images`), the zxing WASM at runtime (`zxing-wasm`). The chunks of the inventory
   section stay out of the precache, so that friends do not download them (plugin `inventory-chunks` in
   `vite.config.ts`, decided from the real chunk graph); admins get them through the runtime cache
-  `inventory-code`, warmed by `preloadInventory()` three seconds after the start. Writing needs the network:
+  `inventory-code-v2`, warmed by `preloadInventory()` three seconds after the start. Writing needs the network:
   offline the write buttons are disabled (`useOnline`), and mutations fail at once instead of waiting. An admin
   can open the app without a connection: the last sign-in status of an admin is kept on the device and used when
   the server gives no answer at all (`client/lib/offlineAdmin.ts`; not a protection – it only opens what the
   service worker already holds). Signing out unsubscribes the device from push, forgets that status and clears
   every cache whose name starts with `api-`. Every rule of `runtimeCaching` checks `sameOrigin`: the bridge has
   paths under `/api/` too, and its answers must never land in a cache.
+- **Service worker repair (`public/sw-repair.js`, imported before `precacheAndRoute`, like `push-sw.js`):** up to
+  1.7.2 a missing file under `/assets/` got the SPA fallback, and a device updating while two versions were live
+  could keep HTML as a script (only the background colour at start, no recovery). Besides the 404 above: (1) fresh
+  cache names – the precache is `app-precache-v2-<scope>` (`cacheId: 'app'`, before `workbox-precache-v2-…`),
+  the code caches are `inventory-code-v2` and `viewer-code-v2`; on `activate` the script deletes the old precache
+  and `inventory-code`/`viewer-code` (`cleanupOutdatedCaches` stays; the `api-…` names are unchanged). (2) A new
+  worker takes over by itself when no open page answers: on `install` it sends `{ type: 'APP_ALIVE_PING' }` with
+  a `MessagePort` to every window (`includeUncontrolled`) and waits up to 5 s; a page answers
+  `{ type: 'APP_ALIVE_PONG' }` only once `main.tsx` has rendered (`client/lib/swAlive.ts`; the type names live in
+  both files, keep them in step). With an active worker to replace, at least one window and no answer it calls
+  `skipWaiting()`; on `activate` it calls `clients.claim()` and reloads every window (`client.navigate(client.url)`,
+  not awaited: the reloaded pages wait for the activation). The decision survives a stop of the worker between
+  `install` and `activate` as a marker in the cache `sw-repair` (every install writes or deletes it, `activate`
+  reads and deletes it). A healthy page answers and keeps the prompt (`UpdatePrompt`, `SKIP_WAITING`). Pages of
+  versions before the repair never answer: with that release every open window is reloaded once; so is a page
+  frozen in the background.
 
 ## Folder structure
 
@@ -497,14 +550,15 @@ docs/                   DEPLOY.md (Cloudflare, phone, updates, coming from two a
                         (instructions to hand to AI agents with an API token; keep it up to date when the
                         API changes), screenshots/ (README images, phone 390 × 844 at double resolution,
                         English UI, sample data)
-public/                 icon.svg, PWA icons (`npm run pwa-assets`), push-sw.js (push in the service worker)
+public/                 icon.svg, PWA icons (`npm run pwa-assets`), push-sw.js (push in the service worker),
+                        sw-repair.js (old caches, taking over when no page answers)
 src/shared/             schemas.ts, jobs.ts, permissions.ts, filaments.ts, format.ts, bridge.ts (what the
                         client reads of the bridge's API), printer.ts (fixed values of the printer snapshot,
                         without zod), i18n/ (core, appNames, instance,
                         api/ – the catalog of the Worker), inventory/ (schemas, categories, filament, stock,
                         price, spools, images, limits, format)
 src/worker/             index.ts, env.ts, lib/ (auth, session, pin, errors, openapi, webpush, background,
-                        language),
+                        language, assets),
                         routes/ (auth, jobs, files, admin, push, tokens, filaments, inventory/: items,
                         images, locations, categories, transfer = import + status, read = /api/inventory/),
                         services/ (users, sessions, loginAttempts, jobs, events, files, push, apiTokens,
@@ -513,8 +567,8 @@ src/worker/             index.ts, env.ts, lib/ (auth, session, pin, errors, open
 src/client/             main.tsx, App.tsx (routes), index.css (Tailwind component classes), api/ (client,
                         queries, bridge + bridgeQueries (the bridge, admins), inventory/: client, queries, useQuantityActions), i18n/ (store, index, en,
                         de), lib/ (DOM-free logic: jobs, jobForm, filament, model, access, pinRules,
-                        offlineAdmin, bridge (settings of the bridge), printer (texts and polling of the printer
-                        view), slots (the spools in the AMS slots), inventory/: search, itemForm,
+                        offlineAdmin, swAlive, bridge (settings of the bridge), printer (texts and polling of the
+                        printer view), slots (the spools in the AMS slots), inventory/: search, itemForm,
                         categoryForm, categoryName, attributes, locations, scan, labels, labelContent,
                         routes, importPreview, photo,
                         useInventoryAccess; plus format,
@@ -644,7 +698,9 @@ GET    /api/admin/inventory/status                         row counts, ID counte
   with a mouse), cards instead of tables. No `window.confirm/alert` but `BottomSheet` and `ConfirmDialog`.
   `BottomSheet` renders through a portal below `<body>` and stops `submit` – otherwise the form of a sheet sits
   inside the form of the page, and the browser submits it natively (the page reloads, nothing is saved). Focus in
-  a dialog through `data-autofocus` (React does not write `autoFocus` into the DOM).
+  a dialog through `data-autofocus` (React does not write `autoFocus` into the DOM). Esc goes through `onClose`
+  like the close button and the backdrop, so a sheet whose page refuses to close (a request on the way) stays
+  open; one the browser closes by itself anyway (Esc again without a click) is opened again.
 - **Design “Konsole” in OrcaSlicer's look** (`docs/DESIGN.md` in the umbrella repo `bruno`: colours, type,
   texts, building blocks, screens). Two faces from npm, imported in `main.tsx`: Inter
   (`@fontsource-variable/inter`, `font-sans`) for every text and control, JetBrains Mono

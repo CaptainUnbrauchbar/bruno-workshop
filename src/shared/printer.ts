@@ -93,6 +93,23 @@ export type BridgePreflightScope = (typeof BRIDGE_PREFLIGHT_SCOPES)[number];
 /** `#RRGGBB`, or `#RRGGBBAA` with an alpha value, upper case. */
 export const FILAMENT_COLOR_HEX = /^#[0-9A-F]{6}([0-9A-F]{2})?$/;
 
+// Bambu `print_error` codes of the build-plate warnings (confirmed on the P2S; bruno-bridge, `src/shared/printer.ts`,
+// `PRINT_ERROR_CODES`): the printer pauses with one of them, and `POST /api/printer/ignore` lets it go on.
+
+/** `0500-8051`: the plate on the bed does not match the plate the file was sliced for. */
+export const PRINT_ERROR_PLATE_MISMATCH = 83_918_929;
+/** `0500-8062`: the camera did not detect the plate's marker (e.g. Cool Plate SuperTack). */
+export const PRINT_ERROR_PLATE_MARKER_MISSING = 83_918_946;
+
+/** A numeric Bambu `print_error` code as the printer shows it, `XXXX-XXXX` (`83918929` → `"0500-8051"`). */
+export function formatPrintErrorCode(code: number): string {
+  const hex = (code >>> 0).toString(16).toUpperCase().padStart(8, '0');
+  return `${hex.slice(0, 4)}-${hex.slice(4)}`;
+}
+
+/** `detected_plate_id` when the camera could not read the plate's marker. */
+export const DETECTED_PLATE_ID_UNREAD = '00000';
+
 // --- The spools in the AMS slots (`GET /api/slots`, AP-33; bridge `src/shared/slots.ts`) ---
 
 /** The external holder as the slot API addresses it (an AMS slot: `ams_id` 0–3 / AMS HT 128–135 + `tray_id`). */

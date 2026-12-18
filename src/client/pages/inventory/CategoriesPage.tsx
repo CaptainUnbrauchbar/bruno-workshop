@@ -1,6 +1,6 @@
 // Manage categories (/categories): a list by type, with the number of fields and items.
 
-import { ChevronRight, Cylinder, Boxes, Tags } from 'lucide-react';
+import { ChevronRight, Cylinder, Boxes, Tags, Wrench } from 'lucide-react';
 import { Link } from 'react-router';
 import { DEFAULT_UNITS, isProtectedCategory } from '../../../shared/inventory/categories';
 import type { ItemType } from '../../../shared/inventory/schemas';
@@ -14,7 +14,9 @@ import { categoryName } from '../../lib/inventory/categoryName';
 
 function entryType(entry: CategoryEntry): ItemType {
   if (entry.category) return entry.category.item_type;
-  return entry.types.has('filament') && !entry.types.has('part') ? 'filament' : 'part';
+  if (entry.types.has('part')) return 'part';
+  if (entry.types.has('tool')) return 'tool';
+  return entry.types.has('filament') ? 'filament' : 'part';
 }
 
 const DEFAULT_UNIT_VALUES: readonly string[] = Object.values(DEFAULT_UNITS);
@@ -30,7 +32,7 @@ function CategoryRow({ entry }: { entry: CategoryEntry }) {
     category ? t.categories.fields(category.fields.length) : t.categories.notCreated,
     t.locations.itemCount(entry.count),
     category?.estimate ? t.categories.estimated : null,
-    category && category.item_type === 'part' && !DEFAULT_UNIT_VALUES.includes(category.unit)
+    category && category.item_type !== 'filament' && !DEFAULT_UNIT_VALUES.includes(category.unit)
       ? t.categories.unit(category.unit)
       : null,
   ].filter(Boolean);
@@ -62,6 +64,7 @@ export function CategoriesPage() {
     [
       ['part', t.categories.parts, Boxes],
       ['filament', t.categories.filament, Cylinder],
+      ['tool', t.categories.tools, Wrench],
     ] as const
   ).map(([type, title, icon]) => ({
     type,

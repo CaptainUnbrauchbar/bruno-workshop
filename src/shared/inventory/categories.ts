@@ -7,9 +7,17 @@ import { parseRange } from './range';
 import type { CategoryTemplate, FieldDef, ItemType } from './schemas';
 import { BAMBU_TRAY_UUID_KEY, FILAMENT_ID_KEY, FILAMENT_SPOOL_KEYS, NFC_UID_KEY } from './spoolFields';
 
-// “Sonstiges” is a value in D1 and in the API (agents send it like that); only its display is translated.
+// “Sonstiges” and “Werkzeug” are values in D1 and in the API (agents send them like that); only their display is translated.
 export const DEFAULT_CATEGORY = 'Sonstiges';
 export const FILAMENT_CATEGORY = 'Filament';
+export const TOOL_CATEGORY = 'Werkzeug';
+
+/** Built-in fallback category for an item kind when none is given or its category is deleted. */
+export function defaultCategory(itemType: ItemType): string {
+  if (itemType === 'filament') return FILAMENT_CATEGORY;
+  if (itemType === 'tool') return TOOL_CATEGORY;
+  return DEFAULT_CATEGORY;
+}
 /** Unit of the built-in category “Sonstiges”, in case it has to be created anew. */
 export const DEFAULT_UNIT = 'Stk';
 /** Unit of new parts and of categories without one of their own, per language. */
@@ -81,9 +89,13 @@ export function sameCategory(a: string, b: string): boolean {
   return nameKey(a) === nameKey(b);
 }
 
-/** “Filament” and “Sonstiges” cannot be renamed or deleted (the default for new/orphaned items). */
+/** “Filament”, “Werkzeug” and “Sonstiges” cannot be renamed or deleted (the default for new/orphaned items). */
 export function isProtectedCategory(name: string): boolean {
-  return sameCategory(name, DEFAULT_CATEGORY) || sameCategory(name, FILAMENT_CATEGORY);
+  return (
+    sameCategory(name, DEFAULT_CATEGORY) ||
+    sameCategory(name, FILAMENT_CATEGORY) ||
+    sameCategory(name, TOOL_CATEGORY)
+  );
 }
 
 /** Quick access to the categories by name and to known field definitions by key. */
@@ -140,7 +152,7 @@ const FALLBACK_FILAMENT: CategoryTemplate = {
 };
 
 /**
- * Category template for an item. Parts: the category, if it is a part category.
+ * Category template for an item. Parts and tools: the category, if it matches that kind.
  * Filament: its own filament category, otherwise “Filament” – always with the weight and spool fields.
  */
 export function templateForItem(
@@ -149,7 +161,7 @@ export function templateForItem(
   category: string,
 ): CategoryTemplate | undefined {
   const found = index.find(category);
-  if (itemType === 'part') return found?.item_type === 'part' ? found : undefined;
+  if (itemType !== 'filament') return found?.item_type === itemType ? found : undefined;
   const filament = found?.item_type === 'filament' ? found : index.find(FILAMENT_CATEGORY);
   return index.withWeightFields(filament?.item_type === 'filament' ? filament : FALLBACK_FILAMENT);
 }
@@ -161,7 +173,7 @@ export function defaultUnit(
   lang: Language,
 ): string {
   if (itemType === 'filament') return 'g';
-  return category?.item_type === 'part' ? category.unit : DEFAULT_UNITS[lang];
+  return category?.item_type === itemType ? category.unit : DEFAULT_UNITS[lang];
 }
 
 export type CategoryIssueCode =

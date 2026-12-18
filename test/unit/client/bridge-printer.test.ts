@@ -1,8 +1,13 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
+  BRIDGE_DETECT_TIMEOUT_MS,
+  BRIDGE_IGNORE_TIMEOUT_MS,
+  BRIDGE_TIMEOUT_MS,
   BridgeError,
   bridgeApi,
   describeBridgeError,
+  isDetectPlateResult,
+  isPrinterControlResult,
   isPrinterSnapshot,
   parsePrinterSnapshot,
 } from '../../../src/client/api/bridge';
@@ -21,7 +26,13 @@ import {
   unitClimate,
   unitName,
 } from '../../../src/client/lib/printer';
-import { PrinterSnapshotSchema, type AmsTray, type PrinterSnapshot } from '../../../src/shared/bridge';
+import {
+  DetectPlateResultSchema,
+  PrinterControlResultSchema,
+  PrinterSnapshotSchema,
+  type AmsTray,
+  type PrinterSnapshot,
+} from '../../../src/shared/bridge';
 import { formatClock, formatMinutes } from '../../../src/shared/format';
 import { DE, EN } from './messages';
 
@@ -165,6 +176,16 @@ const UNKNOWN: PrinterSnapshot = {
   door_open: null,
 };
 
+/** Paused with the plate mismatch `0500-8051`; the camera saw a Textured PEI Plate at the start. */
+const PLATE_WARNING: PrinterSnapshot = {
+  ...PRINTING,
+  source: 'printer',
+  state: 'paused',
+  print_error: 83_918_929,
+  detected_plate_id: 'P0101',
+  detected_plate_type: 'textured_plate',
+};
+
 const tray = (changes: Partial<AmsTray>): AmsTray => ({ ...PRINTING.ams[0]!.trays[0]!, ...changes });
 
 const json = (status: number, body: unknown) =>
@@ -182,7 +203,7 @@ async function failure(promise: Promise<unknown>): Promise<BridgeError> {
 
 describe('printer snapshot: schema and guard', () => {
   it('accepts what the bridge sends, with values and with every value unknown', () => {
-    for (const snapshot of [PRINTING, UNKNOWN, { ...PRINTING, job: null, ams: [] }]) {
+    for (const snapshot of [PRINTING, UNKNOWN, { ...PRINTING, job: null, ams: [] }, PLATE_WARNING]) {
       expect(PrinterSnapshotSchema.safeParse(snapshot).success).toBe(true);
       expect(isPrinterSnapshot(snapshot)).toBe(true);
     }
@@ -216,6 +237,20 @@ describe('printer snapshot: schema and guard', () => {
     ['an empty time', { ...PRINTING, generated_at: '' }],
     ['an array', [PRINTING]],
     ['null', null],
+    // Fields added after schema_version 1: optional, nullable.
+    ['a plate warning with the detected plate', PLATE_WARNING],
+    [
+      'the added fields as null',
+      { ...PRINTING, print_error: null, detected_plate_id: null, detected_plate_type: null },
+    ],
+    ['an unread plate marker', { ...PRINTING, detected_plate_id: '00000', detected_plate_type: null }],
+    ['a plate type this app does not know', { ...PLATE_WARNING, detected_plate_type: 'future_plate' }],
+    ['print_error 0', { ...PRINTING, print_error: 0 }],
+    ['a negative print_error', { ...PRINTING, print_error: -1 }],
+    ['a fraction as print_error', { ...PRINTING, print_error: 1.5 }],
+    ['print_error as text', { ...PRINTING, print_error: '0500-8051' }],
+    ['detected_plate_id as a number', { ...PRINTING, detected_plate_id: 101 }],
+    ['detected_plate_type as a number', { ...PRINTING, detected_plate_type: 1 }],
   ];
 
   it.each(samples)('the guard agrees with the zod schema: %s', (_name, sample) => {
@@ -279,6 +314,94 @@ describe('bridgeApi.printer', () => {
     });
     expect(describeBridgeError(error, DE, APP).title).toContain('Version 2');
     expect(describeBridgeError(error, DE, APP).title).toContain('Version 1');
+  });
+});
+
+describe('printer actions: ignore a warning, detect the plate', () => {
+  const IGNORED = { state: 'printing', confirmed_at: '2026-12-18T10:00:00.000Z' };
+  const DETECTED = {
+    detected_plate_id: 'P0101',
+    detected_plate_type: 'textured_plate',
+    plate_type: 'textured_plate',
+    confirmed_at: '2026-12-18T10:01:30.000Z',
+  };
+
+  const controlSamples: [string, unknown][] = [
+    ['printing again', IGNORED],
+    ['a state this app does not know', { ...IGNORED, state: 'resuming' }],
+    ['an empty state', { ...IGNORED, state: '' }],
+    ['without the time', { state: 'printing' }],
+    ['an empty time', { ...IGNORED, confirmed_at: '' }],
+    ['null', null],
+  ];
+  it.each(controlSamples)('the ignore guard agrees with the zod schema: %s', (_name, sample) => {
+    expect(isPrinterControlResult(sample)).toBe(PrinterControlResultSchema.safeParse(sample).success);
+  });
+
+  const detectSamples: [string, unknown][] = [
+    ['a recognised plate', DETECTED],
+    [
+      'an unread marker, the plate type kept',
+      { ...DETECTED, detected_plate_id: '00000', detected_plate_type: null, plate_type: 'supertack_plate' },
+    ],
+    ['nothing known', { ...DETECTED, detected_plate_id: null, detected_plate_type: null, plate_type: null }],
+    ['a plate type this app does not know', { ...DETECTED, detected_plate_type: 'future_plate' }],
+    ['without plate_type (an incomplete answer)', { ...DETECTED, plate_type: undefined }],
+    ['the id as a number', { ...DETECTED, detected_plate_id: 101 }],
+    ['without the time', { ...DETECTED, confirmed_at: undefined }],
+    ['an array', [DETECTED]],
+  ];
+  it.each(detectSamples)('the detect guard agrees with the zod schema: %s', (_name, sample) => {
+    expect(isDetectPlateResult(sample)).toBe(DetectPlateResultSchema.safeParse(sample).success);
+  });
+
+  it('posts to /api/printer/ignore and /api/plate/detect without a body and returns the answers', async () => {
+    const calls: { method?: string; path: string; body: unknown }[] = [];
+    const fetch = (async (input: RequestInfo | URL, init: RequestInit = {}) => {
+      const url = new URL(String(input));
+      calls.push({ method: init.method, path: url.pathname, body: init.body });
+      return json(200, url.pathname === '/api/printer/ignore' ? IGNORED : DETECTED);
+    }) as typeof globalThis.fetch;
+    await expect(bridgeApi.ignorePrinterWarning(SETTINGS, { fetch })).resolves.toEqual(IGNORED);
+    await expect(bridgeApi.detectPlate(SETTINGS, { fetch })).resolves.toEqual(DETECTED);
+    expect(calls).toEqual([
+      { method: 'POST', path: '/api/printer/ignore', body: undefined },
+      { method: 'POST', path: '/api/plate/detect', body: undefined },
+    ]);
+  });
+
+  it('keeps the message of a refusal (409)', async () => {
+    const fetch = (async () =>
+      json(409, {
+        error: { code: 'conflict', message: 'Another command is running.' },
+      })) as typeof globalThis.fetch;
+    const error = await failure(bridgeApi.detectPlate(SETTINGS, { fetch }));
+    expect(error).toMatchObject({ kind: 'http', status: 409, message: 'Another command is running.' });
+  });
+
+  it.each([
+    ['ignore', BRIDGE_IGNORE_TIMEOUT_MS, bridgeApi.ignorePrinterWarning],
+    ['detect', BRIDGE_DETECT_TIMEOUT_MS, bridgeApi.detectPlate],
+  ] as const)('waits longer than other calls for the printer: %s', async (_name, limit, call) => {
+    expect(limit).toBeGreaterThan(BRIDGE_TIMEOUT_MS);
+    vi.useFakeTimers();
+    try {
+      // Answers only when aborted, like a bridge that waits for the printer.
+      const fetch = (async (_input: RequestInfo | URL, init: RequestInit = {}) =>
+        new Promise<Response>((_resolve, reject) => {
+          init.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')));
+        })) as typeof globalThis.fetch;
+      let settled = false;
+      const result = failure(call(SETTINGS, { fetch })).finally(() => {
+        settled = true;
+      });
+      await vi.advanceTimersByTimeAsync(limit - 1);
+      expect(settled).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      expect((await result).kind).toBe('timeout');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 
