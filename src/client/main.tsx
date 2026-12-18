@@ -15,6 +15,7 @@ import { ApiError, errorMessage, setUnauthorizedHandler } from './api/client';
 import { queryKeys } from './api/queries';
 import { router } from './App';
 import { forgetAuthStatus } from './lib/offlineAdmin';
+import { answerAlivePings } from './lib/swAlive';
 import { toast } from './lib/toast';
 
 const isUnauthorized = (error: unknown) => error instanceof ApiError && error.status === 401;
@@ -58,16 +59,22 @@ function Root() {
   return <RouterProvider key={language} router={router} />;
 }
 
+// A new service worker asks whether this page runs; it answers only after the first render, so a page whose start
+// failed lets the worker take over and reload it (lib/swAlive.ts, public/sw-repair.js).
+const markRendered =
+  'serviceWorker' in navigator ? answerAlivePings(navigator.serviceWorker) : () => undefined;
+
 const root = document.getElementById('root');
 if (!root) throw new Error('#root is missing in index.html');
 
 // Load the catalog of the language last active (or the default language) before the first render.
-void i18n.init().then(() =>
+void i18n.init().then(() => {
   createRoot(root).render(
     <StrictMode>
       <QueryClientProvider client={queryClient}>
         <Root />
       </QueryClientProvider>
     </StrictMode>,
-  ),
-);
+  );
+  markRendered();
+});

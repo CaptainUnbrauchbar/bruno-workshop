@@ -102,7 +102,13 @@ npx wrangler d1 migrations apply printqueue --remote
 npm run deploy
 ```
 
-Open apps then show “New version available – Reload”.
+Open apps then show “New version available – Reload”. A window that does not answer the new service worker
+within 5 seconds (a page that failed to start, or one frozen in the background) is reloaded by it instead
+(`public/sw-repair.js`, docs/ARCHITECTURE.md). The release that brings this reloads every open window once: older
+pages never answer.
+
+A file under `/assets/` that the deployed version does not have answers `404` (not the SPA fallback): the Worker
+runs first for `/assets/*` (`run_worker_first` and the binding `ASSETS` in `wrangler.jsonc`).
 
 Version 1.1.0 brings migration `0005_inventory`: it creates the tables of the inventory (`locations`, `categories`,
 `items`) with the starter categories and changes nothing in the existing data. Without it the inventory, the
