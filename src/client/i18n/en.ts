@@ -1797,6 +1797,22 @@ const labels = {
     roll62: { name: 'Label printer 62 × 29 mm', description: 'One label per page, e.g. Brother DK-11209' },
     mini: { name: 'Mini 30 × 15 mm', description: 'Only QR code and number, one label per page' },
   },
+  calibration: {
+    title: 'Sheet calibration',
+    hint: 'Measure on the sheet where the first label begins and enter the values here. Distances run from the start of one label to the start of the next. Applies on this device only.',
+    reset: 'Reset',
+    fields: {
+      marginTop: 'Top margin',
+      marginLeft: 'Left margin',
+      pitchX: 'Column pitch',
+      pitchY: 'Row pitch',
+      padding: 'Inner margin',
+      paddingLeft: 'Inner margin left',
+    },
+    range: (min: number, max: number) => `From ${formatNumber(min, 'en')} to ${formatNumber(max, 'en')} mm.`,
+    overflowRight: 'The last column runs off the right edge of the sheet.',
+    overflowBottom: 'The last row runs off the bottom of the sheet.',
+  },
   edgeOffset: 'Printer margin',
   edgeOffsetHint:
     'Most printers leave a strip at the edge of the page blank (about 5 mm). The content of all labels is scaled to stay out of it, so that they all look the same.',

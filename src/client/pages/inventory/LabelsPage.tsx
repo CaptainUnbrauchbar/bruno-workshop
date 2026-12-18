@@ -20,7 +20,17 @@ import {
   DEFAULT_EDGE_OFFSET,
   MAX_EDGE_OFFSET,
   clampEdgeOffset,
+  calibrate,
+  calibrationBounds,
+  calibrationOverflow,
+  clampCalibrationValue,
+  contentInsets,
+  defaultCalibration,
+  isCalibratable,
+  normalizeCalibration,
   placeContent,
+  type CalibrationKey,
+  type LabelCalibration,
   slotPosition,
   slotsPerPage,
   type ContentPlacement,
@@ -94,6 +104,158 @@ function useStoredFormat(): [string | null, (id: string) => void] {
     }
   };
   return [value, set];
+}
+
+const calibrationKey = (id: string) => `labelCalibration:${id}`;
+
+/**
+ * The calibration of a sheet format on this device (`localStorage`, one entry per format id), so that each sheet
+ * type keeps its own measurements. Without an entry: the format's defaults.
+ */
+function useCalibration(format: LabelFormat): [LabelCalibration, (value: LabelCalibration | null) => void] {
+  const [version, setVersion] = useState(0);
+  const value = useMemo(() => {
+    try {
+      const stored = localStorage.getItem(calibrationKey(format.id));
+      return normalizeCalibration(format, stored === null ? null : JSON.parse(stored));
+    } catch {
+      return defaultCalibration(format);
+    }
+    // `version` re-reads the stored entry after a change.
+  }, [format, version]);
+  const set = (next: LabelCalibration | null) => {
+    try {
+      if (next === null) localStorage.removeItem(calibrationKey(format.id));
+      else localStorage.setItem(calibrationKey(format.id), JSON.stringify(next));
+    } catch {
+      // Private mode: nothing is kept.
+    }
+    setVersion((v) => v + 1);
+  };
+  return [value, set];
+}
+
+/** A length in mm: applies a valid value at once; shows the stored value again on leaving the field. */
+function MmInput({
+  label,
+  value,
+  min,
+  max,
+  onChange,
+}: {
+  label: string;
+  value: number;
+  min: number;
+  max: number;
+  onChange: (value: number) => void;
+}) {
+  const t = useT();
+  const language = useLanguage();
+  const id = useId();
+  const [text, setText] = useState(() => toInputString(value, language));
+  // A value set from outside (reset, other format) replaces the text unless it already says the same.
+  useEffect(() => {
+    if (parseNumber(text) !== value) setText(toInputString(value, language));
+    // Only the value from outside counts here, not every keystroke.
+  }, [value]);
+  const parsed = parseNumber(text);
+  const valid = parsed !== null && parsed >= min && parsed <= max;
+  return (
+    <div className="min-w-0 space-y-1">
+      <label htmlFor={id} className="block text-sm font-medium">
+        {label}
+      </label>
+      <div className="flex items-center gap-2">
+        <input
+          id={id}
+          className={cn('input min-w-0 flex-1 tabular-nums', !valid && 'input-invalid')}
+          inputMode="decimal"
+          value={text}
+          onChange={(e) => {
+            const next = e.target.value.replace(/[^\d.,]/g, '');
+            setText(next);
+            const n = parseNumber(next);
+            if (n !== null && n >= min && n <= max) onChange(n);
+          }}
+          onBlur={() => setText(toInputString(value, language))}
+        />
+        <span className="muted text-sm">mm</span>
+      </div>
+      {!valid && <p className="text-xs text-bad">{t.labels.calibration.range(min, max)}</p>}
+    </div>
+  );
+}
+
+const CALIBRATION_KEYS: readonly CalibrationKey[] = [
+  'marginTop',
+  'marginLeft',
+  'pitchX',
+  'pitchY',
+  'padding',
+  'paddingLeft',
+];
+
+/** Where the grid and the content sit on the sheet, as measured at a real sheet. */
+function CalibrationFields({
+  format,
+  calibrated,
+  value,
+  onChange,
+}: {
+  /** The format with its defaults (for the bounds and the reset). */
+  format: LabelFormat;
+  calibrated: LabelFormat;
+  value: LabelCalibration;
+  onChange: (value: LabelCalibration | null) => void;
+}) {
+  const t = useT();
+  const id = useId();
+  const defaults = defaultCalibration(format);
+  const changed = CALIBRATION_KEYS.some((key) => value[key] !== defaults[key]);
+  const overflow = calibrationOverflow(calibrated);
+  const keys = CALIBRATION_KEYS.filter((key) => key !== 'pitchX' || format.columns > 1);
+  return (
+    <section className="card space-y-3 p-4" aria-labelledby={`${id}-heading`}>
+      <div className="flex items-baseline justify-between gap-3">
+        <h2 id={`${id}-heading`} className="section-title px-0">
+          {t.labels.calibration.title}
+        </h2>
+        {changed && (
+          <button
+            type="button"
+            className="text-sm font-medium text-accent-ink"
+            onClick={() => onChange(null)}
+          >
+            {t.labels.calibration.reset}
+          </button>
+        )}
+      </div>
+      <p className="muted text-sm">{t.labels.calibration.hint}</p>
+      <div className="grid grid-cols-2 gap-3">
+        {keys.map((key) => {
+          const { min, max } = calibrationBounds(format, key);
+          return (
+            <MmInput
+              key={`${format.id}-${key}`}
+              label={t.labels.calibration.fields[key]}
+              value={value[key]}
+              min={min}
+              max={max}
+              onChange={(n) => onChange({ ...value, [key]: clampCalibrationValue(format, key, n) })}
+            />
+          );
+        })}
+      </div>
+      {(overflow.right || overflow.bottom) && (
+        <p role="alert" className="flex gap-2 rounded-lg bg-warn-soft p-3 text-sm text-ink">
+          <TriangleExclamationPoint className="size-5 shrink-0" aria-hidden />
+          <span>
+            {overflow.right ? t.labels.calibration.overflowRight : t.labels.calibration.overflowBottom}
+          </span>
+        </p>
+      )}
+    </section>
+  );
 }
 
 /** The switch “keep centred in the label” (default: on), kept on this device like the margin. */
@@ -210,7 +372,6 @@ function useQrCodes(contents: string[]): Map<string, string> {
 
 /** Sizes per format in mm (fonts in pt). The QR code stays at a size that scans reliably from a phone. */
 interface LabelLayout {
-  padding: number;
   qr: number;
   gap: number;
   title: number;
@@ -219,12 +380,12 @@ interface LabelLayout {
 }
 
 const LAYOUTS: Record<'sheet' | 'roll62' | 'tiny', LabelLayout> = {
-  sheet: { padding: 2.5, qr: 24, gap: 2.5, title: 12, small: 8, number: 10 },
-  roll62: { padding: 1.8, qr: 20, gap: 2, title: 10.5, small: 7.5, number: 9 },
-  // 25.4 × 10 mm: everything 0.8 mm from the edge (printer tolerance). The QR code is a short code of 21 × 21
-  // modules (`shortCode`), 7.2 mm high (0.34 mm per module, sharper than a link's 33 modules in 8.4 mm); the number
-  // as large as the 15.6 mm column next to it allows, the name in one 5.5 pt line (≈ 1.9 mm).
-  tiny: { padding: 0.8, qr: 7.2, gap: 1, title: 5.5, small: 5.5, number: 15 },
+  sheet: { qr: 24, gap: 2.5, title: 12, small: 8, number: 10 },
+  roll62: { qr: 20, gap: 2, title: 10.5, small: 7.5, number: 9 },
+  // 25.4 × 10 mm (insets: `padding` of the format, 1.5 mm on the left, 0.8 mm elsewhere). The QR code is a short
+  // code of 21 × 21 modules (`shortCode`), 7.2 mm high (0.34 mm per module); the number as large as the column
+  // next to it allows (14.9 mm by default), the name in one 5.5 pt line (≈ 1.9 mm).
+  tiny: { qr: 7.2, gap: 1, title: 5.5, small: 5.5, number: 15 },
 };
 
 // Black on white for every printer; grey only for secondary text (thermal printers dither it, so not too light).
@@ -260,6 +421,8 @@ function Label({
   qr,
   scale,
   at,
+  boxWidth,
+  boxHeight,
 }: {
   label: LabelData;
   format: LabelFormat;
@@ -267,6 +430,9 @@ function Label({
   /** Scale and position of the content in the cell (see `placeContent`): the same scale for every label. */
   scale: number;
   at: { left: number; top: number };
+  /** The content's box before scaling: the label minus the insets. */
+  boxWidth: number;
+  boxHeight: number;
 }) {
   const t = useT();
   const language = useLanguage();
@@ -281,8 +447,6 @@ function Label({
   if (format.id === 'a4-25x10') {
     // 25.4 × 10 mm: QR code on the left, the number large next to it, the name in one line below.
     const layout = layoutFor(format);
-    const boxWidth = format.width - 2 * layout.padding;
-    const boxHeight = format.height - 2 * layout.padding;
     const textWidth = boxWidth - layout.qr - layout.gap;
     const number = label.kind === 'location' ? t.labels.locationNumber(label.id) : `#${label.id}`;
     const name = label.content.title.trim();
@@ -355,9 +519,7 @@ function Label({
   const hasSpecs = specs.length > 0;
   const swatchSize = layout.title * 0.3; // ≈ the cap height of the title in mm
   // Width of the text column; the title shrinks until its longest word fits into it.
-  // The content is laid out in its box (the cell minus the padding) and scaled as a whole.
-  const boxWidth = format.width - 2 * layout.padding;
-  const boxHeight = format.height - 2 * layout.padding;
+  // The content is laid out in its box (the cell minus the insets) and scaled as a whole.
   const textWidth = boxWidth - layout.qr - layout.gap - (swatch ? swatchSize + 1.2 : 0);
   const titleSize = fitFontSize(
     title,
@@ -524,6 +686,8 @@ function Page({
                 qr={codes.get(label.qr)}
                 scale={placement.scale}
                 at={placement.at(index)}
+                boxWidth={placement.boxWidth}
+                boxHeight={placement.boxHeight}
               />
             )}
           </div>
@@ -568,7 +732,10 @@ export function LabelsPage() {
 
   const [storedFormat, setStoredFormat] = useStoredFormat();
   // An address with `format=` wins; without one the format last chosen on this device applies.
-  const format = labelFormat(params.get('format') ?? storedFormat);
+  const baseFormat = labelFormat(params.get('format') ?? storedFormat);
+  const [calibration, setCalibration] = useCalibration(baseFormat);
+  // Every position below comes from the calibrated format (its defaults are the format's own values).
+  const format = useMemo(() => calibrate(baseFormat, calibration), [baseFormat, calibration]);
   const start = Math.max(0, Number(params.get('start')) || 0);
   const itemIds = parseIdList(params.get('items'));
   const locationIds = parseIdList(params.get('locations'));
@@ -624,7 +791,7 @@ export function LabelsPage() {
   const ready = !status.isPending && labels.every((l) => codes.has(l.qr));
   const perPage = slotsPerPage(format);
   const placement = useMemo(
-    () => placeContent(format, format.id === 'mini' ? 1 : layoutFor(format).padding, edgeOffset, centered),
+    () => placeContent(format, contentInsets(format), edgeOffset, centered),
     [format, edgeOffset, centered],
   );
 
@@ -714,6 +881,15 @@ export function LabelsPage() {
                   </>
                 )}
               </section>
+            )}
+
+            {isCalibratable(baseFormat) && (
+              <CalibrationFields
+                format={baseFormat}
+                calibrated={format}
+                value={calibration}
+                onChange={setCalibration}
+              />
             )}
 
             {perPage > 1 && (
