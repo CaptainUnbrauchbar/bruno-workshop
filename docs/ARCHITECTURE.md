@@ -402,7 +402,9 @@ they need it. Read the section of the area you change; keep it current in the sa
   the native BarcodeDetector or zxing-wasm from the own origin) evaluates only the path (`parseScanText`), so
   labels with an old address keep working. Labels under `/print-labels` (the format last chosen is kept in `localStorage` as `labelFormat`, because the links to the page carry
   none; A4 sheet 3 × 8 with 70 × 37 mm
-  (Avery Zweckform 3474) or 70 × 36 mm (3475, 3490: 4 mm above, 5 mm below), 62 × 29 mm, 30 × 15 mm) with `@page` CSS and `window.print()`; a warning when the base is an address a phone
+  (Avery Zweckform 3474) or 70 × 36 mm (3475, 3490: 4 mm above, 5 mm below), A4 sheet 7 × 27 with 25.4 × 10 mm
+  (Avery Zweckform L4731REV: column pitch 27.9 mm, `pitchX`/`pitchY` in `LabelFormat`; QR code with error
+  correction L, the number and one line of name; the first free label by row and column), 62 × 29 mm, 30 × 15 mm) with `@page` CSS and `window.print()`; a warning when the base is an address a phone
   cannot reach. What a label says comes from `lib/inventory/labelContent.ts`: the number under the QR code;
   filament with a colour dot (`farbe_hex`, printed with `print-color-adjust: exact`), only what the name does not
   already say plus the manufacturer, and rows for nozzle, bed and spool (diameter, nominal weight); parts with
@@ -942,6 +944,19 @@ they need it. Read the section of the area you change; keep it current in the sa
   service worker already holds). Signing out unsubscribes the device from push, forgets that status and clears
   every cache whose name starts with `api-`. Every rule of `runtimeCaching` checks `sameOrigin`: the bridge has
   paths under `/api/` too, and its answers must never land in a cache.
+- **No zoom in the installed app:** pinch and double-tap zoom make the installed app feel like a web page, so they
+  are off while it runs installed (display mode `standalone`, as in the manifest, or `navigator.standalone` on older
+  iPhones); a browser tab keeps zoom for accessibility, and the system's own magnifier works everywhere. Three
+  layers, because the platforms honour different ones: `client/lib/installedZoom.ts` (called first in `main.tsx`)
+  adds `maximum-scale=1, user-scalable=no` to the viewport meta at runtime and follows changes of the display mode
+  (Android; the content is decided by `client/lib/viewport.ts`, index.html itself stays zoomable), and cancels iOS's
+  `gesturestart`/`gesturechange`, because iOS ignores `user-scalable=no`; `index.css` sets
+  `touch-action: pan-x pan-y` on every element but form fields under `@media (display-mode: standalone)` – every
+  element, because WebKit starts over with `auto` at each scroll container – which ends double-tap zoom on iOS and
+  the tap delay with it. Utilities win over that rule, so the 3D preview keeps `touch-none` and its own pinch. The
+  camera picture has no zoom of its own: in the installed app only its fullscreen button enlarges it (where the
+  browser offers fullscreen). Fields keep 16 px text on touch screens (`.input`; smaller only with
+  `pointer-fine:`), or iOS zooms into a focused field; `test/unit/client/field-text-size.test.ts` checks every field.
 - **Service worker repair (`public/sw-repair.js`, imported before `precacheAndRoute`, like `push-sw.js`):** up to
   1.7.2 a missing file under `/assets/` got the SPA fallback, and a device updating while two versions were live
   could keep HTML as a script (only the background colour at start, no recovery). Besides the 404 above: (1) fresh
@@ -1019,7 +1034,8 @@ src/worker/             index.ts, env.ts, lib/ (auth, session, pin, errors, open
 src/client/             main.tsx, App.tsx (routes), index.css (Tailwind component classes), api/ (client,
                         queries, bridge + bridgeQueries (the bridge, admins), inventory/: client, queries, useQuantityActions), i18n/ (store, index, en,
                         de), lib/ (DOM-free logic: jobs, jobForm, filament, model, access, pinRules,
-                        offlineAdmin, swAlive, requestProgress (the live progress of a request: states,
+                        offlineAdmin, swAlive, viewport (the zoom lock of the installed app),
+                        requestProgress (the live progress of a request: states,
                         freshness, polling), bridge (settings of the bridge), printer (texts and polling of the
                         printer view), printerCamera (the camera's connection), slots (the spools in the AMS
                         slots), plug (the smart plug), hold (hold to act), inventory/: search, itemForm,
@@ -1027,8 +1043,9 @@ src/client/             main.tsx, App.tsx (routes), index.css (Tailwind componen
                         routes, importPreview, photo, slotBadges + useSpoolSlots (the slot of a spool),
                         usage (the texts of a booking, the spools to offer),
                         useInventoryAccess; plus format,
-                        three (lazy), push, image, theme, toast, online, cn), components/ (inventory/ for the
-                        section, printer/ for the printer view and its camera), pages/ (inventory/), vendor/
+                        three (lazy), push, image, theme, installedZoom, toast, online, cn), components/
+                        (inventory/ for the section, printer/ for the printer view and its camera), pages/
+                        (inventory/), vendor/
                         (third-party files, unchanged, each with a NOTICE: go2rtc/video-rtc.js)
 test/unit/              Unit tests for src/shared/ (also i18n-core), pin/session, scripts/accent.ts +
                         app-config.ts and (in client/) the DOM-free client logic (catalogs from messages.ts)

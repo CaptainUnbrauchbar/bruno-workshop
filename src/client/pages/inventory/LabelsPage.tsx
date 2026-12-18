@@ -28,6 +28,7 @@ import {
 } from '../../lib/inventory/labels';
 import {
   fitFontSize,
+  fitLineSize,
   itemLabelContent,
   locationLabelContent,
   type LabelContent,
@@ -181,17 +182,21 @@ function EdgeOffsetField({
 const PX_PER_MM = 96 / 25.4;
 const mm = (value: number) => `${value}mm`;
 
-function useQrCodes(urls: string[]): Map<string, string> {
+/**
+ * QR codes as data URLs, by URL. Level `L` (the lowest error correction) needs fewer modules than `M`, so each
+ * module is larger: what keeps a code of 8 mm readable, where a print flaw matters less than the module size.
+ */
+function useQrCodes(urls: string[], level: 'L' | 'M'): Map<string, string> {
   const [codes, setCodes] = useState(() => new Map<string, string>());
-  const key = urls.join('\n');
+  const key = `${level}\n${urls.join('\n')}`;
   useEffect(() => {
     let cancelled = false;
-    const missing = urls.filter((u) => !codes.has(u));
+    const missing = urls.filter((u) => !codes.has(`${level}|${u}`));
     if (missing.length === 0) return;
     void Promise.all(
       missing.map(async (url) => {
-        const svg = await QRCode.toString(url, { type: 'svg', errorCorrectionLevel: 'M', margin: 0 });
-        return [url, `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`] as const;
+        const svg = await QRCode.toString(url, { type: 'svg', errorCorrectionLevel: level, margin: 0 });
+        return [`${level}|${url}`, `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`] as const;
       }),
     ).then((entries) => {
       if (!cancelled) setCodes((prev) => new Map([...prev, ...entries]));
@@ -199,9 +204,16 @@ function useQrCodes(urls: string[]): Map<string, string> {
     return () => {
       cancelled = true;
     };
-    // `key` stands for the list of URLs; new codes are only added for missing URLs.
+    // `key` stands for the level and the list of URLs; new codes are only added for missing URLs.
   }, [key]);
-  return codes;
+  return useMemo(() => {
+    const byUrl = new Map<string, string>();
+    for (const url of urls) {
+      const code = codes.get(`${level}|${url}`);
+      if (code) byUrl.set(url, code);
+    }
+    return byUrl;
+  }, [codes, key]);
 }
 
 /** Sizes per format in mm (fonts in pt). The QR code stays at a size that scans reliably from a phone. */
@@ -214,9 +226,12 @@ interface LabelLayout {
   number: number;
 }
 
-const LAYOUTS: Record<'sheet' | 'roll62', LabelLayout> = {
+const LAYOUTS: Record<'sheet' | 'roll62' | 'tiny', LabelLayout> = {
   sheet: { padding: 2.5, qr: 24, gap: 2.5, title: 12, small: 8, number: 10 },
   roll62: { padding: 1.8, qr: 20, gap: 2, title: 10.5, small: 7.5, number: 9 },
+  // 25.4 × 10 mm: everything 0.8 mm from the edge (printer tolerance), the QR code as high as that leaves
+  // (8.4 mm), the number as large as the column next to it allows, the name in one 5.5 pt line (≈ 1.9 mm).
+  tiny: { padding: 0.8, qr: 8.4, gap: 1, title: 5.5, small: 5.5, number: 14 },
 };
 
 // Black on white for every printer; grey only for secondary text (thermal printers dither it, so not too light).
@@ -225,9 +240,12 @@ const MUTED = '#3f3f46';
 
 const exactColors: CSSProperties = { printColorAdjust: 'exact', WebkitPrintColorAdjust: 'exact' };
 
-/** Both A4 sheets share one layout. The mini label has its own and does not use it. */
+/** Both 70 mm A4 sheets share one layout. The mini label has its own and does not use it. */
 const layoutFor = (format: LabelFormat): LabelLayout =>
-  format.id === 'roll62' ? LAYOUTS.roll62 : LAYOUTS.sheet;
+  format.id === 'roll62' ? LAYOUTS.roll62 : format.id === 'a4-25x10' ? LAYOUTS.tiny : LAYOUTS.sheet;
+
+/** The sheets of tiny labels have more slots than a grid of buttons can show: there row and column are chosen. */
+const pickStartByRowAndColumn = (format: LabelFormat): boolean => format.rows > 10;
 
 /** The mini label has room for about 13 mm of number: the more digits, the smaller. */
 function miniNumberSize(id: number): number {
@@ -266,6 +284,56 @@ function Label({
     background: '#fff',
     hyphens: 'auto',
   };
+
+  if (format.id === 'a4-25x10') {
+    // 25.4 × 10 mm: QR code on the left, the number large next to it, the name in one line below.
+    const layout = layoutFor(format);
+    const boxWidth = format.width - 2 * layout.padding;
+    const boxHeight = format.height - 2 * layout.padding;
+    const textWidth = boxWidth - layout.qr - layout.gap;
+    const number = label.kind === 'location' ? t.labels.locationNumber(label.id) : `#${label.id}`;
+    const name = label.content.title.trim();
+    return (
+      <div
+        lang={language}
+        className="flex items-center overflow-hidden"
+        style={{
+          position: 'absolute',
+          left: mm(at.left),
+          top: mm(at.top),
+          width: mm(boxWidth),
+          height: mm(boxHeight),
+          color: INK,
+          background: '#fff',
+          transform: scale === 1 ? undefined : `scale(${scale})`,
+          transformOrigin: '0 0',
+          gap: mm(layout.gap),
+        }}
+      >
+        <QrImage qr={qr} size={layout.qr} />
+        <div className="flex min-w-0 flex-1 flex-col justify-center" style={{ gap: '0.4mm' }}>
+          <p
+            style={{
+              fontSize: `${fitLineSize(number, textWidth, layout.number, 7)}pt`,
+              fontWeight: 800,
+              lineHeight: 1,
+            }}
+            className="tabular-nums whitespace-nowrap"
+          >
+            {number}
+          </p>
+          {name && (
+            <p
+              style={{ fontSize: `${layout.small}pt`, fontWeight: 600, lineHeight: 1.2 }}
+              className="truncate"
+            >
+              {name}
+            </p>
+          )}
+        </div>
+      </div>
+    );
+  }
 
   if (format.id === 'mini') {
     // Too small for text: QR code and the number, as large as it fits.
@@ -557,7 +625,10 @@ export function LabelsPage() {
     return result;
   }, [items, locations, params, base, categoryIndex]);
 
-  const codes = useQrCodes(labels.map((l) => l.url));
+  const codes = useQrCodes(
+    labels.map((l) => l.url),
+    format.id === 'a4-25x10' ? 'L' : 'M',
+  );
   const pages = paginate(labels, format, start);
   // Not before the base address is known (or cannot be loaded: then the current address is the best guess).
   const ready = !status.isPending && labels.every((l) => codes.has(l.url));
@@ -614,31 +685,44 @@ export function LabelsPage() {
                 <h2 id="start-heading" className="section-title px-0">
                   {t.labels.firstFree}
                 </h2>
-                <p className="muted text-sm">{t.labels.firstFreeHint}</p>
-                <div
-                  className="mx-auto grid w-40 gap-1"
-                  style={{ gridTemplateColumns: `repeat(${format.columns}, minmax(0, 1fr))` }}
-                  role="radiogroup"
-                  aria-labelledby="start-heading"
-                >
-                  {Array.from({ length: perPage }, (_, i) => (
-                    <button
-                      key={i}
-                      type="button"
-                      role="radio"
-                      aria-checked={i === Math.min(start, perPage - 1)}
-                      aria-label={t.labels.slot(Math.floor(i / format.columns) + 1, (i % format.columns) + 1)}
-                      onClick={() => update({ start: i === 0 ? null : String(i) })}
-                      className={cn(
-                        'h-6 rounded border',
-                        i < start
-                          ? 'border-stone-200 bg-stone-200 dark:border-stone-700 dark:bg-stone-700'
-                          : 'border-stone-300 dark:border-stone-600',
-                        i === Math.min(start, perPage - 1) && 'border-mark bg-mark',
-                      )}
-                    />
-                  ))}
-                </div>
+                {pickStartByRowAndColumn(format) ? (
+                  <StartRowColumn
+                    format={format}
+                    start={Math.min(start, perPage - 1)}
+                    onChange={(i) => update({ start: i === 0 ? null : String(i) })}
+                  />
+                ) : (
+                  <>
+                    <p className="muted text-sm">{t.labels.firstFreeHint}</p>
+                    <div
+                      className="mx-auto grid w-40 gap-1"
+                      style={{ gridTemplateColumns: `repeat(${format.columns}, minmax(0, 1fr))` }}
+                      role="radiogroup"
+                      aria-labelledby="start-heading"
+                    >
+                      {Array.from({ length: perPage }, (_, i) => (
+                        <button
+                          key={i}
+                          type="button"
+                          role="radio"
+                          aria-checked={i === Math.min(start, perPage - 1)}
+                          aria-label={t.labels.slot(
+                            Math.floor(i / format.columns) + 1,
+                            (i % format.columns) + 1,
+                          )}
+                          onClick={() => update({ start: i === 0 ? null : String(i) })}
+                          className={cn(
+                            'h-6 rounded border',
+                            i < start
+                              ? 'border-stone-200 bg-stone-200 dark:border-stone-700 dark:bg-stone-700'
+                              : 'border-stone-300 dark:border-stone-600',
+                            i === Math.min(start, perPage - 1) && 'border-mark bg-mark',
+                          )}
+                        />
+                      ))}
+                    </div>
+                  </>
+                )}
               </section>
             )}
 
@@ -767,6 +851,58 @@ export function LabelsPage() {
         onAddItems={(ids) => setIds('items', [...new Set([...itemIds, ...ids])])}
       />
     </div>
+  );
+}
+
+/** First free label of a sheet with many slots: row and column, each a native select (calm on a phone). */
+function StartRowColumn({
+  format,
+  start,
+  onChange,
+}: {
+  format: LabelFormat;
+  start: number;
+  onChange: (index: number) => void;
+}) {
+  const t = useT();
+  const id = useId();
+  const row = Math.floor(start / format.columns);
+  const column = start % format.columns;
+  const options = (count: number) =>
+    Array.from({ length: count }, (_, i) => (
+      <option key={i} value={i}>
+        {i + 1}
+      </option>
+    ));
+  return (
+    <>
+      <p className="muted text-sm">{t.labels.firstFreeHintRowColumn}</p>
+      <div className="grid grid-cols-2 gap-3">
+        <label htmlFor={`${id}-row`} className="space-y-1">
+          <span className="block text-sm font-medium">{t.labels.startRow(format.rows)}</span>
+          <select
+            id={`${id}-row`}
+            className="input tabular-nums"
+            value={row}
+            onChange={(e) => onChange(Number(e.target.value) * format.columns + column)}
+          >
+            {options(format.rows)}
+          </select>
+        </label>
+        <label htmlFor={`${id}-column`} className="space-y-1">
+          <span className="block text-sm font-medium">{t.labels.startColumn(format.columns)}</span>
+          <select
+            id={`${id}-column`}
+            className="input tabular-nums"
+            value={column}
+            onChange={(e) => onChange(row * format.columns + Number(e.target.value))}
+          >
+            {options(format.columns)}
+          </select>
+        </label>
+      </div>
+      <p className="muted text-sm">{t.labels.startSlot(start + 1, slotsPerPage(format))}</p>
+    </>
   );
 }
 

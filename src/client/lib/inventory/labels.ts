@@ -1,6 +1,6 @@
 // Labels: formats in mm, page layout and QR content. Purely functional so that it is testable without a DOM.
 
-export type LabelFormatId = 'a4' | 'a4-70x36' | 'roll62' | 'mini';
+export type LabelFormatId = 'a4' | 'a4-70x36' | 'a4-25x10' | 'roll62' | 'mini';
 
 /** Name and description are in the dictionary (`labels.formats`). */
 export interface LabelFormat {
@@ -16,6 +16,12 @@ export interface LabelFormat {
   rows: number;
   marginTop: number;
   marginLeft: number;
+  /**
+   * Distance from one column (row) to the next in mm, if the sheet has gaps between its labels; without it the
+   * labels touch (pitch = width or height).
+   */
+  pitchX?: number;
+  pitchY?: number;
   /** Only QR and number (too small for text). */
   compact: boolean;
   /** Cut off the outer edge of the left and right column (mm): the label does not reach the edge of the sheet. */
@@ -50,6 +56,25 @@ export const LABEL_FORMATS: readonly LabelFormat[] = [
     marginLeft: 0,
     compact: false,
     sideTrim: 1,
+  },
+  {
+    // Avery Zweckform L4731REV (removable) and its 25.4 × 10 mm siblings with 189 per sheet: 7 × 27 labels with
+    // gaps between the columns, none between the rows. Measurements from the published template of the
+    // equivalent sheet LP189/25 (labelplanet.co.uk, "Label Templates For LP189/25"): top and bottom margin
+    // 13.5 mm, left and right margin 8.6 mm, horizontal pitch 27.9 mm, vertical pitch 10 mm.
+    id: 'a4-25x10',
+    width: 25.4,
+    height: 10,
+    pageWidth: 210,
+    pageHeight: 297,
+    columns: 7,
+    rows: 27,
+    marginTop: 13.5,
+    marginLeft: 8.6,
+    pitchX: 27.9,
+    pitchY: 10,
+    compact: true,
+    sideTrim: 0,
   },
   {
     id: 'roll62',
@@ -105,7 +130,15 @@ export function paginate<T>(labels: readonly T[], format: LabelFormat, start = 0
 export function slotPosition(format: LabelFormat, index: number): { top: number; left: number } {
   const column = index % format.columns;
   const row = Math.floor(index / format.columns);
-  return { top: format.marginTop + row * format.height, left: format.marginLeft + column * format.width };
+  return {
+    top: round(format.marginTop + row * (format.pitchY ?? format.height)),
+    left: round(format.marginLeft + column * (format.pitchX ?? format.width)),
+  };
+}
+
+/** Rounds away binary noise (8.6 + 6 × 27.9 = 175.99999…): positions are exact to a thousandth of a mm. */
+function round(mm: number): number {
+  return Math.round(mm * 1000) / 1000;
 }
 
 /** Default of the setting “printer margin”: the strip at the page edge an ordinary printer leaves blank. */

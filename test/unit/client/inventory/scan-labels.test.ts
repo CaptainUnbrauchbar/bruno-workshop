@@ -10,6 +10,7 @@ import {
   clampEdgeOffset,
   placeContent,
   slotPosition,
+  slotsPerPage,
 } from '../../../../src/client/lib/inventory/labels';
 import { parseScanText, scanTargetPath } from '../../../../src/client/lib/inventory/scan';
 
@@ -55,6 +56,36 @@ describe('label formats', () => {
     expect(slotPosition(f, 23)).toEqual({ top: 256, left: 140 });
     expect(f.pageHeight - (f.marginTop + f.rows * f.height)).toBe(5);
     expect(f.sideTrim).toBe(1);
+  });
+
+  it('A4 sheet 25.4 × 10 mm (Avery L4731REV): 7 × 27 with gaps between the columns, symmetric on the page', () => {
+    const f = labelFormat('a4-25x10');
+    expect(slotsPerPage(f)).toBe(189);
+    expect(slotPosition(f, 0)).toEqual({ top: 13.5, left: 8.6 });
+    // Row 14, column 4: the middle of the sheet.
+    expect(slotPosition(f, 13 * 7 + 3)).toEqual({ top: 143.5, left: 92.3 });
+    expect(slotPosition(f, 188)).toEqual({ top: 273.5, left: 176 });
+    // The last label ends as far from the right and bottom edge as the first starts from the left and top.
+    expect(f.pageWidth - (slotPosition(f, 188).left + f.width)).toBeCloseTo(8.6, 10);
+    expect(f.pageHeight - (slotPosition(f, 188).top + f.height)).toBeCloseTo(13.5, 10);
+  });
+
+  it('A4 sheet 25.4 × 10 mm: the default printer margin does not shrink the content', () => {
+    const f = labelFormat('a4-25x10');
+    const { scale, at } = placeContent(f, 0.8, 5.5);
+    expect(scale).toBeCloseTo(1, 10);
+    expect(at(0).left).toBeCloseTo(0.8, 10);
+    expect(at(188).top).toBeCloseTo(0.8, 10);
+  });
+
+  it('paginate: 189 per page of the 25.4 × 10 mm sheet, start position up to the last label', () => {
+    const f = labelFormat('a4-25x10');
+    const pages = paginate(
+      Array.from({ length: 200 }, (_, i) => i),
+      f,
+    );
+    expect(pages.map((p) => p.length)).toEqual([189, 11]);
+    expect(paginate([1], f, 500)[0]?.filter((s) => s === null)).toHaveLength(188);
   });
 
   it('printer margin: every label gets the same scale and stays out of the blank strip', () => {
@@ -143,7 +174,7 @@ describe('label formats', () => {
 
   it('unknown format → A4', () => {
     expect(labelFormat('quatsch').id).toBe('a4');
-    expect(LABEL_FORMATS.map((f) => f.id)).toEqual(['a4', 'a4-70x36', 'roll62', 'mini']);
+    expect(LABEL_FORMATS.map((f) => f.id)).toEqual(['a4', 'a4-70x36', 'a4-25x10', 'roll62', 'mini']);
   });
 });
 
