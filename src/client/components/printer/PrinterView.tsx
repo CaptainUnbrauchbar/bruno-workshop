@@ -118,11 +118,13 @@ interface BridgeAccess {
 function PrintWarningNotice({ warning, settings, revision }: { warning: PrintWarning } & BridgeAccess) {
   const t = useT();
   const w = t.printer.warning;
-  const { ignoreWarning, ignoring: pending } = useBridgePrinterActions(settings, revision);
+  const { ignoreWarning, ignoring: pending, controlling } = useBridgePrinterActions(settings, revision);
   const [confirmOpen, setConfirmOpen] = useState(false);
 
   const ignore = async () => {
     setConfirmOpen(false);
+    // One command at a time: a pause, resume or stop of the controls is still waiting for the printer.
+    if (controlling) return;
     try {
       await ignoreWarning.mutateAsync();
       toast.success(w.ignored);
@@ -144,7 +146,7 @@ function PrintWarningNotice({ warning, settings, revision }: { warning: PrintWar
         <button
           type="button"
           className="btn btn-secondary min-h-11 shrink-0"
-          disabled={pending}
+          disabled={pending || controlling}
           onClick={() => setConfirmOpen(true)}
         >
           {pending && <LoaderCircle className="size-4 animate-spin" aria-hidden />}

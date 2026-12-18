@@ -415,7 +415,6 @@ const printer = {
   usbOut: 'No USB stick – a print needs one',
   doorOpen: 'Door open',
   doorClosed: 'Door closed',
-  controlsLater: 'Pause, cancel and speed follow once the bridge offers them.',
   camera: 'Camera',
   cameraLater: 'The camera image comes later – the bridge does not offer it yet.',
   ams: 'AMS',
@@ -656,6 +655,7 @@ const bridgeQueue = {
   },
   loading: 'Loading print queue …',
   unavailable: 'The bridge does not offer the print queue API yet.',
+  unavailableText: 'Update the bridge to queue and start prints from here.',
   stale: (time: string) => `Queue could not be refreshed – showing values from ${time}.`,
 };
 

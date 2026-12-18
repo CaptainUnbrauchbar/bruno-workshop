@@ -8,7 +8,12 @@ import {
   isPrinterSnapshot,
   isSpeedControlResult,
 } from '../../../src/client/api/bridge';
-import { nextLight, printerControlState, printerInSight } from '../../../src/client/lib/printerControls';
+import {
+  nextLight,
+  printerControlState,
+  printerInSight,
+  printName,
+} from '../../../src/client/lib/printerControls';
 import {
   LightControlResultSchema,
   PrinterSnapshotSchema,
@@ -135,6 +140,22 @@ describe('which control the printer view offers', () => {
     expect(unknown.enabled.light).toBe(true);
     expect(unknown.speedLevel).toBeNull();
     expect(unknown.chamberLight).toBeNull();
+  });
+
+  it('names a print of the queue by its file, as the queue shows it, else as the printer does', () => {
+    const job = (status: string, filename: string) => ({ status, filename });
+    const printing = at({ job: PRINTING.job && { ...PRINTING.job, name: 'bonzai-2-bracket' } });
+    expect(
+      printName(printing, [job('COMPLETED', 'old.gcode.3mf'), job('PRINTING', 'bracket.gcode.3mf')]),
+    ).toBe('bracket.gcode.3mf');
+    expect(printName(printing, [job('PAUSED', 'bracket.gcode.3mf')])).toBe('bracket.gcode.3mf');
+    expect(printName(printing, [job('STARTING', 'bracket.gcode.3mf')])).toBe('bracket.gcode.3mf');
+    // Not printing yet, or done: the printer's own name.
+    expect(printName(printing, [job('UPLOADING', 'next.gcode.3mf'), job('QUEUED', 'later.gcode.3mf')])).toBe(
+      'bonzai-2-bracket',
+    );
+    expect(printName(printing, undefined)).toBe('bonzai-2-bracket');
+    expect(printName(at({ job: null }), [])).toBeNull();
   });
 
   it('switches the light to the other state, an unknown light on', () => {

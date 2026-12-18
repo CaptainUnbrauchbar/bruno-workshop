@@ -408,7 +408,6 @@ const printer = {
   usbOut: 'Kein USB-Stick – ein Druck braucht einen',
   doorOpen: 'Tür offen',
   doorClosed: 'Tür zu',
-  controlsLater: 'Pausieren, Abbrechen und Tempo folgen, sobald die Bridge sie anbietet.',
   camera: 'Kamera',
   cameraLater: 'Das Kamerabild kommt später – die Bridge bietet es noch nicht an.',
   ams: 'AMS',
@@ -651,6 +650,7 @@ const bridgeQueue = {
   },
   loading: 'Lade Druckwarteschlange …',
   unavailable: 'Die Bridge bietet die Warteschlangen-API noch nicht an.',
+  unavailableText: 'Aktualisiere die Bridge, um Drucke von hier einzureihen und zu starten.',
   stale: (time: string) => `Warteschlange konnte nicht aktualisiert werden – Stand von ${time}.`,
 } satisfies UiMessages['bridgeQueue'];
 

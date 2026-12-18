@@ -8,8 +8,8 @@
 // - Speed and light need the fields `speed_level` and `chamber_light` of the snapshot: a bridge without them gets
 //   neither control.
 
-import type { PrinterSnapshot } from '../../shared/bridge';
-import type { SpeedLevel } from '../../shared/printer';
+import type { BridgeJob, PrinterSnapshot } from '../../shared/bridge';
+import type { BridgeJobStatus, SpeedLevel } from '../../shared/printer';
 import { isRunning, isWorking } from './printer';
 
 /** How old the printer's last report may be for a command (bridge `REPORT_STALE_MS`). */
@@ -77,4 +77,24 @@ export function printerControlState(snapshot: PrinterSnapshot, context: ControlC
 /** The light after a tap: the other state; an unknown light is switched on. */
 export function nextLight(current: boolean | null | undefined): boolean {
   return current !== true;
+}
+
+/** Statuses of a queue job that is the print on the printer (an upload is not printing yet). */
+const QUEUE_PRINT_STATUSES: ReadonlySet<string> = new Set<BridgeJobStatus>([
+  'STARTING',
+  'PRINTING',
+  'PAUSED',
+]);
+
+/**
+ * The name the stop confirmation gives the print. The printer reports the file on its stick, which for a job of
+ * the bridge's queue carries a technical prefix: while the queue has a job on the printer, its file as the queue
+ * shows it (the bridge runs one print at a time, so that job is the print); otherwise the printer's name, if any.
+ */
+export function printName(
+  snapshot: PrinterSnapshot,
+  jobs: readonly Pick<BridgeJob, 'status' | 'filename'>[] | undefined,
+): string | null {
+  const queued = jobs?.find((job) => QUEUE_PRINT_STATUSES.has(job.status));
+  return queued?.filename ?? snapshot.job?.name ?? null;
 }

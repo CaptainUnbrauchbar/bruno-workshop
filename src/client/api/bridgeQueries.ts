@@ -373,13 +373,16 @@ export function useBridgePrinterActions(settings: BridgeSettings | null, revisio
 
   const ignoring = useIsMutating({ mutationKey: printerActionKeys.ignoreWarning }) > 0;
   const detecting = useIsMutating({ mutationKey: printerActionKeys.detectPlate }) > 0;
+  /** A command of the printer controls is on its way: the bridge takes one command at a time. */
+  const controlling = useIsMutating({ mutationKey: CONTROL_KEY }) > 0;
 
-  return { ignoreWarning, detectPlate, ignoring, detecting };
+  return { ignoreWarning, detectPlate, ignoring, detecting, controlling };
 }
 
 // --- Printer controls: pause, resume, stop, speed, light (`app-printer-controls`) -------------------------------
 
-const controlKey = (command: PrinterCommand) => ['bridge', 'control', command] as const;
+const CONTROL_KEY = ['bridge', 'control'] as const;
+const controlKey = (command: PrinterCommand) => [...CONTROL_KEY, command] as const;
 
 /**
  * The commands of the printer view. The bridge answers once a report of the printer shows the change; the mutation
@@ -433,7 +436,7 @@ export function useBridgePrinterControls(settings: BridgeSettings | null, revisi
     onSettled,
   });
 
-  const commands = useIsMutating({ mutationKey: ['bridge', 'control'] });
+  const commands = useIsMutating({ mutationKey: CONTROL_KEY });
   const ignoring = useIsMutating({ mutationKey: printerActionKeys.ignoreWarning });
   const detecting = useIsMutating({ mutationKey: printerActionKeys.detectPlate });
   // The state of the snapshot query the page polls, read from the cache: no observer, no fetch of its own.
