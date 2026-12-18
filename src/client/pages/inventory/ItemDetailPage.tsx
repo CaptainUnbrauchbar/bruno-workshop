@@ -17,6 +17,7 @@ import { BackButton } from '../../components/PageHeader';
 import { PhotoSheet } from '../../components/inventory/PhotoSheet';
 import { QuantityControls } from '../../components/inventory/QuantityControls';
 import { SlotBadge } from '../../components/inventory/SlotBadge';
+import { SpoolUsageSection } from '../../components/inventory/SpoolUsage';
 import { StockLevelGauge } from '../../components/inventory/StockLevel';
 import { ErrorState } from '../../components/QueryState';
 import { attributeRows, isValidHex, spoolRows, type SpoolRow } from '../../lib/inventory/attributes';
@@ -293,6 +294,9 @@ export function ItemDetailPage() {
             </dl>
           </section>
         )}
+
+        {/* What prints took from the spool: the bridge's bookings, for admins. */}
+        {canEdit && item.item_type === 'filament' && <SpoolUsageSection spoolId={item.id} />}
 
         {costs.length > 0 && (
           <section aria-labelledby="cost-heading">

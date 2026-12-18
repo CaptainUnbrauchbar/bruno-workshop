@@ -42,6 +42,15 @@ export function bridgeClockOffset(header: string | undefined, now: Date): number
   return offset;
 }
 
+/**
+ * How long a notice still counts, in milliseconds by the app's clock (0 or less: expired). `expires_at` is the
+ * bridge's time: the offset of the call (`bridgeClockOffset`) turns it into the app's, so a bridge clock that is
+ * behind does not have every notice answered `expired`, and one that is ahead keeps none past its time.
+ */
+export function noticeTimeLeftMs(expiresAt: string, now: Date, clockOffsetMs: number): number {
+  return Date.parse(expiresAt) + clockOffsetMs - now.getTime();
+}
+
 /** What the status push needs of a request (`notifyStatus` in services/push.ts). */
 export interface PushRequest {
   id: number;
@@ -54,4 +63,6 @@ export interface PushRequest {
 export interface StatusPush {
   request: PushRequest;
   body: string | null;
+  /** The event that set this status arrived more than `LATE_EVENT_MS` after it happened: no push. */
+  late: boolean;
 }

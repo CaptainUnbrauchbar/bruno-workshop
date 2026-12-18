@@ -474,6 +474,35 @@ const printer = {
   plateTypeUnset: 'nicht gesetzt',
   firmware: 'Firmware',
   firmwareOf: (name: string) => `Firmware ${name}`,
+  firmwareCheck: {
+    newer: (tested: string, date: string) =>
+      `Neuer als die Firmware, mit der die Bridge getestet wurde (${tested}, ${date}). Die Bridge arbeitet weiter, kann Geändertes aber falsch lesen.`,
+    older: (tested: string, date: string) =>
+      `Älter als die Firmware, mit der die Bridge getestet wurde (${tested}, ${date}). Die Bridge arbeitet weiter, kann Abweichendes aber falsch lesen.`,
+  },
+  stage: {
+    none: 'Keine Phase',
+    printing: 'Druckt',
+    auto_bed_leveling: 'Bettnivellierung',
+    heatbed_preheating: 'Bett heizt vor',
+    sweeping_xy_mech_mode: 'Vibrationskalibrierung',
+    changing_filament: 'Filamentwechsel',
+    heating_hotend: 'Düse heizt auf',
+    calibrating_extrusion: 'Extrusionskalibrierung',
+    identifying_build_plate_type: 'Druckplatte wird erkannt',
+    homing_toolhead: 'Referenzfahrt',
+    cleaning_nozzle_tip: 'Düsenspitze wird gereinigt',
+    print_calibration_lines: 'Kalibrierlinien werden gedruckt',
+    waiting_for_heatbed_temperature: 'Wartet auf die Betttemperatur',
+    purifying_chamber_air: 'Kammerluft wird gereinigt',
+    unknown: 'Unbekannte Phase',
+  },
+  stageUnknown: (code: string) => `Unbekannte Phase (${code})`,
+  fans: {
+    partCooling: 'Bauteillüfter',
+    chamber: 'Kammerlüfter',
+    heatbreak: 'Heatbreak-Lüfter',
+  },
   lastReport: 'Letzte Meldung',
   noReport: 'noch keine',
   source: 'Quelle',
@@ -693,7 +722,10 @@ const bridgeQueue = {
       'Stopp gesendet – wartet auf die Bestätigung des Druckers. Druckt er weiter, sende den Stopp erneut.',
     alreadyFirst: 'Schon ganz oben in der Warteschlange.',
     alreadyLast: 'Schon ganz unten in der Warteschlange.',
+    fileGone: 'Die Bridge hat die Datei dieses Jobs nicht mehr. Lade sie erneut hoch, um sie zu drucken.',
   },
+  endedNewest: (shown: string, total: string) => `Die neuesten ${shown} von ${total} beendeten Jobs.`,
+  releaseChanged: 'Nicht freigegeben – die Vorabprüfung hat sich geändert, seit du draufgeschaut hast.',
   confirmCancel: {
     uploadTitle: 'Upload abbrechen?',
     uploadText: (name: string) =>
@@ -846,6 +878,17 @@ const slots = {
     `Die Bridge vergisst, dass ${spool} in ${slot} steckt. An den Drucker geht nichts.`,
   removed: (slot: string) => `Spule aus ${slot} entfernt.`,
   unavailable: (error: string) => `Spulen der Slots: ${error}`,
+  stale: {
+    awaiting: 'Warte auf den Stand des AMS vom Drucker',
+    unreachable: 'Drucker nicht erreichbar',
+    silent: 'Keine Meldung vom Drucker',
+    noReport: 'Noch nichts vom Drucker gehört',
+    other: 'Nicht der aktuelle Stand des Druckers',
+    line: (reason: string, time: string | null) =>
+      time
+        ? `${reason} – die Slots mit Stand ${time}. Zuordnen geht erst wieder, wenn sie aktuell sind.`
+        : `${reason}. Zuordnen geht erst wieder, wenn die Slots aktuell sind.`,
+  },
 } satisfies UiMessages['slots'];
 
 const printerControls = {
@@ -1872,6 +1915,61 @@ const transfer = {
   offline: 'Offline – der Import braucht eine Verbindung.',
 } satisfies UiMessages['transfer'];
 
+const usage = {
+  title: 'Von Drucken verbraucht',
+  loading: 'Verbrauch wird geladen …',
+  loadFailed: 'Der Verbrauch konnte nicht geladen werden.',
+  summary: (grams, count) => `${grams} g in ${plural('de', count, 'Druck', 'Drucken')}`,
+  note: 'Was die Drucker-Bridge gebucht hat. Wiegen und Änderungen von Hand ändern das Gewicht auch; sie stehen nicht hier.',
+  empty: 'Noch kein Druck hat Filament von dieser Spule gebucht.',
+  more: (shown, total) => `Die letzten ${shown} von ${total}.`,
+  noRequest: 'Druck ohne Auftrag',
+  job: (id) => `Job #${id}`,
+  file: (name, plate) => (plate !== null && plate > 1 ? `${name}, Platte ${plate}` : name),
+  deletedRequest: (id) => `Auftrag #${id} (gelöscht)`,
+  cause: {
+    completed: null,
+    failed: (percent) => (percent ? `fehlgeschlagen bei ${percent} %` : 'fehlgeschlagen'),
+    cancelled: (percent) => (percent ? `abgebrochen bei ${percent} %` : 'abgebrochen'),
+  },
+  weights: (before, after) => `${before} → ${after} g`,
+  shortfall: (before) => `nur noch ${before} g übrig`,
+  assignedBy: (name) =>
+    name ? `nachträglich zugeordnet von ${name}` : 'nachträglich zugeordnet von einem gelöschten Konto',
+  notice: (count) => `${plural('de', count, 'Buchung', 'Buchungen')} ohne Spule`,
+  openTitle: 'Filament ohne Spule',
+  openIntro:
+    'Diese Drucke haben Filament verbraucht, das von keiner Spule abgezogen wurde: Dem Slot war keine Spule zugeordnet, oder die Spule gibt es nicht mehr. Ordne jede Buchung der Spule zu, von der sie kam – dann wird sie abgezogen, einmal.',
+  openEmptyTitle: 'Jede Buchung hat ihre Spule',
+  openEmptyText: 'Nichts zuzuordnen.',
+  status: {
+    unassigned: 'Der Slot hatte keine Spule',
+    spool_missing: (id) => `Spule #${id} gibt es nicht mehr`,
+  },
+  slot: (slot) => `aus ${slot}`,
+  filament: (index) => `Filament ${index} der Datei`,
+  assign: 'Einer Spule zuordnen',
+  pickTitle: (grams) => `Welche Spule hat ${grams} g gegeben?`,
+  pickSearch: 'Spulen suchen',
+  pickPlaceholder: 'Name, Material, Farbe',
+  pickNone: 'Keine Spule passt zur Suche.',
+  pickNoSpools: 'Im Inventar gibt es keine Spulen.',
+  sameMaterial: 'gleiches Material',
+  left: (grams) => `noch ${grams} g`,
+  confirm: (grams, name) => `${grams} g von „${name}“ abziehen`,
+  confirmAction: 'Abziehen',
+  back: 'Zurück',
+  assigned: (grams, name) => `${grams} g von „${name}“ abgezogen.`,
+  assignedShort: (before, name) => `„${name}“ hatte nur noch ${before} g: Sie steht jetzt auf 0 g.`,
+  weighedAfter: (name, weighed, printed, grams) =>
+    `„${name}“ wurde am ${weighed} gewogen, nach diesem Druck (${printed}). Diese Wägung enthält schon, was der Druck verbraucht hat – die ${grams} g jetzt abzuziehen, würde sie doppelt zählen.`,
+  checkingSpool: 'Prüfe, wann die Spule zuletzt gewogen wurde …',
+  recordOnly: 'Zuordnen, ohne abzuziehen',
+  deductAnyway: 'Trotzdem abziehen',
+  recorded: (name) => `„${name}“ zugeordnet, ohne abzuziehen.`,
+  notDeducted: 'ohne Abzug zugeordnet: Die Spule wurde nach dem Druck gewogen',
+} satisfies UiMessages['usage'];
+
 // --- End of the sections ---
 
 export const de = {
@@ -1928,4 +2026,5 @@ export const de = {
   itemDetail,
   weigh,
   transfer,
+  usage,
 } satisfies UiMessages;

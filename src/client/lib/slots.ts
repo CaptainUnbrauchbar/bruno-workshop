@@ -7,11 +7,13 @@ import type {
   AmsTray,
   BridgeKProfileResult,
   BridgeSlot,
+  BridgeSlotFreshness,
+  BridgeSlotList,
   BridgeSpool,
   ExternalSpool,
   PrinterSnapshot,
 } from '../../shared/bridge';
-import { tokenizeSearch } from '../../shared/format';
+import { formatClock, tokenizeSearch } from '../../shared/format';
 import { formatNumber, LOCALES, type Language } from '../../shared/i18n/core';
 import { EXTERNAL_SLOT, FILAMENT_COLOR_HEX, TRAY_STATE_READY } from '../../shared/printer';
 import { BridgeError, type SlotAddress } from '../api/bridge';
@@ -109,6 +111,48 @@ export function slotsPollInterval(context: {
 /** `false` for a bridge without the slot API (404 for `GET /api/slots`): the tiles show no spool line then. */
 export function slotsAvailable(error: unknown): boolean {
   return !(error instanceof BridgeError && error.status === 404);
+}
+
+// --- Slot values that are not the printer's now (`fresh`) ------------------------------------------------------
+
+/** The slot list as the app keeps it: the slots and, from a newer bridge, whether they are the printer's now. */
+export function slotListOf(list: BridgeSlotList): BridgeSlotList {
+  const { slots, fresh, stale_since, stale_reason } = list;
+  return {
+    slots,
+    ...(fresh !== undefined && { fresh }),
+    ...(stale_since !== undefined && { stale_since }),
+    ...(stale_reason !== undefined && { stale_reason }),
+  };
+}
+
+/**
+ * The line of a slot list that is not the printer's now (`fresh` `false`): why, by `stale_reason` – waiting for the
+ * AMS's state is never "printer unreachable" (the printer reports, only not its slots yet) – and since when the
+ * values are those (`stale_since`). `null` while the list is fresh, and from an older bridge (no `fresh`): as before.
+ */
+export function staleSlotsText(freshness: BridgeSlotFreshness | undefined, t: Messages): string | null {
+  if (freshness?.fresh !== false) return null;
+  const s = t.slots.stale;
+  const reason = freshness.stale_reason;
+  const why =
+    reason === 'awaiting_slots'
+      ? s.awaiting
+      : reason === 'printer_unreachable'
+        ? s.unreachable
+        : reason === 'printer_silent'
+          ? s.silent
+          : reason === 'no_report'
+            ? s.noReport
+            : s.other;
+  return s.line(why, freshness.stale_since ? formatClock(freshness.stale_since) : null);
+}
+
+/** A 503 of an assignment while the bridge waits for the slot values after a connect: a passing hint, no error. */
+export function isSlotsAwaitedError(error: unknown): boolean {
+  return (
+    error instanceof BridgeError && error.status === 503 && error.details[0]?.path === 'slots.awaiting_slots'
+  );
 }
 
 // --- What a tile shows -----------------------------------------------------------------------------------------

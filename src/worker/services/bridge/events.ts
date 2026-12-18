@@ -30,9 +30,10 @@ import { API_MESSAGES } from '../../../shared/i18n/api';
 import { isLanguage } from '../../../shared/i18n/core';
 import { DEFAULT_LANGUAGE } from '../../../shared/i18n/instance';
 import { JOB_STATUSES, type JobStatus, type Printer } from '../../../shared/jobs';
+import { lateBy } from '../../../shared/pushEvents';
 import { validationError, type ErrorDetail } from '../../lib/errors';
 import { nowIso } from '../common';
-import { channelTime, type StatusPush } from './common';
+import { channelTime, noticeTimeLeftMs, type StatusPush } from './common';
 
 export interface EventsOutcome {
   /** One per event that was taken, in the order sent. */
@@ -318,8 +319,14 @@ function machineStatements(
 interface Applied {
   result: BridgeEventResult;
   stored: StoredEvent;
-  /** The request as it is now, when the event changed its status. */
-  change: { request: RequestRow; before: JobStatus; after: JobStatus; body: string | null } | null;
+  /** The request as it is now, when the event changed its status; `late`: it arrived too late to push. */
+  change: {
+    request: RequestRow;
+    before: JobStatus;
+    after: JobStatus;
+    body: string | null;
+    late: boolean;
+  } | null;
 }
 
 /**
@@ -530,7 +537,11 @@ async function applyJobEvent(
 
   const before = request.status;
   const lang = isLanguage(request.language) ? request.language : DEFAULT_LANGUAGE;
-  const body = decision.line ? API_MESSAGES[lang].bridge.history[decision.line] : null;
+  const line = decision.line ? API_MESSAGES[lang].bridge.history[decision.line] : null;
+  // Applied however late it comes, but a status it changes long after the fact sends no push (`lateBy`, decided
+  // in machinePush.ts), and its line in the history says why.
+  const late = decision.status !== before ? lateBy(event.occurred_at, now, clockOffsetMs) : null;
+  const body = late === null ? line : [line, API_MESSAGES[lang].bridge.late(late)].filter(Boolean).join(' ');
   const statements: D1PreparedStatement[] = [
     inboxStatement(db, event, stamp, { result: 'applied', before, after: decision.status }),
     // A late start leaves the ended job and its progress as they are.
@@ -573,7 +584,7 @@ async function applyJobEvent(
       status_before: changed ? before : after,
       status_after: after,
     },
-    change: changed ? { request, before, after, body } : null,
+    change: changed ? { request, before, after, body, late: late !== null } : null,
   };
 }
 
@@ -647,6 +658,8 @@ function checkEvents(events: IdentifiedEvent[], stored: Map<string, StoredEvent>
  * `failure` (the route answers 5xx and the bridge sends the call again): nothing of that event is stored, nothing
  * later overtakes it, and the ones before it are repeats the next time. `policy`: what a job without a good part
  * does to its request; the app's choice is FAILED_JOB_POLICY (src/shared/bridgeRules.ts), tests try the other.
+ * `clockOffsetMs`: how far the bridge's clock is behind the app's, for judging how late an event arrived, for every
+ * comparison with a person's change and for the time a notice counts.
  */
 export async function receiveEvents(
   db: D1Database,
@@ -678,8 +691,8 @@ export async function receiveEvents(
       continue;
     }
     const { event } = entry;
-    // Only a notice has a time to live; a job event is taken however late it comes.
-    if (!isJobEvent(event) && Date.parse(event.expires_at) <= now.getTime()) {
+    // Only a notice has a time to live (by the app's clock); a job event is taken however late it comes.
+    if (!isJobEvent(event) && noticeTimeLeftMs(event.expires_at, now, clockOffsetMs) <= 0) {
       answer(id, 'expired');
       continue;
     }
@@ -690,12 +703,13 @@ export async function receiveEvents(
         results.push(applied.result);
         stored.set(id, applied.stored);
         if (applied.change) {
-          const { request, before, after, body } = applied.change;
+          const { request, before, after, body, late } = applied.change;
           changes.set(request.id, {
             // The status before the call is the one before the first change in it.
             before: changes.get(request.id)?.before ?? before,
             request: { id: request.id, user_id: request.user_id, title: request.title, status: after },
             body,
+            late,
           });
         }
       } else {
@@ -717,6 +731,6 @@ export async function receiveEvents(
 
   const pushes = [...changes.values()]
     .filter((change) => change.request.status !== change.before)
-    .map(({ request, body }) => ({ request, body }));
+    .map(({ request, body, late }) => ({ request, body, late }));
   return { results, pushes, failure };
 }

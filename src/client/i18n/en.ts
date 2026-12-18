@@ -5,7 +5,7 @@
 import type { MaterialKey } from '../../shared/filaments';
 import { formatNumber, plural } from '../../shared/i18n/core';
 import { ADMIN_PIN_MIN, FILE_RETENTION_DAYS, PIN_MAX, PIN_MIN } from '../../shared/jobs';
-import { PRINTER_SNAPSHOT_VERSION } from '../../shared/printer';
+import { PRINTER_SNAPSHOT_VERSION, type PrinterStageName } from '../../shared/printer';
 
 const common = {
   loading: 'Loading …',
@@ -483,6 +483,37 @@ const printer = {
   plateTypeUnset: 'not set',
   firmware: 'Firmware',
   firmwareOf: (name: string) => `Firmware ${name}`,
+  /** The printer runs another firmware than the one the bridge was tested with (a note, not an alarm). */
+  firmwareCheck: {
+    newer: (tested: string, date: string) =>
+      `Newer than the firmware the bridge was tested with (${tested}, ${date}). The bridge works on, but may misread what changed.`,
+    older: (tested: string, date: string) =>
+      `Older than the firmware the bridge was tested with (${tested}, ${date}). The bridge works on, but may misread what differs.`,
+  },
+  /** What the printer is doing while it prepares or prints (`stage`), in place of the state. */
+  stage: {
+    none: 'No stage',
+    printing: 'Printing',
+    auto_bed_leveling: 'Levelling the bed',
+    heatbed_preheating: 'Preheating the bed',
+    sweeping_xy_mech_mode: 'Calibrating vibration',
+    changing_filament: 'Changing filament',
+    heating_hotend: 'Heating the nozzle',
+    calibrating_extrusion: 'Calibrating extrusion',
+    identifying_build_plate_type: 'Identifying the plate',
+    homing_toolhead: 'Homing the toolhead',
+    cleaning_nozzle_tip: 'Cleaning the nozzle tip',
+    print_calibration_lines: 'Printing calibration lines',
+    waiting_for_heatbed_temperature: 'Waiting for the bed temperature',
+    purifying_chamber_air: 'Purifying the chamber air',
+    unknown: 'Unknown stage',
+  } satisfies Record<PrinterStageName, string>,
+  stageUnknown: (code: string) => `Unknown stage (${code})`,
+  fans: {
+    partCooling: 'Part cooling fan',
+    chamber: 'Chamber fan',
+    heatbreak: 'Heat break fan',
+  },
   lastReport: 'Last report',
   noReport: 'none yet',
   source: 'Source',
@@ -703,7 +734,11 @@ const bridgeQueue = {
     stopPending: 'Stop sent – waiting for the printer to confirm. If it keeps printing, send the stop again.',
     alreadyFirst: 'Already first in queue.',
     alreadyLast: 'Already last in queue.',
+    fileGone: 'The bridge no longer keeps the file of this job. Upload it again to print it.',
   },
+  endedNewest: (shown: string, total: string) => `The newest ${shown} of ${total} ended jobs.`,
+  /** A release the bridge refused because its fresh pre-flight no longer stands for what was shown. */
+  releaseChanged: 'Not released – the pre-flight check changed since you looked.',
   confirmCancel: {
     uploadTitle: 'Cancel upload?',
     uploadText: (name: string) =>
@@ -857,6 +892,18 @@ const slots = {
     `The bridge forgets that ${spool} is in ${slot}. Nothing is sent to the printer.`,
   removed: (slot: string) => `Spool removed from ${slot}.`,
   unavailable: (error: string) => `Spools of the slots: ${error}`,
+  /** The slot values are the last ones known, not the printer's now (`fresh` false), by `stale_reason`. */
+  stale: {
+    awaiting: 'Waiting for the AMS’s state from the printer',
+    unreachable: 'Printer not reachable',
+    silent: 'No report from the printer',
+    noReport: 'Not yet heard from the printer',
+    other: 'Not the printer’s state right now',
+    line: (reason: string, time: string | null) =>
+      time
+        ? `${reason} – the slots as of ${time}. Assigning waits until they are current.`
+        : `${reason}. Assigning waits until the slots are current.`,
+  },
 };
 
 /** Pause, resume, stop, speed level and chamber light in the printer view (`app-printer-controls`). */
@@ -1900,6 +1947,65 @@ const transfer = {
 
 // --- End of the sections ---
 
+/** The filament bookings of the printer bridge: the usage of a spool, and the bookings without a spool. */
+const usage = {
+  title: 'Used by prints',
+  loading: 'Loading the usage …',
+  loadFailed: 'The usage could not be loaded.',
+  summary: (grams: string, count: number) => `${grams} g in ${plural('en', count, 'print', 'prints')}`,
+  note: 'What the printer bridge booked. Weighing the spool and changes by hand change the weight too; they are not listed here.',
+  empty: 'No print has booked filament from this spool yet.',
+  more: (shown: string, total: string) => `The latest ${shown} of ${total}.`,
+  noRequest: 'Print without a request',
+  job: (id: string) => `Job #${id}`,
+  file: (name: string, plate: number | null) =>
+    plate !== null && plate > 1 ? `${name}, plate ${plate}` : name,
+  deletedRequest: (id: string) => `Request #${id} (deleted)`,
+  cause: {
+    completed: null,
+    failed: (percent: string | null) => (percent ? `failed at ${percent} %` : 'failed'),
+    cancelled: (percent: string | null) => (percent ? `cancelled at ${percent} %` : 'cancelled'),
+  },
+  weights: (before: string, after: string) => `${before} → ${after} g`,
+  shortfall: (before: string) => `only ${before} g were left`,
+  assignedBy: (name: string | null) =>
+    name ? `assigned afterwards by ${name}` : 'assigned afterwards by an account that is gone',
+  // The bookings without a spool
+  notice: (count: number) => `${plural('en', count, 'booking', 'bookings')} without a spool`,
+  openTitle: 'Filament without a spool',
+  openIntro:
+    'These prints used filament that came off no spool: the slot had none assigned, or the spool no longer exists. Assign each to the spool it came from – it is deducted then, once.',
+  openEmptyTitle: 'Every booking has its spool',
+  openEmptyText: 'Nothing to assign.',
+  status: {
+    unassigned: 'The slot had no spool',
+    spool_missing: (id: string) => `Spool #${id} no longer exists`,
+  },
+  slot: (slot: string) => `from ${slot}`,
+  filament: (index: string) => `filament ${index} of the file`,
+  assign: 'Assign to a spool',
+  pickTitle: (grams: string) => `Which spool gave ${grams} g?`,
+  pickSearch: 'Search spools',
+  pickPlaceholder: 'Name, material, colour',
+  pickNone: 'No spool matches the search.',
+  pickNoSpools: 'There are no spools in the inventory.',
+  sameMaterial: 'same material',
+  left: (grams: string) => `${grams} g left`,
+  confirm: (grams: string, name: string) => `Take ${grams} g off “${name}”`,
+  confirmAction: 'Deduct',
+  back: 'Back',
+  assigned: (grams: string, name: string) => `${grams} g taken off “${name}”.`,
+  assignedShort: (before: string, name: string) => `“${name}” had only ${before} g left: it is at 0 g now.`,
+  /** The spool was weighed after the print: the weighing holds its grams already. */
+  weighedAfter: (name: string, weighed: string, printed: string, grams: string) =>
+    `“${name}” was weighed on ${weighed}, after this print (${printed}). That weighing already counts what the print took – deducting the ${grams} g now would count them twice.`,
+  checkingSpool: 'Checking when the spool was last weighed …',
+  recordOnly: 'Assign without deducting',
+  deductAnyway: 'Deduct anyway',
+  recorded: (name: string) => `Assigned to “${name}” without deducting.`,
+  notDeducted: 'assigned without deducting: the spool was weighed after the print',
+};
+
 export const en = {
   common,
   nav,
@@ -1954,6 +2060,7 @@ export const en = {
   itemDetail,
   weigh,
   transfer,
+  usage,
 };
 
 export type UiMessages = typeof en;

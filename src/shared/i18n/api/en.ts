@@ -247,6 +247,11 @@ export const en = {
     spoolNotFound: (key: string, value: string) =>
       `${key === 'nfc_uid' ? `No item has the NFC tag ${value}` : `No item has the Bambu spool ID ${value}`}.`,
 
+    // Filament bookings of the bridge
+    notASpool: (id: number) => `Item #${id} is no filament spool.`,
+    bookingNotFound: 'No such booking.',
+    bookingHasSpool: 'This booking has its spool already: it was deducted, and it is not deducted again.',
+
     // Locations
     locationNotFound: (id: number) => `Location #${id} not found.`,
     parentMissing: (id: number) => `Parent location #${id} does not exist.`,
@@ -310,6 +315,13 @@ export const en = {
       plate_missing: 'Not complete yet: a part that failed still has to be printed again.',
       not_started: 'A print did not start, and nothing else is queued at the printer.',
       start_after_end: "The printer's start of a print arrived after its end: nothing changed.",
+    },
+    /** Added to the line of a job event that arrived long after it happened (`lateBy`): it sent no push. */
+    late: (minutes: number) => {
+      const hours = Math.round(minutes / 60);
+      const duration =
+        hours < 48 ? plural(hours, 'hour', 'hours') : plural(Math.round(hours / 24), 'day', 'days');
+      return `The printer reported this only ${duration} later, so no notification went out.`;
     },
   },
 

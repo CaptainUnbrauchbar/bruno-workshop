@@ -225,7 +225,7 @@ export function PrinterPage() {
               snapshot={snapshot}
               settings={settings}
               revision={revision}
-              slotControl={{ slots: slots.data?.slots, error: slots.error }}
+              slotControl={{ slots: slots.data?.slots, error: slots.error, freshness: slots.data }}
             />
           )}
         </div>

@@ -446,7 +446,7 @@ describe('what a bridge token reaches', () => {
     );
   });
 
-  it('nothing else of the inventory: no adjust, weigh, delete, photo, lookup, locations or categories', async () => {
+  it('nothing else of the inventory: no adjust, weigh, delete, photo, lookup, locations, categories or usage', async () => {
     const token = await bridgeToken();
     const inventory = '/api/admin/inventory';
     const refused: [string, string, unknown?][] = [
@@ -462,6 +462,10 @@ describe('what a bridge token reaches', () => {
       ['POST', `${inventory}/import?replace=true`, { locations: [], categories: [], items: [] }],
       ['GET', '/api/inventory/items'],
       ['GET', '/api/filaments'],
+      // The usage of a spool and assigning a booking afterwards: an admin's views, not the bridge's.
+      ['GET', `${inventory}/items/7/usage`],
+      ['GET', `${inventory}/bookings/open`],
+      ['POST', `${inventory}/bookings/0193e3a2-7c1e-7b3a-9d5e-2f1d3b4c5a6e/assign`, { spool_id: 7 }],
     ];
     for (const [method, path, body] of refused) {
       await expectRefused(await asBridge(token, path, { method, body }), 403, `${method} ${path}`);

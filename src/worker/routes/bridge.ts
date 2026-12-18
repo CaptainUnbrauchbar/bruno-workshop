@@ -164,7 +164,9 @@ app.openapi(
       'history; `job_removed` completes or re-queues a request whose last open job is gone. Requests that are ' +
       'picked up or rejected never change. Every event has exactly one effect: a repeat with the same `id` is ' +
       'answered with the first result and `duplicate: true`. A changed status sends the status push to the ' +
-      'owner, at most once per request and call. The status of the answer says it all: 200 – every event is ' +
+      'owner, at most once per request and call – not for an event that arrives more than an hour after it ' +
+      'happened (it is applied all the same, and its history line says it came late). The status of the ' +
+      'answer says it all: 200 – every event is ' +
       'done with; 400 – an event does not fit and never will; 5xx – send the call again.',
     request: { headers: EventHeadersSchema, body: jsonBody(BridgeEventsSchema) },
     responses: {
@@ -177,6 +179,8 @@ app.openapi(
   async (c) => {
     const events = withIds(c.req.valid('json').events, 'events', c.req.valid('header')['idempotency-key']);
     const now = new Date();
+    // How far the bridge's clock is behind the app's (the header `X-Bridge-Time`): for judging how late an event
+    // arrived, for every comparison with a person's change and for the time a notice counts.
     const offset = bridgeClockOffset(c.req.header(BRIDGE_TIME_HEADER), now);
     const { results, pushes, failure } = await receiveEvents(
       c.env.DB,
@@ -186,7 +190,7 @@ app.openapi(
       offset,
     );
     // The status pushes and the printer's notices (AP-40); nobody acted, the machine did.
-    inBackground(c, notifyBridgeEvents(pushContext(c), events, { results, pushes }, now));
+    inBackground(c, notifyBridgeEvents(pushContext(c), events, { results, pushes }, now, offset));
     // The events before the failed one are applied and stay so; the answer still has to make the bridge repeat.
     if (failure !== null) throw failure;
     return c.json({ results }, 200);
