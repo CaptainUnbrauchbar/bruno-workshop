@@ -63,6 +63,11 @@ describe('spool fields on create and update', () => {
     expect(changed.filament_id).toBe('GFN98');
   });
 
+  it('PCTG and PETG HF get their own generic profiles', async () => {
+    expect((await createFilament({ material: 'PCTG' }, 'PCTG')).filament_id).toBe('GFG97');
+    expect((await createFilament({ material: 'PETG-HF' }, 'PETG HF')).filament_id).toBe('GFG96');
+  });
+
   it('parts have no filament ID; the seed filaments get theirs from the material', async () => {
     const { items } = await json<{ items: Item[] }>(await api(ITEMS));
     expect(items.find((i) => i.name === 'PETG Black')?.filament_id).toBe('GFG99');

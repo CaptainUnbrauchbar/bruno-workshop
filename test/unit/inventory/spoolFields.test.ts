@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  DEFAULT_EXTRA_FILAMENT_IDS,
   DEFAULT_FIBRE_FILAMENT_IDS,
   DEFAULT_FILAMENT_IDS,
   defaultFilamentId,
@@ -83,12 +84,43 @@ describe('defaultFilamentId', () => {
 
   it('ignores case and spacing, falls back to the first word, else null', () => {
     expect(defaultFilamentId('  petg   matte ')).toBe('GFG99');
-    expect(defaultFilamentId('PLA Silk')).toBe('GFL99');
+    expect(defaultFilamentId('PLA Basic')).toBe('GFL99');
     expect(defaultFilamentId('PLA+')).toBe('GFL99');
-    expect(defaultFilamentId('PCTG')).toBeNull();
+    expect(defaultFilamentId('PETG Translucent')).toBe('GFG99');
+    expect(defaultFilamentId('PEEK')).toBeNull();
     expect(defaultFilamentId('')).toBeNull();
+    expect(defaultFilamentId(' + ')).toBeNull();
     expect(defaultFilamentId(undefined)).toBeNull();
     expect(defaultFilamentId(12)).toBeNull();
+  });
+
+  it('maps further materials and variants to their generic Bambu profiles', () => {
+    expect(defaultFilamentId('PCTG')).toBe('GFG97');
+    expect(defaultFilamentId('pctg')).toBe('GFG97');
+    expect(defaultFilamentId('PETG HF')).toBe('GFG96');
+    expect(defaultFilamentId('PETG-HF')).toBe('GFG96');
+    expect(defaultFilamentId('PLA Silk')).toBe('GFL96');
+    expect(defaultFilamentId('PLA High Speed')).toBe('GFL95');
+    expect(defaultFilamentId('PP')).toBe('GFP97');
+    expect(defaultFilamentId('PE')).toBe('GFP99');
+    expect(defaultFilamentId('PPS')).toBe('GFT97');
+    expect(defaultFilamentId('HIPS')).toBe('GFS98');
+    expect(defaultFilamentId('PVA')).toBe('GFS99');
+    expect(defaultFilamentId('BVOH')).toBe('GFS97');
+    expect(defaultFilamentId('PHA')).toBe('GFR98');
+    expect(defaultFilamentId('EVA')).toBe('GFR99');
+    for (const id of Object.values(DEFAULT_EXTRA_FILAMENT_IDS)) expect(id).toMatch(/^GF[A-Z]9\d$/);
+  });
+
+  it('the longest leading words decide: more specific variants win over their base', () => {
+    expect(defaultFilamentId('PLA Silk Rainbow')).toBe('GFL96');
+    expect(defaultFilamentId('PLA+ Silk')).toBe('GFL96');
+    expect(defaultFilamentId('PETG HF Black')).toBe('GFG96');
+    expect(defaultFilamentId('PLA Matte Wood')).toBe('GFL99');
+    // A fibre variant without a generic profile falls back to its (now known) base material.
+    expect(defaultFilamentId('PPS-GF')).toBe('GFT97');
+    expect(defaultFilamentId('PCTG-CF')).toBe('GFG97');
+    expect(defaultFilamentId('PP-CF')).toBe('GFP96');
   });
 
   it('gives fibre-filled materials the generic profile of their variant', () => {
@@ -134,7 +166,8 @@ describe('effectiveFilamentId', () => {
   it('prefers the ID set by hand, otherwise the material; never for parts', () => {
     expect(effectiveFilamentId('filament', { material: 'PLA', tray_info_idx: 'GFA00' })).toBe('GFA00');
     expect(effectiveFilamentId('filament', { material: 'PLA' })).toBe('GFL99');
-    expect(effectiveFilamentId('filament', { material: 'PCTG' })).toBeNull();
+    expect(effectiveFilamentId('filament', { material: 'PCTG' })).toBe('GFG97');
+    expect(effectiveFilamentId('filament', { material: 'PEEK' })).toBeNull();
     expect(effectiveFilamentId('part', { material: 'PLA' })).toBeNull();
   });
 });

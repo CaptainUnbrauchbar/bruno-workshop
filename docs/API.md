@@ -319,12 +319,15 @@ of tags happen at the bridge's touch panel; the app only keeps the values):
 
 - `tray_info_idx` is stored only when somebody sets it. Without it `filament_id` comes from the material, so it
   follows a change of the material: `PLA` and `PLA Matte` → `GFL99`, `PETG` and `PETG Matte` → `GFG99`, `TPU` →
-  `GFU99`, `ABS` → `GFB99`, `ASA` → `GFB98`, `PA` → `GFN99`, `PC` → `GFC99` (the generic Bambu profiles). A
-  fibre-filled material gets the generic profile of its variant: `PLA-CF` → `GFL98`, `PETG-CF` → `GFG98`, `PA-CF`
-  (also `PA6-CF`, `PA12-CF`, `PAHT-CF`) → `GFN98`, `PPA-CF` → `GFN97`, `PPA-GF` → `GFN96`, `PP-CF` → `GFP96`,
-  `PP-GF` → `GFP95`, `PE-CF` → `GFP98`, `PPS-CF` → `GFT98` (`PETG CF`, `PETG+CF` and `PETG-rCF` count too). Case and
-  spacing do not matter; another material falls back to its first word (`PLA Silk` → `GFL99`, `ASA-CF` →
-  `GFB98`), else `null`.
+  `GFU99`, `ABS` → `GFB99`, `ASA` → `GFB98`, `PA` → `GFN99`, `PC` → `GFC99` (the generic Bambu profiles). Further
+  materials and variants: `PLA Silk` → `GFL96`, `PLA High Speed` → `GFL95`, `PETG HF` → `GFG96`, `PCTG` →
+  `GFG97`, `PP` → `GFP97`, `PE` → `GFP99`, `PPS` → `GFT97`, `HIPS` → `GFS98`, `PVA` → `GFS99`, `BVOH` → `GFS97`,
+  `PHA` → `GFR98`, `EVA` → `GFR99`. A fibre-filled material gets the generic profile of its variant: `PLA-CF` →
+  `GFL98`, `PETG-CF` → `GFG98`, `PA-CF` (also `PA6-CF`, `PA12-CF`, `PAHT-CF`) → `GFN98`, `PPA-CF` → `GFN97`,
+  `PPA-GF` → `GFN96`, `PP-CF` → `GFP96`, `PP-GF` → `GFP95`, `PE-CF` → `GFP98`, `PPS-CF` → `GFT98` (`PETG CF`,
+  `PETG+CF` and `PETG-rCF` count too). Case, spacing and separators do not matter (`PETG-HF` = `PETG HF`); another
+  material falls back to its longest leading words the table names (`PLA Silk Rainbow` → `GFL96`, `PLA Basic` →
+  `GFL99`, `ASA-CF` → `GFB98`), else `null`.
 
 #### `GET /api/admin/inventory/items/lookup` – the spool of a tag
 
