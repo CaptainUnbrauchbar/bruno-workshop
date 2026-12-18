@@ -200,7 +200,11 @@ they need it. Read the section of the area you change; keep it current in the sa
     level = `quantity / nenngewicht_g`. As soon as `leergewicht_g` is known, `bruttogewicht_g = leergewicht_g +
     quantity` always holds (`syncFilament`). Computed only in `src/shared/inventory/filament.ts` (client +
     server). Unit always `g`, never estimated. In a PATCH a changed gross (or empty) weight decides the quantity;
-    an explicit `quantity` only wins when the gross weight stays the same.
+    an explicit `quantity` only wins when the gross weight stays the same. A gross weight the PATCH leaves out keeps
+    the stored one (`keptAttributeKeys`, like the spool fields), and the edit form sends it only when the person
+    typed a new one (`formToPatch`): a form left open does not undo a booking (`adjust`) or a weighing made
+    meanwhile. Chosen over an `updated_at` check, which would refuse the save of every form open during a print's
+    booking and, at one-second resolution, miss writes in the same second.
   - **Filament name:** `Material [variant] Colour` from `material`, `zusatz`, `farbe_name` (`filamentName`), for
     example “PLA Basic Weiß”. “Matte” belongs to the material (“PLA Matte”), product lines such as Basic or
     Texture to `zusatz`. `POST` without `name` builds it; `PATCH` never renames. The form follows the rule until
@@ -644,7 +648,7 @@ test/fixtures/          inventory-migrations/: the nine migrations of the former
 - Lists: `{ "jobs": [...], "queues": { "3d": { waiting, printing }, "paper": {...} } }`, `{ "users": [...] }`,
   `{ "items": [...] }`, `{ "locations": [...] }`, `{ "categories": [...] }`.
 - Inventory: `attributes` is an object in the API, not a string; `PATCH` replaces `attributes` as a whole, except
-  the spool fields (left out: kept; `null`: removed). Items
+  the spool fields and the gross weight of filament (left out: kept; `null`: removed). Items
   also carry `location_path` and `is_low`. Set `stock_level` with `PATCH`; back to counting with
   `PATCH { "stock_level": null, "quantity": … }`.
 

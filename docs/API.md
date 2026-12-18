@@ -433,16 +433,19 @@ curl "${H[@]}" -H "$J" "$I/items" -d '{
 #### `PATCH /api/admin/inventory/items/:id` – edit
 
 Only the fields sent change. **`attributes` is replaced as a whole**, so always send the complete object; a key
-left out (or `null`) is removed. The exception are the spool fields `nfc_uid`, `bambu_tray_uuid` and
-`tray_info_idx`: left out, they keep their stored value; `null` or `""` removes one (see the spool fields). `null`
-deletes `location_id`, `min_quantity`, `price` or `notes`.
+left out (or `null`) is removed. The exceptions are the keys others write while you may hold an old copy: the
+spool fields `nfc_uid`, `bambu_tray_uuid` and `tray_info_idx` (the bridge links them), and for filament the gross
+weight `bruttogewicht_g` (`adjust`, `weigh` and the usage the bridge books change it). Left out, they keep their
+stored value; `null` (or `""` for a spool field) removes one. So leave them out unless you mean to change them:
+an old gross weight sent back would put the quantity of that moment back. `null` deletes `location_id`,
+`min_quantity`, `price` or `notes`.
 
 ```bash
 curl "${H[@]}" -X PATCH -H "$J" "$I/items/1" -d '{ "min_quantity": 100, "notes": "Compartment B2" }'
-# A new colour for spool 7; its nfc_uid and the other spool fields stay as they are
-# (with "nfc_uid": null in the same object the tag would be removed)
+# A new colour for spool 7; its nfc_uid, the other spool fields and its gross weight (so its quantity) stay as
+# they are (with "nfc_uid": null in the same object the tag would be removed)
 curl "${H[@]}" -X PATCH -H "$J" "$I/items/7" -d '{ "attributes": { "material": "PETG", "farbe_name": "Blue",
-  "farbe_hex": "#1E40AF", "nenngewicht_g": 1000, "leergewicht_g": 250, "bruttogewicht_g": 1180 } }'
+  "farbe_hex": "#1E40AF", "nenngewicht_g": 1000, "leergewicht_g": 250 } }'
 ```
 
 Estimated stock: set the level, or go back to counting (for filament `stock_level` is ignored and stays `null`):
@@ -453,8 +456,10 @@ curl "${H[@]}" -X PATCH -H "$J" "$I/items/1" -d '{ "stock_level": null, "quantit
 ```
 
 Change quantities with `adjust` or `weigh` rather than here. For filament in a PATCH: a changed
-`bruttogewicht_g` (or `leergewicht_g`) decides the quantity. An explicitly set `quantity` only wins when the
-gross weight stays the same.
+`bruttogewicht_g` (or `leergewicht_g`) decides the quantity; a `bruttogewicht_g` left out is the stored one, so a
+new `leergewicht_g` gives `quantity = stored gross − new empty weight`. An explicitly set `quantity` only wins when
+the gross weight stays the same. The app's edit form sends the gross weight only when the person typed a new one,
+so a form left open does not undo a booking or a weighing made meanwhile.
 
 #### `DELETE /api/admin/inventory/items/:id` – delete (204)
 

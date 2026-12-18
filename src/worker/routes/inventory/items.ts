@@ -144,8 +144,9 @@ app.openapi(
     summary: 'Edit an item',
     description:
       'Only the fields sent are changed; `attributes` is replaced as a whole, except the spool fields `nfc_uid`, ' +
-      '`bambu_tray_uuid` and `tray_info_idx`: one left out keeps its stored value (the bridge writes them when it ' +
-      'links a spool), `null` or an empty text removes it. Better change quantities through `adjust`/`weigh`.',
+      '`bambu_tray_uuid` and `tray_info_idx` and, for filament, the gross weight `bruttogewicht_g`: one left out ' +
+      'keeps its stored value (the bridge writes the spool fields when it links a spool, `adjust` and `weigh` the ' +
+      'gross weight), `null` removes it. Better change quantities through `adjust`/`weigh`.',
     request: { params: IdParamSchema, body: jsonBody(ItemPatchSchema) },
     responses: {
       200: jsonContent(ItemSchema, 'Changed item'),

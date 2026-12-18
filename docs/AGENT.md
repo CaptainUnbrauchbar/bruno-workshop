@@ -78,8 +78,10 @@ For the inventory (admin tokens):
 7. **Change quantities with `adjust` and `weigh`**, never with `PATCH quantity`. Only there the server computes
    atomically and keeps the gross weight of filament consistent.
 8. **`PATCH` replaces `attributes` as a whole.** Read the item first, change the object, then send the complete
-   object back. Otherwise all other attributes are lost. Only the spool fields (rule 13) keep their stored value
-   when you leave them out.
+   object back. Otherwise all other attributes are lost. Only the spool fields (rule 13) and the gross weight
+   `bruttogewicht_g` of a filament keep their stored value when you leave them out – and you should leave them
+   out: a gross weight you send back from your read undoes any usage booked or weighing done since then. To change
+   the weight, use `weigh` (rule 7).
 9. **Ask before deleting.** `DELETE` on items, locations and categories cannot be undone. Delete only when the
    person explicitly wants it, and name the name and ID first.
 10. **Never import on your own.** `POST /api/admin/inventory/import` replaces the whole inventory with the
@@ -413,8 +415,8 @@ curl -s -H "$AUTH" -H "$J" -X PATCH $INV/items/1 -d '{ "location_id": 5, "notes"
 ```
 
 Only the fields sent change; `null` deletes `location_id`, `min_quantity`, `price` or `notes`. For attributes
-(rule 8): first `GET $INV/items/1`, then send the whole `attributes` object with the change (the spool fields may
-stay out, rule 13).
+(rule 8): first `GET $INV/items/1`, then send the whole `attributes` object with the change, but without the spool
+fields and without `bruttogewicht_g` (they stay as stored, rules 8 and 13).
 
 ### Create a location
 

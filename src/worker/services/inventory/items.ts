@@ -23,7 +23,7 @@ import {
   type ItemType,
   type SpoolFieldsPatch,
 } from '../../../shared/inventory/schemas';
-import { mergeAttributesPatch } from '../../../shared/inventory/spoolFields';
+import { FILAMENT_SPOOL_KEYS, mergeAttributesPatch } from '../../../shared/inventory/spoolFields';
 import type { Msg } from '../../../shared/i18n/api';
 import { notFound, validationError } from '../../lib/errors';
 import { nowIso } from '../common';
@@ -279,9 +279,11 @@ export async function updateItem(db: D1Database, id: number, patch: ItemPatch): 
 
   const itemType = patch.item_type ?? existing.item_type;
   let quantity = patch.quantity ?? existing.quantity;
-  // `attributes` replaces the stored ones, except spool fields the request leaves out: the bridge may have written
-  // them since the client read the item.
-  const merged = patch.attributes ? mergeAttributesPatch(existing.attributes, patch.attributes) : null;
+  // `attributes` replaces the stored ones, except spool fields and the gross weight of filament the request leaves
+  // out: the bridge, `adjust` or `weigh` may have written them since the client read the item.
+  const merged = patch.attributes
+    ? mergeAttributesPatch(existing.attributes, patch.attributes, itemType)
+    : null;
   let attributes = merged
     ? await normalizeRanges(db, patch.category ?? existing.category, merged.attributes)
     : existing.attributes;
@@ -295,8 +297,9 @@ export async function updateItem(db: D1Database, id: number, patch: ItemPatch): 
 
   if (itemType === 'filament') {
     unit = FILAMENT_UNIT;
-    // Weight takes precedence, unless the client sets the quantity explicitly and the gross weight stays the same
-    // (the form always sends all attributes, including the old gross weight).
+    // Weight takes precedence, unless the client sets the quantity explicitly and the gross weight stays the same.
+    // A gross weight the request leaves out is the stored one, which `adjust` and `weigh` keep current; so a form
+    // opened before a booking or a weighing cannot put the old quantity back.
     const bruttoChanged =
       numberAttribute(attributes, 'bruttogewicht_g') !==
       numberAttribute(existing.attributes, 'bruttogewicht_g');
@@ -313,8 +316,10 @@ export async function updateItem(db: D1Database, id: number, patch: ItemPatch): 
     if (!category) ensureCategory = ensureCategoryStatement(db, categoryName, itemType, unit);
   }
 
-  // The kept spool fields come from the row itself, so that a link between reading and writing survives as well.
-  const written = keptSpoolFieldsSql(itemType === 'filament' && merged ? merged.kept : []);
+  // The kept spool fields come from the row itself, so that a link between reading and writing survives as well. Not
+  // the gross weight: the quantity written here is computed from the one read above, and the two must match.
+  const keptSpool = merged ? merged.kept.filter((key) => FILAMENT_SPOOL_KEYS.includes(key)) : [];
+  const written = keptSpoolFieldsSql(itemType === 'filament' ? keptSpool : []);
   const update = db
     .prepare(
       `UPDATE items SET item_type = ?, name = ?, category = ?, location_id = ?, quantity = ?, min_quantity = ?,

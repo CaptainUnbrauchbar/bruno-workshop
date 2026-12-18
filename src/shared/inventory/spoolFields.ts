@@ -11,7 +11,8 @@
 //
 // The bridge writes all three when a tag or a Bambu spool is linked at the touch panel, so a PATCH treats them apart
 // from the other attributes (`mergeAttributesPatch`): left out, a spool field keeps its stored value. An edit form
-// opened before the link thus cannot wipe what the bridge wrote in the meantime.
+// opened before the link thus cannot wipe what the bridge wrote in the meantime. The gross weight of a filament
+// follows the same rule, since `adjust` and `weigh` change it (`keptAttributeKeys`).
 
 import type { Attributes, AttributesPatch, ItemType } from './schemas';
 
@@ -177,22 +178,35 @@ export function effectiveFilamentId(itemType: ItemType, attributes: Attributes):
   return normalizeFilamentId(attributes[FILAMENT_ID_KEY]) ?? defaultFilamentId(attributes.material);
 }
 
+/** Gross weight of a filament spool; `adjust` and `weigh` keep it in step with the quantity. */
+export const GROSS_WEIGHT_KEY = 'bruttogewicht_g';
+
 /**
- * The attributes after a PATCH: `sent` replaces `stored` as a whole, except the spool fields. A spool field `sent`
- * leaves out keeps its stored value; `null` removes a key (an empty text removes a spool field too, in
- * `normalizeSpoolFields`). `kept` names the spool fields taken from `stored`, so that the write can take them from
- * the row itself.
+ * Attributes that others write while a client may hold an old copy of the item, so that a PATCH keeps them when it
+ * leaves them out: the spool fields (the bridge links tags and Bambu spools) and, for filament, the gross weight
+ * (`adjust`, `weigh` and the usage the bridge books change it). For parts and tools the gross weight is an ordinary
+ * attribute.
+ */
+export function keptAttributeKeys(itemType: ItemType): readonly string[] {
+  return itemType === 'filament' ? [...FILAMENT_SPOOL_KEYS, GROSS_WEIGHT_KEY] : FILAMENT_SPOOL_KEYS;
+}
+
+/**
+ * The attributes after a PATCH of an item of `itemType`: `sent` replaces `stored` as a whole, except the keys of
+ * `keptAttributeKeys`. One of those `sent` leaves out keeps its stored value; `null` removes a key (an empty text
+ * removes a spool field too, in `normalizeSpoolFields`). `kept` names the keys taken from `stored`.
  */
 export function mergeAttributesPatch(
   stored: Attributes,
   sent: AttributesPatch,
+  itemType: ItemType,
 ): { attributes: Attributes; kept: string[] } {
   const attributes: Attributes = {};
   for (const [key, value] of Object.entries(sent)) {
     if (value !== null) attributes[key] = value;
   }
   const kept: string[] = [];
-  for (const key of FILAMENT_SPOOL_KEYS) {
+  for (const key of keptAttributeKeys(itemType)) {
     if (key in sent) continue;
     kept.push(key);
     const value = stored[key];
@@ -202,12 +216,16 @@ export function mergeAttributesPatch(
 }
 
 /**
- * The spool fields of `next` as a PATCH sends them after an edit of `stored`: only those that changed, a removed one
- * as `null`. The other attributes come back as they are.
+ * The attributes of `next` as a PATCH sends them after an edit of `stored` into an item of `itemType`: the keys of
+ * `keptAttributeKeys` only when they changed, a removed one as `null`. The other attributes come back as they are.
  */
-export function changedSpoolFields(stored: Attributes, next: Attributes): AttributesPatch {
+export function changedKeptAttributes(
+  stored: Attributes,
+  next: Attributes,
+  itemType: ItemType,
+): AttributesPatch {
   const result: AttributesPatch = { ...next };
-  for (const key of FILAMENT_SPOOL_KEYS) {
+  for (const key of keptAttributeKeys(itemType)) {
     const value = next[key];
     if (value === stored[key]) delete result[key];
     else if (value === undefined) result[key] = null;
