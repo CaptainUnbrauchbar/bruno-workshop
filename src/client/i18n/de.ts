@@ -1817,13 +1817,29 @@ const labels = {
     },
     'a4-25x10': {
       name: 'A4-Bogen 25,4 × 10 mm',
-      description: '189 Etiketten (7 × 27), z. B. Avery Zweckform L4731REV',
+      description: '189 Etiketten (7 × 27), z. B. Avery Zweckform L4731REV; QR nur für den App-Scanner',
     },
     roll62: {
       name: 'Etikettendrucker 62 × 29 mm',
       description: 'Ein Etikett pro Seite, z. B. Brother DK-11209',
     },
     mini: { name: 'Mini 30 × 15 mm', description: 'Nur QR-Code und Nummer, ein Etikett pro Seite' },
+  },
+  calibration: {
+    title: 'Bogen ausmessen',
+    hint: 'Miss am Bogen nach, wo das erste Etikett beginnt, und trage die Werte hier ein. Abstände zählen von Etikettanfang zu Etikettanfang. Gilt nur auf diesem Gerät.',
+    reset: 'Zurücksetzen',
+    fields: {
+      marginTop: 'Rand oben',
+      marginLeft: 'Rand links',
+      pitchX: 'Spaltenabstand',
+      pitchY: 'Zeilenabstand',
+      padding: 'Innenabstand',
+      paddingLeft: 'Innenabstand links',
+    },
+    range: (min, max) => `Von ${formatNumber(min, 'de')} bis ${formatNumber(max, 'de')} mm.`,
+    overflowRight: 'Die letzte Spalte ragt über den rechten Bogenrand hinaus.',
+    overflowBottom: 'Die letzte Zeile ragt über den unteren Bogenrand hinaus.',
   },
   edgeOffset: 'Druckerrand',
   edgeOffsetHint:
