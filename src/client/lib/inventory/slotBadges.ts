@@ -9,7 +9,7 @@
 import type { BridgeSlot, BridgeSlotList } from '../../../shared/bridge';
 import type { Item } from '../../../shared/inventory/schemas';
 import type { Messages } from '../../i18n';
-import { slotLabel, slotsBySpool, sourceText } from '../slots';
+import { isExternalSlot, slotLabel, slotsBySpool, sourceText } from '../slots';
 
 /**
  * The slots are shown as fact for this long after the bridge's last answer. The query is asked every 10 s without
@@ -56,36 +56,46 @@ export function itemSlot(item: ItemKey, bySpool: ReadonlyMap<number, BridgeSlot>
   return item.item_type === 'filament' ? (bySpool.get(item.id) ?? null) : null;
 }
 
+/** A slot badge's text: `label` on the badge, `name` as the printer view names the slot (title, screen reader). */
+export interface SlotBadgeText {
+  label: string;
+  name: string;
+}
+
 /**
- * The join of the list: the badge of every item of `items` that sits in a slot, keyed by item id, with the slot as
- * the printer view and the panel name it (`slotLabel`: `A1`, `B2`, `HT1`, `External`).
+ * The text of the badge of `slot`: the slot as the printer view and the panel name it (`slotLabel`: `A1`, `B2`,
+ * `HT1`, `External`), on the badge itself the external holder as `Ext`, as the queue's filament chips write it, so
+ * that the badge leaves a phone-wide card's location line room.
  */
+export function slotBadgeText(slot: BridgeSlot, t: Messages): SlotBadgeText {
+  const name = slotLabel(slot, t);
+  return { label: isExternalSlot(slot) ? t.bridgeQueue.slotExternal : name, name };
+}
+
+/** The join of the list: the badge of every item of `items` that sits in a slot, keyed by item id. */
 export function slotBadges(
   items: readonly ItemKey[] | undefined,
   bySpool: ReadonlyMap<number, BridgeSlot>,
   t: Messages,
-): Map<number, string> {
-  const badges = new Map<number, string>();
+): Map<number, SlotBadgeText> {
+  const badges = new Map<number, SlotBadgeText>();
   if (bySpool.size === 0) return badges;
   for (const item of items ?? []) {
     const slot = itemSlot(item, bySpool);
-    if (slot) badges.set(item.id, slotLabel(slot, t));
+    if (slot) badges.set(item.id, slotBadgeText(slot, t));
   }
   return badges;
 }
 
 /**
- * The detail page's line beside the badge: how the spool came into the slot and since when, and that the AMS has not
- * read it yet (`unverified`) when the bridge says so. `relative` formats the time (`formatRelative`).
+ * The detail page's line beside the badge: since when the spool sits in the slot and how it came there, the time
+ * first, as it is the part a phone-wide line keeps. `relative` formats the time (`formatRelative`). Whether the AMS
+ * has read the spool yet stays in the printer view's slot sheet, which can explain it.
  */
 export function slotDetailText(slot: BridgeSlot, t: Messages, relative: (iso: string) => string): string {
-  const parts = [t.itemDetail.inPrinter];
-  if (slot.assignment) {
-    parts.push(
-      sourceText(slot.assignment.source, t),
-      t.slots.assignedSince(relative(slot.assignment.assigned_at)),
-    );
-  }
-  if (slot.unverified === true) parts.push(t.slots.unverified);
-  return parts.join(' · ');
+  if (!slot.assignment) return '';
+  return [
+    t.slots.assignedSince(relative(slot.assignment.assigned_at)),
+    sourceText(slot.assignment.source, t),
+  ].join(' · ');
 }

@@ -121,8 +121,11 @@ describe('slotBadges (the join)', () => {
 
   it('marks the filament items whose id is assigned, named as the printer view names the slot', () => {
     const badges = slotBadges([spool7, spool9, spool10], bySpool, DE);
-    expect(Object.fromEntries(badges)).toEqual({ 7: 'A1', 9: 'A3' });
-    expect(badges.get(7)).toBe(slotLabel(A1, DE));
+    expect(Object.fromEntries(badges)).toEqual({
+      7: { label: 'A1', name: 'A1' },
+      9: { label: 'A3', name: 'A3' },
+    });
+    expect(badges.get(7)?.name).toBe(slotLabel(A1, DE));
   });
 
   it('never marks an item that is not filament, even with an assigned id', () => {
@@ -131,14 +134,14 @@ describe('slotBadges (the join)', () => {
     expect(itemSlot(spool9, bySpool)).toBe(A3);
   });
 
-  it('names a second AMS, the AMS HT and the external holder', () => {
+  it('names a second AMS, the AMS HT and the external holder, on the badge as `Ext`', () => {
     const items = [11, 12, 13].map(spool);
     expect(Object.fromEntries(slotBadges(items, bySpool, EN))).toEqual({
-      11: 'B2',
-      12: 'External',
-      13: 'HT1',
+      11: { label: 'B2', name: 'B2' },
+      12: { label: 'Ext', name: 'External' },
+      13: { label: 'HT1', name: 'HT1' },
     });
-    expect(slotBadges(items, bySpool, DE).get(12)).toBe('Extern');
+    expect(slotBadges(items, bySpool, DE).get(12)).toEqual({ label: 'Ext', name: 'Extern' });
   });
 
   it('is empty without items or without slots', () => {
@@ -150,25 +153,21 @@ describe('slotBadges (the join)', () => {
 describe('slotDetailText', () => {
   const relative = (iso: string) => `<${iso}>`;
 
-  it('says how the spool came into the slot and since when', () => {
-    expect(slotDetailText(A1, EN, relative)).toBe(
-      'In the printer · assigned by hand · since <2026-12-18T10:00:00Z>',
-    );
+  it('says since when the spool sits in the slot and how it came there', () => {
+    expect(slotDetailText(A1, EN, relative)).toBe('since <2026-12-18T10:00:00Z> · assigned by hand');
     const bambu = assigned(7, {
       assignment: { spool_id: 7, source: 'bambu', assigned_at: '2026-12-18T10:00:00Z', cali_idx: null },
     });
     expect(slotDetailText(bambu, DE, relative)).toBe(
-      'Im Drucker · an der Bambu-Spulen-ID erkannt · seit <2026-12-18T10:00:00Z>',
+      'seit <2026-12-18T10:00:00Z> · an der Bambu-Spulen-ID erkannt',
     );
   });
 
-  it('names a source of a newer bridge by its code, and an unread spool', () => {
+  it('names a source of a newer bridge by its code; whether the AMS read it stays in the printer view', () => {
     const other = assigned(7, {
       assignment: { spool_id: 7, source: 'nfc', assigned_at: '2026-12-18T10:00:00Z', cali_idx: null },
       unverified: true,
     });
-    expect(slotDetailText(other, EN, relative)).toBe(
-      'In the printer · source nfc · since <2026-12-18T10:00:00Z> · not read yet',
-    );
+    expect(slotDetailText(other, EN, relative)).toBe('since <2026-12-18T10:00:00Z> · source nfc');
   });
 });

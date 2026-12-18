@@ -22,9 +22,9 @@ import { ErrorState } from '../../components/QueryState';
 import { attributeRows, isValidHex, spoolRows, type SpoolRow } from '../../lib/inventory/attributes';
 import { INVENTORY_PATHS } from '../../lib/inventory/routes';
 import { useInventoryAccess } from '../../lib/inventory/useInventoryAccess';
-import { itemSlot, slotDetailText } from '../../lib/inventory/slotBadges';
+import { itemSlot, slotBadgeText, slotDetailText } from '../../lib/inventory/slotBadges';
 import { useSpoolSlots } from '../../lib/inventory/useSpoolSlots';
-import { slotLabel } from '../../lib/slots';
+import { Printer3D } from '../../components/icons';
 import { useT, type Messages } from '../../i18n';
 import { appName } from '../../lib/appConfig';
 import { categoryName } from '../../lib/inventory/categoryName';
@@ -154,7 +154,10 @@ export function ItemDetailPage() {
   const rows = attributeRows(categoryIndex, item);
   const spool = spoolRows(categoryIndex, item);
   const costs = costRows(t, item);
-  const slot = itemSlot(item, spoolSlots);
+  const slot = itemSlot(item, spoolSlots.bySpool);
+  // With a bridge set up, a spool's slot line holds its place from the start: the answer fills it, nothing below
+  // moves under the finger (a page opened by a QR scan). Without one, no line at all.
+  const slotLine = item.item_type === 'filament' && spoolSlots.configured;
 
   return (
     <article className="pb-8">
@@ -203,10 +206,23 @@ export function ItemDetailPage() {
                 {t.item.noLocation}
               </p>
             )}
-            {slot && (
-              <p className="flex flex-wrap items-center gap-x-2 gap-y-1 pb-2 text-sm">
-                <SlotBadge label={slotLabel(slot, t)} />
-                <span className="muted">{slotDetailText(slot, t, formatRelative)}</span>
+            {slotLine && (
+              <p className="mb-2 flex h-6 min-w-0 items-center gap-2 text-sm">
+                {slot ? (
+                  <>
+                    <SlotBadge {...slotBadgeText(slot, t)} />
+                    <span className="muted truncate" title={slotDetailText(slot, t, formatRelative)}>
+                      {slotDetailText(slot, t, formatRelative)}
+                    </span>
+                  </>
+                ) : (
+                  spoolSlots.known && (
+                    <span className="muted inline-flex items-center gap-1.5">
+                      <Printer3D className="size-4 shrink-0" aria-hidden />
+                      {t.itemDetail.notInPrinter}
+                    </span>
+                  )
+                )}
               </p>
             )}
           </div>

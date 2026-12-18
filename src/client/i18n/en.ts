@@ -1782,7 +1782,7 @@ const itemDetail = {
   stockValue: 'Value of the stock',
   spoolIds: 'Spool identification',
   fromMaterial: 'from the material',
-  inPrinter: 'In the printer',
+  notInPrinter: 'Not in the printer',
   copy: (label: string) => `Copy ${label}`,
   copied: 'Copied.',
   copyFailed: 'Copying did not work – please select it by hand.',

@@ -1760,7 +1760,7 @@ const itemDetail = {
   stockValue: 'Wert des Bestands',
   spoolIds: 'Spulenerkennung',
   fromMaterial: 'aus dem Material',
-  inPrinter: 'Im Drucker',
+  notInPrinter: 'Nicht im Drucker',
   copy: (label) => `${label} kopieren`,
   copied: 'Kopiert.',
   copyFailed: 'Kopieren hat nicht geklappt – bitte von Hand markieren.',

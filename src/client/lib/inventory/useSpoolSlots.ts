@@ -30,18 +30,27 @@ function useClock(active: boolean, everyMs: number): number {
   return now;
 }
 
-/** For every spool that sits in a slot now, its slot; an empty map when that is not known. */
-export function useSpoolSlots(): ReadonlyMap<number, BridgeSlot> {
+export interface SpoolSlots {
+  /** For every spool that sits in a slot now, its slot; empty when that is not known. */
+  bySpool: ReadonlyMap<number, BridgeSlot>;
+  /** A bridge is set up on this device (so an answer may come: a page holds the place of what it shows). */
+  configured: boolean;
+  /** The bridge's answer is fresh: a spool missing from `bySpool` sits in no slot. */
+  known: boolean;
+}
+
+/** Which spools sit in a slot now, as far as the bridge set up on this device says. */
+export function useSpoolSlots(): SpoolSlots {
   const { settings, revision } = useBridgeSettings();
   // No tray signature: the inventory has no printer snapshot; the query polls by itself (`slotsPollInterval`).
   const { data, dataUpdatedAt, errorUpdatedAt } = useBridgeSlots(settings, revision, '');
   const configured = settings !== null;
   const now = useClock(configured && data !== undefined, CLOCK_MS);
-  return useMemo(
-    () =>
-      spoolSlots(
-        freshSlots({ configured, data, dataUpdatedAt, errorUpdatedAt }, Math.max(now, dataUpdatedAt)),
-      ),
-    [configured, data, dataUpdatedAt, errorUpdatedAt, now],
-  );
+  return useMemo(() => {
+    const fresh = freshSlots(
+      { configured, data, dataUpdatedAt, errorUpdatedAt },
+      Math.max(now, dataUpdatedAt),
+    );
+    return { bySpool: spoolSlots(fresh), configured, known: fresh !== null };
+  }, [configured, data, dataUpdatedAt, errorUpdatedAt, now]);
 }

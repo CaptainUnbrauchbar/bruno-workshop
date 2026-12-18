@@ -5,9 +5,10 @@ import { useT } from '../../i18n';
 import { cn } from '../../lib/cn';
 import { Printer3D } from '../icons';
 
-export function SlotBadge({ label, className }: { label: string; className?: string }) {
+/** `label` on the badge (`A1`, `Ext`), `name` the slot as the printer view names it, for the title and readers. */
+export function SlotBadge({ label, name, className }: { label: string; name: string; className?: string }) {
   const t = useT();
-  const text = t.item.slotBadge(label);
+  const text = t.item.slotBadge(name);
   return (
     <span className={cn('badge shrink-0 bg-accent-soft text-accent-ink', className)} title={text}>
       <Printer3D className="size-3.5 shrink-0" aria-hidden />

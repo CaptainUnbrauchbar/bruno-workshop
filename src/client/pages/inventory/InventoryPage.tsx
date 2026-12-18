@@ -73,8 +73,8 @@ export function InventoryPage() {
   );
   const lowCount = useMemo(() => items?.filter((i) => i.is_low).length ?? 0, [items]);
   // The AMS slots from the bridge (admins with a bridge on this device); the list never waits for them.
-  const spoolSlots = useSpoolSlots();
-  const badges = useMemo(() => slotBadges(items, spoolSlots, t), [items, spoolSlots, t]);
+  const { bySpool } = useSpoolSlots();
+  const badges = useMemo(() => slotBadges(items, bySpool, t), [items, bySpool, t]);
 
   useEffect(() => rememberInventorySearch(location.search), [location.search]);
 
