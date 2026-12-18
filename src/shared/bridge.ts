@@ -16,6 +16,7 @@ import {
   type BridgeKProfileReason,
   type BridgeKProfileStatus,
   type BridgeSlotSource,
+  type BridgeSlotStaleReason,
   BRIDGE_PRINT_OUTCOMES,
   FILAMENT_COLOR_HEX,
   type BridgeFailureReason,
@@ -494,8 +495,21 @@ export const BridgeSlotSchema = z.object({
 });
 export type BridgeSlot = z.infer<typeof BridgeSlotSchema>;
 
-export const BridgeSlotListSchema = z.object({ slots: z.array(BridgeSlotSchema) });
+/**
+ * The slot list of `GET /api/slots` and of the live `slots` message. `fresh` `false`: the reported values are the
+ * last ones known, not the printer's now (assigning answers 503 until they are), as of `stale_since` (`null` when
+ * there was no such report since the bridge started), for `stale_reason` (`no_report`, `printer_unreachable`,
+ * `printer_silent`, `awaiting_slots`; the bridge may add reasons). All three absent on older bridges: as before.
+ */
+export const BridgeSlotListSchema = z.object({
+  slots: z.array(BridgeSlotSchema),
+  fresh: z.boolean().optional(),
+  stale_since: isoTime.nullable().optional(),
+  stale_reason: openEnum<BridgeSlotStaleReason>().nullable().optional(),
+});
 export type BridgeSlotList = z.infer<typeof BridgeSlotListSchema>;
+/** Whether the slot list is the printer's now (the fields of `BridgeSlotList` besides `slots`). */
+export type BridgeSlotFreshness = Pick<BridgeSlotList, 'fresh' | 'stale_since' | 'stale_reason'>;
 
 export const BridgeKProfileResultSchema = z.object({
   status: openEnum<BridgeKProfileStatus>(),

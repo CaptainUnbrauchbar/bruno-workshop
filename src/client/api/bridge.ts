@@ -446,7 +446,12 @@ export function isBridgeSlot(value: unknown): value is BridgeSlot {
   return isBridgeSlotShape(value);
 }
 
-const isBridgeSlotListShape = shape({ slots: arrayOf(isBridgeSlotShape) });
+const isBridgeSlotListShape = shape({
+  slots: arrayOf(isBridgeSlotShape),
+  fresh: optional(isBoolean),
+  stale_since: optional(nullable(isTime)),
+  stale_reason: optional(nullable(isOpenEnum)),
+});
 
 export function isBridgeSlotList(value: unknown): value is BridgeSlotList {
   return isBridgeSlotListShape(value);

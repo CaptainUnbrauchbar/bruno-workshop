@@ -851,6 +851,17 @@ const slots = {
     `Die Bridge vergisst, dass ${spool} in ${slot} steckt. An den Drucker geht nichts.`,
   removed: (slot: string) => `Spule aus ${slot} entfernt.`,
   unavailable: (error: string) => `Spulen der Slots: ${error}`,
+  stale: {
+    awaiting: 'Warte auf den Stand des AMS vom Drucker',
+    unreachable: 'Drucker nicht erreichbar',
+    silent: 'Keine Meldung vom Drucker',
+    noReport: 'Noch nichts vom Drucker gehört',
+    other: 'Nicht der aktuelle Stand des Druckers',
+    line: (reason: string, time: string | null) =>
+      time
+        ? `${reason} – die Slots mit Stand ${time}. Zuordnen geht erst wieder, wenn sie aktuell sind.`
+        : `${reason}. Zuordnen geht erst wieder, wenn die Slots aktuell sind.`,
+  },
 } satisfies UiMessages['slots'];
 
 const printerControls = {

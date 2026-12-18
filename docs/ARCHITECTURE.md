@@ -575,7 +575,15 @@ they need it. Read the section of the area you change; keep it current in the sa
   slot read, the feeding slot) changes without such a message, so the query is fetched again whenever the snapshot's
   tray signature changes (`traySignature`) and polled besides: 10 s without the live connection, 30 s with it or
   after a failure, nothing in a hidden tab, after a refused token or for a bridge without the slot API (404: the
-  tiles look as before). The sheet shows what the printer reports (material, colour, filament ID, K profile, Bambu
+  tiles look as before). **Slot values that are not the printer's now** (bridge `fresh`, `stale_since`,
+  `stale_reason` on `GET /api/slots` and the live `slots` message; the query keeps them, `slotListOf`): with
+  `fresh: false` the tiles and the external spool stay but are greyed, the first AMS card says why and since when
+  (`staleSlotsText`: “Waiting for the AMS's state from the printer” for `awaiting_slots` – never “printer
+  unreachable”, the printer reports, only not its slots yet –, “Printer not reachable”, “No report from the
+  printer”, “Not yet heard from the printer”; “as of 19:42” from `stale_since`), and the sheet shows the same
+  line and offers no assigning or linking until the values are fresh. A 503 whose `details[0].path` is
+  `slots.awaiting_slots` (`isSlotsAwaitedError`) is a passing hint (an info toast, a plain note in the progress),
+  not an error. Without `fresh` (an older bridge): as before. The sheet shows what the printer reports (material, colour, filament ID, K profile, Bambu
   spool), the assigned spool (source, since when, a link to the inventory) and the hints, and offers: **assign /
   change** – a picker over the bridge's spool copy (`GET /api/spools?limit=200`, `useBridgeSpools` while open,
   filtered in the browser by every word of the search in name, material, colour, code and maker, the slot's

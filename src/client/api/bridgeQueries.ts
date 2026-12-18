@@ -20,7 +20,7 @@ import { bridgeActionErrorMessage, queuePollInterval } from '../lib/bridgeQueue'
 import { startPrinterLive, type LiveState } from '../lib/printerLive';
 import { printerPollInterval, PRINTER_POLL_MS, statusFromPrinter, type PollPolicy } from '../lib/printer';
 import type { PrinterCommand } from '../lib/printerControls';
-import { replaceSlot, slotsPollInterval } from '../lib/slots';
+import { isSlotsAwaitedError, replaceSlot, slotsPollInterval } from '../lib/slots';
 import { toast } from '../lib/toast';
 import {
   bridgeApi,
@@ -147,7 +147,7 @@ export function useBridgePrinterLive(settings: BridgeSettings | null, revision: 
       url: settings.url,
       fetchTicket: async (signal) => (await bridgeApi.liveTicket(settings, { signal })).ticket,
       onSnapshot: (snapshot) => queryClient.setQueryData(bridgeKeys.printer(revision), snapshot),
-      onSlots: (slots) => queryClient.setQueryData<BridgeSlotList>(bridgeKeys.slots(revision), { slots }),
+      onSlots: (list) => queryClient.setQueryData<BridgeSlotList>(bridgeKeys.slots(revision), list),
       onState: (state) => {
         setLiveState(state);
         // The socket was the data path: ask once now instead of waiting for the next poll. After a refused token
@@ -549,11 +549,16 @@ export function useBridgeSlotActions(settings: BridgeSettings | null, revision: 
   };
   const put = (slot: BridgeSlot) =>
     queryClient.setQueryData<BridgeSlotList>(bridgeKeys.slots(revision), (old) =>
-      old ? { slots: replaceSlot(old.slots, slot) } : old,
+      old ? { ...old, slots: replaceSlot(old.slots, slot) } : old,
     );
   const onSettled = () => void queryClient.invalidateQueries({ queryKey: bridgeKeys.slots(revision) });
-  // In the mutation's options, not in `mutate(…)`: those run only while the calling component is mounted.
-  const onError = (error: unknown) => toast.error(bridgeActionErrorMessage(error, t, window.location.origin));
+  // In the mutation's options, not in `mutate(…)`: those run only while the calling component is mounted. The bridge
+  // waiting for the slot values after a connect is a passing hint, not an error.
+  const onError = (error: unknown) => {
+    const message = bridgeActionErrorMessage(error, t, window.location.origin);
+    if (isSlotsAwaitedError(error)) toast.info(message);
+    else toast.error(message);
+  };
 
   const assign = useMutation({
     meta: { errorToast: false },

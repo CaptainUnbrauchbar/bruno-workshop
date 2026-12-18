@@ -1,15 +1,17 @@
 // The printer as the bridge's snapshot shows it (admins; design “Konsole”, screens “Admin: printer”): the job with
-// progress, layers and time left, the temperatures, the AMS slots as spools, the external spool, the plate and the
-// firmware, and a placeholder for the camera. A value the bridge does not know shows as unknown, never as 0. Each
-// slot carries the spool of the app assigned to it (AP-33) and opens the slot sheet (assign, link, remove). The only
-// printer control so far: a print paused with a plate warning may be let go on (“Ignore issue”).
+// its state or the stage the printer is in, progress, layers and time left, the temperatures, the printer's controls
+// (PrinterControls.tsx; a print paused with a plate warning may be let go on, “Ignore issue”), the camera, the AMS
+// slots as spools, the external spool, the plate, the firmware and the fans. A value the bridge does not know shows
+// as unknown, never as 0. Each slot carries the spool of the app assigned to it (AP-33) and opens the slot sheet
+// (assign, link, remove); slot values that are not the printer's now are greyed, with why and since when.
 
-import { AlertTriangle, DoorClosed, DoorOpen, LoaderCircle, Usb } from 'lucide-react';
+import { AlertTriangle, DoorClosed, DoorOpen, History, LoaderCircle, Usb } from 'lucide-react';
 import { useState, type CSSProperties, type ReactNode } from 'react';
 import type {
   AmsTray,
   AmsUnit,
   BridgeSlot,
+  BridgeSlotFreshness,
   ExternalSpool,
   PrinterSnapshot,
   Temperature,
@@ -41,7 +43,7 @@ import {
   unitName,
   type Tone,
 } from '../../lib/printer';
-import { findSlot, slotLabel, slotsAvailable } from '../../lib/slots';
+import { findSlot, slotLabel, slotsAvailable, staleSlotsText } from '../../lib/slots';
 import { toast } from '../../lib/toast';
 import { ConfirmDialog } from '../ConfirmDialog';
 import { MachineLight } from './MachineLight';
@@ -55,12 +57,16 @@ import { SpoolSwatch } from './SpoolSwatch';
 export interface SlotControl {
   slots: BridgeSlot[] | undefined;
   error: unknown;
+  /** Whether the slot values are the printer's now (a newer bridge says so). */
+  freshness?: BridgeSlotFreshness;
 }
 
 /** What a tile needs of the slot list: its slot (when the bridge lists it) and the opener of the sheet. */
 interface SlotLink {
   slots: BridgeSlot[] | undefined;
   onOpen: (slot: SlotAddress) => void;
+  /** The slot values are not the printer's now: the tiles are greyed (the line says why and since when). */
+  stale: boolean;
 }
 
 /** The fill of the progress bar in the tone of the printer's state: mark while it runs, warn paused, ok done, bad
@@ -353,7 +359,7 @@ function ExternalSpoolRow({ spool, link }: { spool: ExternalSpool | null; link: 
   const view = spool ? filamentView(spool, t, lang) : null;
   const slot = link ? findSlot(link.slots, EXTERNAL_SLOT) : undefined;
   return (
-    <div className="flex flex-col gap-2 border-t border-line pt-3">
+    <div className={cn('flex flex-col gap-2 border-t border-line pt-3', link?.stale && 'opacity-60')}>
       <div className="flex items-center gap-2.5 text-sm">
         <SpoolSwatch
           color={view?.color ?? null}
@@ -395,6 +401,7 @@ function AmsCard({
   externalSpool,
   link,
   slotsError,
+  stale,
 }: {
   unit: AmsUnit | null;
   unitCount: number;
@@ -403,6 +410,8 @@ function AmsCard({
   link: SlotLink | null;
   /** The slot list could not be fetched (shown on the last card, beside the external spool). */
   slotsError?: string | null;
+  /** Why the slot values are not the printer's now, and since when (shown on the first card). */
+  stale?: string | null;
 }) {
   const t = useT();
   const lang = useLanguage();
@@ -415,8 +424,14 @@ function AmsCard({
         </h2>
         {unit && <span className="lbl figure">{unitClimate(unit, t, lang)}</span>}
       </div>
+      {stale && (
+        <p role="status" className="muted m-0 flex items-start gap-2 text-xs">
+          <History className="mt-px size-3.5 shrink-0" aria-hidden />
+          {stale}
+        </p>
+      )}
       {unit ? (
-        <ul className="m-0 grid list-none grid-cols-2 gap-2.5 p-0">
+        <ul className={cn('m-0 grid list-none grid-cols-2 gap-2.5 p-0', link?.stale && 'opacity-60')}>
           {unit.trays.map((tray) => (
             <TrayTile key={tray.slot} unitId={unit.id} tray={tray} link={link} />
           ))}
@@ -516,8 +531,12 @@ export function PrinterView({
   const [openSlot, setOpenSlot] = useState<SlotAddress | null>(null);
   // A bridge without the slot API (404) shows the tiles as before; another failure keeps the last list and says so.
   const available = slotControl !== undefined && slotsAvailable(slotControl.error);
+  // The slot values are the last ones known, not the printer's now: greyed, with why and since when.
+  const stale = available ? staleSlotsText(slotControl.freshness, t) : null;
   const link: SlotLink | null =
-    available && slotControl.slots ? { slots: slotControl.slots, onOpen: setOpenSlot } : null;
+    available && slotControl.slots
+      ? { slots: slotControl.slots, onOpen: setOpenSlot, stale: stale !== null }
+      : null;
   const slotsError =
     available && slotControl.error
       ? t.slots.unavailable(describeBridgeError(slotControl.error, t, window.location.origin).title)
@@ -540,6 +559,7 @@ export function PrinterView({
               externalSpool={snapshot.external_spool}
               link={link}
               slotsError={slotsError}
+              stale={stale}
             />
           ) : (
             units.map((unit, index) => (
@@ -550,6 +570,7 @@ export function PrinterView({
                 externalSpool={index === units.length - 1 ? snapshot.external_spool : undefined}
                 link={link}
                 slotsError={index === units.length - 1 ? slotsError : null}
+                stale={index === 0 ? stale : null}
               />
             ))
           )}
@@ -562,6 +583,7 @@ export function PrinterView({
         <SlotSheet
           address={openSlot}
           slots={slotControl.slots}
+          stale={stale}
           snapshot={snapshot}
           settings={settings}
           revision={revision}

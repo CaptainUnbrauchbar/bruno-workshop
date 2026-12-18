@@ -486,7 +486,7 @@ describe('the live slots message', () => {
       url: SETTINGS.url,
       fetchTicket: async () => 'ticket',
       onSnapshot: () => {},
-      onSlots: (slots) => received.push(slots),
+      onSlots: (list) => received.push(list.slots),
       onState: (state) => states.push(state),
       WebSocket: FakeSocket,
     });

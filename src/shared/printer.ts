@@ -153,6 +153,15 @@ export const TRAY_STATE_READY = 11;
 export const BRIDGE_SLOT_SOURCES = ['manual', 'bambu'] as const;
 export type BridgeSlotSource = (typeof BRIDGE_SLOT_SOURCES)[number];
 
+/** Why the slot list is not the printer's now (`stale_reason` of `GET /api/slots`). */
+export const BRIDGE_SLOT_STALE_REASONS = [
+  'no_report',
+  'printer_unreachable',
+  'printer_silent',
+  'awaiting_slots',
+] as const;
+export type BridgeSlotStaleReason = (typeof BRIDGE_SLOT_STALE_REASONS)[number];
+
 /** The K profile step of an assignment: selected, selected already, the printer default, or failed. */
 export const BRIDGE_K_PROFILE_STATUSES = ['set', 'unchanged', 'default', 'failed'] as const;
 export type BridgeKProfileStatus = (typeof BRIDGE_K_PROFILE_STATUSES)[number];

@@ -862,6 +862,18 @@ const slots = {
     `The bridge forgets that ${spool} is in ${slot}. Nothing is sent to the printer.`,
   removed: (slot: string) => `Spool removed from ${slot}.`,
   unavailable: (error: string) => `Spools of the slots: ${error}`,
+  /** The slot values are the last ones known, not the printer's now (`fresh` false), by `stale_reason`. */
+  stale: {
+    awaiting: 'Waiting for the AMS’s state from the printer',
+    unreachable: 'Printer not reachable',
+    silent: 'No report from the printer',
+    noReport: 'Not yet heard from the printer',
+    other: 'Not the printer’s state right now',
+    line: (reason: string, time: string | null) =>
+      time
+        ? `${reason} – the slots as of ${time}. Assigning waits until they are current.`
+        : `${reason}. Assigning waits until the slots are current.`,
+  },
 };
 
 /** Pause, resume, stop, speed level and chamber light in the printer view (`app-printer-controls`). */
