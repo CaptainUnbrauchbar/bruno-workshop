@@ -42,6 +42,7 @@ import { findSlot, slotLabel, slotsAvailable } from '../../lib/slots';
 import { toast } from '../../lib/toast';
 import { ConfirmDialog } from '../ConfirmDialog';
 import { MachineLight } from './MachineLight';
+import { PrinterCamera } from './PrinterCamera';
 import { PrinterControls } from './PrinterControls';
 import { SlotSheet } from './SlotSheet';
 import { SlotSpoolLine } from './SlotSpoolLine';
@@ -287,20 +288,6 @@ function JobCard({ snapshot, settings, revision }: { snapshot: PrinterSnapshot }
   );
 }
 
-function CameraPlaceholder() {
-  const t = useT();
-  return (
-    <section className="card flex flex-col gap-3 p-4" aria-labelledby="printer-camera">
-      <h2 id="printer-camera" className="section-title">
-        {t.printer.camera}
-      </h2>
-      <div className="flex aspect-video w-full items-center justify-center rounded-card bg-[#141416] px-6 text-center text-[13px] font-medium text-[#a3a3a8]">
-        {t.printer.cameraLater}
-      </div>
-    </section>
-  );
-}
-
 function TrayTile({ unitId, tray, link }: { unitId: number; tray: AmsTray; link: SlotLink | null }) {
   const t = useT();
   const lang = useLanguage();
@@ -502,7 +489,7 @@ function DetailsCard({ snapshot }: { snapshot: PrinterSnapshot }) {
 
 /**
  * The whole snapshot. On the desktop two columns as in the design (job and camera, AMS and details); on the phone
- * one column, the camera placeholder last until it shows a picture.
+ * one column, the camera on top at the full width (last when the bridge has none).
  */
 export function PrinterView({
   snapshot,
@@ -530,9 +517,8 @@ export function PrinterView({
         <div className="order-1 lg:order-none">
           <JobCard snapshot={snapshot} settings={settings} revision={revision} />
         </div>
-        <div className="order-4 lg:order-none">
-          <CameraPlaceholder />
-        </div>
+        {/* Places itself: on the phone on top with a camera, last without one. */}
+        <PrinterCamera settings={settings} revision={revision} />
       </div>
       <div className="contents lg:flex lg:min-w-0 lg:flex-[2] lg:flex-col lg:gap-6">
         <div className="order-2 flex flex-col gap-4 lg:order-none lg:gap-6">

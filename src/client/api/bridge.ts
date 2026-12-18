@@ -9,6 +9,7 @@
 
 import type { Language } from '../../shared/i18n/core';
 import type {
+  BridgeCameraStatus,
   BridgeErrorResponse,
   BridgeHealth,
   BridgeJob,
@@ -120,6 +121,14 @@ export function isLiveTicket(value: unknown): value is LiveTicket {
     v.ticket.length > 0 &&
     typeof v.expires_at === 'string' &&
     typeof v.expires_in_seconds === 'number'
+  );
+}
+
+export function isBridgeCameraStatus(value: unknown): value is BridgeCameraStatus {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    typeof (value as Partial<BridgeCameraStatus>).available === 'boolean'
   );
 }
 
@@ -634,6 +643,16 @@ export const bridgeApi = {
   /** A single-use ticket for the live WebSocket (`GET /api/printer/live?ticket=…`); tokens admin and panel. */
   liveTicket: (settings: BridgeSettings, options: ReadOptions = {}) =>
     bridgeRequest<LiveTicket>(settings, '/api/printer/live/ticket', {
+      ...options,
+      method: 'POST',
+      guard: isLiveTicket,
+    }),
+  /** Whether the bridge offers the camera (`GET /api/camera`); a bridge from before the camera answers 404. */
+  camera: (settings: BridgeSettings, options: ReadOptions = {}) =>
+    bridgeRequest<BridgeCameraStatus>(settings, '/api/camera', { ...options, guard: isBridgeCameraStatus }),
+  /** A single-use ticket for the camera's WebSocket (`GET /api/camera/live?ticket=…`); 503 without a camera. */
+  cameraTicket: (settings: BridgeSettings, options: ReadOptions = {}) =>
+    bridgeRequest<LiveTicket>(settings, '/api/camera/live/ticket', {
       ...options,
       method: 'POST',
       guard: isLiveTicket,
