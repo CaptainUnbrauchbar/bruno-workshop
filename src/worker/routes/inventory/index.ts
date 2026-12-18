@@ -10,6 +10,7 @@ import items from './items';
 import locations from './locations';
 import read from './read';
 import transfer from './transfer';
+import usage from './usage';
 
 const app = createRouter();
 
@@ -19,5 +20,6 @@ app.route('/', locations);
 app.route('/', categories);
 app.route('/', transfer);
 app.route('/', read);
+app.route('/', usage);
 
 export default app;

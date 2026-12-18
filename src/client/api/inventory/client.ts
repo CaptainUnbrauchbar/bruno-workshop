@@ -16,6 +16,12 @@ import type {
   LocationCreate,
   LocationPatch,
 } from '../../../shared/inventory/schemas';
+import type {
+  BookingAssignResult,
+  OpenBookingCount,
+  OpenBookingList,
+  SpoolUsage,
+} from '../../../shared/inventory/usage';
 import { request } from '../client';
 
 const BASE = '/api/admin/inventory';
@@ -50,6 +56,15 @@ export const inventoryApi = {
 
   /** Row counts, ID counters and the base address of the QR labels. */
   status: () => request<InventoryStatus>(`${BASE}/status`),
+
+  spoolUsage: (id: number) => request<SpoolUsage>(`${BASE}/items/${id}/usage`),
+  openBookings: () => request<OpenBookingList>(`${BASE}/bookings/open`).then((r) => r.bookings),
+  openBookingCount: () => request<OpenBookingCount>(`${BASE}/bookings/open/count`).then((r) => r.count),
+  assignBooking: (id: string, spoolId: number, deduct: boolean) =>
+    request<BookingAssignResult>(`${BASE}/bookings/${encodeURIComponent(id)}/assign`, {
+      method: 'POST',
+      body: { spool_id: spoolId, deduct },
+    }),
   /**
    * Import of an export file (the parsed JSON as it is; the worker validates it). Replaces locations, categories
    * and items as a whole; `replace` confirms that existing data may go.

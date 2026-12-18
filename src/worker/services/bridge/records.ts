@@ -51,7 +51,7 @@ export async function exportBridgeRecords(db: D1Database): Promise<BridgeRecords
     db.prepare(
       `SELECT id, job_id, request_id, spool_id, grams, status, cause, share, spool_name, material, color_hex,
               price_per_kg, cost_eur, spool_remaining_before, spool_remaining_after, filament_index, ams_id,
-              tray_id, occurred_at, received_at
+              tray_id, assigned_by, assigned_at, original_spool_id, deducted, occurred_at, received_at
        FROM bridge_bookings ORDER BY rowid`,
     ),
   ]);
@@ -73,10 +73,17 @@ export async function exportBridgeRecords(db: D1Database): Promise<BridgeRecords
 const CHUNK_CHARS = 250_000;
 
 const column = (name: string) => `json_extract(value, '$.${name}')`;
+/**
+ * The value a column takes from the file. A user is not restored by any import: `assigned_by` (a foreign key to
+ * `users`) keeps its value only when this database has that user, otherwise it is NULL – as when the account is
+ * deleted (`ON DELETE SET NULL`) – instead of failing the whole restore.
+ */
+const valueOf = (name: string) =>
+  name === 'assigned_by' ? `(SELECT id FROM users WHERE id = ${column(name)})` : column(name);
 /** `returning`: the column the statement answers with for each row it wrote (a row it skipped answers nothing). */
 const insertSql = (table: string, columns: readonly string[], guard = '', returning = '') =>
   `INSERT OR IGNORE INTO ${table} (${columns.join(', ')})
-   SELECT ${columns.map(column).join(', ')} FROM json_each(?) ${guard} ORDER BY key
+   SELECT ${columns.map(valueOf).join(', ')} FROM json_each(?) ${guard} ORDER BY key
    ${returning ? `RETURNING ${returning}` : ''}`;
 
 const EVENT_COLUMNS = [
@@ -128,6 +135,10 @@ const BOOKING_COLUMNS = [
   'filament_index',
   'ams_id',
   'tray_id',
+  'assigned_by',
+  'assigned_at',
+  'original_spool_id',
+  'deducted',
   'occurred_at',
   'received_at',
 ] as const;

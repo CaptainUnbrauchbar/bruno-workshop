@@ -232,6 +232,11 @@ export const de = {
     spoolNotFound: (key, value) =>
       `${key === 'nfc_uid' ? `Kein Teil hat den NFC-Tag ${value}` : `Kein Teil hat die Bambu-Spulen-ID ${value}`}.`,
 
+    notASpool: (id) => `Teil #${id} ist keine Filamentspule.`,
+    bookingNotFound: 'Diese Buchung gibt es nicht.',
+    bookingHasSpool:
+      'Diese Buchung hat ihre Spule schon: Sie wurde abgezogen und wird nicht noch einmal abgezogen.',
+
     locationNotFound: (id) => `Lagerort #${id} wurde nicht gefunden.`,
     parentMissing: (id) => `Übergeordneter Ort #${id} existiert nicht.`,
     locationCycle: 'Ein Ort kann nicht in sich selbst oder in einen seiner Unterorte verschoben werden.',

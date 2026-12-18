@@ -216,6 +216,62 @@ describe('restoring the records', () => {
     expect(await spool(PETG)).toEqual(stock);
   });
 
+  it('a booking assigned to a spool afterwards comes back with it; an old row and an unknown admin too', async () => {
+    const sent = await onePrint(await bridgeToken());
+    const admin = await env.DB.prepare("SELECT id FROM users WHERE name = 'Admin'").first<{ id: number }>();
+    if (!admin) throw new Error('no admin in the seed');
+    await env.DB.prepare(
+      `UPDATE bridge_bookings SET assigned_by = ?, assigned_at = '2026-12-18T16:00:00Z', original_spool_id = 99,
+              deducted = 0 WHERE id = ?`,
+    )
+      .bind(admin.id, sent.loose.id)
+      .run();
+    const file = await exported();
+    const assignment = {
+      assigned_by: admin.id,
+      assigned_at: '2026-12-18T16:00:00Z',
+      original_spool_id: 99,
+      deducted: 0,
+    };
+    expect(file.bridge.bookings.find((b) => b.id === sent.loose.id)).toMatchObject(assignment);
+    const before = await everything();
+
+    // All four come back as they were.
+    await loseRecords();
+    expect((await restore(file)).imported.bookings).toBe(2);
+    expect(await everything()).toEqual(before);
+
+    const assignmentOf = async () =>
+      env.DB.prepare(
+        'SELECT assigned_by, assigned_at, original_spool_id, deducted FROM bridge_bookings WHERE id = ?',
+      )
+        .bind(sent.loose.id)
+        .first();
+    const withBookings = (map: (b: Export['bridge']['bookings'][number]) => unknown) => ({
+      ...file,
+      bridge: { ...file.bridge, bookings: file.bridge.bookings.map(map) },
+    });
+
+    // A backup from before the assignment existed: the row has none of the four, and restores without them.
+    await loseRecords();
+    const old = withBookings(
+      ({ assigned_by: _a, assigned_at: _b, original_spool_id: _c, deducted: _d, ...rest }) => rest,
+    );
+    expect((await restore(old)).imported.bookings).toBe(2);
+    expect(await assignmentOf()).toEqual({
+      assigned_by: null,
+      assigned_at: null,
+      original_spool_id: null,
+      deducted: null,
+    });
+
+    // An admin this database does not have (users are not restored): the booking comes back without its name.
+    await loseRecords();
+    const stranger = withBookings((b) => (b.id === sent.loose.id ? { ...b, assigned_by: 9999 } : b));
+    expect((await restore(stranger)).imported.bookings).toBe(2);
+    expect(await assignmentOf()).toEqual({ ...assignment, assigned_by: null });
+  });
+
   it('adds what is missing and never replaces: the same file twice, and rows that changed since', async () => {
     const token = await bridgeToken();
     const sent = await onePrint(token);

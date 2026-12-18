@@ -78,6 +78,15 @@ export const BookingRecordSchema = z
     filament_index: z.number().int().nullable(),
     ams_id: z.number().int().nullable(),
     tray_id: z.number().int().nullable(),
+    // An assignment to a spool afterwards (migration 0013); absent in a backup from before it.
+    assigned_by: IdSchema.nullish().meta({
+      description:
+        'The admin who assigned the booking to its spool afterwards; a restore keeps it only if this database ' +
+        'has that user (users are not restored)',
+    }),
+    assigned_at: TimeSchema.nullish(),
+    original_spool_id: IdSchema.nullish(),
+    deducted: z.union([z.literal(0), z.literal(1)]).nullish(),
     occurred_at: TimeSchema,
     received_at: TimeSchema,
   })
