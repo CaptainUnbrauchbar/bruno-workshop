@@ -501,3 +501,101 @@ describe('estimated stock (stock_level)', () => {
     expect(res.status).toBe(400);
   });
 });
+
+describe('tools (item_type = tool)', () => {
+  it('defaults to category "Werkzeug", supports locations and attributes, and filters by type=tool', async () => {
+    const fallback = await json<Item>(
+      await api('/api/admin/inventory/items', {
+        method: 'POST',
+        body: { item_type: 'tool', name: 'Torque wrench 1/4"', quantity: 1, location_id: 1 },
+      }),
+    );
+    expect(fallback).toMatchObject({
+      item_type: 'tool',
+      category: 'Werkzeug',
+      unit: 'pcs',
+      quantity: 1,
+      location_id: 1,
+      location_path: 'Workshop shelf',
+      stock_level: null,
+    });
+
+    const multimeter = await json<Item>(
+      await api('/api/admin/inventory/items', {
+        method: 'POST',
+        body: {
+          item_type: 'tool',
+          name: 'Fluke 117',
+          category: 'Measuring tools',
+          location_id: 1,
+          quantity: 1,
+          price: 219.99,
+          attributes: { art: 'Multimeter', hersteller: 'Fluke', modell: '117', zustand: 'Good' },
+        },
+      }),
+    );
+    expect(multimeter).toMatchObject({
+      item_type: 'tool',
+      category: 'Measuring tools',
+      unit: 'pcs',
+      price: 219.99,
+      attributes: { art: 'Multimeter', hersteller: 'Fluke', modell: '117', zustand: 'Good' },
+    });
+
+    const listed = await json<{ items: Item[] }>(await api('/api/admin/inventory/items?type=tool'));
+    expect(names(listed.items)).toEqual(['Fluke 117', 'Torque wrench 1/4"']);
+    const search = await json<{ items: Item[] }>(await api('/api/admin/inventory/items?q=fluke'));
+    expect(names(search.items)).toEqual(['Fluke 117']);
+  });
+
+  it('tools are never estimated, cannot be weighed, and support adjust', async () => {
+    const created = await json<Item>(
+      await api('/api/admin/inventory/items', {
+        method: 'POST',
+        body: { item_type: 'tool', name: 'Open-end wrench 10 mm', quantity: 2, stock_level: 'low' },
+      }),
+    );
+    expect(created.stock_level).toBeNull();
+
+    const adjusted = await json<Item>(
+      await api(`/api/admin/inventory/items/${created.id}/adjust`, { method: 'POST', body: { delta: -1 } }),
+    );
+    expect(adjusted.quantity).toBe(1);
+
+    const weighed = await api(`/api/admin/inventory/items/${created.id}/weigh`, {
+      method: 'POST',
+      body: { bruttogewicht_g: 500 },
+    });
+    expect(weighed.status).toBe(400);
+
+    const patched = await json<Item>(
+      await api(`/api/admin/inventory/items/${created.id}`, {
+        method: 'PATCH',
+        body: { stock_level: 'high' },
+      }),
+    );
+    expect(patched.stock_level).toBeNull();
+  });
+
+  it('switching an estimated part to a tool clears stock_level', async () => {
+    const part = await json<Item>(
+      await api('/api/admin/inventory/items', {
+        method: 'POST',
+        body: { name: 'Hex key 2.5 mm', category: 'Screws', stock_level: 'medium' },
+      }),
+    );
+    expect(part.stock_level).toBe('medium');
+    const switched = await json<Item>(
+      await api(`/api/admin/inventory/items/${part.id}`, {
+        method: 'PATCH',
+        body: { item_type: 'tool', category: 'Hand tools', quantity: 1 },
+      }),
+    );
+    expect(switched).toMatchObject({
+      item_type: 'tool',
+      category: 'Hand tools',
+      stock_level: null,
+      quantity: 1,
+    });
+  });
+});

@@ -693,11 +693,13 @@ const users = {
   permissionLabels: {
     'inventory.part': 'Inventory: parts',
     'inventory.filament': 'Inventory: filaments',
+    'inventory.tool': 'Inventory: tools',
     api_tokens: 'API tokens',
   },
   permissionHints: {
     'inventory.part': 'Sees the parts in the inventory (read-only).',
     'inventory.filament': 'Sees the filament spools in the inventory (read-only).',
+    'inventory.tool': 'Sees the tools in the inventory (read-only).',
     api_tokens: 'May create personal tokens for scripts and AI agents.',
   },
   adminHasAllPermissions: 'Admins have every permission.',
@@ -1128,7 +1130,7 @@ const quantity = {
 
 const filter = {
   label: 'Filter',
-  quick: { all: 'All', part: 'Parts', filament: 'Filaments', low: 'Running low' },
+  quick: { all: 'All', part: 'Parts', filament: 'Filaments', tool: 'Tools', low: 'Running low' },
   category: 'Category',
   removeCategory: (name: string) => `Remove category ${name}`,
   byCategory: 'Filter by category',
@@ -1227,9 +1229,11 @@ const itemForm = {
   properties: (category: string) => `Properties · ${category}`,
   namePlaceholderFilament: 'Built from material, variant and colour',
   namePlaceholder: 'e.g. Socket head screw M3×10',
+  namePlaceholderTool: 'e.g. Multimeter Fluke 117',
   auto: (name: string) => `Automatic: ${name}`,
   categoryNewHint: 'New category – created when you save. Set up its fields under Inventory › Categories.',
   categoryPlaceholder: 'e.g. Screws',
+  categoryPlaceholderTool: 'e.g. Hand tools, Measuring tools',
   categorySuggestions: 'Category suggestions',
   location: 'Location',
   preview: 'Preview',
@@ -1294,6 +1298,7 @@ const categoryForm = {
   saved: (name: string) => `Category “${name}” saved.`,
   typePart: 'Part',
   typeFilament: 'Filament',
+  typeTool: 'Tool',
   basics: 'Basics',
   name: 'Name',
   fixedName: 'Built-in category – the name cannot be changed.',
@@ -1320,8 +1325,8 @@ const categoryForm = {
   deleteTitle: (name: string) => `Delete “${name}”?`,
   deleteItems: (n: number) =>
     n === 1
-      ? 'The item in it moves to “Other” (filament to “Filament”). Its values stay as further attributes.'
-      : `The ${n} items in it move to “Other” (filament to “Filament”). Their values stay as further attributes.`,
+      ? 'The item in it moves to “Other” (filament to “Filament”, tools to “Tools”). Its values stay as further attributes.'
+      : `The ${n} items in it move to “Other” (filament to “Filament”, tools to “Tools”). Their values stay as further attributes.`,
   unused: 'No item uses this category.',
   deleted: (name: string) => `Category “${name}” deleted.`,
   placeholders: {
@@ -1441,6 +1446,7 @@ const scan = {
 
 const categories = {
   other: 'Other',
+  toolBuiltin: 'Tools',
   title: 'Categories',
   count: (n: number) => plural('en', n, 'category', 'categories'),
   new: 'New category',
@@ -1450,6 +1456,7 @@ const categories = {
   emptyText: 'Create the first category, e.g. “Screws” with thread and length.',
   parts: 'Parts',
   filament: 'Filament',
+  tools: 'Tools',
   fields: (n: number) => plural('en', n, 'field', 'fields'),
   notCreated: 'not created yet',
   estimated: 'estimated',

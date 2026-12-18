@@ -52,6 +52,17 @@ describe('emptyForm', () => {
     expect(emptyForm(index, { category: 'Schrauben' }).stock_level).toBe('medium');
     expect(emptyForm(index, { category: 'Lager' }).stock_level).toBeNull();
   });
+
+  it('tool: counted, quantity 1, unit Stk, never estimated', () => {
+    const state = emptyForm(index, { item_type: 'tool' });
+    expect(state).toMatchObject({
+      item_type: 'tool',
+      category: '',
+      quantity: '1',
+      unit: 'Stk',
+      stock_level: null,
+    });
+  });
 });
 
 describe('changeCategory', () => {
@@ -130,6 +141,17 @@ describe('changeItemType', () => {
       ['durchmesser_mm', '2,85'],
       ['material', 'PETG'],
     ]);
+  });
+
+  it('to tool: clears estimate, defaults empty quantity to 1, drops non-tool category', () => {
+    const state = changeItemType(index, changeCategory(index, form({ quantity: '' }), 'Schrauben'), 'tool');
+    expect(state).toMatchObject({
+      item_type: 'tool',
+      category: '',
+      unit: 'Stk',
+      quantity: '1',
+      stock_level: null,
+    });
   });
 
   it('same type changes nothing', () => {
@@ -230,9 +252,18 @@ describe('formToPayload', () => {
     expect(formToPayload(index, form()).payload).toMatchObject({ quantity: 0, min_quantity: null });
   });
 
-  it('defaults: category Sonstiges, unit Stk, empty note null', () => {
+  it('defaults: category Sonstiges (part) or Werkzeug (tool), unit Stk, empty note null', () => {
     const { payload } = formToPayload(index, form({ unit: ' ', notes: '  ' }));
     expect(payload).toMatchObject({ category: 'Sonstiges', unit: 'Stk', notes: null, stock_level: null });
+
+    const tool = { ...emptyForm(index, { item_type: 'tool' }), name: 'Multimeter' };
+    expect(formToPayload(index, tool).payload).toMatchObject({
+      item_type: 'tool',
+      category: 'Werkzeug',
+      quantity: 1,
+      unit: 'Stk',
+      stock_level: null,
+    });
   });
 
   it('estimated: send the level, neither check nor send quantity and minimum stock', () => {

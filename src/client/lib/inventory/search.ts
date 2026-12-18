@@ -5,7 +5,7 @@ import { normalizeSearch, tokenizeSearch } from '../../../shared/inventory/forma
 import type { Item } from '../../../shared/inventory/schemas';
 import { compareText } from '../format';
 
-export const QUICK_FILTERS = ['all', 'part', 'filament', 'low'] as const;
+export const QUICK_FILTERS = ['all', 'part', 'filament', 'tool', 'low'] as const;
 export type QuickFilter = (typeof QUICK_FILTERS)[number];
 
 export const SORT_OPTIONS = ['name', 'updated', 'quantity'] as const;
@@ -45,6 +45,7 @@ function matchesFilter(item: Item, filter: QuickFilter): boolean {
       return true;
     case 'part':
     case 'filament':
+    case 'tool':
       return item.item_type === filter;
     case 'low':
       return item.is_low;

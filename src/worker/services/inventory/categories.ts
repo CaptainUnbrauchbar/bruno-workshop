@@ -6,6 +6,7 @@ import {
   DEFAULT_UNIT,
   DEFAULT_UNITS,
   FILAMENT_CATEGORY,
+  TOOL_CATEGORY,
   categoryIssues,
   isProtectedCategory,
 } from '../../../shared/inventory/categories';
@@ -191,7 +192,7 @@ export async function createCategory(
         input.name,
         input.item_type,
         filament ? 'g' : (input.unit ?? DEFAULT_UNITS[lang]),
-        !filament && input.estimate ? 1 : 0,
+        input.item_type === 'part' && input.estimate ? 1 : 0,
         JSON.stringify(fields),
         JSON.stringify(input.summary),
         now,
@@ -237,7 +238,7 @@ export async function updateCategory(db: D1Database, id: number, patch: Category
       .bind(
         name,
         filament ? 'g' : (patch.unit ?? existing.unit),
-        !filament && (patch.estimate ?? existing.estimate) ? 1 : 0,
+        existing.item_type === 'part' && (patch.estimate ?? existing.estimate) ? 1 : 0,
         JSON.stringify(fields),
         JSON.stringify(summary),
         now,
@@ -273,12 +274,14 @@ export async function deleteCategory(db: D1Database, id: number): Promise<void> 
   await db.batch([
     ensureCategoryStatement(db, DEFAULT_CATEGORY, 'part', DEFAULT_UNIT),
     ensureCategoryStatement(db, FILAMENT_CATEGORY, 'filament', 'g'),
+    ensureCategoryStatement(db, TOOL_CATEGORY, 'tool', DEFAULT_UNIT),
     db
       .prepare(
-        `UPDATE items SET category = CASE item_type WHEN 'filament' THEN ? ELSE ? END, updated_at = ?
+        `UPDATE items
+         SET category = CASE item_type WHEN 'filament' THEN ? WHEN 'tool' THEN ? ELSE ? END, updated_at = ?
          WHERE category = ? COLLATE NOCASE`,
       )
-      .bind(FILAMENT_CATEGORY, DEFAULT_CATEGORY, now, existing.name),
+      .bind(FILAMENT_CATEGORY, TOOL_CATEGORY, DEFAULT_CATEGORY, now, existing.name),
     db.prepare('DELETE FROM categories WHERE id = ?').bind(id),
   ]);
 }

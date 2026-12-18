@@ -1,7 +1,7 @@
 // Create, edit or duplicate an item (/item/new, /item/new?duplicate=:id, /item/:id/edit).
-// Further parameters when creating: ?type=filament, ?location=:id.
+// Further parameters when creating: ?type=filament|tool, ?location=:id.
 
-import { Boxes, Cylinder, LoaderCircle, PackageX, WandSparkles } from 'lucide-react';
+import { Boxes, Cylinder, LoaderCircle, PackageX, WandSparkles, Wrench } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 import {
@@ -117,8 +117,9 @@ export function ItemFormPage({ mode }: { mode: Mode }) {
   if (source) initial = mode === 'edit' ? itemToForm(index, source) : duplicateToForm(index, source);
   else {
     const locationParam = Number(search.get('location'));
+    const typeParam = search.get('type');
     initial = emptyForm(index, {
-      item_type: search.get('type') === 'filament' ? 'filament' : 'part',
+      item_type: typeParam === 'filament' || typeParam === 'tool' ? typeParam : 'part',
       location_id: Number.isInteger(locationParam) && locationParam > 0 ? locationParam : null,
     });
   }
@@ -213,6 +214,7 @@ function ItemForm({ mode, title, back, initial, original }: ItemFormProps) {
 
   const template = templateFor(index, state);
   const isFilament = state.item_type === 'filament';
+  const isTool = state.item_type === 'tool';
   const isNewCategory = state.category.trim() !== '' && !index.find(state.category);
   const hasManufacturer = template?.fields.some((f) => f.key === 'hersteller') ?? false;
   // Filament: the name is built from material, variant and colour, as long as nobody changes it by hand.
@@ -368,6 +370,7 @@ function ItemForm({ mode, title, back, initial, original }: ItemFormProps) {
   const typeOptions: { value: ItemType; label: string; icon: typeof Boxes }[] = [
     { value: 'part', label: t.categoryForm.typePart, icon: Boxes },
     { value: 'filament', label: t.categoryForm.typeFilament, icon: Cylinder },
+    { value: 'tool', label: t.categoryForm.typeTool, icon: Wrench },
   ];
 
   return (
@@ -386,7 +389,7 @@ function ItemForm({ mode, title, back, initial, original }: ItemFormProps) {
         <div
           role="radiogroup"
           aria-label={t.categoryForm.type}
-          className="grid grid-cols-2 gap-0.5 seg p-[3px]"
+          className="grid grid-cols-3 gap-0.5 seg p-[3px]"
         >
           {typeOptions.map(({ value, label, icon: Icon }) => (
             <button
@@ -413,7 +416,13 @@ function ItemForm({ mode, title, back, initial, original }: ItemFormProps) {
                   className={cn('input', errors.name && 'input-invalid')}
                   autoFocus={mode === 'create' && !original && !isFilament}
                   autoComplete="off"
-                  placeholder={isFilament ? t.itemForm.namePlaceholderFilament : t.itemForm.namePlaceholder}
+                  placeholder={
+                    isFilament
+                      ? t.itemForm.namePlaceholderFilament
+                      : isTool
+                        ? t.itemForm.namePlaceholderTool
+                        : t.itemForm.namePlaceholder
+                  }
                   value={effectiveName(state)}
                   onChange={(e) => setState((s) => changeName(s, e.target.value))}
                 />
@@ -442,7 +451,7 @@ function ItemForm({ mode, title, back, initial, original }: ItemFormProps) {
                   {...field}
                   className="input"
                   autoComplete="off"
-                  placeholder={t.itemForm.categoryPlaceholder}
+                  placeholder={isTool ? t.itemForm.categoryPlaceholderTool : t.itemForm.categoryPlaceholder}
                   value={categoryName(state.category)}
                   onChange={(e) => setState((s) => changeCategory(index, s, categoryValue(e.target.value)))}
                 />
@@ -632,33 +641,35 @@ function ItemForm({ mode, title, back, initial, original }: ItemFormProps) {
           </Section>
         ) : (
           <Section title={t.itemDetail.stock}>
-            <div
-              role="radiogroup"
-              aria-label={t.itemForm.stockMode}
-              className="grid grid-cols-2 gap-0.5 seg p-[3px]"
-            >
-              {(
-                [
-                  ['count', t.itemForm.count],
-                  ['estimate', t.itemForm.estimate],
-                ] as const
-              ).map(([mode, label]) => {
-                const active = (mode === 'estimate') === (state.stock_level !== null);
-                return (
-                  <button
-                    key={mode}
-                    type="button"
-                    role="radio"
-                    aria-checked={active}
-                    onClick={() => setState((s) => setStockMode(s, mode))}
-                    className={cn('btn btn-sm min-h-12', active ? 'seg-item-active' : 'seg-item')}
-                  >
-                    {label}
-                  </button>
-                );
-              })}
-            </div>
-            {state.stock_level !== null ? (
+            {!isTool && (
+              <div
+                role="radiogroup"
+                aria-label={t.itemForm.stockMode}
+                className="grid grid-cols-2 gap-0.5 seg p-[3px]"
+              >
+                {(
+                  [
+                    ['count', t.itemForm.count],
+                    ['estimate', t.itemForm.estimate],
+                  ] as const
+                ).map(([mode, label]) => {
+                  const active = (mode === 'estimate') === (state.stock_level !== null);
+                  return (
+                    <button
+                      key={mode}
+                      type="button"
+                      role="radio"
+                      aria-checked={active}
+                      onClick={() => setState((s) => setStockMode(s, mode))}
+                      className={cn('btn btn-sm min-h-12', active ? 'seg-item-active' : 'seg-item')}
+                    >
+                      {label}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+            {!isTool && state.stock_level !== null ? (
               <div className="space-y-2">
                 <StockLevelButtons
                   value={state.stock_level}

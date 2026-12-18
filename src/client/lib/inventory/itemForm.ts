@@ -1,9 +1,9 @@
 // State and conversion of the item form. Purely functional so that it is testable without a DOM.
 
 import {
-  DEFAULT_CATEGORY,
   DEFAULT_UNITS,
   FILAMENT_CATEGORY,
+  defaultCategory,
   defaultUnit,
   sameCategory,
   templateForItem,
@@ -120,7 +120,7 @@ export function emptyForm(
     autoName: true,
     category,
     location_id: options.location_id ?? null,
-    quantity: '',
+    quantity: item_type === 'tool' ? '1' : '',
     min_quantity: '',
     stock_level: defaultStockLevel(item_type, template),
     autoStockMode: true,
@@ -225,7 +225,7 @@ export function setStockMode(state: ItemFormState, mode: 'count' | 'estimate'): 
   };
 }
 
-/** Switch part/filament. Filament gets the unit g and a filament category. */
+/** Switch part/filament/tool. Filament gets the unit g and a filament category; tools default to count 1. */
 export function changeItemType(
   index: CategoryIndex,
   state: ItemFormState,
@@ -238,12 +238,21 @@ export function changeItemType(
     return { ...changeCategory(index, state, category, 'filament'), unit: 'g', stock_level: null };
   }
   const current = index.find(state.category);
-  const keep = state.category !== FILAMENT_CATEGORY && current?.item_type !== 'filament';
-  const next = changeCategory(index, state, keep ? state.category : '', 'part');
+  const keep =
+    state.category !== '' &&
+    state.category !== FILAMENT_CATEGORY &&
+    (current ? current.item_type === item_type : state.item_type === item_type);
+  const next = changeCategory(index, state, keep ? state.category : '', item_type);
+  const quantity =
+    item_type === 'tool' && (next.quantity.trim() === '' || next.quantity.trim() === '0')
+      ? '1'
+      : next.quantity;
   return {
     ...next,
-    // A part does not build a name: keep the one shown so far.
+    // Parts and tools do not build a name: keep the one shown so far.
     name: effectiveName(state),
+    quantity,
+    stock_level: item_type === 'part' ? next.stock_level : null,
     unit: next.unit === 'g' ? DEFAULT_UNITS[getLanguage()] : next.unit,
     autoSpoolWeight: null,
   };
@@ -423,8 +432,9 @@ export function formToPayload(index: CategoryIndex, state: ItemFormState, origin
   const { attributes, errors: attributeErrors } = collectAttributes(index, state);
   Object.assign(errors, attributeErrors);
 
-  const category = state.category.trim() || DEFAULT_CATEGORY;
-  const unit = state.item_type === 'filament' ? 'g' : state.unit.trim() || unitFor(index, 'part', category);
+  const category = state.category.trim() || defaultCategory(state.item_type);
+  const unit =
+    state.item_type === 'filament' ? 'g' : state.unit.trim() || unitFor(index, state.item_type, category);
 
   const payload: ItemCreateInput & ItemPatch = {
     item_type: state.item_type,
@@ -472,7 +482,12 @@ export function fieldSuggestions(
     }
     for (const item of items) {
       if (item.item_type !== item_type) continue;
-      if (item_type === 'part' && template && !sameCategory(item.category, template.name)) continue;
+      if (
+        (item_type === 'part' || (item_type === 'tool' && field.key !== 'hersteller')) &&
+        template &&
+        !sameCategory(item.category, template.name)
+      )
+        continue;
       const value = item.attributes[field.key];
       if (typeof value !== 'string' || value.trim() === '') continue;
       const key = value.trim().toLowerCase();

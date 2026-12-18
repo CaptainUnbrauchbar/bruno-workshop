@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest';
 import {
   FILAMENT_BUILTIN_KEYS,
   FILAMENT_WEIGHT_KEYS,
+  TOOL_CATEGORY,
   buildCategoryIndex,
   categoryIssues,
+  defaultCategory,
   defaultUnit,
   isProtectedCategory,
   templateForItem,
@@ -50,7 +52,15 @@ describe('templateForItem', () => {
   it('component: component categories only', () => {
     expect(templateForItem(categoryIndex, 'part', 'Schrauben')?.name).toBe('Schrauben');
     expect(templateForItem(categoryIndex, 'part', 'Filament')).toBeUndefined();
+    expect(templateForItem(categoryIndex, 'part', 'Messwerkzeug')).toBeUndefined();
     expect(templateForItem(categoryIndex, 'part', 'Eigene')).toBeUndefined();
+  });
+
+  it('tool: tool categories only', () => {
+    expect(templateForItem(categoryIndex, 'tool', 'Messwerkzeug')?.name).toBe('Messwerkzeug');
+    expect(templateForItem(categoryIndex, 'tool', 'Werkzeug')?.name).toBe(TOOL_CATEGORY);
+    expect(templateForItem(categoryIndex, 'tool', 'Schrauben')).toBeUndefined();
+    expect(templateForItem(categoryIndex, 'tool', 'Eigene')).toBeUndefined();
   });
 
   it('filament: always with the fixed weight and spool fields, otherwise the category "Filament"', () => {
@@ -86,11 +96,22 @@ describe('templateForItem', () => {
 describe('defaultUnit', () => {
   it('filament always g, otherwise that of the category or that of the language', () => {
     const kabel = { item_type: 'part' as const, unit: 'm' };
+    const set = { item_type: 'tool' as const, unit: 'Set' };
     expect(defaultUnit('filament', kabel, 'de')).toBe('g');
     expect(defaultUnit('part', kabel, 'en')).toBe('m');
+    expect(defaultUnit('tool', set, 'de')).toBe('Set');
+    expect(defaultUnit('tool', kabel, 'en')).toBe('pcs');
     expect(defaultUnit('part', undefined, 'de')).toBe('Stk');
     expect(defaultUnit('part', undefined, 'en')).toBe('pcs');
     expect(defaultUnit('part', { item_type: 'filament', unit: 'g' }, 'de')).toBe('Stk');
+  });
+});
+
+describe('defaultCategory', () => {
+  it('maps each item type to its built-in fallback category', () => {
+    expect(defaultCategory('part')).toBe('Sonstiges');
+    expect(defaultCategory('filament')).toBe('Filament');
+    expect(defaultCategory('tool')).toBe('Werkzeug');
   });
 });
 
@@ -127,10 +148,12 @@ describe('weight and spool fields', () => {
 });
 
 describe('isProtectedCategory', () => {
-  it('protects "Filament" and "Sonstiges"', () => {
+  it('protects "Filament", "Sonstiges" and "Werkzeug"', () => {
     expect(isProtectedCategory('filament')).toBe(true);
     expect(isProtectedCategory(' Sonstiges ')).toBe(true);
+    expect(isProtectedCategory('werkzeug')).toBe(true);
     expect(isProtectedCategory('Schrauben')).toBe(false);
+    expect(isProtectedCategory('Handwerkzeug')).toBe(false);
   });
 });
 
@@ -155,12 +178,12 @@ describe('categoryIssues', () => {
     ]);
   });
 
-  it('reserves the spool keys in every category, filament or part', () => {
+  it('reserves the spool keys in every category, filament, part or tool', () => {
     const fields = [
       { key: 'nfc_uid', label: 'UID', kind: 'text' as const },
       { key: 'tray_info_idx', label: 'ID', kind: 'text' as const },
     ];
-    for (const type of ['filament', 'part'] as const) {
+    for (const type of ['filament', 'part', 'tool'] as const) {
       expect(categoryIssues(type, fields, [])).toEqual([
         { path: 'fields.0.key', code: 'builtin_spool_field', key: 'nfc_uid' },
         { path: 'fields.1.key', code: 'builtin_spool_field', key: 'tray_info_idx' },

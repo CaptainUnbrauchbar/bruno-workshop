@@ -105,9 +105,9 @@ describe('export and backups', () => {
     expect(data.events).toHaveLength(7);
     // The inventory is part of the same export, with the counters of its tables.
     expect(data.inventory.locations).toHaveLength(3);
-    expect(data.inventory.categories).toHaveLength(10);
+    expect(data.inventory.categories).toHaveLength(14);
     expect(data.inventory.items).toHaveLength(8);
-    expect(data.inventory.sequences).toEqual({ locations: 3, categories: 10, items: 8 });
+    expect(data.inventory.sequences).toEqual({ locations: 3, categories: 14, items: 8 });
     expect((await call('/api/admin/export', { cookie: await loginAs('max') })).status).toBe(403);
   });
 

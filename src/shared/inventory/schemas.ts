@@ -23,10 +23,11 @@ const msg = (key: InventoryValidationKey) => `${INVENTORY_VALIDATION_PREFIX}${ke
 // Basic types
 // ---------------------------------------------------------------------------------------------------------
 
-export const ITEM_TYPES = ['part', 'filament'] as const;
+export const ITEM_TYPES = ['part', 'filament', 'tool'] as const;
 export const ItemTypeSchema = z.enum(ITEM_TYPES).meta({
   id: 'ItemType',
-  description: '`part` = component or small part, `filament` = 3D printing filament (unit always g)',
+  description:
+    '`part` = component or small part, `filament` = 3D printing filament (unit always g), `tool` = workshop tool',
 });
 export type ItemType = z.infer<typeof ItemTypeSchema>;
 
@@ -194,7 +195,9 @@ export const ItemCreateSchema = z
         '`farbe_name`, e.g. “PLA Basic White”.',
     }),
     item_type: itemFields.item_type.default('part'),
-    category: itemFields.category.default('Sonstiges'),
+    category: itemFields.category.optional().meta({
+      description: 'Default: `Sonstiges` for parts, `Filament` for filament, `Werkzeug` for tools.',
+    }),
     location_id: itemFields.location_id.optional(),
     quantity: itemFields.quantity.default(0),
     min_quantity: itemFields.min_quantity.optional(),
@@ -493,6 +496,10 @@ const ImportCategorySchema = z
   .refine((c) => c.item_type !== 'filament' || (c.unit === 'g' && !c.estimate), {
     error: msg('filament_category'),
     path: ['unit'],
+  })
+  .refine((c) => c.item_type === 'part' || !c.estimate, {
+    error: msg('filament_not_estimated'),
+    path: ['estimate'],
   });
 export type ImportCategory = z.infer<typeof ImportCategorySchema>;
 
@@ -579,7 +586,7 @@ export const InventoryImportResultSchema = z
     imported: InventoryCountsSchema.meta({ description: 'Rows from the file' }),
     added_categories: z.array(z.string()).meta({
       description:
-        'Created in addition: “Filament” and “Sonstiges” if they were missing, and categories that items name ' +
+        'Created in addition: “Filament”, “Werkzeug” and “Sonstiges” if they were missing, and categories that items name ' +
         'but the file does not contain',
     }),
     replaced: InventoryCountsSchema.meta({ description: 'Rows that were there before and were replaced' }),

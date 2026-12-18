@@ -146,4 +146,28 @@ describe('reading the inventory with a permission', () => {
     const me = await json<{ user: { permissions: string[] } }>(await call('/api/auth/me', { cookie: lea }));
     expect(me.user.permissions).toEqual(['inventory.filament']);
   });
+
+  it('inventory.tool grants read-only access to tools and tool categories only', async () => {
+    const tool = await json<Item>(
+      await api('/api/admin/inventory/items', {
+        method: 'POST',
+        body: { item_type: 'tool', name: 'Digital caliper', category: 'Measuring tools', quantity: 1 },
+      }),
+    );
+    // Lea has only inventory.filament: the tool is hidden from her.
+    const lea = await loginAs('lea');
+    expect((await call(`/api/inventory/items/${tool.id}`, { cookie: lea })).status).toBe(404);
+    expect(await items(lea, '?type=tool')).toEqual([]);
+
+    // Grant Max only inventory.tool: he sees the tool and tool categories, nothing else.
+    await grant(2, ['inventory.tool']);
+    const max = await loginAs('max');
+    expect((await items(max)).map((i) => i.id)).toEqual([tool.id]);
+    expect((await call(`/api/inventory/items/${tool.id}`, { cookie: max })).status).toBe(200);
+    expect((await call('/api/inventory/items/1', { cookie: max })).status).toBe(404);
+    expect((await call('/api/inventory/items/7', { cookie: max })).status).toBe(404);
+    const { categories } = await json<CategoryList>(await call('/api/inventory/categories', { cookie: max }));
+    expect(categories.length).toBeGreaterThan(0);
+    expect(new Set(categories.map((c) => c.item_type))).toEqual(new Set(['tool']));
+  });
 });

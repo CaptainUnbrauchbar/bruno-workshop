@@ -688,11 +688,13 @@ const users = {
   permissionLabels: {
     'inventory.part': 'Inventar: Bauteile',
     'inventory.filament': 'Inventar: Filamente',
+    'inventory.tool': 'Inventar: Werkzeuge',
     api_tokens: 'API-Tokens',
   },
   permissionHints: {
     'inventory.part': 'Sieht die Bauteile im Inventar (nur lesen).',
     'inventory.filament': 'Sieht die Filamentspulen im Inventar (nur lesen).',
+    'inventory.tool': 'Sieht die Werkzeuge im Inventar (nur lesen).',
     api_tokens: 'Darf eigene Tokens für Skripte und KI-Agenten anlegen.',
   },
   adminHasAllPermissions: 'Admins haben alle Berechtigungen.',
@@ -1108,7 +1110,7 @@ const quantity = {
 
 const filter = {
   label: 'Filter',
-  quick: { all: 'Alle', part: 'Bauteile', filament: 'Filamente', low: 'Bald leer' },
+  quick: { all: 'Alle', part: 'Bauteile', filament: 'Filamente', tool: 'Werkzeuge', low: 'Bald leer' },
   category: 'Kategorie',
   removeCategory: (name) => `Kategorie ${name} entfernen`,
   byCategory: 'Nach Kategorie filtern',
@@ -1207,10 +1209,12 @@ const itemForm = {
   properties: (category) => `Eigenschaften · ${category}`,
   namePlaceholderFilament: 'Entsteht aus Material, Zusatz und Farbe',
   namePlaceholder: 'z. B. Zylinderkopfschraube M3×10',
+  namePlaceholderTool: 'z. B. Multimeter, Maulschlüssel SW 10',
   auto: (name) => `Automatisch: ${name}`,
   categoryNewHint:
     'Neue Kategorie – wird beim Speichern angelegt. Felder dafür legst du unter Inventar › Kategorien fest.',
   categoryPlaceholder: 'z. B. Schrauben',
+  categoryPlaceholderTool: 'z. B. Handwerkzeug, Messwerkzeug',
   categorySuggestions: 'Kategorie-Vorschläge',
   location: 'Lagerort',
   preview: 'Vorschau',
@@ -1275,6 +1279,7 @@ const categoryForm = {
   saved: (name) => `Kategorie „${name}“ gespeichert.`,
   typePart: 'Bauteil',
   typeFilament: 'Filament',
+  typeTool: 'Werkzeug',
   basics: 'Grunddaten',
   name: 'Name',
   fixedName: 'Standardkategorie – der Name ist fest.',
@@ -1301,7 +1306,7 @@ const categoryForm = {
   deleteTitle: (name) => `„${name}“ löschen?`,
   deleteItems: (n) =>
     `${n === 1 ? 'Das Teil darin kommt' : `Die ${n} Teile darin kommen`} nach „Sonstiges“ (Filament nach ` +
-    '„Filament“). Ihre Werte bleiben als weitere Attribute erhalten.',
+    '„Filament“, Werkzeuge nach „Werkzeug“). Ihre Werte bleiben als weitere Attribute erhalten.',
   unused: 'Kein Teil benutzt diese Kategorie.',
   deleted: (name) => `Kategorie „${name}“ gelöscht.`,
   placeholders: {
@@ -1423,6 +1428,7 @@ const scan = {
 
 const categories = {
   other: 'Sonstiges',
+  toolBuiltin: 'Werkzeug',
   title: 'Kategorien',
   count: (n) => plural('de', n, 'Kategorie', 'Kategorien'),
   new: 'Neue Kategorie',
@@ -1433,6 +1439,7 @@ const categories = {
   emptyText: 'Lege die erste Kategorie an, z. B. „Schrauben“ mit Gewinde und Länge.',
   parts: 'Bauteile',
   filament: 'Filament',
+  tools: 'Werkzeuge',
   fields: (n) => plural('de', n, 'Feld', 'Felder'),
   notCreated: 'noch nicht angelegt',
   estimated: 'geschätzt',

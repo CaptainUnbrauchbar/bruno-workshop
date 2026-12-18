@@ -1,6 +1,6 @@
 // Items: logic and SQL. No Hono import – usable for HTTP routes and later for MCP.
 
-import { defaultUnit } from '../../../shared/inventory/categories';
+import { defaultCategory, defaultUnit } from '../../../shared/inventory/categories';
 import type { Language } from '../../../shared/i18n/core';
 import {
   FILAMENT_UNIT,
@@ -215,18 +215,18 @@ export async function createItem(db: D1Database, input: ItemCreate, lang: Langua
   await assertLocationExists(db, input.location_id);
 
   let { quantity, attributes } = input;
+  const requestedCategory = input.category ?? defaultCategory(input.item_type);
   attributes = checkSpoolFields(input.item_type, attributes);
-  attributes = await normalizeRanges(db, input.category, attributes);
+  attributes = await normalizeRanges(db, requestedCategory, attributes);
   await assertSpoolIdsFree(db, attributes);
   // Known category: its spelling and unit; an unknown one is created below without fields.
-  const category = await lookupCategory(db, input.category);
-  const categoryName = category?.name ?? input.category;
+  const category = await lookupCategory(db, requestedCategory);
+  const categoryName = category?.name ?? requestedCategory;
   let unit = input.unit ?? defaultUnit(input.item_type, category, lang);
-  // Filament is weighed, never estimated.
-  let stockLevel = input.stock_level ?? null;
+  // Only parts may have an estimated stock; filament is weighed and tools are counted.
+  let stockLevel = input.item_type === 'part' ? (input.stock_level ?? null) : null;
   if (input.item_type === 'filament') {
     unit = FILAMENT_UNIT;
-    stockLevel = null;
     ({ quantity, attributes } = applyFilamentRules(attributes, quantity, true));
   }
 
@@ -285,11 +285,11 @@ export async function updateItem(db: D1Database, id: number, patch: ItemPatch): 
     attributes = checkSpoolFields(itemType, attributes);
   if (patch.attributes) await assertSpoolIdsFree(db, attributes, id);
   let unit = patch.unit ?? existing.unit;
-  let stockLevel = patch.stock_level !== undefined ? patch.stock_level : existing.stock_level;
+  let stockLevel =
+    itemType === 'part' ? (patch.stock_level !== undefined ? patch.stock_level : existing.stock_level) : null;
 
   if (itemType === 'filament') {
     unit = FILAMENT_UNIT;
-    stockLevel = null;
     // Weight takes precedence, unless the client sets the quantity explicitly and the gross weight stays the same
     // (the form always sends all attributes, including the old gross weight).
     const bruttoChanged =

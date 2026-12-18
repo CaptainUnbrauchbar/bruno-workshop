@@ -1,5 +1,6 @@
-// Thumbnail of a card: the photo, otherwise a spool in its colour for filament, otherwise a nut for parts.
+// Thumbnail of a card: the photo, otherwise a spool in its colour for filament, a wrench for tools, or a nut for parts.
 
+import { Wrench } from 'lucide-react';
 import type { CSSProperties } from 'react';
 import { imageUrl } from '../../../shared/inventory/images';
 import type { Item } from '../../../shared/inventory/schemas';
@@ -32,9 +33,10 @@ export function ItemThumb({ item, className }: { item: Item; className?: string 
       </div>
     );
   }
+  const Icon = item.item_type === 'tool' ? Wrench : Nut;
   return (
     <div className={cn('flex shrink-0 items-center justify-center rounded-lg bg-sunk', className)}>
-      <Nut className="size-1/2 text-muted" aria-hidden />
+      <Icon className="size-1/2 text-muted" aria-hidden />
     </div>
   );
 }

@@ -45,7 +45,8 @@ function OptionButton({
   );
 }
 
-const isItemType = (value: string): value is ItemType => value === 'part' || value === 'filament';
+const isItemType = (value: string): value is ItemType =>
+  value === 'part' || value === 'filament' || value === 'tool';
 
 export function FilterChips({ query, lowCount, categories, types, onChange }: FilterChipsProps) {
   const t = useT();
@@ -63,7 +64,9 @@ export function FilterChips({ query, lowCount, categories, types, onChange }: Fi
         role="toolbar"
         aria-label={t.filter.label}
       >
-        {QUICK_FILTERS.filter((value) => !isItemType(value) || types.length > 1).map((value) => (
+        {QUICK_FILTERS.filter(
+          (value) => !isItemType(value) || (types.length > 1 && types.includes(value)),
+        ).map((value) => (
           <button
             key={value}
             type="button"
