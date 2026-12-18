@@ -24,6 +24,7 @@ import { formatRelative } from '../../lib/format';
 import { PLATE_LIGHT } from '../../lib/printer';
 import { BottomSheet } from '../BottomSheet';
 import { MachineLight } from './MachineLight';
+import { PlateDetectControl } from './PlateDetectControl';
 
 interface BridgePlateCardProps {
   plate: BridgePlateStatus;
@@ -35,6 +36,9 @@ interface BridgePlateCardProps {
   plateTypePending: boolean;
   onConfirmPlate: (outcome?: BridgePrintOutcome) => Promise<void>;
   onSetPlateType: (type: PlateType | null) => Promise<void>;
+  /** A camera scan of the plate runs (`POST /api/plate/detect`). */
+  detectPending: boolean;
+  onDetectPlate: () => Promise<void>;
 }
 
 export function BridgePlateCard({
@@ -47,6 +51,8 @@ export function BridgePlateCard({
   plateTypePending,
   onConfirmPlate,
   onSetPlateType,
+  detectPending,
+  onDetectPlate,
 }: BridgePlateCardProps) {
   const t = useT();
   const q = t.bridgeQueue;
@@ -122,7 +128,7 @@ export function BridgePlateCard({
             id="bridge-plate-type"
             className="input"
             value={plate.type ?? ''}
-            disabled={plateTypePending}
+            disabled={plateTypePending || detectPending}
             onChange={(e) => handlePlateTypeChange(e.target.value)}
           >
             <option value="">{t.printer.plateTypeUnset}</option>
@@ -136,6 +142,14 @@ export function BridgePlateCard({
             )}
           </select>
           <p className="muted text-xs">{q.plateTypeHint}</p>
+          <PlateDetectControl
+            snapshot={snapshot}
+            plate={plate}
+            activeJob={activeJob}
+            pending={detectPending}
+            busy={plateTypePending}
+            onDetect={onDetectPlate}
+          />
         </div>
 
         {/* Deliberate safety gate: "Plate is clear" */}

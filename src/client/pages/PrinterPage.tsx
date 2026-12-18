@@ -1,7 +1,7 @@
-// The admin's printer view (AP-14, read-only): the bridge's printer snapshot, polled (lib/printer.ts decides how
-// often). States: not set up on this device, asking, the bridge unreachable / token refused / a newer version /
-// something else answering (each with what to check), the printer unreachable from the bridge (the last values
-// stay, marked), values of a simulation or a replay (marked), and the printer itself.
+// The admin's printer view (AP-14): the bridge's printer snapshot, polled (lib/printer.ts decides how often). States:
+// not set up on this device, asking, the bridge unreachable / token refused / a newer version / something else
+// answering (each with what to check), the printer unreachable from the bridge (the last values stay, marked), values
+// of a simulation or a replay (marked), and the printer itself (with “Ignore issue” on a plate warning pause).
 
 import { KeyRound, LoaderCircle, PlugZap, RefreshCw, ServerOff, Settings } from 'lucide-react';
 import type { ReactNode } from 'react';
@@ -214,7 +214,7 @@ export function PrinterPage() {
               active={tab === 'queue'}
             />
           ) : (
-            <PrinterView snapshot={snapshot} />
+            <PrinterView snapshot={snapshot} settings={settings} revision={revision} />
           )}
         </div>
       </div>

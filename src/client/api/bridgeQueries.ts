@@ -2,7 +2,7 @@
 // snapshot behind the printer view and the printer's navigation entry. The query keys hold neither the address nor
 // the token.
 
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react';
 import {
   bridgeSettingsChangedElsewhere,
@@ -307,4 +307,55 @@ export function useBridgeQueueActions(settings: BridgeSettings | null, revision:
     deleteJob,
     checkJobPreflight,
   };
+}
+
+/** Keys of the printer actions, so that every component sees one that runs (`useIsMutating`). */
+const printerActionKeys = {
+  ignoreWarning: ['bridge', 'action', 'ignore-warning'] as const,
+  detectPlate: ['bridge', 'action', 'detect-plate'] as const,
+};
+
+/**
+ * Printer actions: let the printer go on after a plate warning pause (`POST /api/printer/ignore`, the printer view)
+ * and scan the plate with the printer's camera (`POST /api/plate/detect`, the plate card). Printer and queue are
+ * fetched again after each, also a refused one: the snapshot carries `print_error` and the detected plate, the
+ * queue the plate type a scan may have set. `ignoring` and `detecting` also count an action started by a component
+ * that is gone meanwhile (the other tab): a scan takes up to a minute and a half, and the bridge refuses a second
+ * command while one runs.
+ */
+export function useBridgePrinterActions(settings: BridgeSettings | null, revision: number) {
+  const queryClient = useQueryClient();
+
+  const invalidate = useCallback(async () => {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: bridgeKeys.printer(revision) }),
+      queryClient.invalidateQueries({ queryKey: bridgeKeys.queue(revision) }),
+    ]);
+  }, [queryClient, revision]);
+  const onSettled = () => void invalidate();
+
+  const requireSettings = () => {
+    if (!settings) throw new Error('bridge not configured');
+    return settings;
+  };
+
+  const ignoreWarning = useMutation({
+    mutationKey: printerActionKeys.ignoreWarning,
+    // The caller shows the bridge's message itself; the app-wide mutation toast would repeat it.
+    meta: { errorToast: false },
+    mutationFn: () => bridgeApi.ignorePrinterWarning(requireSettings()),
+    onSettled,
+  });
+
+  const detectPlate = useMutation({
+    mutationKey: printerActionKeys.detectPlate,
+    meta: { errorToast: false },
+    mutationFn: () => bridgeApi.detectPlate(requireSettings()),
+    onSettled,
+  });
+
+  const ignoring = useIsMutating({ mutationKey: printerActionKeys.ignoreWarning }) > 0;
+  const detecting = useIsMutating({ mutationKey: printerActionKeys.detectPlate }) > 0;
+
+  return { ignoreWarning, detectPlate, ignoring, detecting };
 }

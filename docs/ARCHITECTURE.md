@@ -351,12 +351,13 @@ they need it. Read the section of the area you change; keep it current in the sa
   answered), `unsupported_version` (a contract of a newer version than the app reads). `describeBridgeError`
   makes the bilingual texts with hints (VPN, `APP_ORIGINS` with the app's origin, certificate, token, updating
   the app). The shapes the client reads are zod schemas in `src/shared/bridge.ts` (error body,
-  `GET /api/health`, the printer snapshot, and the machine queue / plate contracts); the client checks answers
+  `GET /api/health`, the printer snapshot, the machine queue / plate contracts, and the results of the printer
+  actions `POST /api/printer/ignore` and `POST /api/plate/detect`); the client checks answers
   with hand-written guards (zod stays out of
   the bundle) that a unit test compares with those schemas. The connection test in the settings uses
   `GET /api/health`, cheap and token-checked, but it accepts every kind of bridge token (admin, panel, slicer), so
   it cannot tell a wrong kind apart; the printer snapshot can (the slicer's token gets 403).
-- **Printer view (admins, read-only, AP-14):** `/admin/printer` (`pages/PrinterPage.tsx`, a lazy chunk;
+- **Printer view (admins, AP-14):** `/admin/printer` (`pages/PrinterPage.tsx`, a lazy chunk;
   `components/printer/`) shows the bridge's **printer snapshot** (`GET /api/printer`, tokens admin and panel):
   connection and state, the job (progress, layers, time left, an estimated finish from `generated_at` plus the
   remaining minutes), nozzle / bed / chamber, the AMS slots as spools in their colour (slot names A1 … as on the
@@ -365,11 +366,28 @@ they need it. Read the section of the area you change; keep it current in the sa
   camera. Layout of the design “Konsole”: two columns on the desktop, one on the phone with the camera last until
   it shows a picture. **Contract:** `PrinterSnapshotSchema` in `src/shared/bridge.ts` mirrors `PrinterSnapshot` of
   the bridge (`bruno-bridge`, `src/shared/printer.ts`) by hand; its fixed values (states, sources, plate
-  states, colour pattern, `PRINTER_SNAPSHOT_VERSION`) are in the zod-free `src/shared/printer.ts`, which the
-  client's guard imports. Every unknown value is `null` and shows as “unknown”, never as 0 (`client/lib/printer.ts`,
+  states, colour pattern, `PRINTER_SNAPSHOT_VERSION`, the plate warning codes) are in the zod-free
+  `src/shared/printer.ts`, which the client's guard imports. Fields the bridge added after `schema_version` 1
+  (`print_error`, `detected_plate_id`, `detected_plate_type`) are optional and nullable: an older bridge leaves them
+  out. Every unknown value is `null` and shows as “unknown”, never as 0 (`client/lib/printer.ts`,
   DOM-free, makes the texts); unknown fields are ignored; a snapshot with another `schema_version` is not read at
   all (`parsePrinterSnapshot` → `unsupported_version`, the page says the bridge speaks a newer version and offers
-  a reload). **Live connection** (bridge step 1.10; `client/lib/printerLive.ts`, DOM-free, with the WebSocket
+  a reload). **Plate warnings & plate scan (`plate-detection-pwa`):** a print paused with a `print_error` shows a warn
+  notice on the job card with the code as the printer writes it (`0500-8051`, `formatPrintErrorCode`). The two plate
+  warnings – `0500-8051` the plate does not match the sliced one (naming the plate the camera saw,
+  `detected_plate_type`), `0500-8062` the plate marker not detected – get “Ignore issue”: behind a confirmation that
+  the printer then goes on with the plate on the bed (unlike at the panel, the admin may be away from the printer),
+  `POST /api/printer/ignore` (time limit 20 s: the bridge waits up to 10 s for the printer to print again); any other
+  code shows without the button. The plate card shows under the plate type select the plate the camera saw last
+  (`detected_plate_id`/`_type`, refreshed by a print start or a scan: recognised, unread `00000`, or a marker the
+  bridge does not know) and, while the printer is reachable and idle, “Detect plate”: enabled only with the plate
+  confirmed clear and no active job, behind a confirmation (the printer homes and moves the bed for about a minute),
+  `POST /api/plate/detect` (time limit 120 s: the scan takes up to 90 s and 5 s to settle); while it runs the select
+  is disabled, and the toast says whether the bridge recognised the plate and set the plate type. A scan never changes
+  the plate state. Rules in `client/lib/plateDetection.ts` (DOM-free), the mutations in `useBridgePrinterActions`
+  (printer and queue refetched after each; their mutation keys keep an action busy on both tabs, since a scan outlasts
+  a tab switch and the bridge refuses a second command). **Live connection** (bridge step 1.10;
+  `client/lib/printerLive.ts`, DOM-free, with the WebSocket
   constructor and the ticket call injected; `useBridgePrinterLive` in `bridgeQueries.ts`): while the printer view
   is visible the app fetches a single-use ticket (`POST /api/printer/live/ticket`, 30 s) with `bridgeRequest`, opens
   `GET /api/printer/live?ticket=…` as a WebSocket (`ws(s)` from the bridge address, its path prefix kept) and writes

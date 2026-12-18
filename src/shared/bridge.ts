@@ -23,6 +23,7 @@ import {
   type BridgePreflightState,
   type BridgePrintOutcome,
   type BridgeWaitReason,
+  type PrinterState,
   PLATE_STATES,
   PLATE_TYPES,
   PRINTER_SNAPSHOT_VERSION,
@@ -157,6 +158,16 @@ export const PrinterSnapshotSchema = z.object({
   firmware: z.object({ printer: z.string().nullable() }),
   usb_stick: z.boolean().nullable(),
   door_open: z.boolean().nullable(),
+  // Added after schema_version 1 (optional: absent on older bridges).
+  /** The active non-zero Bambu `print_error` code (the plate warnings: `PRINT_ERROR_*` in ./printer.ts); `null`
+   * when there is none. */
+  print_error: z.number().int().min(0).nullable().optional(),
+  /** The plate marker the camera read last (`"P0101"`, `"00000"` unread); refreshed only by a print start or a plate
+   * scan. */
+  detected_plate_id: z.string().nullable().optional(),
+  /** The canonical plate type of `detected_plate_id` (`PLATE_TYPES`, or a future string); `null` when unread or
+   * unknown. */
+  detected_plate_type: z.string().nullable().optional(),
 });
 export type PrinterSnapshot = z.infer<typeof PrinterSnapshotSchema>;
 
@@ -281,3 +292,28 @@ export const BridgeConfirmPlateRequestSchema = z.object({
   outcome: z.enum(BRIDGE_PRINT_OUTCOMES).optional(),
 });
 export type BridgeConfirmPlateRequest = z.infer<typeof BridgeConfirmPlateRequestSchema>;
+
+// --- Printer actions (`POST /api/printer/ignore`, `POST /api/plate/detect`; tokens admin and panel) ---
+//
+// Both answer once the printer confirmed. Plate types are open strings like `plate.type`; the state of a control
+// result too (the app does not read it, so a newer bridge's value must not turn a done action into an error).
+
+/** `POST /api/printer/ignore`: the printer skipped a warning pause and reported this state (`printing`,
+ * `preparing`). */
+export const PrinterControlResultSchema = z.object({
+  state: openEnum<PrinterState>(),
+  confirmed_at: isoTime,
+});
+export type PrinterControlResult = z.infer<typeof PrinterControlResultSchema>;
+
+/** `POST /api/plate/detect`: the camera scan of the plate. Never changes `plate.state`. */
+export const DetectPlateResultSchema = z.object({
+  /** The marker the camera read (`"00000"` unread). */
+  detected_plate_id: z.string().nullable(),
+  /** The recognised plate type; `null` when the marker was not recognised. */
+  detected_plate_type: z.string().nullable(),
+  /** The plate type the bridge keeps after the scan: the recognised one, else the one set before. */
+  plate_type: z.string().nullable(),
+  confirmed_at: isoTime,
+});
+export type DetectPlateResult = z.infer<typeof DetectPlateResultSchema>;

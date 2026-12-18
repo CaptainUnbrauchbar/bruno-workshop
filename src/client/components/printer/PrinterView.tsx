@@ -1,15 +1,18 @@
-// The printer as the bridge's snapshot shows it (admins, read-only; design “Konsole”, screens “Admin: printer”):
-// the job with progress, layers and time left, the temperatures, the AMS slots as spools, the external spool, the
-// plate and the firmware, and a placeholder for the camera. A value the bridge does not know shows as unknown,
-// never as 0. No controls yet: the bridge has no routes for them.
+// The printer as the bridge's snapshot shows it (admins; design “Konsole”, screens “Admin: printer”): the job with
+// progress, layers and time left, the temperatures, the AMS slots as spools, the external spool, the plate and the
+// firmware, and a placeholder for the camera. A value the bridge does not know shows as unknown, never as 0. The
+// only control so far: a print paused with a plate warning may be let go on (“Ignore issue”).
 
-import { DoorClosed, DoorOpen, Usb } from 'lucide-react';
-import type { CSSProperties, ReactNode } from 'react';
+import { AlertTriangle, DoorClosed, DoorOpen, LoaderCircle, Usb } from 'lucide-react';
+import { useState, type CSSProperties, type ReactNode } from 'react';
 import type { AmsTray, AmsUnit, ExternalSpool, PrinterSnapshot, Temperature } from '../../../shared/bridge';
+import { useBridgePrinterActions } from '../../api/bridgeQueries';
 import { useLanguage, useT } from '../../i18n';
-import { plateTypeLabel } from '../../lib/bridgeQueue';
+import type { BridgeSettings } from '../../lib/bridge';
+import { bridgeActionErrorMessage, plateTypeLabel } from '../../lib/bridgeQueue';
 import { cn } from '../../lib/cn';
 import { formatClock, formatNumber, formatRelative } from '../../lib/format';
+import { describePrintWarning, type PrintWarning } from '../../lib/plateDetection';
 import {
   filamentView,
   finishTime,
@@ -25,6 +28,8 @@ import {
   unitName,
   type Tone,
 } from '../../lib/printer';
+import { toast } from '../../lib/toast';
+import { ConfirmDialog } from '../ConfirmDialog';
 import { MachineLight } from './MachineLight';
 
 /** The fill of the progress bar in the tone of the printer's state: mark while it runs, warn paused, ok done, bad
@@ -73,10 +78,70 @@ function TemperatureTile({ label, temp }: { label: string; temp: Temperature | n
   );
 }
 
-function JobCard({ snapshot }: { snapshot: PrinterSnapshot }) {
+/** The settings of this device's bridge, for the printer's actions. */
+interface BridgeAccess {
+  settings: BridgeSettings;
+  revision: number;
+}
+
+/**
+ * Why a paused print stands still (`print_error`), and for the two plate warnings “Ignore issue”: the printer then
+ * goes on with the plate on the bed. Asked behind a confirmation, since the admin may be away from the printer.
+ */
+function PrintWarningNotice({ warning, settings, revision }: { warning: PrintWarning } & BridgeAccess) {
+  const t = useT();
+  const w = t.printer.warning;
+  const { ignoreWarning, ignoring: pending } = useBridgePrinterActions(settings, revision);
+  const [confirmOpen, setConfirmOpen] = useState(false);
+
+  const ignore = async () => {
+    setConfirmOpen(false);
+    try {
+      await ignoreWarning.mutateAsync();
+      toast.success(w.ignored);
+    } catch (err) {
+      toast.error(bridgeActionErrorMessage(err, t, window.location.origin));
+    }
+  };
+
+  return (
+    <div className="flex flex-col gap-3 rounded-field border border-warn/40 bg-warn-soft px-3.5 py-3 text-sm text-ink sm:flex-row sm:items-center sm:justify-between">
+      <div role="status" className="flex min-w-0 items-start gap-2.5">
+        <AlertTriangle className="mt-0.5 size-4 shrink-0 text-warn" aria-hidden />
+        <div className="flex min-w-0 flex-col gap-0.5">
+          <p className="m-0 break-words">{warning.text}</p>
+          <span className="figure text-xs text-ink-2">{warning.codeText}</span>
+        </div>
+      </div>
+      {warning.ignorable && (
+        <button
+          type="button"
+          className="btn btn-secondary min-h-11 shrink-0"
+          disabled={pending}
+          onClick={() => setConfirmOpen(true)}
+        >
+          {pending && <LoaderCircle className="size-4 animate-spin" aria-hidden />}
+          {pending ? w.ignoring : w.ignore}
+        </button>
+      )}
+      <ConfirmDialog
+        open={confirmOpen}
+        title={w.confirmTitle}
+        message={w.confirmText}
+        confirmLabel={w.confirmSubmit}
+        tone="primary"
+        onConfirm={() => void ignore()}
+        onClose={() => setConfirmOpen(false)}
+      />
+    </div>
+  );
+}
+
+function JobCard({ snapshot, settings, revision }: { snapshot: PrinterSnapshot } & BridgeAccess) {
   const t = useT();
   const lang = useLanguage();
   const { job, state, temperatures } = snapshot;
+  const warning = describePrintWarning(snapshot, t);
   const working = isWorking(state);
   const progress = job?.progress_percent ?? null;
   const remaining = remainingText(job, lang);
@@ -90,6 +155,8 @@ function JobCard({ snapshot }: { snapshot: PrinterSnapshot }) {
         <MachineLight light={STATE_LIGHT[state]}>{t.printer.state[state]}</MachineLight>
         {since && <span className="figure muted text-xs">{since}</span>}
       </div>
+
+      {warning && <PrintWarningNotice warning={warning} settings={settings} revision={revision} />}
 
       {job ? (
         <>
@@ -404,13 +471,13 @@ function DetailsCard({ snapshot }: { snapshot: PrinterSnapshot }) {
  * The whole snapshot. On the desktop two columns as in the design (job and camera, AMS and details); on the phone
  * one column, the camera placeholder last until it shows a picture.
  */
-export function PrinterView({ snapshot }: { snapshot: PrinterSnapshot }) {
+export function PrinterView({ snapshot, settings, revision }: { snapshot: PrinterSnapshot } & BridgeAccess) {
   const units = snapshot.ams;
   return (
     <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:gap-6">
       <div className="contents lg:flex lg:min-w-0 lg:flex-[3] lg:flex-col lg:gap-6">
         <div className="order-1 lg:order-none">
-          <JobCard snapshot={snapshot} />
+          <JobCard snapshot={snapshot} settings={settings} revision={revision} />
         </div>
         <div className="order-4 lg:order-none">
           <CameraPlaceholder />

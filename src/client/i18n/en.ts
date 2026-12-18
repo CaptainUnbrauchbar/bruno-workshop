@@ -473,6 +473,22 @@ const printer = {
     status: 'Status',
     queue: 'Print queue',
   },
+  /** A print paused with a printer warning (`print_error`); the two plate warnings may be ignored. */
+  warning: {
+    plateMismatch: (plate: string | null) =>
+      plate
+        ? `Plate does not match the sliced one: the camera sees ${plate}. Swap it at the printer and resume there, or ignore.`
+        : 'Plate does not match the sliced one. Swap it at the printer and resume there, or ignore.',
+    plateMarkerMissing:
+      'Plate marker not detected. Check the plate at the printer and resume there, or ignore.',
+    other: 'Paused with a printer warning. Check the printer.',
+    ignore: 'Ignore issue',
+    ignoring: 'Ignoring …',
+    confirmTitle: 'Ignore the warning?',
+    confirmText: 'The printer then continues the print with the plate that lies on the bed right now.',
+    confirmSubmit: 'Ignore and continue',
+    ignored: 'Warning ignored – the print continues.',
+  },
 };
 
 const bridgeQueue = {
@@ -480,6 +496,20 @@ const bridgeQueue = {
   plateCardTitle: 'Build plate & start gate',
   plateTypeLabel: 'Plate on the bed',
   plateTypeHint: 'Changing the plate type never confirms the plate as clear.',
+  detectPlate: 'Detect plate',
+  detectScanning: 'Scanning …',
+  detectNeedsClear: 'Confirm the plate clear first: the scan moves the bed.',
+  detectBlockedJobActive: 'Not while a job is active.',
+  detectedPlate: (plate: string, id: string) => `Camera last saw: ${plate} (${id})`,
+  detectedUnread: (id: string) => `Camera could not read the plate marker (${id})`,
+  detectedUnknown: (id: string) => `Camera saw an unknown plate marker (${id})`,
+  detectConfirmTitle: 'Detect the plate?',
+  detectConfirmText:
+    'The printer homes and moves the bed for about a minute. Keep your hands out of the printer.',
+  detectConfirmSubmit: 'Start scan',
+  detectSet: (plate: string) => `Detected ${plate} – plate type set.`,
+  detectUnread: 'Could not read the plate marker – plate type unchanged.',
+  detectUnknown: (id: string) => `Unknown plate marker ${id} – plate type unchanged.`,
   plateTypes: {
     cool_plate: 'Cool Plate',
     eng_plate: 'Engineering Plate',
