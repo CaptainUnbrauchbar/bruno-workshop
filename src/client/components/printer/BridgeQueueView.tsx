@@ -1,6 +1,7 @@
 // Bridge machine print queue view (AP-26 + to-do `plate-type-in-app`): plate card + clearance confirmation,
-// active print job, ordered queued jobs, and collapsed finished/cancelled jobs. Never starts a print directly –
-// admins release jobs and confirm plate clearance; the bridge decides when to start.
+// active print job, ordered queued jobs with the upload of a sliced file (`app-upload-to-bridge`), and collapsed
+// finished/cancelled jobs. Never starts a print directly – admins release jobs and confirm plate clearance; the
+// bridge decides when to start.
 
 import { ChevronDown, ChevronRight, Layers, LoaderCircle, ServerOff } from 'lucide-react';
 import { useState } from 'react';
@@ -27,6 +28,7 @@ import { ConfirmDialog } from '../ConfirmDialog';
 import { EmptyState } from '../EmptyState';
 import { BridgeJobCard } from './BridgeJobCard';
 import { BridgePlateCard } from './BridgePlateCard';
+import { BridgeUploadSheet } from './BridgeUploadSheet';
 
 interface BridgeQueueViewProps {
   settings: BridgeSettings;
@@ -47,6 +49,7 @@ export function BridgeQueueView({ settings, revision, snapshot, active }: Bridge
   const markBusy = (id: number, running: boolean) => setBusyIds((busy) => withBusyJob(busy, id, running));
   const [cancelTarget, setCancelTarget] = useState<BridgeJob | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<BridgeJob | null>(null);
+  const [uploadOpen, setUploadOpen] = useState(false);
 
   const handleConfirmPlate = async (outcome?: BridgePrintOutcome) => {
     try {
@@ -276,14 +279,19 @@ export function BridgeQueueView({ settings, revision, snapshot, active }: Bridge
         </section>
       )}
 
-      {queued.length > 0 ? (
-        <section className="flex flex-col gap-2.5" aria-labelledby="bridge-queue-queued">
-          <div className="flex items-baseline justify-between gap-2">
+      <section className="flex flex-col gap-2.5" aria-labelledby="bridge-queue-queued">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-baseline gap-2">
             <h2 id="bridge-queue-queued" className="section-title">
               {q.sections.queued}
             </h2>
-            <span className="figure lbl">{formatNumber(queued.length)}</span>
+            {queued.length > 0 && <span className="figure lbl">{formatNumber(queued.length)}</span>}
           </div>
+          <button type="button" className="btn btn-secondary btn-sm" onClick={() => setUploadOpen(true)}>
+            {t.bridgeUpload.open}
+          </button>
+        </div>
+        {queued.length > 0 ? (
           <div className="flex flex-col gap-3">
             {queued.map((job) => (
               <BridgeJobCard
@@ -302,14 +310,21 @@ export function BridgeQueueView({ settings, revision, snapshot, active }: Bridge
               />
             ))}
           </div>
-        </section>
-      ) : (
-        !activeJob && (
-          <EmptyState icon={Layers} title={q.emptyTitle}>
-            {q.emptyText}
-          </EmptyState>
-        )
-      )}
+        ) : (
+          !activeJob && (
+            <EmptyState icon={Layers} title={q.emptyTitle}>
+              {q.emptyText}
+            </EmptyState>
+          )
+        )}
+      </section>
+
+      <BridgeUploadSheet
+        open={uploadOpen}
+        onClose={() => setUploadOpen(false)}
+        settings={settings}
+        revision={revision}
+      />
 
       {ended.length > 0 && (
         <section className="flex flex-col gap-2.5" aria-labelledby="bridge-queue-ended-toggle">

@@ -562,7 +562,7 @@ const bridgeQueue = {
   },
   emptyTitle: 'No jobs in the print queue',
   emptyText:
-    'Upload sliced .gcode.3mf files from OrcaSlicer. New jobs always wait on hold until you release them.',
+    'Upload a sliced .gcode.3mf here or send it from OrcaSlicer. New jobs always wait on hold until you release them.',
   jobStatus: {
     QUEUED: 'queued',
     UPLOADING: 'uploading',
@@ -657,6 +657,32 @@ const bridgeQueue = {
   loading: 'Loading print queue …',
   unavailable: 'The bridge does not offer the print queue API yet.',
   stale: (time: string) => `Queue could not be refreshed – showing values from ${time}.`,
+};
+
+/** Uploading a sliced file from this device into the bridge's queue (`POST /api/jobs`). */
+const bridgeUpload = {
+  open: 'Upload',
+  title: 'Upload a print file',
+  choose: 'Choose a .gcode.3mf',
+  chooseAnother: 'Choose another file',
+  chooseHint: 'A plate sliced in OrcaSlicer, exported as .gcode.3mf.',
+  fileLabel: 'File',
+  notSliced: 'Not a sliced file: the name must end in .gcode.3mf. Export the sliced plate from OrcaSlicer.',
+  tooLarge: (max: string) => `Too large: the bridge takes files up to ${max}.`,
+  readingPlates: 'Reading the plates …',
+  plateLabel: 'Plate',
+  plateOption: (n: string) => `Plate ${n}`,
+  plateChooseHint: 'The file holds several sliced plates. Choose the one to print.',
+  onHoldHint: 'The job waits on hold in the queue until you release it.',
+  submit: 'Upload',
+  uploading: 'Uploading …',
+  progressLabel: 'Upload',
+  progressBytes: (sent: string, total: string) => `${sent} of ${total}`,
+  checking: 'The bridge checks the file …',
+  cancelUpload: 'Cancel upload',
+  cancelled: 'Upload cancelled. Nothing was queued.',
+  refused: 'The bridge did not queue the file',
+  done: (name: string) => `“${name}” is in the queue, on hold.`,
 };
 
 /** The spools in the AMS slots (AP-33): the line on a tray tile and the slot sheet with assign, link and remove. */
@@ -1768,6 +1794,7 @@ export const en = {
   bridge,
   printer,
   bridgeQueue,
+  bridgeUpload,
   slots,
   maintenance,
   users,
