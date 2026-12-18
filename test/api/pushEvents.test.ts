@@ -2,13 +2,16 @@
 // notices of the bridge (print finished, paused, HMS error) as pushes to the admins – one per person and happening.
 // Seed: Admin (1), Max (2), Lea (3); request #1 prints (Max), #2 waits (Lea), #4 waits (Admin).
 import { env } from 'cloudflare:workers';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import type { ErrorResponse, PushPreference } from '../../src/shared/schemas';
-import { bridgeToken, jobEvent, sendEvents, uuid, type EventInput } from './bridge/helpers';
+import { appClockAt, bridgeToken, jobEvent, sendEvents, uuid, type EventInput } from './bridge/helpers';
 import { call, json, loginAs } from './helpers';
 import { decryptPush, pushService, subscribe } from './pushHelpers';
 
 const LATER = '2999-01-01T00:00:00Z';
+
+// The events arrive soon after they happened, as from a bridge that is online.
+beforeEach(() => appClockAt(10));
 
 const preferences = async (cookie: string) =>
   (await json<{ preferences: PushPreference[] }>(await call('/api/push/preferences', { cookie })))

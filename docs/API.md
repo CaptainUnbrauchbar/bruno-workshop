@@ -861,6 +861,12 @@ Three rules stand above the table:
   no `job_started` for (the upload or the start failed, it was cancelled in the bridge's queue) is recorded and
   leaves the request as it is – also one that is `done` or `printing` because of another plate.
 - `started_at` / `finished_at` take `occurred_at`, never a time ahead of the app's clock.
+- **A job event that arrives late sends no push:** applied as any other (status, times and history must be
+  right), but when it arrives more than an hour after its `occurred_at`, the status it sets sends no status push,
+  and its history line says so (“The printer reported this only 26 hours later, so no notification went out.”).
+  That is the backlog of an outbox after an outage, which nobody wants to hear about as news. The time is judged
+  by the app's clock: the offset of the bridge's clock (`X-Bridge-Time`) is added once the app reads that header.
+  Notices are judged by their own `expires_at` instead.
 - An event that ends a machine job (`job_completed`, `job_failed`, `job_cancelled`) also ends its stored
   progress. A `job_started` clears the progress captured before it: that of another machine job, and the end of
   an earlier run of the same job id (a job run again, or a bridge that counts its jobs anew after it lost its

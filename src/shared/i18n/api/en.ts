@@ -306,6 +306,13 @@ export const en = {
       job_removed: 'The print was taken out of the printer queue.',
       plate_missing: 'Not complete yet: a part that failed still has to be printed again.',
     },
+    /** Added to the line of a job event that arrived long after it happened (`lateBy`): it sent no push. */
+    late: (minutes: number) => {
+      const hours = Math.round(minutes / 60);
+      const duration =
+        hours < 48 ? plural(hours, 'hour', 'hours') : plural(Math.round(hours / 24), 'day', 'days');
+      return `The printer reported this only ${duration} later, so no notification went out.`;
+    },
   },
 
   /** Push notifications (in the language of the recipients). */

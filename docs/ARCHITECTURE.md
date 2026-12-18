@@ -728,7 +728,12 @@ they need it. Read the section of the area you change; keep it current in the sa
     NULL, `bridge_event_id` the event), and a read of the status for the answer. A superseded event still writes
     the inbox row and the machine statements. A repeat is answered from the inbox row, with the `request` and
     `changed` of the first time. The status push goes out once per request and call, for the status the request
-    has in the end (`notifyStatus` with `actor` `null`). Notices (`print_finished`, `print_paused`, `hms_error`)
+    has in the end (`notifyStatus` with `actor` `null`) – unless the event that set it arrived more than an hour
+    after it happened (`lateBy` and `LATE_EVENT_MS` in `shared/pushEvents.ts`; the change carries `late`, and
+    `notifyBridgeEvents` drops it): the backlog of an outbox after an outage is applied in full but rings no
+    phone, and its history line says that it came late. The offset of the bridge's clock enters at one place, the
+    route (`clockOffsetMs`, 0 until the app reads `X-Bridge-Time`); a notice after a late twin job event still
+    reaches its owner (`ownerToldBefore` counts only a status push that went out). Notices (`print_finished`, `print_paused`, `hms_error`)
     are stored and become pushes to the admins (“Pushes of the printer” above).
   - **Bookings** (`POST /api/bridge/bookings`, up to 10): only the bridge deducts filament. One batch per booking:
     the booking row (its status decided in SQL: `booked`, `unassigned` without a spool, `spool_missing`), the
