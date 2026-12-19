@@ -110,8 +110,6 @@ export const de = {
     tooManyQueued: `Du hast schon ${MAX_QUEUED_PER_USER} wartende Aufträge. Warte, bis einige gedruckt sind, oder ziehe welche zurück.`,
     moveQueuedOnly: 'Nur wartende Aufträge lassen sich verschieben.',
     filamentOnly3d: 'Filamentverbrauch gibt es nur bei 3D-Aufträgen.',
-    filamentAlreadyDeducted:
-      'Der Verbrauch wurde schon vom Inventar abgezogen. Korrigiere bei Bedarf die Spule im Inventar.',
     eventNotFound: (id: number) => `Eintrag #${id} wurde nicht gefunden.`,
     commentNotFound: (id: number) => `Nachricht #${id} wurde nicht gefunden.`,
     ownCommentsOnly: 'Nur eigene Nachrichten lassen sich löschen.',
@@ -155,9 +153,6 @@ export const de = {
 
     photoNotFound: 'Foto wurde nicht gefunden.',
     inventoryUnavailable: 'Inventar nicht verfügbar.',
-    chooseSpool: 'Zum Abziehen bitte eine Spule wählen.',
-    spoolGone: 'Die Spule gibt es im Inventar nicht (mehr).',
-    notDeducted: 'Der Verbrauch wurde nicht abgezogen.',
   },
 
   inventory: {

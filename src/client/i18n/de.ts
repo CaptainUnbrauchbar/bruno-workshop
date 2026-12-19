@@ -1414,8 +1414,7 @@ const machineRecords = {
 const adminJob = {
   title: 'Verwaltung',
   status: 'Status',
-  statusToast: (status: string, deducted: boolean) =>
-    `Status: ${status}${deducted ? ' – Filament abgezogen' : ''}`,
+  statusToast: (status: string) => `Status: ${status}`,
   usageSaved: 'Verbrauch gespeichert.',
   reject: 'Auftrag ablehnen',
   recordUsage: 'Verbrauch erfassen',
@@ -1435,10 +1434,10 @@ const adminJob = {
   estimatedHint: (grams: number) =>
     `Geschätzt aus dem Modell: ca. ${grams} g. Genauer: Angabe aus dem Slicer.`,
   slicerHint: 'Angabe aus dem Slicer. Leer lassen, wenn du es nicht erfassen willst.',
-  alreadyDeducted: 'Der Verbrauch wurde schon vom Inventar abgezogen.',
-  deduct: 'Vom Inventar abziehen',
-  deductSpool: (spool: string, grams: number) => ` (${spool}, noch ${grams} g)`,
-  deductPickFirst: ' – erst Spule wählen',
+  bookedByBridge: (grams: number) =>
+    `Die Druckerbrücke hat für diesen Druck ${formatNumber(grams, 'de')} g von ihrer Spule gebucht. Zum Korrigieren die Spule im Inventar wiegen.`,
+  stockHint:
+    'Das ändert den Bestand nicht: Die Druckerbrücke zieht ab, was ein Druck verbraucht hat. Zum Korrigieren eine Spule im Inventar wiegen.',
   rejectReason: (name: string | null) => `Begründung für ${name}`,
   messageTo: (name: string | null) => `Nachricht an ${name} (optional)`,
   rejectPlaceholder: 'z. B. zu groß für den Drucker – kannst du es geteilt hochladen?',

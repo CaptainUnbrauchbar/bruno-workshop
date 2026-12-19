@@ -424,7 +424,16 @@ export const FilamentUsageSchema = z
   .object({
     spool_id: IdSchema.nullable().meta({ description: 'Spool in the inventory (`items.id`)' }),
     grams: z.number().min(0, msg('grams_negative')).max(10_000, msg('grams_too_large')),
-    deduct: z.boolean().meta({ description: 'Take the usage off the inventory (needs `spool_id`)' }),
+    deduct: z
+      .boolean()
+      .optional()
+      .meta({
+        description:
+          'Deprecated and ignored: a person never deducts a print by hand – the printer bridge deducts what a print ' +
+          'used from its spool (a booking). Correct a spool by weighing it in the inventory. Old clients may still ' +
+          'send it.',
+        deprecated: true,
+      }),
   })
   .meta({ id: 'FilamentUsage' });
 export type FilamentUsage = z.infer<typeof FilamentUsageSchema>;

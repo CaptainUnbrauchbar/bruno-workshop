@@ -290,10 +290,11 @@ curl "${H[@]}" "$BASE/api/admin/jobs?status=queued&printer=3d"
 curl "${H[@]}" -X PATCH -H "$J" \
   -d '{"status":"rejected","comment":"Too large – can you upload it in parts?"}' $BASE/api/admin/jobs/8
 
-# Mark as done with the filament used; deduct takes it off the spool in the inventory (once per job, and not
-# after the printer bridge booked the usage of this job: then filament_deducted is true already, 409)
+# Mark as done with the filament used. This records spool, grams and cost only; it never changes the stock (the
+# printer bridge deducts what a print used, a spool is corrected by weighing it). `deduct` is deprecated and
+# ignored. For a job the bridge booked, `filament` is ignored (filament_deducted is true; status and comment apply)
 curl "${H[@]}" -X PATCH -H "$J" \
-  -d '{"status":"done","comment":"It is on the shelf.","filament":{"spool_id":7,"grams":23,"deduct":true}}' \
+  -d '{"status":"done","comment":"It is on the shelf.","filament":{"spool_id":7,"grams":23}}' \
   $BASE/api/admin/jobs/2
 
 curl "${H[@]}" -X POST -H "$J" -d '{"direction":"top"}' $BASE/api/admin/jobs/4/move
@@ -1012,7 +1013,8 @@ Three rules stand above the table:
   progress. A `job_started` clears the progress captured before it: that of another machine job, and the end of
   an earlier run of the same job id (a job run again, or a bridge that counts its jobs anew after it lost its
   database).
-- The app marks a request `done` without touching the inventory: only bookings deduct.
+- The app marks a request `done` without touching the inventory: only bookings deduct (a person corrects a spool
+  by weighing it).
 
 **Notices** – stored, and a push to the admins whose switch for it is on (not to the owner of the request: they
 get the status push); no effect on a request. `expires_at` is required; after it the notice is `expired` and sends
@@ -1072,8 +1074,8 @@ curl "${B[@]}" -H "$J" $BASE/api/bridge/bookings -d '{ "bookings": [ {
 
 Each booking is one transaction: the booking is stored, the grams come off the spool by the rule of `adjust`
 (never below 0, `bruttogewicht_g` follows), and the request gets the sums of its bookings: `filament_used_g`,
-`filament_cost_eur`, and `filament_deducted: true` once something was deducted, which refuses a second
-deduction by hand. `cost_eur` is the grams at the spool's price per kg on that day; without a price, the typical
+`filament_cost_eur`, and `filament_deducted: true` once something was deducted; after that the usage
+of the request is not overwritten by hand. `cost_eur` is the grams at the spool's price per kg on that day; without a price, the typical
 price of the material; without that, `null`.
 
 | `result` | Meaning |

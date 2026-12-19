@@ -41,8 +41,12 @@ function StatusSheet({ job, mode, onClose }: { job: Job; mode: SheetMode | null;
   const update = useAdminUpdateJob();
   const online = useOnline();
   const is3d = job.printer === '3d';
+  // The bridge deducts what a print used from its spool, so a person never deducts by hand. A request the bridge
+  // booked shows its grams read-only; any other 3D request can record spool and grams (cost) without touching stock.
+  const booked = job.filament_deducted;
   const withFilament = is3d && (mode?.kind === 'done' || mode?.kind === 'filament');
-  const { data: overview } = useFilaments(withFilament);
+  const recordUsage = withFilament && !booked;
+  const { data: overview } = useFilaments(recordUsage);
   const spools = overview?.spools ?? [];
   const [spoolId, setSpoolId] = useState<number | null>(job.spool_id);
   const selected = spools.find((s) => s.id === spoolId) ?? null;
@@ -60,7 +64,6 @@ function StatusSheet({ job, mode, onClose }: { job: Job; mode: SheetMode | null;
         ? String(suggestion)
         : '',
   );
-  const [deduct, setDeduct] = useState(!job.filament_deducted);
   const [comment, setComment] = useState('');
   const gramsId = useId();
   const commentId = useId();
@@ -68,7 +71,6 @@ function StatusSheet({ job, mode, onClose }: { job: Job; mode: SheetMode | null;
   const gramsValue = grams.trim() === '' ? null : Number(grams.replace(',', '.'));
   const gramsValid =
     gramsValue === null || (Number.isFinite(gramsValue) && gramsValue >= 0 && gramsValue <= 10_000);
-  const canDeduct = overview?.connected === true && selected !== null && !job.filament_deducted;
   const cost = gramsValue !== null && price ? (gramsValue * price.eurPerKg) / 1000 : null;
 
   const title =
@@ -83,18 +85,14 @@ function StatusSheet({ job, mode, onClose }: { job: Job; mode: SheetMode | null;
     const status: JobStatus | undefined =
       mode.kind === 'done' ? 'done' : mode.kind === 'rejected' ? 'rejected' : undefined;
     const filament =
-      withFilament && gramsValue !== null
-        ? { spool_id: spoolId, grams: gramsValue, deduct: deduct && canDeduct }
+      recordUsage && gramsValue !== null
+        ? { spool_id: spoolId, grams: gramsValue, deduct: false }
         : undefined;
     update.mutate(
       { id: job.id, patch: { status, comment: comment.trim() || undefined, filament } },
       {
         onSuccess: () => {
-          toast.success(
-            status
-              ? t.adminJob.statusToast(t.api.status[status], filament?.deduct === true)
-              : t.adminJob.usageSaved,
-          );
+          toast.success(status ? t.adminJob.statusToast(t.api.status[status]) : t.adminJob.usageSaved);
           onClose();
         },
       },
@@ -130,7 +128,13 @@ function StatusSheet({ job, mode, onClose }: { job: Job; mode: SheetMode | null;
       }
     >
       <div className="space-y-4">
-        {withFilament && (
+        {withFilament && booked && (
+          <p className="muted flex items-center gap-2 text-sm">
+            <Scale className="size-4 shrink-0" aria-hidden />
+            {t.adminJob.bookedByBridge(job.filament_used_g ?? 0)}
+          </p>
+        )}
+        {recordUsage && (
           <>
             <div>
               <p className="label">{t.adminJob.spool}</p>
@@ -206,28 +210,10 @@ function StatusSheet({ job, mode, onClose }: { job: Job; mode: SheetMode | null;
               </p>
             </div>
 
-            {job.filament_deducted ? (
-              <p className="muted flex items-center gap-2 text-sm">
-                <Scale className="size-4" aria-hidden />
-                {t.adminJob.alreadyDeducted}
-              </p>
-            ) : (
-              <label className={cn('flex min-h-12 items-center gap-3', !canDeduct && 'opacity-50')}>
-                <input
-                  type="checkbox"
-                  className="size-5 accent-accent"
-                  checked={deduct && canDeduct}
-                  disabled={!canDeduct}
-                  onChange={(e) => setDeduct(e.target.checked)}
-                />
-                <span className="text-sm">
-                  {t.adminJob.deduct}
-                  {selected
-                    ? t.adminJob.deductSpool(spoolLabel(selected), selected.remaining_g)
-                    : t.adminJob.deductPickFirst}
-                </span>
-              </label>
-            )}
+            <p className="muted flex items-center gap-2 text-sm">
+              <Scale className="size-4 shrink-0" aria-hidden />
+              {t.adminJob.stockHint}
+            </p>
           </>
         )}
 
@@ -279,7 +265,7 @@ export function AdminJobPanel({ job, isFirst, isLast }: { job: Job; isFirst: boo
     update.mutate(
       { id: job.id, patch: { status } },
       {
-        onSuccess: () => toast.success(t.adminJob.statusToast(t.api.status[status], false)),
+        onSuccess: () => toast.success(t.adminJob.statusToast(t.api.status[status])),
         onSettled: () => setPendingStatus(null),
       },
     );
@@ -347,16 +333,19 @@ export function AdminJobPanel({ job, isFirst, isLast }: { job: Job; isFirst: boo
         </div>
       )}
 
-      {job.printer === '3d' && job.status !== 'queued' && job.status !== 'rejected' && (
-        <button
-          type="button"
-          className="btn btn-secondary w-full"
-          onClick={() => setSheet({ kind: 'filament' })}
-          disabled={!online}
-        >
-          {job.filament_used_g !== null ? t.adminJob.correctUsage : t.adminJob.recordUsage}
-        </button>
-      )}
+      {job.printer === '3d' &&
+        job.status !== 'queued' &&
+        job.status !== 'rejected' &&
+        !job.filament_deducted && (
+          <button
+            type="button"
+            className="btn btn-secondary w-full"
+            onClick={() => setSheet({ kind: 'filament' })}
+            disabled={!online}
+          >
+            {job.filament_used_g !== null ? t.adminJob.correctUsage : t.adminJob.recordUsage}
+          </button>
+        )}
 
       {canPurge && (
         <div>

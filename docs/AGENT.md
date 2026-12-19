@@ -83,7 +83,8 @@ For the inventory (admin tokens):
 8. **Change quantities with `adjust` and `weigh`**, never with `PATCH quantity`. Only there the server computes
    atomically and keeps the gross weight of filament consistent. The filament a print used is taken off its
    spools by the printer bridge itself: do not `adjust` a spool for a print whose job shows `filament_deducted:
-   true`.
+   true`. `PATCH /api/admin/jobs/:id` with `filament` only records spool, grams and cost; `filament.deduct` is
+   deprecated and ignored.
 9. **`PATCH` replaces `attributes` as a whole.** Read the item first, change the object, then send the complete
    object back. Otherwise all other attributes are lost. Only the spool fields (rule 14) and the gross weight
    `bruttogewicht_g` of a filament keep their stored value when you leave them out – and you should leave them
