@@ -13,3 +13,11 @@ describe('filament.undecidedHint', () => {
     expect(de.filament.undecidedHint('Alex')).toBe('Alex sucht ein passendes Material aus.');
   });
 });
+
+describe('activity.messageTo', () => {
+  it('reads right for both partners of a thread, in the accusative in German', () => {
+    expect(en.activity.messageTo(en.activity.admin)).toBe('Message to the admin');
+    expect(de.activity.messageTo(de.activity.admin)).toBe('Nachricht an den Admin');
+    expect(de.activity.messageTo('Lea')).toBe('Nachricht an Lea');
+  });
+});

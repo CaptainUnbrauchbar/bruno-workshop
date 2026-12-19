@@ -81,7 +81,7 @@ const activity = {
   submittedBy: (name: string | null) => `Eingereicht von ${name}`,
   loading: 'Lade Verlauf',
   loadFailed: 'Verlauf nicht geladen.',
-  admin: 'dem Admin',
+  admin: 'den Admin',
   messageTo: (partner: string | null) => `Nachricht an ${partner}`,
   notifiesAdmin: 'Der Admin wird benachrichtigt.',
   notifiesUser: (name: string | null) => `${name} wird benachrichtigt.`,
