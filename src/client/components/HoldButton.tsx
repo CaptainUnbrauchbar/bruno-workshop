@@ -5,7 +5,7 @@
 // its length changes. The hint ("2 s halten", "10 s halten – Not-Aus") is on the button and in its accessible name.
 
 import { LoaderCircle } from 'lucide-react';
-import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { cn } from '../lib/cn';
 import { HOLD_IDLE, HOLD_MS, holdProgress, holdStep, type HoldEvent, type HoldState } from '../lib/hold';
 
@@ -64,7 +64,9 @@ export function HoldButton({
   const enabledRef = useRef(enabled);
   const holdMsRef = useRef(holdMs);
 
-  useEffect(() => {
+  // Before the browser paints: no animation frame between a render and its effects may complete a hold with the
+  // action, the enabled state or the hold time of the render before.
+  useLayoutEffect(() => {
     complete.current = onComplete;
     enabledRef.current = enabled;
     holdMsRef.current = holdMs;

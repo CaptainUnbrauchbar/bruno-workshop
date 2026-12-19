@@ -209,5 +209,16 @@ describe('the texts', () => {
       'Wird übersprungen, solange danach ein Auftrag freigegeben ist.',
     );
     expect(de.plug.offWarning.off_job_active).not.toMatch(/\bJob\b/);
+    expect(de.plug.powerOffAfterQueueOnly).toBe('Nur für Aufträge aus der Warteschlange.');
+    expect(en.plug.powerOffAfterQueueOnly).toBe('Only for jobs from the queue.');
+  });
+
+  it("say the plug's high power as the bridge does (more than 60 W in the last 3 min)", () => {
+    expect(en.plug.offWarning.off_power_high).toBe(
+      'The printer draws a lot of power – it may be heating or printing.',
+    );
+    expect(de.plug.offWarning.off_power_high).toBe(
+      'Der Drucker zieht viel Strom – er heizt oder druckt vielleicht.',
+    );
   });
 });

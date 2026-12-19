@@ -25,7 +25,8 @@ import { describeBridgeError, type SlotAddress } from '../../api/bridge';
 import { useBridgeActiveJob, useBridgePrinterActions } from '../../api/bridgeQueries';
 import { useLanguage, useT } from '../../i18n';
 import type { BridgeSettings } from '../../lib/bridge';
-import { bridgeActionErrorMessage, plateTypeLabel } from '../../lib/bridgeQueue';
+import { rememberedBridgeFlag } from '../../lib/bridgeMemory';
+import { bridgeActionErrorMessage, plateTypeLabel, queuePollStopped } from '../../lib/bridgeQueue';
 import { cn } from '../../lib/cn';
 import { formatClock, formatNumber, formatRelative } from '../../lib/format';
 import { describePrintWarning, type PrintWarning } from '../../lib/plateDetection';
@@ -56,7 +57,7 @@ import { MachineLight } from './MachineLight';
 import { PlugCard, PrinterOffPanel } from './PlugCard';
 import { PrinterCamera } from './PrinterCamera';
 import { PrinterControls } from './PrinterControls';
-import { JobPowerOffAfterSwitch } from './PowerOffAfterSwitch';
+import { JobPowerOffAfterSwitch, PowerOffAfterNote, PowerOffAfterToggle } from './PowerOffAfterSwitch';
 import { SlotSheet } from './SlotSheet';
 import { SlotSpoolLine } from './SlotSpoolLine';
 import { SpoolSwatch } from './SpoolSwatch';
@@ -207,13 +208,24 @@ function PoweredOffJobCard({ snapshot }: { snapshot: PrinterSnapshot }) {
 
 /**
  * The switch "power off after the print" of the queue's job at work (AP-44), beside the controls: only with a plug
- * and while the printer works – the queue is read for it every 30 s then (`useBridgeActiveJob`). A print that did not
- * come from the queue has no switch: the bridge switches off only after its own jobs.
+ * and while the printer works – the queue is read for it every 30 s then (`useBridgeActiveJob`). The row keeps its
+ * place from the start (a switch that waits while the queue has not answered), so that nothing below it moves under
+ * a finger. A print that did not come from the queue gets a muted line instead: the bridge switches off only after
+ * its own jobs. A bridge whose jobs lack the field (before the switch) gets no row.
  */
 function ActiveJobPowerOff({ settings, revision, enabled }: { enabled: boolean } & BridgeAccess) {
-  const { data } = useBridgeActiveJob(settings, revision, enabled);
-  const job = data?.job;
-  if (!enabled || !job || !powerOffAfterOffered(job, true)) return null;
+  const t = useT();
+  const { data, error } = useBridgeActiveJob(settings, revision, enabled);
+  if (!enabled) return null;
+  if (data === undefined) {
+    // A refusal that no poll cures (token, no queue API): no row – the queue tab says why.
+    if (queuePollStopped(error)) return null;
+    // Not known yet, or the queue did not answer: the row waits in its place, without a change possible.
+    return <PowerOffAfterToggle checked={null} onChange={() => undefined} />;
+  }
+  const { job } = data;
+  if (!job) return <PowerOffAfterNote note={t.plug.powerOffAfterQueueOnly} />;
+  if (!powerOffAfterOffered(job, true)) return null;
   return (
     <JobPowerOffAfterSwitch
       job={job}
@@ -607,6 +619,9 @@ export function PrinterView({
   plug?: BridgePlugStatus;
 } & BridgeAccess) {
   const t = useT();
+  // Before the plug's first answer, what this device saw last of this bridge: the status block lays out at once.
+  const [rememberedPlug] = useState(() => rememberedBridgeFlag('plug', settings.url));
+  const plugConfigured = plug ? plug.configured : rememberedPlug === true;
   const poweredOff = printerPoweredOff(plug, snapshot.connection.reachable);
   const units = snapshot.ams;
   const [openSlot, setOpenSlot] = useState<SlotAddress | null>(null);
@@ -636,7 +651,7 @@ export function PrinterView({
         settings={settings}
         revision={revision}
         poweredOff={poweredOff}
-        plugConfigured={plug?.configured === true}
+        plugConfigured={plugConfigured}
       />
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:items-start lg:gap-6">
         <div className="flex min-w-0 flex-col gap-4 lg:gap-6">

@@ -4,6 +4,7 @@
 
 import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react';
+import { rememberBridgeFlag } from '../lib/bridgeMemory';
 import {
   bridgeSettingsChangedElsewhere,
   bridgeSettingsRevision,
@@ -684,7 +685,7 @@ export function useBridgeSlotActions(settings: BridgeSettings | null, revision: 
 export function useBridgePlug(settings: BridgeSettings | null, revision: number) {
   const visible = useDocumentVisible();
   const live = usePrinterLiveState() === 'live';
-  return useQuery({
+  const query = useQuery({
     queryKey: bridgeKeys.plug(revision),
     queryFn: ({ signal }) => {
       if (!settings) throw new Error('bridge not configured');
@@ -698,6 +699,13 @@ export function useBridgePlug(settings: BridgeSettings | null, revision: number)
     retry: false,
     networkMode: 'always',
   });
+  // Kept for the next start: the status block reserves the row of "power off after the print" before the plug answers.
+  const configured = query.data?.configured;
+  const url = settings?.url;
+  useEffect(() => {
+    if (url !== undefined && configured !== undefined) rememberBridgeFlag('plug', url, configured);
+  }, [url, configured]);
+  return query;
 }
 
 const PLUG_SWITCH_KEY = ['bridge', 'plug', 'switch'] as const;

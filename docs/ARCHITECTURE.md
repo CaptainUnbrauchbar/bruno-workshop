@@ -459,7 +459,9 @@ they need it. Read the section of the area you change; keep it current in the sa
   printer, the colour also as text, remaining amount, the active slot), the external spool, the plate
   (clear / occupied / unknown, since when, type), firmware, USB stick and door when known, and the camera. Layout
   in the owner's order (2026-12-18), the same on both layouts: the camera on top (centred, at most 960 px wide on the
-  desktop, the full width on the phone; without a camera a compact box of one height in its place), below it one
+  desktop, the full width on the phone; without a camera a compact box of one height in its place – from the first
+  paint when the cached camera answer, else the last one this device kept for this bridge
+  (`usePrinterCameraExpected`; `client/lib/bridgeMemory.ts` in localStorage), says there is none), below it one
   status block with all controls (on the desktop the job left, temperatures and controls right), then the AMS and the
   details (two columns on the desktop), and last the smart plug. **Camera (AP-15, `camera-in-app-printer-view`):**
   `components/printer/PrinterCamera.tsx` plays the printer's camera through the bridge's camera relay, 1080p as the
@@ -592,7 +594,7 @@ they need it. Read the section of the area you change; keep it current in the sa
   its accessible name. No dialog. Both are disabled only while a switch is pending or the plug cannot be switched
   (`switch.unavailable`, or `can_on`/`can_off` false) – the reason stands under the switch. **The bridge's warnings
   never lock the off** (owner, 2026-12-19): `switch.off_warnings` (most important first: printing, a queue job
-  active, hot, a printer's power in the last 3 min, out of sight without fresh power values) stand under the switch
+  active, hot, more than 60 W in the last 3 min, out of sight without fresh power values) stand under the switch
   as hints; while the printer may be printing (`switch.off_hold` `emergency`) the off is an **emergency stop behind
   a hold of 10 s** (“10 s halten – Not-Aus”, a strong red fill; `PLUG_OFF_HOLD_MS`), and only that hold sends
   `{"state":"off","emergency":true}`. A 409 `plug.off_needs_emergency` (the bridge saw the print before the app
@@ -613,8 +615,10 @@ they need it. Read the section of the area you change; keep it current in the sa
   (`components/printer/PowerOffAfterSwitch.tsx`, rules in `client/lib/powerOffAfter.ts`, DOM-free and tested) only
   with a plug (`configured`) and on a bridge whose jobs carry the field (an older one: no switch), for a job that has
   not ended (`powerOffAfterOffered`): on every queued and the active job card and in the status block beside the
-  controls while the printer works (the queue read for it every 30 s then, `useBridgeActiveJob`; a print that did not
-  come from the queue has none), each change at once by `PUT /api/jobs/{id}/power-off-after` (`{ "value": … }`, also
+  controls while the printer works (the queue read for it every 30 s then, `useBridgeActiveJob`; the row keeps its
+  place from the first paint – a waiting switch until the queue answers; before the plug's first answer by what this
+  device saw last of the bridge, `bridgeMemory` –, so nothing below it moves; a print
+  that did not come from the queue gets the muted line “Only for jobs from the queue.” in its place), each change at once by `PUT /api/jobs/{id}/power-off-after` (`{ "value": … }`, also
   while it prints; 409 for an ended job, as a toast with the bridge's text); and in the plate sheet with the picked
   job, off unless the job had it on, sent with its release (`power_off_after` in the release body, only when the switch
   was shown – the bridge's body is strict; `releasePowerOffAfter`), or live for the released job that starts next.
@@ -1069,6 +1073,7 @@ src/client/             main.tsx, App.tsx (routes), index.css (Tailwind componen
                         freshness, polling), bridge (settings of the bridge), printer (texts and polling of the
                         printer view), printerCamera (the camera's connection), slots (the spools in the AMS
                         slots), plug (the smart plug), powerOffAfter (a job's off after the print),
+                        bridgeMemory (what the device saw last of the bridge: camera, plug),
                         hold (hold to act), inventory/: search, itemForm,
                         categoryForm, categoryName, attributes, locations, scan, labels, labelContent,
                         routes, importPreview, photo, slotBadges + useSpoolSlots (the slot of a spool),

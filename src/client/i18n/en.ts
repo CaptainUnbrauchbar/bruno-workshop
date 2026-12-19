@@ -942,7 +942,7 @@ const plug = {
     off_job_active: 'A job of the queue is being sent, started or printed.',
     off_printing: 'The printer is printing: switching off ends the print.',
     off_hot: 'The nozzle or the bed is still hot.',
-    off_power_high: 'The printer is out of sight and the plug draws the power of a print.',
+    off_power_high: 'The printer draws a lot of power – it may be heating or printing.',
     off_unverified: 'The printer is out of sight and the plug’s power is not known.',
   },
   offWarningOther: 'The bridge has a note on switching off.',
@@ -966,6 +966,8 @@ const plug = {
   powerOffAfter: 'Power off after the print',
   powerOffAfterHint: 'Switches off once the nozzle has cooled down.',
   powerOffAfterSkipped: 'Skipped while another job is released to follow.',
+  /** In the status block for a print that did not come from the queue. */
+  powerOffAfterQueueOnly: 'Only for jobs from the queue.',
 };
 
 /** Pause, resume, stop, speed level and chamber light in the printer view (`app-printer-controls`). */

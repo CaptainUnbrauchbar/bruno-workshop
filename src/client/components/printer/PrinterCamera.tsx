@@ -18,6 +18,7 @@ import { bridgeApi } from '../../api/bridge';
 import { bridgeKeys, useDocumentVisible } from '../../api/bridgeQueries';
 import { useT } from '../../i18n';
 import type { BridgeSettings } from '../../lib/bridge';
+import { rememberBridgeFlag, rememberedBridgeFlag } from '../../lib/bridgeMemory';
 import { cn } from '../../lib/cn';
 import {
   canPlayCamera,
@@ -57,7 +58,26 @@ export function usePrinterCameraAvailable(
     retry: false,
     networkMode: 'always',
   });
-  return query.data?.available;
+  const available = query.data?.available;
+  const url = settings?.url;
+  useEffect(() => {
+    if (url !== undefined && available !== undefined) rememberBridgeFlag('camera', url, available);
+  }, [url, available]);
+  return available;
+}
+
+/**
+ * Whether the view should expect a camera before it lays itself out: the cached answer of `usePrinterCameraAvailable`
+ * when it is known, else the last answer this device kept for this bridge (`undefined`: never asked).
+ */
+export function usePrinterCameraExpected(
+  settings: BridgeSettings | null,
+  revision: number,
+): boolean | undefined {
+  const available = usePrinterCameraAvailable(settings, revision);
+  const url = settings?.url;
+  const [remembered] = useState(() => (url === undefined ? undefined : rememberedBridgeFlag('camera', url)));
+  return available ?? remembered;
 }
 
 /**
@@ -124,11 +144,15 @@ export function PrinterCamera({ settings, revision, variant = 'view' }: PrinterC
   const controlRef = useRef<CameraControl | null>(null);
   const queryClient = useQueryClient();
   const fullscreen = useFullscreen(frameRef);
+  // The view starts from what is known about the camera: a bridge known (or last seen) without one gets the compact
+  // box at once, instead of a 16:9 frame that collapses once the bridge answers. The sheet mounts only with a camera.
+  const expected = usePrinterCameraExpected(variant === 'view' ? settings : null, revision);
+  const noCamera = variant === 'view' && expected === false;
 
   const running = visible && !bridgeAway && supported;
   useEffect(() => {
     const host = hostRef.current;
-    if (!running || !host) return;
+    if (!running || !host || noCamera) return;
     let closed = false;
     const control = startPrinterCamera({
       url: settings.url,
@@ -149,7 +173,7 @@ export function PrinterCamera({ settings, revision, variant = 'view' }: PrinterC
       host.replaceChildren();
       setState(INITIAL);
     };
-  }, [running, settings]);
+  }, [running, settings, noCamera]);
 
   const phase: CameraPhase = !supported ? 'unsupported' : bridgeAway ? 'unreachable' : state.phase;
   const retry = () => {
@@ -159,7 +183,7 @@ export function PrinterCamera({ settings, revision, variant = 'view' }: PrinterC
   };
 
   // The sheet keeps its frame (with the line) once it has one: nothing in it moves.
-  if (phase === 'off' && variant === 'view') {
+  if ((phase === 'off' || noCamera) && variant === 'view') {
     return (
       <section
         className={cn('card flex flex-col justify-center gap-1 p-4 lg:px-5', COMPACT_PLACE, CAMERA_PLACE)}

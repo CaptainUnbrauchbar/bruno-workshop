@@ -23,7 +23,7 @@ import {
 import { toast } from '../../lib/toast';
 import { HoldButton } from '../HoldButton';
 import { MachineLight } from './MachineLight';
-import { CAMERA_PLACE, COMPACT_PLACE, usePrinterCameraAvailable } from './PrinterCamera';
+import { CAMERA_PLACE, COMPACT_PLACE, usePrinterCameraExpected } from './PrinterCamera';
 
 interface PlugAccess {
   settings: BridgeSettings;
@@ -257,7 +257,7 @@ export function PrinterOffPanel({ plug, settings, revision }: { plug: BridgePlug
   const reasonId = useId();
   const actions = plugSwitchActions(plug, t);
   // Unknown yet: the frame, as the camera shows while it asks.
-  const compact = usePrinterCameraAvailable(settings, revision) === false;
+  const compact = usePrinterCameraExpected(settings, revision) === false;
   const switchOn = (
     <PlugSwitch
       access={{ settings, revision }}

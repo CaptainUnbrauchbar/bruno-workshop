@@ -619,7 +619,7 @@ const bridgeQueue = {
   plateConfirmStartsNext: (name: string) => `Die Bridge startet danach sofort „${name}“.`,
   plateConfirmSubmit: 'Als frei bestätigen',
   plateConfirmed: 'Platte als frei bestätigt.',
-  plateConfirmStartLabel: 'Danach einen Job starten',
+  plateConfirmStartLabel: 'Danach einen Auftrag starten',
   plateConfirmOnly: 'Nur die Platte bestätigen',
   plateConfirmOnlyHint: 'Es startet kein Job.',
   plateConfirmStartSubmit: 'Bestätigen und starten',
@@ -925,7 +925,7 @@ const plug = {
     off_job_active: 'Ein Auftrag der Warteschlange wird gerade gesendet, gestartet oder gedruckt.',
     off_printing: 'Der Drucker druckt: Ausschalten bricht den Druck ab.',
     off_hot: 'Düse oder Bett sind noch heiß.',
-    off_power_high: 'Der Drucker ist außer Sicht und die Steckdose zieht die Leistung eines Drucks.',
+    off_power_high: 'Der Drucker zieht viel Strom – er heizt oder druckt vielleicht.',
     off_unverified: 'Der Drucker ist außer Sicht und die Leistung der Steckdose ist unbekannt.',
   },
   offWarningOther: 'Die Bridge hat einen Hinweis zum Ausschalten.',
@@ -949,6 +949,7 @@ const plug = {
   powerOffAfter: 'Nach dem Druck ausschalten',
   powerOffAfterHint: 'Schaltet ab, sobald die Düse abgekühlt ist.',
   powerOffAfterSkipped: 'Wird übersprungen, solange danach ein Auftrag freigegeben ist.',
+  powerOffAfterQueueOnly: 'Nur für Aufträge aus der Warteschlange.',
 } satisfies UiMessages['plug'];
 
 const printerControls = {
