@@ -62,12 +62,18 @@ export function useItem(id: number) {
   return useQuery({ queryKey: inventoryKeys.items, queryFn: api.listItems, staleTime: STALE_MS, select });
 }
 
-export function useLocations() {
-  return useQuery({ queryKey: inventoryKeys.locations, queryFn: api.listLocations, staleTime: STALE_MS });
+/** `enabled = false` for people who may only read the inventory: the list of locations is for admins. */
+export function useLocations(enabled = true) {
+  return useQuery({
+    queryKey: inventoryKeys.locations,
+    queryFn: api.listLocations,
+    staleTime: STALE_MS,
+    enabled,
+  });
 }
 
-export function useLocationIndex() {
-  const { data } = useLocations();
+export function useLocationIndex(enabled = true) {
+  const { data } = useLocations(enabled);
   return useMemo(() => buildLocationIndex(data ?? []), [data]);
 }
 

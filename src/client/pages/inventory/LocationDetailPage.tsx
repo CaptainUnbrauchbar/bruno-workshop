@@ -15,6 +15,7 @@ import { useT } from '../../i18n';
 import { appName } from '../../lib/appConfig';
 import { formatNumber } from '../../lib/format';
 import { useOnline } from '../../lib/online';
+import { itemPlace } from '../../lib/inventory/locations';
 import { sortItems } from '../../lib/inventory/search';
 import { toast } from '../../lib/toast';
 
@@ -183,7 +184,7 @@ export function LocationDetailPage() {
           ) : (
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-[repeat(auto-fill,minmax(20rem,1fr))]">
               {shownItems.map((item) => (
-                <ItemCard key={item.id} item={item} />
+                <ItemCard key={item.id} item={item} place={itemPlace(item, index.byId)} />
               ))}
             </div>
           )}

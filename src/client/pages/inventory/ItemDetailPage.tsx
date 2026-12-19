@@ -8,7 +8,7 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { numberAttribute } from '../../../shared/inventory/filament';
 import { pricePerKg, stockValue } from '../../../shared/inventory/price';
 import type { Item } from '../../../shared/inventory/schemas';
-import { useCategoryIndex, useDeleteItem, useItem } from '../../api/inventory/queries';
+import { useCategoryIndex, useDeleteItem, useItem, useLocationIndex } from '../../api/inventory/queries';
 import { ColorSwatch } from '../../components/inventory/ColorSwatch';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { EmptyState } from '../../components/EmptyState';
@@ -21,6 +21,7 @@ import { SpoolUsageSection } from '../../components/inventory/SpoolUsage';
 import { StockLevelGauge } from '../../components/inventory/StockLevel';
 import { ErrorState } from '../../components/QueryState';
 import { attributeRows, isValidHex, spoolRows, type SpoolRow } from '../../lib/inventory/attributes';
+import { itemPlace, type ItemPlace } from '../../lib/inventory/locations';
 import { INVENTORY_PATHS } from '../../lib/inventory/routes';
 import { useInventoryAccess } from '../../lib/inventory/useInventoryAccess';
 import { itemSlot, slotBadgeText, slotDetailText } from '../../lib/inventory/slotBadges';
@@ -56,6 +57,19 @@ function costRows(t: Messages, item: Item): { label: string; value: string }[] {
     { label: t.itemDetail.perUnit(item.unit), value: formatPrice(item.price) },
     ...(value !== null ? [{ label: t.itemDetail.stockValue, value: formatPrice(value) }] : []),
   ];
+}
+
+/** The full path of the item's location and below it the lowest location's note (the compartment, e.g. `A1`). */
+function PlaceLines({ place }: { place: ItemPlace }) {
+  return (
+    <>
+      <span className="flex items-center gap-1">
+        <MapPin className="size-4 shrink-0" aria-hidden />
+        <span className="truncate">{place.path}</span>
+      </span>
+      {place.notes !== null && <span className="pl-5 break-words whitespace-pre-line">{place.notes}</span>}
+    </>
+  );
 }
 
 /** A spool ID: small, monospace, selectable, with a copy button. */
@@ -107,6 +121,8 @@ export function ItemDetailPage() {
   const online = useOnline();
   const categoryIndex = useCategoryIndex();
   const { canEdit } = useInventoryAccess();
+  // The location's note (the compartment) comes from the list of locations, which only admins get.
+  const { byId: locationsById } = useLocationIndex(canEdit);
   // The AMS slot from the bridge (admins with a bridge on this device); the page never waits for it.
   const spoolSlots = useSpoolSlots();
   const listUrl = `${INVENTORY_PATHS.list}${location.search}`;
@@ -156,6 +172,7 @@ export function ItemDetailPage() {
   const spool = spoolRows(categoryIndex, item);
   const costs = costRows(t, item);
   const slot = itemSlot(item, spoolSlots.bySpool);
+  const place = itemPlace(item, locationsById);
   // With a bridge set up, a spool's slot line holds its place from the start: the answer fills it, nothing below
   // moves under the finger (a page opened by a QR scan). Without one, no line at all.
   const slotLine = item.item_type === 'filament' && spoolSlots.configured;
@@ -192,18 +209,16 @@ export function ItemDetailPage() {
             <h1 className="text-xl leading-tight font-bold break-words hyphens-auto sm:text-2xl">
               {item.name}
             </h1>
-            {item.location_id !== null && !canEdit ? (
-              <p className="muted flex min-h-12 items-center gap-1 text-sm">
-                <MapPin className="size-4 shrink-0" aria-hidden />
-                <span className="truncate">{item.location_path}</span>
+            {place && !canEdit ? (
+              <p className="muted flex min-h-12 flex-col justify-center text-sm">
+                <PlaceLines place={place} />
               </p>
-            ) : item.location_id !== null ? (
+            ) : place && item.location_id !== null ? (
               <Link
                 to={`/location/${item.location_id}`}
-                className="muted -ml-1 flex min-h-12 items-center gap-1 rounded-lg px-1 text-sm hover:underline"
+                className="muted -ml-1 flex min-h-12 flex-col justify-center rounded-lg px-1 text-sm hover:underline"
               >
-                <MapPin className="size-4 shrink-0" aria-hidden />
-                <span className="truncate">{item.location_path}</span>
+                <PlaceLines place={place} />
               </Link>
             ) : (
               <p className="muted flex min-h-12 items-center gap-1 text-sm">
