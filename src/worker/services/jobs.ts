@@ -524,11 +524,13 @@ export async function adminUpdateJob(
   ];
   if (update.filament) {
     const f = update.filament;
+    // Only while the bridge has booked nothing for it: a booking that landed since the caller looked (the route
+    // checks `filament_deducted` first) keeps its grams and cost.
     statements.push(
       db
         .prepare(
           `UPDATE jobs SET spool_id = coalesce(?, spool_id), filament_used_g = ?, filament_cost_eur = ?
-           WHERE id = ?`,
+           WHERE id = ? AND filament_deducted = 0`,
         )
         .bind(f.spoolId, f.grams, f.costEur, id),
     );
