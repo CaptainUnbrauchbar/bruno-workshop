@@ -1,7 +1,8 @@
 // The spools in the AMS slots (AP-33, admins), DOM-free: which slot is which, what a tile shows under the printer's
 // values, whether a slot may take a spool now (the bridge's own checks, so that a button can say why not before the
 // bridge refuses), the spool picker's filter and order, the progress of an assignment and the K-profile outcome.
-// The bridge decides in the end: every refusal it answers is shown as it words it.
+// The bridge decides in the end: every refusal it answers is shown as it words it. The grams left on a spool come
+// from this app's own inventory where it knows the spool (`withInventoryWeights`), not from the bridge's copy.
 
 import type {
   AmsTray,
@@ -205,6 +206,48 @@ export function reportedFacts(slot: BridgeSlot, t: Messages, lang: Language): st
 /** How the assignment came about, in words (a source of a newer bridge with its code). */
 export function sourceText(source: string, t: Messages): string {
   return source === 'manual' || source === 'bambu' ? t.slots.source[source] : t.slots.sourceOther(source);
+}
+
+// --- The grams from the app's own inventory ----------------------------------------------------------------------
+
+/** What `withInventoryWeights` needs of an inventory item. */
+export interface WeighedItem {
+  id: number;
+  item_type: string;
+  quantity: number;
+}
+
+/**
+ * The grams left per filament spool of the app's inventory (its `quantity`), by id. The bridge's copy of the spools
+ * is refreshed every few minutes, so a spool weighed a moment ago would show its old weight there (to-do
+ * `spool-copy-stale-weight`).
+ */
+export function spoolWeights(items: readonly WeighedItem[] | undefined): ReadonlyMap<number, number> {
+  const weights = new Map<number, number>();
+  for (const item of items ?? []) if (item.item_type === 'filament') weights.set(item.id, item.quantity);
+  return weights;
+}
+
+/** The spool with the grams of the inventory where it knows the spool; otherwise the bridge's value. */
+export function withInventoryWeight<T extends Pick<BridgeSpool, 'id' | 'quantity_g'>>(
+  spool: T,
+  weights: ReadonlyMap<number, number>,
+): T {
+  const grams = weights.get(spool.id);
+  return grams === undefined || grams === spool.quantity_g ? spool : { ...spool, quantity_g: grams };
+}
+
+/** The slots with the grams of the inventory for their spools; everything else as the bridge says. */
+export function withInventoryWeights(
+  slots: BridgeSlot[] | undefined,
+  weights: ReadonlyMap<number, number>,
+): BridgeSlot[] | undefined {
+  if (!slots || weights.size === 0) return slots;
+  return slots.map((slot) => {
+    if (!slot.spool) return slot;
+    const spool = withInventoryWeight(slot.spool, weights);
+    return spool === slot.spool ? slot : { ...slot, spool };
+  });
 }
 
 /** "930 g": the grams left on a spool, rounded. */

@@ -54,6 +54,7 @@ export const bridgeKeys = {
   health: (revision: number) => ['bridge', 'health', revision] as const,
   printer: (revision: number) => ['bridge', 'printer', revision] as const,
   queue: (revision: number) => ['bridge', 'queue', revision] as const,
+  // lib/bridgeSpoolHint.ts refreshes these two by their first two parts (SPOOL_HINT_KEYS).
   slots: (revision: number) => ['bridge', 'slots', revision] as const,
   spools: (revision: number) => ['bridge', 'spools', revision] as const,
   plug: (revision: number) => ['bridge', 'plug', revision] as const,

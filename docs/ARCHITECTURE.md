@@ -381,6 +381,16 @@ they need it. Read the section of the area you change; keep it current in the sa
   serves the photo (only for spools of the list; `name` = the file name of the key, which changes with every
   photo → `immutable`). The key stays in the Worker (`InventorySpool.image_key`), outwards only `image_url`.
   In the client everything that changes a spool also refreshes the filament picker (`queryKeys.filaments`).
+  **The bridge hears of a changed spool** (to-do `spool-copy-stale-weight`): the bridge keeps a copy of the spools
+  and refreshes it every few minutes, so after a weighing, an adjustment, an edit, a create or a delete of a
+  filament item, a booking assigned with a deduction, a request's usage deducted by hand, or an import, the admin's
+  browser calls `POST /api/app-access/refresh` of the bridge set up on this device (`tellBridgeSpoolsChanged`,
+  `client/lib/bridgeSpoolHint.ts`; a second change within 1.5 s is the same call; then the slots and the bridge's
+  spool picker are fetched again). The bridge reads the app's spools at once and sends its slots list again, so the
+  touch panel shows the new weight within a second. A hint, never awaited and silent on every failure: without a
+  bridge on this device (another device, a script, a phone away from the bridge) the bridge's periodic refresh
+  brings the change, as before (an older bridge joins a refresh under way instead of following it, so the change
+  may wait for the next one too). The Worker never calls the bridge.
 - **Inventory in the client:** the cached full list (`['inventory','items']`) is the single source for items:
   search, filters, a single item, the number of items per category and the location detail are derived from it
   (at once, and offline). The categories themselves (fields, unit, chips) are a query of their own
@@ -716,7 +726,10 @@ they need it. Read the section of the area you change; keep it current in the sa
   inventory item (`/item/{spool_id}`, the same id) – with the grams left, or a hint (`not read yet` for an
   `unverified` slot, `Bambu spool unknown`, `no spool assigned`; an empty slot without a spool shows no line), and a
   pencil button that opens the slot sheet (`SlotSheet.tsx`). Data: `GET /api/slots` (`useBridgeSlots`, key
-  `['bridge', 'slots', revision]`); the live connection writes every `slots` message (sent by the bridge after each
+  `['bridge', 'slots', revision]`), **except the grams left**: those come from the app's own inventory, the cached
+  full list (`useSpoolWeights`, `withInventoryWeights` in `client/lib/slots.ts`; the picker's spools too), so a
+  weighing shows at once and the bridge's copy, which may be minutes old, does not count; a spool the list does not
+  hold keeps the bridge's grams. The live connection writes every `slots` message (sent by the bridge after each
   change of an assignment, and once after connecting) into that query (`onSlots` in `client/lib/printerLive.ts`;
   a list that fails the guard is ignored, the connection goes on); what the printer reports (a spool pushed in, a
   slot read, the feeding slot) changes without such a message, so the query is fetched again whenever the snapshot's

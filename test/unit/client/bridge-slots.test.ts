@@ -28,8 +28,11 @@ import {
   sourceText,
   spoolChoices,
   spoolMatches,
+  spoolWeights,
   swatchColor,
   traySignature,
+  withInventoryWeight,
+  withInventoryWeights,
 } from '../../../src/client/lib/slots';
 import {
   BridgeSlotAssignResultSchema,
@@ -333,6 +336,41 @@ describe('the spool picker', () => {
   it('links spools without a Bambu spool ID first', () => {
     const unknown = { ...BAMBU, unknown_bambu_spool: true };
     expect(linkChoices(spools, unknown, [unknown], '', 'en').map((c) => c.spool.id)).toEqual([7, 2, 1, 3]);
+  });
+});
+
+describe("the grams from the app's own inventory", () => {
+  const weights = spoolWeights([
+    { id: 7, item_type: 'filament', quantity: 427 },
+    { id: 8, item_type: 'part', quantity: 3 },
+  ]);
+
+  it('takes the quantity of every filament spool of the inventory, and nothing of other items', () => {
+    expect([...weights]).toEqual([[7, 427]]);
+    expect(spoolWeights(undefined).size).toBe(0);
+  });
+
+  it("puts the inventory's grams into the slots and keeps everything else of the bridge", () => {
+    const held = slot({
+      assignment: { spool_id: 7, source: 'manual', assigned_at: '2026-12-19T01:30:48Z', cali_idx: null },
+      spool: spool(),
+    });
+    const unknown = slot({ tray_id: 2, spool: spool({ id: 9 }) });
+    const empty = slot({ tray_id: 3 });
+    const [first, second, third] = withInventoryWeights([held, unknown, empty], weights)!;
+    expect(first).toEqual({ ...held, spool: { ...spool(), quantity_g: 427 } });
+    // A spool the inventory does not hold (yet) keeps the bridge's grams; an empty slot stays as it is.
+    expect(second).toBe(unknown);
+    expect(third).toBe(empty);
+    expect(withInventoryWeights(undefined, weights)).toBeUndefined();
+    const list = [held];
+    expect(withInventoryWeights(list, new Map())).toBe(list);
+  });
+
+  it('gives the spool picker the same grams', () => {
+    expect(withInventoryWeight(spool(), weights).quantity_g).toBe(427);
+    const same = spool({ quantity_g: 427 });
+    expect(withInventoryWeight(same, weights)).toBe(same);
   });
 });
 

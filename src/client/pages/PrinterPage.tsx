@@ -15,6 +15,7 @@ import {
   useBridgeSettings,
   useBridgeSlots,
 } from '../api/bridgeQueries';
+import { useSpoolWeights } from '../api/inventory/queries';
 import { BridgeStatusLight } from '../components/BridgeStatusLight';
 import { EmptyState } from '../components/EmptyState';
 import { PageHeader } from '../components/PageHeader';
@@ -26,7 +27,7 @@ import { appName } from '../lib/appConfig';
 import { formatClock } from '../lib/format';
 import { printerPoweredOff } from '../lib/plug';
 import { statusFromPrinter } from '../lib/printer';
-import { traySignature } from '../lib/slots';
+import { traySignature, withInventoryWeights } from '../lib/slots';
 
 const SETTINGS_LINK = '/more#bridge';
 
@@ -135,6 +136,8 @@ export function PrinterPage() {
   const snapshot = printer.data;
   const status = statusFromPrinter(settings !== null, snapshot, printer.error);
   const slots = useBridgeSlots(settings, revision, traySignature(snapshot));
+  // A slot's grams from the inventory, which a weighing changes at once; the bridge's copy may be minutes old.
+  const weights = useSpoolWeights(settings !== null);
   const plug = useBridgePlug(settings, revision);
   // The plug says it is off: the printer has no power – "off", not "unreachable".
   const poweredOff = snapshot !== undefined && printerPoweredOff(plug.data, snapshot.connection.reachable);
@@ -232,7 +235,11 @@ export function PrinterPage() {
               snapshot={snapshot}
               settings={settings}
               revision={revision}
-              slotControl={{ slots: slots.data?.slots, error: slots.error, freshness: slots.data }}
+              slotControl={{
+                slots: withInventoryWeights(slots.data?.slots, weights),
+                error: slots.error,
+                freshness: slots.data,
+              }}
               plug={plug.data}
             />
           )}

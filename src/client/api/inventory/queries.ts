@@ -4,7 +4,9 @@
 //
 // Inventory section of the printing queue (admins only). Every key starts with `inventory`
 // (`queryKeys.inventory` in ../queries.ts), so none collides with the keys of the requests. Spools are items:
-// what changes them also refreshes the filament picker of the request form (`queryKeys.filaments`).
+// what changes them also refreshes the filament picker of the request form (`queryKeys.filaments`), and what changes
+// what the bridge's copy of them holds (quantity, name, material, colour, tags; a delete) tells the bridge set up on
+// this device (lib/bridgeSpoolHint.ts).
 
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useCallback, useMemo } from 'react';
@@ -27,7 +29,9 @@ import type {
 import { applyDelta, isLowStock } from '../../../shared/inventory/stock';
 import { useLanguage } from '../../i18n';
 import { compareText } from '../../lib/format';
+import { tellBridgeSpoolsChanged } from '../../lib/bridgeSpoolHint';
 import { buildLocationIndex } from '../../lib/inventory/locations';
+import { spoolWeights } from '../../lib/slots';
 import { queryKeys } from '../queries';
 import { inventoryApi as api } from './client';
 
@@ -50,6 +54,12 @@ function refreshFilamentPicker(qc: QueryClient) {
   void qc.invalidateQueries({ queryKey: queryKeys.filaments });
 }
 
+/** A spool changed in what the bridge's copy holds: the filament picker, and the bridge is told. */
+function spoolChanged(qc: QueryClient) {
+  refreshFilamentPicker(qc);
+  tellBridgeSpoolsChanged(qc);
+}
+
 // --- Reading ----------------------------------------------------------------------------------------------
 
 export function useItems() {
@@ -61,6 +71,23 @@ export function useItem(id: number) {
   const select = useCallback((items: Item[]) => items.find((i) => i.id === id) ?? null, [id]);
   return useQuery({ queryKey: inventoryKeys.items, queryFn: api.listItems, staleTime: STALE_MS, select });
 }
+
+/**
+ * The grams left per filament spool (`lib/slots.ts`, `spoolWeights`) from the cached full list, for the printer
+ * view's slots; asked only while `enabled` (admins with a bridge).
+ */
+export function useSpoolWeights(enabled: boolean) {
+  const { data } = useQuery({
+    queryKey: inventoryKeys.items,
+    queryFn: api.listItems,
+    staleTime: STALE_MS,
+    enabled,
+    select: spoolWeights,
+  });
+  return data ?? NO_WEIGHTS;
+}
+
+const NO_WEIGHTS: ReadonlyMap<number, number> = new Map();
 
 /** `enabled = false` for people who may only read the inventory: the list of locations is for admins. */
 export function useLocations(enabled = true) {
@@ -210,7 +237,7 @@ export function useAdjust() {
     onSuccess: (item) => {
       // With quick repeated taps, take over only the last answer, otherwise the number jumps back.
       if (pendingQuantityMutations(qc, item.id) <= 1) upsertItem(qc, item);
-      if (item.item_type === 'filament') refreshFilamentPicker(qc);
+      if (item.item_type === 'filament') spoolChanged(qc);
     },
   });
 }
@@ -237,7 +264,7 @@ export function useWeigh() {
     },
     onSuccess: (item) => {
       if (pendingQuantityMutations(qc, item.id) <= 1) upsertItem(qc, item);
-      refreshFilamentPicker(qc);
+      spoolChanged(qc);
     },
   });
 }
@@ -283,7 +310,7 @@ export function useCreateItem() {
       upsertItem(qc, item);
       void qc.invalidateQueries({ queryKey: inventoryKeys.locations });
       void qc.invalidateQueries({ queryKey: inventoryKeys.categories });
-      if (item.item_type === 'filament') refreshFilamentPicker(qc);
+      if (item.item_type === 'filament') spoolChanged(qc);
     },
   });
 }
@@ -297,7 +324,7 @@ export function useUpdateItem() {
       upsertItem(qc, item);
       void qc.invalidateQueries({ queryKey: inventoryKeys.locations });
       void qc.invalidateQueries({ queryKey: inventoryKeys.categories });
-      if (item.item_type === 'filament') refreshFilamentPicker(qc);
+      if (item.item_type === 'filament') spoolChanged(qc);
     },
   });
 }
@@ -307,9 +334,13 @@ export function useDeleteItem() {
   return useMutation({
     mutationFn: (id: number) => api.deleteItem(id),
     onSuccess: (_result, id) => {
+      // A spool (or an item the list did not hold) leaves the bridge's copy too.
+      const cached = getCachedItem(qc, id);
+      const tellBridge = !cached || cached.item_type === 'filament';
       removeItem(qc, id);
       void qc.invalidateQueries({ queryKey: inventoryKeys.locations });
       refreshFilamentPicker(qc);
+      if (tellBridge) tellBridgeSpoolsChanged(qc);
     },
   });
 }
@@ -438,7 +469,7 @@ export function useInventoryStatus() {
 /** Everything that depends on the inventory tables: the section, its status and the filament picker. */
 function refreshAfterImport(qc: QueryClient) {
   void qc.invalidateQueries({ queryKey: queryKeys.inventory });
-  refreshFilamentPicker(qc);
+  spoolChanged(qc);
 }
 
 /** Import of an export file; the screen shows the error itself. */
@@ -488,6 +519,10 @@ export function useAssignBooking() {
     meta: { errorToast: false },
     mutationFn: ({ id, spoolId, deduct }: { id: string; spoolId: number; deduct: boolean }) =>
       api.assignBooking(id, spoolId, deduct),
+    // A deduction changed what is left on the spool.
+    onSuccess: (_result, { deduct }) => {
+      if (deduct) tellBridgeSpoolsChanged(qc);
+    },
     onSettled: (_result, _error, { spoolId }) => {
       void qc.invalidateQueries({ queryKey: inventoryKeys.openBookings });
       void qc.invalidateQueries({ queryKey: inventoryKeys.usage(spoolId) });
