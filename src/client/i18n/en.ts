@@ -471,7 +471,6 @@ const printer = {
   colorUnknown: 'Colour unknown',
   remain: (percent: string) => `${percent} left`,
   remainUnknown: 'Remaining unknown',
-  remainNoTag: 'Remaining unknown (no RFID tag)',
   external: 'External',
   externalNotReported: 'not reported',
   details: 'Plate and printer',

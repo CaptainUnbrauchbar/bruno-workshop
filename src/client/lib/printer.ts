@@ -297,10 +297,12 @@ export function filamentView(spool: AmsTray | ExternalSpool, t: Messages, lang: 
     spool.material && spool.name && !spool.name.toLowerCase().includes(spool.material.toLowerCase())
       ? spool.material
       : null;
+  // A third-party spool never has a Bambu RFID tag, so the printer never knows what is left on it: no line at all
+  // (what is left comes from the inventory, by its NFC tag).
   const remain =
     spool.remain_percent === null
       ? spool.bambu_spool === false
-        ? p.remainNoTag
+        ? null
         : p.remainUnknown
       : p.remain(p.percent(formatNumber(spool.remain_percent, lang)));
   return {
