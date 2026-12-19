@@ -250,7 +250,9 @@ they need it. Read the section of the area you change; keep it current in the sa
     an explicit `quantity` only wins when the gross weight stays the same. A gross weight the PATCH leaves out keeps
     the stored one (`keptAttributeKeys`, like the spool fields), and the edit form sends it only when the person
     typed a new one (`formToPatch`): a form left open does not undo a booking (`adjust`) or a weighing made
-    meanwhile. Chosen over an `updated_at` check, which would refuse the save of every form open during a print's
+    meanwhile. It compares with the item as the form opened it (`ItemForm` keeps it), never with the list read
+    again while the form is open, which already holds the new value and would make the old one look typed; the
+    same holds for an unchanged quantity and the spool fields. Chosen over an `updated_at` check, which would refuse the save of every form open during a print's
     booking and, at one-second resolution, miss writes in the same second.
   - **Writes at the same moment:** `adjust` changes the quantity and the gross weight in one statement (two at once
     both count; only an empty weight stored as text is aligned afterwards, `syncGrossWeight`, guarded). A PATCH
