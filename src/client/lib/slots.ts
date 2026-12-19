@@ -149,6 +149,21 @@ export function staleSlotsText(freshness: BridgeSlotFreshness | undefined, t: Me
   return s.line(why, freshness.stale_since ? formatClock(freshness.stale_since) : null);
 }
 
+/**
+ * The marker of a stale slot list in the AMS card's head (owner, 2026-12-19): a short `Stand 19:05` that fits the
+ * head's line, so nothing below it moves when it comes or goes, and the full line (`staleSlotsText`) for its title,
+ * screen readers and the slot sheet. `null` while the list is fresh.
+ */
+export function staleSlotsMarker(
+  freshness: BridgeSlotFreshness | undefined,
+  t: Messages,
+): { short: string; full: string } | null {
+  const full = staleSlotsText(freshness, t);
+  if (full === null) return null;
+  const since = freshness?.stale_since;
+  return { short: t.slots.stale.marker(since ? formatClock(since) : null), full };
+}
+
 /** A 503 of an assignment while the bridge waits for the slot values after a connect: a passing hint, no error. */
 export function isSlotsAwaitedError(error: unknown): boolean {
   return (

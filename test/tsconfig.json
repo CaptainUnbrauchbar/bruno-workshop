@@ -5,6 +5,8 @@
     "lib": ["ESNext"],
     // The tests also load scripts/app-config.ts, which imports with the .ts extension (for Node).
     "allowImportingTsExtensions": true,
+    // A few tests render small components of the client to markup (printer-view-layout.test.ts).
+    "jsx": "react-jsx",
     "types": ["@cloudflare/vitest-plugin/types"]
   },
   "include": ["./**/*.ts", "../src/worker", "../src/shared", "../worker-configuration.d.ts"]

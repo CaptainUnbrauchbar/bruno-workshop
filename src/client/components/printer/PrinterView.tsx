@@ -3,24 +3,20 @@
 // (PrinterControls.tsx; a print paused with a plate warning may be let go on, “Ignore issue”), the camera, the AMS
 // slots as spools, the external spool, the plate, the firmware and the fans. A value the bridge does not know shows
 // as unknown, never as 0. Each slot carries the spool of the app assigned to it (AP-33) and opens the slot sheet
-// (assign, link, remove); slot values that are not the printer's now are greyed, with why and since when. The smart
-// plug (AP-44, PlugCard.tsx) is the last card; while it is off, "Switch on" stands where the camera would be and
-// the job card shows only the last known state. While a job of the queue is at work, its switch "power off after
-// the print" stands with the controls.
+// (assign, link, remove; AmsCard.tsx); slot values that are not the printer's now are greyed, with a marker since
+// when. The smart plug (AP-44, PlugCard.tsx) stands beside the details; while it is off, "Switch on" stands where the
+// camera would be and the job card shows only the last known state. While a job of the queue is at work, its switch
+// "power off after the print" stands with the controls.
 
-import { AlertTriangle, DoorClosed, DoorOpen, History, LoaderCircle, Usb } from 'lucide-react';
+import { AlertTriangle, DoorClosed, DoorOpen, LoaderCircle, Usb } from 'lucide-react';
 import { useState, type CSSProperties, type ReactNode } from 'react';
 import type {
-  AmsTray,
-  AmsUnit,
   BridgePlugStatus,
   BridgeSlot,
   BridgeSlotFreshness,
-  ExternalSpool,
   PrinterSnapshot,
   Temperature,
 } from '../../../shared/bridge';
-import { EXTERNAL_SLOT } from '../../../shared/printer';
 import { describeBridgeError, type SlotAddress } from '../../api/bridge';
 import { useBridgeActiveJob, useBridgePrinterActions } from '../../api/bridgeQueries';
 import { useLanguage, useT } from '../../i18n';
@@ -32,7 +28,6 @@ import { formatClock, formatNumber, formatRelative } from '../../lib/format';
 import { describePrintWarning, type PrintWarning } from '../../lib/plateDetection';
 import {
   fanRows,
-  filamentView,
   finishTime,
   firmwareNote,
   isRunning,
@@ -41,26 +36,24 @@ import {
   PLATE_LIGHT,
   printerStateText,
   remainingText,
-  slotName,
   STATE_LIGHT,
   temperatureText,
-  unitClimate,
   unitName,
   type Tone,
 } from '../../lib/printer';
 import { lastKnownText, printerPoweredOff } from '../../lib/plug';
 import { powerOffAfterOffered } from '../../lib/powerOffAfter';
-import { findSlot, slotLabel, slotsAvailable, staleSlotsText } from '../../lib/slots';
+import { slotsAvailable, staleSlotsMarker } from '../../lib/slots';
 import { toast } from '../../lib/toast';
 import { ConfirmDialog } from '../ConfirmDialog';
+import { AmsCard, type SlotLink } from './AmsCard';
+import { JobStateLine } from './JobStateLine';
 import { MachineLight } from './MachineLight';
 import { PlugCard, PrinterOffPanel } from './PlugCard';
 import { PrinterCamera } from './PrinterCamera';
 import { PrinterControls } from './PrinterControls';
 import { JobPowerOffAfterSwitch, PowerOffAfterNote, PowerOffAfterToggle } from './PowerOffAfterSwitch';
 import { SlotSheet } from './SlotSheet';
-import { SlotSpoolLine } from './SlotSpoolLine';
-import { SpoolSwatch } from './SpoolSwatch';
 
 /** The spools in the slots (`GET /api/slots`); the slot sheet changes them with the view's `BridgeAccess`. */
 export interface SlotControl {
@@ -68,14 +61,6 @@ export interface SlotControl {
   error: unknown;
   /** Whether the slot values are the printer's now (a newer bridge says so). */
   freshness?: BridgeSlotFreshness;
-}
-
-/** What a tile needs of the slot list: its slot (when the bridge lists it) and the opener of the sheet. */
-interface SlotLink {
-  slots: BridgeSlot[] | undefined;
-  onOpen: (slot: SlotAddress) => void;
-  /** The slot values are not the printer's now: the tiles are greyed (the line says why and since when). */
-  stale: boolean;
 }
 
 /** The fill of the progress bar in the tone of the printer's state: mark while it runs, warn paused, ok done, bad
@@ -258,21 +243,13 @@ function JobCard({
 
   return (
     <section className="card flex flex-col gap-5 p-4 lg:p-6" aria-labelledby="printer-job">
-      {/* One line whatever the stage (a long one is cut with an ellipsis, its full words in the title): the stages
-          change often while preparing, and a wrapping header moves everything below it. */}
-      <div className="flex items-center justify-between gap-3">
-        <MachineLight light={STATE_LIGHT[state]} className="min-w-0">
-          <span className="truncate" title={stateText}>
-            {stateText}
-          </span>
-        </MachineLight>
-        {since && <span className="figure muted shrink-0 text-xs">{since}</span>}
-      </div>
+      <JobStateLine light={STATE_LIGHT[state]} text={stateText} since={since} />
 
       {warning && <PrintWarningNotice warning={warning} settings={settings} revision={revision} />}
 
-      {/* One status block with all controls: on the desktop the job left, temperatures and controls right. */}
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:gap-8">
+      {/* One status block with all controls in one column (the card stands beside the camera on the desktop): the
+          job, the temperatures, the controls. */}
+      <div className="grid grid-cols-1 gap-5 lg:gap-6">
         <div className="flex min-w-0 flex-col gap-5">
           {job ? (
             <>
@@ -392,154 +369,6 @@ function JobCard({
   );
 }
 
-function TrayTile({ unitId, tray, link }: { unitId: number; tray: AmsTray; link: SlotLink | null }) {
-  const t = useT();
-  const lang = useLanguage();
-  const view = filamentView(tray, t, lang);
-  const facts = [view.material, view.kind === 'filament' ? view.color : null].filter(Boolean).join(' · ');
-  const address = { ams_id: unitId, tray_id: tray.slot };
-  const slot = link ? findSlot(link.slots, address) : undefined;
-  return (
-    <li
-      className={cn(
-        'flex min-w-0 flex-col gap-2 rounded-field p-3',
-        view.active
-          ? 'border-[1.5px] border-mark bg-accent-soft'
-          : view.kind === 'empty'
-            ? 'border border-dashed border-line-strong'
-            : 'border border-line bg-surface',
-      )}
-    >
-      <div className="flex min-w-0 items-center gap-3">
-        <SpoolSwatch
-          color={view.color}
-          empty={view.kind !== 'filament'}
-          label={view.colorText}
-          className="size-10 lg:size-11"
-        />
-        <span className="flex min-w-0 flex-col gap-0.5">
-          <span className={cn('lbl font-mono', view.active && 'text-accent-ink')}>
-            {view.active
-              ? `${slotName(unitId, tray.slot)} · ${t.printer.active}`
-              : slotName(unitId, tray.slot)}
-          </span>
-          <span className="truncate font-semibold">{view.title}</span>
-          {facts && <span className="figure muted truncate text-xs">{facts}</span>}
-          {view.remain && (
-            <span
-              className={cn(
-                'text-xs',
-                // A figure in the monospaced face; "remaining unknown" as quiet text.
-                tray.remain_percent === null ? 'muted' : 'figure',
-                view.low && 'font-medium text-bad',
-                !view.low && 'muted',
-              )}
-            >
-              {view.remain}
-            </span>
-          )}
-        </span>
-      </div>
-      {/* An empty slot without a spool has nothing to show or do. */}
-      {slot && link && (slot.present !== false || slot.assignment) && (
-        <SlotSpoolLine slot={slot} label={slotLabel(address, t)} onOpen={() => link.onOpen(address)} />
-      )}
-    </li>
-  );
-}
-
-function ExternalSpoolRow({ spool, link }: { spool: ExternalSpool | null; link: SlotLink | null }) {
-  const t = useT();
-  const lang = useLanguage();
-  const view = spool ? filamentView(spool, t, lang) : null;
-  const slot = link ? findSlot(link.slots, EXTERNAL_SLOT) : undefined;
-  return (
-    <div className={cn('flex flex-col gap-2 border-t border-line pt-3', link?.stale && 'opacity-60')}>
-      <div className="flex items-center gap-2.5 text-sm">
-        <SpoolSwatch
-          color={view?.color ?? null}
-          empty={view?.kind !== 'filament'}
-          label={view?.colorText ?? t.printer.externalNotReported}
-          className="size-6"
-        />
-        <span className={cn('lbl', view?.active && 'text-accent-ink')}>
-          {view?.active ? `${t.printer.external} · ${t.printer.active}` : t.printer.external}
-        </span>
-        {view === null ? (
-          <span className="muted">{t.printer.externalNotReported}</span>
-        ) : view.kind === 'filament' ? (
-          <span className="min-w-0 truncate">
-            <span className="font-medium">{view.title}</span>
-            {view.remain && (
-              <span className={cn('figure text-xs', view.low ? 'text-bad' : 'muted')}> · {view.remain}</span>
-            )}
-          </span>
-        ) : (
-          <span className="muted">{view.kind === 'empty' ? t.printer.noSpool : t.printer.slotUnknown}</span>
-        )}
-      </div>
-      {slot && link && (
-        <SlotSpoolLine
-          slot={slot}
-          label={t.printer.external}
-          onOpen={() => link.onOpen(EXTERNAL_SLOT)}
-          className="pl-[34px]"
-        />
-      )}
-    </div>
-  );
-}
-
-function AmsCard({
-  unit,
-  unitCount,
-  externalSpool,
-  link,
-  slotsError,
-  stale,
-}: {
-  unit: AmsUnit | null;
-  unitCount: number;
-  /** Shown at the foot of the last card. */
-  externalSpool?: ExternalSpool | null;
-  link: SlotLink | null;
-  /** The slot list could not be fetched (shown on the last card, beside the external spool). */
-  slotsError?: string | null;
-  /** Why the slot values are not the printer's now, and since when (shown on the first card). */
-  stale?: string | null;
-}) {
-  const t = useT();
-  const lang = useLanguage();
-  const headingId = `printer-ams-${unit?.id ?? 'none'}`;
-  return (
-    <section className="card flex flex-col gap-4 p-4 lg:p-5" aria-labelledby={headingId}>
-      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-        <h2 id={headingId} className="text-[15px] font-semibold">
-          {unit ? unitName(unit, unitCount, t) : t.printer.ams}
-        </h2>
-        {unit && <span className="lbl figure">{unitClimate(unit, t, lang)}</span>}
-      </div>
-      {stale && (
-        <p role="status" className="muted m-0 flex items-start gap-2 text-xs">
-          <History className="mt-px size-3.5 shrink-0" aria-hidden />
-          {stale}
-        </p>
-      )}
-      {unit ? (
-        <ul className={cn('m-0 grid list-none grid-cols-2 gap-2.5 p-0', link?.stale && 'opacity-60')}>
-          {unit.trays.map((tray) => (
-            <TrayTile key={tray.slot} unitId={unit.id} tray={tray} link={link} />
-          ))}
-        </ul>
-      ) : (
-        <p className="muted text-sm">{t.printer.noAms}</p>
-      )}
-      {externalSpool !== undefined && <ExternalSpoolRow spool={externalSpool} link={link} />}
-      {slotsError && <p className="muted text-xs">{slotsError}</p>}
-    </section>
-  );
-}
-
 function DetailRow({ label, children }: { label: string; children: ReactNode }) {
   return (
     <>
@@ -555,7 +384,7 @@ function DetailsCard({ snapshot }: { snapshot: PrinterSnapshot }) {
   const { plate, connection, firmware, ams } = snapshot;
   const firmwareCheck = firmwareNote(firmware.check, t, lang);
   return (
-    <section className="card flex flex-col gap-4 p-4 lg:p-5" aria-labelledby="printer-details">
+    <section className="card flex min-w-0 flex-col gap-4 p-4 lg:p-5" aria-labelledby="printer-details">
       <h2 id="printer-details" className="text-[15px] font-semibold">
         {t.printer.details}
       </h2>
@@ -566,7 +395,13 @@ function DetailsCard({ snapshot }: { snapshot: PrinterSnapshot }) {
         </div>
         <p className="muted text-sm">{t.printer.plateHint[plate.state]}</p>
       </div>
-      <dl className="m-0 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2.5">
+      <dl
+        className={cn(
+          'm-0 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2.5',
+          // Two columns of label and value once the card is wide enough (beside the plug from 1536 px).
+          '2xl:grid-cols-[auto_minmax(0,1fr)_auto_minmax(0,1fr)] 2xl:gap-x-6',
+        )}
+      >
         <DetailRow label={t.printer.plateType}>
           {plate.type ? (
             plateTypeLabel(plate.type, t)
@@ -609,9 +444,10 @@ function DetailsCard({ snapshot }: { snapshot: PrinterSnapshot }) {
 }
 
 /**
- * The whole snapshot, in the owner's order (2026-12-18) on both layouts: the camera on top (centred, at most 960 px
- * on the desktop; a compact box without one), one status block with all controls, the AMS and the details (two
- * columns on the desktop), and last the smart plug.
+ * The whole snapshot (variant C of the overhaul, owner 2026-12-19), in the same order on both layouts: the camera
+ * (a compact box without one; the printer-off state with the plug off) and the job card with all controls – side by
+ * side in one row of one height from 1280 px –, then the AMS across the width, then the plate and printer details
+ * and the smart plug (side by side from 1280 px; a plug state that comes after the snapshot moves nothing above it).
  */
 export function PrinterView({
   snapshot,
@@ -634,8 +470,8 @@ export function PrinterView({
   const [openSlot, setOpenSlot] = useState<SlotAddress | null>(null);
   // A bridge without the slot API (404) shows the tiles as before; another failure keeps the last list and says so.
   const available = slotControl !== undefined && slotsAvailable(slotControl.error);
-  // The slot values are the last ones known, not the printer's now: greyed, with why and since when.
-  const stale = available ? staleSlotsText(slotControl.freshness, t) : null;
+  // The slot values are the last ones known, not the printer's now: greyed, with a marker since when.
+  const stale = available ? staleSlotsMarker(slotControl.freshness, t) : null;
   const link: SlotLink | null =
     available && slotControl.slots
       ? { slots: slotControl.slots, onOpen: setOpenSlot, stale: stale !== null }
@@ -644,58 +480,59 @@ export function PrinterView({
     available && slotControl.error
       ? t.slots.unavailable(describeBridgeError(slotControl.error, t, window.location.origin).title)
       : null;
+  const showPlug = plug?.configured === true;
   return (
     <div className="flex flex-col gap-4 lg:gap-6">
-      {/* The camera on top (centred on the desktop; a compact box without one). With the plug off the printer-off
-          state takes its place, with the hold to switch on. */}
-      {poweredOff && plug ? (
-        <PrinterOffPanel plug={plug} settings={settings} revision={revision} />
-      ) : (
-        <PrinterCamera settings={settings} revision={revision} />
-      )}
-      <JobCard
-        snapshot={snapshot}
-        settings={settings}
-        revision={revision}
-        poweredOff={poweredOff}
-        plugConfigured={plugConfigured}
-      />
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:items-start lg:gap-6">
-        <div className="flex min-w-0 flex-col gap-4 lg:gap-6">
-          {units.length === 0 ? (
-            <AmsCard
-              unit={null}
-              unitCount={0}
-              externalSpool={snapshot.external_spool}
-              link={link}
-              slotsError={slotsError}
-              stale={stale}
-            />
-          ) : (
-            units.map((unit, index) => (
-              <AmsCard
-                key={unit.id}
-                unit={unit}
-                unitCount={units.length}
-                externalSpool={index === units.length - 1 ? snapshot.external_spool : undefined}
-                link={link}
-                slotsError={index === units.length - 1 ? slotsError : null}
-                stale={index === 0 ? stale : null}
-              />
-            ))
-          )}
-        </div>
-        <div className="min-w-0">
-          <DetailsCard snapshot={snapshot} />
-        </div>
+      <div className="grid grid-cols-1 gap-4 lg:gap-6 xl:grid-cols-[minmax(0,4fr)_minmax(0,3fr)]">
+        {poweredOff && plug ? (
+          <PrinterOffPanel plug={plug} settings={settings} revision={revision} />
+        ) : (
+          <PrinterCamera settings={settings} revision={revision} />
+        )}
+        <JobCard
+          snapshot={snapshot}
+          settings={settings}
+          revision={revision}
+          poweredOff={poweredOff}
+          plugConfigured={plugConfigured}
+        />
       </div>
-      {/* Last: a plug state that comes after the snapshot moves nothing. */}
-      {plug?.configured && <PlugCard plug={plug} settings={settings} revision={revision} />}
+      {units.length === 0 ? (
+        <AmsCard
+          unit={null}
+          unitCount={0}
+          externalSpool={snapshot.external_spool}
+          link={link}
+          slotsError={slotsError}
+          stale={stale}
+        />
+      ) : (
+        units.map((unit, index) => (
+          <AmsCard
+            key={unit.id}
+            unit={unit}
+            unitCount={units.length}
+            externalSpool={index === units.length - 1 ? snapshot.external_spool : undefined}
+            link={link}
+            slotsError={index === units.length - 1 ? slotsError : null}
+            stale={index === 0 ? stale : null}
+          />
+        ))
+      )}
+      <div
+        className={cn(
+          'grid grid-cols-1 gap-4 lg:gap-6',
+          showPlug && 'xl:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]',
+        )}
+      >
+        <DetailsCard snapshot={snapshot} />
+        {showPlug && <PlugCard plug={plug} settings={settings} revision={revision} />}
+      </div>
       {slotControl && (
         <SlotSheet
           address={openSlot}
           slots={slotControl.slots}
-          stale={stale}
+          stale={stale?.full ?? null}
           snapshot={snapshot}
           settings={settings}
           revision={revision}
