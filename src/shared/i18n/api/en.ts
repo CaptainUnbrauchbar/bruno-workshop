@@ -236,6 +236,9 @@ export const en = {
       `${key === 'nfc_uid' ? `The NFC tag ${value}` : `The Bambu spool ID ${value}`} already belongs to ` +
       `“${name}” (#${id}).`,
     spoolIdTakenShort: (name: string, id: number) => `Already belongs to “${name}” (#${id})`,
+    spoolChanged: (key: string) =>
+      `“${key}” of this spool is no longer what you read: someone else changed it in the meantime. Nothing was written.`,
+    spoolChangedShort: 'Changed in the meantime',
     spoolIdTwiceInFile: (key: string, value: string, first: number, second: number) =>
       `${key === 'nfc_uid' ? `The NFC tag ${value}` : `The Bambu spool ID ${value}`} belongs to item #${first} ` +
       `and to item #${second} in the file; it may belong to one item only.`,

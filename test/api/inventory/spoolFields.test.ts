@@ -342,6 +342,114 @@ describe('PATCH /api/admin/inventory/items/:id/spool-fields', () => {
   });
 });
 
+describe('PATCH …/spool-fields with a precondition (if_current)', () => {
+  const UID2 = '04B1B2C3D4E5F6';
+  const setSpool = (id: number, body: unknown, headers?: Record<string, string>) =>
+    api(`${ITEMS}/${id}/spool-fields`, { method: 'PATCH', body, headers });
+  const stored = async (id: number) => (await json<Item>(await api(`${ITEMS}/${id}`))).attributes;
+
+  it('without it the write is unconditional, as before (the value it replaces does not matter)', async () => {
+    const item = await createFilament({ material: 'PLA', nfc_uid: UID });
+    const res = await setSpool(item.id, { nfc_uid: UID2 });
+    expect(res.status).toBe(200);
+    expect((await json<Item>(res)).attributes).toMatchObject({ nfc_uid: UID2 });
+  });
+
+  it('null means only if empty: writes on an empty field, refuses on a filled one with the stored value', async () => {
+    const empty = await createFilament({ material: 'PLA' }, 'Empty');
+    const ok = await setSpool(empty.id, { nfc_uid: UID, if_current: { nfc_uid: null } });
+    expect(ok.status).toBe(200);
+    expect((await json<Item>(ok)).attributes).toMatchObject({ nfc_uid: UID });
+
+    // The same condition again: the field is no longer empty.
+    const refused = await setSpool(empty.id, { nfc_uid: UID2, if_current: { nfc_uid: null } });
+    expect(refused.status).toBe(409);
+    expect((await json<ErrorResponse>(refused)).error).toMatchObject({
+      code: 'precondition_failed',
+      current: { nfc_uid: UID },
+      details: [{ path: 'if_current.nfc_uid' }],
+    });
+    expect(await stored(empty.id)).toMatchObject({ nfc_uid: UID });
+  });
+
+  it('a value matches in its stored form (case and separators of a UID do not matter); a different one refuses', async () => {
+    const item = await createFilament({ material: 'PLA', nfc_uid: UID, tray_info_idx: 'GFA00' });
+    const ok = await setSpool(item.id, { nfc_uid: UID2, if_current: { nfc_uid: '04:a1:b2:c3:d4:e5:f6' } });
+    expect(ok.status).toBe(200);
+    const stale = await setSpool(item.id, { nfc_uid: '04C1B2C3D4E5F6', if_current: { nfc_uid: UID } });
+    expect(stale.status).toBe(409);
+    expect((await json<ErrorResponse>(stale)).error.current).toEqual({ nfc_uid: UID2 });
+    // "" counts as empty; every field named must match, and only the ones that do not are reported.
+    const two = await setSpool(item.id, {
+      tray_info_idx: 'GFB00',
+      if_current: { nfc_uid: UID2, tray_info_idx: '' },
+    });
+    expect(two.status).toBe(409);
+    expect((await json<ErrorResponse>(two)).error.current).toEqual({ tray_info_idx: 'GFA00' });
+    expect(await stored(item.id)).toMatchObject({ nfc_uid: UID2, tray_info_idx: 'GFA00' });
+  });
+
+  it('a field to remove can be conditional too', async () => {
+    const item = await createFilament({ material: 'PLA', nfc_uid: UID });
+    expect((await setSpool(item.id, { nfc_uid: null, if_current: { nfc_uid: UID2 } })).status).toBe(409);
+    expect((await setSpool(item.id, { nfc_uid: null, if_current: { nfc_uid: UID } })).status).toBe(200);
+    expect(await stored(item.id)).not.toHaveProperty('nfc_uid');
+  });
+
+  it('answers in the language of the request', async () => {
+    const item = await createFilament({ material: 'PLA', nfc_uid: UID });
+    const res = await setSpool(
+      item.id,
+      { nfc_uid: UID2, if_current: { nfc_uid: null } },
+      { 'Accept-Language': 'de' },
+    );
+    expect(res.status).toBe(409);
+    expect((await json<ErrorResponse>(res)).error.message).toContain('zwischenzeitlich geändert');
+  });
+
+  it('the precondition is checked before uniqueness; a failed one writes nothing and a 404 stays a 404', async () => {
+    await createFilament({ material: 'PLA', nfc_uid: UID }, 'Holder');
+    const item = await createFilament({ material: 'PLA', nfc_uid: UID2 }, 'Item');
+    const res = await setSpool(item.id, { nfc_uid: UID, if_current: { nfc_uid: null } });
+    expect((await json<ErrorResponse>(res)).error.code).toBe('precondition_failed');
+    expect(await stored(item.id)).toMatchObject({ nfc_uid: UID2 });
+    expect((await setSpool(99999, { nfc_uid: UID, if_current: { nfc_uid: null } })).status).toBe(404);
+  });
+
+  it('two writers that read the same empty spool: one 200, one 409, the first value stays (every time)', async () => {
+    for (let run = 0; run < 20; run++) {
+      const item = await createFilament({ material: 'PLA' }, `Spool ${run}`);
+      const uids = [
+        `04A1B2C3D4E5${String(run).padStart(2, '0')}`,
+        `04F1B2C3D4E5${String(run).padStart(2, '0')}`,
+      ];
+      const results = await Promise.all(
+        uids.map((uid) => setSpool(item.id, { nfc_uid: uid, if_current: { nfc_uid: null } })),
+      );
+      const statuses = results.map((r) => r.status).sort();
+      expect(statuses, `run ${run}`).toEqual([200, 409]);
+      const winner = uids[results.findIndex((r) => r.status === 200)];
+      const loser = results.find((r) => r.status === 409);
+      const body = await json<ErrorResponse>(loser as Response);
+      expect(body.error, `run ${run}`).toMatchObject({
+        code: 'precondition_failed',
+        current: { nfc_uid: winner },
+      });
+      expect(await stored(item.id), `run ${run}`).toMatchObject({ nfc_uid: winner });
+    }
+  });
+
+  it('two writers that read the same tag to replace: one wins', async () => {
+    const item = await createFilament({ material: 'PLA', nfc_uid: UID });
+    const results = await Promise.all(
+      ['04C1B2C3D4E5F6', '04D1B2C3D4E5F6'].map((uid) =>
+        setSpool(item.id, { nfc_uid: uid, if_current: { nfc_uid: UID } }),
+      ),
+    );
+    expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
+  });
+});
+
 describe('GET /api/admin/inventory/items/lookup', () => {
   it('finds the item by NFC UID or Bambu spool ID, normalising the input', async () => {
     const item = await createFilament({ material: 'PETG', nfc_uid: UID, bambu_tray_uuid: TRAY });

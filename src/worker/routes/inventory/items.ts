@@ -8,7 +8,7 @@ import {
   ItemListSchema,
   ItemPatchSchema,
   ItemSchema,
-  SpoolFieldsPatchSchema,
+  SpoolFieldsWriteSchema,
   SpoolLookupQuerySchema,
   WeighSchema,
 } from '../../../shared/inventory/schemas';
@@ -175,8 +175,10 @@ app.openapi(
       'For the bridge at the printer when it links a tag or a Bambu spool: changes only the spool fields sent ' +
       '(`nfc_uid`, `bambu_tray_uuid`, `tray_info_idx`) and no other attribute, in one statement, so an edit, ' +
       'adjust or weigh at the same moment keeps its values. `null` or an empty text removes a field. Values are ' +
-      'normalised, filament only (400) and unique (409 names the item that holds the value), as on a PATCH of the item.',
-    request: { params: IdParamSchema, body: jsonBody(SpoolFieldsPatchSchema) },
+      'normalised, filament only (400) and unique (409 names the item that holds the value), as on a PATCH of the item. ' +
+      'Optional `if_current` (the values the caller read, `null` = empty): the write happens only if those fields still ' +
+      'have them, otherwise 409 `precondition_failed` with the stored values in `error.current`.',
+    request: { params: IdParamSchema, body: jsonBody(SpoolFieldsWriteSchema) },
     responses: {
       200: jsonContent(ItemSchema, 'The item with its new spool fields'),
       400: errorResponses[400],
@@ -186,7 +188,8 @@ app.openapi(
     },
   }),
   async (c) => {
-    const item = await setSpoolFields(c.env.DB, c.req.valid('param').id, c.req.valid('json'));
+    const { if_current, ...fields } = c.req.valid('json');
+    const item = await setSpoolFields(c.env.DB, c.req.valid('param').id, fields, if_current);
     return c.json(item, 200);
   },
 );
