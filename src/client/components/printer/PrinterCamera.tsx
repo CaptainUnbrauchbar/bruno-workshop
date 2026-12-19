@@ -32,8 +32,9 @@ import {
 
 const INITIAL: CameraState = { phase: 'checking', retryAt: null };
 
-/** The camera's place on the desktop: on top, centred, at most 960 px wide (16:9). */
-export const CAMERA_PLACE = 'lg:mx-auto lg:w-full lg:max-w-[960px]';
+/** The camera's place on the desktop: it fills its cell beside the job card (the row's height, the frame 16:9 in
+ * it). */
+export const CAMERA_PLACE = 'lg:h-full';
 /** The camera's place when the bridge has no camera: a compact box of one height whatever it holds (the printer-off
  * state uses the same box). */
 export const COMPACT_PLACE = 'min-h-40 lg:min-h-30';
@@ -262,13 +263,14 @@ export function PrinterCamera({ settings, revision, variant = 'view' }: PrinterC
   return (
     <div className={CAMERA_PLACE}>
       <section
-        className="-mx-4 lg:mx-0 lg:flex lg:flex-col lg:gap-3 lg:rounded-card lg:bg-surface lg:p-4 lg:inset-ring lg:inset-ring-line"
+        className="-mx-4 lg:mx-0 lg:flex lg:h-full lg:flex-col lg:gap-3 lg:rounded-card lg:bg-surface lg:p-4 lg:inset-ring lg:inset-ring-line"
         aria-labelledby={headingId}
       >
         <h2 id={headingId} className="section-title sr-only lg:not-sr-only">
           {t.printer.camera}
         </h2>
-        {frame}
+        {/* A job card taller than the frame: the frame in the middle of the room left. */}
+        <div className="lg:flex lg:flex-1 lg:items-center">{frame}</div>
       </section>
     </div>
   );

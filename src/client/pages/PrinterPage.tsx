@@ -3,7 +3,16 @@
 // answering (each with what to check), the printer unreachable from the bridge (the last values stay, marked), values
 // of a simulation or a replay (marked), and the printer itself (with “Ignore issue” on a plate warning pause).
 
-import { KeyRound, LoaderCircle, PlugZap, RefreshCw, ServerOff, Settings } from 'lucide-react';
+import {
+  Gauge,
+  KeyRound,
+  ListOrdered,
+  LoaderCircle,
+  PlugZap,
+  RefreshCw,
+  ServerOff,
+  Settings,
+} from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import type { PrinterSnapshot } from '../../shared/bridge';
@@ -160,20 +169,22 @@ export function PrinterPage() {
   } else if (snapshot) {
     const away = !snapshot.connection.reachable;
     const plateAttention = snapshot.plate.state !== 'clear';
+    const tabs = [
+      ['status', t.printer.tabs.status],
+      ['queue', t.printer.tabs.queue],
+    ] as const;
     body = (
       <div className="flex flex-col gap-4 lg:gap-6">
+        {/* A large segmented control (owner, 2026-12-19): the whole width on the phone, 30 rem on the desktop; 48 px
+            segments, 15 px text and an icon each from 640 px (the phone keeps the room for the plate's dot). */}
         <div
           role="tablist"
           aria-label={t.printer.title}
-          className="seg grid w-full max-w-sm grid-cols-2 gap-0.5 p-[3px]"
+          className="seg grid w-full grid-cols-2 gap-1 p-1 lg:max-w-[30rem]"
         >
-          {(
-            [
-              ['status', t.printer.tabs.status],
-              ['queue', t.printer.tabs.queue],
-            ] as const
-          ).map(([value, label]) => {
+          {tabs.map(([value, label]) => {
             const selected = tab === value;
+            const Icon = value === 'status' ? Gauge : ListOrdered;
             return (
               <button
                 key={value}
@@ -181,14 +192,14 @@ export function PrinterPage() {
                 role="tab"
                 id={`printer-tab-${value}`}
                 aria-selected={selected}
-                // Only the selected tab's panel is rendered.
                 aria-controls={selected ? `printer-panel-${value}` : undefined}
                 className={cn(
-                  'btn btn-sm min-h-11',
+                  'btn min-h-12 gap-2 px-2 text-sm sm:text-[15px]',
                   selected ? 'seg-item-active' : 'seg-item hover:bg-surface/60',
                 )}
                 onClick={() => selectTab(value)}
               >
+                <Icon className="hidden size-[18px] sm:block" aria-hidden />
                 <span>{label}</span>
                 {value === 'queue' && plateAttention && (
                   <span

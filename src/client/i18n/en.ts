@@ -897,6 +897,7 @@ const slots = {
       time
         ? `${reason} – the slots as of ${time}. Assigning waits until they are current.`
         : `${reason}. Assigning waits until the slots are current.`,
+    marker: (time: string | null) => (time ? `as of ${time}` : 'not current'),
   },
 };
 

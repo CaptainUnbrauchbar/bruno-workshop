@@ -881,6 +881,7 @@ const slots = {
       time
         ? `${reason} – die Slots mit Stand ${time}. Zuordnen geht erst wieder, wenn sie aktuell sind.`
         : `${reason}. Zuordnen geht erst wieder, wenn die Slots aktuell sind.`,
+    marker: (time: string | null) => (time ? `Stand ${time}` : 'nicht aktuell'),
   },
 } satisfies UiMessages['slots'];
 

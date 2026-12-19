@@ -150,7 +150,7 @@ export function PlugCard({ plug, settings, revision }: { plug: BridgePlugStatus 
   const access = { settings, revision };
 
   return (
-    <section className="card flex flex-col gap-4 p-4 lg:p-5" aria-labelledby="printer-plug">
+    <section className="card flex min-w-0 flex-col gap-4 p-4 lg:p-5" aria-labelledby="printer-plug">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 id="printer-plug" className="text-[15px] font-semibold">
           {p.title}
@@ -174,8 +174,9 @@ export function PlugCard({ plug, settings, revision }: { plug: BridgePlugStatus 
         </p>
       )}
 
-      {/* The phone: values, then the switch below a line. The desktop: values left, the switch right. */}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:items-end lg:gap-6">
+      {/* Values, then the switch below a line with what to know right under it (owner, 2026-12-19); on the desktop
+          the switch at the card's foot, level with the details beside it. */}
+      <div className="grid flex-1 grid-cols-1 content-between gap-4">
         <div className="flex flex-col gap-3">
           <div className="grid grid-cols-2 gap-2 lg:gap-3">
             <PlugTile label={p.power} value={view.power} quiet={view.staleText !== null || offline} />
@@ -199,14 +200,14 @@ export function PlugCard({ plug, settings, revision }: { plug: BridgePlugStatus 
           )}
         </div>
 
-        <div className="flex flex-col gap-2 border-t border-line pt-4 lg:items-end lg:border-t-0 lg:pt-0">
-          <div className="flex w-full flex-wrap gap-2 lg:justify-end">
+        <div className="flex flex-col gap-2 border-t border-line pt-4">
+          <div className="flex w-full flex-wrap gap-2">
             {actions.on.visible && (
               <PlugSwitch
                 access={access}
                 state="on"
                 enabled={actions.on.enabled}
-                className="flex-1 lg:flex-none"
+                className="flex-1"
                 describedBy={actions.on.reason ? reasonId : undefined}
               />
             )}
@@ -216,7 +217,7 @@ export function PlugCard({ plug, settings, revision }: { plug: BridgePlugStatus 
                 state="off"
                 enabled={actions.off.enabled}
                 emergency={emergency}
-                className="flex-1 lg:flex-none"
+                className="flex-1"
                 describedBy={
                   [actions.off.reason ? reasonId : null, warnings.length > 0 ? warningsId : null]
                     .filter(Boolean)
@@ -227,12 +228,12 @@ export function PlugCard({ plug, settings, revision }: { plug: BridgePlugStatus 
             )}
           </div>
           {hint && (
-            <p id={hintId} className="muted m-0 text-xs lg:text-right">
+            <p id={hintId} className="muted m-0 text-xs">
               {hint}
             </p>
           )}
           {warnings.length > 0 && (
-            <ul id={warningsId} className="m-0 flex list-none flex-col gap-0.5 p-0 text-xs lg:text-right">
+            <ul id={warningsId} className="m-0 flex list-none flex-col gap-0.5 p-0 text-xs lg:text-[13px]">
               {warnings.map((text, index) => (
                 <li key={text} className={cn(index === 0 && emergency ? 'font-medium text-bad' : 'muted')}>
                   {text}
@@ -300,22 +301,24 @@ export function PrinterOffPanel({ plug, settings, revision }: { plug: BridgePlug
   return (
     <div className={CAMERA_PLACE}>
       <section
-        className="-mx-4 lg:mx-0 lg:flex lg:flex-col lg:gap-3 lg:rounded-card lg:bg-surface lg:p-4 lg:inset-ring lg:inset-ring-line"
+        className="-mx-4 lg:mx-0 lg:flex lg:h-full lg:flex-col lg:gap-3 lg:rounded-card lg:bg-surface lg:p-4 lg:inset-ring lg:inset-ring-line"
         aria-labelledby={headingId}
       >
         <h2 className="section-title sr-only lg:not-sr-only">{t.printer.camera}</h2>
-        <div className="camera-frame relative flex aspect-video w-full flex-col items-center justify-center gap-1 overflow-hidden rounded-none px-6 text-center lg:rounded-card">
-          <Power className="camera-muted mb-1 size-6" aria-hidden />
-          <p id={headingId} className="camera-ink m-0 text-sm font-medium">
-            {p.printerOffTitle}
-          </p>
-          <p className="camera-muted m-0 max-w-sm text-xs">{p.printerOffHint}</p>
-          <div className="mt-2">{switchOn}</div>
-          {actions.on.reason && (
-            <p id={reasonId} className="camera-muted m-0 mt-1 max-w-sm text-xs">
-              {actions.on.reason}
+        <div className="lg:flex lg:flex-1 lg:items-center">
+          <div className="camera-frame relative flex aspect-video w-full flex-col items-center justify-center gap-1 overflow-hidden rounded-none px-6 text-center lg:rounded-card">
+            <Power className="camera-muted mb-1 size-6" aria-hidden />
+            <p id={headingId} className="camera-ink m-0 text-sm font-medium">
+              {p.printerOffTitle}
             </p>
-          )}
+            <p className="camera-muted m-0 max-w-sm text-xs">{p.printerOffHint}</p>
+            <div className="mt-2">{switchOn}</div>
+            {actions.on.reason && (
+              <p id={reasonId} className="camera-muted m-0 mt-1 max-w-sm text-xs">
+                {actions.on.reason}
+              </p>
+            )}
+          </div>
         </div>
       </section>
     </div>
