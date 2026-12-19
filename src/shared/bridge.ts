@@ -17,6 +17,10 @@ import {
   type BridgeKProfileStatus,
   type BridgeSlotSource,
   type BridgeSlotStaleReason,
+  BRIDGE_PLUG_STATES,
+  type BridgePlugOffHold,
+  type BridgePlugOffWarning,
+  type BridgePlugUnavailableReason,
   BRIDGE_PRINT_OUTCOMES,
   FILAMENT_COLOR_HEX,
   type BridgeFailureReason,
@@ -352,12 +356,27 @@ export const BridgeJobSchema = z.object({
   /** Stands for what a release would start (mapping, what the mapped slots hold, warnings). Opaque: the app sends it
    * back as shown with a release, never builds it. Absent on older bridges: a release then has no body. */
   preflight_fingerprint: z.string().optional(),
+  /** Power off after the print (AP-44): when the job ends `COMPLETED`, the bridge switches the smart plug off once
+   * the nozzle has cooled down. Set with the release or `PUT /api/jobs/{id}/power-off-after` until the job ends.
+   * Absent on older bridges: the app offers no switch. */
+  power_off_after: z.boolean().optional(),
 });
 export type BridgeJob = z.infer<typeof BridgeJobSchema>;
 
-/** `POST /api/jobs/{id}/release` with the job's `preflight_fingerprint` as the person was shown it. */
-export const BridgeReleaseRequestSchema = z.object({ preflight_fingerprint: z.string().min(1).max(400) });
+/**
+ * `POST /api/jobs/{id}/release` with the job's `preflight_fingerprint` as the person was shown it, and the switch
+ * "power off after the print" when the person was shown it (left out: unchanged). The bridge's body is strict:
+ * `power_off_after` goes only to a bridge whose jobs carry it.
+ */
+export const BridgeReleaseRequestSchema = z.object({
+  preflight_fingerprint: z.string().min(1).max(400).optional(),
+  power_off_after: z.boolean().optional(),
+});
 export type BridgeReleaseRequest = z.infer<typeof BridgeReleaseRequestSchema>;
+
+/** `PUT /api/jobs/{id}/power-off-after`: the switch of a job that has not ended, also while it prints. */
+export const BridgeJobPowerOffAfterRequestSchema = z.object({ value: z.boolean() });
+export type BridgeJobPowerOffAfterRequest = z.infer<typeof BridgeJobPowerOffAfterRequestSchema>;
 
 /**
  * The 409 of a release whose fresh pre-flight no longer stands for what was shown (another mapping, another spool in
@@ -560,3 +579,84 @@ export const BridgeSlotAssignResultSchema = z.object({
   k_profile: BridgeKProfileResultSchema.nullable(),
 });
 export type BridgeSlotAssignResult = z.infer<typeof BridgeSlotAssignResultSchema>;
+
+// --- The printer's smart plug (`GET /api/plug`, `POST /api/plug/switch`, the live `plug` message; AP-44) ---
+//
+// A Voltcraft SEM6000 that an MQTT bridge on the server owns (Home Assistant uses the plug too, and it takes one
+// Bluetooth connection at a time): the bruno bridge reads its state and energy over MQTT and switches it. Admin
+// token only. The bridge's contract is its src/shared/plug.ts.
+
+/** What a switch would do now. */
+export const BridgePlugSwitchInfoSchema = z.object({
+  /** `POST /api/plug/switch` with `on` would be taken: set up, the broker connected, the plug reachable. */
+  can_on: z.boolean(),
+  /** With `off`: as `can_on` (warnings do not stop it; `emergency: true` while `off_hold` is `emergency`). */
+  can_off: z.boolean(),
+  /** Why the plug cannot be switched at all now; `null` when it can. */
+  unavailable: openEnum<BridgePlugUnavailableReason>().nullable().optional(),
+  /** `normal`: the off is a hold of 2 s; `emergency`: the printer prints, a hold of 10 s and `emergency: true`.
+   * Absent on an older bridge (normal). */
+  off_hold: openEnum<BridgePlugOffHold>().optional(),
+  /** What to know before the off, most important first (hints, not a refusal). Absent on an older bridge. */
+  off_warnings: z.array(openEnum<BridgePlugOffWarning>()).optional(),
+  /** An older bridge: why it would refuse an off (shown as a warning). */
+  off_refused: openEnum<BridgePlugOffWarning>().nullable().optional(),
+  /** A switch published whose state the plug has not reported yet; `null` when none. */
+  pending: z.enum(BRIDGE_PLUG_STATES).nullable().optional(),
+});
+export type BridgePlugSwitchInfo = z.infer<typeof BridgePlugSwitchInfoSchema>;
+
+/** The automatic off of a cold, idle printer without work. */
+export const BridgePlugAutoOffSchema = z.object({
+  enabled: z.boolean(),
+  minutes: z.number().int().positive().nullable(),
+  /** When the plug goes off if nothing changes; `null` while a condition does not hold or when not set up. */
+  due_at: isoTime.nullable(),
+});
+export type BridgePlugAutoOff = z.infer<typeof BridgePlugAutoOffSchema>;
+
+const plugValue = z.number().min(0).nullable();
+
+/** The plug as the bridge sees it (`GET /api/plug`; the live `plug` message carries the same in `plug`). */
+export const BridgePlugStatusSchema = z.object({
+  /** The bridge has a plug (or the simulated one of `MOCK_HARDWARE`). `false`: the app shows nothing of it. */
+  configured: z.boolean(),
+  simulated: z.boolean().optional(),
+  broker_connected: z.boolean(),
+  /** What the MQTT bridge that owns the plug says of itself; `null` until it said something. */
+  bridge_online: z.boolean().nullable(),
+  /** Whether that MQTT bridge reaches the plug; `null` until it said something. */
+  available: z.boolean().nullable(),
+  /** As the plug last reported; `null` until it reported. */
+  state: z.enum(BRIDGE_PLUG_STATES).nullable(),
+  power_w: plugValue,
+  voltage_v: plugValue,
+  current_a: plugValue,
+  freq_hz: plugValue,
+  /** When the bridge got the state and the four values. */
+  state_at: isoTime.nullable(),
+  /** The state and its values are older than 60 s or were never reported: shown as they were, marked. */
+  state_stale: z.boolean(),
+  /** The plug's own counter of today, in kWh (from midnight). */
+  today_kwh: plugValue,
+  energy_at: isoTime.nullable(),
+  energy_stale: z.boolean(),
+  switch: BridgePlugSwitchInfoSchema,
+  auto_off: BridgePlugAutoOffSchema.optional(),
+});
+export type BridgePlugStatus = z.infer<typeof BridgePlugStatusSchema>;
+
+/** `POST /api/plug/switch` with `{ state }`; `emergency: true` for an off while `off_hold` is `emergency`. */
+export const BridgePlugSwitchRequestSchema = z.object({
+  state: z.enum(BRIDGE_PLUG_STATES),
+  emergency: z.boolean().optional(),
+});
+export type BridgePlugSwitchRequest = z.infer<typeof BridgePlugSwitchRequestSchema>;
+
+/** The answer of a switch: 200 when the plug followed within 5 s, 202 (`followed: false`) when it was published. */
+export const BridgePlugSwitchResultSchema = z.object({
+  requested: z.enum(BRIDGE_PLUG_STATES),
+  followed: z.boolean(),
+  plug: BridgePlugStatusSchema,
+});
+export type BridgePlugSwitchResult = z.infer<typeof BridgePlugSwitchResultSchema>;

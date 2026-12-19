@@ -4,6 +4,7 @@
 
 import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react';
+import { rememberBridgeFlag } from '../lib/bridgeMemory';
 import {
   bridgeSettingsChangedElsewhere,
   bridgeSettingsRevision,
@@ -13,10 +14,26 @@ import {
   subscribeBridgeSettings,
   type BridgeSettings,
 } from '../lib/bridge';
-import type { BridgeQueueOverview, BridgeSlot, BridgeSlotList, PrinterSnapshot } from '../../shared/bridge';
+import type {
+  BridgePlugStatus,
+  BridgePlugSwitchRequest,
+  BridgeQueueOverview,
+  BridgeSlot,
+  BridgeSlotList,
+  PrinterSnapshot,
+} from '../../shared/bridge';
 import type { BridgeJobMove, BridgePrintOutcome, PlateType, SpeedLevel } from '../../shared/printer';
 import { useT } from '../i18n';
-import { bridgeActionErrorMessage, queuePollInterval, releaseRefusal, withJob } from '../lib/bridgeQueue';
+import {
+  bridgeActionErrorMessage,
+  partitionBridgeJobs,
+  queuePollInterval,
+  queuePollStopped,
+  releaseRefusal,
+  withJob,
+} from '../lib/bridgeQueue';
+import { freshPlugForNav, plugPollInterval, printerPoweredOff } from '../lib/plug';
+import { otherJobReleased } from '../lib/powerOffAfter';
 import { startPrinterLive, type LiveState } from '../lib/printerLive';
 import { printerPollInterval, PRINTER_POLL_MS, statusFromPrinter, type PollPolicy } from '../lib/printer';
 import type { PrinterCommand } from '../lib/printerControls';
@@ -39,6 +56,7 @@ export const bridgeKeys = {
   queue: (revision: number) => ['bridge', 'queue', revision] as const,
   slots: (revision: number) => ['bridge', 'slots', revision] as const,
   spools: (revision: number) => ['bridge', 'spools', revision] as const,
+  plug: (revision: number) => ['bridge', 'plug', revision] as const,
 };
 
 /** How often the status light asks the bridge while the app is open. */
@@ -148,6 +166,7 @@ export function useBridgePrinterLive(settings: BridgeSettings | null, revision: 
       fetchTicket: async (signal) => (await bridgeApi.liveTicket(settings, { signal })).ticket,
       onSnapshot: (snapshot) => queryClient.setQueryData(bridgeKeys.printer(revision), snapshot),
       onSlots: (list) => queryClient.setQueryData<BridgeSlotList>(bridgeKeys.slots(revision), list),
+      onPlug: (plug) => queryClient.setQueryData<BridgePlugStatus>(bridgeKeys.plug(revision), plug),
       onState: (state) => {
         setLiveState(state);
         // The socket was the data path: ask once now instead of waiting for the next poll. After a refused token
@@ -211,16 +230,30 @@ export function useBridgePrinter(
 export function usePrinterNav(): {
   status: BridgeStatus;
   snapshot: PrinterSnapshot | undefined;
+  /** The smart plug says the printer has no power (as the printer view last read it: no polling of its own). */
+  poweredOff: boolean;
 } {
   const { settings, revision } = useBridgeSettings();
   const health = useBridgeHealth(settings, revision);
   const printer = useBridgePrinter(settings, revision, PRINTER_NAV_POLL);
+  const queryClient = useQueryClient();
+  // Read from the cache without an observer: the entry does not poll the plug. "Off" counts only while the printer
+  // is out of reach, and only from an answer of the last minute (after leaving the printer view it ages).
+  const plug = useSyncExternalStore(
+    useCallback((listener: () => void) => queryClient.getQueryCache().subscribe(listener), [queryClient]),
+    () => {
+      const query = queryClient.getQueryState<BridgePlugStatus>(bridgeKeys.plug(revision));
+      return freshPlugForNav(query?.data, query?.dataUpdatedAt ?? 0, Date.now());
+    },
+    () => undefined,
+  );
   const configured = settings !== null;
   const status =
     printer.data !== undefined || printer.error
       ? statusFromPrinter(configured, printer.data, printer.error)
       : bridgeStatus(configured, health.data, health.error);
-  return { status, snapshot: printer.data };
+  const poweredOff = printer.data !== undefined && printerPoweredOff(plug, printer.data.connection.reachable);
+  return { status, snapshot: printer.data, poweredOff };
 }
 
 /**
@@ -241,6 +274,37 @@ export function useBridgeQueue(settings: BridgeSettings | null, revision: number
     staleTime: 1_500,
     retry: false,
     networkMode: 'always',
+  });
+}
+
+/** The status tab's poll of the queue for the active job's switch "power off after the print": people change it. */
+export const ACTIVE_JOB_POLL_MS = 30_000;
+
+/**
+ * The bridge's active job for the status tab (its switch "power off after the print", AP-44), and whether another
+ * job is released to follow it (the switch then says the off is skipped): the queue's query,
+ * polled every 30 s only while `enabled` (a plug, a printer at work) and visible – the queue tab polls the same query
+ * faster, and a change made here goes into it at once. Stops for good after an error that a poll does not cure.
+ */
+export function useBridgeActiveJob(settings: BridgeSettings | null, revision: number, enabled: boolean) {
+  const visible = useDocumentVisible();
+  return useQuery({
+    queryKey: bridgeKeys.queue(revision),
+    queryFn: ({ signal }) => {
+      if (!settings) throw new Error('bridge not configured');
+      return bridgeApi.queue(settings, { signal });
+    },
+    enabled: settings !== null && enabled,
+    refetchInterval: (query) =>
+      visible && enabled && !queuePollStopped(query.state.error) ? ACTIVE_JOB_POLL_MS : false,
+    refetchIntervalInBackground: false,
+    staleTime: 1_500,
+    retry: false,
+    networkMode: 'always',
+    select: (overview) => {
+      const { active } = partitionBridgeJobs(overview.jobs);
+      return { job: active, othersReleased: active ? otherJobReleased(overview.jobs, active) : false };
+    },
   });
 }
 
@@ -279,9 +343,17 @@ export function useBridgeQueueActions(settings: BridgeSettings | null, revision:
 
   const releaseJob = useMutation({
     meta: { errorToast: false },
-    // `fingerprint`: the job's `preflight_fingerprint` from the same object the card or the sheet showed.
-    mutationFn: ({ id, fingerprint }: { id: number; fingerprint: string | undefined }) =>
-      bridgeApi.releaseJob(requireSettings(), id, fingerprint),
+    // `fingerprint`: the job's `preflight_fingerprint` from the same object the card or the sheet showed;
+    // `powerOffAfter`: the switch "power off after the print" when the sheet showed it (left out: unchanged).
+    mutationFn: ({
+      id,
+      fingerprint,
+      powerOffAfter,
+    }: {
+      id: number;
+      fingerprint: string | undefined;
+      powerOffAfter?: boolean;
+    }) => bridgeApi.releaseJob(requireSettings(), id, fingerprint, { powerOffAfter }),
     // The bridge refused because its fresh pre-flight changed: show that job at once (new chips, warnings and value),
     // before the queue is fetched again; a poll on its way with the old job is dropped.
     onError: async (error) => {
@@ -601,4 +673,88 @@ export function useBridgeSlotActions(settings: BridgeSettings | null, revision: 
   });
 
   return { assign, release, link };
+}
+
+// --- The printer's smart plug (AP-44) ----------------------------------------------------------------------------
+
+/**
+ * The smart plug (`GET /api/plug`). The live connection writes every `plug` message into this query; without it
+ * the query is polled as often as the plug reports (`plugPollInterval`). An older bridge without the plug API (404)
+ * or a refused token stops the polling; the card then shows nothing.
+ */
+export function useBridgePlug(settings: BridgeSettings | null, revision: number) {
+  const visible = useDocumentVisible();
+  const live = usePrinterLiveState() === 'live';
+  const query = useQuery({
+    queryKey: bridgeKeys.plug(revision),
+    queryFn: ({ signal }) => {
+      if (!settings) throw new Error('bridge not configured');
+      return bridgeApi.plug(settings, { signal });
+    },
+    enabled: settings !== null,
+    refetchInterval: (query) =>
+      plugPollInterval({ visible, live, error: query.state.error, configured: query.state.data?.configured }),
+    refetchIntervalInBackground: false,
+    staleTime: 2_000,
+    retry: false,
+    networkMode: 'always',
+  });
+  // Kept for the next start: the status block reserves the row of "power off after the print" before the plug answers.
+  const configured = query.data?.configured;
+  const url = settings?.url;
+  useEffect(() => {
+    if (url !== undefined && configured !== undefined) rememberBridgeFlag('plug', url, configured);
+  }, [url, configured]);
+  return query;
+}
+
+const PLUG_SWITCH_KEY = ['bridge', 'plug', 'switch'] as const;
+
+/**
+ * Switches the plug (`POST /api/plug/switch`). The answer carries the plug as it is then (written into the query);
+ * the snapshot is fetched again besides, since the printer goes away or comes back with its power. The caller shows
+ * the bridge's message of a refused switch; the app-wide mutation toast stays off. `switching`: a switch is on its
+ * way, also from another component (the card and the printer-off state share it).
+ */
+export function useBridgePlugSwitch(settings: BridgeSettings | null, revision: number) {
+  const queryClient = useQueryClient();
+  const mutation = useMutation({
+    mutationKey: PLUG_SWITCH_KEY,
+    meta: { errorToast: false },
+    mutationFn: (request: BridgePlugSwitchRequest) => {
+      if (!settings) throw new Error('bridge not configured');
+      return bridgeApi.switchPlug(settings, request);
+    },
+    onSuccess: (result) => queryClient.setQueryData<BridgePlugStatus>(bridgeKeys.plug(revision), result.plug),
+    onSettled: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: bridgeKeys.plug(revision) }),
+        queryClient.invalidateQueries({ queryKey: bridgeKeys.printer(revision) }),
+      ]),
+  });
+  const switching = useIsMutating({ mutationKey: PLUG_SWITCH_KEY }) > 0;
+  return { mutation, switching };
+}
+
+/**
+ * The switch "power off after the print" of one bridge job (`PUT /api/jobs/{id}/power-off-after`), also while it
+ * prints. The answer (the job) goes into the queue at once; the queue is fetched again after it, also after a
+ * refusal (409: the job has ended). The caller shows the bridge's message; the app-wide mutation toast stays off.
+ */
+export function useBridgeJobPowerOffAfter(settings: BridgeSettings | null, revision: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    meta: { errorToast: false },
+    mutationFn: ({ id, value }: { id: number; value: boolean }) => {
+      if (!settings) throw new Error('bridge not configured');
+      return bridgeApi.setJobPowerOffAfter(settings, id, value);
+    },
+    onSuccess: async (job) => {
+      await queryClient.cancelQueries({ queryKey: bridgeKeys.queue(revision) });
+      queryClient.setQueryData<BridgeQueueOverview>(bridgeKeys.queue(revision), (old) =>
+        old ? withJob(old, job) : old,
+      );
+    },
+    onSettled: () => queryClient.invalidateQueries({ queryKey: bridgeKeys.queue(revision) }),
+  });
 }

@@ -3,13 +3,17 @@
 // (PrinterControls.tsx; a print paused with a plate warning may be let go on, “Ignore issue”), the camera, the AMS
 // slots as spools, the external spool, the plate, the firmware and the fans. A value the bridge does not know shows
 // as unknown, never as 0. Each slot carries the spool of the app assigned to it (AP-33) and opens the slot sheet
-// (assign, link, remove); slot values that are not the printer's now are greyed, with why and since when.
+// (assign, link, remove); slot values that are not the printer's now are greyed, with why and since when. The smart
+// plug (AP-44, PlugCard.tsx) is the last card; while it is off, "Switch on" stands where the camera would be and
+// the job card shows only the last known state. While a job of the queue is at work, its switch "power off after
+// the print" stands with the controls.
 
 import { AlertTriangle, DoorClosed, DoorOpen, History, LoaderCircle, Usb } from 'lucide-react';
 import { useState, type CSSProperties, type ReactNode } from 'react';
 import type {
   AmsTray,
   AmsUnit,
+  BridgePlugStatus,
   BridgeSlot,
   BridgeSlotFreshness,
   ExternalSpool,
@@ -18,10 +22,11 @@ import type {
 } from '../../../shared/bridge';
 import { EXTERNAL_SLOT } from '../../../shared/printer';
 import { describeBridgeError, type SlotAddress } from '../../api/bridge';
-import { useBridgePrinterActions } from '../../api/bridgeQueries';
+import { useBridgeActiveJob, useBridgePrinterActions } from '../../api/bridgeQueries';
 import { useLanguage, useT } from '../../i18n';
 import type { BridgeSettings } from '../../lib/bridge';
-import { bridgeActionErrorMessage, plateTypeLabel } from '../../lib/bridgeQueue';
+import { rememberedBridgeFlag } from '../../lib/bridgeMemory';
+import { bridgeActionErrorMessage, plateTypeLabel, queuePollStopped } from '../../lib/bridgeQueue';
 import { cn } from '../../lib/cn';
 import { formatClock, formatNumber, formatRelative } from '../../lib/format';
 import { describePrintWarning, type PrintWarning } from '../../lib/plateDetection';
@@ -43,12 +48,16 @@ import {
   unitName,
   type Tone,
 } from '../../lib/printer';
+import { lastKnownText, printerPoweredOff } from '../../lib/plug';
+import { powerOffAfterOffered } from '../../lib/powerOffAfter';
 import { findSlot, slotLabel, slotsAvailable, staleSlotsText } from '../../lib/slots';
 import { toast } from '../../lib/toast';
 import { ConfirmDialog } from '../ConfirmDialog';
 import { MachineLight } from './MachineLight';
+import { PlugCard, PrinterOffPanel } from './PlugCard';
 import { PrinterCamera } from './PrinterCamera';
 import { PrinterControls } from './PrinterControls';
+import { JobPowerOffAfterSwitch, PowerOffAfterNote, PowerOffAfterToggle } from './PowerOffAfterSwitch';
 import { SlotSheet } from './SlotSheet';
 import { SlotSpoolLine } from './SlotSpoolLine';
 import { SpoolSwatch } from './SpoolSwatch';
@@ -176,9 +185,67 @@ function PrintWarningNotice({ warning, settings, revision }: { warning: PrintWar
   );
 }
 
-function JobCard({ snapshot, settings, revision }: { snapshot: PrinterSnapshot } & BridgeAccess) {
+/**
+ * The job card while the printer has no power: no figures, no controls. Out of reach the bridge keeps the last job
+ * (its name and progress) with the state `unknown`: shown only as what it saw last, plainly as such.
+ */
+function PoweredOffJobCard({ snapshot }: { snapshot: PrinterSnapshot }) {
   const t = useT();
   const lang = useLanguage();
+  const lastKnown = lastKnownText(snapshot, t, lang);
+  return (
+    <section className="card flex flex-col gap-3 p-4 lg:p-6" aria-labelledby="printer-job">
+      <MachineLight light={{ tone: 'muted', live: false }}>{t.plug.state.off}</MachineLight>
+      <div className="flex flex-col gap-1">
+        <h2 id="printer-job" className="text-xl font-semibold">
+          {t.plug.printerOffTitle}
+        </h2>
+        {lastKnown && <p className="muted m-0 text-sm break-words">{lastKnown}</p>}
+      </div>
+    </section>
+  );
+}
+
+/**
+ * The switch "power off after the print" of the queue's job at work (AP-44), beside the controls: only with a plug
+ * and while the printer works – the queue is read for it every 30 s then (`useBridgeActiveJob`). The row keeps its
+ * place from the start (a switch that waits while the queue has not answered), so that nothing below it moves under
+ * a finger. A print that did not come from the queue gets a muted line instead: the bridge switches off only after
+ * its own jobs. A bridge whose jobs lack the field (before the switch) gets no row.
+ */
+function ActiveJobPowerOff({ settings, revision, enabled }: { enabled: boolean } & BridgeAccess) {
+  const t = useT();
+  const { data, error } = useBridgeActiveJob(settings, revision, enabled);
+  if (!enabled) return null;
+  if (data === undefined) {
+    // A refusal that no poll cures (token, no queue API): no row – the queue tab says why.
+    if (queuePollStopped(error)) return null;
+    // Not known yet, or the queue did not answer: the row waits in its place, without a change possible.
+    return <PowerOffAfterToggle checked={null} onChange={() => undefined} />;
+  }
+  const { job } = data;
+  if (!job) return <PowerOffAfterNote note={t.plug.powerOffAfterQueueOnly} />;
+  if (!powerOffAfterOffered(job, true)) return null;
+  return (
+    <JobPowerOffAfterSwitch
+      job={job}
+      settings={settings}
+      revision={revision}
+      othersReleased={data.othersReleased}
+    />
+  );
+}
+
+function JobCard({
+  snapshot,
+  settings,
+  revision,
+  poweredOff,
+  plugConfigured,
+}: { snapshot: PrinterSnapshot; poweredOff: boolean; plugConfigured: boolean } & BridgeAccess) {
+  const t = useT();
+  const lang = useLanguage();
+  if (poweredOff) return <PoweredOffJobCard snapshot={snapshot} />;
   const { job, state, temperatures } = snapshot;
   const warning = describePrintWarning(snapshot, t);
   const working = isWorking(state);
@@ -197,101 +264,122 @@ function JobCard({ snapshot, settings, revision }: { snapshot: PrinterSnapshot }
 
       {warning && <PrintWarningNotice warning={warning} settings={settings} revision={revision} />}
 
-      {job ? (
-        <>
-          <div className="flex min-w-0 flex-col gap-1.5">
-            <h2 id="printer-job" className="text-[22px] leading-tight font-semibold break-words lg:text-2xl">
-              {job.name ?? t.printer.jobUnnamed}
-            </h2>
-            {job.plate !== null && (
-              <span className="muted text-sm">{t.printer.plate(formatNumber(job.plate))}</span>
-            )}
-          </div>
-          <div className="flex flex-wrap items-end gap-x-10 gap-y-4">
-            <span
-              className={cn(
-                'figure text-[56px] leading-[0.9] font-semibold lg:text-[64px]',
-                isRunning(state) ? 'text-accent-ink' : 'text-ink',
-              )}
-              role="img"
-              aria-label={`${t.printer.progress}: ${
-                progress === null ? t.printer.unknown : t.printer.percent(formatNumber(progress))
-              }`}
-            >
-              {progress === null ? t.printer.dash : formatNumber(progress)}
-              <span className="text-[0.5em]">%</span>
-            </span>
-            <dl className="m-0 grid w-full grid-cols-3 gap-x-4 gap-y-1 sm:w-auto sm:gap-x-9">
-              {working ? (
-                <>
-                  <Fact label={t.printer.remaining}>{remaining ?? <Unknown className="font-sans" />}</Fact>
-                  <Fact label={t.printer.finishAt}>
-                    {finish ? (
-                      t.printer.approx(finish)
-                    ) : state === 'paused' ? (
-                      <span className="muted">{t.printer.dash}</span>
-                    ) : (
-                      <Unknown className="font-sans" />
-                    )}
-                  </Fact>
-                </>
-              ) : (
-                <Fact label={t.printer.started}>
-                  {job.started_at ? formatClock(job.started_at) : <Unknown className="font-sans" />}
-                </Fact>
-              )}
-              <Fact label={t.printer.layer}>{layers ?? <Unknown className="font-sans" />}</Fact>
-            </dl>
-          </div>
-          <div
-            className={cn('layer-bar h-2', BAR_TONE[STATE_LIGHT[state].tone])}
-            style={{ '--p': `${progress ?? 0}%` } as CSSProperties}
-            role="progressbar"
-            aria-label={t.printer.progress}
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={progress ?? undefined}
-          >
-            <i />
-          </div>
-        </>
-      ) : (
-        <div className="flex flex-col gap-1">
-          <h2 id="printer-job" className="text-xl font-semibold">
-            {t.printer.noJob}
-          </h2>
-          <p className="muted text-sm">{t.printer.noJobHint}</p>
-        </div>
-      )}
-
-      <div className="grid grid-cols-3 gap-2 lg:gap-3">
-        <TemperatureTile label={t.printer.nozzle} temp={temperatures.nozzle} />
-        <TemperatureTile label={t.printer.bed} temp={temperatures.bed} />
-        <TemperatureTile label={t.printer.chamber} temp={temperatures.chamber} />
-      </div>
-
-      <div className="flex flex-col gap-3 border-t border-line pt-4">
-        <PrinterControls snapshot={snapshot} settings={settings} revision={revision} />
-        {(snapshot.door_open !== null || snapshot.usb_stick !== null) && (
-          <ul className="flex flex-wrap gap-x-5 gap-y-2 text-sm">
-            {snapshot.door_open !== null && (
-              <li className={cn('flex items-center gap-2', snapshot.door_open && 'font-medium text-warn')}>
-                {snapshot.door_open ? (
-                  <DoorOpen className="size-4" aria-hidden />
-                ) : (
-                  <DoorClosed className="size-4 text-muted" aria-hidden />
+      {/* One status block with all controls: on the desktop the job left, temperatures and controls right. */}
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:gap-8">
+        <div className="flex min-w-0 flex-col gap-5">
+          {job ? (
+            <>
+              <div className="flex min-w-0 flex-col gap-1.5">
+                <h2
+                  id="printer-job"
+                  className="text-[22px] leading-tight font-semibold break-words lg:text-2xl"
+                >
+                  {job.name ?? t.printer.jobUnnamed}
+                </h2>
+                {job.plate !== null && (
+                  <span className="muted text-sm">{t.printer.plate(formatNumber(job.plate))}</span>
                 )}
-                {snapshot.door_open ? t.printer.doorOpen : t.printer.doorClosed}
-              </li>
+              </div>
+              <div className="flex flex-wrap items-end gap-x-10 gap-y-4">
+                <span
+                  className={cn(
+                    'figure text-[56px] leading-[0.9] font-semibold lg:text-[64px]',
+                    isRunning(state) ? 'text-accent-ink' : 'text-ink',
+                  )}
+                  role="img"
+                  aria-label={`${t.printer.progress}: ${
+                    progress === null ? t.printer.unknown : t.printer.percent(formatNumber(progress))
+                  }`}
+                >
+                  {progress === null ? t.printer.dash : formatNumber(progress)}
+                  <span className="text-[0.5em]">%</span>
+                </span>
+                <dl className="m-0 grid w-full grid-cols-3 gap-x-4 gap-y-1 sm:w-auto sm:auto-cols-max sm:grid-flow-col sm:grid-cols-none sm:gap-x-9">
+                  {working ? (
+                    <>
+                      <Fact label={t.printer.remaining}>
+                        {remaining ?? <Unknown className="font-sans" />}
+                      </Fact>
+                      <Fact label={t.printer.finishAt}>
+                        {finish ? (
+                          t.printer.approx(finish)
+                        ) : state === 'paused' ? (
+                          <span className="muted">{t.printer.dash}</span>
+                        ) : (
+                          <Unknown className="font-sans" />
+                        )}
+                      </Fact>
+                    </>
+                  ) : (
+                    <Fact label={t.printer.started}>
+                      {job.started_at ? formatClock(job.started_at) : <Unknown className="font-sans" />}
+                    </Fact>
+                  )}
+                  <Fact label={t.printer.layer}>{layers ?? <Unknown className="font-sans" />}</Fact>
+                </dl>
+              </div>
+              <div
+                className={cn('layer-bar h-2', BAR_TONE[STATE_LIGHT[state].tone])}
+                style={{ '--p': `${progress ?? 0}%` } as CSSProperties}
+                role="progressbar"
+                aria-label={t.printer.progress}
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={progress ?? undefined}
+              >
+                <i />
+              </div>
+            </>
+          ) : (
+            <div className="flex flex-col gap-1">
+              <h2 id="printer-job" className="text-xl font-semibold">
+                {t.printer.noJob}
+              </h2>
+              <p className="muted text-sm">{t.printer.noJobHint}</p>
+            </div>
+          )}
+        </div>
+
+        <div className="flex min-w-0 flex-col gap-5 lg:gap-4">
+          <div className="grid grid-cols-3 gap-2 lg:gap-3">
+            <TemperatureTile label={t.printer.nozzle} temp={temperatures.nozzle} />
+            <TemperatureTile label={t.printer.bed} temp={temperatures.bed} />
+            <TemperatureTile label={t.printer.chamber} temp={temperatures.chamber} />
+          </div>
+
+          <div className="flex flex-col gap-3 border-t border-line pt-4">
+            <PrinterControls snapshot={snapshot} settings={settings} revision={revision} />
+            <ActiveJobPowerOff
+              settings={settings}
+              revision={revision}
+              enabled={plugConfigured && snapshot.connection.reachable && working}
+            />
+            {(snapshot.door_open !== null || snapshot.usb_stick !== null) && (
+              <ul className="flex flex-wrap gap-x-5 gap-y-2 text-sm">
+                {snapshot.door_open !== null && (
+                  <li
+                    className={cn('flex items-center gap-2', snapshot.door_open && 'font-medium text-warn')}
+                  >
+                    {snapshot.door_open ? (
+                      <DoorOpen className="size-4" aria-hidden />
+                    ) : (
+                      <DoorClosed className="size-4 text-muted" aria-hidden />
+                    )}
+                    {snapshot.door_open ? t.printer.doorOpen : t.printer.doorClosed}
+                  </li>
+                )}
+                {snapshot.usb_stick !== null && (
+                  <li
+                    className={cn('flex items-center gap-2', !snapshot.usb_stick && 'font-medium text-warn')}
+                  >
+                    <Usb className={cn('size-4', snapshot.usb_stick && 'text-muted')} aria-hidden />
+                    {snapshot.usb_stick ? t.printer.usbIn : t.printer.usbOut}
+                  </li>
+                )}
+              </ul>
             )}
-            {snapshot.usb_stick !== null && (
-              <li className={cn('flex items-center gap-2', !snapshot.usb_stick && 'font-medium text-warn')}>
-                <Usb className={cn('size-4', snapshot.usb_stick && 'text-muted')} aria-hidden />
-                {snapshot.usb_stick ? t.printer.usbIn : t.printer.usbOut}
-              </li>
-            )}
-          </ul>
-        )}
+          </div>
+        </div>
       </div>
     </section>
   );
@@ -514,19 +602,27 @@ function DetailsCard({ snapshot }: { snapshot: PrinterSnapshot }) {
 }
 
 /**
- * The whole snapshot. On the desktop two columns as in the design (job and camera, AMS and details); on the phone
- * one column, the camera on top at the full width (last when the bridge has none).
+ * The whole snapshot, in the owner's order (2026-12-18) on both layouts: the camera on top (centred, at most 960 px
+ * on the desktop; a compact box without one), one status block with all controls, the AMS and the details (two
+ * columns on the desktop), and last the smart plug.
  */
 export function PrinterView({
   snapshot,
   settings,
   revision,
   slotControl,
+  plug,
 }: {
   snapshot: PrinterSnapshot;
   slotControl?: SlotControl;
+  /** The smart plug (AP-44); `undefined` before its first answer and on a bridge without the plug API. */
+  plug?: BridgePlugStatus;
 } & BridgeAccess) {
   const t = useT();
+  // Before the plug's first answer, what this device saw last of this bridge: the status block lays out at once.
+  const [rememberedPlug] = useState(() => rememberedBridgeFlag('plug', settings.url));
+  const plugConfigured = plug ? plug.configured : rememberedPlug === true;
+  const poweredOff = printerPoweredOff(plug, snapshot.connection.reachable);
   const units = snapshot.ams;
   const [openSlot, setOpenSlot] = useState<SlotAddress | null>(null);
   // A bridge without the slot API (404) shows the tiles as before; another failure keeps the last list and says so.
@@ -542,16 +638,23 @@ export function PrinterView({
       ? t.slots.unavailable(describeBridgeError(slotControl.error, t, window.location.origin).title)
       : null;
   return (
-    <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:gap-6">
-      <div className="contents lg:flex lg:min-w-0 lg:flex-[3] lg:flex-col lg:gap-6">
-        <div className="order-1 lg:order-none">
-          <JobCard snapshot={snapshot} settings={settings} revision={revision} />
-        </div>
-        {/* Places itself: on the phone on top with a camera, last without one. */}
+    <div className="flex flex-col gap-4 lg:gap-6">
+      {/* The camera on top (centred on the desktop; a compact box without one). With the plug off the printer-off
+          state takes its place, with the hold to switch on. */}
+      {poweredOff && plug ? (
+        <PrinterOffPanel plug={plug} settings={settings} revision={revision} />
+      ) : (
         <PrinterCamera settings={settings} revision={revision} />
-      </div>
-      <div className="contents lg:flex lg:min-w-0 lg:flex-[2] lg:flex-col lg:gap-6">
-        <div className="order-2 flex flex-col gap-4 lg:order-none lg:gap-6">
+      )}
+      <JobCard
+        snapshot={snapshot}
+        settings={settings}
+        revision={revision}
+        poweredOff={poweredOff}
+        plugConfigured={plugConfigured}
+      />
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:items-start lg:gap-6">
+        <div className="flex min-w-0 flex-col gap-4 lg:gap-6">
           {units.length === 0 ? (
             <AmsCard
               unit={null}
@@ -575,10 +678,12 @@ export function PrinterView({
             ))
           )}
         </div>
-        <div className="order-3 lg:order-none">
+        <div className="min-w-0">
           <DetailsCard snapshot={snapshot} />
         </div>
       </div>
+      {/* Last: a plug state that comes after the snapshot moves nothing. */}
+      {plug?.configured && <PlugCard plug={plug} settings={settings} revision={revision} />}
       {slotControl && (
         <SlotSheet
           address={openSlot}

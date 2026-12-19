@@ -31,6 +31,7 @@ const withoutNote = (notes: ReadonlyMap<number, string>, id: number): ReadonlyMa
   return next;
 };
 import { formatClock, formatNumber } from '../../lib/format';
+import { otherJobReleased } from '../../lib/powerOffAfter';
 import { confirmPlateAndStart, type ConfirmAndStartResult } from '../../lib/plateConfirmStart';
 import { detectResultToast } from '../../lib/plateDetection';
 import { toast } from '../../lib/toast';
@@ -45,9 +46,17 @@ interface BridgeQueueViewProps {
   revision: number;
   snapshot: PrinterSnapshot | undefined;
   active: boolean;
+  /** The bridge has a smart plug: the job cards and the plate sheet offer "power off after the print". */
+  plugConfigured: boolean;
 }
 
-export function BridgeQueueView({ settings, revision, snapshot, active }: BridgeQueueViewProps) {
+export function BridgeQueueView({
+  settings,
+  revision,
+  snapshot,
+  active,
+  plugConfigured,
+}: BridgeQueueViewProps) {
   const t = useT();
   const q = t.bridgeQueue;
   const queue = useBridgeQueue(settings, revision, active);
@@ -75,15 +84,18 @@ export function BridgeQueueView({ settings, revision, snapshot, active }: Bridge
 
   // Plate clear + start a picked job (`plate-confirm-and-start`): release first, then confirm; a failed confirmation
   // puts the job back on hold. The sheet shows every failure itself; the bridge decides about the start.
+  // `powerOffAfter`: the sheet's switch "power off after the print", when it showed one (goes with the release).
   const handleConfirmAndStart = async (
     job: BridgeJob,
     outcome?: BridgePrintOutcome,
+    powerOffAfter?: boolean,
   ): Promise<ConfirmAndStartResult> => {
     markBusy(job.id, true);
     try {
       const result = await confirmPlateAndStart(job.id, outcome, {
         // The value of the job the sheet showed: the bridge releases only what the person saw.
-        release: (id) => actions.releaseJob.mutateAsync({ id, fingerprint: job.preflight_fingerprint }),
+        release: (id) =>
+          actions.releaseJob.mutateAsync({ id, fingerprint: job.preflight_fingerprint, powerOffAfter }),
         confirm: (chosen) => actions.confirmPlate.mutateAsync(chosen),
         hold: (id) => actions.holdJob.mutateAsync(id),
       });
@@ -288,6 +300,7 @@ export function BridgeQueueView({ settings, revision, snapshot, active }: Bridge
         onDetectPlate={handleDetectPlate}
         settings={settings}
         revision={revision}
+        plugConfigured={plugConfigured}
         onConfirmAndStart={handleConfirmAndStart}
       />
 
@@ -300,6 +313,9 @@ export function BridgeQueueView({ settings, revision, snapshot, active }: Bridge
             job={activeJob}
             queuedCount={queued.length}
             settings={settings}
+            revision={revision}
+            plugConfigured={plugConfigured}
+            othersReleased={otherJobReleased(jobs, activeJob)}
             busy={busyIds.has(activeJob.id)}
             onRelease={(job) => void handleRelease(job)}
             onHold={handleHold}
@@ -332,6 +348,9 @@ export function BridgeQueueView({ settings, revision, snapshot, active }: Bridge
                 job={job}
                 queuedCount={queued.length}
                 settings={settings}
+                revision={revision}
+                plugConfigured={plugConfigured}
+                othersReleased={otherJobReleased(jobs, job)}
                 busy={busyIds.has(job.id)}
                 note={releaseNotes.get(job.id) ?? null}
                 onRelease={(job) => void handleRelease(job)}
@@ -392,6 +411,8 @@ export function BridgeQueueView({ settings, revision, snapshot, active }: Bridge
                   job={job}
                   queuedCount={queued.length}
                   settings={settings}
+                  revision={revision}
+                  plugConfigured={plugConfigured}
                   busy={busyIds.has(job.id)}
                   onRelease={(job) => void handleRelease(job)}
                   onHold={handleHold}

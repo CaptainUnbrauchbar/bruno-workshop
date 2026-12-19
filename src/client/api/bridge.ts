@@ -13,7 +13,11 @@ import type {
   BridgeErrorResponse,
   BridgeHealth,
   BridgeJob,
+  BridgeJobPowerOffAfterRequest,
   BridgePlateStatus,
+  BridgePlugStatus,
+  BridgePlugSwitchRequest,
+  BridgePlugSwitchResult,
   BridgeQueueOverview,
   BridgeReleaseRequest,
   BridgeSlot,
@@ -31,6 +35,7 @@ import type {
   SpeedControlResult,
 } from '../../shared/bridge';
 import {
+  BRIDGE_PLUG_STATES,
   BRIDGE_SPOOL_LIMIT,
   FILAMENT_COLOR_HEX,
   PLATE_STATES,
@@ -361,6 +366,7 @@ const isBridgeJobShape = shape({
   hold_reason: optional(nullable(isOpenEnum)),
   has_file: optional(isBoolean),
   preflight_fingerprint: optional(isString),
+  power_off_after: optional(isBoolean),
 });
 
 export function isBridgeJob(value: unknown): value is BridgeJob {
@@ -482,6 +488,64 @@ const isBridgeSlotListShape = shape({
 
 export function isBridgeSlotList(value: unknown): value is BridgeSlotList {
   return isBridgeSlotListShape(value);
+}
+
+// --- The smart plug (AP-44) ---
+
+const isPlugValue = nullable((value) => isNumber(value) && (value as number) >= 0);
+const isPlugState = oneOf(BRIDGE_PLUG_STATES);
+const isBridgePlugStatusShape = shape({
+  configured: isBoolean,
+  simulated: optional(isBoolean),
+  broker_connected: isBoolean,
+  bridge_online: nullable(isBoolean),
+  available: nullable(isBoolean),
+  state: nullable(isPlugState),
+  power_w: isPlugValue,
+  voltage_v: isPlugValue,
+  current_a: isPlugValue,
+  freq_hz: isPlugValue,
+  state_at: nullable(isTime),
+  state_stale: isBoolean,
+  today_kwh: isPlugValue,
+  energy_at: nullable(isTime),
+  energy_stale: isBoolean,
+  switch: shape({
+    can_on: isBoolean,
+    can_off: isBoolean,
+    unavailable: optional(nullable(isOpenEnum)),
+    off_hold: optional(isOpenEnum),
+    off_warnings: optional(arrayOf(isOpenEnum)),
+    off_refused: optional(nullable(isOpenEnum)),
+    pending: optional(nullable(isPlugState)),
+  }),
+  auto_off: optional(
+    shape({
+      enabled: isBoolean,
+      minutes: nullable(isInt(1)),
+      due_at: nullable(isTime),
+    }),
+  ),
+});
+
+export function isBridgePlugStatus(value: unknown): value is BridgePlugStatus {
+  return isBridgePlugStatusShape(value);
+}
+
+const isBridgePlugSwitchResultShape = shape({
+  requested: isPlugState,
+  followed: isBoolean,
+  plug: isBridgePlugStatusShape,
+});
+
+export function isBridgePlugSwitchResult(value: unknown): value is BridgePlugSwitchResult {
+  return isBridgePlugSwitchResultShape(value);
+}
+
+/** The plug of a live `plug` message (`{ type: "plug", plug }`), or `null` when it does not pass the guard. */
+export function plugOfLiveMessage(message: unknown): BridgePlugStatus | null {
+  const plug = isRecord(message) ? message.plug : undefined;
+  return isBridgePlugStatus(plug) ? plug : null;
 }
 
 const isBridgeSlotAssignResultShape = shape({
@@ -872,10 +936,22 @@ export const SLOT_ASSIGN_TIMEOUT_MS = 40_000;
 /** Linking goes through to the app (10 s per attempt on the bridge, a retry after a failure). */
 export const SPOOL_LINK_TIMEOUT_MS = 35_000;
 
-/** The body of a release: the fingerprint the person saw, or none (an older bridge sends none to give back). */
-export function releaseRequestBody(fingerprint: string | undefined): BridgeReleaseRequest | undefined {
-  return fingerprint ? { preflight_fingerprint: fingerprint } : undefined;
+/**
+ * The body of a release: the fingerprint the person saw (an older bridge sends none to give back) and the switch
+ * "power off after the print" when the person was shown it; no body when neither applies.
+ */
+export function releaseRequestBody(
+  fingerprint: string | undefined,
+  powerOffAfter?: boolean,
+): BridgeReleaseRequest | undefined {
+  const body: BridgeReleaseRequest = {};
+  if (fingerprint) body.preflight_fingerprint = fingerprint;
+  if (powerOffAfter !== undefined) body.power_off_after = powerOffAfter;
+  return Object.keys(body).length > 0 ? body : undefined;
 }
+
+/** Options of a release: the request's, and the switch "power off after the print" (left out: unchanged). */
+export type ReleaseJobOptions = ReadOptions & { powerOffAfter?: boolean };
 
 /** The routes of the bridge the app uses so far. */
 export const bridgeApi = {
@@ -927,18 +1003,30 @@ export const bridgeApi = {
    * Releases a queued job whose pre-flight passed (`POST /api/jobs/{id}/release`), for the pre-flight result the
    * person saw: `fingerprint` is the job's `preflight_fingerprint` from the same job object the chips and warnings
    * were drawn from. The bridge refuses (409, with the job as it is now in `BridgeError.job`) when its fresh check
-   * no longer stands for it. Without a fingerprint (an older bridge) no body, as before.
+   * no longer stands for it. Without a fingerprint (an older bridge) no body, as before. `powerOffAfter` goes with
+   * it only when given: the person saw the switch (a plug, and a bridge whose jobs carry the field).
    */
   releaseJob: (
     settings: BridgeSettings,
     id: number,
     fingerprint: string | undefined,
-    options: ReadOptions = {},
+    { powerOffAfter, ...options }: ReleaseJobOptions = {},
   ) =>
     bridgeRequest<BridgeJob>(settings, `/api/jobs/${id}/release`, {
       ...options,
       method: 'POST',
-      body: releaseRequestBody(fingerprint),
+      body: releaseRequestBody(fingerprint, powerOffAfter),
+      guard: isBridgeJob,
+    }),
+  /**
+   * Switches "power off after the print" of a job that has not ended, also while it prints
+   * (`PUT /api/jobs/{id}/power-off-after`, admin token); 409 with the bridge's text for an ended job.
+   */
+  setJobPowerOffAfter: (settings: BridgeSettings, id: number, value: boolean, options: ReadOptions = {}) =>
+    bridgeRequest<BridgeJob>(settings, `/api/jobs/${id}/power-off-after`, {
+      ...options,
+      method: 'PUT',
+      body: { value } satisfies BridgeJobPowerOffAfterRequest,
       guard: isBridgeJob,
     }),
   /** Puts a queued job back on hold (`POST /api/jobs/{id}/hold`). */
@@ -1058,6 +1146,26 @@ export const bridgeApi = {
       timeoutMs: options.timeoutMs ?? BRIDGE_DETECT_TIMEOUT_MS,
       method: 'POST',
       guard: isDetectPlateResult,
+    }),
+  /** The printer's smart plug (`GET /api/plug`; admin token). A bridge without one answers `configured: false`, an
+   * older bridge 404. */
+  plug: (settings: BridgeSettings, options: ReadOptions = {}) =>
+    bridgeRequest<BridgePlugStatus>(settings, '/api/plug', { ...options, guard: isBridgePlugStatus }),
+  /**
+   * Switches the plug (`POST /api/plug/switch`). The bridge waits up to 5 s for the plug to follow (200), otherwise
+   * it answers 202 with the switch published; 409 `plug.off_needs_emergency` for an off without `emergency: true`
+   * while the printer prints, 503 when the plug cannot be switched – the plug's code in `details[0].path`, the text
+   * in the message. `emergency` is sent only when true.
+   */
+  switchPlug: (settings: BridgeSettings, request: BridgePlugSwitchRequest, options: ReadOptions = {}) =>
+    bridgeRequest<BridgePlugSwitchResult>(settings, '/api/plug/switch', {
+      timeoutMs: 15_000,
+      ...options,
+      method: 'POST',
+      body: (request.emergency
+        ? { state: request.state, emergency: true }
+        : { state: request.state }) satisfies BridgePlugSwitchRequest,
+      guard: isBridgePlugSwitchResult,
     }),
   /** The spools in the AMS slots and the external holder (`GET /api/slots`; tokens admin and panel). */
   slots: (settings: BridgeSettings, options: ReadOptions = {}) =>

@@ -65,6 +65,19 @@ export const PLATE_TYPES = [
 ] as const;
 export type PlateType = (typeof PLATE_TYPES)[number];
 
+/**
+ * The plate types by their English original names, in every language (owner, 2026-12-19: the names printed on the
+ * plates and used by the printer and the slicer; the touch panel shows the same).
+ */
+export const PLATE_TYPE_NAMES: Record<PlateType, string> = {
+  cool_plate: 'Cool Plate',
+  eng_plate: 'Engineering Plate',
+  hot_plate: 'High Temp / Smooth PEI',
+  textured_plate: 'Textured PEI Plate',
+  textured_cool_plate: 'Textured Cool Plate',
+  supertack_plate: 'Cool Plate SuperTack',
+};
+
 export const BRIDGE_JOB_STATUSES = [
   'QUEUED',
   'UPLOADING',
@@ -161,6 +174,43 @@ export const BRIDGE_SLOT_STALE_REASONS = [
   'awaiting_slots',
 ] as const;
 export type BridgeSlotStaleReason = (typeof BRIDGE_SLOT_STALE_REASONS)[number];
+
+// --- The printer's smart plug (`GET /api/plug`, `POST /api/plug/switch`; AP-44) ---
+
+/** Whether the plug is on. */
+export const BRIDGE_PLUG_STATES = ['on', 'off'] as const;
+export type BridgePlugState = (typeof BRIDGE_PLUG_STATES)[number];
+
+/**
+ * What the bridge warns of before the plug goes off (`switch.off_warnings`, most important first, in this order): the
+ * printer prints, a queue job is active, it is hot, the plug drew a printer's power in the last 3 min, or – out of
+ * sight – its power is not known. Hints only: the owner switches off anyway (2026-12-19); only while the printer may
+ * be printing the off is an emergency stop behind a longer hold (`off_hold`). An older bridge refused with these
+ * codes (`off_refused`). The bridge may add codes. As the bridge's `PLUG_OFF_WARNINGS`.
+ */
+export const BRIDGE_PLUG_OFF_WARNINGS = [
+  'off_printing',
+  'off_job_active',
+  'off_hot',
+  'off_power_high',
+  'off_unverified',
+] as const;
+export type BridgePlugOffWarning = (typeof BRIDGE_PLUG_OFF_WARNINGS)[number];
+
+/** How the off is held: `normal` 2 s, `emergency` 10 s while the printer prints (sent with `emergency: true`). */
+export const BRIDGE_PLUG_OFF_HOLDS = ['normal', 'emergency'] as const;
+export type BridgePlugOffHold = (typeof BRIDGE_PLUG_OFF_HOLDS)[number];
+
+/** The plug's code of a 409 for an off without `emergency: true` while the bridge asks for the emergency hold. */
+export const BRIDGE_PLUG_OFF_NEEDS_EMERGENCY = 'off_needs_emergency';
+
+/** Why the plug cannot be switched at all (`switch.unavailable`; `plug.<code>` in the 503's `details`). */
+export const BRIDGE_PLUG_UNAVAILABLE_REASONS = [
+  'not_configured',
+  'broker_unreachable',
+  'unavailable',
+] as const;
+export type BridgePlugUnavailableReason = (typeof BRIDGE_PLUG_UNAVAILABLE_REASONS)[number];
 
 /** The K profile step of an assignment: selected, selected already, the printer default, or failed. */
 export const BRIDGE_K_PROFILE_STATUSES = ['set', 'unchanged', 'default', 'failed'] as const;

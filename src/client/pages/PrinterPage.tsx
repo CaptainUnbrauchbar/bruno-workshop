@@ -9,6 +9,7 @@ import { Link, useSearchParams } from 'react-router';
 import type { PrinterSnapshot } from '../../shared/bridge';
 import { BridgeError, describeBridgeError } from '../api/bridge';
 import {
+  useBridgePlug,
   useBridgePrinter,
   useBridgePrinterLive,
   useBridgeSettings,
@@ -23,6 +24,7 @@ import { useT } from '../i18n';
 import { cn } from '../lib/cn';
 import { appName } from '../lib/appConfig';
 import { formatClock } from '../lib/format';
+import { printerPoweredOff } from '../lib/plug';
 import { statusFromPrinter } from '../lib/printer';
 import { traySignature } from '../lib/slots';
 
@@ -44,16 +46,15 @@ function SourceNotice({ snapshot }: { snapshot: PrinterSnapshot }) {
   );
 }
 
-function Notice({ tone, children }: { tone: 'bad' | 'warn'; children: ReactNode }) {
+const NOTICE_TONE = {
+  bad: 'border-bad/40 bg-bad-soft',
+  warn: 'border-warn/40 bg-warn-soft',
+  quiet: 'border-line bg-sunk',
+} as const;
+
+function Notice({ tone, children }: { tone: keyof typeof NOTICE_TONE; children: ReactNode }) {
   return (
-    <div
-      role="status"
-      className={
-        tone === 'bad'
-          ? 'rounded-field border border-bad/40 bg-bad-soft px-4 py-3 text-sm text-ink'
-          : 'rounded-field border border-warn/40 bg-warn-soft px-4 py-3 text-sm text-ink'
-      }
-    >
+    <div role="status" className={cn('rounded-field border px-4 py-3 text-sm text-ink', NOTICE_TONE[tone])}>
       {children}
     </div>
   );
@@ -134,6 +135,9 @@ export function PrinterPage() {
   const snapshot = printer.data;
   const status = statusFromPrinter(settings !== null, snapshot, printer.error);
   const slots = useBridgeSlots(settings, revision, traySignature(snapshot));
+  const plug = useBridgePlug(settings, revision);
+  // The plug says it is off: the printer has no power – "off", not "unreachable".
+  const poweredOff = snapshot !== undefined && printerPoweredOff(plug.data, snapshot.connection.reachable);
 
   let body: ReactNode;
   if (!settings) {
@@ -202,6 +206,8 @@ export function PrinterPage() {
             </span>{' '}
             {t.printer.stale(formatClock(snapshot.generated_at))}
           </Notice>
+        ) : away && poweredOff ? (
+          <Notice tone="quiet">{t.plug.printerOff}</Notice>
         ) : (
           away && (
             <Notice tone="warn">
@@ -219,6 +225,7 @@ export function PrinterPage() {
               revision={revision}
               snapshot={snapshot}
               active={tab === 'queue'}
+              plugConfigured={plug.data?.configured === true}
             />
           ) : (
             <PrinterView
@@ -226,6 +233,7 @@ export function PrinterPage() {
               settings={settings}
               revision={revision}
               slotControl={{ slots: slots.data?.slots, error: slots.error, freshness: slots.data }}
+              plug={plug.data}
             />
           )}
         </div>

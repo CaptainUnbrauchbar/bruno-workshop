@@ -5,8 +5,9 @@
 // player, loaded only when the bridge has a camera, is ./cameraPlayer.ts.
 //
 // The frame (docs/DESIGN.md, “Camera frame”): 16:9 on a dark ground in both modes, the state at the top left on an
-// opaque dark chip – `[live]` in light red – and full screen at the bottom right. In the printer view it is a card
-// on the desktop and the full width on top on the phone; without a camera it is one line in a card at the end. In
+// opaque dark chip – `[live]` in light red – and full screen at the bottom right. In the printer view it is on top:
+// a card centred at most 960 px wide on the desktop, the full width on the phone; without a camera a compact box in
+// its place (the printer-off state uses the same place). In
 // the plate confirmation it is the frame alone: the sheet shows it only when the bridge has said before the sheet
 // opened that it has a camera (`usePrinterCameraAvailable`), so that nothing under the finger moves afterwards.
 
@@ -17,6 +18,7 @@ import { bridgeApi } from '../../api/bridge';
 import { bridgeKeys, useDocumentVisible } from '../../api/bridgeQueries';
 import { useT } from '../../i18n';
 import type { BridgeSettings } from '../../lib/bridge';
+import { rememberBridgeFlag, rememberedBridgeFlag } from '../../lib/bridgeMemory';
 import { cn } from '../../lib/cn';
 import {
   canPlayCamera,
@@ -30,10 +32,16 @@ import {
 
 const INITIAL: CameraState = { phase: 'checking', retryAt: null };
 
+/** The camera's place on the desktop: on top, centred, at most 960 px wide (16:9). */
+export const CAMERA_PLACE = 'lg:mx-auto lg:w-full lg:max-w-[960px]';
+/** The camera's place when the bridge has no camera: a compact box of one height whatever it holds (the printer-off
+ * state uses the same box). */
+export const COMPACT_PLACE = 'min-h-40 lg:min-h-30';
+
 /**
  * Whether the bridge offers a camera (`GET /api/camera`), kept for a few minutes: `undefined` while unknown, after an
  * error or for a bridge from before the camera. For a place that must know before it lays itself out (the plate
- * confirmation sheet).
+ * confirmation sheet, the printer-off state).
  */
 export function usePrinterCameraAvailable(
   settings: BridgeSettings | null,
@@ -50,7 +58,26 @@ export function usePrinterCameraAvailable(
     retry: false,
     networkMode: 'always',
   });
-  return query.data?.available;
+  const available = query.data?.available;
+  const url = settings?.url;
+  useEffect(() => {
+    if (url !== undefined && available !== undefined) rememberBridgeFlag('camera', url, available);
+  }, [url, available]);
+  return available;
+}
+
+/**
+ * Whether the view should expect a camera before it lays itself out: the cached answer of `usePrinterCameraAvailable`
+ * when it is known, else the last answer this device kept for this bridge (`undefined`: never asked).
+ */
+export function usePrinterCameraExpected(
+  settings: BridgeSettings | null,
+  revision: number,
+): boolean | undefined {
+  const available = usePrinterCameraAvailable(settings, revision);
+  const url = settings?.url;
+  const [remembered] = useState(() => (url === undefined ? undefined : rememberedBridgeFlag('camera', url)));
+  return available ?? remembered;
 }
 
 /**
@@ -117,11 +144,15 @@ export function PrinterCamera({ settings, revision, variant = 'view' }: PrinterC
   const controlRef = useRef<CameraControl | null>(null);
   const queryClient = useQueryClient();
   const fullscreen = useFullscreen(frameRef);
+  // The view starts from what is known about the camera: a bridge known (or last seen) without one gets the compact
+  // box at once, instead of a 16:9 frame that collapses once the bridge answers. The sheet mounts only with a camera.
+  const expected = usePrinterCameraExpected(variant === 'view' ? settings : null, revision);
+  const noCamera = variant === 'view' && expected === false;
 
   const running = visible && !bridgeAway && supported;
   useEffect(() => {
     const host = hostRef.current;
-    if (!running || !host) return;
+    if (!running || !host || noCamera) return;
     let closed = false;
     const control = startPrinterCamera({
       url: settings.url,
@@ -142,7 +173,7 @@ export function PrinterCamera({ settings, revision, variant = 'view' }: PrinterC
       host.replaceChildren();
       setState(INITIAL);
     };
-  }, [running, settings]);
+  }, [running, settings, noCamera]);
 
   const phase: CameraPhase = !supported ? 'unsupported' : bridgeAway ? 'unreachable' : state.phase;
   const retry = () => {
@@ -152,17 +183,18 @@ export function PrinterCamera({ settings, revision, variant = 'view' }: PrinterC
   };
 
   // The sheet keeps its frame (with the line) once it has one: nothing in it moves.
-  if (phase === 'off' && variant === 'view') {
+  if ((phase === 'off' || noCamera) && variant === 'view') {
     return (
-      <div className="order-4 lg:order-none">
-        <section className="card flex flex-col gap-2 p-4" aria-labelledby={headingId}>
-          <h2 id={headingId} className="section-title">
-            {t.printer.camera}
-          </h2>
-          <p className="muted px-1 text-sm">{c.title.off}</p>
-          <p className="muted px-1 text-xs">{c.hint.off}</p>
-        </section>
-      </div>
+      <section
+        className={cn('card flex flex-col justify-center gap-1 p-4 lg:px-5', COMPACT_PLACE, CAMERA_PLACE)}
+        aria-labelledby={headingId}
+      >
+        <h2 id={headingId} className="m-0 text-[15px] font-semibold">
+          {t.printer.camera}
+        </h2>
+        <p className="muted m-0 text-sm">{c.title.off}</p>
+        <p className="muted m-0 text-xs">{c.hint.off}</p>
+      </section>
     );
   }
 
@@ -228,7 +260,7 @@ export function PrinterCamera({ settings, revision, variant = 'view' }: PrinterC
 
   if (variant === 'sheet') return frame;
   return (
-    <div className="order-0 lg:order-none">
+    <div className={CAMERA_PLACE}>
       <section
         className="-mx-4 lg:mx-0 lg:flex lg:flex-col lg:gap-3 lg:rounded-card lg:bg-surface lg:p-4 lg:inset-ring lg:inset-ring-line"
         aria-labelledby={headingId}

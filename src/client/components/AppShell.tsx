@@ -52,7 +52,7 @@ function useNavItems(user: SessionUser): NavItem[] {
   const waiting = all ? all.queues['3d'].waiting + all.queues.paper.waiting : 0;
 
   // Friends never ask the bridge: without settings (admins only) the queries stay off.
-  const { status: bridge, snapshot } = usePrinterNav();
+  const { status: bridge, snapshot, poweredOff } = usePrinterNav();
   const more: NavItem = {
     to: '/more',
     label: t.nav.more,
@@ -86,7 +86,7 @@ function useNavItems(user: SessionUser): NavItem[] {
       to: '/admin/printer',
       label: t.nav.printer,
       match: (p) => p.startsWith('/admin/printer'),
-      printer: navPrinter(bridge, snapshot, t, lang),
+      printer: navPrinter(bridge, snapshot, t, lang, poweredOff),
     },
     inventory,
     {
