@@ -309,7 +309,8 @@ they need it. Read the section of the area you change; keep it current in the sa
     `PATCH` merges them (`mergeAttributesPatch`, schema `AttributesPatch`): one the request leaves out keeps its
     stored value, taken from the row in the `UPDATE` itself (`json_patch`, `keptSpoolFieldsSql`), and `null` or an
     empty text removes it; the other attributes are still replaced as a whole. The edit form sends a spool field
-    only when the person changed it (`formToPatch`), so a form opened before a link does not wipe the tag. For the
+    only when the person changed it (`formToPatch`; the tag fields it never sends, see below), so a form opened
+    before a link does not wipe the tag. For the
     bridge's link there is `PATCH /api/admin/inventory/items/:id/spool-fields` (`setSpoolFields`): one
     `json_patch` of only those keys, so the bridge need not send the other attributes back and cannot undo an
     edit, adjust or weigh. An optional `if_current` (the values the caller read, `null` = empty) goes into the same
@@ -329,6 +330,15 @@ they need it. Read the section of the area you change; keep it current in the sa
     the bridge's touch panel. The UIDs never show on cards or labels; the detail shows them in their own section,
     monospace and copyable. Duplicating a filament leaves `nfc_uid` and `bambu_tray_uuid` out of the copy (each
     tag belongs to one spool); `tray_info_idx` stays.
+    **Who changes a tag** (the owner's decision of 2026-12-19): spools are created only in this app's inventory;
+    an unknown tag is linked at the touch panel to a spool that has none yet. In the app a tag is only removed:
+    the spool's page (admins) has "Remove NFC tag" and, for a Bambu spool, "Remove Bambu ID", each behind a
+    confirmation; it sends `PATCH …/spool-fields` with `null` and `if_current` holding the value shown
+    (`useRemoveSpoolId`), so a tag linked anew at the panel meanwhile gives `precondition_failed` (a toast says
+    so, the list is read again) and stays; after a removal the bridge is told (`tellBridgeSpoolsChanged`). To move
+    a tag, remove it here and link it at the panel. The edit form shows `nfc_uid` and `bambu_tray_uuid`
+    read-only and never sends them, and refuses both as free attributes of a filament (`formToAttributes`);
+    `tray_info_idx` stays editable. The printer view's slot sheet still links a Bambu spool through the bridge.
   - **Photos:** the browser shrinks them to at most 800 px width as WebP (< 100 KB, JPEG as a fallback), then
     `PUT /api/admin/inventory/items/:id/image` stores them in `IMAGES` (`items/{id}/{uuid}.webp|jpg`, at most
     300 KB). Served only through the Worker; deleting an item deletes its photo.

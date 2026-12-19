@@ -7,7 +7,9 @@
 // tray_info_idx    Bambu filament ID (`GFL99` = generic PLA). Stored only when someone sets it; otherwise the item's
 //                  `filament_id` is derived from the material (`effectiveFilamentId`).
 //
-// The app neither reads nor writes tags: scanning and writing happen at the bridge's touch panel.
+// The app neither reads nor writes tags: scanning and writing happen at the bridge's touch panel, and so does linking
+// a tag to a spool. In the app an admin can only remove a tag (or a Bambu ID) from a spool, on its page; the edit
+// form shows both read-only.
 //
 // The bridge writes all three when a tag or a Bambu spool is linked at the touch panel, so a PATCH treats them apart
 // from the other attributes (`mergeAttributesPatch`): left out, a spool field keeps its stored value. An edit form

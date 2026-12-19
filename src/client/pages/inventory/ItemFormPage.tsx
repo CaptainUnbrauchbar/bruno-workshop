@@ -15,7 +15,11 @@ import { fillPercent, netWeight, numberAttribute } from '../../../shared/invento
 import { parseNumber } from '../../../shared/inventory/format';
 import { imageUrl } from '../../../shared/inventory/images';
 import { SPOOL_SIZES_G, pricePerKg, stockValue } from '../../../shared/inventory/price';
-import { FILAMENT_SPOOL_KEYS, defaultFilamentId } from '../../../shared/inventory/spoolFields';
+import {
+  FILAMENT_SPOOL_KEYS,
+  UNIQUE_SPOOL_KEYS,
+  defaultFilamentId,
+} from '../../../shared/inventory/spoolFields';
 import { spoolsFor } from '../../../shared/inventory/spools';
 import type { Item, ItemType } from '../../../shared/inventory/schemas';
 import { ApiError, errorMessage } from '../../api/client';
@@ -746,30 +750,45 @@ function ItemForm({ mode, title, back, initial, original }: ItemFormProps) {
           <Section title={t.itemForm.spoolIds}>
             <p className="muted -mt-2 text-sm">{t.itemForm.spoolIdsHint}</p>
             <div className="grid items-start gap-4 sm:grid-cols-2">
-              {spoolFields.map((f) => (
-                <FormField
-                  key={f.key}
-                  label={f.label}
-                  error={errors[`fields.${f.key}`]}
-                  hint={spoolHints[f.key]}
-                  className={f.key === 'bambu_tray_uuid' ? 'sm:col-span-2' : undefined}
-                >
-                  {(field) => (
-                    <input
-                      {...field}
-                      className={cn('input font-mono', errors[`fields.${f.key}`] && 'input-invalid')}
-                      autoComplete="off"
-                      // Filament IDs of own presets are case-sensitive (`P4d64437`); UIDs are not.
-                      autoCapitalize={f.key === 'tray_info_idx' ? 'off' : 'characters'}
-                      spellCheck={false}
-                      maxLength={100}
-                      placeholder={f.key === 'tray_info_idx' ? (derivedFilamentId ?? undefined) : undefined}
-                      value={state.fields[f.key] ?? ''}
-                      onChange={(e) => setField(f.key, e.target.value)}
-                    />
-                  )}
-                </FormField>
-              ))}
+              {spoolFields.map((f) => {
+                // The NFC tag and the Bambu ID are shown, not typed: linked at the touch panel, removed on the
+                // spool's page. The form never sends them (`formToPatch` sends only what changed).
+                const readOnly = (UNIQUE_SPOOL_KEYS as readonly string[]).includes(f.key);
+                return (
+                  <FormField
+                    key={f.key}
+                    label={f.label}
+                    error={errors[`fields.${f.key}`]}
+                    hint={spoolHints[f.key]}
+                    className={f.key === 'bambu_tray_uuid' ? 'sm:col-span-2' : undefined}
+                  >
+                    {(field) =>
+                      readOnly ? (
+                        <input
+                          {...field}
+                          className="input bg-sunk font-mono text-ink-2"
+                          readOnly
+                          placeholder={t.itemForm.notLinked}
+                          value={state.fields[f.key] ?? ''}
+                        />
+                      ) : (
+                        <input
+                          {...field}
+                          className={cn('input font-mono', errors[`fields.${f.key}`] && 'input-invalid')}
+                          autoComplete="off"
+                          // Filament IDs of own presets are case-sensitive (`P4d64437`).
+                          autoCapitalize="off"
+                          spellCheck={false}
+                          maxLength={100}
+                          placeholder={derivedFilamentId ?? undefined}
+                          value={state.fields[f.key] ?? ''}
+                          onChange={(e) => setField(f.key, e.target.value)}
+                        />
+                      )
+                    }
+                  </FormField>
+                );
+              })}
             </div>
           </Section>
         )}
