@@ -105,6 +105,7 @@ Every error has the same form; `details` names the fields of a `validation_error
 | `forbidden` | 403 | Not an admin, job can no longer be changed, writing request with a cookie from a foreign origin (CSRF), tokens / PIN / language with an API token, a bridge token anywhere but on its own calls, `/api/bridge/…` without a bridge token or an admin's token |
 | `not_found` | 404 | Job, item, location or photo does not exist; also jobs and files of other people and deleted files; unknown API path |
 | `conflict` | 409 | Name taken, filament already taken off, location not empty or moved into its own sub-location, built-in category renamed or deleted, import into an inventory that holds data, NFC UID or Bambu spool ID of another item |
+| `precondition_failed` | 409 | A conditional write whose precondition no longer holds: `PATCH …/spool-fields` with `if_current` when a field named has another value now; the stored values are in `error.current`, nothing was written |
 | `rate_limited` | 429 | Too many wrong PINs, with `Retry-After` |
 | `internal` | 500 | Unexpected error, details in the log of the Worker |
 
@@ -500,9 +501,19 @@ the same moment keeps its values (unlike a `PATCH` of the whole item, which has 
 (400), unique (409 naming the holder, `details` path `attributes.nfc_uid`). 200 with the `Item`, 404 for an
 unknown ID.
 
+**Precondition `if_current`** (optional, for a writer that read the item first, as the bridge does): the values it
+read of any of the three fields, `null` or `""` meaning "the item has none". The one `UPDATE` then also requires
+every field named to still have that value (compared in the stored form, so case and separators of a UID do not
+matter); of two writers that read the same state only one writes. The other gets **409 `precondition_failed`**
+with the stored value of each field that differs in `error.current` (`null` = empty), `details[].path`
+`if_current.<field>`, and nothing is written. The check comes before the uniqueness check. Without `if_current` the
+call is unconditional, exactly as before; an app older than this feature ignores the field.
+
 ```bash
 curl "${H[@]}" -X PATCH -H "$J" "$I/items/7/spool-fields" -d '{ "nfc_uid": "04:A1:B2:C3:D4:E5:F6" }'
 curl "${H[@]}" -X PATCH -H "$J" "$I/items/7/spool-fields" -d '{ "nfc_uid": null }'   # remove the tag
+# only if the spool still has no tag (409 precondition_failed when another tag got there first)
+curl "${H[@]}" -X PATCH -H "$J" "$I/items/7/spool-fields" -d '{ "nfc_uid": "04A1B2C3D4E5F6", "if_current": { "nfc_uid": null } }'
 ```
 
 #### `GET /api/admin/inventory/items` – list and search
@@ -867,7 +878,7 @@ spools; every other route of the app answers 403 (`src/worker/lib/bridgeScope.ts
 | `GET /api/admin/inventory/items?type=filament` | The list of spools. `type=filament` must be there: 403 without it or with another kind |
 | `GET /api/admin/inventory/items/:id` | A spool. A part or a tool: 404, as if it did not exist |
 | `POST /api/admin/inventory/items` | A new spool: `"item_type": "filament"` must be there, 403 otherwise. `category`, when sent, must be a filament category the inventory has: another kind's category or an unknown name is a 400 (`details[].path` `category`); the bridge creates no categories |
-| `PATCH /api/admin/inventory/items/:id/spool-fields` | The tag fields of a spool (`nfc_uid`, `bambu_tray_uuid`, `tray_info_idx`); 404 for a part or a tool |
+| `PATCH /api/admin/inventory/items/:id/spool-fields` | The tag fields of a spool (`nfc_uid`, `bambu_tray_uuid`, `tray_info_idx`), optionally with `if_current` (the values read, 409 `precondition_failed` when stale); 404 for a part or a tool |
 | `PATCH /api/admin/inventory/items/:id` | Only `{ "attributes": { … } }` (any other field: 403; no `attributes`, or one that is no object: 400), and of the attributes **only the tag fields are written**, exactly as by `spool-fields`. Every other attribute sent is dropped without an error. 404 for a part or a tool |
 
 The last call is there because the bridge still links a spool by sending back all the attributes it read; that

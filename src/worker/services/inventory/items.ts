@@ -23,13 +23,22 @@ import {
   type ItemPatch,
   type ItemType,
   type SpoolFieldsPatch,
+  type SpoolFieldsCondition,
 } from '../../../shared/inventory/schemas';
 import { FILAMENT_SPOOL_KEYS, mergeAttributesPatch } from '../../../shared/inventory/spoolFields';
 import type { Msg } from '../../../shared/i18n/api';
 import { conflict, notFound, validationError } from '../../lib/errors';
 import { nowIso } from '../common';
 import { ensureCategoryStatement, lookupCategory, lookupCategoryFields } from './categories';
-import { assertSpoolIdsFree, checkSpoolFields, keptSpoolFieldsSql, spoolConflictOr } from './spoolFields';
+import {
+  assertCondition,
+  assertSpoolIdsFree,
+  checkSpoolFields,
+  conditionSql,
+  keptSpoolFieldsSql,
+  spoolCondition,
+  spoolConflictOr,
+} from './spoolFields';
 import {
   IS_LOW_SQL,
   ITEM_COLUMNS,
@@ -426,9 +435,21 @@ async function updateOnce(db: D1Database, id: number, patch: ItemPatch): Promise
  * spools at its touch panel). One statement patches only these keys of `attributes`, so an edit, adjust or weigh at
  * the same moment keeps its values. `null` or an empty text removes a field; values are checked and unique as on
  * a PATCH of the item.
+ *
+ * With `ifCurrent` (what the caller read) the same statement also requires the fields named to still have those
+ * values (`null` = empty), so of two writers that read the same state only one writes; the other gets 409
+ * `precondition_failed` with what is stored now. Without it the write is unconditional, as before.
  */
-export async function setSpoolFields(db: D1Database, id: number, fields: SpoolFieldsPatch): Promise<Item> {
+export async function setSpoolFields(
+  db: D1Database,
+  id: number,
+  fields: SpoolFieldsPatch,
+  ifCurrent?: SpoolFieldsCondition,
+): Promise<Item> {
   const item = await getItem(db, id);
+  const condition = spoolCondition(ifCurrent);
+  // The cheap check first, with a precise answer; the statement below is the one that holds under a race.
+  assertCondition(item.attributes, condition);
   const sent = Object.entries(fields).filter(
     (entry): entry is [string, string | null] => entry[1] !== undefined,
   );
@@ -439,20 +460,22 @@ export async function setSpoolFields(db: D1Database, id: number, fields: SpoolFi
   await assertSpoolIdsFree(db, normalized, id);
   // A removed field becomes null, which json_patch deletes (RFC 7396).
   const changes = Object.fromEntries(sent.map(([key]) => [key, normalized[key] ?? null]));
+  const guard = conditionSql(condition);
   let row: { id: number } | null;
   try {
     row = await db
       .prepare(
         `UPDATE items SET attributes = json_patch(attributes, ?), updated_at = ?
-         WHERE id = ? AND item_type = ? RETURNING id`,
+         WHERE id = ? AND item_type = ?${guard.sql} RETURNING id`,
       )
-      .bind(JSON.stringify(changes), nowIso(), id, item.item_type)
+      .bind(JSON.stringify(changes), nowIso(), id, item.item_type, ...guard.params)
       .first<{ id: number }>();
   } catch (err) {
     throw await spoolConflictOr(db, err, normalized, id);
   }
-  // The kind changed (or the item went) since the check: check again against what is there now.
-  if (!row) return setSpoolFields(db, id, fields);
+  // Nothing matched: the kind changed, the item went, or – with a condition – another write changed a field named
+  // since the check. Read again: a gone item is a 404, a field that differs a 409, otherwise start over.
+  if (!row) return setSpoolFields(db, id, fields, ifCurrent);
   return getItem(db, id);
 }
 

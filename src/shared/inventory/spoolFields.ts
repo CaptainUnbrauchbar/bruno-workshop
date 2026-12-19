@@ -246,6 +246,12 @@ const NORMALIZERS: Record<string, (value: unknown) => string | null> = {
   [FILAMENT_ID_KEY]: normalizeFilamentId,
 };
 
+/** A value of a spool field in its stored form, `null` when it is none (an empty text is none). */
+export function normalizeSpoolFieldValue(key: string, value: string | null): string | null {
+  if (value === null || value.trim() === '') return null;
+  return NORMALIZERS[key]?.(value) ?? null;
+}
+
 /**
  * Brings the spool fields into their stored form. An empty value removes the key (an empty text would collide in the
  * unique index). Parts cannot carry spool fields; an invalid value is an issue, and the attributes come back with it

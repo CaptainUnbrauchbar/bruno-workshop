@@ -365,6 +365,41 @@ export const SpoolFieldsPatchSchema = z
   });
 export type SpoolFieldsPatch = z.infer<typeof SpoolFieldsPatchSchema>;
 
+const currentSpoolField = (description: string) =>
+  z.string().max(100).nullable().optional().meta({ description });
+
+export const SpoolFieldsConditionSchema = z
+  .object({
+    nfc_uid: currentSpoolField('The NFC tag UID the caller read; `null` or "" = the item has none'),
+    bambu_tray_uuid: currentSpoolField(
+      'The Bambu spool ID the caller read; `null` or "" = the item has none',
+    ),
+    tray_info_idx: currentSpoolField('The Bambu filament ID the caller read; `null` or "" = none stored'),
+  })
+  .meta({
+    id: 'SpoolFieldsCondition',
+    description:
+      'What the caller read: the write is made only if every field named still has this value (compared in ' +
+      'the stored form, so case and separators of a UID do not matter).',
+    example: { nfc_uid: null },
+  });
+export type SpoolFieldsCondition = z.infer<typeof SpoolFieldsConditionSchema>;
+
+export const SpoolFieldsWriteSchema = SpoolFieldsPatchSchema.extend({
+  if_current: SpoolFieldsConditionSchema.optional().meta({
+    description:
+      'Optional precondition. Without it the write is unconditional. With it, one statement writes only if the ' +
+      'fields named still have the values read (`null` = only if empty); otherwise 409 `precondition_failed` ' +
+      'with the stored values in `error.current` and nothing is written.',
+  }),
+}).meta({
+  id: 'SpoolFieldsWrite',
+  description:
+    'The spool fields to set (see `SpoolFieldsPatch`) and, optionally, `if_current`, the values the caller read.',
+  example: { nfc_uid: '04A1B2C3D4E5F6', if_current: { nfc_uid: null } },
+});
+export type SpoolFieldsWrite = z.infer<typeof SpoolFieldsWriteSchema>;
+
 export const ItemListSchema = z.object({ items: z.array(ItemSchema) }).meta({ id: 'ItemList' });
 
 export const LocationListSchema = z

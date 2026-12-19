@@ -110,7 +110,10 @@ For the inventory (admin tokens):
     send back (rule 9): left out, the server keeps the stored value, also one the bridge wrote after you read the
     item. `null` removes one – only when the person asks for it. To set or remove only spool fields, use
     `PATCH $INV/items/:id/spool-fields` (`{ "nfc_uid": "04A1B2C3D4E5F6" }`): it leaves every other attribute
-    alone. A 409 means the value belongs to another item: tell the person which one instead of trying again.
+    alone. A 409 `conflict` means the value belongs to another item: tell the person which one instead of trying again. If you read
+    the item first, add `"if_current": { "nfc_uid": null }` (what you read; `null` = empty): then a 409
+    `precondition_failed` says someone else changed the field in the meantime (`error.current` has the stored value):
+    read again and ask the person.
 
 ---
 
@@ -519,6 +522,7 @@ German-speaking person send `-H "Accept-Language: de"`:
 | 403 | `forbidden` | Not possible with this token (admin paths with a user's token, `/api/inventory/` without a permission; tokens, PIN, language; `/api/bridge/…`; everything with a bridge token) or the job is already printing → do not repeat; send a message if needed |
 | 404 | `not_found` | Wrong ID, deleted, or a job of somebody else: search again |
 | 409 | `conflict` | e.g. location not empty, category name taken, filament already taken off, NFC UID or Bambu spool ID of another item (the message names it): explain it to the person |
+| 409 | `precondition_failed` | A write with `if_current` found the field changed since you read it; nothing was written, `error.current` has the stored values → read again, do not retry blindly |
 | 411 / 413 / 415 | `validation_error` | Upload: `Content-Length` missing, file too large, wrong type |
 | 429 | `rate_limited` | Wait for the value of `Retry-After` (seconds) |
 | 500 | `internal` | Try once more later, otherwise report it |

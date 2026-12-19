@@ -1,18 +1,19 @@
 // Spool fields of filament items (AP-32): normalising, uniqueness and the lookup by tag. Rules and the default
 // filament IDs: src/shared/inventory/spoolFields.ts. No Hono import.
 
-import type { Attributes, Item, ItemType } from '../../../shared/inventory/schemas';
+import type { Attributes, Item, ItemType, SpoolFieldsCondition } from '../../../shared/inventory/schemas';
 import {
   NFC_UID_KEY,
   UNIQUE_SPOOL_KEYS,
   normalizeNfcUid,
   normalizeSpoolFields,
+  normalizeSpoolFieldValue,
   normalizeTrayUuid,
   type SpoolFieldIssue,
   type UniqueSpoolKey,
 } from '../../../shared/inventory/spoolFields';
 import type { Msg } from '../../../shared/i18n/api';
-import { conflict, notFound, validationError, type ErrorDetail } from '../../lib/errors';
+import { conflict, notFound, preconditionFailed, validationError, type ErrorDetail } from '../../lib/errors';
 import { ITEM_COLUMNS, LOCATION_TREE_CTE, mapItem, type ItemRow } from './common';
 
 // The expressions are those of the unique indexes in migration 0008, so that SQLite uses them.
@@ -103,6 +104,48 @@ export function keptSpoolFieldsSql(kept: readonly string[]): { sql: string; para
   const pairs = kept.map(() => '?, json_extract(attributes, ?)').join(', ');
   // json_patch removes a key whose new value is null (RFC 7396): a field the row lacks stays absent.
   return { sql: `json_patch(?, json_object(${pairs}))`, params: kept.flatMap((key) => [key, `$.${key}`]) };
+}
+
+/** One field of a precondition in its stored form: `null` = the item must have none. */
+export type SpoolCondition = readonly (readonly [key: string, expected: string | null])[];
+
+/**
+ * The precondition of a spool-fields write (`if_current`) in stored form. A value that is no valid value of its
+ * field is kept as sent: it cannot equal anything stored, so the write is refused as stale rather than as invalid.
+ */
+export function spoolCondition(condition: SpoolFieldsCondition | undefined): SpoolCondition {
+  if (!condition) return [];
+  return Object.entries(condition)
+    .filter((entry): entry is [string, string | null] => entry[1] !== undefined)
+    .map(([key, value]) => [key, normalizeSpoolFieldValue(key, value) ?? (value?.trim() ? value : null)]);
+}
+
+/** The `AND …` part of the UPDATE that makes a write conditional: `IS` also matches an empty field (NULL). */
+export function conditionSql(condition: SpoolCondition): { sql: string; params: (string | null)[] } {
+  return {
+    sql: condition.map(() => ' AND json_extract(attributes, ?) IS ?').join(''),
+    params: condition.flatMap(([key, expected]) => [`$.${key}`, expected]),
+  };
+}
+
+/** 409 `precondition_failed` when a field of the condition has another value in `stored` than expected. */
+export function assertCondition(stored: Attributes, condition: SpoolCondition): void {
+  const current: Record<string, string | null> = {};
+  for (const [key, expected] of condition) {
+    const value = stored[key];
+    const actual = typeof value === 'string' ? value : null;
+    if (actual !== expected) current[key] = actual;
+  }
+  const [first] = Object.keys(current);
+  if (first === undefined) return;
+  throw preconditionFailed(
+    (m) => m.inventory.spoolChanged(first),
+    current,
+    Object.keys(current).map((key) => ({
+      path: `if_current.${key}`,
+      message: (m) => m.inventory.spoolChangedShort,
+    })),
+  );
 }
 
 /** Import: no two items of the file may share a value. Expects the spool fields in their stored form. */
