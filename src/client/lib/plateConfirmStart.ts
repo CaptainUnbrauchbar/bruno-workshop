@@ -41,7 +41,12 @@ export function startOptionFacts(
 
 // --- Release, then confirm -------------------------------------------------------------------------------------
 
+/** What the release step resolves to when the person cancelled the run-out prompt: nothing released, nothing
+ * confirmed. */
+export const RELEASE_CANCELLED = Symbol('release cancelled');
+
 export interface ConfirmAndStartSteps {
+  /** Resolves `RELEASE_CANCELLED` when the person cancelled the run-out prompt (to-do `release-runout-prompt`). */
   release: (jobId: number) => Promise<unknown>;
   confirm: (outcome: BridgePrintOutcome | undefined) => Promise<unknown>;
   hold: (jobId: number) => Promise<unknown>;
@@ -50,6 +55,8 @@ export interface ConfirmAndStartSteps {
 export type ConfirmAndStartResult =
   /** Released and confirmed: the bridge starts the job now. */
   | { step: 'started' }
+  /** The person cancelled the run-out prompt: the job stays on hold and the plate unconfirmed. */
+  | { step: 'cancelled' }
   /** The release was refused (or failed): the plate was not confirmed. */
   | { step: 'release_refused'; error: unknown }
   /**
@@ -58,7 +65,10 @@ export type ConfirmAndStartResult =
    */
   | { step: 'confirm_failed'; error: unknown; stillReleased: boolean };
 
-export type ConfirmAndStartFailure = Exclude<ConfirmAndStartResult, { step: 'started' }>;
+export type ConfirmAndStartFailure = Exclude<
+  ConfirmAndStartResult,
+  { step: 'started' } | { step: 'cancelled' }
+>;
 
 /**
  * Releases the job first and confirms the plate only once the release went through, so that a refusal leaves the
@@ -71,7 +81,7 @@ export async function confirmPlateAndStart(
   steps: ConfirmAndStartSteps,
 ): Promise<ConfirmAndStartResult> {
   try {
-    await steps.release(jobId);
+    if ((await steps.release(jobId)) === RELEASE_CANCELLED) return { step: 'cancelled' };
   } catch (error) {
     return { step: 'release_refused', error };
   }
