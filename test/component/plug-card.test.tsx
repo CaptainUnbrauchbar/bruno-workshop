@@ -2,7 +2,7 @@
 // state of the plug shows, what the switch is allowed to do (warnings are hints, never a lock), and the holds that
 // switch it (2 s; 10 s as the emergency stop while the printer prints). The bridge's calls are replaced; the timers
 // are faked, so that a hold of ten seconds takes no time.
-import { act, fireEvent, screen, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { BridgeError, bridgeApi } from '../../src/client/api/bridge';
@@ -304,8 +304,9 @@ describe('the printer-off panel', () => {
   it('is the compact box without a camera, with the same switch', async () => {
     vi.spyOn(bridgeApi, 'camera').mockResolvedValue({ available: false });
     offPanel(PLUG_OFF);
-    await settle();
-    expect(heading().tagName).toBe('H2');
+    // The case before leaves the camera remembered as there, so the frame shows until the camera's answer is in:
+    // one tick is not always enough on a slow runner.
+    await waitFor(() => expect(heading().tagName).toBe('H2'));
     expect(screen.queryByRole('heading', { name: 'Camera' })).toBeNull();
     expect(switchOn().disabled).toBe(false);
     expect(switchOn().closest('section')?.getAttribute('aria-labelledby')).toBe(heading().id);
