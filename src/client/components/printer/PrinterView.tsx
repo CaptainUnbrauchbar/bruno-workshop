@@ -254,12 +254,19 @@ function JobCard({
   const finish = finishTime(snapshot);
   const layers = layerText(job, t, lang);
   const since = working && job?.started_at ? t.printer.since(formatClock(job.started_at)) : null;
+  const stateText = printerStateText(snapshot, t, lang);
 
   return (
     <section className="card flex flex-col gap-5 p-4 lg:p-6" aria-labelledby="printer-job">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <MachineLight light={STATE_LIGHT[state]}>{printerStateText(snapshot, t, lang)}</MachineLight>
-        {since && <span className="figure muted text-xs">{since}</span>}
+      {/* One line whatever the stage (a long one is cut with an ellipsis, its full words in the title): the stages
+          change often while preparing, and a wrapping header moves everything below it. */}
+      <div className="flex items-center justify-between gap-3">
+        <MachineLight light={STATE_LIGHT[state]} className="min-w-0">
+          <span className="truncate" title={stateText}>
+            {stateText}
+          </span>
+        </MachineLight>
+        {since && <span className="figure muted shrink-0 text-xs">{since}</span>}
       </div>
 
       {warning && <PrintWarningNotice warning={warning} settings={settings} revision={revision} />}
