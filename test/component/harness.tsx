@@ -42,12 +42,20 @@ export function renderApp(
   return { ...result, queryClient, rerenderApp: (next) => result.rerender(wrap(next)) };
 }
 
-/** Lets the promises of the components (a mocked call, a dynamic import, a mutation) and their renders settle. */
+/**
+ * Lets the promises of the components (a mocked call, a dynamic import, a mutation) and their renders settle. A few
+ * rounds of the timer queue, not one: TanStack Query tells its observers in a timer of its own after a mocked call
+ * resolves, and a slow CI runner may need a round more.
+ */
 export async function settle(): Promise<void> {
-  await act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 0));
-  });
+  for (let round = 0; round < SETTLE_ROUNDS; round += 1) {
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+  }
 }
+
+const SETTLE_ROUNDS = 5;
 
 // --- The printer's snapshot ------------------------------------------------------------------------------------
 
