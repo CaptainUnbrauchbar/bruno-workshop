@@ -11,6 +11,8 @@
 //   it is higher, and a counter is never lowered.
 // - Categories are linked by name, case-insensitively. "Filament" and "Sonstiges" exist afterwards.
 // - Locations form a tree: parents are inserted before their children.
+// - `weighed_at` (migration 0013, the last weighing of a spool) is read when the file has it; a file without it (from
+//   before the field) leaves it `NULL`, as the tables are replaced as a whole and there is no current value to keep.
 // - Photos are not touched: the keys in `image_key` point into the bucket IMAGES, which stays as it is.
 // - Codes (`T001`, `F001`, `O001`, migration 0014): a row keeps the code it carries when it is one of its kind and
 //   unique in the file; every other row gets the next free number, above the database's counter, the file's
@@ -298,16 +300,16 @@ const INSERT_CATEGORIES = `INSERT INTO categories (id, name, item_type, unit, es
   FROM json_each(?) ORDER BY key`;
 
 const INSERT_ITEMS = `INSERT INTO items (id, code, item_type, name, category, location_id, quantity, min_quantity,
-                                         stock_level, unit, price, image_key, notes, attributes, created_at,
-                                         updated_at)
+                                         stock_level, unit, price, image_key, notes, attributes, weighed_at,
+                                         created_at, updated_at)
   SELECT json_extract(value, '$.id'), json_extract(value, '$.code'), json_extract(value, '$.item_type'),
          json_extract(value, '$.name'),
          json_extract(value, '$.category'), json_extract(value, '$.location_id'),
          json_extract(value, '$.quantity'), json_extract(value, '$.min_quantity'),
          json_extract(value, '$.stock_level'), json_extract(value, '$.unit'), json_extract(value, '$.price'),
          json_extract(value, '$.image_key'), json_extract(value, '$.notes'),
-         json_extract(value, '$.attributes'), json_extract(value, '$.created_at'),
-         json_extract(value, '$.updated_at')
+         json_extract(value, '$.attributes'), json_extract(value, '$.weighed_at'),
+         json_extract(value, '$.created_at'), json_extract(value, '$.updated_at')
   FROM json_each(?) ORDER BY key`;
 
 // JSON columns travel as text (a string inside the row), so they are stored exactly as the app writes them.

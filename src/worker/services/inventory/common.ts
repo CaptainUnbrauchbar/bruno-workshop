@@ -29,7 +29,8 @@ export const IS_LOW_SQL = `(CASE WHEN i.stock_level IS NOT NULL THEN i.stock_lev
   ELSE i.min_quantity IS NOT NULL AND i.quantity <= i.min_quantity END)`;
 
 export const ITEM_COLUMNS = `i.id, i.code, i.item_type, i.name, i.category, i.location_id, i.quantity, i.min_quantity,
-  i.stock_level, i.unit, i.price, i.image_key, i.notes, i.attributes, i.created_at, i.updated_at,
+  i.stock_level, i.unit, i.price, i.image_key, i.notes, i.attributes, i.weighed_at,
+  i.created_at, i.updated_at,
   t.path AS location_path,
   ${IS_LOW_SQL} AS is_low,
   (SELECT cat.slicer_preset FROM categories cat WHERE cat.name = i.category COLLATE NOCASE) AS slicer_preset`;
@@ -80,6 +81,7 @@ export function mapItem(row: ItemRow): Item {
     image_key: row.image_key,
     notes: row.notes,
     attributes,
+    weighed_at: row.weighed_at,
     created_at: row.created_at,
     updated_at: row.updated_at,
     location_path: row.location_path,

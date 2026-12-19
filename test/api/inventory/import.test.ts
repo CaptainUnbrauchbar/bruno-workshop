@@ -468,6 +468,81 @@ describe('POST /api/admin/inventory/import', () => {
   });
 });
 
+describe('the time of the last weighing (items.weighed_at) in export, backup and restore', () => {
+  const SPOOL = 7;
+  const weighedAt = (id: number) =>
+    env.DB.prepare('SELECT weighed_at FROM items WHERE id = ?')
+      .bind(id)
+      .first<{ weighed_at: string | null }>()
+      .then((row) => row?.weighed_at);
+
+  it('is in the export and the backup, and a restore brings it back', async () => {
+    const weigh = await post(`/api/admin/inventory/items/${SPOOL}/weigh`, { bruttogewicht_g: 1100 });
+    expect(weigh.status).toBe(200);
+    const stored = await weighedAt(SPOOL);
+    expect(stored).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/);
+
+    const backup = await exportAll();
+    const exported = backup.inventory.items;
+    expect(exported.find((i) => i.id === SPOOL)?.weighed_at).toBe(stored);
+    expect(exported.filter((i) => i.id !== SPOOL).every((i) => i.weighed_at === null)).toBe(true);
+
+    // The backup file in the bucket (what the weekly run writes) carries it as well; the restore reads that file.
+    const made = await json<{ name: string }>(await post('/api/admin/backups', {}));
+    const file = await json<Export>(await api(`/api/admin/backups/${made.name}`));
+    expect(file.inventory.items.find((i) => i.id === SPOOL)?.weighed_at).toBe(stored);
+
+    await freshDatabase();
+    expect(await weighedAt(SPOOL)).toBeUndefined();
+    expect((await post(IMPORT, file)).status).toBe(200);
+    expect(await weighedAt(SPOOL)).toBe(stored);
+    expect((await exportAll()).inventory.items).toEqual(exported);
+  });
+
+  it('an export from before the field imports, with the time left empty', async () => {
+    await post(`/api/admin/inventory/items/${SPOOL}/weigh`, { bruttogewicht_g: 1100 });
+    const backup = await exportAll();
+    const old = backup.inventory.items.map(({ weighed_at: _dropped, ...rest }) => rest);
+    expect(old.every((item) => !('weighed_at' in item))).toBe(true);
+
+    // The tables are replaced as a whole: the current value is not kept, a file without the field holds none.
+    const res = await post(`${IMPORT}?replace=true`, { inventory: { ...backup.inventory, items: old } });
+    expect(res.status).toBe(200);
+    expect(await weighedAt(SPOOL)).toBeNull();
+    expect((await exportAll()).inventory.items.every((i) => i.weighed_at === null)).toBe(true);
+
+    // The former inventory app's format has it neither.
+    const former = await oldExport();
+    const res2 = await post(`${IMPORT}?replace=true`, { ...former, items: old });
+    expect(res2.status).toBe(200);
+    expect(await weighedAt(SPOOL)).toBeNull();
+  });
+
+  it('takes null and an offset time, and refuses what is no time', async () => {
+    const { inventory } = await exportAll();
+    const item = (weighed_at: unknown) => ({ ...part(1, 'X'), weighed_at });
+    for (const value of [null, '2026-12-18T14:03:00Z', '2026-12-18T15:03:00.250+01:00']) {
+      const res = await post(`${IMPORT}?replace=true`, {
+        locations: [],
+        categories: [],
+        items: [item(value)],
+      });
+      expect(res.status, String(value)).toBe(200);
+      expect(await weighedAt(1)).toBe(value);
+    }
+    const before = (await exportAll()).inventory;
+    for (const value of ['yesterday', '', '2026-13-45T99:00:00Z', '2026-12-18', 17, true]) {
+      const res = await post(`${IMPORT}?replace=true`, {
+        inventory: { ...inventory, items: [item(value)] },
+      });
+      expect(res.status, String(value)).toBe(400);
+      const { error } = await json<ErrorResponse>(res);
+      expect(error.details?.map((d) => d.path)).toContain('inventory.items.0.weighed_at');
+    }
+    expect((await exportAll()).inventory).toEqual(before);
+  });
+});
+
 describe('GET /api/admin/inventory/status', () => {
   const STATUS = '/api/admin/inventory/status';
 

@@ -17,6 +17,7 @@ export function makeItem(overrides: Partial<Item> & Pick<Item, 'id' | 'name'>): 
     image_key: null,
     notes: null,
     attributes: {},
+    weighed_at: null,
     created_at: '2026-12-01T10:00:00Z',
     updated_at: '2026-12-01T10:00:00Z',
     location_path: null,

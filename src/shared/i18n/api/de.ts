@@ -286,6 +286,7 @@ export const de = {
       filament_not_estimated: 'Nur Bauteile können einen geschätzten Bestand haben, Filament wird gewogen',
       filament_category: 'Filament-Kategorien haben die Einheit g und werden nie geschätzt',
       image_key_invalid: 'Kein Foto des Inventars (erwartet wird items/{id}/{uuid}.webp oder .jpg)',
+      timestamp_invalid: 'Keine gültige Zeitangabe (erwartet wird ISO 8601, z. B. 2026-12-11T14:03:00Z)',
     },
   },
 
