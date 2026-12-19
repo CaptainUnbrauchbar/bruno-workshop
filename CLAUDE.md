@@ -46,7 +46,7 @@ npm run db:reset     Delete the local database, files and photos, migrate, seed 
                      Windows locks the file)
 npm run user:create  Create a user/admin directly in D1 or reset a PIN (--name, --admin, --remote)
 npm run typecheck    tsc -b for shared code, client, Worker, Node configuration and tests
-npm run test         Vitest: unit tests (Node) + API tests (workerd, local D1/R2)
+npm run test         Vitest: unit tests (Node) + component tests (happy-dom) + API tests (workerd, local D1/R2)
 npm run build        Production build into dist/ (including the service worker)
 npm run preview      The build locally as in production (with the service worker, e.g. for push)
 npm run deploy       Build + wrangler deploy; apply pending migrations first (first-time setup and updates:
