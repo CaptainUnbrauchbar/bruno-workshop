@@ -550,7 +550,9 @@ Submitting a job:
 Working in the inventory (admin token):
 
 1. `GET /api/auth/me` – check that `user.role` is `admin`.
-2. Search first (`GET …/items?q=…`), then act on the ID you found.
+2. Search first (`GET …/items?q=…`), then act on the ID you found. People name things by their `code`
+   (`T042` parts and tools, `F007` filament, `O013` locations, printed on the labels): `?q=T042` finds it, and the
+   `id` of the result is what the other calls take.
 3. Quantities through `adjust` / `weigh`, everything else through `PATCH`; ask before every `DELETE`.
 
 ## More

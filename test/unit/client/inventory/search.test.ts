@@ -175,3 +175,20 @@ describe('URL state', () => {
     expect(isDefaultQuery(query({ category: 'Lager' }))).toBe(false);
   });
 });
+
+describe('search by code', () => {
+  it('finds an item by its code with or without leading zeros, in any case', () => {
+    const items = [
+      makeItem({ id: 1, name: 'Screw', code: 'T042' }),
+      makeItem({ id: 2, name: 'Nut', code: 'T420' }),
+      makeItem({ id: 3, name: 'PLA', item_type: 'filament', code: 'F042' }),
+    ];
+    const query = (q: string) =>
+      filterItems(items, { q, filter: 'all', category: null, sort: 'name' }).map((i) => i.code);
+    expect(query('T042')).toEqual(['T042']);
+    // `t42` is T042 without its zero, and still text: T420 contains it.
+    expect(query('t42').sort()).toEqual(['T042', 'T420']);
+    expect(query('f42')).toEqual(['F042']);
+    expect(query('042').sort()).toEqual(['F042', 'T042']);
+  });
+});

@@ -1,6 +1,7 @@
 // Search, filter and sorting in the client over the cached full list (instant, also offline).
 // Same rules as `GET /api/items?q=`: every word must occur; attribute keys do not count.
 
+import { normalizeCode } from '../../../shared/inventory/codes';
 import { normalizeSearch, tokenizeSearch } from '../../../shared/inventory/format';
 import type { Item } from '../../../shared/inventory/schemas';
 import { compareText } from '../format';
@@ -26,7 +27,14 @@ export function itemHaystack(item: Item): string {
   if (text === undefined) {
     const values = Object.values(item.attributes).filter((v) => typeof v !== 'boolean');
     text = normalizeSearch(
-      [item.name, item.category, item.notes ?? '', item.location_path ?? '', ...values.map(String)].join(' '),
+      [
+        item.code,
+        item.name,
+        item.category,
+        item.notes ?? '',
+        item.location_path ?? '',
+        ...values.map(String),
+      ].join(' '),
     );
     haystackCache.set(item, text);
   }
@@ -36,7 +44,8 @@ export function itemHaystack(item: Item): string {
 export function matchesTokens(item: Item, tokens: string[]): boolean {
   if (tokens.length === 0) return true;
   const haystack = itemHaystack(item);
-  return tokens.every((token) => haystack.includes(token));
+  // A code finds its entry also without the leading zeros (`t42` → `T042`).
+  return tokens.every((token) => haystack.includes(token) || normalizeCode(token) === item.code);
 }
 
 function matchesFilter(item: Item, filter: QuickFilter): boolean {

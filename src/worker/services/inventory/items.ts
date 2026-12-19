@@ -11,6 +11,7 @@ import {
   roundWeight,
   syncFilament,
 } from '../../../shared/inventory/filament';
+import { normalizeCode } from '../../../shared/inventory/codes';
 import { tokenizeSearch } from '../../../shared/inventory/format';
 import { roundPrice } from '../../../shared/inventory/price';
 import { normalizeRangeAttributes } from '../../../shared/inventory/range';
@@ -58,7 +59,7 @@ export interface ItemFilters {
 // Search text per item: name, category, notes, location path and attribute *values* (not keys, otherwise "mm"
 // would match every item). Normalisation matching normalizeSearch(): lower case, × → x, umlauts.
 const SEARCH_HAYSTACK = `replace(replace(replace(replace(lower(
-    i.name || ' ' || i.category || ' ' || coalesce(i.notes, '') || ' ' || coalesce(t.path, '') || ' ' ||
+    coalesce(i.code, '') || ' ' || i.name || ' ' || i.category || ' ' || coalesce(i.notes, '') || ' ' || coalesce(t.path, '') || ' ' ||
     coalesce((SELECT group_concat(je.value, ' ') FROM json_each(i.attributes) AS je
               WHERE je.type IN ('text', 'integer', 'real')), '')
   ), '×', 'x'), 'Ä', 'ä'), 'Ö', 'ö'), 'Ü', 'ü')`;
@@ -94,8 +95,15 @@ export async function listItems(db: D1Database, filters: ItemFilters = {}): Prom
     where.push(IS_LOW_SQL);
   }
   for (const term of tokenizeSearch(filters.q ?? '')) {
-    where.push(`${SEARCH_HAYSTACK} LIKE ? ESCAPE '\\'`);
-    params.push(`%${escapeLike(term)}%`);
+    // A code finds its entry also without the leading zeros (`t42` → `T042`).
+    const code = normalizeCode(term);
+    if (code) {
+      where.push(`(${SEARCH_HAYSTACK} LIKE ? ESCAPE '\\' OR i.code = ?)`);
+      params.push(`%${escapeLike(term)}%`, code);
+    } else {
+      where.push(`${SEARCH_HAYSTACK} LIKE ? ESCAPE '\\'`);
+      params.push(`%${escapeLike(term)}%`);
+    }
   }
 
   const sql = `WITH RECURSIVE ${LOCATION_TREE_CTE}

@@ -1904,7 +1904,6 @@ const labels = {
   printHint:
     'In the print dialog: margins “None”, scale 100% (not “Fit to page”). In a PDF viewer: “Actual size”.',
   morePages: (n: number) => `… and ${plural('en', n, 'more page', 'more pages')}.`,
-  locationNumber: (id: number) => `Location #${id}`,
   /** Short row labels on a filament label. */
   specs: { nozzle: 'Nozzle', bed: 'Bed', spool: 'Spool' },
   pickItems: 'Select items',
@@ -1929,12 +1928,10 @@ const scan = {
   hint: 'Hold the QR code of a label inside the frame.',
   foreign: 'Not a label from this app',
   continue: 'Keep scanning',
-  numberRequired: 'Please enter a number like 12.',
+  numberRequired: 'Enter a number like T042, F007 or O013.',
+  numberNotFound: (code: string) => `Nothing has the number ${code}.`,
   enterNumber: 'Enter number',
-  kind: 'Type',
-  item: 'Item',
-  location: 'Location',
-  numberPlaceholder: 'e.g. 12',
+  numberPlaceholder: 'e.g. T042',
   open: 'Open',
 };
 
@@ -2017,11 +2014,11 @@ const itemDetail = {
   costs: 'Costs',
   notes: 'Notes',
   duplicate: 'Duplicate',
-  meta: (id: number, category: string, created: string, updated: string) =>
-    `#${id} · ${category} · created ${created} · changed ${updated}`,
+  meta: (code: string, category: string, created: string, updated: string) =>
+    `${code} · ${category} · created ${created} · changed ${updated}`,
   deleteTitle: 'Delete item?',
-  deleteMessage: (name: string, id: number) =>
-    `“${name}” will be deleted permanently. Number #${id} is never reused, so printed labels will point nowhere.`,
+  deleteMessage: (name: string, code: string) =>
+    `“${name}” will be deleted permanently. Number ${code} is never reused, so printed labels will point nowhere.`,
   spoolPrice: 'Spool price',
   priceFor: (price: string, grams: string) => `${price} for ${grams} g`,
   perKg: 'Price per kg',

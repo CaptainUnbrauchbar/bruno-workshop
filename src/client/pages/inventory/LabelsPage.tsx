@@ -52,6 +52,8 @@ interface LabelData {
   key: string;
   kind: 'item' | 'location';
   id: number;
+  /** The number printed on the label (`T042`, `F007`, `O013`): no “#”, the letter says what it is. */
+  code: string;
   /** Content of the QR code (`qrContent`): the link, or the short code on small formats. */
   qr: string;
   content: LabelContent;
@@ -401,10 +403,9 @@ const layoutFor = (format: LabelFormat): LabelLayout =>
 /** The sheets of tiny labels have more slots than a grid of buttons can show: there row and column are chosen. */
 const pickStartByRowAndColumn = (format: LabelFormat): boolean => format.rows > 10;
 
-/** The mini label has room for about 13 mm of number: the more digits, the smaller. */
-function miniNumberSize(id: number): number {
-  const digits = String(id).length;
-  return digits <= 2 ? 15 : digits === 3 ? 12.5 : 10;
+/** The mini label has room for about 13 mm of number: the longer the code, the smaller. */
+function miniNumberSize(code: string): number {
+  return code.length <= 3 ? 15 : code.length === 4 ? 12.5 : 10;
 }
 
 function QrImage({ qr, size }: { qr: string | undefined; size: number }) {
@@ -434,7 +435,6 @@ function Label({
   boxWidth: number;
   boxHeight: number;
 }) {
-  const t = useT();
   const language = useLanguage();
   const frame: CSSProperties = {
     width: mm(format.width),
@@ -448,7 +448,7 @@ function Label({
     // 25.4 × 10 mm: QR code on the left, the number large next to it, the name in one line below.
     const layout = layoutFor(format);
     const textWidth = boxWidth - layout.qr - layout.gap;
-    const number = label.kind === 'location' ? t.labels.locationNumber(label.id) : `#${label.id}`;
+    const number = label.code;
     const name = label.content.title.trim();
     return (
       <div
@@ -475,7 +475,7 @@ function Label({
               fontWeight: 800,
               lineHeight: 1,
             }}
-            className="tabular-nums whitespace-nowrap"
+            className="code-text tabular-nums whitespace-nowrap"
           >
             {number}
           </p>
@@ -502,10 +502,10 @@ function Label({
       >
         <QrImage qr={qr} size={format.height - 2} />
         <p
-          style={{ fontSize: `${miniNumberSize(label.id)}pt`, fontWeight: 800, lineHeight: 1 }}
-          className="min-w-0 break-all"
+          style={{ fontSize: `${miniNumberSize(label.code)}pt`, fontWeight: 800, lineHeight: 1 }}
+          className="code-text min-w-0 break-all"
         >
-          #{label.id}
+          {label.code}
         </p>
       </div>
     );
@@ -550,9 +550,9 @@ function Label({
         <QrImage qr={qr} size={layout.qr} />
         <p
           style={{ fontSize: pt(layout.number), fontWeight: 800, lineHeight: 1, letterSpacing: '0.02em' }}
-          className="tabular-nums whitespace-nowrap"
+          className="code-text tabular-nums whitespace-nowrap"
         >
-          {label.kind === 'location' ? t.labels.locationNumber(label.id) : `#${label.id}`}
+          {label.code}
         </p>
       </div>
 
@@ -767,6 +767,7 @@ export function LabelsPage() {
         key: `l${id}`,
         kind: 'location',
         id,
+        code: loc.code,
         qr: qrContent(format, base, 'location', id),
         content: locationLabelContent(loc),
       });
@@ -778,6 +779,7 @@ export function LabelsPage() {
         key: `i${id}`,
         kind: 'item',
         id,
+        code: item.code,
         qr: qrContent(format, base, 'item', id),
         content: itemLabelContent(categoryIndex, item),
       });
@@ -918,7 +920,7 @@ export function LabelsPage() {
                         <MapPin className="muted size-4 shrink-0" aria-hidden />
                       )}
                       <span className="min-w-0 flex-1 truncate text-sm">
-                        <span className="figure muted">#{label.id}</span> {label.content.title}
+                        <span className="figure code-text muted">{label.code}</span> {label.content.title}
                       </span>
                       <button
                         type="button"
@@ -1159,7 +1161,7 @@ function ItemPickerSheet(props: {
           >
             <span className="block truncate font-medium">{item.name}</span>
             <span className="muted block truncate text-xs">
-              #{item.id} · {item.location_path ?? t.item.noLocation}
+              <span className="code-text">{item.code}</span> · {item.location_path ?? t.item.noLocation}
             </span>
           </CheckRow>
         ))}
@@ -1201,7 +1203,7 @@ function LocationPickerSheet(props: {
               <span className="flex items-center gap-2">
                 <span className="min-w-0 flex-1" style={{ paddingLeft: `${loc.depth * 0.75}rem` }}>
                   <span className="block truncate font-medium">{loc.name}</span>
-                  <span className="muted block text-xs">{t.labels.locationNumber(loc.id)}</span>
+                  <span className="code-text muted block text-xs">{loc.code}</span>
                 </span>
                 {here.length > 0 && (
                   <button

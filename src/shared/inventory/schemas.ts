@@ -113,9 +113,14 @@ const priceField = z
 // Locations
 // ---------------------------------------------------------------------------------------------------------
 
+const codeDescription =
+  'The number people read, search and print: `T001` parts and tools, `F001` filament, `O001` locations (a fourth ' +
+  'digit after 999). Handed out by the server, never reused; the `id` stays the key of URLs and QR codes.';
+
 export const LocationSchema = z
   .object({
     id: IdSchema,
+    code: z.string().meta({ description: codeDescription, example: 'O013' }),
     name: z.string(),
     parent_id: IdSchema.nullable(),
     notes: z.string().nullable(),
@@ -156,6 +161,7 @@ export type LocationPatch = z.infer<typeof LocationPatchSchema>;
 export const ItemSchema = z
   .object({
     id: IdSchema,
+    code: z.string().meta({ description: codeDescription, example: 'T042' }),
     item_type: ItemTypeSchema,
     name: z.string(),
     category: z.string(),
@@ -532,12 +538,21 @@ export const InventorySequencesSchema = z
   });
 export type InventorySequences = z.infer<typeof InventorySequencesSchema>;
 
+const counterField = z.number().int().min(1).max(MAX_STORED_ID);
+
+export const CodeCountersSchema = z.object({ T: counterField, F: counterField, O: counterField }).meta({
+  id: 'CodeCounters',
+  description: 'The next number per code letter: it only grows, so a code is never handed out twice.',
+});
+export type CodeCounters = z.infer<typeof CodeCountersSchema>;
+
 export const InventoryExportSchema = z
   .object({
     locations: z.array(LocationSchema),
     categories: z.array(CategorySchema),
     items: z.array(ItemSchema),
     sequences: InventorySequencesSchema,
+    code_counters: CodeCountersSchema,
   })
   .meta({
     id: 'InventoryExport',
@@ -559,6 +574,10 @@ const storedAmount = z.number().min(0, { error: msg('not_negative') });
 
 const ImportLocationSchema = z.object({
   id: storedId,
+  code: z.string().nullable().optional().meta({
+    description:
+      'Kept when it is a code of the row’s kind and unique in the file; otherwise a new one is given.',
+  }),
   name: nonBlank('name_empty'),
   parent_id: storedId.nullable(),
   notes: z.string().nullable(),
@@ -597,6 +616,10 @@ export type ImportCategory = z.infer<typeof ImportCategorySchema>;
 const ImportItemSchema = z
   .object({
     id: storedId,
+    code: z.string().nullable().optional().meta({
+      description:
+        'Kept when it is a code of the row’s kind and unique in the file; otherwise a new one is given.',
+    }),
     item_type: ItemTypeSchema,
     name: nonBlank('name_empty'),
     category: nonBlank('category_empty'),
@@ -632,6 +655,9 @@ const ImportDataSchema = z.object({
   sequences: InventorySequencesSchema.partial().optional().meta({
     description:
       'Optional: counters from the export. Applies per table when higher than the highest imported ID + 1000.',
+  }),
+  code_counters: CodeCountersSchema.partial().optional().meta({
+    description: 'Optional: the code counters from the export; a counter is never lowered.',
   }),
 });
 export type InventoryImportData = z.infer<typeof ImportDataSchema>;

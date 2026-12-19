@@ -414,7 +414,8 @@ they need it. Read the section of the area you change; keep it current in the sa
   only the 25.4 × 10 mm sheet) carry a short code instead of the link: `BW:I<id>` for an item, `BW:L<id>` for a
   location (`shortCode` in `lib/inventory/scan.ts`, understood by `parseScanText`; alphanumeric mode, QR version 1
   with 21 × 21 modules at error correction M up to 16-digit ids, 7.2 mm on the label). Only the app's scanner opens
-  it, a phone's camera app does not (the owner's decision of 2026-12-18). What a label says comes from `lib/inventory/labelContent.ts`: the number under the QR code;
+  it, a phone's camera app does not (the owner's decision of 2026-12-18). What a label says comes from `lib/inventory/labelContent.ts`: the code (`T042`, `F007`, `O013`, no “#” on any
+  format) under or next to the QR code;
   filament with a colour dot (`farbe_hex`, printed with `print-color-adjust: exact`), only what the name does not
   already say plus the manufacturer, and rows for nozzle, bed and spool (diameter, nominal weight); parts with
   the chips of the card minus what the name says; locations with the parent path above the name. The content of every label is laid
@@ -1151,6 +1152,21 @@ test/fixtures/          inventory-migrations/: the nine migrations of the former
   (including deleting for good). Jobs and files of others are 404 for non-admins.
 - IDs `INTEGER PRIMARY KEY AUTOINCREMENT`, timestamps ISO-8601 UTC as TEXT (`2026-12-11T14:03:00Z`), `needed_by`
   as `YYYY-MM-DD`. IDs of the inventory are never reused: printed QR labels and `jobs.spool_id` point to them.
+- **Inventory codes** (the owner's decision of 2026-12-19, migration 0014): every item and location also has a
+  `code`, the number people read, search and print: `T001` for parts and tools, `F001` for filament, `O001` for
+  locations; after 999 a fourth digit follows (`T1000`). The id stays the key of URLs and QR codes (also of the
+  short code `BW:I<id>`), so printed labels keep working. The database hands codes out: `code_counters` (the next
+  number per letter, it only grows) and triggers on `items`/`locations` give every new row its code (the app, the
+  API with tokens, the seed), an item that changes between filament and part/tool a new one of its new kind, and
+  a row inserted with a code lifts the counter above it. A code is never handed out twice. The migration numbered
+  the existing rows once: parts and tools by category, name (case-insensitive) and id, filament the same on its
+  own, locations in the order of the location list. The import keeps a code that fits the row's kind and is unique
+  in the file, and gives the others the next free numbers in the same order (above the database's and the file's
+  counters); the export and the backup carry `code` and `code_counters`. Helpers: `src/shared/inventory/codes.ts`.
+  Search (server and client) finds a code with or without leading zeros and in any case (`t42` → `T042`); the
+  scanner's manual entry takes a code. The app shows the code without “#” (the letter says what it is): item card,
+  item and location page, location tree, labels; always in JetBrains Mono (`.code-text`), whose zero carries a mark,
+  so that `O001` never reads as `0001`.
 
 ## API (short reference, details in docs/API.md and `GET /api/openapi.json`)
 

@@ -5,6 +5,7 @@ import type { CategoryTemplate, Item, Location } from '../../../src/shared/inven
 
 export function makeItem(overrides: Partial<Item> & Pick<Item, 'id' | 'name'>): Item {
   return {
+    code: `${overrides.item_type === 'filament' ? 'F' : 'T'}${String(overrides.id).padStart(3, '0')}`,
     item_type: 'part',
     category: 'Sonstiges',
     location_id: null,
@@ -28,6 +29,7 @@ export function makeItem(overrides: Partial<Item> & Pick<Item, 'id' | 'name'>): 
 
 export function makeLocation(overrides: Partial<Location> & Pick<Location, 'id' | 'name'>): Location {
   return {
+    code: `O${String(overrides.id).padStart(3, '0')}`,
     parent_id: null,
     notes: null,
     created_at: '2026-12-01T10:00:00Z',

@@ -3,7 +3,7 @@
 // link to the location page, no edit, duplicate, label or delete.
 
 import { Camera, Check, Copy, MapPin, PackageX, X } from 'lucide-react';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { numberAttribute } from '../../../shared/inventory/filament';
 import { pricePerKg, stockValue } from '../../../shared/inventory/price';
@@ -111,7 +111,7 @@ export function ItemDetailPage() {
   const spoolSlots = useSpoolSlots();
   const listUrl = `${INVENTORY_PATHS.list}${location.search}`;
 
-  const header = (title?: string) => (
+  const header = (title?: ReactNode) => (
     <header className="sticky top-0 z-10 flex min-h-14 items-center gap-1 bg-stone-100/90 px-2 backdrop-blur-md lg:bg-white/90 dark:bg-stone-950/90 dark:lg:bg-stone-900/90">
       <BackButton fallback={listUrl} className="lg:hidden" />
       <p className="muted min-w-0 flex-1 truncate pl-1 text-sm">{title}</p>
@@ -163,7 +163,11 @@ export function ItemDetailPage() {
   return (
     <article className="pb-8">
       <title>{`${item.name} · ${appName()}`}</title>
-      {header(`#${item.id} · ${categoryName(item.category)}`)}
+      {header(
+        <>
+          <span className="code-text">{item.code}</span> · {categoryName(item.category)}
+        </>,
+      )}
 
       <div className="space-y-5 px-4 pt-2 lg:px-6">
         <div className="flex gap-4">
@@ -348,7 +352,7 @@ export function ItemDetailPage() {
 
         <p className="muted text-xs">
           {t.itemDetail.meta(
-            item.id,
+            item.code,
             categoryName(item.category),
             formatDateTime(item.created_at),
             formatDateTime(item.updated_at),
@@ -360,7 +364,7 @@ export function ItemDetailPage() {
       <ConfirmDialog
         open={confirmDelete}
         title={t.itemDetail.deleteTitle}
-        message={t.itemDetail.deleteMessage(item.name, item.id)}
+        message={t.itemDetail.deleteMessage(item.name, item.code)}
         confirmLabel={t.common.delete}
         pending={remove.isPending}
         onClose={() => setConfirmDelete(false)}
