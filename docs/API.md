@@ -406,6 +406,7 @@ else gets 403, without sign-in 401.
     "durchmesser_mm": 1.75, "nenngewicht_g": 1000, "leergewicht_g": 250, "bruttogewicht_g": 1180,
     "temp_duese": "230–250", "temp_bett": "70–80", "nfc_uid": "04A1B2C3D4E5F6"
   },
+  "weighed_at": null,
   "created_at": "2026-12-11T03:00:25Z",
   "updated_at": "2026-12-11T03:00:25Z",
   "location_path": "Filament dry box",
@@ -421,6 +422,9 @@ else gets 403, without sign-in 401.
   (`hersteller` = manufacturer, `farbe_name` = colour, `nenngewicht_g` / `leergewicht_g` / `bruttogewicht_g` =
   nominal / empty / gross weight in g, `zusatz` = variant).
 - `location_path`: the path of the location (`Shelf › Box`), `null` without one.
+- `weighed_at`: when a spool was last weighed (`POST …/weigh`, or a gross weight typed into its form), `null`:
+  never, and always for parts and tools. Read-only; it is part of the export and the backup, and the import reads
+  it back (optional there, so older files still import).
 - `stock_level`: `null` = counted stock (the normal case). For small parts nobody counts an estimated level
   `low` | `medium` | `high` (UI: Low / Medium / High). Parts only; `quantity` has no meaning then.
 - `is_low` (“running low”): with estimated stock `stock_level = low`, otherwise `min_quantity` set and

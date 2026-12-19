@@ -339,6 +339,11 @@ they need it. Read the section of the area you change; keep it current in the sa
     timestamps; 409 unless `?replace=true` when there is data (untouched starter categories are no data); parents
     before children; categories by name, with “Filament”, “Sonstiges” and “Werkzeug” guaranteed; derived fields are ignored;
     spool fields are normalised as on create, and an NFC UID or Bambu spool ID twice in the file is a 409.
+    `weighed_at` (the last weighing of a spool, migration 0013) is an optional field of an item in the file:
+    an ISO-8601 instant with a zone (`Z` or an offset) or `null`, anything else is a 400 (`items.N.weighed_at`).
+    The change is additive and the file has no format version, so none changes: a file from before the field
+    (an older export or backup, the former inventory app's) imports as it is and leaves `weighed_at` `NULL` –
+    the import replaces the tables as a whole, so there is no current value to keep.
     Afterwards the AUTOINCREMENT counter of each table is at least 1000 above the highest imported ID
     (`sequences` in the file wins if higher, a counter is never lowered) – raised by inserting and deleting a
     placeholder row. Photos are not touched; `image_key` must have the form the app itself hands out
@@ -928,8 +933,9 @@ they need it. Read the section of the area you change; keep it current in the sa
     the booking's grams already: the dialog says so and offers “Assign without deducting” (`deduct: false`: the
     booking gets its spool, `deducted` 0, the weight stays) or “Deduct anyway”. Migration 0013 records who assigned
     it and when, the spool the bridge had named and whether it was deducted (`assigned_by`, `assigned_at`,
-    `original_spool_id`, `deducted`). `items.weighed_at` is not in the inventory export (the `Item` schema): after
-    a restore the dialog knows no weighing until the next one.
+    `original_spool_id`, `deducted`). `items.weighed_at` is in the inventory export and the backup (the `Item`
+    schema carries it, `null` for never and for every part and tool), and the import reads it back, so after a
+    restore the dialog still knows a spool was weighed after its print.
   - **Progress** (`PUT /api/bridge/requests/{id}/progress`): one row per request (`bridge_progress`), replaced by
     a conditional upsert: not by an older `captured_at`, and not by a running state after the end of the same
     machine job (a `job_started` of that job id clears the stored end, see “Events”). A `captured_at` more than

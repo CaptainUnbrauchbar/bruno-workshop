@@ -176,6 +176,11 @@ export const ItemSchema = z
     image_key: z.string().nullable(),
     notes: z.string().nullable(),
     attributes: AttributesSchema,
+    weighed_at: TimestampSchema.nullable().meta({
+      description:
+        'Filament: when the spool was last weighed (`weigh`, or a gross weight typed into its form); `null`: ' +
+        'never, and always for parts and tools. Part of the export and the backup, so a restore keeps it.',
+    }),
     created_at: TimestampSchema,
     updated_at: TimestampSchema,
     location_path: z.string().nullable().meta({ example: 'Workshop shelf › Screw assortment box' }),
@@ -570,6 +575,17 @@ export type InventoryExport = z.infer<typeof InventoryExportSchema>;
 const nonBlank = (key: InventoryValidationKey) =>
   z.string().refine((value) => /[^ ]/.test(value), { error: msg(key) });
 const storedTimestamp = z.string();
+/** A time as `nowIso` writes it, or any ISO-8601 instant: a file from a hand or another tool must still be one. */
+const storedInstant = z
+  .string()
+  .refine(
+    (value) =>
+      /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/.test(value) &&
+      !Number.isNaN(Date.parse(value)),
+    {
+      error: msg('timestamp_invalid'),
+    },
+  );
 const storedAmount = z.number().min(0, { error: msg('not_negative') });
 
 const ImportLocationSchema = z.object({
@@ -635,6 +651,15 @@ const ImportItemSchema = z
       .nullable(),
     notes: z.string().nullable(),
     attributes: z.record(z.string(), AttributeValueSchema),
+    // Optional: files from before migration 0013 have none (no weighing known: `NULL`).
+    weighed_at: storedInstant
+      .nullable()
+      .optional()
+      .meta({
+        description:
+          'When the spool was last weighed (ISO-8601); `null` or absent: never. Optional so that older exports ' +
+          'and backups import unchanged.',
+      }),
     created_at: storedTimestamp,
     updated_at: storedTimestamp,
   })
