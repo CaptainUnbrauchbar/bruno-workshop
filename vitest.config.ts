@@ -28,6 +28,17 @@ export default defineConfig({
         test: { name: 'unit', include: ['test/unit/**/*.test.ts'], environment: 'node' },
       },
       {
+        // Components of the client rendered into a DOM (happy-dom) and driven through their roles and texts:
+        // the printer view's controls, plug, camera and upload sheet (test/component/).
+        define,
+        test: {
+          name: 'component',
+          include: ['test/component/**/*.test.tsx'],
+          environment: 'happy-dom',
+          setupFiles: ['test/component/setup.ts'],
+        },
+      },
+      {
         // API integration tests in the Workers runtime (workerd) with a local D1 and R2.
         define,
         plugins: [

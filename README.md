@@ -169,7 +169,7 @@ the QR labels point to it ([docs/DEPLOY.md](docs/DEPLOY.md#the-address-in-the-qr
 | `npm run dev` | Vite + Worker locally (applies pending migrations first) |
 | `npm run db:reset` | Reset the local database, files and photos (stop the dev server first) |
 | `npm run typecheck` | TypeScript for shared code, client, worker and tests |
-| `npm run test` | Unit tests (Node) and API tests (workerd with a local D1/R2) |
+| `npm run test` | Unit tests (Node), component tests (happy-dom) and API tests (workerd with a local D1/R2) |
 | `npm run format` / `format:check` | Apply or check Prettier |
 | `npm run build` / `preview` | Production build; run it locally as in production (with the service worker) |
 | `npm run deploy` | Build + `wrangler deploy` (otherwise by tag `v*`, see [Releases](docs/DEPLOY.md#releases-automatically-by-tag)) |
