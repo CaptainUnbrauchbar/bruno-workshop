@@ -345,16 +345,19 @@ export function useBridgeQueueActions(settings: BridgeSettings | null, revision:
   const releaseJob = useMutation({
     meta: { errorToast: false },
     // `fingerprint`: the job's `preflight_fingerprint` from the same object the card or the sheet showed;
-    // `powerOffAfter`: the switch "power off after the print" when the sheet showed it (left out: unchanged).
+    // `powerOffAfter`: the switch "power off after the print" when the sheet showed it (left out: unchanged);
+    // `acknowledgeRunout`: the run-out prompt (`false` first, `true` once the person confirmed it).
     mutationFn: ({
       id,
       fingerprint,
       powerOffAfter,
+      acknowledgeRunout,
     }: {
       id: number;
       fingerprint: string | undefined;
       powerOffAfter?: boolean;
-    }) => bridgeApi.releaseJob(requireSettings(), id, fingerprint, { powerOffAfter }),
+      acknowledgeRunout?: boolean;
+    }) => bridgeApi.releaseJob(requireSettings(), id, fingerprint, { powerOffAfter, acknowledgeRunout }),
     // The bridge refused because its fresh pre-flight changed: show that job at once (new chips, warnings and value),
     // before the queue is fetched again; a poll on its way with the old job is dropped.
     onError: async (error) => {

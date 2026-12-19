@@ -366,17 +366,42 @@ export type BridgeJob = z.infer<typeof BridgeJobSchema>;
 /**
  * `POST /api/jobs/{id}/release` with the job's `preflight_fingerprint` as the person was shown it, and the switch
  * "power off after the print" when the person was shown it (left out: unchanged). The bridge's body is strict:
- * `power_off_after` goes only to a bridge whose jobs carry it.
+ * `power_off_after` goes only to a bridge whose jobs carry it. `acknowledge_runout` (to-do `release-runout-prompt`):
+ * `false` asks a bridge that knows it for the run-out prompt (409 with `runout`), `true` after the person confirmed
+ * it; a bridge before it refuses the field (400), and the app releases again without it (`bridgeApi.releaseJob`).
  */
 export const BridgeReleaseRequestSchema = z.object({
   preflight_fingerprint: z.string().min(1).max(400).optional(),
   power_off_after: z.boolean().optional(),
+  acknowledge_runout: z.boolean().optional(),
 });
 export type BridgeReleaseRequest = z.infer<typeof BridgeReleaseRequestSchema>;
 
 /** `PUT /api/jobs/{id}/power-off-after`: the switch of a job that has not ended, also while it prints. */
 export const BridgeJobPowerOffAfterRequestSchema = z.object({ value: z.boolean() });
 export type BridgeJobPowerOffAfterRequest = z.infer<typeof BridgeJobPowerOffAfterRequestSchema>;
+
+/** A slot a filament maps to: an AMS unit (from 0; an AMS HT from 128) and its slot (from 0), or the external spool. */
+export const BridgeFilamentTargetSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('ams'), unit: z.number().int().min(0), slot: z.number().int().min(0) }),
+  z.object({ kind: z.literal('external') }),
+]);
+export type BridgeFilamentTarget = z.infer<typeof BridgeFilamentTargetSchema>;
+
+/**
+ * A spool a job is expected to empty (bridge `RunoutForecast`, to-do `release-runout-prompt`): what is known to be
+ * left on it, what the job takes from its slot, and what the jobs before it take from the same slot. Never a
+ * blocker: the person may release anyway, as the spool is swapped during the print.
+ */
+export const BridgeRunoutForecastSchema = z.object({
+  target: BridgeFilamentTargetSchema,
+  /** The copy of the app's spool, else a Bambu spool's own estimate (`estimated`). */
+  remaining_grams: z.number().min(0),
+  needed_grams: z.number().min(0),
+  ahead_grams: z.number().min(0),
+  estimated: z.boolean(),
+});
+export type BridgeRunoutForecast = z.infer<typeof BridgeRunoutForecastSchema>;
 
 /**
  * The 409 of a release whose fresh pre-flight no longer stands for what was shown (another mapping, another spool in
@@ -385,6 +410,9 @@ export type BridgeJobPowerOffAfterRequest = z.infer<typeof BridgeJobPowerOffAfte
  */
 export const BridgeReleaseConflictSchema = BridgeErrorResponseSchema.extend({
   job: BridgeJobSchema.optional(),
+  /** A release refused for the run-out prompt (`acknowledge_runout: false`, details path
+   * `queue.runout_unacknowledged`): each spool the job is expected to empty. */
+  runout: z.array(BridgeRunoutForecastSchema).optional(),
 });
 export type BridgeReleaseConflict = z.infer<typeof BridgeReleaseConflictSchema>;
 
