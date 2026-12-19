@@ -311,7 +311,11 @@ they need it. Read the section of the area you change; keep it current in the sa
     only when the person changed it (`formToPatch`), so a form opened before a link does not wipe the tag. For the
     bridge's link there is `PATCH /api/admin/inventory/items/:id/spool-fields` (`setSpoolFields`): one
     `json_patch` of only those keys, so the bridge need not send the other attributes back and cannot undo an
-    edit, adjust or weigh.
+    edit, adjust or weigh. An optional `if_current` (the values the caller read, `null` = empty) goes into the same
+    statement as `AND json_extract(attributes, ?) IS ?` per field (`conditionSql`): of two writers that read one
+    state only one matches, the other gets 409 with the code `precondition_failed` and the stored values in
+    `error.current` (`assertCondition`, checked once before the statement for a precise answer, and again after a
+    miss). Without it the write is unconditional.
     `nfc_uid` and `bambu_tray_uuid` are unique across all items: the Worker
     answers 409 naming the holder (`services/inventory/spoolFields.ts`), and the partial unique indexes of
     migration 0008 (`json_extract(attributes, '$.nfc_uid')`, the same for `bambu_tray_uuid`) catch two writes at
@@ -1247,7 +1251,7 @@ Inventory, admins only:
 GET    /api/admin/inventory/items?q=&type=&category=&location_id=&low=1&limit=&offset=    POST …/items
 GET    /api/admin/inventory/items/lookup?nfc_uid=|bambu_tray_uuid=   the spool of a tag (404 when none)
 GET/PATCH/DELETE /api/admin/inventory/items/:id
-PATCH  /api/admin/inventory/items/:id/spool-fields { nfc_uid?, bambu_tray_uuid?, tray_info_idx? }   only these keys
+PATCH  /api/admin/inventory/items/:id/spool-fields { nfc_uid?, bambu_tray_uuid?, tray_info_idx?, if_current? }   only these keys; if_current = only if still as read (409 precondition_failed)
 POST   /api/admin/inventory/items/:id/adjust { delta }     atomic, never < 0
 POST   /api/admin/inventory/items/:id/weigh { bruttogewicht_g }             sets the net weight left
 GET    /api/admin/inventory/items/:id/usage                what prints took from a spool (the bridge's bookings)

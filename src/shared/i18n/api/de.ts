@@ -223,6 +223,9 @@ export const de = {
       `${key === 'nfc_uid' ? `Der NFC-Tag ${value}` : `Die Bambu-Spulen-ID ${value}`} gehört schon zu ` +
       `„${name}“ (#${id}).`,
     spoolIdTakenShort: (name, id) => `Gehört schon zu „${name}“ (#${id})`,
+    spoolChanged: (key) =>
+      `„${key}“ dieser Spule ist nicht mehr, was du gelesen hast: Jemand hat es zwischenzeitlich geändert. Es wurde nichts geschrieben.`,
+    spoolChangedShort: 'Zwischenzeitlich geändert',
     spoolIdTwiceInFile: (key, value, first, second) =>
       `${key === 'nfc_uid' ? `Der NFC-Tag ${value}` : `Die Bambu-Spulen-ID ${value}`} gehört in der Datei zu ` +
       `Teil #${first} und zu Teil #${second}; erlaubt ist nur ein Teil.`,

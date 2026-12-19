@@ -37,6 +37,7 @@ export const ErrorCodeSchema = z.enum([
   'not_found',
   'validation_error',
   'conflict',
+  'precondition_failed',
   'unauthorized',
   'forbidden',
   'rate_limited',
@@ -56,6 +57,14 @@ export const ErrorResponseSchema = z
         .array(z.object({ path: z.string(), message: z.string() }))
         .optional()
         .meta({ description: 'Only with `validation_error`: the fields concerned' }),
+      current: z
+        .record(z.string(), z.string().nullable())
+        .optional()
+        .meta({
+          description:
+            'Only with `precondition_failed`: the stored value of each field of `if_current` that did not match, ' +
+            '`null` when the field is empty',
+        }),
     }),
   })
   .meta({ id: 'Error' });
