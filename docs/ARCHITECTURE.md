@@ -592,7 +592,7 @@ they need it. Read the section of the area you change; keep it current in the sa
   line, kWh with three decimals below 1 kWh (`kwhText`; the plug sends three), values older than the bridge trusts
   (`state_stale` 60 s, `energy_stale` 5 min) greyed with their time, the automatic off while it is due, and “plug
   offline” with why: no broker connection, the MQTT bridge offline, or it does not reach the plug. Switching on and
-  off is a **hold of 2 s** (the owner's rule, as the panel's plate hold; `components/HoldButton.tsx`, the timing in
+  off is a **hold of 2 s** (the owner's rule of 2026-12-18; the panel's plate hold is 1 s; `components/HoldButton.tsx`, the timing in
   `client/lib/hold.ts`, DOM-free and tested): a fill runs over the button while the finger, the mouse or Space/Enter
   is held, letting go early (or moving more than 16 px off) runs it back, and the action fires once when it is full;
   only a press that starts on the button holds, the press that completed a hold must lift before another starts, a
