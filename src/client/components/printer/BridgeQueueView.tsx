@@ -4,8 +4,8 @@
 // bridge decides when to start.
 
 import { ChevronDown, ChevronRight, Layers, LoaderCircle, ServerOff } from 'lucide-react';
-import { useState } from 'react';
-import type { BridgeJob, PrinterSnapshot } from '../../../shared/bridge';
+import { useRef, useState } from 'react';
+import type { BridgeJob, BridgeRunoutForecast, PrinterSnapshot } from '../../../shared/bridge';
 import type { BridgeJobMove, BridgePrintOutcome, PlateType } from '../../../shared/printer';
 import { BridgeError, describeBridgeError } from '../../api/bridge';
 import { useBridgePrinterActions, useBridgeQueue, useBridgeQueueActions } from '../../api/bridgeQueries';
@@ -32,14 +32,20 @@ const withoutNote = (notes: ReadonlyMap<number, string>, id: number): ReadonlyMa
 };
 import { formatClock, formatNumber } from '../../lib/format';
 import { otherJobReleased } from '../../lib/powerOffAfter';
-import { confirmPlateAndStart, type ConfirmAndStartResult } from '../../lib/plateConfirmStart';
+import {
+  confirmPlateAndStart,
+  RELEASE_CANCELLED,
+  type ConfirmAndStartResult,
+} from '../../lib/plateConfirmStart';
 import { detectResultToast } from '../../lib/plateDetection';
+import { releaseWithRunoutPrompt } from '../../lib/runoutPrompt';
 import { toast } from '../../lib/toast';
 import { ConfirmDialog } from '../ConfirmDialog';
 import { EmptyState } from '../EmptyState';
 import { BridgeJobCard } from './BridgeJobCard';
 import { BridgePlateCard } from './BridgePlateCard';
 import { BridgeUploadSheet } from './BridgeUploadSheet';
+import { RunoutPrompt, type RunoutPromptState } from './RunoutPrompt';
 
 interface BridgeQueueViewProps {
   settings: BridgeSettings;
@@ -71,6 +77,26 @@ export function BridgeQueueView({
   const [uploadOpen, setUploadOpen] = useState(false);
   /** Per job: the bridge's words when it refused a release because its pre-flight changed. */
   const [releaseNotes, setReleaseNotes] = useState<ReadonlyMap<number, string>>(() => new Map());
+  /** The run-out prompt while it is open (to-do `release-runout-prompt`); its answer resolves the waiting release. */
+  const [runoutPrompt, setRunoutPrompt] = useState<RunoutPromptState | null>(null);
+  const runoutAnswer = useRef<((confirmed: boolean) => void) | null>(null);
+
+  // Asks the person once more when the bridge expects the release to empty a spool: resolves `true` for "Release
+  // anyway" (the release goes again, acknowledged), `false` for Cancel (the job stays on hold).
+  const askRunout =
+    (action: RunoutPromptState['action']) =>
+    (runout: BridgeRunoutForecast[]): Promise<boolean> =>
+      new Promise((resolve) => {
+        runoutAnswer.current?.(false);
+        runoutAnswer.current = resolve;
+        setRunoutPrompt({ runout, action });
+      });
+  const answerRunout = (confirmed: boolean) => {
+    const resolve = runoutAnswer.current;
+    runoutAnswer.current = null;
+    setRunoutPrompt(null);
+    resolve?.(confirmed);
+  };
 
   const handleConfirmPlate = async (outcome?: BridgePrintOutcome) => {
     try {
@@ -93,9 +119,21 @@ export function BridgeQueueView({
     markBusy(job.id, true);
     try {
       const result = await confirmPlateAndStart(job.id, outcome, {
-        // The value of the job the sheet showed: the bridge releases only what the person saw.
-        release: (id) =>
-          actions.releaseJob.mutateAsync({ id, fingerprint: job.preflight_fingerprint, powerOffAfter }),
+        // The value of the job the sheet showed: the bridge releases only what the person saw. A job expected to
+        // empty a spool asks first; Cancel ends the attempt with nothing released and nothing confirmed.
+        release: async (id) => {
+          const released = await releaseWithRunoutPrompt(
+            (acknowledgeRunout) =>
+              actions.releaseJob.mutateAsync({
+                id,
+                fingerprint: job.preflight_fingerprint,
+                powerOffAfter,
+                acknowledgeRunout,
+              }),
+            askRunout('start'),
+          );
+          return released.released ? released.value : RELEASE_CANCELLED;
+        },
         confirm: (chosen) => actions.confirmPlate.mutateAsync(chosen),
         hold: (id) => actions.holdJob.mutateAsync(id),
       });
@@ -143,13 +181,22 @@ export function BridgeQueueView({
 
   // A release sends the value of the job object the card was drawn from. When the bridge's fresh pre-flight no longer
   // stands for it, the card shows the job as it is now at once (the mutation puts it into the queue) with the
-  // bridge's words as its note, and releasing again sends the new value.
+  // bridge's words as its note, and releasing again sends the new value. A job expected to empty a spool asks first
+  // (the run-out prompt): "Release anyway" sends the same release acknowledged, Cancel leaves it on hold.
   const handleRelease = async (job: BridgeJob) => {
     setReleaseNotes((notes) => withoutNote(notes, job.id));
     markBusy(job.id, true);
     try {
-      await actions.releaseJob.mutateAsync({ id: job.id, fingerprint: job.preflight_fingerprint });
-      toast.success(q.toasts.released);
+      const released = await releaseWithRunoutPrompt(
+        (acknowledgeRunout) =>
+          actions.releaseJob.mutateAsync({
+            id: job.id,
+            fingerprint: job.preflight_fingerprint,
+            acknowledgeRunout,
+          }),
+        askRunout('release'),
+      );
+      if (released.released) toast.success(q.toasts.released);
     } catch (err) {
       const refusal = releaseRefusal(err);
       if (refusal.kind === 'changed') {
@@ -438,6 +485,8 @@ export function BridgeQueueView({
         onConfirm={() => void confirmCancel()}
         onClose={() => !actions.cancelJob.isPending && setCancelTarget(null)}
       />
+
+      <RunoutPrompt prompt={runoutPrompt} snapshot={snapshot} onAnswer={answerRunout} />
 
       <ConfirmDialog
         open={deleteTarget !== null}

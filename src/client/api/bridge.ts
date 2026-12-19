@@ -20,6 +20,7 @@ import type {
   BridgePlugSwitchResult,
   BridgeQueueOverview,
   BridgeReleaseRequest,
+  BridgeRunoutForecast,
   BridgeSlot,
   BridgeSlotAssignResult,
   BridgeSlotList,
@@ -88,6 +89,9 @@ export class BridgeError extends Error {
   /** The job as it is now, when the error body carries one (a release whose pre-flight changed, `ReleaseConflict`);
    * `null` otherwise and for a `job` that does not pass the guard. */
   readonly job: BridgeJob | null;
+  /** The spools a release is expected to empty, when the error body carries them (a release refused for the run-out
+   * prompt, `ReleaseConflict.runout`); `null` otherwise. Entries that do not pass the guard are dropped. */
+  readonly runout: BridgeRunoutForecast[] | null;
 
   constructor(
     kind: BridgeErrorKind,
@@ -96,6 +100,7 @@ export class BridgeError extends Error {
     code = '',
     details: { path: string; message: string }[] = [],
     job: BridgeJob | null = null,
+    runout: BridgeRunoutForecast[] | null = null,
   ) {
     super(message);
     this.name = 'BridgeError';
@@ -104,12 +109,14 @@ export class BridgeError extends Error {
     this.code = code;
     this.details = details;
     this.job = job;
+    this.runout = runout;
   }
 }
 
-/** The error of an error body, with the job it may carry. */
+/** The error of an error body, with the job and the run-out forecast it may carry. */
 function errorOfBody(kind: BridgeErrorKind, status: number, data: BridgeErrorResponse): BridgeError {
-  const job = (data as { job?: unknown }).job;
+  const { job, runout } = data as { job?: unknown; runout?: unknown };
+  const forecasts = Array.isArray(runout) ? runout.filter(isBridgeRunoutForecast) : [];
   return new BridgeError(
     kind,
     data.error.message,
@@ -117,6 +124,29 @@ function errorOfBody(kind: BridgeErrorKind, status: number, data: BridgeErrorRes
     data.error.code,
     data.error.details,
     isBridgeJob(job) ? job : null,
+    forecasts.length > 0 ? forecasts : null,
+  );
+}
+
+const isGrams = (value: unknown): boolean =>
+  typeof value === 'number' && Number.isFinite(value) && value >= 0;
+const isCount = (value: unknown): boolean => Number.isInteger(value) && (value as number) >= 0;
+
+/** One spool of a release refused for the run-out prompt (`RunoutForecast`). */
+export function isBridgeRunoutForecast(value: unknown): value is BridgeRunoutForecast {
+  if (typeof value !== 'object' || value === null) return false;
+  const v = value as Record<string, unknown>;
+  const target = v.target as Record<string, unknown> | null | undefined;
+  const targetOk =
+    typeof target === 'object' &&
+    target !== null &&
+    (target.kind === 'external' || (target.kind === 'ams' && isCount(target.unit) && isCount(target.slot)));
+  return (
+    targetOk &&
+    isGrams(v.remaining_grams) &&
+    isGrams(v.needed_grams) &&
+    isGrams(v.ahead_grams) &&
+    typeof v.estimated === 'boolean'
   );
 }
 
@@ -943,15 +973,30 @@ export const SPOOL_LINK_TIMEOUT_MS = 35_000;
 export function releaseRequestBody(
   fingerprint: string | undefined,
   powerOffAfter?: boolean,
+  acknowledgeRunout?: boolean,
 ): BridgeReleaseRequest | undefined {
   const body: BridgeReleaseRequest = {};
   if (fingerprint) body.preflight_fingerprint = fingerprint;
   if (powerOffAfter !== undefined) body.power_off_after = powerOffAfter;
+  if (acknowledgeRunout !== undefined) body.acknowledge_runout = acknowledgeRunout;
   return Object.keys(body).length > 0 ? body : undefined;
 }
 
-/** Options of a release: the request's, and the switch "power off after the print" (left out: unchanged). */
-export type ReleaseJobOptions = ReadOptions & { powerOffAfter?: boolean };
+/**
+ * Options of a release: the request's, the switch "power off after the print" (left out: unchanged), and the
+ * run-out prompt (`acknowledgeRunout`: `false` asks the bridge to refuse a job expected to empty a spool with the
+ * forecast, `true` after the person confirmed it; left out: released as before).
+ */
+export type ReleaseJobOptions = ReadOptions & { powerOffAfter?: boolean; acknowledgeRunout?: boolean };
+
+/**
+ * A bridge from before the run-out prompt (bruno-bridge before PR 134) refuses the unknown `acknowledge_runout`:
+ * its release body is strict and answers 400 `validation_error`. The field is the only thing such a bridge has not
+ * seen in the body, so the release goes again without it and behaves as it did before the prompt.
+ */
+function refusedRunoutField(error: unknown): boolean {
+  return error instanceof BridgeError && error.status === 400 && error.code === 'validation_error';
+}
 
 /** The routes of the bridge the app uses so far. */
 export const bridgeApi = {
@@ -1005,19 +1050,31 @@ export const bridgeApi = {
    * were drawn from. The bridge refuses (409, with the job as it is now in `BridgeError.job`) when its fresh check
    * no longer stands for it. Without a fingerprint (an older bridge) no body, as before. `powerOffAfter` goes with
    * it only when given: the person saw the switch (a plug, and a bridge whose jobs carry the field).
+   * `acknowledgeRunout` (to-do `release-runout-prompt`): with `false` a job expected to empty a spool comes back as a
+   * 409 whose `BridgeError.runout` holds the forecast; a bridge from before the prompt refuses the field (400) and
+   * the release goes again without it, as before.
    */
-  releaseJob: (
+  releaseJob: async (
     settings: BridgeSettings,
     id: number,
     fingerprint: string | undefined,
-    { powerOffAfter, ...options }: ReleaseJobOptions = {},
-  ) =>
-    bridgeRequest<BridgeJob>(settings, `/api/jobs/${id}/release`, {
-      ...options,
-      method: 'POST',
-      body: releaseRequestBody(fingerprint, powerOffAfter),
-      guard: isBridgeJob,
-    }),
+    { powerOffAfter, acknowledgeRunout, ...options }: ReleaseJobOptions = {},
+  ): Promise<BridgeJob> => {
+    const send = (acknowledge: boolean | undefined) =>
+      bridgeRequest<BridgeJob>(settings, `/api/jobs/${id}/release`, {
+        ...options,
+        method: 'POST',
+        body: releaseRequestBody(fingerprint, powerOffAfter, acknowledge),
+        guard: isBridgeJob,
+      });
+    if (acknowledgeRunout === undefined) return send(undefined);
+    try {
+      return await send(acknowledgeRunout);
+    } catch (error) {
+      if (!refusedRunoutField(error)) throw error;
+      return send(undefined);
+    }
+  },
   /**
    * Switches "power off after the print" of a job that has not ended, also while it prints
    * (`PUT /api/jobs/{id}/power-off-after`, admin token); 409 with the bridge's text for an ended job.

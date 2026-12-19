@@ -723,6 +723,21 @@ they need it. Read the section of the area you change; keep it current in the sa
   job into the queue at once (`withJob` in the mutation's `onError`, a poll on its way is cancelled): new chips,
   warnings and value; the card shows the bridge's message as its note (until the next action on it), and releasing
   again sends the new value. A 409 with `preflight.<code>` details stays the blocked case, any other refusal a toast.
+  **The run-out prompt** (to-do `release-runout-prompt`, bridge PR 134, owner 2026-12-19): every release – the card's
+  button and the plate sheet's “Confirm and start” – sends `acknowledge_runout: false`; a job expected to empty the
+  spool in one of its slots, counting the jobs before it on the same slot, comes back as a 409 with the forecast
+  (`runout`: `{ target, remaining_grams, needed_grams, ahead_grams, estimated }`; `BridgeError.runout`,
+  `runoutRefusal`), and the app asks once more in its confirm dialog (`components/printer/RunoutPrompt.tsx`, texts
+  and the flow in `client/lib/runoutPrompt.ts`, DOM-free and tested): per spool the spool's colour, the slot and the
+  filament from the printer snapshot the page already holds (the slot's name, else its material), what is left and
+  what the queue needs (“A3 · PLA Matte: about 350 g left, the queue needs about 390 g”, the job's own wording with
+  nothing ahead, “(AMS estimate)” for a Bambu spool's estimate, grams by `jobWeightText`), and that the spool can be
+  swapped during the print, worded as on the touch panel. “Release anyway” (“Start anyway” in the plate sheet, where
+  the prompt opens over the sheet) sends the same release with `acknowledge_runout: true` (`releaseWithRunoutPrompt`);
+  Cancel leaves the job on hold (in the plate sheet nothing is confirmed and the sheet stays as it was:
+  `RELEASE_CANCELLED`, step `cancelled`). The forecast never blocks, and a refusal of the confirmed release is handled
+  as any other. A bridge from before the prompt refuses the unknown field (its release body is strict: 400
+  `validation_error`), and `bridgeApi.releaseJob` sends the release again without it: released as before, no prompt.
   A job without the field (an older bridge): a release without a body, as before; the switch “power off after the
   print” goes into the same body (`power_off_after`, see the smart plug). The chips draw “file colour →
   slot colour” when the result keeps what the mapped slot held (`preflight_result.filaments`: `target_color_hex`, and

@@ -152,7 +152,8 @@ export function BridgePlateCard({
         const result = await onConfirmAndStart(pickedJob, outcome || undefined, pickedPowerOff);
         if (result.step === 'started') {
           setSheetOpen(false);
-        } else {
+        } else if (result.step !== 'cancelled') {
+          // A cancelled run-out prompt leaves the sheet as it was: the job on hold, the plate unconfirmed.
           setStartFailure({ job: pickedJob, result });
           // The plate is still unconfirmed: a further attempt needs a deliberate choice again.
           pickJob(null);

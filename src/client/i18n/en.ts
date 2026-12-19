@@ -750,6 +750,19 @@ const bridgeQueue = {
   confirmDeleteTitle: 'Delete job?',
   confirmDeleteText: (name: string) => `Delete “${name}” and its stored file from the bridge?`,
   confirmDeleteSubmit: 'Delete job',
+  /** The run-out prompt of a release (to-do `release-runout-prompt`), worded as on the touch panel. */
+  runout: {
+    title: 'A spool will likely run out',
+    /** One spool: `queue` when jobs before this one take from the same slot too. */
+    line: (slot: string, filament: string, left: string, needed: string, queue: boolean) =>
+      queue
+        ? `${slot} · ${filament}: about ${left} left, the queue needs about ${needed}`
+        : `${slot} · ${filament}: about ${left} left, the job needs about ${needed}`,
+    estimated: 'AMS estimate',
+    note: 'The job can still start: the spool can be swapped during the print.',
+    confirmRelease: 'Release anyway',
+    confirmStart: 'Start anyway',
+  },
   toasts: {
     released: 'Job released. The bridge starts it once the plate is clear.',
     held: 'Job put on hold.',

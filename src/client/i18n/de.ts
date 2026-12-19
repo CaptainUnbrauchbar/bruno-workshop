@@ -736,6 +736,17 @@ const bridgeQueue = {
   confirmDeleteTitle: 'Job löschen?',
   confirmDeleteText: (name: string) => `„${name}“ samt gespeicherter Datei von der Bridge löschen?`,
   confirmDeleteSubmit: 'Job löschen',
+  runout: {
+    title: 'Eine Spule geht wahrscheinlich aus',
+    line: (slot: string, filament: string, left: string, needed: string, queue: boolean) =>
+      queue
+        ? `${slot} · ${filament}: noch etwa ${left}, die Warteschlange braucht etwa ${needed}`
+        : `${slot} · ${filament}: noch etwa ${left}, der Auftrag braucht etwa ${needed}`,
+    estimated: 'Schätzung des AMS',
+    note: 'Der Auftrag kann trotzdem starten: Die Spule lässt sich während des Drucks wechseln.',
+    confirmRelease: 'Trotzdem freigeben',
+    confirmStart: 'Trotzdem starten',
+  },
   toasts: {
     released: 'Job freigegeben. Die Bridge startet, sobald die Platte frei ist.',
     held: 'Job zurückgehalten.',
