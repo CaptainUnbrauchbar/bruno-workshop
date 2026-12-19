@@ -527,8 +527,18 @@ describe('spool fields', () => {
 
   it('a spool field as a free attribute stays text', () => {
     // Digits only would otherwise become a number and lose leading zeros.
-    const state = { ...filament({}), extras: [newExtra('nfc_uid', '01234567')] };
-    expect(formToPayload(index, state).payload.attributes?.nfc_uid).toBe('01234567');
+    const state = { ...filament({}), extras: [newExtra('tray_info_idx', '01234567')] };
+    expect(formToPayload(index, state).payload.attributes?.tray_info_idx).toBe('01234567');
+  });
+
+  it('the NFC tag and the Bambu ID cannot be typed as free attributes of a spool (linked at the panel only)', () => {
+    const nfc = newExtra('nfc_uid', '04A1B2C3D4E5F6');
+    const tray = newExtra('bambu_tray_uuid', 'A'.repeat(32));
+    const { payload, errors } = formToPayload(index, { ...filament({}), extras: [nfc, tray] });
+    expect(errors[`extras.${nfc.id}`]).toMatch(/nfc_uid/);
+    expect(errors[`extras.${tray.id}`]).toMatch(/bambu_tray_uuid/);
+    expect(payload.attributes).not.toHaveProperty('nfc_uid');
+    expect(payload.attributes).not.toHaveProperty('bambu_tray_uuid');
   });
 
   it('are no suggestions from other spools', () => {

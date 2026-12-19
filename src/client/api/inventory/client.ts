@@ -15,6 +15,7 @@ import type {
   Location,
   LocationCreate,
   LocationPatch,
+  SpoolFieldsWrite,
 } from '../../../shared/inventory/schemas';
 import type {
   BookingAssignResult,
@@ -40,6 +41,9 @@ export const inventoryApi = {
   uploadImage: (id: number, image: Blob) =>
     request<Item>(`${BASE}/items/${id}/image`, { method: 'PUT', raw: { data: image, type: image.type } }),
   deleteImage: (id: number) => request<Item>(`${BASE}/items/${id}/image`, { method: 'DELETE' }),
+  /** Only the spool fields sent (`null` removes one); with `if_current`, only if they still hold what was read. */
+  setSpoolFields: (id: number, body: SpoolFieldsWrite) =>
+    request<Item>(`${BASE}/items/${id}/spool-fields`, { method: 'PATCH', body }),
 
   listLocations: () => request<{ locations: Location[] }>(`${BASE}/locations`).then((r) => r.locations),
   createLocation: (body: LocationCreate) => request<Location>(`${BASE}/locations`, { method: 'POST', body }),

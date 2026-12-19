@@ -26,6 +26,7 @@ import type {
   LocationPatch,
   StockLevel,
 } from '../../../shared/inventory/schemas';
+import type { UniqueSpoolKey } from '../../../shared/inventory/spoolFields';
 import { applyDelta, isLowStock } from '../../../shared/inventory/stock';
 import { useLanguage } from '../../i18n';
 import { compareText } from '../../lib/format';
@@ -325,6 +326,28 @@ export function useUpdateItem() {
       void qc.invalidateQueries({ queryKey: inventoryKeys.locations });
       void qc.invalidateQueries({ queryKey: inventoryKeys.categories });
       if (item.item_type === 'filament') spoolChanged(qc);
+    },
+  });
+}
+
+/**
+ * Removes a spool's NFC tag or Bambu spool ID (`PATCH …/spool-fields` with `null`), only if it still holds the value
+ * shown (`if_current`): a tag linked anew at the touch panel meanwhile gives 409 `precondition_failed` and stays.
+ * Tags are changed only this way in the app; linking happens at the touch panel. Either way the list is read
+ * again, and after a removal the bridge is told, so the panel no longer knows the tag.
+ */
+export function useRemoveSpoolId() {
+  const qc = useQueryClient();
+  return useMutation({
+    meta: { errorToast: false },
+    mutationFn: ({ id, key, current }: { id: number; key: UniqueSpoolKey; current: string }) =>
+      api.setSpoolFields(id, { [key]: null, if_current: { [key]: current } }),
+    onSuccess: (item) => {
+      upsertItem(qc, item);
+      spoolChanged(qc);
+    },
+    onError: () => {
+      void qc.invalidateQueries({ queryKey: inventoryKeys.items });
     },
   });
 }

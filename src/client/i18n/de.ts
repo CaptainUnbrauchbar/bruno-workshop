@@ -1716,9 +1716,11 @@ const itemForm = {
   rangeToLabel: (label) => `${label}, bis (optional)`,
   spoolIds: 'Spulenerkennung',
   spoolIdsHint:
-    'Tags werden am Touch-Panel beim Drucker gescannt und beschrieben. Hier siehst und korrigierst du die Werte.',
-  nfcUidHint: 'Hex, z. B. 04A1B2C3D4E5F6. Leerzeichen, Doppelpunkte und Bindestriche fallen weg.',
-  trayUuidHint: 'Nur bei Original-Bambu-Spulen: die Spulen-ID, die das AMS meldet (32 Hex-Ziffern).',
+    'Tags werden am Touch-Panel beim Drucker gescannt und verknüpft: dort einen unbekannten Tag scannen und diese Spule wählen.',
+  notLinked: 'Nicht verknüpft',
+  nfcUidHint: 'Wird am Touch-Panel verknüpft. Zum Ändern entfernst du ihn zuerst auf der Seite der Spule.',
+  trayUuidHint:
+    'Nur bei Original-Bambu-Spulen: die Spulen-ID, die das AMS meldet. Zum Ändern entfernst du sie zuerst auf der Seite der Spule.',
   filamentIdHint: (id) =>
     id
       ? `Leer: ${id}, aus dem Material. Nur ändern, wenn der Drucker ein anderes Profil nehmen soll.`
@@ -2011,6 +2013,19 @@ const itemDetail = {
   copy: (label) => `${label} kopieren`,
   copied: 'Kopiert.',
   copyFailed: 'Kopieren hat nicht geklappt – bitte von Hand markieren.',
+  removeNfcTag: 'NFC-Tag entfernen',
+  removeNfcTagTitle: 'NFC-Tag entfernen?',
+  removeNfcTagMessage: (uid) =>
+    `Der Tag ${uid} wird von dieser Spule gelöst. Danach kannst du ihn am Touch-Panel einer anderen Spule zuordnen.`,
+  nfcTagRemoved: 'NFC-Tag entfernt.',
+  removeTrayUuid: 'Bambu-ID entfernen',
+  removeTrayUuidTitle: 'Bambu-ID entfernen?',
+  removeTrayUuidMessage: (id) =>
+    `Die Bambu-Spulen-ID ${id} wird von dieser Spule gelöst. Danach kannst du die Spule neu verknüpfen.`,
+  trayUuidRemoved: 'Bambu-ID entfernt.',
+  remove: 'Entfernen',
+  spoolIdChanged:
+    'Der Wert hat sich inzwischen geändert (am Touch-Panel verknüpft?). Nichts wurde entfernt; die Seite zeigt jetzt den gespeicherten Stand.',
 } satisfies UiMessages['itemDetail'];
 
 const weigh = {

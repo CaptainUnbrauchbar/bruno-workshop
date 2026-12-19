@@ -1751,9 +1751,11 @@ const itemForm = {
   rangeToLabel: (label: string) => `${label}, to (optional)`,
   spoolIds: 'Spool identification',
   spoolIdsHint:
-    'Tags are scanned and written at the touch panel by the printer. Here you can see and correct the values.',
-  nfcUidHint: 'Hex, e.g. 04A1B2C3D4E5F6. Spaces, colons and dashes are removed.',
-  trayUuidHint: 'Original Bambu spools only: the spool ID the AMS reports (32 hex digits).',
+    'Tags are scanned and linked at the touch panel by the printer: scan an unknown tag there and pick this spool.',
+  notLinked: 'Not linked',
+  nfcUidHint: 'Linked at the touch panel. To change it, remove it on the spool’s page first.',
+  trayUuidHint:
+    'Original Bambu spools only: the spool ID the AMS reports. To change it, remove it on the spool’s page first.',
   filamentIdHint: (id: string | null) =>
     id
       ? `Empty: ${id}, from the material. Change it only if the printer should use another profile.`
@@ -2044,6 +2046,19 @@ const itemDetail = {
   copy: (label: string) => `Copy ${label}`,
   copied: 'Copied.',
   copyFailed: 'Copying did not work – please select it by hand.',
+  removeNfcTag: 'Remove NFC tag',
+  removeNfcTagTitle: 'Remove NFC tag?',
+  removeNfcTagMessage: (uid: string) =>
+    `Tag ${uid} will be detached from this spool. Then you can link it to another spool at the touch panel.`,
+  nfcTagRemoved: 'NFC tag removed.',
+  removeTrayUuid: 'Remove Bambu ID',
+  removeTrayUuidTitle: 'Remove Bambu ID?',
+  removeTrayUuidMessage: (id: string) =>
+    `Bambu spool ID ${id} will be detached from this spool. Then you can link the spool anew.`,
+  trayUuidRemoved: 'Bambu ID removed.',
+  remove: 'Remove',
+  spoolIdChanged:
+    'This value changed in the meantime (linked at the touch panel?). Nothing was removed; the page shows what is stored now.',
 };
 
 const weigh = {

@@ -8,7 +8,15 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { numberAttribute } from '../../../shared/inventory/filament';
 import { pricePerKg, stockValue } from '../../../shared/inventory/price';
 import type { Item } from '../../../shared/inventory/schemas';
-import { useCategoryIndex, useDeleteItem, useItem, useLocationIndex } from '../../api/inventory/queries';
+import { BAMBU_TRAY_UUID_KEY, NFC_UID_KEY, type UniqueSpoolKey } from '../../../shared/inventory/spoolFields';
+import {
+  useCategoryIndex,
+  useDeleteItem,
+  useItem,
+  useLocationIndex,
+  useRemoveSpoolId,
+} from '../../api/inventory/queries';
+import { ApiError } from '../../api/client';
 import { ColorSwatch } from '../../components/inventory/ColorSwatch';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { EmptyState } from '../../components/EmptyState';
@@ -118,6 +126,9 @@ export function ItemDetailPage() {
   const remove = useDeleteItem();
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [photoOpen, setPhotoOpen] = useState(false);
+  // The tag or Bambu ID to remove, with the value shown when the dialog opened (the precondition of the request).
+  const [removing, setRemoving] = useState<{ key: UniqueSpoolKey; value: string } | null>(null);
+  const removeSpoolId = useRemoveSpoolId();
   const online = useOnline();
   const categoryIndex = useCategoryIndex();
   const { canEdit } = useInventoryAccess();
@@ -170,6 +181,13 @@ export function ItemDetailPage() {
 
   const rows = attributeRows(categoryIndex, item);
   const spool = spoolRows(categoryIndex, item);
+  // Tags change only here (removed) and at the touch panel (linked): the actions for what the spool holds.
+  const removable = canEdit
+    ? spool.filter(
+        (row): row is SpoolRow & { key: UniqueSpoolKey } =>
+          row.key === NFC_UID_KEY || row.key === BAMBU_TRAY_UUID_KEY,
+      )
+    : [];
   const costs = costRows(t, item);
   const slot = itemSlot(item, spoolSlots.bySpool);
   const place = itemPlace(item, locationsById);
@@ -311,6 +329,22 @@ export function ItemDetailPage() {
                 <SpoolIdRow key={row.key} row={row} />
               ))}
             </dl>
+            {removable.length > 0 && (
+              <div className="mt-2 flex flex-wrap gap-2">
+                {removable.map((row) => (
+                  <button
+                    key={row.key}
+                    type="button"
+                    className="btn btn-secondary text-bad"
+                    onClick={() => setRemoving({ key: row.key, value: row.value })}
+                    disabled={!online}
+                    title={online ? undefined : t.common.offlineHint}
+                  >
+                    {row.key === NFC_UID_KEY ? t.itemDetail.removeNfcTag : t.itemDetail.removeTrayUuid}
+                  </button>
+                ))}
+              </div>
+            )}
           </section>
         )}
 
@@ -376,6 +410,47 @@ export function ItemDetailPage() {
       </div>
 
       {canEdit && <PhotoSheet item={item} open={photoOpen} onClose={() => setPhotoOpen(false)} />}
+      {canEdit && (
+        <ConfirmDialog
+          open={removing !== null}
+          title={
+            removing?.key === BAMBU_TRAY_UUID_KEY
+              ? t.itemDetail.removeTrayUuidTitle
+              : t.itemDetail.removeNfcTagTitle
+          }
+          message={
+            removing?.key === BAMBU_TRAY_UUID_KEY
+              ? t.itemDetail.removeTrayUuidMessage(removing.value)
+              : t.itemDetail.removeNfcTagMessage(removing?.value ?? '')
+          }
+          confirmLabel={t.itemDetail.remove}
+          pending={removeSpoolId.isPending}
+          onClose={() => setRemoving(null)}
+          onConfirm={() => {
+            if (!removing) return;
+            const { key, value } = removing;
+            removeSpoolId.mutate(
+              { id: item.id, key, current: value },
+              {
+                onSuccess: () => {
+                  setRemoving(null);
+                  toast.success(
+                    key === NFC_UID_KEY ? t.itemDetail.nfcTagRemoved : t.itemDetail.trayUuidRemoved,
+                  );
+                },
+                onError: (error) => {
+                  setRemoving(null);
+                  toast.error(
+                    error instanceof ApiError && error.code === 'precondition_failed'
+                      ? t.itemDetail.spoolIdChanged
+                      : error.message,
+                  );
+                },
+              },
+            );
+          }}
+        />
+      )}
       <ConfirmDialog
         open={confirmDelete}
         title={t.itemDetail.deleteTitle}

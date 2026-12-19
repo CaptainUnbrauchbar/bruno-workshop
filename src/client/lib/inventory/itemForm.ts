@@ -357,7 +357,10 @@ export function collectAttributes(
       errors[`extras.${extra.id}`] = getT().itemForm.errors.attributeName;
       continue;
     }
-    if (key in attributes) {
+    // The NFC tag and the Bambu ID of a spool are linked at the touch panel only, never typed here.
+    const linkedOnly =
+      state.item_type === 'filament' && (UNIQUE_SPOOL_KEYS as readonly string[]).includes(key);
+    if (key in attributes || linkedOnly) {
       errors[`extras.${extra.id}`] = getT().itemForm.errors.attributeExists(key);
       continue;
     }
