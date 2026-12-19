@@ -374,7 +374,8 @@ they need it. Read the section of the area you change; keep it current in the sa
   usage” in the management sheet only records spool, grams and cost (`PATCH /api/admin/jobs/:id` `filament`); it
   never changes the stock. The sheet has no deduction checkbox; for a job the bridge booked it shows the booked
   grams read-only, and the Worker keeps the booked usage (it ignores `filament` for such a job, the status and
-  message still apply). `filament.deduct` is deprecated: an old client (an installed old PWA, an agent) may still
+  message still apply; the write itself is guarded by `filament_deducted = 0`, so a booking that lands between
+  the route's check and the write is not overwritten either). `filament.deduct` is deprecated: an old client (an installed old PWA, an agent) may still
   send it, it is ignored with a log line and the call does not fail. A print the bridge never booked (printed
   elsewhere) is corrected with the inventory's own weighing or `adjust`.
   Price per kg from the price of the spool and `nenngewicht_g`, otherwise the typical price from `filaments.ts`.

@@ -5,7 +5,8 @@ import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 import type { BridgeBookingResult } from '../../../src/shared/bridgeChannel';
 import type { Item } from '../../../src/shared/inventory/schemas';
-import type { ErrorResponse, Job } from '../../../src/shared/schemas';
+import type { ErrorResponse, Job, SessionUser } from '../../../src/shared/schemas';
+import { adminUpdateJob } from '../../../src/worker/services/jobs';
 import { resetDatabase } from '../helpers';
 import {
   asBridge,
@@ -433,6 +434,25 @@ describe('with the rest of the app', () => {
       filament_deducted: true,
     });
     expect((await spool(PETG))?.quantity).toBe(906.6);
+  });
+
+  it('a booking that lands between the admin route’s check and its write keeps its grams', async () => {
+    // The route reads `filament_deducted` and resolves the usage first; the bridge can book in between.
+    const token = await bridgeToken();
+    await sendBookings(token, [booking({ request_id: REQUEST, spool_id: PETG, grams: 23.4 })]);
+    const admin: SessionUser = { id: 1, name: 'Admin', role: 'admin', permissions: [] };
+    const { job } = await adminUpdateJob(env.DB, admin, REQUEST, {
+      status: 'done',
+      filament: { spoolId: PLA, grams: 23, costEur: 0.5 },
+    });
+    // The status still applies; spool, grams and cost stay what the bridge booked.
+    expect(job).toMatchObject({
+      status: 'done',
+      spool_id: PETG,
+      filament_used_g: 23.4,
+      filament_cost_eur: 0.54,
+      filament_deducted: true,
+    });
   });
 
   it('a print marked done by hand with deduct: true is deducted by its booking only, once', async () => {
