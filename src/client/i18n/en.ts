@@ -1467,7 +1467,7 @@ const adminJob = {
     `Estimated from the model: approx. ${grams} g. More accurate: the figure from the slicer.`,
   slicerHint: 'Figure from the slicer. Leave empty if you do not want to record it.',
   bookedByBridge: (grams: number) =>
-    `The printer bridge booked ${grams} g from its spool for this print. To correct the spool, weigh it in the inventory.`,
+    `The printer bridge booked ${formatNumber(grams, 'en')} g from its spool for this print. To correct the spool, weigh it in the inventory.`,
   stockHint:
     'This does not change the stock: the printer bridge deducts what a print used. To correct a spool, weigh it in the inventory.',
   rejectReason: (name: string | null) => `Reason for ${name}`,
