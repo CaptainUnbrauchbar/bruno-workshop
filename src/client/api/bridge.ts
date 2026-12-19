@@ -1189,6 +1189,14 @@ export const bridgeApi = {
       method: 'DELETE',
       guard: isBridgeSlot,
     }),
+  /**
+   * Asks the bridge to read the app's spools into its copy now (`POST /api/app-access/refresh`; tokens admin and
+   * panel): sent after this app changed a filament spool (lib/bridgeSpoolHint.ts), so the panel and the slots show
+   * the new values at once. A newer bridge follows a refresh under way with one more; an older one joins it. The
+   * answer (the bridge's app access state) is not read.
+   */
+  refreshSpools: (settings: BridgeSettings, options: ReadOptions = {}) =>
+    bridgeRequest<unknown>(settings, '/api/app-access/refresh', { ...options, method: 'POST' }),
   /** The bridge's copy of the app's spools (`GET /api/spools`), by name; answers without the app. */
   spools: (settings: BridgeSettings, query = '', options: ReadOptions = {}) => {
     const params = new URLSearchParams({ limit: String(BRIDGE_SPOOL_LIMIT) });

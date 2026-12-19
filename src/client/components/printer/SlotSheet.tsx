@@ -15,6 +15,7 @@ import type {
 } from '../../../shared/bridge';
 import { describeBridgeError } from '../../api/bridge';
 import { useBridgeSlotActions, useBridgeSpools } from '../../api/bridgeQueries';
+import { useSpoolWeights } from '../../api/inventory/queries';
 import { useLanguage, useT } from '../../i18n';
 import type { BridgeSettings } from '../../lib/bridge';
 import { bridgeActionErrorMessage } from '../../lib/bridgeQueue';
@@ -41,6 +42,7 @@ import {
   swatchColor,
   type SpoolChoice,
   type StepState,
+  withInventoryWeight,
 } from '../../lib/slots';
 import { toast } from '../../lib/toast';
 import { BottomSheet } from '../BottomSheet';
@@ -203,6 +205,8 @@ export function SlotSheet({
 
   const actions = useBridgeSlotActions(settings, revision);
   const spools = useBridgeSpools(settings, revision, open && (view === 'pick' || view === 'link'));
+  // The grams of the picker's spools from the inventory, as the slots' (PrinterPage).
+  const weights = useSpoolWeights(open);
 
   // A new slot (or the sheet opened again) starts at the overview; a running assignment goes on in the background.
   const key = address ? `${address.ams_id}/${address.tray_id}` : null;
@@ -383,7 +387,7 @@ export function SlotSheet({
     );
   } else if (slot && (view === 'pick' || view === 'link')) {
     const link = view === 'link';
-    const all = spools.data?.spools ?? [];
+    const all = (spools.data?.spools ?? []).map((spool) => withInventoryWeight(spool, weights));
     const choices = link
       ? linkChoices(all, slot, slots, query, lang)
       : spoolChoices(all, slot, slots, query, lang);

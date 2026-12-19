@@ -22,6 +22,7 @@ import type {
 } from '../../shared/schemas';
 import { i18n } from '../i18n';
 import { forgetBridgeSettings } from '../lib/bridge';
+import { tellBridgeSpoolsChanged } from '../lib/bridgeSpoolHint';
 import { forgetAuthStatus, rememberAuthStatus, rememberedAuthStatus } from '../lib/offlineAdmin';
 import { forgetPushDevice } from '../lib/push';
 import { withSwitch, withSwitchFrom } from '../lib/pushSwitches';
@@ -37,6 +38,7 @@ declare module '@tanstack/react-query' {
 }
 
 export const queryKeys = {
+  // lib/bridgeSpoolHint.ts reads it under the same key (SPOOL_HINT_KEYS).
   auth: ['auth'] as const,
   jobs: ['jobs'] as const,
   myJobs: ['jobs', 'mine'] as const,
@@ -240,13 +242,15 @@ export function useAdminUpdateJob() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ id, patch }: { id: number; patch: AdminJobPatch }) => api.adminUpdateJob(id, patch),
-    onSuccess: (job) => {
+    onSuccess: (job, { patch }) => {
       afterJobChange(qc, job);
       // Status change and message are in the history; deducted filament changes the spools.
       void qc.invalidateQueries({ queryKey: queryKeys.events(job.id) });
       void qc.invalidateQueries({ queryKey: queryKeys.filaments });
       // A spool is an item of the inventory: its list (if an admin has it open) shows the new weight.
       void qc.invalidateQueries({ queryKey: queryKeys.inventory });
+      // And the bridge's copy of the spools follows the deduction.
+      if (patch.filament?.deduct) tellBridgeSpoolsChanged(qc);
     },
   });
 }
