@@ -394,6 +394,11 @@ they need it. Read the section of the area you change; keep it current in the sa
   search and filters used last (`inventoryListUrl`). The list lives at `/inventory`; all other pages have
   top-level paths (`/item/:id`, `/location/:id`, `/scan`, `/print-labels`, `/categories…`) that must stay,
   because printed QR labels contain them. On a desktop the item detail stands next to the list (child route).
+  An item card names only the lowest location with the first line of its note in brackets (“Box 4 (A1)”: the
+  note holds the compartment's coordinate; a long note is cut first); the detail shows the full path and the
+  whole note below it (`itemPlace` in `lib/inventory/locations.ts`). The note comes from the list of locations,
+  which only admins get: people who may only read see the last part of the path without a note; search and
+  filters keep working on the full path.
   Chunks (`pages/inventory/lazy.ts`): the everyday pages as one (`core.ts`: list with detail, item form,
   locations), and the scanner (zxing), the labels (qrcode), the category management and the import each on
   their own.
@@ -1303,7 +1308,11 @@ GET    /api/admin/inventory/status                         row counts, ID counte
   the desktop the width is used: lists and sections go into columns (More in two or three columns, people,
   places and categories as card grids, Scan with the camera beside the number entry, Labels with the settings
   beside the preview); single forms keep a readable width. A button that creates something sits with its list:
-  at the top of it, or at the start of the search row (items), never alone in a corner of the head.
+  at the top of it, or at the start of the search row (items), never alone in a corner of the head. The two
+  first tabs of the inventory match: on the phone “New item” and “New location” are an icon “+” (the name for
+  screen readers) at the left above the navigation, the items' in their bottom search panel, the locations'
+  floating in the same place and size; on the desktop a text button at the start. What a page fixes above the
+  navigation sets `--bottom-panel` (`useBottomPanelHeight` in `client/lib/bottomPanel.ts`), so toasts sit above it.
 - Sign-in: a dark panel in the colour of the navigation beside the form (above it on the phone) with layer lines,
   the logo, the app's name and its tagline; on the desktop a small queue of three tickets as decoration, built
   from figures and status words of the catalogs only (no invented jobs).
