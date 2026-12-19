@@ -60,11 +60,13 @@ function AdminActions({ job, isFirst, isLast }: { job: Job; isFirst?: boolean; i
   const title = online ? undefined : t.common.offlineHint;
 
   return (
-    <div className="relative flex items-center gap-2 border-t border-line px-3 py-2">
+    // A container: in a narrow card (the split list beside the detail pane) the icon of the main action goes first,
+    // then the arrows wrap below it; the main action never shrinks into its own text.
+    <div className="@container relative flex flex-wrap items-center gap-2 border-t border-line px-3 py-2">
       {next && NextIcon && (
         <button
           type="button"
-          className="btn btn-sm btn-tonal"
+          className="btn btn-sm btn-tonal max-w-full shrink-0"
           disabled={busy || !online}
           title={title}
           onClick={() =>
@@ -75,15 +77,15 @@ function AdminActions({ job, isFirst, isLast }: { job: Job; isFirst?: boolean; i
           }
         >
           {update.isPending ? (
-            <LoaderCircle className="size-4 animate-spin" aria-hidden />
+            <LoaderCircle className="size-4 shrink-0 animate-spin @max-[134px]:hidden" aria-hidden />
           ) : (
-            <NextIcon className="size-4" aria-hidden />
+            <NextIcon className="size-4 shrink-0 @max-[134px]:hidden" aria-hidden />
           )}
-          {t.jobs.nextAction[job.status]}
+          <span className="truncate">{t.jobs.nextAction[job.status]}</span>
         </button>
       )}
       {job.status === 'queued' && (
-        <div className="ml-auto flex gap-2">
+        <div className="ml-auto flex shrink-0 gap-2">
           <button
             type="button"
             className="btn btn-sm btn-secondary btn-icon"
