@@ -554,8 +554,8 @@ describe('values as the printer view shows them', () => {
       active: true,
       low: false,
     });
-    // No RFID tag: the printer cannot know what is left.
-    expect(petg).toMatchObject({ title: 'PETG', remain: EN.printer.remainNoTag });
+    // A third-party spool (no Bambu RFID tag): the printer never knows what is left, so no line at all.
+    expect(petg).toMatchObject({ title: 'PETG', remain: null });
     expect(orange).toMatchObject({ title: 'PLA Matte', remain: '35% left' });
     expect(empty).toMatchObject({ kind: 'empty', title: EN.printer.slotEmpty, color: null });
     expect(filamentView(tray({ remain_percent: null, bambu_spool: null }), DE, 'de').remain).toBe(
