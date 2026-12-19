@@ -5,7 +5,7 @@ import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 import type { BridgeBookingResult } from '../../../src/shared/bridgeChannel';
 import type { Item } from '../../../src/shared/inventory/schemas';
-import type { ErrorResponse } from '../../../src/shared/schemas';
+import type { ErrorResponse, Job } from '../../../src/shared/schemas';
 import { resetDatabase } from '../helpers';
 import {
   asBridge,
@@ -417,7 +417,7 @@ describe('bookings without a spool to take from', () => {
 });
 
 describe('with the rest of the app', () => {
-  it('after a booking the admin cannot deduct the same print by hand again', async () => {
+  it('after a booking the admin cannot deduct or overwrite the same print by hand', async () => {
     const token = await bridgeToken();
     await sendBookings(token, [booking({ request_id: REQUEST, spool_id: PETG, grams: 23.4 })]);
     const res = await call(`/api/admin/jobs/${REQUEST}`, {
@@ -425,9 +425,33 @@ describe('with the rest of the app', () => {
       cookie: await loginAs('admin'),
       body: { status: 'done', filament: { spool_id: PETG, grams: 23, deduct: true } },
     });
-    expect(res.status).toBe(409);
-    expect((await json<ErrorResponse>(res)).error.code).toBe('conflict');
+    // An old client still marks it done; what the bridge booked stays and nothing is deducted again.
+    expect(res.status).toBe(200);
+    expect(await json<Job>(res)).toMatchObject({
+      status: 'done',
+      filament_used_g: 23.4,
+      filament_deducted: true,
+    });
     expect((await spool(PETG))?.quantity).toBe(906.6);
+  });
+
+  it('a print marked done by hand with deduct: true is deducted by its booking only, once', async () => {
+    const admin = await loginAs('admin');
+    const done = await call(`/api/admin/jobs/${REQUEST}`, {
+      method: 'PATCH',
+      cookie: admin,
+      body: { status: 'done', filament: { spool_id: PETG, grams: 23, deduct: true } },
+    });
+    expect(done.status).toBe(200);
+    expect(await json<Job>(done)).toMatchObject({ filament_used_g: 23, filament_deducted: false });
+    expect((await spool(PETG))?.quantity).toBe(930);
+
+    const token = await bridgeToken();
+    const sent = booking({ request_id: REQUEST, spool_id: PETG, grams: 23.4 });
+    await sendBookings(token, [sent]);
+    await sendBookings(token, [sent]);
+    expect((await spool(PETG))?.quantity).toBe(906.6);
+    expect(await request(REQUEST)).toMatchObject({ filament_used_g: 23.4, filament_deducted: true });
   });
 
   it('a call that does not fit is refused as a whole, and nothing is booked', async () => {

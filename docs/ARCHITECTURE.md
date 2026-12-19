@@ -353,9 +353,15 @@ they need it. Read the section of the area you change; keep it current in the sa
 - **Filament in the job form:** the spools are the filament items of the inventory with something left
   (`services/inventory/spools.ts`), sorted by material and colour. `GET /api/filaments` is the
   narrow endpoint friends may call: per spool ID, name, material, colour, manufacturer, rest in g, price per kg
-  and `image_url` – nothing else of the inventory. Marking a job as done can take the usage off the spool (once
-  per job, `filament_deducted`). For a print that went through the printer bridge the bridge's bookings do that
-  instead and set the same mark (“Intake for the bridge”).
+  and `image_url` – nothing else of the inventory. **A person never deducts a print by hand:** the
+  bridge's bookings deduct what a print used from its spool and set `filament_deducted` (“Intake for the bridge”);
+  to correct a spool a person weighs it (inventory, and the touch panel). Marking a 3D job as done or “Record
+  usage” in the management sheet only records spool, grams and cost (`PATCH /api/admin/jobs/:id` `filament`); it
+  never changes the stock. The sheet has no deduction checkbox; for a job the bridge booked it shows the booked
+  grams read-only, and the Worker keeps the booked usage (it ignores `filament` for such a job, the status and
+  message still apply). `filament.deduct` is deprecated: an old client (an installed old PWA, an agent) may still
+  send it, it is ignored with a log line and the call does not fail. A print the bridge never booked (printed
+  elsewhere) is corrected with the inventory's own weighing or `adjust`.
   Price per kg from the price of the spool and `nenngewicht_g`, otherwise the typical price from `filaments.ts`.
   Without any filament item the overview says `connected: false` and the form offers its basic materials.
   Job form: the files directly below the quantity, the filament choice below them. What it costs stands
@@ -388,7 +394,7 @@ they need it. Read the section of the area you change; keep it current in the sa
   In the client everything that changes a spool also refreshes the filament picker (`queryKeys.filaments`).
   **The bridge hears of a changed spool** (to-do `spool-copy-stale-weight`): the bridge keeps a copy of the spools
   and refreshes it every few minutes, so after a weighing, an adjustment, an edit, a create or a delete of a
-  filament item, a booking assigned with a deduction, a request's usage deducted by hand, or an import, the admin's
+  filament item, a booking assigned with a deduction, or an import, the admin's
   browser calls `POST /api/app-access/refresh` of the bridge set up on this device (`tellBridgeSpoolsChanged`,
   `client/lib/bridgeSpoolHint.ts`; a second change within 1.5 s is the same call; then the slots and the bridge's
   spool picker are fetched again). The bridge reads the app's spools at once and sends its slots list again, so the
@@ -911,7 +917,8 @@ they need it. Read the section of the area you change; keep it current in the sa
     deduction with the arithmetic of `adjustQuantity` (never below 0, four decimals) and the gross weight in the
     same statement (`json_set`, when the spool still has the attributes the call read; otherwise the guarded
     second step of `adjustQuantity` follows), what was left, and the sums of the request's bookings into `jobs`
-    (`filament_used_g`, `filament_cost_eur`, `filament_deducted`, which refuses a second deduction by hand).
+    (`filament_used_g`, `filament_cost_eur`, `filament_deducted`; after it the usage of that request can no longer
+    be overwritten by hand).
     `test/api/bridge/bookings.test.ts` proves that a spool ends up exactly as after `adjust`. The price per kg
     and the cost are kept with the booking, so a later price change does not rewrite it.
   - **Usage in the inventory** (`services/inventory/usage.ts`, read only; `routes/inventory/usage.ts`): a spool's
@@ -1219,7 +1226,7 @@ GET    /api/push/preferences   PATCH /api/push/preferences { request_done: false
 GET    /api/tokens     POST /api/tokens { name, kind?: personal|bridge }   DELETE /api/tokens/:id   (session only)
 GET    /api/admin/jobs?status=&printer=&user_id=
 GET    /api/admin/jobs/:id/bridge-events   (what the printer bridge reported for a job)
-PATCH  /api/admin/jobs/:id { status?, comment?, filament?: { spool_id, grams, deduct } }
+PATCH  /api/admin/jobs/:id { status?, comment?, filament?: { spool_id, grams, deduct? (deprecated, ignored) } }
 POST   /api/admin/jobs/:id/move { direction: top|up|down|bottom }   DELETE /api/admin/jobs/:id/files
 GET    /api/admin/users   POST /api/admin/users   PATCH/DELETE /api/admin/users/:id   (permissions: [...])
 GET    /api/admin/storage   POST /api/admin/storage/purge   GET /api/admin/export

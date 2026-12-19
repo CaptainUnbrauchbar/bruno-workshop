@@ -96,7 +96,9 @@ app.openapi(
     description:
       'The server sets the timestamps. Back to `queued`: from printing to the front of the queue, otherwise to ' +
       'the end. Status change and message go into the history; the owner gets a push notification. ' +
-      '`filament.deduct` takes the usage off the spool in the inventory (once per job).',
+      '`filament` records spool, grams and cost of a 3D job; it never changes the stock: the printer bridge ' +
+      'deducts what a print used (a booking), and a spool is corrected by weighing it in the inventory. ' +
+      '`filament.deduct` is deprecated and ignored.',
     request: { params: IdParamSchema, body: jsonBody(AdminJobPatchSchema) },
     responses: {
       200: jsonContent(JobSchema, 'Changed job'),
@@ -112,10 +114,15 @@ app.openapi(
     const patch = c.req.valid('json');
     let filament;
     if (patch.filament) {
-      // Check before deducting so that nothing is deducted twice from the inventory.
       const job = await getJob(c.env.DB, actor.id, id);
-      assertFilamentUsable(job, patch.filament);
-      filament = await resolveFilamentUsage(c.env.DB, job.material, patch.filament);
+      assertFilamentUsable(job);
+      // A person never deducts a print by hand (the bridge does): an old client that still asks is ignored.
+      if (patch.filament.deduct) {
+        console.warn(`Job ${id}: filament.deduct ignored, the printer bridge deducts what a print used`);
+      }
+      // What the bridge booked stays: the rest of the call (status, message) still applies.
+      if (!job.filament_deducted)
+        filament = await resolveFilamentUsage(c.env.DB, job.material, patch.filament);
     }
     const { job, statusChanged } = await adminUpdateJob(c.env.DB, actor, id, {
       status: patch.status,

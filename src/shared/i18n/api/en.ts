@@ -114,8 +114,6 @@ export const en = {
     tooManyQueued: `You already have ${MAX_QUEUED_PER_USER} waiting jobs. Wait until some are printed or withdraw some.`,
     moveQueuedOnly: 'Only waiting jobs can be moved.',
     filamentOnly3d: 'Filament usage only exists for 3D jobs.',
-    filamentAlreadyDeducted:
-      'The usage has already been deducted from the inventory. Correct the spool in the inventory if needed.',
     eventNotFound: (id: number) => `Entry #${id} was not found.`,
     commentNotFound: (id: number) => `Message #${id} was not found.`,
     ownCommentsOnly: 'You can only delete your own messages.',
@@ -161,9 +159,6 @@ export const en = {
     // Inventory
     photoNotFound: 'Photo was not found.',
     inventoryUnavailable: 'Inventory not available.',
-    chooseSpool: 'Please choose a spool to deduct from.',
-    spoolGone: 'The spool no longer exists in the inventory.',
-    notDeducted: 'The usage was not deducted.',
   },
 
   /**
