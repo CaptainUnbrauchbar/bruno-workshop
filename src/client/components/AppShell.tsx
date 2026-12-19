@@ -176,65 +176,70 @@ function BottomNav({ items, pathname }: { items: NavItem[]; pathname: string }) 
 function Sidebar({ items, pathname, user }: { items: NavItem[]; pathname: string; user: SessionUser }) {
   const t = useT();
   return (
-    <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col gap-6 bg-rail px-4 py-6 text-rail-ink lg:flex print:hidden">
-      <Link to={user.role === 'admin' ? '/admin' : '/'} className="flex items-center gap-2.5 px-1.5">
-        <AppLogo className="size-[30px]" />
-        <span className="font-display text-[15px] leading-tight font-semibold">{appName()}</span>
-      </Link>
-      <Link to="/job/new" className="btn btn-primary w-full">
-        {t.nav.newJob}
-      </Link>
-      <nav aria-label={t.nav.main}>
-        <ul className="flex flex-col gap-0.5">
-          {items
-            .filter((item) => item.to !== '/job/new')
-            .map(({ to, label, longLabel, match, badge, printer }) => {
-              const active = match(pathname);
-              return (
-                <li key={label}>
-                  <Link
-                    to={to}
-                    aria-current={active ? 'page' : undefined}
-                    className={cn(
-                      // The current entry is bold on rail-2, with a bar of the rail's mark at its left edge.
-                      "relative flex min-h-10 items-center gap-2 overflow-hidden rounded-control px-4 text-[15px] before:absolute before:inset-y-0 before:left-0 before:w-[3px] before:content-['']",
-                      active
-                        ? 'bg-rail-2 font-semibold text-rail-ink before:bg-rail-mark'
-                        : 'text-rail-muted hover:bg-rail-2 hover:text-rail-ink',
-                    )}
-                  >
-                    <span className="flex-1">{longLabel ?? label}</span>
-                    <CountBadge count={badge} />
-                    {printer && (
-                      <span title={printer.label} className="flex items-center">
-                        <MachineLight light={printer.light} rail className="text-xs">
-                          {printer.progress}
-                        </MachineLight>
-                        <span className="sr-only">{printer.label}</span>
-                      </span>
-                    )}
-                  </Link>
-                </li>
-              );
-            })}
-        </ul>
-      </nav>
-      <Link
-        to="/more"
-        className="mt-auto flex min-h-13 items-center gap-3 rounded-control border-t border-rail-2 px-2 pt-3 hover:bg-rail-2"
-      >
-        <span className="flex size-9 items-center justify-center rounded-full bg-rail-2 font-semibold">
-          {user.name.slice(0, 1).toUpperCase()}
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="block truncate font-semibold">{user.name}</span>
-          <span className="flex items-center gap-1 text-[13px] text-rail-muted">
-            {user.role === 'admin' && <ShieldCheck className="size-3.5" aria-hidden />}
-            {user.role === 'admin' ? t.common.admin : t.common.signedIn}
+    // The rail is a column of the page as tall as the page (owner, 2026-12-19: the panel reaches the bottom on every
+    // page); its content stays in view while the page scrolls, with the user at the foot of the window and a scroll of
+    // its own when the window is too low for it.
+    <div className="hidden w-64 shrink-0 bg-rail lg:block print:hidden">
+      <aside className="sticky top-0 flex h-dvh flex-col gap-6 overflow-y-auto px-4 py-6 text-rail-ink">
+        <Link to={user.role === 'admin' ? '/admin' : '/'} className="flex items-center gap-2.5 px-1.5">
+          <AppLogo className="size-[30px]" />
+          <span className="font-display text-[15px] leading-tight font-semibold">{appName()}</span>
+        </Link>
+        <Link to="/job/new" className="btn btn-primary w-full">
+          {t.nav.newJob}
+        </Link>
+        <nav aria-label={t.nav.main}>
+          <ul className="flex flex-col gap-0.5">
+            {items
+              .filter((item) => item.to !== '/job/new')
+              .map(({ to, label, longLabel, match, badge, printer }) => {
+                const active = match(pathname);
+                return (
+                  <li key={label}>
+                    <Link
+                      to={to}
+                      aria-current={active ? 'page' : undefined}
+                      className={cn(
+                        // The current entry is bold on rail-2, with a bar of the rail's mark at its left edge.
+                        "relative flex min-h-10 items-center gap-2 overflow-hidden rounded-control px-4 text-[15px] before:absolute before:inset-y-0 before:left-0 before:w-[3px] before:content-['']",
+                        active
+                          ? 'bg-rail-2 font-semibold text-rail-ink before:bg-rail-mark'
+                          : 'text-rail-muted hover:bg-rail-2 hover:text-rail-ink',
+                      )}
+                    >
+                      <span className="flex-1">{longLabel ?? label}</span>
+                      <CountBadge count={badge} />
+                      {printer && (
+                        <span title={printer.label} className="flex items-center">
+                          <MachineLight light={printer.light} rail className="text-xs">
+                            {printer.progress}
+                          </MachineLight>
+                          <span className="sr-only">{printer.label}</span>
+                        </span>
+                      )}
+                    </Link>
+                  </li>
+                );
+              })}
+          </ul>
+        </nav>
+        <Link
+          to="/more"
+          className="mt-auto flex min-h-13 items-center gap-3 rounded-control border-t border-rail-2 px-2 pt-3 hover:bg-rail-2"
+        >
+          <span className="flex size-9 items-center justify-center rounded-full bg-rail-2 font-semibold">
+            {user.name.slice(0, 1).toUpperCase()}
           </span>
-        </span>
-      </Link>
-    </aside>
+          <span className="min-w-0 flex-1">
+            <span className="block truncate font-semibold">{user.name}</span>
+            <span className="flex items-center gap-1 text-[13px] text-rail-muted">
+              {user.role === 'admin' && <ShieldCheck className="size-3.5" aria-hidden />}
+              {user.role === 'admin' ? t.common.admin : t.common.signedIn}
+            </span>
+          </span>
+        </Link>
+      </aside>
+    </div>
   );
 }
 
@@ -256,12 +261,14 @@ function SignedInShell({ user }: { user: SessionUser }) {
     return () => window.clearTimeout(timer);
   }, [isAdmin]);
   return (
-    <div className="min-h-dvh lg:pl-64 print:min-h-0 print:pl-0">
+    <div className="min-h-dvh lg:flex print:block print:min-h-0">
       <Sidebar items={items} pathname={pathname} user={user} />
-      <OfflineBanner />
-      <main className="pb-[calc(var(--spacing-nav)+env(safe-area-inset-bottom))] lg:pb-0 print:pb-0">
-        {canOpen(user, pathname) ? <Outlet /> : <AdminOnlyNotice />}
-      </main>
+      <div className="min-w-0 flex-1">
+        <OfflineBanner />
+        <main className="pb-[calc(var(--spacing-nav)+env(safe-area-inset-bottom))] lg:pb-0 print:pb-0">
+          {canOpen(user, pathname) ? <Outlet /> : <AdminOnlyNotice />}
+        </main>
+      </div>
       <BottomNav items={items.filter((item) => !item.desktopOnly)} pathname={pathname} />
       <div className="print:hidden">
         <Toaster />

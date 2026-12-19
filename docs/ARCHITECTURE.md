@@ -61,8 +61,9 @@ they need it. Read the section of the area you change; keep it current in the sa
 - **Navigation:** friends have three entries (My jobs, New, More), four with an inventory permission (Inventory
   before More). Admins have five, which is what still fits the tab bar of a phone: Queue, Mine, Inventory,
   Users, More. On the phone a dark tab bar, on the desktop a dark rail with the app's logo and the “New job”
-  button; the active entry has an accent mark, counts sit in an accent badge. The friends' “New” is the accent
-  square of the tab bar, so My jobs shows its own new-job button only to admins. The inventory has one entry
+  button (a column as tall as the page, its content sticky at the window's height with the user at its foot and a
+  scroll of its own); the active entry has an accent mark, counts sit in an accent badge. The friends' “New” is the
+  accent square of the tab bar, so My jobs shows its own new-job button only to admins. The inventory has one entry
   there; its own pages (Items, Locations, Scan, Categories, Labels) share one head (`InventoryHeader` in
   `SectionNav.tsx`): the title of the section, a line for the page that is reserved while it loads, the page's
   action and a fixed row of five equal tabs. It has the same size and place on every page; the accent line under
@@ -479,12 +480,18 @@ they need it. Read the section of the area you change; keep it current in the sa
   remaining minutes), nozzle / bed / chamber, the AMS slots as spools in their colour (slot names A1 … as on the
   printer, the colour also as text, remaining amount, the active slot), the external spool, the plate
   (clear / occupied / unknown, since when, type), firmware, USB stick and door when known, and the camera. Layout
-  in the owner's order (2026-12-18), the same on both layouts: the camera on top (centred, at most 960 px wide on the
-  desktop, the full width on the phone; without a camera a compact box of one height in its place – from the first
-  paint when the cached camera answer, else the last one this device kept for this bridge
-  (`usePrinterCameraExpected`; `client/lib/bridgeMemory.ts` in localStorage), says there is none), below it one
-  status block with all controls (on the desktop the job left, temperatures and controls right), then the AMS and the
-  details (two columns on the desktop), and last the smart plug. **Camera (AP-15, `camera-in-app-printer-view`):**
+  (variant C of the overhaul, owner 2026-12-19), the same order on both layouts: the camera (the full width on top on
+  the phone; without a camera a compact box of one height in its place – from the first paint when the cached camera
+  answer, else the last one this device kept for this bridge (`usePrinterCameraExpected`;
+  `client/lib/bridgeMemory.ts` in localStorage), says there is none) and the job card with all controls in one
+  column (job, temperatures, controls), side by side in one row of one height from 1280 px (4 : 3); then the AMS
+  across the width (`components/printer/AmsCard.tsx`, four slots in a row from 1280 px); then the plate and printer
+  details (two columns of facts from 1536 px) beside the smart plug (its switch at the card's foot with the warnings
+  right under it). The tabs "Status" and "Print queue" are a large segmented control (48 px, the whole width on the
+  phone). Slot values that are not the printer's now get a short marker in the AMS card's head (`Stand 19:05`,
+  `staleSlotsMarker`; the full line is its title and stands in the slot sheet), so nothing moves when it comes or
+  goes; the job card's state line stays one line whatever the stage (`JobStateLine.tsx`; both tested in
+  `printer-view-layout.test.ts`). **Camera (AP-15, `camera-in-app-printer-view`):**
   `components/printer/PrinterCamera.tsx` plays the printer's camera through the bridge's camera relay, 1080p as the
   camera sends it (no transcoding; the phone layout's 720p stream follows `camera-phone-stream-720p`). The player is
   go2rtc's own `video-rtc.js`, the same unchanged file of go2rtc 1.10.0 as the bridge's device page (MIT; go2rtc has
