@@ -175,6 +175,10 @@ function ItemForm({ mode, title, back, initial, original }: ItemFormProps) {
   const t = useT();
   const language = useLanguage();
   const [state, setState] = useState(initial);
+  // The item as the form opened it, the base of `state`: what the person typed is compared with it, never with the
+  // list read again meanwhile (focus, another change), or a tag linked, a booking, a weighing or an adjustment made
+  // since would look like a change of this form and be sent back over the new value.
+  const [base] = useState(original);
   const [errors, setErrors] = useState<FormErrors>({});
   const [serverError, setServerError] = useState<string | null>(null);
   const nameRef = useRef<HTMLInputElement>(null);
@@ -349,15 +353,12 @@ function ItemForm({ mode, title, back, initial, original }: ItemFormProps) {
       if (err instanceof ApiError) setErrors(mapServerErrors(index, err, state));
       setServerError(errorMessage(err));
     };
-    if (mode === 'edit' && original) {
+    if (mode === 'edit' && base) {
       // Spool fields and the gross weight go along only when changed here: the bridge may link a tag, and a booking
       // or a weighing may change the weight, while the form is open.
-      const { patch, errors: found } = formToPatch(index, state, original);
+      const { patch, errors: found } = formToPatch(index, state, base);
       if (refused(found)) return;
-      update.mutate(
-        { id: original.id, patch },
-        { onSuccess: (item) => void finishSave(item, false), onError },
-      );
+      update.mutate({ id: base.id, patch }, { onSuccess: (item) => void finishSave(item, false), onError });
       return;
     }
     const { payload, errors: found } = formToPayload(index, state);
