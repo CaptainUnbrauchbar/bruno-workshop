@@ -85,11 +85,15 @@ export function BridgeQueueView({
   const [plateSheetRequest, setPlateSheetRequest] = useState<PlateSheetRequest | null>(null);
   const requestPlateSheet = (releasedJobId: number | null) =>
     setPlateSheetRequest((prev) => ({ releasedJobId, n: (prev?.n ?? 0) + 1 }));
-  /** Whether the plate sheet is open (the card says so): a release then never opens it over itself. */
-  const plateSheetOpen = useRef(false);
+  /**
+   * Whether a dialog of the plate card is open – its sheet or the plate scan's confirmation (the card says so): a
+   * release then never opens the plate sheet over it.
+   */
+  const plateCardDialogOpen = useRef(false);
   /**
    * What the page shows now, read after a release's awaits (the closure holds what it was at the tap): the live
-   * snapshot, and whether a dialog is open – cancel, delete, the run-out prompt, the upload sheet, the plate sheet.
+   * snapshot, and whether a dialog is open – cancel, delete, the run-out prompt, the upload sheet (the plate card's
+   * own dialogs in `plateCardDialogOpen`).
    */
   const current = useRef({ snapshot, dialogOpen: false });
   current.current = {
@@ -222,7 +226,8 @@ export function BridgeQueueView({
         const waiting = fresh
           ? jobWaitingForPlate(fresh.plate, fresh.decision, fresh.jobs, now.snapshot, t)
           : null;
-        if (waiting?.id === job.id && !now.dialogOpen && !plateSheetOpen.current) requestPlateSheet(job.id);
+        if (waiting?.id === job.id && !now.dialogOpen && !plateCardDialogOpen.current)
+          requestPlateSheet(job.id);
         else toast.success(q.toasts.released);
       }
     } catch (err) {
@@ -379,8 +384,8 @@ export function BridgeQueueView({
         plugConfigured={plugConfigured}
         onConfirmAndStart={handleConfirmAndStart}
         sheetRequest={plateSheetRequest}
-        onSheetOpenChange={(open) => {
-          plateSheetOpen.current = open;
+        onDialogOpenChange={(open) => {
+          plateCardDialogOpen.current = open;
         }}
       />
 
