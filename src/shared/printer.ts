@@ -23,6 +23,21 @@ export type PrinterSource = (typeof PRINTER_SOURCES)[number];
 export const SPEED_LEVELS = ['silent', 'standard', 'sport', 'ludicrous'] as const;
 export type SpeedLevel = (typeof SPEED_LEVELS)[number];
 
+// The extended control (AP-42; bridge `src/shared/control.ts`): the printer's own limits and steps.
+/** Highest nozzle target the bridge takes (P2S hot end up to 300 °C). */
+export const NOZZLE_MAX_C = 300;
+/** Highest bed target the bridge takes (P2S heatbed up to 110 °C). */
+export const BED_MAX_C = 110;
+/** The part cooling fan in the steps of the printer's own screen. */
+export const FAN_STEP_PERCENT = 10;
+/** How long the bridge holds a target it set before it switches the heater off again. */
+export const HEAT_HOLD_MINUTES = 30;
+export const HEATERS = ['nozzle', 'bed'] as const;
+export type Heater = (typeof HEATERS)[number];
+/** The air duct's modes by ha-bambulab's names; unconfirmed on the P2S, so the app does not offer them yet. */
+export const AIRDUCT_MODES = ['cooling', 'heating'] as const;
+export type AirductMode = (typeof AIRDUCT_MODES)[number];
+
 /**
  * What the printer is doing within a print (`stage.name`, the bridge's `PRINTER_STAGES`): `none` between prints,
  * `unknown` for a stage number the bridge has not named (shown with its `code`). A newer bridge may add names.

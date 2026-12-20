@@ -47,6 +47,7 @@ import {
 } from '../../lib/slots';
 import { toast } from '../../lib/toast';
 import { BottomSheet } from '../BottomSheet';
+import { SlotFeedSection } from './SlotFeedSection';
 import { SpoolSwatch } from './SpoolSwatch';
 
 type View = 'overview' | 'pick' | 'link' | 'progress' | 'remove';
@@ -363,6 +364,10 @@ export function SlotSheet({
         {block && !stale && <p className="muted text-sm">{s.block[block]}</p>}
         {removeError !== null && (
           <Notice tone="bad">{bridgeActionErrorMessage(removeError, t, origin)}</Notice>
+        )}
+        {/* Load or unload this slot (AP-42); not while the slot values are not the printer's now. */}
+        {!slot.external && !stale && (
+          <SlotFeedSection slot={slot} snapshot={snapshot} settings={settings} revision={revision} />
         )}
       </div>
     );

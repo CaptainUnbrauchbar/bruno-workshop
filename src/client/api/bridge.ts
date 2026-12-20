@@ -27,8 +27,16 @@ import type {
   BridgeSlotList,
   BridgeSpool,
   BridgeSpoolList,
+  AirductControlResult,
   DetectPlateResult,
+  FanControlResult,
+  FilamentChangeResult,
   LightControlResult,
+  LoadFilamentRequest,
+  SetAirductRequest,
+  SetFanRequest,
+  SetTemperatureRequest,
+  TemperatureControlResult,
   LiveTicket,
   PrinterControlResult,
   PrinterSnapshot,
@@ -45,7 +53,9 @@ import {
   PRINTER_SOURCES,
   PRINTER_STATES,
   SPEED_LEVELS,
+  type AirductMode,
   type BridgeJobMove,
+  type Heater,
   type BridgePrintOutcome,
   type PlateType,
   type SpeedLevel,
@@ -280,6 +290,7 @@ const isPrinterSnapshotShape = shape({
   detected_plate_type: optional(nullable(isString)),
   speed_level: optional(nullable(oneOf(SPEED_LEVELS))),
   chamber_light: optional(nullable(isBoolean)),
+  heat_off_at: optional(shape({ nozzle: nullable(isTime), bed: nullable(isTime) })),
   stage: optional(
     nullable(shape({ code: isInt(Number.MIN_SAFE_INTEGER), name: isNonEmptyText, label: isString })),
   ),
@@ -438,6 +449,47 @@ const isLightControlResultShape = shape({ chamber_light: isBoolean, confirmed_at
 
 export function isLightControlResult(value: unknown): value is LightControlResult {
   return isLightControlResultShape(value);
+}
+
+const isTemperatureControlResultShape = shape({
+  heater: oneOf(['nozzle', 'bed'] as const),
+  target: isInt(0),
+  reported_target: isInt(0),
+  confirmed_at: isTime,
+  off_at: nullable(isTime),
+});
+
+export function isTemperatureControlResult(value: unknown): value is TemperatureControlResult {
+  return isTemperatureControlResultShape(value);
+}
+
+const isFanControlResultShape = shape({
+  fan: oneOf(['part'] as const),
+  percent: isInt(0, 100),
+  reported_percent: isInt(0, 100),
+  confirmed_at: isTime,
+});
+
+export function isFanControlResult(value: unknown): value is FanControlResult {
+  return isFanControlResultShape(value);
+}
+
+const isAirductControlResultShape = shape({ mode: isOpenEnum, mode_id: isInt(0), confirmed_at: isTime });
+
+export function isAirductControlResult(value: unknown): value is AirductControlResult {
+  return isAirductControlResultShape(value);
+}
+
+const isFilamentChangeResultShape = shape({
+  status: oneOf(['started'] as const),
+  action: oneOf(['load', 'unload'] as const),
+  ams_id: isInt(0),
+  tray_id: isInt(0),
+  started_at: isTime,
+});
+
+export function isFilamentChangeResult(value: unknown): value is FilamentChangeResult {
+  return isFilamentChangeResultShape(value);
 }
 
 const isDetectPlateResultShape = shape({
@@ -1205,6 +1257,51 @@ export const bridgeApi = {
       method: 'POST',
       body: { on } satisfies SetLightRequest,
       guard: isLightControlResult,
+    }),
+  /** Sets a heater's target (`POST /api/printer/temperature`, admin token); 0 switches it off. */
+  setTemperature: (settings: BridgeSettings, heater: Heater, target: number, options: ReadOptions = {}) =>
+    bridgeRequest<TemperatureControlResult>(settings, '/api/printer/temperature', {
+      timeoutMs: BRIDGE_CONTROL_TIMEOUT_MS,
+      ...options,
+      method: 'POST',
+      body: { heater, target } satisfies SetTemperatureRequest,
+      guard: isTemperatureControlResult,
+    }),
+  /** Sets the part cooling fan in steps of 10 % (`POST /api/printer/fan`, admin token). */
+  setFan: (settings: BridgeSettings, percent: number, options: ReadOptions = {}) =>
+    bridgeRequest<FanControlResult>(settings, '/api/printer/fan', {
+      timeoutMs: BRIDGE_CONTROL_TIMEOUT_MS,
+      ...options,
+      method: 'POST',
+      body: { fan: 'part', percent } satisfies SetFanRequest,
+      guard: isFanControlResult,
+    }),
+  /** Switches the air duct mode (`POST /api/printer/airduct`, admin token); not offered while its names are
+   * unconfirmed (`AIRDUCT_CONTROL`). */
+  setAirduct: (settings: BridgeSettings, mode: AirductMode, options: ReadOptions = {}) =>
+    bridgeRequest<AirductControlResult>(settings, '/api/printer/airduct', {
+      timeoutMs: BRIDGE_CONTROL_TIMEOUT_MS,
+      ...options,
+      method: 'POST',
+      body: { mode } satisfies SetAirductRequest,
+      guard: isAirductControlResult,
+    }),
+  /** Loads an AMS slot into the empty extruder (`POST /api/printer/load`, admin token): 202 once it has begun. */
+  loadFilament: (settings: BridgeSettings, slot: SlotAddress, options: ReadOptions = {}) =>
+    bridgeRequest<FilamentChangeResult>(settings, '/api/printer/load', {
+      timeoutMs: BRIDGE_CONTROL_TIMEOUT_MS,
+      ...options,
+      method: 'POST',
+      body: { ams_id: slot.ams_id, tray_id: slot.tray_id } satisfies LoadFilamentRequest,
+      guard: isFilamentChangeResult,
+    }),
+  /** Unloads the loaded AMS slot (`POST /api/printer/unload`, admin token): 202 once it has begun. */
+  unloadFilament: (settings: BridgeSettings, options: ReadOptions = {}) =>
+    bridgeRequest<FilamentChangeResult>(settings, '/api/printer/unload', {
+      timeoutMs: BRIDGE_CONTROL_TIMEOUT_MS,
+      ...options,
+      method: 'POST',
+      guard: isFilamentChangeResult,
     }),
   /** Scans the plate with the printer's camera while idle and the plate is clear (`POST /api/plate/detect`): the
    * printer homes and moves the bed. Sets the plate type when the marker is recognised. */
