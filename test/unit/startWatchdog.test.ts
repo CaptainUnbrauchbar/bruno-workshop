@@ -14,6 +14,7 @@ import {
   GUARD_MS,
   LANGUAGE_KEY,
   MESSAGE_ID,
+  PUSH_RESTORE_KEY,
   SETTLE_MS,
   STARTED_EVENT,
   START_FAILED_EVENT,
@@ -223,6 +224,8 @@ interface FakeOptions {
   hidden?: boolean;
   language?: string;
   blockedStorage?: boolean;
+  /** The service worker has a push subscription. */
+  pushSubscribed?: boolean;
 }
 
 class FakeDocument extends FakeTarget {
@@ -262,7 +265,13 @@ class FakeWindow extends FakeTarget implements WatchdogWindow {
       onLine: options.online ?? true,
       serviceWorker: {
         controller: options.controlled === false ? null : {},
-        getRegistrations: () => Promise.resolve([{ unregister: this.unregister }]),
+        getRegistrations: () =>
+          Promise.resolve([
+            {
+              unregister: this.unregister,
+              pushManager: { getSubscription: () => Promise.resolve(options.pushSubscribed ? {} : null) },
+            },
+          ]),
       },
     };
   }
@@ -330,6 +339,21 @@ describe('start watchdog: in a page', () => {
     page.win.dispatch(START_FAILED_EVENT);
     await vi.advanceTimersByTimeAsync(START_TIMEOUT_MS);
     expect(page.reload).toHaveBeenCalledOnce();
+  });
+
+  it('a repair notes a push subscription that goes with the worker, so the app subscribes again', async () => {
+    const page = fakeBrowser({ pushSubscribed: true });
+    startWatchdog(page.window, TEXTS);
+    page.scriptFailed();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(page.local.getItem(PUSH_RESTORE_KEY)).toBe('1');
+    expect(page.unregister).toHaveBeenCalledOnce();
+
+    const without = fakeBrowser();
+    startWatchdog(without.window, TEXTS);
+    without.scriptFailed();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(without.local.getItem(PUSH_RESTORE_KEY)).toBeNull();
   });
 
   it('fails again after the repair: shows the message in the device language, Reload reloads', async () => {

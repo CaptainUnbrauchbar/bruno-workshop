@@ -3,6 +3,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../api/client';
+import { PUSH_RESTORE_KEY } from '../startWatchdog';
 
 export type PushState =
   | 'unsupported' // browser cannot do Web Push
@@ -81,12 +82,38 @@ export async function disablePush(): Promise<PushState> {
 
 /**
  * On app start: report an existing subscription again (it always belongs to the signed-in person, and the server
- * may have removed it after an error). Never asks for permission.
+ * may have removed it after an error). After a repair of the start watchdog, which took the subscription with the
+ * service worker, subscribe again with the permission granted before. Never asks for permission.
  */
 export async function syncPush(): Promise<void> {
+  const restore = takePushRestore();
   if (!('Notification' in window) || Notification.permission !== 'granted') return;
   const sub = await (await registration())?.pushManager.getSubscription();
   if (sub) await api.pushSubscribe(subscriptionBody(sub));
+  else if (restore) await resubscribe();
+}
+
+/**
+ * Whether the start watchdog (startWatchdog.ts) unregistered a service worker that had a push subscription; read
+ * once: one attempt to subscribe again, after that the switch in the settings shows that push is off.
+ */
+function takePushRestore(): boolean {
+  try {
+    const set = localStorage.getItem(PUSH_RESTORE_KEY) !== null;
+    localStorage.removeItem(PUSH_RESTORE_KEY);
+    return set;
+  } catch {
+    return false;
+  }
+}
+
+/** Subscribes the device again with the permission it has, once the app's service worker is active. */
+async function resubscribe(): Promise<void> {
+  if (!('serviceWorker' in navigator)) return;
+  const reg = await navigator.serviceWorker.ready;
+  const key = urlBase64ToUint8Array(await api.pushKey());
+  const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+  await api.pushSubscribe(subscriptionBody(sub));
 }
 
 /** Signing out of the app: remove the device at the server so the next person does not get someone else's messages. */

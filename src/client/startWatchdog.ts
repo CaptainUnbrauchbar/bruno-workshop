@@ -20,7 +20,8 @@
 // for good (also removing its message, should a slow start have shown it).
 //
 // What it does: once per GUARD_MS in this tab (a timestamp in sessionStorage, removed when the app starts) it
-// unregisters the service worker, deletes every cache of this origin and reloads. If it did that just before, if
+// unregisters the service worker, deletes every cache of this origin and reloads. A push subscription goes with the
+// worker; PUSH_RESTORE_KEY tells the app to subscribe the device again once it runs. If it did that just before, if
 // sessionStorage cannot be used, or if the device is offline (deleting the caches would delete the only copy of the
 // app), it shows a short message with a Reload button instead. Its texts come from INSTALL_TEXTS
 // (src/shared/i18n/appNames.ts), in the language last chosen on the device: the catalogs may be what failed.
@@ -39,6 +40,11 @@ export const GUARD_KEY = 'start-watchdog-repaired-at';
 export const GUARD_MS = 10 * 60_000;
 /** localStorage: the language last chosen on the device (STORAGE_KEY of src/client/i18n/store.ts). */
 export const LANGUAGE_KEY = 'language';
+/**
+ * localStorage: set when the repair unregistered a service worker that had a push subscription (unregistering
+ * drops it); the app subscribes the device again on its next start (src/client/lib/push.ts, syncPush).
+ */
+export const PUSH_RESTORE_KEY = 'push-restore';
 /** id of the message element. */
 export const MESSAGE_ID = 'start-watchdog';
 
@@ -162,6 +168,11 @@ export interface WatchdogDocument extends WatchdogEventTarget {
   createElement(tagName: 'div' | 'h1' | 'p' | 'button'): WatchdogElement;
 }
 
+export interface WatchdogRegistration {
+  unregister(): Promise<boolean>;
+  pushManager?: { getSubscription(): Promise<unknown> };
+}
+
 /** The parts of `window` the watchdog uses. Reading a storage can throw (storage blocked): always in try. */
 export interface WatchdogWindow extends WatchdogEventTarget {
   location: { origin: string; reload(): void };
@@ -169,7 +180,7 @@ export interface WatchdogWindow extends WatchdogEventTarget {
     onLine: boolean;
     serviceWorker?: {
       controller: unknown;
-      getRegistrations(): Promise<readonly { unregister(): Promise<boolean> }[]>;
+      getRegistrations(): Promise<readonly WatchdogRegistration[]>;
     };
   };
   caches?: { keys(): Promise<string[]>; delete(name: string): Promise<boolean> };
@@ -241,7 +252,7 @@ export function startWatchdog(win: WatchdogWindow, texts: Readonly<Record<string
     button.setAttribute('type', 'button');
     button.textContent = t.reload;
     button.style.cssText =
-      'margin-top:8px;min-height:44px;padding:0 20px;border:0;border-radius:8px;cursor:pointer;' +
+      'margin-top:8px;min-height:44px;padding:0 20px;border:0;border-radius:4px;cursor:pointer;' +
       'background:var(--accent-700,#00786f);color:#fff;font:inherit;font-weight:600';
     button.addEventListener('click', () => win.location.reload());
     box.append(title, text, button);
@@ -258,6 +269,19 @@ export function startWatchdog(win: WatchdogWindow, texts: Readonly<Record<string
     }
     try {
       const registrations = (await win.navigator.serviceWorker?.getRegistrations()) ?? [];
+      // Unregistering drops the push subscription: note it, so the app subscribes the device again.
+      const subscribed = await Promise.all(
+        registrations.map((registration) =>
+          (registration.pushManager?.getSubscription() ?? Promise.resolve(null)).catch(() => null),
+        ),
+      );
+      if (subscribed.some((subscription) => subscription)) {
+        try {
+          win.localStorage.setItem(PUSH_RESTORE_KEY, '1');
+        } catch {
+          // Storage blocked: the device's push stays off until it is switched on again.
+        }
+      }
       await Promise.all(registrations.map((registration) => registration.unregister()));
     } catch {
       // Nothing to unregister, or not allowed: the reload below still fetches what the caches no longer hold.

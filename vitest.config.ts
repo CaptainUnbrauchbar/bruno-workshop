@@ -29,7 +29,7 @@ export default defineConfig({
       },
       {
         // Components of the client rendered into a DOM (happy-dom) and driven through their roles and texts:
-        // the printer view's controls, plug, camera and upload sheet (test/component/).
+        // the printer view's controls, plug, camera and upload sheet, push after a repair (test/component/).
         define,
         test: {
           name: 'component',
