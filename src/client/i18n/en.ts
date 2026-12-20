@@ -639,6 +639,13 @@ const bridgeQueue = {
   plateConfirmOnly: 'Only confirm the plate',
   plateConfirmOnlyHint: 'No job starts.',
   plateConfirmStartSubmit: 'Confirm and start',
+  // Right after a release while the plate is what the start waits for (to-do `release-plate-clearance-prompt`).
+  plateCheckTitle: 'Check the plate',
+  plateCheckReleased: (name: string) => `“${name}” is released and starts once the plate is confirmed clear.`,
+  plateCheckLater: 'Later',
+  plateWaiting: 'Waits for the plate',
+  plateWaitingHint: 'Starts once the plate is confirmed clear.',
+  plateWaitingCheck: 'Check plate',
   plateConfirmStarted: (name: string) => `Plate confirmed – “${name}” starts now.`,
   plateConfirmReleaseRefused: (name: string) => `“${name}” was not released. The plate is not confirmed.`,
   plateConfirmFailedHeld: (name: string) => `The plate is not confirmed. “${name}” is back on hold.`,
