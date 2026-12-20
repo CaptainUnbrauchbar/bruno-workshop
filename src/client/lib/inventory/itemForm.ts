@@ -16,6 +16,7 @@ import { PRICE_MAX } from '../../../shared/inventory/price';
 import {
   FILAMENT_SPOOL_KEYS,
   UNIQUE_SPOOL_KEYS,
+  changedKeptAttributes,
   normalizeSpoolFields,
 } from '../../../shared/inventory/spoolFields';
 import { SPOOL_BRANDS, spoolsFor } from '../../../shared/inventory/spools';
@@ -356,7 +357,10 @@ export function collectAttributes(
       errors[`extras.${extra.id}`] = getT().itemForm.errors.attributeName;
       continue;
     }
-    if (key in attributes) {
+    // The NFC tag and the Bambu ID of a spool are linked at the touch panel only, never typed here.
+    const linkedOnly =
+      state.item_type === 'filament' && (UNIQUE_SPOOL_KEYS as readonly string[]).includes(key);
+    if (key in attributes || linkedOnly) {
       errors[`extras.${extra.id}`] = getT().itemForm.errors.attributeExists(key);
       continue;
     }
@@ -457,6 +461,28 @@ export function formToPayload(index: CategoryIndex, state: ItemFormState, origin
   if (!weightsKnown && quantityChanged && quantity.value !== null) payload.quantity = quantity.value;
 
   return { payload, errors };
+}
+
+/**
+ * Form → PATCH body when editing `original`. Others write some attributes while this form may be open: the bridge
+ * links tags and Bambu spools (the spool fields), and a booking or a weighing changes a filament's gross weight. So
+ * those are sent only when the person changed them here (a cleared one as `null`); left out, the server keeps what
+ * it has, and an old gross weight cannot put the quantity back.
+ */
+export function formToPatch(
+  index: CategoryIndex,
+  state: ItemFormState,
+  original: Item,
+): { patch: ItemPatch; errors: FormErrors } {
+  const { payload, errors } = formToPayload(index, state, original);
+  const { attributes, ...fields } = payload;
+  return {
+    patch: {
+      ...fields,
+      attributes: changedKeptAttributes(original.attributes, attributes ?? {}, state.item_type),
+    },
+    errors,
+  };
 }
 
 export function hasErrors(errors: FormErrors): boolean {

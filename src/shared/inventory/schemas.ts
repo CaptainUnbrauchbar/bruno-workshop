@@ -10,10 +10,11 @@ import {
   ITEM_PAGE_MAX,
   MAX_ATTRIBUTES,
   NAME_MAX_LENGTH,
+  SLICER_PRESET_MAX_LENGTH,
 } from './limits';
 import { PRICE_MAX } from './price';
 
-export { MAX_ATTRIBUTES, NAME_MAX_LENGTH } from './limits';
+export { MAX_ATTRIBUTES, NAME_MAX_LENGTH, SLICER_PRESET_MAX_LENGTH } from './limits';
 
 // Own messages are keys of the section `inventory.validation` in the API catalog (i18n/api); the worker translates
 // them per request (zodToAppError). zod's built-in messages come in the instance's default language.
@@ -61,6 +62,31 @@ export const AttributesSchema = z
   });
 export type Attributes = z.infer<typeof AttributesSchema>;
 
+/**
+ * `attributes` of a PATCH: like `Attributes`, and `null` removes a key. The spool fields and the gross weight of
+ * filament keep their stored value when the request leaves them out (`mergeAttributesPatch` in `spoolFields.ts`);
+ * every other key is replaced.
+ */
+export const AttributesPatchSchema = z
+  .record(z.string().max(64).regex(ATTRIBUTE_KEY_PATTERN), AttributeValueSchema.nullable(), {
+    error: (issue) => (issue.code === 'invalid_key' ? msg('attribute_key') : undefined),
+  })
+  .refine((attrs) => Object.keys(attrs).length <= MAX_ATTRIBUTES, {
+    error: msg('too_many_attributes'),
+  })
+  .meta({
+    id: 'AttributesPatch',
+    description:
+      'The new attributes as a whole, except the spool fields `nfc_uid`, `bambu_tray_uuid` and `tray_info_idx` ' +
+      'and, for filament, the gross weight `bruttogewicht_g`: one left out keeps its stored value (the bridge, ' +
+      '`adjust` and `weigh` write them too); `null` (or an empty text) removes a spool field. The gross weight ' +
+      'follows the quantity while the empty weight `leergewicht_g` is known: `null` there leaves the quantity and ' +
+      'the gross weight is derived again; without an empty weight `null` removes it. Every other key left out (or ' +
+      '`null`) is removed.',
+    example: { gewinde: 'M3', laenge_mm: 12 },
+  });
+export type AttributesPatch = z.infer<typeof AttributesPatchSchema>;
+
 const IdSchema = z.number().int().positive();
 const TimestampSchema = z.string().meta({ description: 'ISO-8601 UTC', example: '2026-12-11T14:03:00Z' });
 
@@ -87,9 +113,14 @@ const priceField = z
 // Locations
 // ---------------------------------------------------------------------------------------------------------
 
+const codeDescription =
+  'The number people read, search and print: `T001` parts and tools, `F001` filament, `O001` locations (a fourth ' +
+  'digit after 999). Handed out by the server, never reused; the `id` stays the key of URLs and QR codes.';
+
 export const LocationSchema = z
   .object({
     id: IdSchema,
+    code: z.string().meta({ description: codeDescription, example: 'O013' }),
     name: z.string(),
     parent_id: IdSchema.nullable(),
     notes: z.string().nullable(),
@@ -130,6 +161,7 @@ export type LocationPatch = z.infer<typeof LocationPatchSchema>;
 export const ItemSchema = z
   .object({
     id: IdSchema,
+    code: z.string().meta({ description: codeDescription, example: 'T042' }),
     item_type: ItemTypeSchema,
     name: z.string(),
     category: z.string(),
@@ -144,6 +176,11 @@ export const ItemSchema = z
     image_key: z.string().nullable(),
     notes: z.string().nullable(),
     attributes: AttributesSchema,
+    weighed_at: TimestampSchema.nullable().meta({
+      description:
+        'Filament: when the spool was last weighed (`weigh`, or a gross weight typed into its form); `null`: ' +
+        'never, and always for parts and tools. Part of the export and the backup, so a restore keeps it.',
+    }),
     created_at: TimestampSchema,
     updated_at: TimestampSchema,
     location_path: z.string().nullable().meta({ example: 'Workshop shelf › Screw assortment box' }),
@@ -160,6 +197,16 @@ export const ItemSchema = z
           'when set, otherwise the default of `attributes.material` (e.g. `GFL99` for PLA). `null` for parts and ' +
           'for a material without a default.',
         example: 'GFL99',
+      }),
+    slicer_preset: z
+      .string()
+      .nullable()
+      .meta({
+        description:
+          'Filament: the name of the OrcaSlicer filament preset for this spool, from its category ' +
+          '(`slicer_preset` of the category: one per filament type). The bridge passes it on per AMS slot. ' +
+          '`null` when the category has none, and for parts and tools.',
+        example: 'Sunlu PLA+ @BBL P2S',
       }),
   })
   .meta({ id: 'Item' });
@@ -225,11 +272,14 @@ export type ItemCreate = z.infer<typeof ItemCreateSchema>;
 export type ItemCreateInput = z.input<typeof ItemCreateSchema>;
 
 export const ItemPatchSchema = z
-  .object(itemFields)
+  .object({ ...itemFields, attributes: AttributesPatchSchema })
   .partial()
   .meta({
     id: 'ItemPatch',
-    description: '`attributes` is replaced as a whole. Better change quantities through `adjust`/`weigh`.',
+    description:
+      '`attributes` is replaced as a whole, except the spool fields and the gross weight of filament: one left out ' +
+      'keeps its stored value, `null` removes a spool field (the gross weight is derived again from quantity and ' +
+      'empty weight). Better change quantities through `adjust`/`weigh`.',
     example: { name: 'Socket head screw M3×12', attributes: { gewinde: 'M3', laenge_mm: 12 } },
   });
 export type ItemPatch = z.infer<typeof ItemPatchSchema>;
@@ -293,6 +343,62 @@ export const SpoolLookupQuerySchema = z.object({
   }),
 });
 export type SpoolLookupQuery = z.infer<typeof SpoolLookupQuerySchema>;
+
+const spoolFieldValue = (description: string) =>
+  z
+    .string()
+    .max(100)
+    .nullable()
+    .optional()
+    .meta({ description: `${description}; \`null\` or "" removes it` });
+
+export const SpoolFieldsPatchSchema = z
+  .object({
+    nfc_uid: spoolFieldValue('UID of the NFC tag, normalised as when writing an item'),
+    bambu_tray_uuid: spoolFieldValue('Spool ID of an original Bambu spool (32 hex digits)'),
+    tray_info_idx: spoolFieldValue('Bambu filament ID, e.g. `GFA00`'),
+  })
+  .meta({
+    id: 'SpoolFieldsPatch',
+    description: 'Only the spool fields sent change; every other attribute of the item stays as it is.',
+    example: { nfc_uid: '04A1B2C3D4E5F6', tray_info_idx: 'GFA00' },
+  });
+export type SpoolFieldsPatch = z.infer<typeof SpoolFieldsPatchSchema>;
+
+const currentSpoolField = (description: string) =>
+  z.string().max(100).nullable().optional().meta({ description });
+
+export const SpoolFieldsConditionSchema = z
+  .object({
+    nfc_uid: currentSpoolField('The NFC tag UID the caller read; `null` or "" = the item has none'),
+    bambu_tray_uuid: currentSpoolField(
+      'The Bambu spool ID the caller read; `null` or "" = the item has none',
+    ),
+    tray_info_idx: currentSpoolField('The Bambu filament ID the caller read; `null` or "" = none stored'),
+  })
+  .meta({
+    id: 'SpoolFieldsCondition',
+    description:
+      'What the caller read: the write is made only if every field named still has this value (compared in ' +
+      'the stored form, so case and separators of a UID do not matter).',
+    example: { nfc_uid: null },
+  });
+export type SpoolFieldsCondition = z.infer<typeof SpoolFieldsConditionSchema>;
+
+export const SpoolFieldsWriteSchema = SpoolFieldsPatchSchema.extend({
+  if_current: SpoolFieldsConditionSchema.optional().meta({
+    description:
+      'Optional precondition. Without it the write is unconditional. With it, one statement writes only if the ' +
+      'fields named still have the values read (`null` = only if empty); otherwise 409 `precondition_failed` ' +
+      'with the stored values in `error.current` and nothing is written.',
+  }),
+}).meta({
+  id: 'SpoolFieldsWrite',
+  description:
+    'The spool fields to set (see `SpoolFieldsPatch`) and, optionally, `if_current`, the values the caller read.',
+  example: { nfc_uid: '04A1B2C3D4E5F6', if_current: { nfc_uid: null } },
+});
+export type SpoolFieldsWrite = z.infer<typeof SpoolFieldsWriteSchema>;
 
 export const ItemListSchema = z.object({ items: z.array(ItemSchema) }).meta({ id: 'ItemList' });
 
@@ -359,6 +465,16 @@ export const CategorySchema = z
     summary: z
       .array(z.string())
       .meta({ description: 'Attribute keys for the chips on the card (at most 4)' }),
+    slicer_preset: z
+      .string()
+      .nullable()
+      .meta({
+        description:
+          'Filament categories: the name of the OrcaSlicer filament preset for the spools of this category (a ' +
+          'filament type, e.g. one third-party PETG), exactly as OrcaSlicer names it. Every item of the category ' +
+          'carries it as `slicer_preset`; the bridge passes it on per AMS slot. `null` = none.',
+        example: 'Sunlu PLA+ @BBL P2S',
+      }),
     item_count: z.number().int().min(0).meta({ description: 'Items in this category' }),
     created_at: TimestampSchema,
     updated_at: TimestampSchema,
@@ -383,6 +499,20 @@ const categoryFields = {
   estimate: z.boolean(),
   fields: z.array(FieldDefSchema).max(MAX_CATEGORY_FIELDS, { error: msg('too_many_fields') }),
   summary: z.array(z.string()).max(MAX_SUMMARY_KEYS, { error: msg('too_many_summary') }),
+  slicer_preset: z
+    .string()
+    .trim()
+    .max(SLICER_PRESET_MAX_LENGTH, { error: msg('slicer_preset_too_long') })
+    // One line of text: spaces, brackets, `@` and the like are part of OrcaSlicer's names, control characters not.
+    .regex(/^[^\p{Cc}]*$/u, { error: msg('slicer_preset_line') })
+    .nullable()
+    .meta({
+      description:
+        'Filament categories only: name of the OrcaSlicer filament preset, as OrcaSlicer shows it (not checked ' +
+        `against OrcaSlicer). Trimmed, at most ${SLICER_PRESET_MAX_LENGTH} characters, one line; \`null\` or "" ` +
+        'removes it.',
+      example: 'Sunlu PLA+ @BBL P2S',
+    }),
 };
 
 export const CategoryCreateSchema = z
@@ -393,6 +523,7 @@ export const CategoryCreateSchema = z
     estimate: categoryFields.estimate.default(false),
     fields: categoryFields.fields.default([]),
     summary: categoryFields.summary.default([]),
+    slicer_preset: categoryFields.slicer_preset.optional(),
   })
   .meta({
     id: 'CategoryCreate',
@@ -447,12 +578,21 @@ export const InventorySequencesSchema = z
   });
 export type InventorySequences = z.infer<typeof InventorySequencesSchema>;
 
+const counterField = z.number().int().min(1).max(MAX_STORED_ID);
+
+export const CodeCountersSchema = z.object({ T: counterField, F: counterField, O: counterField }).meta({
+  id: 'CodeCounters',
+  description: 'The next number per code letter: it only grows, so a code is never handed out twice.',
+});
+export type CodeCounters = z.infer<typeof CodeCountersSchema>;
+
 export const InventoryExportSchema = z
   .object({
     locations: z.array(LocationSchema),
     categories: z.array(CategorySchema),
     items: z.array(ItemSchema),
     sequences: InventorySequencesSchema,
+    code_counters: CodeCountersSchema,
   })
   .meta({
     id: 'InventoryExport',
@@ -470,10 +610,25 @@ export type InventoryExport = z.infer<typeof InventoryExportSchema>;
 const nonBlank = (key: InventoryValidationKey) =>
   z.string().refine((value) => /[^ ]/.test(value), { error: msg(key) });
 const storedTimestamp = z.string();
+/** A time as `nowIso` writes it, or any ISO-8601 instant: a file from a hand or another tool must still be one. */
+const storedInstant = z
+  .string()
+  .refine(
+    (value) =>
+      /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/.test(value) &&
+      !Number.isNaN(Date.parse(value)),
+    {
+      error: msg('timestamp_invalid'),
+    },
+  );
 const storedAmount = z.number().min(0, { error: msg('not_negative') });
 
 const ImportLocationSchema = z.object({
   id: storedId,
+  code: z.string().nullable().optional().meta({
+    description:
+      'Kept when it is a code of the row’s kind and unique in the file; otherwise a new one is given.',
+  }),
   name: nonBlank('name_empty'),
   parent_id: storedId.nullable(),
   notes: z.string().nullable(),
@@ -490,12 +645,18 @@ const ImportCategorySchema = z
     estimate: z.boolean(),
     fields: z.array(FieldDefSchema),
     summary: z.array(z.string()),
+    // Checked as on a category of the app; files from before migration 0011 have none.
+    slicer_preset: categoryFields.slicer_preset.optional(),
     created_at: storedTimestamp,
     updated_at: storedTimestamp,
   })
   .refine((c) => c.item_type !== 'filament' || (c.unit === 'g' && !c.estimate), {
     error: msg('filament_category'),
     path: ['unit'],
+  })
+  .refine((c) => c.item_type === 'filament' || !c.slicer_preset, {
+    error: msg('slicer_preset_filament_only'),
+    path: ['slicer_preset'],
   })
   .refine((c) => c.item_type === 'part' || !c.estimate, {
     error: msg('filament_not_estimated'),
@@ -506,6 +667,10 @@ export type ImportCategory = z.infer<typeof ImportCategorySchema>;
 const ImportItemSchema = z
   .object({
     id: storedId,
+    code: z.string().nullable().optional().meta({
+      description:
+        'Kept when it is a code of the row’s kind and unique in the file; otherwise a new one is given.',
+    }),
     item_type: ItemTypeSchema,
     name: nonBlank('name_empty'),
     category: nonBlank('category_empty'),
@@ -521,6 +686,15 @@ const ImportItemSchema = z
       .nullable(),
     notes: z.string().nullable(),
     attributes: z.record(z.string(), AttributeValueSchema),
+    // Optional: files from before migration 0013 have none (no weighing known: `NULL`).
+    weighed_at: storedInstant
+      .nullable()
+      .optional()
+      .meta({
+        description:
+          'When the spool was last weighed (ISO-8601); `null` or absent: never. Optional so that older exports ' +
+          'and backups import unchanged.',
+      }),
     created_at: storedTimestamp,
     updated_at: storedTimestamp,
   })
@@ -541,6 +715,9 @@ const ImportDataSchema = z.object({
   sequences: InventorySequencesSchema.partial().optional().meta({
     description:
       'Optional: counters from the export. Applies per table when higher than the highest imported ID + 1000.',
+  }),
+  code_counters: CodeCountersSchema.partial().optional().meta({
+    description: 'Optional: the code counters from the export; a counter is never lowered.',
   }),
 });
 export type InventoryImportData = z.infer<typeof ImportDataSchema>;

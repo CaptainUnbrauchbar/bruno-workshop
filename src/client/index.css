@@ -248,6 +248,16 @@
     -webkit-tap-highlight-color: transparent;
     scrollbar-gutter: stable;
   }
+  /* The installed app does not zoom (lib/installedZoom.ts); a browser tab keeps zoom. iOS ignores the viewport's
+     `user-scalable=no`, so the page allows panning only: no pinch and no double-tap zoom (and so no tap delay).
+     Every element, not only the root: WebKit starts over with `auto` at each scroll container (the sheets, the
+     lists). Form fields keep the browser's own behaviour (sliders, text selection); a utility wins over this
+     (zero specificity, base layer), so the 3D preview keeps `touch-none` and its own pinch. */
+  @media (display-mode: standalone) {
+    :where(:not(input, select, textarea)) {
+      touch-action: pan-x pan-y;
+    }
+  }
   body {
     @apply bg-ground text-ink antialiased;
     font-variant-numeric: tabular-nums;
@@ -302,6 +312,8 @@
     @apply px-0;
   }
 
+  /* 16 px text (`text-base`): iOS zooms into a focused field below 16 px. A field may go smaller only with a mouse
+     (`pointer-fine:text-sm`); test/unit/client/field-text-size.test.ts checks every field of the client. */
   .input {
     @apply min-h-11 w-full rounded-field border border-field bg-surface px-3 text-base text-ink
       placeholder:text-muted/75 focus:border-mark focus:ring-3 focus:ring-(--focus-ring) focus:outline-none
@@ -377,6 +389,15 @@
   .figure {
     @apply font-mono tabular-nums;
     font-variant-ligatures: none;
+  }
+
+  /* Inventory codes (T042, F007, O013) in JetBrains Mono with its slashed zero, so that the letter O and the digit
+     0 never look alike (the bundled Inter subset has no `zero` feature). Only on the code, not on other numbers. */
+  .code-text {
+    @apply font-mono;
+    font-variant-ligatures: none;
+    font-variant-numeric: slashed-zero;
+    font-feature-settings: 'zero' 1;
   }
 
   /* Slider of the colour picker: 48 px high to hit, a gradient track (--track from the style attribute) and a
@@ -562,6 +583,55 @@
   .spool-empty {
     background: radial-gradient(circle closest-side, transparent 0 26%, var(--sunk) 27% 100%);
     box-shadow: inset 0 0 0 1.5px var(--line-strong);
+  }
+}
+
+/* Camera frame (PrinterCamera.tsx): the picture on a dark ground in both modes. The state sits at the top left on an
+   opaque dark chip, so that it reads over a bright picture too: `[live]` in light red (#FF7B72, 7.3:1 on the chip),
+   the brackets and the other states in the chip's light tones (7.3:1 and 16:1); the same rule as the bridge's
+   device page. */
+@layer components {
+  .camera-frame {
+    --video: #141416;
+    --video-ink: #efeff0;
+    --video-muted: #a3a3a8;
+    --video-live: #ff7b72;
+    background: var(--video);
+  }
+  .camera-frame printer-camera-video {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+  .camera-frame video {
+    object-fit: contain;
+    background: var(--video);
+  }
+  .camera-chip {
+    @apply pointer-events-none absolute top-2 left-2 z-10 rounded-control px-1.5 py-0.5;
+    background: var(--video);
+    color: var(--video-ink);
+  }
+  .camera-chip .led::before,
+  .camera-chip .led::after {
+    color: var(--video-muted);
+  }
+  .camera-chip .camera-live {
+    color: var(--video-live);
+  }
+  .camera-ink {
+    color: var(--video-ink);
+  }
+  .camera-muted {
+    color: var(--video-muted);
+  }
+  .camera-button {
+    @apply z-10 flex size-11 items-center justify-center rounded-control lg:size-9;
+    background: var(--video);
+    color: var(--video-ink);
+  }
+  .camera-button:focus-visible {
+    @apply outline-2 outline-offset-2 outline-focus;
   }
 }
 

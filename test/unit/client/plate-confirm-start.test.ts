@@ -273,7 +273,7 @@ describe('startFailureView', () => {
 describe('texts of the job choice', () => {
   it('has every text in EN and DE', () => {
     expect(EN.bridgeQueue.plateConfirmStartLabel).toBe('Start a job afterwards');
-    expect(DE.bridgeQueue.plateConfirmStartLabel).toBe('Danach einen Job starten');
+    expect(DE.bridgeQueue.plateConfirmStartLabel).toBe('Danach einen Auftrag starten');
     expect(EN.bridgeQueue.plateConfirmOnly).toBe('Only confirm the plate');
     expect(DE.bridgeQueue.plateConfirmOnly).toBe('Nur die Platte bestätigen');
     expect(EN.bridgeQueue.plateConfirmStartSubmit).toBe('Confirm and start');

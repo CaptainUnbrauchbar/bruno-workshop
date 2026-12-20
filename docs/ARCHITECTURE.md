@@ -61,8 +61,9 @@ they need it. Read the section of the area you change; keep it current in the sa
 - **Navigation:** friends have three entries (My jobs, New, More), four with an inventory permission (Inventory
   before More). Admins have five, which is what still fits the tab bar of a phone: Queue, Mine, Inventory,
   Users, More. On the phone a dark tab bar, on the desktop a dark rail with the app's logo and the “New job”
-  button; the active entry has an accent mark, counts sit in an accent badge. The friends' “New” is the accent
-  square of the tab bar, so My jobs shows its own new-job button only to admins. The inventory has one entry
+  button (a column as tall as the page, its content sticky at the window's height with the user at its foot and a
+  scroll of its own); the active entry has an accent mark, counts sit in an accent badge. The friends' “New” is the
+  accent square of the tab bar, so My jobs shows its own new-job button only to admins. The inventory has one entry
   there; its own pages (Items, Locations, Scan, Categories, Labels) share one head (`InventoryHeader` in
   `SectionNav.tsx`): the title of the section, a line for the page that is reserved while it loads, the page's
   action and a fixed row of five equal tabs. It has the same size and place on every page; the accent line under
@@ -76,13 +77,15 @@ they need it. Read the section of the area you change; keep it current in the sa
   `shortName`, `queueTitle`, `inventoryTitle`, and `adminName` for texts that name the admin, so far only
   `filament.undecidedHint`; plus `loginTitle`, `loginTagline`, `loginFooter` for the sign-in page, up to 160
   characters, through `loginTexts()`) are optional: left out, they follow the language
-  (`DEFAULT_APP_NAMES` in `src/shared/i18n/appNames.ts`); set, they apply as they are. The Vite plugin
+  (`DEFAULT_APP_NAMES` in `src/shared/i18n/appNames.ts`: the app is “bruno workshop”, “bruno” under the icon, the
+  same in both languages; the headings are translated); set, they apply as they are. The title of the OpenAPI
+  document is `<appName> API` in the default language. The Vite plugin
   `app-config` puts `<html lang>`, title, description and `<noscript>` into index.html (default language) and the
   accent shades as `--accent-50 … 950` in a `<style>`; `@theme inline` in index.css turns them into the Tailwind
   colour `accent`. Language and names reach client and Worker through `define` as `__APP_CONFIG__`
   (`InstanceConfig`; `src/shared/i18n/instance.ts`: `INSTANCE`, `DEFAULT_LANGUAGE`; `client/lib/appConfig.ts`:
   `appName()`, `queueTitle()`, `inventoryTitle()` in the active language, `adminName()`); the manifest uses the default
-  language. `vitest.config.ts` defines `__APP_CONFIG__` for both test projects with `en`. `npm run pwa-assets`
+  language. `vitest.config.ts` defines `__APP_CONFIG__` for all test projects with `en`. `npm run pwa-assets`
   colours `public/icon.svg` first (`scripts/icons.ts`) and also uses the colour as the icon background. The PNG
   icons carry a revision in their names (`pwa-192x192-v3.png`, `scripts/icon-files.ts`), because installed apps
   renew their icon only when the icons in the manifest change: a new icon raises `ICON_REVISION`, and the two
@@ -143,7 +146,15 @@ they need it. Read the section of the area you change; keep it current in the sa
   base64url; `api_tokens` only holds the SHA-256 and a prefix. A token acts
   with the rights of its person – the token of an admin reaches `/api/admin/*` including the inventory – and
   only works for active accounts; `last_used_at` is updated once an hour at most. At most 10 per person. Jobs
-  submitted with a token have lower priority (see “Queue”).
+  submitted with a token have lower priority (see “Queue”). A token has a **kind** (`api_tokens.kind`,
+  `API_TOKEN_KINDS` in `shared/bridgeRules.ts`): `personal` as described, or `bridge`, the token of the printer
+  bridge. Only an admin makes a bridge token (More › For scripts and AI agents, the choice “Printer bridge”;
+  `POST /api/tokens { kind }`); it is deleted when that person stops being an admin and refused all the same
+  (`findApiToken`). `requireAuth` refuses it on every call that `bridgeTokenAllows` (`lib/bridgeScope.ts`) does
+  not list – before any route runs, so a new route is closed to it until listed – the middleware
+  `bridgeInventoryScope` narrows the listed inventory calls to filament and its tag fields, and
+  `GET /api/auth/me` does not know it (`findApiTokenUser` answers personal tokens only). See “Intake for the
+  bridge”.
 - **First admin:** `npm run user:create -- --name "…" --admin [--remote]` (`scripts/create-user.ts`, runs
   directly with Node through type stripping and uses `src/worker/lib/pin.ts`). If the name exists already, it
   sets PIN and role anew, activates the account, signs out its devices and lifts a sign-in lock (emergency
@@ -167,16 +178,54 @@ they need it. Read the section of the area you change; keep it current in the sa
   (`FILE_RETENTION_DAYS`) and `job_files.deleted_at` is set – job, history and file row stay in the archive.
   Admin: “delete files now” per job, a storage overview. On Sundays the same run writes a JSON backup to
   `FILES` under `backups/` (`druckwarteschlange-<time>.json`, the newest 5 stay). `GET /api/admin/export` and the
-  backup hold users (without PINs), jobs, history and the inventory under `inventory` (`locations`, `categories`,
-  `items`, `sequences`) – no files, no photos. Old backups of the former inventory app lie untouched in the bucket
-  `IMAGES` under `backups/`: the app does not list them, the import accepts them.
+  backup hold users (without PINs), jobs, history, the inventory under `inventory` (`locations`, `categories`,
+  `items`, `sequences`) and what the printer bridge reported under `bridge` (`events`, `jobs`, `bookings`: the
+  rows of `bridge_events`, `bridge_jobs`, `bridge_bookings`; `services/bridge/records.ts`,
+  `shared/bridgeRecords.ts`) – no files, no photos, no API tokens (so no `api_tokens.kind`: a bridge token is made
+  anew), and not `bridge_progress`, which is live data: replaced every 30 s, stale after two minutes, and the end
+  of a job is in its machine job. Two parts come back: the inventory through its import, and the bridge's records
+  through `POST /api/admin/bridge-records/import` (`restoreBridgeRecords`): `INSERT OR IGNORE` by id in one batch –
+  it adds what is missing, never replaces or deletes, deducts nothing (the stock is in the inventory of the same
+  file), and links a row to a request only when the database has that very request (the same `id` and
+  `created_at` as in the file's `jobs`; requests come back through no import, so in a database set up anew the
+  ids belong to others): otherwise events and bookings come back without the link and machine jobs are left out.
+  The page “Import & restore” does not call it yet (to-do `bridge-records-restore-in-app`). Old backups of the
+  former inventory app lie untouched in the bucket `IMAGES` under `backups/`: the app does not list them, the
+  import accepts them.
 - **History:** `job_events` (messages and status changes, optionally with a reason); `job_reads` holds how far
   each person has read. `unread_count` counts entries with text from others.
 - **Web push** (`lib/webpush.ts`, without a library): VAPID JWT (ES256) + RFC 8291 (aes128gcm) with WebCrypto,
-  checked against a test vector. It notifies through `waitUntil`: new job → admins, status change → owner,
-  message → the other side. 404/410 from the push service deletes the subscription. The service worker part is
-  `public/push-sw.js` (through `workbox.importScripts`). The dev mode has no service worker → push only with
-  `npm run build && npm run preview`.
+  checked against a test vector. It notifies through `waitUntil`: new job → admins, status change → owner
+  (not when the owner changed it; a status the printer bridge reported always reaches the owner, `notifyStatus`
+  with `actor` `null`), message → the other side, and what the printer reports → admins (below). 404/410 from the
+  push service deletes the subscription. The service worker part is `public/push-sw.js` (through
+  `workbox.importScripts`). The dev mode has no service worker → push only with `npm run build && npm run preview`.
+- **A switch per kind of push (AP-40):** `src/shared/pushEvents.ts` lists the kinds, their audience and default:
+  for every person the status of their own requests – `request_printing`, `request_done`, `request_other` (back
+  in the queue, picked up, rejected), on by default as before –, for admins what the printer reports –
+  `print_finished`, `print_paused`, `hms_error`, on by default (the owner's defaults in the work package). A row of
+  `push_preferences` is a switch the person set (`GET/PATCH /api/push/preferences`, own ones only; an admin-only
+  kind is a 400 for others); `withPushOn` narrows the recipients of every status push and notice push, so the
+  switches apply on all devices. More › Notifications shows them below the device switch (`PushEventSettings`):
+  the rows come from the role at once, a toggle waits for the stored value, and each answer is applied to its own
+  switch only (`lib/pushSwitches.ts`: two quick taps do not flicker). New jobs and messages have no switch; the
+  settings say so.
+- **Pushes of the printer (`services/machinePush.ts`):** after each call of `POST /api/bridge/events` (one call in
+  the route, `notifyBridgeEvents`, in `waitUntil`): the intake's status pushes, and one push per notice it
+  recorded for the first time (a repeat is `duplicate`, a notice past `expires_at` is `expired`: neither pushes).
+  A notice goes to the admins with its switch on, never to the owner of the request as such – the owner learns
+  the end of a print from the status push. One happening, one push per person: for an admin who owns the request
+  and has `print_finished` on, whichever of the twins (`MACHINE_TWIN`: `job_completed` and `print_finished` of the
+  same machine job) reached the app first sends the push. The status push is held back only when the notice is in
+  the same call or was recorded before (`twinNoticeCame`); a notice recorded after the status push went out leaves
+  that person out (`ownerToldBefore`). A notice that never comes or comes expired holds nothing back, so the end of
+  one's own print never goes unheard. “First” is the inbox's own order (`rowid`; `received_at` has whole seconds),
+  and both tests are strict, so two calls at the same moment give one push as well. Request titles in a notice are
+  shortened to 60 characters, as in the status push. A pause a person made (`cause: user`) sends none. Text in the recipient's language: what
+  happened in the title, the request (by its title in the app) and the file and plate in the body, for an HMS
+  error the bridge's text in that language and the code, for a pause by an error the printer's code (`0300-400C`);
+  the link opens the printer view; tag `job-{request}`, else `print-{job}`, else `printer`, so a newer push about
+  the same print replaces the older one; the push service keeps it no longer than until its `expires_at` (TTL).
 - **Inventory (admin section):** locations (a tree), categories (fields of the form, unit, chips) and items
   (parts, filament spools and tools) with photos in the bucket `IMAGES`. The code is in folders named `inventory`:
   `src/shared/inventory/`, `src/worker/routes/inventory/`, `src/worker/services/inventory/`,
@@ -198,7 +247,20 @@ they need it. Read the section of the area you change; keep it current in the sa
     level = `quantity / nenngewicht_g`. As soon as `leergewicht_g` is known, `bruttogewicht_g = leergewicht_g +
     quantity` always holds (`syncFilament`). Computed only in `src/shared/inventory/filament.ts` (client +
     server). Unit always `g`, never estimated. In a PATCH a changed gross (or empty) weight decides the quantity;
-    an explicit `quantity` only wins when the gross weight stays the same.
+    an explicit `quantity` only wins when the gross weight stays the same. A gross weight the PATCH leaves out keeps
+    the stored one (`keptAttributeKeys`, like the spool fields), and the edit form sends it only when the person
+    typed a new one (`formToPatch`): a form left open does not undo a booking (`adjust`) or a weighing made
+    meanwhile. It compares with the item as the form opened it (`ItemForm` keeps it), never with the list read
+    again while the form is open, which already holds the new value and would make the old one look typed; the
+    same holds for an unchanged quantity and the spool fields. Chosen over an `updated_at` check, which would refuse the save of every form open during a print's
+    booking and, at one-second resolution, miss writes in the same second.
+  - **Writes at the same moment:** `adjust` changes the quantity and the gross weight in one statement (two at once
+    both count; only an empty weight stored as text is aligned afterwards, `syncGrossWeight`, guarded). A PATCH
+    and a weighing compute from what they read, so their write is conditional – `WHERE quantity = ? AND
+    attributes = ?` (a weighing: the attributes only, it sets the quantity outright) – and on a miss they read
+    again and apply themselves to the new state, once more; a second miss is a 409 (`itemChangedMeanwhile`). So a
+    save at the moment of an `adjust`, a booking or a weighing no longer undoes it. The spool-field write patches
+    its keys in one statement (`json_patch`) and the bridge's bookings deduct in SQL, so neither needs the guard.
   - **Filament name:** `Material [variant] Colour` from `material`, `zusatz`, `farbe_name` (`filamentName`), for
     example “PLA Basic Weiß”. “Matte” belongs to the material (“PLA Matte”), product lines such as Basic or
     Texture to `zusatz`. `POST` without `name` builds it; `PATCH` never renames. The form follows the rule until
@@ -216,6 +278,15 @@ they need it. Read the section of the area you change; keep it current in the sa
     like filament) and allow custom units (default `Stk`/`pcs`). Renaming a category renames it in all its items;
     deleting one moves its items to “Sonstiges” (filament to “Filament”, tools to “Werkzeug”). Removed fields delete no values (they
     then show up as free attributes).
+  - **Filament type and OrcaSlicer preset** (to-do `inventory-orca-preset-name`, migration 0011): a filament
+    category stands for a filament type (all spools of one third-party PLA, say) and carries `slicer_preset`, the
+    name of the owner's OrcaSlicer filament preset for those spools, entered once in the category editor (free
+    text, trimmed, one line, at most 120 characters, not checked against OrcaSlicer; filament categories only).
+    Every filament item carries it as the derived `slicer_preset` (a subquery on its category in `ITEM_COLUMNS`),
+    so the bridge reads it from what it already fetches – the item list, the item, the lookup by tag – and passes
+    it on per AMS slot for the OrcaSlicer plug-in (AP-37). No per-spool override: a spool of another type belongs
+    in another category. A new filament category starts with the fields of the built-in “Filament”
+    (`withFilamentFields`), so its spools get a name and a default filament ID like the others.
   - **Ranges:** the kind `range` (`src/shared/inventory/range.ts`, pure) stores a range as the canonical text
     `"230–250"` (en dash) or `"240"`; the Worker checks and normalises it when an item is written (400 with
     `details` otherwise), the form has two number inputs, display goes through `displayRange`. The nozzle and bed
@@ -236,16 +307,40 @@ they need it. Read the section of the area you change; keep it current in the sa
     Bambu spool as the AMS reports it: 32 hex digits, upper case, not all zeros) and `tray_info_idx` (Bambu
     filament ID such as `GFL99`; trimmed, case kept, 2–16 letters or digits). Stored in `attributes`; the Worker
     normalises them on create, update and import (an empty value removes the key, an invalid one is a 400 with
-    `details`, parts cannot carry them). `nfc_uid` and `bambu_tray_uuid` are unique across all items: the Worker
+    `details`, parts cannot carry them). The bridge writes all three when it links a spool at its touch panel, so
+    `PATCH` merges them (`mergeAttributesPatch`, schema `AttributesPatch`): one the request leaves out keeps its
+    stored value, taken from the row in the `UPDATE` itself (`json_patch`, `keptSpoolFieldsSql`), and `null` or an
+    empty text removes it; the other attributes are still replaced as a whole. The edit form sends a spool field
+    only when the person changed it (`formToPatch`; the tag fields it never sends, see below), so a form opened
+    before a link does not wipe the tag. For the
+    bridge's link there is `PATCH /api/admin/inventory/items/:id/spool-fields` (`setSpoolFields`): one
+    `json_patch` of only those keys, so the bridge need not send the other attributes back and cannot undo an
+    edit, adjust or weigh. An optional `if_current` (the values the caller read, `null` = empty) goes into the same
+    statement as `AND json_extract(attributes, ?) IS ?` per field (`conditionSql`): of two writers that read one
+    state only one matches, the other gets 409 with the code `precondition_failed` and the stored values in
+    `error.current` (`assertCondition`, checked once before the statement for a precise answer, and again after a
+    miss). Without it the write is unconditional.
+    `nfc_uid` and `bambu_tray_uuid` are unique across all items: the Worker
     answers 409 naming the holder (`services/inventory/spoolFields.ts`), and the partial unique indexes of
     migration 0008 (`json_extract(attributes, '$.nfc_uid')`, the same for `bambu_tray_uuid`) catch two writes at
     the same moment and serve the lookup `GET /api/admin/inventory/items/lookup`. `tray_info_idx` is stored only
-    when a person sets it; the derived field `filament_id` of every item is that value, otherwise the default of
+    when a person or the bridge sets it; the derived field `filament_id` of every item is that value, otherwise the default of
     the material (`DEFAULT_FILAMENT_IDS`, the generic Bambu profile, the source is named in the code), so it
-    follows a change of the material. The app neither reads nor writes tags and does not react to scans; that is
+    follows a change of the material; further materials such as `PCTG` and variants such as `PETG HF` have theirs
+    in `DEFAULT_EXTRA_FILAMENT_IDS`, and a fibre-filled one (`PETG-CF`) gets the generic profile of its variant
+    (`DEFAULT_FIBRE_FILAMENT_IDS`). The app neither reads nor writes tags and does not react to scans; that is
     the bridge's touch panel. The UIDs never show on cards or labels; the detail shows them in their own section,
     monospace and copyable. Duplicating a filament leaves `nfc_uid` and `bambu_tray_uuid` out of the copy (each
     tag belongs to one spool); `tray_info_idx` stays.
+    **Who changes a tag** (the owner's decision of 2026-12-19): spools are created only in this app's inventory;
+    an unknown tag is linked at the touch panel to a spool that has none yet. In the app a tag is only removed:
+    the spool's page (admins) has "Remove NFC tag" and, for a Bambu spool, "Remove Bambu ID", each behind a
+    confirmation; it sends `PATCH …/spool-fields` with `null` and `if_current` holding the value shown
+    (`useRemoveSpoolId`), so a tag linked anew at the panel meanwhile gives `precondition_failed` (a toast says
+    so, the list is read again) and stays; after a removal the bridge is told (`tellBridgeSpoolsChanged`). To move
+    a tag, remove it here and link it at the panel. The edit form shows `nfc_uid` and `bambu_tray_uuid`
+    read-only and never sends them, and refuses both as free attributes of a filament (`formToAttributes`);
+    `tray_info_idx` stays editable. The printer view's slot sheet still links a Bambu spool through the bridge.
   - **Photos:** the browser shrinks them to at most 800 px width as WebP (< 100 KB, JPEG as a fallback), then
     `PUT /api/admin/inventory/items/:id/image` stores them in `IMAGES` (`items/{id}/{uuid}.webp|jpg`, at most
     300 KB). Served only through the Worker; deleting an item deletes its photo.
@@ -261,6 +356,11 @@ they need it. Read the section of the area you change; keep it current in the sa
     timestamps; 409 unless `?replace=true` when there is data (untouched starter categories are no data); parents
     before children; categories by name, with “Filament”, “Sonstiges” and “Werkzeug” guaranteed; derived fields are ignored;
     spool fields are normalised as on create, and an NFC UID or Bambu spool ID twice in the file is a 409.
+    `weighed_at` (the last weighing of a spool, migration 0013) is an optional field of an item in the file:
+    an ISO-8601 instant with a zone (`Z` or an offset) or `null`, anything else is a 400 (`items.N.weighed_at`).
+    The change is additive and the file has no format version, so none changes: a file from before the field
+    (an older export or backup, the former inventory app's) imports as it is and leaves `weighed_at` `NULL` –
+    the import replaces the tables as a whole, so there is no current value to keep.
     Afterwards the AUTOINCREMENT counter of each table is at least 1000 above the highest imported ID
     (`sequences` in the file wins if higher, a counter is never lowered) – raised by inserting and deleting a
     placeholder row. Photos are not touched; `image_key` must have the form the app itself hands out
@@ -270,8 +370,16 @@ they need it. Read the section of the area you change; keep it current in the sa
 - **Filament in the job form:** the spools are the filament items of the inventory with something left
   (`services/inventory/spools.ts`), sorted by material and colour. `GET /api/filaments` is the
   narrow endpoint friends may call: per spool ID, name, material, colour, manufacturer, rest in g, price per kg
-  and `image_url` – nothing else of the inventory. Marking a job as done can take the usage off the spool (once
-  per job, `filament_deducted`).
+  and `image_url` – nothing else of the inventory. **A person never deducts a print by hand:** the
+  bridge's bookings deduct what a print used from its spool and set `filament_deducted` (“Intake for the bridge”);
+  to correct a spool a person weighs it (inventory, and the touch panel). Marking a 3D job as done or “Record
+  usage” in the management sheet only records spool, grams and cost (`PATCH /api/admin/jobs/:id` `filament`); it
+  never changes the stock. The sheet has no deduction checkbox; for a job the bridge booked it shows the booked
+  grams read-only, and the Worker keeps the booked usage (it ignores `filament` for such a job, the status and
+  message still apply; the write itself is guarded by `filament_deducted = 0`, so a booking that lands between
+  the route's check and the write is not overwritten either). `filament.deduct` is deprecated: an old client (an installed old PWA, an agent) may still
+  send it, it is ignored with a log line and the call does not fail. A print the bridge never booked (printed
+  elsewhere) is corrected with the inventory's own weighing or `adjust`.
   Price per kg from the price of the spool and `nenngewicht_g`, otherwise the typical price from `filaments.ts`.
   Without any filament item the overview says `connected: false` and the form offers its basic materials.
   Job form: the files directly below the quantity, the filament choice below them. What it costs stands
@@ -302,6 +410,16 @@ they need it. Read the section of the area you change; keep it current in the sa
   serves the photo (only for spools of the list; `name` = the file name of the key, which changes with every
   photo → `immutable`). The key stays in the Worker (`InventorySpool.image_key`), outwards only `image_url`.
   In the client everything that changes a spool also refreshes the filament picker (`queryKeys.filaments`).
+  **The bridge hears of a changed spool** (to-do `spool-copy-stale-weight`): the bridge keeps a copy of the spools
+  and refreshes it every few minutes, so after a weighing, an adjustment, an edit, a create or a delete of a
+  filament item, a booking assigned with a deduction, or an import, the admin's
+  browser calls `POST /api/app-access/refresh` of the bridge set up on this device (`tellBridgeSpoolsChanged`,
+  `client/lib/bridgeSpoolHint.ts`; a second change within 1.5 s is the same call; then the slots and the bridge's
+  spool picker are fetched again). The bridge reads the app's spools at once and sends its slots list again, so the
+  touch panel shows the new weight within a second. A hint, never awaited and silent on every failure: without a
+  bridge on this device (another device, a script, a phone away from the bridge) the bridge's periodic refresh
+  brings the change, as before (an older bridge joins a refresh under way instead of following it, so the change
+  may wait for the next one too). The Worker never calls the bridge.
 - **Inventory in the client:** the cached full list (`['inventory','items']`) is the single source for items:
   search, filters, a single item, the number of items per category and the location detail are derived from it
   (at once, and offline). The categories themselves (fields, unit, chips) are a query of their own
@@ -315,6 +433,11 @@ they need it. Read the section of the area you change; keep it current in the sa
   search and filters used last (`inventoryListUrl`). The list lives at `/inventory`; all other pages have
   top-level paths (`/item/:id`, `/location/:id`, `/scan`, `/print-labels`, `/categories…`) that must stay,
   because printed QR labels contain them. On a desktop the item detail stands next to the list (child route).
+  An item card names only the lowest location with the first line of its note in brackets (“Box 4 (A1)”: the
+  note holds the compartment's coordinate; a long note is cut first); the detail shows the full path and the
+  whole note below it (`itemPlace` in `lib/inventory/locations.ts`). The note comes from the list of locations,
+  which only admins get: people who may only read see the last part of the path without a note; search and
+  filters keep working on the full path.
   Chunks (`pages/inventory/lazy.ts`): the everyday pages as one (`core.ts`: list with detail, item form,
   locations), and the scanner (zxing), the labels (qrcode), the category management and the import each on
   their own.
@@ -323,8 +446,20 @@ they need it. Read the section of the area you change; keep it current in the sa
   the native BarcodeDetector or zxing-wasm from the own origin) evaluates only the path (`parseScanText`), so
   labels with an old address keep working. Labels under `/print-labels` (the format last chosen is kept in `localStorage` as `labelFormat`, because the links to the page carry
   none; A4 sheet 3 × 8 with 70 × 37 mm
-  (Avery Zweckform 3474) or 70 × 36 mm (3475, 3490: 4 mm above, 5 mm below), 62 × 29 mm, 30 × 15 mm) with `@page` CSS and `window.print()`; a warning when the base is an address a phone
-  cannot reach. What a label says comes from `lib/inventory/labelContent.ts`: the number under the QR code;
+  (Avery Zweckform 3474) or 70 × 36 mm (3475, 3490: 4 mm above, 5 mm below), A4 sheet 7 × 27 with 25.4 × 10 mm
+  (Avery Zweckform L4731REV: column pitch 27.9 mm, `pitchX`/`pitchY` in `LabelFormat`; the first label 13.2 mm from
+  the top and 8.65 mm from the left, the owner's measurement of 2026-12-19; content inset 1.5 mm on the left,
+  0.8 mm elsewhere; the number and one line of name; the first free label by row and column), 62 × 29 mm,
+  30 × 15 mm) with `@page` CSS and `window.print()`; a warning when the base is an address a phone cannot reach.
+  Every A4 sheet can be calibrated on the device (“Bogen ausmessen”: top and left margin of the first label,
+  column and row pitch, inner margin and inner margin left; `LabelCalibration`, `calibrate` in `labels.ts`;
+  `localStorage` `labelCalibration:<format id>`, defaults = the format's values, 0.05 mm steps, a warning when the
+  last column or row runs off the sheet); the printer margin then scales the content as before. Formats with `shortCode` (today
+  only the 25.4 × 10 mm sheet) carry a short code instead of the link: `BW:I<id>` for an item, `BW:L<id>` for a
+  location (`shortCode` in `lib/inventory/scan.ts`, understood by `parseScanText`; alphanumeric mode, QR version 1
+  with 21 × 21 modules at error correction M up to 16-digit ids, 7.2 mm on the label). Only the app's scanner opens
+  it, a phone's camera app does not (the owner's decision of 2026-12-18). What a label says comes from `lib/inventory/labelContent.ts`: the code (`T042`, `F007`, `O013`, no “#” on any
+  format) under or next to the QR code;
   filament with a colour dot (`farbe_hex`, printed with `print-color-adjust: exact`), only what the name does not
   already say plus the manufacturer, and rows for nozzle, bed and spool (diameter, nominal weight); parts with
   the chips of the card minus what the name says; locations with the parent path above the name. The content of every label is laid
@@ -367,17 +502,68 @@ they need it. Read the section of the area you change; keep it current in the sa
   connection and state, the job (progress, layers, time left, an estimated finish from `generated_at` plus the
   remaining minutes), nozzle / bed / chamber, the AMS slots as spools in their colour (slot names A1 … as on the
   printer, the colour also as text, remaining amount, the active slot), the external spool, the plate
-  (clear / occupied / unknown, since when, type), firmware, USB stick and door when known, and a placeholder for the
-  camera. Layout of the design “Konsole”: two columns on the desktop, one on the phone with the camera last until
-  it shows a picture. **Contract:** `PrinterSnapshotSchema` in `src/shared/bridge.ts` mirrors `PrinterSnapshot` of
+  (clear / occupied / unknown, since when, type), firmware, USB stick and door when known, and the camera. Layout
+  (variant C of the overhaul, owner 2026-12-19), the same order on both layouts: the camera (the full width on top on
+  the phone; without a camera a compact box of one height in its place – from the first paint when the cached camera
+  answer, else the last one this device kept for this bridge (`usePrinterCameraExpected`;
+  `client/lib/bridgeMemory.ts` in localStorage), says there is none) and the job card with all controls in one
+  column (job, temperatures, controls), side by side in one row of one height from 1280 px (4 : 3); then the AMS
+  across the width (`components/printer/AmsCard.tsx`, four slots in a row from 1280 px); then the plate and printer
+  details (two columns of facts from 1536 px) beside the smart plug (its switch at the card's foot with the warnings
+  right under it). The tabs "Status" and "Print queue" are a large segmented control (48 px, the whole width on the
+  phone). Slot values that are not the printer's now get a short marker in the AMS card's head (`Stand 19:05`,
+  `staleSlotsMarker`; the full line is its title and stands in the slot sheet), so nothing moves when it comes or
+  goes; the job card's state line stays one line whatever the stage (`JobStateLine.tsx`; both tested in
+  `printer-view-layout.test.ts`). **Camera (AP-15, `camera-in-app-printer-view`):**
+  `components/printer/PrinterCamera.tsx` plays the printer's camera through the bridge's camera relay, 1080p as the
+  camera sends it (no transcoding; the phone layout's 720p stream follows `camera-phone-stream-720p`). The player is
+  go2rtc's own `video-rtc.js`, the same unchanged file of go2rtc 1.10.0 as the bridge's device page (MIT; go2rtc has
+  no npm package of its own – the npm `video-rtc` is someone else's), in `src/client/vendor/go2rtc/` with its
+  licence in `NOTICE`, types in `video-rtc.d.ts`, out of Prettier; the build keeps legal comments
+  (`build.rolldownOptions.output.comments.legal` in `vite.config.ts`, which Vite 8 drops by default), so the MIT
+  notice in `cameraPlayer.ts` stands in the emitted `cameraPlayer-*.js`; `components/printer/cameraPlayer.ts` subclasses it
+  (`mode = 'webrtc,mse'`, video only, no ICE servers, never connecting or disconnecting by itself) and is loaded
+  only when the bridge has a camera. The logic is `client/lib/printerCamera.ts` (DOM-free, calls, player and timers
+  injected, tested in `printer-camera.test.ts`): `GET /api/camera` (`{ available }`; 404 from a bridge before the
+  camera counts as none), then for every connection a new single-use ticket (`POST /api/camera/live/ticket`) and
+  `wss://<bridge>/api/camera/live?ticket=…` – the token only ever in the `Authorization` header. States on the
+  frame's chip: `checking`/`connecting`, `live`, and without a picture a line, a hint and “Try now”: `away` (close
+  1014, or no picture within 20 s), `busy` (1013), `unreachable` (the bridge does not answer), `failed` (anything
+  else); `refused` (401 or 403: the bridge refuses the camera for this sign-in) waits for “Try now”; final until the
+  view opens again: `off` (no camera), `unsupported` (neither WebRTC nor MSE). A handshake the bridge refuses closes
+  with 1006 before it opened whatever the reason (503 full, 401/403), so the controller then asks `GET /api/camera`
+  with the token: refused there → `refused`, otherwise `busy`. Pauses grow from 5 s (away), 15 s (full), 2 s (bridge)
+  or 1 s (broken) by doubling to 60 s (30 s for broken), reset by a picture; 2 s after a close 1001 (the bridge
+  restarts); “Try now” starts no try sooner than 3 s after the last. It runs only while the view or sheet is open and
+  the page visible, and closes WebSocket and WebRTC at once when the view closes, the page is hidden or the printer
+  snapshot's query fails to reach the bridge (read from the query cache, no second poll; it opens again when the
+  snapshot comes through). The frame (docs/DESIGN.md of the main repository, “Camera frame”): 16:9 on `#141416` in
+  both modes, the state at the top left on an opaque dark chip – `[live]` in light red `#FF7B72` with the cursor,
+  the brackets and other states in the chip's light tones (index.css, `.camera-*`) – and full screen at the bottom
+  right where the browser offers it. The plate confirmation sheet shows the same camera above its check (decided
+  2026-12-15), decided when the sheet opens from `GET /api/camera` asked beforehand (`usePrinterCameraAvailable`,
+  kept 5 min): with a camera the frame is there from the start and keeps its height in every state, without one (or
+  not known yet) there is none, so the check box never moves under the finger. The app sends no Content-Security-Policy (neither the Worker nor a meta
+  tag); one for the whole app is still to come and would need, for the camera, the bridge's origin in
+  `connect-src` (its `https:` and `wss:` address) and `media-src blob:` for MSE; WebRTC needs no directive.
+  **Contract:** `PrinterSnapshotSchema` in `src/shared/bridge.ts` mirrors `PrinterSnapshot` of
   the bridge (`bruno-bridge`, `src/shared/printer.ts`) by hand; its fixed values (states, sources, plate
   states, colour pattern, `PRINTER_SNAPSHOT_VERSION`, the plate warning codes) are in the zod-free
   `src/shared/printer.ts`, which the client's guard imports. Fields the bridge added after `schema_version` 1
-  (`print_error`, `detected_plate_id`, `detected_plate_type`) are optional and nullable: an older bridge leaves them
-  out. Every unknown value is `null` and shows as “unknown”, never as 0 (`client/lib/printer.ts`,
+  (`print_error`, `detected_plate_id`, `detected_plate_type`, `speed_level`, `chamber_light`) are optional and
+  nullable: an older bridge leaves them out. Every unknown value is `null` and shows as “unknown”, never as 0 (`client/lib/printer.ts`,
   DOM-free, makes the texts); unknown fields are ignored; a snapshot with another `schema_version` is not read at
   all (`parsePrinterSnapshot` → `unsupported_version`, the page says the bridge speaks a newer version and offers
-  a reload). **Plate warnings & plate scan (`plate-detection-pwa`):** a print paused with a `print_error` shows a warn
+  a reload). **What the printer is doing, fans, firmware** (bridge `stage`, `fans`, `firmware.check`, optional
+  like the fields above): while the printer prepares or prints, the job card's state names the stage it is in
+  (`printerStateText`): this app's own words for the 14 names of `PRINTER_STAGES` (“Levelling the bed”, “Heating
+  the nozzle” …, the house way: every UI text from the catalogs), “Unknown stage (n)” for `unknown`, and the
+  bridge's `label` (asked in the app's language) only for a name a newer bridge added; `none` and `printing`, a
+  paused print (its stage is the one it paused in) and a snapshot without `stage` keep the state as before. The
+  details list the part cooling, chamber and heat break fans in percent (`fanRows`; none without `fans`), and under
+  the printer's firmware a quiet line when it is `newer` or `older` than the one the bridge was tested with
+  (`firmwareNote`; nothing for `tested`, `unknown` or another status). `airduct_mode` is not read: its names are
+  not confirmed yet. **Plate warnings & plate scan (`plate-detection-pwa`):** a print paused with a `print_error` shows a warn
   notice on the job card with the code as the printer writes it (`0500-8051`, `formatPrintErrorCode`). The two plate
   warnings – `0500-8051` the plate does not match the sliced one (naming the plate the camera saw,
   `detected_plate_type`), `0500-8062` the plate marker not detected – get “Ignore issue”: behind a confirmation that
@@ -409,15 +595,95 @@ they need it. Read the section of the area you change; keep it current in the sa
   app cannot read; none after a refused token (new settings start a new query). A failed call keeps the last
   snapshot: the page shows it under a notice with its time. States without a snapshot: not set up (a link to
   More › Printer), asking, and the error with its hints, a retry and the settings link; a `source` other than
-  `printer` gets a “Simulated” / “Replay” marker. Direct printer controls (pause, stop, speed, light) come once
-  the bridge exposes their routes. **Print queue & plate clearance (AP-26, `plate-type-in-app`):** a second tab
+  `printer` gets a “Simulated” / “Replay” marker. **Printer controls (`app-printer-controls`):** the job card carries
+  `components/printer/PrinterControls.tsx` under the temperatures: while the printer works on a print (preparing,
+  printing, paused) “Pause” or “Resume”, “Stop”, the speed level as a segmented control (silent, standard, sport,
+  ludicrous) and the chamber light as a toggle button; without a print only the light. Each is enabled only when the
+  bridge would take it (`client/lib/printerControls.ts`, DOM-free, the rules of the bridge's control read from the
+  snapshot): the printer in sight – reachable, its last report since the connection and at most 10 s older than the
+  snapshot (both times from the bridge's clock) – and the bridge answering the snapshot query (read from the query
+  cache, no observer of its own); pause while printing or preparing, resume while paused, stop and speed while
+  preparing, printing or paused, the light in any state; speed and light only when the snapshot carries
+  `speed_level` / `chamber_light` (an older bridge: neither). Out of sight one line says why everything is off.
+  `POST /api/printer/{pause,resume,stop,speed,light}` (`{ level }`, `{ on }`; speed is admin only), time limit 20 s
+  (`BRIDGE_CONTROL_TIMEOUT_MS`: the bridge answers once a report shows the change, else 504 `timeout`). A command
+  counts as done when the snapshot shows it: the mutations (`useBridgePrinterControls`, keys
+  `['bridge', 'control', …]`) end only after printer and queue were fetched again, the buttons follow the snapshot
+  (no optimistic state), the pressed one shows a spinner, and one command runs at a time, in both directions: the
+  controls wait for “Ignore issue” or a plate scan, and “Ignore issue” waits for a command of the controls
+  (`controlling` of `useBridgePrinterActions`); two clicks in the same task send one command (a ref set before the
+  first `await`). Every refusal and timeout shows the bridge's own message as a toast. “Stop” asks first in a
+  confirmation sheet that names the print (and says that a job of the queue ends as cancelled and the plate stays
+  occupied): a job of the bridge's queue by its file as the queue tab shows it, but only when the queue data holds
+  the job whose id the printer's name of the print carries (the bridge names the file on the stick
+  `bonzai-<job id>-<stem>`; `queueJobIdOfPrint`), so a queue fetched at an earlier visit or a failed fetch never names
+  another print; otherwise, and for a print of no queue job, the printer's own name (`printName`); the queue is
+  fetched only while the sheet is open; a stop also ends a job of the queue as `CANCELLED` on the bridge, so the queue tab's cancel of the active
+  job stays as it is. Resume after a plate warning lets the printer check the plate again; “Ignore issue” stays in the
+  warning notice. **Smart plug (AP-44):** the printer's plug is a Voltcraft SEM6000 that an MQTT bridge on the server
+  owns (Home Assistant uses it too, and the plug takes one Bluetooth connection at a time); the bruno bridge reads it
+  and switches it over MQTT, the app only talks to the bridge: `GET /api/plug` and `POST /api/plug/switch`
+  (`{ state: "on" | "off" }`, time limit 15 s: the bridge waits up to 5 s for the plug to follow and answers 200,
+  else 202 with the switch published), admin token; the live connection writes every `plug` message into the same
+  query (`['bridge', 'plug', revision]`, `useBridgePlug`), polled besides every 10 s (the plug reports that often),
+  every 60 s while live, not in a hidden tab, not at all after a 404 (a bridge before the plug), a refused token or
+  an answer `configured: false`.
+  `BridgePlugStatusSchema` in `src/shared/bridge.ts` mirrors `PlugStatus` of the bridge (`src/shared/plug.ts`) by
+  hand, the client guard `isBridgePlugStatus` agrees with it (`bridge-plug.test.ts`); the fixed values are in
+  `src/shared/printer.ts` (`BRIDGE_PLUG_*`). `components/printer/PlugCard.tsx` (texts and rules in
+  `client/lib/plug.ts`, DOM-free) is the last card of the view (a plug state that comes after the snapshot moves
+  nothing), only on a bridge with a plug (`configured`): the state word (`[an]`, `[aus]`, `[schaltet aus]` while a
+  switch is `pending`, `[offline]`), the power now and today's kWh as tiles, voltage, current and frequency in one
+  line, kWh with three decimals below 1 kWh (`kwhText`; the plug sends three), values older than the bridge trusts
+  (`state_stale` 60 s, `energy_stale` 5 min) greyed with their time, the automatic off while it is due, and “plug
+  offline” with why: no broker connection, the MQTT bridge offline, or it does not reach the plug. Switching on and
+  off is a **hold of 2 s** (the owner's rule of 2026-12-18; the panel's plate hold is 1 s; `components/HoldButton.tsx`, the timing in
+  `client/lib/hold.ts`, DOM-free and tested): a fill runs over the button while the finger, the mouse or Space/Enter
+  is held, letting go early (or moving more than 16 px off) runs it back, and the action fires once when it is full;
+  only a press that starts on the button holds, the press that completed a hold must lift before another starts, a
+  hold in progress ends when the button is disabled or its action changes, and “2 s halten” is on the button and in
+  its accessible name. No dialog. Both are disabled only while a switch is pending or the plug cannot be switched
+  (`switch.unavailable`, or `can_on`/`can_off` false) – the reason stands under the switch. **The bridge's warnings
+  never lock the off** (owner, 2026-12-19): `switch.off_warnings` (most important first: printing, a queue job
+  active, hot, more than 60 W in the last 3 min, out of sight without fresh power values) stand under the switch
+  as hints; while the printer may be printing (`switch.off_hold` `emergency`) the off is an **emergency stop behind
+  a hold of 10 s** (“10 s halten – Not-Aus”, a strong red fill; `PLUG_OFF_HOLD_MS`), and only that hold sends
+  `{"state":"off","emergency":true}`. A 409 `plug.off_needs_emergency` (the bridge saw the print before the app
+  did) shows the bridge's text and turns the switch to the 10 s hold until the bridge's hold or the plug's state
+  changes (`needsEmergencyHold`). An older bridge's `off_refused` is read as the reason of a disabled off with a
+  normal hold. Every refusal (409 `conflict`, 503 `unavailable`, the plug's code in `details[0].path` – read only by
+  `plugErrorCode` –) shows the bridge's own text (`details[0].message`, else its message) as a toast. With the printer out of reach
+  and a fresh report of an off plug (`printerPoweredOff`; a printer that still reports is never “off”) the printer
+  is off, not away: the page's notice says so instead of “not reachable”, the camera's place (the frame with a
+  camera, the compact box without one: nothing moves) shows “Printer off” with the hold to switch on, and the job
+  card shows `[aus]` and only what the bridge saw last – out of reach it keeps the last job (name, progress) with
+  the state `unknown` (`lastKnownText`: “Zuletzt: bracket · 82 %, 22:25”) –, without figures, bar or controls. The
+  navigation entry then shows a quiet “off” instead of the alarm of a printer out of reach (`navPrinter`; the plug
+  read from the query cache without polling of its own, only an answer of the last 60 s, `freshPlugForNav`).
+  **Power off after the print** (owner 2026-12-19: never an automatic off by idle time, a switch per job instead):
+  the bridge keeps `power_off_after` on the job and switches the plug off once a job that has it ends `COMPLETED` and
+  the nozzle has cooled down – not while another released job follows. The app shows the switch
+  (`components/printer/PowerOffAfterSwitch.tsx`, rules in `client/lib/powerOffAfter.ts`, DOM-free and tested) only
+  with a plug (`configured`) and on a bridge whose jobs carry the field (an older one: no switch), for a job that has
+  not ended (`powerOffAfterOffered`): on every queued and the active job card and in the status block beside the
+  controls while the printer works (the queue read for it every 30 s then, `useBridgeActiveJob`; the row keeps its
+  place from the first paint – a waiting switch until the queue answers; before the plug's first answer by what this
+  device saw last of the bridge, `bridgeMemory` –, so nothing below it moves; a print
+  that did not come from the queue gets the muted line “Only for jobs from the queue.” in its place), each change at once by `PUT /api/jobs/{id}/power-off-after` (`{ "value": … }`, also
+  while it prints; 409 for an ended job, as a toast with the bridge's text); and in the plate sheet with the picked
+  job, off unless the job had it on, sent with its release (`power_off_after` in the release body, only when the switch
+  was shown – the bridge's body is strict; `releasePowerOffAfter`), or live for the released job that starts next.
+  Under the switch: “Switches off once the nozzle has cooled down.”, and while it is on and another job is released
+  to follow – for the job at work any other, for a queued job only one behind it in queue order (one ahead of it is
+  over by then) –, “Skipped while another job is released to follow.” (`otherJobReleased`). **Print queue & plate clearance (AP-26, `plate-type-in-app`):** a second tab
   “Print queue” (`/admin/printer?tab=queue`, `components/printer/BridgeQueueView.tsx`, `BridgePlateCard.tsx`,
   `BridgeJobCard.tsx`, `BridgeThumbnail.tsx`; pure helpers in `client/lib/bridgeQueue.ts`) shows the bridge's
   machine queue (`GET /api/queue`, polled every 3 s while visible by `useBridgeQueue`, stopped when hidden,
   refetched after every action while the live printer snapshot keeps running across tabs). The plate card shows
   the plate state (`clear`/`occupied`/`unknown`, since when), the scheduler decision in plain words, a build
-  plate selector (`PUT /api/plate/type` with the canonical types from `src/shared/printer.ts`, never confirming
-  clearance), and “Plate is clear” (`POST /api/plate/confirm`) behind a deliberate confirmation sheet with a
+  plate selector (`PUT /api/plate/type` with the canonical types from `src/shared/printer.ts`; every plate type is
+  shown by its English original name in both languages, `PLATE_TYPE_NAMES`, as on the panel – owner 2026-12-19 –,
+  never confirming clearance), and “Plate is clear” (`POST /api/plate/confirm`) behind a deliberate confirmation sheet with a
   warning, required check box and optional outcome for the last ended job. Each job card fetches its PNG preview
   with the admin token as a `Blob` (`bridgeBlobRequest` → object URL, revoked on unmount), shows plate/time/weight/nozzle/plate-type
   facts, filaments with colour swatch and resolved AMS/external slot (`A1`..`A4`, `B1`..`B4`, AMS HT `HT1`…, `Ext`, `unused`
@@ -445,20 +711,89 @@ they need it. Read the section of the area you change; keep it current in the sa
   per job. Status- and reason-like fields (job status, pre-flight state, failure/hold/wait reasons, outcome,
   pre-flight phase/scope) accept any string, so a newer bridge's value gets a neutral fallback text (an unknown job
   status: no actions) instead of the whole tab failing. The app never starts a print directly (it releases jobs
-  and confirms the plate; the bridge decides) and does not upload files (OrcaSlicer uploads); finished/cancelled
-  jobs stay collapsed below. **Spools in the AMS slots (AP-33):** every tray tile of the status tab and the
+  and confirms the plate; the bridge decides); finished/cancelled jobs stay collapsed below. **Jobs whose file is
+  gone** (bridge `has_file`, `ended_total`): the bridge keeps the files of the newest ended jobs only; for an ended
+  job with `has_file: false` “Queue again” is greyed out with the hint to upload the file again (`jobActions`), and
+  a 409 of the requeue still shows the bridge's text. `GET /api/queue` lists the newest 50 ended jobs: the count
+  beside “Finished & cancelled” is `ended_total` (`endedJobsCount`), and the open list says “The newest 50 of n”.
+  No “load more” (`?ended=`): an older job's file is gone anyway, and its print stays in the bridge's history.
+  Either field absent (an older bridge): as before. **A release applies to what was seen** (bridge
+  `release-seen-mapping`, to-do `release-seen-clients`): every job carries `preflight_fingerprint`, and every release
+  – the card's button and the plate sheet's “Confirm and start” – sends it as `{ "preflight_fingerprint": "…" }`,
+  taken from the same job object the chips and warnings were drawn from (`releaseRequestBody`; the card hands its
+  job to `onRelease`). A 409 that carries `job` (`ReleaseConflict`: the fresh pre-flight maps the filaments
+  differently, found another spool in a mapped slot or a new warning; `BridgeError.job`, `releaseRefusal`) puts that
+  job into the queue at once (`withJob` in the mutation's `onError`, a poll on its way is cancelled): new chips,
+  warnings and value; the card shows the bridge's message as its note (until the next action on it), and releasing
+  again sends the new value. A 409 with `preflight.<code>` details stays the blocked case, any other refusal a toast.
+  **The run-out prompt** (to-do `release-runout-prompt`, bridge PR 134, owner 2026-12-19): every release – the card's
+  button and the plate sheet's “Confirm and start” – sends `acknowledge_runout: false`; a job expected to empty the
+  spool in one of its slots, counting the jobs before it on the same slot, comes back as a 409 with the forecast
+  (`runout`: `{ target, remaining_grams, needed_grams, ahead_grams, estimated }`; `BridgeError.runout`,
+  `runoutRefusal`), and the app asks once more in its confirm dialog (`components/printer/RunoutPrompt.tsx`, texts
+  and the flow in `client/lib/runoutPrompt.ts`, DOM-free and tested): per spool the spool's colour, the slot and the
+  filament from the printer snapshot the page already holds (the slot's name, else its material), what is left and
+  what the queue needs (“A3 · PLA Matte: about 350 g left, the queue needs about 390 g”, the job's own wording with
+  nothing ahead, “(AMS estimate)” for a Bambu spool's estimate, grams by `jobWeightText`), and that the spool can be
+  swapped during the print, worded as on the touch panel. “Release anyway” (“Start anyway” in the plate sheet, where
+  the prompt opens over the sheet) sends the same release with `acknowledge_runout: true` (`releaseWithRunoutPrompt`);
+  Cancel leaves the job on hold (in the plate sheet nothing is confirmed and the sheet stays as it was:
+  `RELEASE_CANCELLED`, step `cancelled`). The forecast never blocks, and a refusal of the confirmed release is handled
+  as any other. A bridge from before the prompt refuses the unknown field (its release body is strict: 400
+  `validation_error`), and `bridgeApi.releaseJob` sends the release again without it: released as before, no prompt.
+  A job without the field (an older bridge): a release without a body, as before; the switch “power off after the
+  print” goes into the same body (`power_off_after`, see the smart plug). The chips draw “file colour →
+  slot colour” when the result keeps what the mapped slot held (`preflight_result.filaments`: `target_color_hex`, and
+  `target_material` only when it differs from the file's; `filamentTargetView`), in the existing chip and swatch.
+  **Upload into the
+  queue (`app-upload-to-bridge`):** “Upload” beside the title of the queued jobs opens a sheet
+  (`components/printer/BridgeUploadSheet.tsx`; pure helpers in `client/lib/bridgeUpload.ts`): a file picker for
+  `.3mf`, then checks before anything is sent – the name must end in `.gcode.3mf` (a project `.3mf` is not
+  sliced), and the size at most 256 MiB (`BRIDGE_UPLOAD_MAX_BYTES` in `src/shared/printer.ts`, the bridge's fixed
+  limit: for a larger body the bridge answers 413 before reading it and the connection closes, which a browser
+  that is still sending reports as a network error). The plate: the bridge takes it as the form field `plate` and
+  refuses a file with several sliced plates without one, so the app reads them first from the ZIP's central
+  directory (`readSlicedPlates`: only the end of the file through `Blob.slice`, never the whole file; a plate is
+  sliced when `Metadata/plate_N.gcode` is not empty, as the bridge parses it). Several plates: the admin chooses one
+  (chips, required); one plate: shown, nothing sent (the bridge takes it); not readable (not a ZIP, ZIP64): nothing
+  sent, the bridge decides and says why. The upload goes from this browser straight to the bridge
+  (`bridgeApi.uploadJob` → `POST /api/jobs`, `multipart/form-data` with `file` and `plate`; `request_id` is
+  supported by the client but not offered yet) through XMLHttpRequest, because `fetch` cannot report the progress
+  of a request body: the same headers as `bridgeRequest` (token, `Accept-Language`), no cookies, no Content-Type of
+  its own (the boundary). A progress bar with percent and bytes; while the file is sent “Cancel upload” aborts it
+  (as does leaving the page) and nothing is queued; the sheet cannot be closed otherwise while it runs. Once the last
+  byte is sent (the progress event with all bytes, or `upload.onload`) there is no cancel any more and the sheet says the step cannot be cancelled: the
+  bridge has the file and may queue it whatever the app does. No fixed time limit (a large file over the phone takes
+  minutes): 60 s without progress count as `timeout` (`BRIDGE_UPLOAD_STALL_MS`). After the last byte, no answer in
+  60 s, a lost connection or leaving the page end in `UploadUnconfirmedError` instead: the sheet closes onto the
+  queue, fetched again, with a long toast that the bridge received the file without answering and the job may be
+  there already – look before uploading it again (no duplicate by a hasty retry). Every refusal shows the bridge's own message in the sheet (not a sliced file, damaged
+  archive, plate missing …), which stays open to pick another file. On success a toast, the sheet closes once the
+  queue is fetched again (`useBridgeUpload`), and the job is there on hold with its pre-flight `pending`; the bridge
+  runs that pre-flight by itself as soon as it sees the printer. **Spools in the AMS slots (AP-33):** every tray tile of the status tab and the
   external spool get a line under the printer's values
   (`components/printer/SlotSpoolLine.tsx`): the spool of the app assigned to the slot – its name links to the
   inventory item (`/item/{spool_id}`, the same id) – with the grams left, or a hint (`not read yet` for an
   `unverified` slot, `Bambu spool unknown`, `no spool assigned`; an empty slot without a spool shows no line), and a
   pencil button that opens the slot sheet (`SlotSheet.tsx`). Data: `GET /api/slots` (`useBridgeSlots`, key
-  `['bridge', 'slots', revision]`); the live connection writes every `slots` message (sent by the bridge after each
+  `['bridge', 'slots', revision]`), **except the grams left**: those come from the app's own inventory, the cached
+  full list (`useSpoolWeights`, `withInventoryWeights` in `client/lib/slots.ts`; the picker's spools too), so a
+  weighing shows at once and the bridge's copy, which may be minutes old, does not count; a spool the list does not
+  hold keeps the bridge's grams. The live connection writes every `slots` message (sent by the bridge after each
   change of an assignment, and once after connecting) into that query (`onSlots` in `client/lib/printerLive.ts`;
   a list that fails the guard is ignored, the connection goes on); what the printer reports (a spool pushed in, a
   slot read, the feeding slot) changes without such a message, so the query is fetched again whenever the snapshot's
   tray signature changes (`traySignature`) and polled besides: 10 s without the live connection, 30 s with it or
   after a failure, nothing in a hidden tab, after a refused token or for a bridge without the slot API (404: the
-  tiles look as before). The sheet shows what the printer reports (material, colour, filament ID, K profile, Bambu
+  tiles look as before). **Slot values that are not the printer's now** (bridge `fresh`, `stale_since`,
+  `stale_reason` on `GET /api/slots` and the live `slots` message; the query keeps them, `slotListOf`): with
+  `fresh: false` the tiles and the external spool stay but are greyed, the first AMS card says why and since when
+  (`staleSlotsText`: “Waiting for the AMS's state from the printer” for `awaiting_slots` – never “printer
+  unreachable”, the printer reports, only not its slots yet –, “Printer not reachable”, “No report from the
+  printer”, “Not yet heard from the printer”; “as of 19:42” from `stale_since`), and the sheet shows the same
+  line and offers no assigning or linking until the values are fresh. A 503 whose `details[0].path` is
+  `slots.awaiting_slots` (`isSlotsAwaitedError`) is a passing hint (an info toast, a plain note in the progress),
+  not an error. Without `fresh` (an older bridge): as before. The sheet shows what the printer reports (material, colour, filament ID, K profile, Bambu
   spool), the assigned spool (source, since when, a link to the inventory) and the hints, and offers: **assign /
   change** – a picker over the bridge's spool copy (`GET /api/spools?limit=200`, `useBridgeSpools` while open,
   filtered in the browser by every word of the search in name, material, colour, code and maker, the slot's
@@ -481,13 +816,224 @@ they need it. Read the section of the area you change; keep it current in the sa
   refusal of the bridge shows its own localised message (`bridgeActionErrorMessage`). Contract: `BridgeSlot*`,
   `BridgeSpool*`, `BridgeKProfileResult` in `src/shared/bridge.ts`, tolerant like the queue (sources, statuses and
   reasons any string with a fallback text, colours any string – only what passes `FILAMENT_COLOR_HEX` is drawn –,
-  `unverified` optional for an older bridge). The inventory does not show the slot of a spool yet: its pages have
-  no bridge data. **Navigation:** admins have a printer entry (rail and tab bar; on the
+  `unverified` optional for an older bridge). **The slot in the inventory:** the list and the item page ask the
+  same query (`useSpoolSlots` in `client/lib/inventory/`, without a tray signature, so it polls as above) and join
+  it in the browser (`slotBadges`/`itemSlot`, `lib/inventory/slotBadges.ts`): a filament item whose id is a slot's
+  `assignment.spool_id` gets a badge with the slot named by `slotLabel` (A1 … A4, B1 … with a second AMS, HT1; the
+  external holder as `Ext`, as the queue's filament chips write it, its full name in the title and for screen
+  readers: `slotBadgeText`) – accent soft like the active AMS slot, in the card's location line with a negative
+  margin so that no card grows when the answer comes (measured at 360 px: every card the same height with and
+  without, the location keeps at least `min-w-12`, about six letters, beside a badge and the “Running low” chip).
+  The item page has a line of fixed height under the location (“since … · assigned by hand / recognised by its
+  Bambu spool ID”, one line, cut with the whole text as its title; “Not in the printer” once a fresh answer has
+  none): it is there from the start whenever a bridge is set up on this device, so the answer fills it and nothing
+  below moves under the finger (a page opened by a QR scan); without a bridge, no line. Whether the AMS has read the
+  spool stays in the printer view's slot sheet, which explains it. A slot the printer reports empty gets no badge.
+  Nothing waits for the bridge: no bridge on this device (every non-admin), not reachable, a refused token or an
+  old bridge without the route → no badge and no error. Never a stale badge: an answer counts
+  for 45 s (`SLOT_BADGE_MAX_AGE_MS`; polled every 10 s, so one missed poll does not drop it), and not at all once a
+  request failed after it; a clock checks the age every 15 s and when the page is shown again, so a bridge that
+  stops answering while the page is open drops the badges at its first failed request, at the latest after 45 s.
+  No filter “in the AMS”: its chip would appear late and could wrap the chip row on the desktop, moving the list.
+  **Navigation:** admins have a printer entry (rail and tab bar; on the
   phone the users moved to “More” to keep five tabs). It carries the status of the bridge and the printer
   (`usePrinterNav`, `navPrinter`): the same snapshot query every 30 s while visible (nothing in a hidden tab), the
   status from it once asked and from the health check (every 60 s) before; in the rail a light with the progress
   while a print runs, on the tab a dot while something runs or something is wrong (bridge unreachable, token
   refused, printer unreachable, paused, failed). The page header shows the status light, a link to the settings.
+- **Intake for the bridge (`/api/bridge/*`; AP-27, AP-34, AP-47):** the other direction of the bridge. The
+  bridge starts plain HTTPS calls to the Worker and reports what happens on the machine; the requests follow.
+  The contract both sides are built against is `docs/BRIDGE_APP_CHANNEL.md` in the umbrella repo (contract 1);
+  `docs/API.md` has the same from the app's side. Here a *request* is a row of `jobs` and a *machine job* is a
+  job of the bridge, known only by its id there. `routes/bridge.ts` → `services/bridge/` (`events.ts`,
+  `bookings.ts`, `progress.ts`, `machine.ts`); schemas in `shared/bridgeChannel.ts`, the fixed values and the
+  rule in the zod-free `shared/bridgeRules.ts`.
+  - **Access:** `app.use('/api/bridge/*', requireBridge, bodyLimit(64 KiB))`: a bridge token, or the personal
+    token of an admin (the token a bridge had before bridge tokens existed keeps working); never a session. A
+    bridge token reaches besides only the inventory calls the bridge makes, in two steps (`lib/bridgeScope.ts`):
+    `bridgeTokenAllows` lists five calls (list, create and read an item, patch an item, patch its spool fields)
+    and `requireAuth` refuses the rest; the middleware `bridgeInventoryScope` (on `/api/admin/inventory/items`
+    and below, active for a bridge token only) then allows **filament only** – the list needs `type=filament`,
+    a new item `item_type: filament` and, when it names a `category`, a filament category the inventory has
+    (400 otherwise: the route would create a missing category, and the bridge creates none), a part or a tool is
+    a 404 – and turns the general `PATCH` of an item into the key-only write: the body has to hold `attributes`
+    as an object (400 without) and nothing else, and of those only the spool fields are written
+    (`setSpoolFields`), because the bridge still links a spool by sending back all the attributes it read, which
+    may be old by then. That call goes once the bridge links through `spool-fields`.
+    `test/api/bridge/scope.test.ts` calls every route of the OpenAPI document with a bridge token and expects
+    403 on all others, and lists by hand the routes that document leaves out (the downloads and the document
+    itself).
+  - **Exactly once:** every event and booking has a UUID made by the bridge (`id` in the body, or the header
+    `Idempotency-Key` for a call with one item, as the bridge's outbox sends it). The first statement of an
+    item's D1 batch is a plain `INSERT` by that id (`bridge_events`, `bridge_bookings`): a second one fails and
+    takes its whole batch – a transaction – with it, so there is no half-done item another call could meet. A
+    known id is answered from the stored row with `duplicate: true` and **always with 200**: it is looked up
+    before the fields of its type are checked, and a body that fails the first check is still answered when every
+    item of it is a repeat (the per-route hook in `routes/bridge.ts`, `repeatedEvents` / `repeatedBookings`). Ids
+    are kept for good: nothing removes rows from the two tables (an entry can wait for weeks in the bridge), and
+    a print adds only a few kilobytes. **The HTTP status says it all**, because the outbox reads nothing else: 200 = every item is
+    done with (the results in the body are all final), 400 = it never fits (the bridge parks it), 5xx = the app
+    failed on an item, nothing of it is stored, send again. So a service that fails throws; never answer 200 for
+    something that should be retried, and never 4xx for something that could succeed later.
+  - **Events** (`POST /api/bridge/events`, up to 5, applied in order): the body is checked in two steps – what
+    every event has (`BridgeEventSchema`), then the fields of its type (`TypedBridgeEventSchema`); a type this
+    app does not know is answered `unsupported` (a newer bridge must be able to talk to an older app), a known
+    type that does not fit refuses the call before anything is applied. Only what cannot be understood is
+    refused, because the bridge parks a refused entry for good: unknown fields are dropped, a job event never
+    expires (an `expires_at` sent with one is ignored), an empty `data` may be `null`. **What a job event does to
+    its request is one pure function, `decideRequest` (`shared/bridgeRules.ts`, unit-tested row by row):**
+    `job_started` → `printing`; `job_completed` → `done` when `open_jobs` is 0, otherwise `printing`;
+    `job_failed`, `job_cancelled` and `job_outcome` `bad` → the failed-job rule; `job_removed` completes or
+    re-queues a `printing` request whose last open job is gone; `picked_up` and `rejected` never change. **Who
+    says that a request is complete: the bridge, with `open_jobs`** (the other jobs of the request it still
+    holds) – the app never counts jobs to decide that, since a job that has not started is invisible to it.
+    **The failed-job rule is the constant `FAILED_JOB_POLICY`**, the one place to change it: `requeue` (back to
+    `queued` at the front of the queue, with a line in the history in the owner's language from the API catalog
+    `bridge.history`) or `keep` (only the line). Three things the function gets from the app's own record
+    (`RequestContext`; one batch of three reads in `services/bridge/events.ts`: the request with `REQUEST_SQL`,
+    its machine jobs with `PLATE_JOBS_SQL` and the jobs removed from the bridge's queue):
+    - **`setByHandSince` – a person decides last.** An event whose `occurred_at` is older than the last status
+      change a person made is stored as `ignored` with the reason `superseded`: no status, no line, no push
+      (events that arrive late after an outage must not redo what somebody set by hand since). **How a person's
+      change is told from an event's:** a status line of the history that an event wrote carries that event's id
+      in `job_events.bridge_event_id` (`historyStatement`); every other status line – `adminUpdateJob`, the one
+      place where a person changes a status – has `NULL` there. The author (`user_id`) would not do: it is also
+      `NULL` once the person's account is deleted. **The two clocks:** `occurred_at` is the bridge's time, the
+      person's line the app's. Every call of the bridge carries `X-Bridge-Time`, its clock when the attempt is
+      sent; `bridgeClockOffset` (`services/bridge/common.ts`) turns it into the milliseconds to add to a time of
+      the bridge (the app's clock at arrival minus the header; 0 without the header, with one that is no
+      timestamp, and beyond 24 hours – that is logged once per running Worker). The one offset of the call is
+      used wherever a time of the bridge meets the app's clock: the comparisons with a person's change – the
+      event's time (`judged` in `applyJobEvent`) and the time a loss became known (`knownAt` in `partMissing`,
+      from the inbox's uncapped `occurred_at` of the end or the outcome) –, how late an event arrived (`lateBy`),
+      and how long a notice counts (`noticeTimeLeftMs`: the intake's `expired`, `freshNotices` and the push's
+      TTL), so a bridge two hours behind still has its notices pushed. Stored times stay the bridge's own.
+    - **`sawStart` – a job that never printed takes nothing back.** `job_failed` and `job_cancelled` run the
+      failed-job rule only when the app got a `job_started` for that machine job (`bridge_jobs.started_at`); a
+      failed upload or start, or a job cancelled in the bridge's queue, leaves a `done` or waiting request as it
+      is, and a `printing` one while other jobs are open. The exception keeps a request from staying `printing`
+      with nothing printing: such a job with `open_jobs` 0 on a `printing` request re-queues it with the line
+      `not_started`.
+    - **`plateMissing` – `done` is held back** (`hasMissingPart`, a pure function in `shared/bridgeRules.ts`).
+      A machine job that printed and gave no good part (failed or cancelled after its start, or called `bad`)
+      is lost, and each lost job needs a replacement of its own: a completed job of the same `filename` and
+      `plate` that was **queued after the loss**. A job that was queued anyway – the second copy of a plate – is
+      none. Which jobs were queued after a loss follows from two things the events carry: `open_jobs` of the
+      event that ended the lost job (read from the inbox's `payload`, which is kept for good) and the job ids,
+      which grow as jobs are queued – of the jobs that start, end without a start or are removed after the loss,
+      the `open_jobs` lowest ids were queued before it. A removal counts at its time capped at its arrival
+      (`min(occurred_at, received_at)`), like the times of `bridge_jobs`, so a bridge clock that is ahead does not
+      move a removal past a loss. Lost jobs and replacements are matched one to one. While
+      one is unmatched and the rule says `done`, the request goes back to `queued` with the line `plate_missing`
+      (`keep`: it stays `printing`). The job that completes now counts as completed; a status a person set after
+      the loss clears it (they decided). Known limit: a reprint from a newly sliced file with another name is
+      not recognised – the request then waits for a person.
+    - **`lateStart` – a start after the end is late.** The bridge never takes a job out of a final state (a
+      print run again is a new job), so a `job_started` that happened before the end the app has of its job (both
+      the bridge's times: the inbox's `occurred_at` of the end) – an entry an admin sent again after the job had
+      ended – changes nothing: not the request, not `bridge_jobs`, not the progress (no `machineStatements`). It
+      is `applied` with the status unchanged and writes the line `start_after_end`. A start after that end is a
+      new print under the same id (a bridge that starts over with an empty database) and runs the rule as ever.
+
+    The batch of an applied event: the inbox row, what the event says about the machine (`machineStatements`:
+    the machine job in `bridge_jobs`, the end of its progress, and at a start the removal of the progress
+    captured before it – another job's, or the end of an earlier run of the same job id, which would otherwise
+    refuse every snapshot of the new print), the status with its times (only while the request still has the
+    status the decision was made for, so an admin's change in the same moment wins; the inbox row is then set to
+    “changed nothing”, so a repeat is told the same as the first call), the history line by nobody (`user_id`
+    NULL, `bridge_event_id` the event), and a read of the status for the answer. A superseded event still writes
+    the inbox row and the machine statements. A repeat is answered from the inbox row, with the `request` and
+    `changed` of the first time. The status push goes out once per request and call, for the status the request
+    has in the end (`notifyStatus` with `actor` `null`) – unless the event that set it arrived more than an hour
+    after it happened (`lateBy` and `LATE_EVENT_MS` in `shared/pushEvents.ts`; the change carries `late`, and
+    `notifyBridgeEvents` drops it): the backlog of an outbox after an outage is applied in full but rings no
+    phone, and its history line says that it came late. The offset of the bridge's clock enters at one place, the
+    route (`bridgeClockOffset` of `X-Bridge-Time`, “The two clocks” above); a notice after a late twin job event still
+    reaches its owner (`ownerToldBefore` counts only a status push that went out). Notices (`print_finished`, `print_paused`, `hms_error`)
+    are stored and become pushes to the admins (“Pushes of the printer” above).
+  - **Bookings** (`POST /api/bridge/bookings`, up to 10): only the bridge deducts filament. One batch per booking:
+    the booking row (its status decided in SQL: `booked`, `unassigned` without a spool, `spool_missing`), the
+    deduction with the arithmetic of `adjustQuantity` (never below 0, four decimals) and the gross weight in the
+    same statement (`json_set`, when the spool still has the attributes the call read; otherwise the guarded
+    second step of `adjustQuantity` follows), what was left, and the sums of the request's bookings into `jobs`
+    (`filament_used_g`, `filament_cost_eur`, `filament_deducted`; after it the usage of that request can no longer
+    be overwritten by hand).
+    `test/api/bridge/bookings.test.ts` proves that a spool ends up exactly as after `adjust`. The price per kg
+    and the cost are kept with the booking, so a later price change does not rewrite it.
+  - **Usage in the inventory** (`services/inventory/usage.ts`, read only; `routes/inventory/usage.ts`): a spool's
+    page shows its bookings (`GET …/items/{id}/usage`, newest first, at most 200, the sum over all) with request,
+    file (from `bridge_jobs`, where the app heard the start), grams, how the print ended and the weight before and
+    after, and says that weighings and corrections by hand are not in the list – the inventory keeps no history of
+    quantity changes (a follow-up, not built here). Bookings without a spool (`unassigned`, `spool_missing`) are
+    listed under `/filament-usage` (`GET …/bookings/open`), reached from a notice in the head of the item list
+    that is there only while such bookings exist; the notice asks only their count (`GET …/bookings/open/count`,
+    the partial index `bridge_bookings_open`), and a spool's list walks `bridge_bookings_spool_time` from the newest
+    and stops at 200. Assigning one afterwards (`assignBooking` in
+    `services/bridge/bookings.ts`, `POST …/bookings/{id}/assign`) is one batch with the rules of a booking that
+    came with its spool: the row is claimed (`status` from `unassigned`/`spool_missing` to `booked`, the remaining
+    weight after still `NULL`), the deduction runs only while that claim holds (`deductStatement` with its
+    `claimed` guard), then the remaining weight and the request's sums follow. A second assignment, also one at the
+    same moment, finds no row to claim and deducts nothing (409). The claim also needs the spool to exist as a
+    filament item, so a spool deleted between the check and the batch leaves the booking open (400). A spool
+    weighed after the print (`items.weighed_at`, set by `weigh` and by a gross weight typed into the form) holds
+    the booking's grams already: the dialog says so and offers “Assign without deducting” (`deduct: false`: the
+    booking gets its spool, `deducted` 0, the weight stays) or “Deduct anyway”. Migration 0013 records who assigned
+    it and when, the spool the bridge had named and whether it was deducted (`assigned_by`, `assigned_at`,
+    `original_spool_id`, `deducted`). `items.weighed_at` is in the inventory export and the backup (the `Item`
+    schema carries it, `null` for never and for every part and tool), and the import reads it back, so after a
+    restore the dialog still knows a spool was weighed after its print.
+  - **Progress** (`PUT /api/bridge/requests/{id}/progress`): one row per request (`bridge_progress`), replaced by
+    a conditional upsert: not by an older `captured_at`, and not by a running state after the end of the same
+    machine job (a `job_started` of that job id clears the stored end, see “Events”). A `captured_at` more than
+    30 s ahead of the app's clock counts as the arrival (`capturedTime`): a bridge clock that was ahead and is set
+    right would otherwise have every later snapshot refused as older. Stale by `received_at`, the app's own clock
+    (`isProgressStale`, 120 s; an end state never).
+  - **Reading:** `GET /api/jobs/{id}` carries it, as `machine` (`JobDetailSchema`; `getMachine`, one batch), so
+    the owner of the request and admins read it and nobody else; the lists do not. Two more routes serve the
+    request's page (`shared/requestProgress.ts`, `services/bridge/live.ts`): `GET /api/jobs/{id}/progress`
+    (owner or admin, else 404) is the one call an open page repeats – one statement (`LIVE_SQL`) that checks the
+    access and reads the status, the snapshot with its age by the app's clock, the plate of the snapshot's
+    machine job, the count of finished plates and `revision`, a mark made of the status, its time, the machine
+    jobs (count, ended, with an outcome, last change) and the number of bookings; and
+    `GET /api/admin/jobs/{id}/bridge-events` (admins) lists the inbox rows of the request with what each did.
+  - **The request's page** (`pages/JobDetailPage.tsx`; AP-47):
+    - **The progress card** (`components/RequestProgressCard.tsx`, for the owner and for admins). What stands
+      there is decided in the DOM-free `client/lib/requestProgress.ts` (`progressView`): `preparing` – the state
+      and no figure; `printing` – percent, time left, the expected end, layer, the plate and how many plates are
+      finished; `paused` – percent and layer, but no time left and no end (the print waits at the printer);
+      `stale` – no figure at all, only “no current values” with the time of the last report; the end of a plate
+      (`finished`, `failed`, `cancelled`) only while the request is still `printing`. **The request's status
+      decides first:** the running states, an end and “no signal” only while it is `printing`; a `queued` one
+      shows at most `preparing` (a fresh snapshot of a print that starts before its `job_started` arrived); a
+      `done` or closed one shows nothing, whatever a late snapshot says. **The bridge's clock is no fact here:**
+      “as of” and the last report are the snapshot's `received_at`, the expected end is `received_at` plus
+      `remaining_minutes`. Between the `job_started` of the next plate (which clears the end of the plate before)
+      and its first snapshot the last card stays (`keptView`; not one with figures), and while the request
+      prints the card never gets lower than its tallest state, so the page below does not move. **A snapshot is a fact for
+      120 s after the app received it** (`BRIDGE_LIMITS.progress_stale_seconds`; the bridge sends every 30 s):
+      its age is `age_seconds` of the answer plus the time since the page got that answer (`isFresh`), so a page
+      that lost its connection turns to “no current values” by itself and never shows an old figure as the
+      state of the print. The ticket's build plate stands at the percent while it is known (`TicketStub`,
+      `percent`).
+    - **Staying current without hammering the Worker** (`api/requestQueries.ts`, `progressPollInterval`): the
+      page asks `…/progress` every 30 s while its request prints and the page is visible, every 60 s while the
+      printer is silent, and not at all for a request that waits (unless its print shows as starting), is done
+      or closed – also after a late snapshot –, for paper, or in a hidden tab. Everything else – the request with `machine`, its history, the lists, the admin's reports – is loaded
+      again only when `revision` changes. A request that waits costs nothing extra: the lists the page refreshes
+      anyway (30 s) show a new status, and the page then loads the request again. **Cost of one open page while
+      its request prints: 120 calls an hour, each two D1 queries (the session, `LIVE_SQL`) and about 7 rows
+      read** (4 for a request with one machine job, 15 with three plates and three bookings, plus 3 for the
+      session) – about 850 rows an hour, against 5 million a day and 100,000 requests a day on the free plan.
+    - **For admins** (`components/MachineRecords.tsx`, section “On the printer”): the machine jobs of the
+      request (plate, file, state, the bridge's failure reason in words – `machineFailureText`, the raw value only
+      for a code the app does not know –, the outcome said at the plate, print time,
+      the energy from the smart plug in kWh with its cost as the bridge computed it by its price per kWh – the app
+      has no price of its own –, and the energy in total under several prints), the bookings (spool, grams, cost, and whether it came off a spool: `booked` or not), and – in a
+      disclosure – the bridge's reports with what each did (the status before → after, “no change”, or why it
+      was ignored). Shown only when the printer reported something. In the history a status line the printer
+      wrote names “Printer” as its author (`bridge_event_id`).
+  - **Free plan:** a `db.batch()` counts as one of the 50 D1 queries of a call. An events call needs one read and
+    one batch per event plus the push; the limits of a call (`BRIDGE_LIMITS`) keep it far below.
 - **PWA and offline:** `vite-plugin-pwa` (`generateSW`, `registerType: 'prompt'`, active in the build only;
   `UpdatePrompt` shows new versions). The app shell is precached. `GET /api/jobs|admin/jobs` NetworkFirst
   (cache `api-data`); photos of jobs and spool photos CacheFirst (`api-images`, only `.webp/.jpg`, no STL).
@@ -503,6 +1049,19 @@ they need it. Read the section of the area you change; keep it current in the sa
   service worker already holds). Signing out unsubscribes the device from push, forgets that status and clears
   every cache whose name starts with `api-`. Every rule of `runtimeCaching` checks `sameOrigin`: the bridge has
   paths under `/api/` too, and its answers must never land in a cache.
+- **No zoom in the installed app:** pinch and double-tap zoom make the installed app feel like a web page, so they
+  are off while it runs installed (display mode `standalone`, as in the manifest, or `navigator.standalone` on older
+  iPhones); a browser tab keeps zoom for accessibility, and the system's own magnifier works everywhere. Three
+  layers, because the platforms honour different ones: `client/lib/installedZoom.ts` (called first in `main.tsx`)
+  adds `maximum-scale=1, user-scalable=no` to the viewport meta at runtime and follows changes of the display mode
+  (Android; the content is decided by `client/lib/viewport.ts`, index.html itself stays zoomable), and cancels iOS's
+  `gesturestart`/`gesturechange`, because iOS ignores `user-scalable=no`; `index.css` sets
+  `touch-action: pan-x pan-y` on every element but form fields under `@media (display-mode: standalone)` – every
+  element, because WebKit starts over with `auto` at each scroll container – which ends double-tap zoom on iOS and
+  the tap delay with it. Utilities win over that rule, so the 3D preview keeps `touch-none` and its own pinch. The
+  camera picture has no zoom of its own: in the installed app only its fullscreen button enlarges it (where the
+  browser offers fullscreen). Fields keep 16 px text on touch screens (`.input`; smaller only with
+  `pointer-fine:`), or iOS zooms into a focused field; `test/unit/client/field-text-size.test.ts` checks every field.
 - **Service worker repair (`public/sw-repair.js`, imported before `precacheAndRoute`, like `push-sw.js`):** up to
   1.7.2 a missing file under `/assets/` got the SPA fallback, and a device updating while two versions were live
   could keep HTML as a script (only the background colour at start, no recovery). Besides the 404 above: (1) fresh
@@ -559,10 +1118,12 @@ wrangler.jsonc          Worker, D1, R2, assets and cron configuration
 worker-configuration.d.ts  Generated by `npm run cf-typegen`
 vite.config.ts          React, Tailwind, PWA, Cloudflare plugin, the plugins `app-config` and
                         `inventory-chunks`
-vitest.config.ts        Projects `unit` (Node) and `api` (workerd through @cloudflare/vitest-plugin)
+vitest.config.ts        Projects `unit` (Node), `component` (happy-dom) and `api` (workerd through @cloudflare/vitest-plugin)
 pwa-assets.config.ts    Configuration of the icon generation (background in the accent colour)
 migrations/             D1 migrations 0001_init, 0002_activity_push_tokens_filament, 0003_api_queue,
-                        0004_language, 0005_inventory (never change them afterwards)
+                        0004_language, 0005_inventory … 0010_bridge_inbox, 0011_category_slicer_preset,
+                        0012_push_preferences, 0013_booking_assignment (never
+                        change them afterwards)
 db/seed.sql             Sample data for local use and the tests: 4 users, 8 jobs, 7 history entries,
                         3 locations, 8 items, fixed IDs (PINs in the head of the file); job 1 uses spool 7. In English; it also
                         translates the starter categories of migration 0005 (names, field labels, unit `pcs`)
@@ -578,35 +1139,58 @@ public/                 icon.svg, PWA icons (`npm run pwa-assets`), push-sw.js (
                         sw-repair.js (old caches, taking over when no page answers)
 src/shared/             schemas.ts, jobs.ts, permissions.ts, filaments.ts, format.ts, bridge.ts (what the
                         client reads of the bridge's API), printer.ts (fixed values of the printer snapshot,
-                        without zod), i18n/ (core, appNames, instance,
+                        without zod), bridgeChannel.ts (what the bridge sends to /api/bridge/* and the
+                        `machine` part of a job), bridgeRules.ts (its fixed values and what a machine job
+                        does to its request, without zod), bridgeRecords.ts (the bridge's records in the
+                        export and their import), requestProgress.ts (what the page of a request reads
+                        besides the request), pushEvents.ts (the kinds of push, their switches and
+                        defaults), i18n/ (core, appNames, instance,
                         api/ – the catalog of the Worker), inventory/ (schemas, categories, filament, stock,
                         price, spools, images, limits, format)
 src/worker/             index.ts, env.ts, lib/ (auth, session, pin, errors, openapi, webpush, background,
-                        language, assets),
-                        routes/ (auth, jobs, files, admin, push, tokens, filaments, inventory/: items,
-                        images, locations, categories, transfer = import + status, read = /api/inventory/),
-                        services/ (users, sessions, loginAttempts, jobs, events, files, push, apiTokens,
-                        maintenance, common, inventory/: items, locations, categories, common, export,
-                        import, spools, status)
+                        language, assets, bridgeScope = what a bridge token may call),
+                        routes/ (auth, jobs, files, admin, push, tokens, filaments, bridge = the intake for
+                        the printer bridge, inventory/: items,
+                        images, locations, categories, usage = the bridge's bookings of a spool, transfer =
+                        import + status, read = /api/inventory/),
+                        services/ (users, sessions, loginAttempts, jobs, events, files, push,
+                        pushPreferences, machinePush (the printer's pushes), apiTokens,
+                        maintenance, common, bridge/: events, bookings, progress, machine, common,
+                        records = export and restore of the bridge's records, live = the live state of a
+                        request and the bridge's reports about it,
+                        inventory/: items, locations, categories, common, export,
+                        import, spools, status, usage)
 src/client/             main.tsx, App.tsx (routes), startWatchdog.ts (inlined into index.html), index.css
                         (Tailwind component classes), api/ (client,
                         queries, bridge + bridgeQueries (the bridge, admins), inventory/: client, queries, useQuantityActions), i18n/ (store, index, en,
                         de), lib/ (DOM-free logic: jobs, jobForm, filament, model, access, pinRules,
-                        offlineAdmin, swAlive, bridge (settings of the bridge), printer (texts and polling of the
-                        printer view), slots (the spools in the AMS slots), inventory/: search, itemForm,
+                        offlineAdmin, swAlive, viewport (the zoom lock of the installed app),
+                        requestProgress (the live progress of a request: states,
+                        freshness, polling), bridge (settings of the bridge), printer (texts and polling of the
+                        printer view), printerCamera (the camera's connection), slots (the spools in the AMS
+                        slots), plug (the smart plug), powerOffAfter (a job's off after the print),
+                        bridgeMemory (what the device saw last of the bridge: camera, plug),
+                        hold (hold to act), inventory/: search, itemForm,
                         categoryForm, categoryName, attributes, locations, scan, labels, labelContent,
-                        routes, importPreview, photo,
+                        routes, importPreview, photo, slotBadges + useSpoolSlots (the slot of a spool),
+                        usage (the texts of a booking, the spools to offer),
                         useInventoryAccess; plus format,
-                        three (lazy), push, image, theme, toast, online, cn), components/ (inventory/ for the
-                        section, printer/ for the printer view), pages/ (inventory/)
+                        three (lazy), push, image, theme, installedZoom, toast, online, cn), components/
+                        (inventory/ for the section, printer/ for the printer view and its camera), pages/
+                        (inventory/), vendor/
+                        (third-party files, unchanged, each with a NOTICE: go2rtc/video-rtc.js)
 test/unit/              Unit tests for src/shared/ (also i18n-core), pin/session, scripts/accent.ts +
                         app-config.ts and (in client/) the DOM-free client logic (catalogs from messages.ts)
 test/unit/inventory/    Unit tests of src/shared/inventory/, fixtures.ts (starter categories, sample items)
 test/unit/client/inventory/  DOM-free logic of the inventory; setup.ts loads the German catalog, because its
                         test data is German
+test/component/         Component tests of the printer view (happy-dom, @testing-library/react; own tsconfig with the
+                        DOM): printer controls, plug card, camera view, upload sheet, AMS card. harness.tsx: providers,
+                        fixtures; the bridge's calls are replaced (`vi.spyOn(bridgeApi, …)`), found by role and text
 test/api/               API tests; setup.ts resets the database to the seed before every test. inventory/:
                         the inventory API (helpers.ts signs in as the seed admin), access, import, schema,
-                        spools
+                        spools. bridge/: the intake for the bridge (helpers.ts calls as the bridge does):
+                        events, bookings, progress, scope (the bridge token on every route)
 test/fixtures/          inventory-migrations/: the nine migrations of the former inventory app, the reference
                         of schema.test.ts
 ```
@@ -628,15 +1212,34 @@ test/fixtures/          inventory-migrations/: the nine migrations of the former
 - `job_files(id, job_id → jobs, kind 'model'|'image'|'document', r2_key UNIQUE, filename, content_type, size,
   volume_cm3, size_x_mm, size_y_mm, size_z_mm, deleted_at, created_at)` – `deleted_at` = file deleted from R2.
 - `job_events(id, job_id → jobs CASCADE, user_id → users SET NULL, kind 'comment'|'status', status, body,
-  created_at)`, `job_reads(job_id, user_id, last_event_id)`.
+  created_at, bridge_event_id)` – `bridge_event_id` is the id of the bridge's event that wrote the line, `NULL`
+  for a line a person wrote; `job_reads(job_id, user_id, last_event_id)`.
 - `push_subscriptions(id, user_id, endpoint UNIQUE, p256dh, auth, created_at, last_success_at)`,
-  `api_tokens(id, user_id, name, token_hash UNIQUE, prefix, created_at, last_used_at)`, `app_settings(key, value)`
-  (VAPID keys).
+  `push_preferences(user_id → users CASCADE, event, enabled 0|1, updated_at; PK user_id + event)` – only the
+  switches a person set (migration 0012; the defaults are in `src/shared/pushEvents.ts`),
+  `api_tokens(id, user_id, name, token_hash UNIQUE, prefix, created_at, last_used_at, kind 'personal'|'bridge')`,
+  `app_settings(key, value)` (VAPID keys).
+- The bridge's intake (migration 0010; “request” = `jobs.id`, “job” = the bridge's machine job):
+  `bridge_events(id PK = the bridge's UUID, type, request_id, job_id, occurred_at, received_at,
+  result 'applied'|'recorded'|'ignored', reason, status_before, status_after, payload JSON)` – the inbox, without
+  a foreign key, so an id outlives its request; `bridge_jobs(request_id → jobs CASCADE, job_id, filename, plate,
+  state 'printing'|'completed'|'failed'|'cancelled', failure_reason, outcome 'good'|'bad', outcome_at, started_at
+  (`NULL`: the app never saw it start), ended_at, print_seconds, energy_wh, energy_cost_eur, energy_eur_per_kwh,
+  updated_at, PK (request_id, job_id))` – a copy for display and for the rule's memory of failed plates, the
+  bridge owns its jobs; `bridge_bookings(id PK, job_id, request_id, spool_id, grams,
+  status 'booked'|'unassigned'|'spool_missing', cause, share, spool_name, material, color_hex, price_per_kg,
+  cost_eur, spool_remaining_before, spool_remaining_after, filament_index, ams_id, tray_id, occurred_at,
+  received_at, assigned_by → users SET NULL, assigned_at, original_spool_id, deducted (migration 0013: a booking an
+  admin assigned to a spool afterwards; `deducted` 0 when it was recorded without deducting))` – without foreign keys to requests and spools, a booking stays when its
+  request or spool goes;
+  `bridge_progress(request_id PK → jobs CASCADE, job_id, state, percent, layer, total_layers, remaining_minutes,
+  expected_end_at, captured_at, received_at)`. The first three are in the export and the backup, the progress is
+  not (“Retention and backups”).
 - Inventory: `locations(id, name, parent_id → locations RESTRICT, notes, created_at)` – a tree, shelf › box ›
   compartment; `categories(id, name UNIQUE NOCASE, item_type, unit, estimate, fields JSON, summary JSON,
-  created_at, updated_at)`; `items(id, item_type 'part'|'filament', name, category, location_id → locations
+  created_at, updated_at, slicer_preset)` (`slicer_preset` since migration 0011, filament categories only); `items(id, item_type 'part'|'filament', name, category, location_id → locations
   RESTRICT, quantity REAL, min_quantity, unit, image_key, notes, attributes JSON, created_at, updated_at,
-  stock_level, price)`, with partial unique indexes on `json_extract(attributes, '$.nfc_uid')` and
+  stock_level, price, weighed_at)` (`weighed_at` since migration 0013: the last weighing), with partial unique indexes on `json_extract(attributes, '$.nfc_uid')` and
   `'$.bambu_tray_uuid'` (migration 0008). Column order as in the reference migrations
   (`test/fixtures/inventory-migrations/`). A location can only be deleted when it has neither sub-locations nor
   items.
@@ -647,6 +1250,21 @@ test/fixtures/          inventory-migrations/: the nine migrations of the former
   (including deleting for good). Jobs and files of others are 404 for non-admins.
 - IDs `INTEGER PRIMARY KEY AUTOINCREMENT`, timestamps ISO-8601 UTC as TEXT (`2026-12-11T14:03:00Z`), `needed_by`
   as `YYYY-MM-DD`. IDs of the inventory are never reused: printed QR labels and `jobs.spool_id` point to them.
+- **Inventory codes** (the owner's decision of 2026-12-19, migration 0014): every item and location also has a
+  `code`, the number people read, search and print: `T001` for parts and tools, `F001` for filament, `O001` for
+  locations; after 999 a fourth digit follows (`T1000`). The id stays the key of URLs and QR codes (also of the
+  short code `BW:I<id>`), so printed labels keep working. The database hands codes out: `code_counters` (the next
+  number per letter, it only grows) and triggers on `items`/`locations` give every new row its code (the app, the
+  API with tokens, the seed), an item that changes between filament and part/tool a new one of its new kind, and
+  a row inserted with a code lifts the counter above it. A code is never handed out twice. The migration numbered
+  the existing rows once: parts and tools by category, name (case-insensitive) and id, filament the same on its
+  own, locations in the order of the location list. The import keeps a code that fits the row's kind and is unique
+  in the file, and gives the others the next free numbers in the same order (above the database's and the file's
+  counters); the export and the backup carry `code` and `code_counters`. Helpers: `src/shared/inventory/codes.ts`.
+  Search (server and client) finds a code with or without leading zeros and in any case (`t42` → `T042`); the
+  scanner's manual entry takes a code. The app shows the code without “#” (the letter says what it is): item card,
+  item and location page, location tree, labels; always in JetBrains Mono (`.code-text`), whose zero carries a mark,
+  so that `O001` never reads as `0001`.
 
 ## API (short reference, details in docs/API.md and `GET /api/openapi.json`)
 
@@ -656,25 +1274,37 @@ test/fixtures/          inventory-migrations/: the nine migrations of the former
   `Content-Type: application/json` → 415.
 - Lists: `{ "jobs": [...], "queues": { "3d": { waiting, printing }, "paper": {...} } }`, `{ "users": [...] }`,
   `{ "items": [...] }`, `{ "locations": [...] }`, `{ "categories": [...] }`.
-- Inventory: `attributes` is an object in the API, not a string; `PATCH` replaces `attributes` as a whole. Items
+- Inventory: `attributes` is an object in the API, not a string; `PATCH` replaces `attributes` as a whole, except
+  the spool fields and the gross weight of filament (left out: kept; `null`: a spool field removed, the gross
+  weight derived again from quantity and empty weight). Items
   also carry `location_path` and `is_low`. Set `stock_level` with `PATCH`; back to counting with
   `PATCH { "stock_level": null, "quantity": … }`.
 
 ```
 POST   /api/auth/login { name, pin }    POST /api/auth/logout    GET /api/auth/me    POST /api/auth/pin
 PATCH  /api/auth/me { language: 'en'|'de'|null }   (session only)
-GET    /api/jobs                        POST /api/jobs            GET/PATCH/DELETE /api/jobs/:id
+GET    /api/jobs                        POST /api/jobs            GET/PATCH/DELETE /api/jobs/:id   (GET: with `machine`)
 PUT    /api/jobs/:id/files?kind=&name=  DELETE /api/jobs/:id/files/:fileId    GET /api/files/:fileId/:name
 GET    /api/jobs/:id/events             POST /api/jobs/:id/comments { body }   DELETE /api/jobs/:id/comments/:eventId
+GET    /api/jobs/:id/progress           (the live state of a job: status, snapshot, revision)
 POST   /api/jobs/:id/read { last_event_id }        GET /api/filaments   GET /api/filaments/:id/image/:name
 GET    /api/push/key   POST/DELETE /api/push/subscriptions   POST /api/push/test
-GET    /api/tokens     POST /api/tokens { name }   DELETE /api/tokens/:id          (session only)
+GET    /api/push/preferences   PATCH /api/push/preferences { request_done: false, … }   (own switches)
+GET    /api/tokens     POST /api/tokens { name, kind?: personal|bridge }   DELETE /api/tokens/:id   (session only)
 GET    /api/admin/jobs?status=&printer=&user_id=
-PATCH  /api/admin/jobs/:id { status?, comment?, filament?: { spool_id, grams, deduct } }
+GET    /api/admin/jobs/:id/bridge-events   (what the printer bridge reported for a job)
+PATCH  /api/admin/jobs/:id { status?, comment?, filament?: { spool_id, grams, deduct? (deprecated, ignored) } }
 POST   /api/admin/jobs/:id/move { direction: top|up|down|bottom }   DELETE /api/admin/jobs/:id/files
 GET    /api/admin/users   POST /api/admin/users   PATCH/DELETE /api/admin/users/:id   (permissions: [...])
 GET    /api/admin/storage   POST /api/admin/storage/purge   GET /api/admin/export
 GET    /api/admin/backups   POST /api/admin/backups   GET /api/admin/backups/:name
+POST   /api/admin/bridge-records/import                    (body: an export or backup; its part `bridge`)
+
+The printer bridge (a bridge token, or the API token of an admin; never a session):
+GET    /api/bridge/hello                                    contract, limits, kind of the token
+POST   /api/bridge/events { events: [1–5] }                 a request follows its machine jobs; notices
+POST   /api/bridge/bookings { bookings: [1–10] }            filament per spool, taken off exactly once
+PUT    /api/bridge/requests/:request_id/progress            the latest progress snapshot of a request
 
 Inventory, reading (admins and people with inventory.part / inventory.filament, only those kinds):
 GET    /api/inventory/items?q=&type=&category=&location_id=&low=1&limit=&offset=    GET /api/inventory/items/:id
@@ -684,8 +1314,13 @@ Inventory, admins only:
 GET    /api/admin/inventory/items?q=&type=&category=&location_id=&low=1&limit=&offset=    POST …/items
 GET    /api/admin/inventory/items/lookup?nfc_uid=|bambu_tray_uuid=   the spool of a tag (404 when none)
 GET/PATCH/DELETE /api/admin/inventory/items/:id
+PATCH  /api/admin/inventory/items/:id/spool-fields { nfc_uid?, bambu_tray_uuid?, tray_info_idx?, if_current? }   only these keys; if_current = only if still as read (409 precondition_failed)
 POST   /api/admin/inventory/items/:id/adjust { delta }     atomic, never < 0
 POST   /api/admin/inventory/items/:id/weigh { bruttogewicht_g }             sets the net weight left
+GET    /api/admin/inventory/items/:id/usage                what prints took from a spool (the bridge's bookings)
+GET    /api/admin/inventory/bookings/open                  bookings that deducted nothing (no spool, a gone one)
+GET    /api/admin/inventory/bookings/open/count            how many there are (the notice)
+POST   /api/admin/inventory/bookings/:id/assign { spool_id, deduct? }  deducts it from that spool, once
 PUT/DELETE /api/admin/inventory/items/:id/image            GET /api/admin/inventory/images/:key
 GET/POST /api/admin/inventory/locations                    GET/PATCH/DELETE /api/admin/inventory/locations/:id
 GET/POST /api/admin/inventory/categories                   PATCH/DELETE /api/admin/inventory/categories/:id
@@ -766,7 +1401,11 @@ GET    /api/admin/inventory/status                         row counts, ID counte
   the desktop the width is used: lists and sections go into columns (More in two or three columns, people,
   places and categories as card grids, Scan with the camera beside the number entry, Labels with the settings
   beside the preview); single forms keep a readable width. A button that creates something sits with its list:
-  at the top of it, or at the start of the search row (items), never alone in a corner of the head.
+  at the top of it, or at the start of the search row (items), never alone in a corner of the head. The two
+  first tabs of the inventory match: on the phone “New item” and “New location” are an icon “+” (the name for
+  screen readers) at the left above the navigation, the items' in their bottom search panel, the locations'
+  floating in the same place and size; on the desktop a text button at the start. What a page fixes above the
+  navigation sets `--bottom-panel` (`useBottomPanelHeight` in `client/lib/bottomPanel.ts`), so toasts sit above it.
 - Sign-in: a dark panel in the colour of the navigation beside the form (above it on the phone) with layer lines,
   the logo, the app's name and its tagline; on the desktop a small queue of three tickets as decoration, built
   from figures and status words of the catalogs only (no invented jobs).

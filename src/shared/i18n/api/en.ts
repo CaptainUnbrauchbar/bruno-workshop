@@ -5,7 +5,12 @@ import { formatBytes } from '../../format';
 import type { CategoryIssue } from '../../inventory/categories';
 import { MAX_CATEGORY_FIELDS, MAX_SUMMARY_KEYS } from '../../inventory/categories';
 import { IMAGE_MAX_BYTES } from '../../inventory/images';
-import { CATEGORY_NAME_MAX_LENGTH, MAX_ATTRIBUTES, NAME_MAX_LENGTH } from '../../inventory/limits';
+import {
+  CATEGORY_NAME_MAX_LENGTH,
+  MAX_ATTRIBUTES,
+  NAME_MAX_LENGTH,
+  SLICER_PRESET_MAX_LENGTH,
+} from '../../inventory/limits';
 import { RANGE_MAX_VALUE } from '../../inventory/range';
 import {
   ADMIN_PIN_MIN,
@@ -65,10 +70,12 @@ export const en = {
     token_name_empty: 'Please enter a name',
     token_name_too_long: 'Name is too long (max. 60 characters)',
     language_invalid: 'Unknown language',
+    push_preferences_empty: 'Name at least one switch to change',
   },
 
   errors: {
     invalidInput: (summary: string) => `Invalid input – ${summary}`,
+    moreIssues: (count: number) => `and ${count} more ${count === 1 ? 'problem' : 'problems'}`,
     unknownPath: (method: string, path: string) => `Unknown API path: ${method} ${path}`,
     invalidJson: 'The request body is not valid JSON.',
     unsupportedContentType: 'Unsupported Content-Type. Expected application/json.',
@@ -107,8 +114,6 @@ export const en = {
     tooManyQueued: `You already have ${MAX_QUEUED_PER_USER} waiting jobs. Wait until some are printed or withdraw some.`,
     moveQueuedOnly: 'Only waiting jobs can be moved.',
     filamentOnly3d: 'Filament usage only exists for 3D jobs.',
-    filamentAlreadyDeducted:
-      'The usage has already been deducted from the inventory. Correct the spool in the inventory if needed.',
     eventNotFound: (id: number) => `Entry #${id} was not found.`,
     commentNotFound: (id: number) => `Message #${id} was not found.`,
     ownCommentsOnly: 'You can only delete your own messages.',
@@ -136,13 +141,24 @@ export const en = {
     cannotDeleteSelf: 'You cannot delete yourself.',
     tooManyTokens: (max: number) => `At most ${max} tokens. Delete an old one first.`,
     tokenNotFound: (id: number) => `Token #${id} was not found.`,
+    bridgeTokenAdminOnly: 'Only admins can create a token for the printer bridge.',
+    bridgeTokenScope:
+      'This is a token of the printer bridge. It reaches /api/bridge/ and, of the inventory, the filament spools ' +
+      'only: read them, create one, write the tag fields of one.',
+    bridgeSpoolCategory: (name: string) =>
+      `“${name}” is no filament category of the inventory. The printer bridge creates spools in an existing ` +
+      'filament category only.',
+    bridgeOnly:
+      'This path is for the printer bridge. Call it with a bridge token or with the API token of an admin.',
+    bridgeIdMissing:
+      'Every event and every booking needs an id (a UUID): `id`, or the header Idempotency-Key for a single one.',
+    bridgeBodyTooLarge: (maxBytes: number) =>
+      `The body is larger than ${formatBytes(maxBytes, 'en')}. Send fewer events or bookings in one call.`,
+    pushEventAdminOnly: (events: string) => `Only admins have these notifications: ${events}.`,
 
     // Inventory
     photoNotFound: 'Photo was not found.',
     inventoryUnavailable: 'Inventory not available.',
-    chooseSpool: 'Please choose a spool to deduct from.',
-    spoolGone: 'The spool no longer exists in the inventory.',
-    notDeducted: 'The usage was not deducted.',
   },
 
   /**
@@ -162,6 +178,7 @@ export const en = {
     categoryExists: (name: string) => `The category “${name}” already exists.`,
     categoryBuiltinRename: (name: string) => `“${name}” is a built-in category and cannot be renamed.`,
     categoryBuiltinDelete: (name: string) => `“${name}” is a built-in category and cannot be deleted.`,
+    slicerPresetFilamentOnly: 'Only filament categories have an OrcaSlicer filament preset.',
     categoryIssue: (issue: CategoryIssue): string => {
       switch (issue.code) {
         case 'duplicate_field':
@@ -187,6 +204,8 @@ export const en = {
 
     // Items
     itemNotFound: (id: number) => `Item #${id} not found.`,
+    itemChangedMeanwhile:
+      'The item was changed at the same moment (a weighing, a booking or another save). Load it again and repeat.',
     locationMissing: (id: number) => `Location #${id} does not exist.`,
     unknownLocation: 'Unknown location',
     rangeInvalid: (label: string) =>
@@ -217,12 +236,20 @@ export const en = {
       `${key === 'nfc_uid' ? `The NFC tag ${value}` : `The Bambu spool ID ${value}`} already belongs to ` +
       `“${name}” (#${id}).`,
     spoolIdTakenShort: (name: string, id: number) => `Already belongs to “${name}” (#${id})`,
+    spoolChanged: (key: string) =>
+      `“${key}” of this spool is no longer what you read: someone else changed it in the meantime. Nothing was written.`,
+    spoolChangedShort: 'Changed in the meantime',
     spoolIdTwiceInFile: (key: string, value: string, first: number, second: number) =>
       `${key === 'nfc_uid' ? `The NFC tag ${value}` : `The Bambu spool ID ${value}`} belongs to item #${first} ` +
       `and to item #${second} in the file; it may belong to one item only.`,
     lookupNeedsOne: 'Give exactly one of nfc_uid and bambu_tray_uuid.',
     spoolNotFound: (key: string, value: string) =>
       `${key === 'nfc_uid' ? `No item has the NFC tag ${value}` : `No item has the Bambu spool ID ${value}`}.`,
+
+    // Filament bookings of the bridge
+    notASpool: (id: number) => `Item #${id} is no filament spool.`,
+    bookingNotFound: 'No such booking.',
+    bookingHasSpool: 'This booking has its spool already: it was deducted, and it is not deducted again.',
 
     // Locations
     locationNotFound: (id: number) => `Location #${id} not found.`,
@@ -264,12 +291,37 @@ export const en = {
       category_name_too_long: `Name is too long (max. ${CATEGORY_NAME_MAX_LENGTH} characters)`,
       too_many_fields: `At most ${MAX_CATEGORY_FIELDS} fields per category`,
       too_many_summary: `At most ${MAX_SUMMARY_KEYS} fields on the card`,
+      slicer_preset_too_long: `Preset name is too long (max. ${SLICER_PRESET_MAX_LENGTH} characters)`,
+      slicer_preset_line: 'Preset name must be one line of text',
+      slicer_preset_filament_only: 'Only filament categories have an OrcaSlicer filament preset',
       import_shape:
         'Expected an inventory export with `locations`, `categories` and `items` (at the top level or under `inventory`)',
       filament_unit: 'Filament always uses the unit g',
       filament_not_estimated: 'Only parts can have an estimated stock, filament is weighed',
       filament_category: 'Filament categories use the unit g and are never estimated',
       image_key_invalid: 'Not a photo of the inventory (expected items/{id}/{uuid}.webp or .jpg)',
+      timestamp_invalid: 'Not a valid time (expected ISO 8601, e.g. 2026-12-11T14:03:00Z)',
+    },
+  },
+
+  /** The printer bridge reports what happens on the machine (src/worker/services/bridge/). */
+  bridge: {
+    /** Lines the app writes into the history of a job, in the language of its owner. */
+    history: {
+      job_failed: 'The print failed.',
+      job_cancelled: 'The print was cancelled.',
+      outcome_bad: 'The print did not come out well.',
+      job_removed: 'The print was taken out of the printer queue.',
+      plate_missing: 'Not complete yet: a part that failed still has to be printed again.',
+      not_started: 'A print did not start, and nothing else is queued at the printer.',
+      start_after_end: "The printer's start of a print arrived after its end: nothing changed.",
+    },
+    /** Added to the line of a job event that arrived long after it happened (`lateBy`): it sent no push. */
+    late: (minutes: number) => {
+      const hours = Math.round(minutes / 60);
+      const duration =
+        hours < 48 ? plural(hours, 'hour', 'hours') : plural(Math.round(hours / 24), 'day', 'days');
+      return `The printer reported this only ${duration} later, so no notification went out.`;
     },
   },
 
@@ -286,6 +338,23 @@ export const en = {
     comment: (name: string, title: string) => `${name} on “${title}”`,
     testTitle: 'Notifications are working',
     testBody: 'This is how you find out when something happens with your print jobs.',
+    /** What the printer reports through the bridge (AP-40), for admins. */
+    machine: {
+      finishedTitle: 'Print finished – clear the plate',
+      finishedNothing: 'The plate has to be cleared before the next print.',
+      pausedTitle: {
+        filament_runout: 'Print paused: the filament ran out',
+        filament_change: 'Print paused for a filament change',
+        error: 'Print paused by an error',
+        unknown: 'Print paused',
+      },
+      pausedWaiting: 'The printer waits for you.',
+      printError: (code: string) => `Error ${code}.`,
+      hmsTitle: 'Printer error',
+      hmsNoText: 'The printer view shows what it means.',
+      request: (title: string) => `“${title}”`,
+      file: (name: string, plate: number) => (plate > 1 ? `${name}, plate ${plate}` : name),
+    },
   },
 };
 

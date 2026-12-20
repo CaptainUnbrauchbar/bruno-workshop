@@ -1,8 +1,12 @@
-// Switching notifications on/off (page “More”) and the hint banner on “My jobs”.
+// Switching notifications on/off (page “More”), the switch per kind of notification, and the hint banner on
+// “My jobs”.
 
 import { Bell, BellOff, BellRing, LoaderCircle, Send, Share, X } from 'lucide-react';
 import { useState } from 'react';
+import type { Role } from '../../shared/jobs';
+import { PUSH_EVENT_INFO, pushEventsFor, type PushAudience, type PushEvent } from '../../shared/pushEvents';
 import { api, errorMessage } from '../api/client';
+import { usePushPreferences, useSetPushPreference } from '../api/queries';
 import { useT } from '../i18n';
 import { cn } from '../lib/cn';
 import { usePush } from '../lib/push';
@@ -81,6 +85,69 @@ export function PushSettings({ isAdmin }: { isAdmin: boolean }) {
           {t.push.sendTest}
         </button>
       )}
+    </div>
+  );
+}
+
+/**
+ * A switch per kind of notification (AP-40), stored with the person and so the same on every device. The rows come
+ * from the role at once; a switch waits for the stored value before it can be used, so it never shows a default
+ * that is not the person's.
+ */
+export function PushEventSettings({ role }: { role: Role }) {
+  const t = useT();
+  const e = t.push.events;
+  const { data, isError } = usePushPreferences();
+  const set = useSetPushPreference();
+  const stored = new Map(data?.map((entry) => [entry.event, entry.enabled]));
+  const groups: PushAudience[] = role === 'admin' ? ['owner', 'admin'] : ['owner'];
+  const events = pushEventsFor(role);
+
+  const row = (event: PushEvent) => {
+    const on = stored.get(event);
+    const detail = e.detail[event];
+    const busy = set.isPending && set.variables.event === event;
+    return (
+      <div key={event} className="flex min-h-14 items-center gap-3 px-4 py-2">
+        <span className="min-w-0 flex-1">
+          <span className="block text-sm font-medium">{e.label[event]}</span>
+          {detail && <span className="muted block text-xs">{detail}</span>}
+        </span>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={on === true}
+          aria-label={e.label[event]}
+          aria-busy={on === undefined || busy}
+          disabled={on === undefined}
+          onClick={() => on !== undefined && set.mutate({ event, enabled: !on })}
+          className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center disabled:opacity-50"
+        >
+          <span className={cn('toggle', on && 'toggle-on')} aria-hidden>
+            <span>{busy && <LoaderCircle className="size-3 animate-spin text-stone-500" />}</span>
+          </span>
+        </button>
+      </div>
+    );
+  };
+
+  return (
+    <div className="card divide-y divide-stone-200 dark:divide-stone-800">
+      <div className="px-4 pt-3 pb-2">
+        <p className="font-medium">{e.title}</p>
+        <p className="muted text-xs">{isError ? e.loadFailed : `${e.hint} ${e.always[role]}`}</p>
+      </div>
+      {groups.map((group) => (
+        <div
+          key={group}
+          role="group"
+          aria-label={e.groups[group]}
+          className="divide-y divide-stone-200 dark:divide-stone-800"
+        >
+          {groups.length > 1 && <p className="muted px-4 py-2 text-xs font-semibold">{e.groups[group]}</p>}
+          {events.filter((event) => PUSH_EVENT_INFO[event].audience === group).map(row)}
+        </div>
+      ))}
     </div>
   );
 }

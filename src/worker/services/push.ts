@@ -4,9 +4,11 @@
 import { API_MESSAGES, type ApiMessages } from '../../shared/i18n/api';
 import { isLanguage, type Language } from '../../shared/i18n/core';
 import { DEFAULT_LANGUAGE } from '../../shared/i18n/instance';
+import { statusPushEvent } from '../../shared/pushEvents';
 import type { Job, PushSubscriptionInput, PushTestResult, SessionUser } from '../../shared/schemas';
 import { generateVapidKeys, sendPush, type PushTarget, type VapidKeys } from '../lib/webpush';
 import { nowIso, parseJson } from './common';
+import { withPushOn } from './pushPreferences';
 
 const VAPID_SETTING = 'vapid_keys';
 
@@ -92,13 +94,20 @@ function vapidSubject(origin: string): string {
 }
 
 /** Message in one language; `notifyUsers` builds it once per language of the recipients. */
-export type PushText = (m: ApiMessages) => PushMessage;
+export type PushText = (m: ApiMessages, lang: Language) => PushMessage;
 
-/** Sends a message to all devices of the people. Expired subscriptions (404/410) are deleted. */
+/** How long the push service keeps a message for a device that is offline, unless a caller says less. */
+const PUSH_TTL_SECONDS = 86_400;
+
+/**
+ * Sends a message to all devices of the people. Expired subscriptions (404/410) are deleted. `ttl`: seconds the push
+ * service may hold it for an offline device (a notice of the printer is worth nothing after its `expires_at`).
+ */
 export async function notifyUsers(
   ctx: PushContext,
   userIds: number[],
   text: PushText,
+  options: { ttl?: number } = {},
 ): Promise<PushTestResult> {
   const result: PushTestResult = { sent: 0, failed: 0, removed: 0 };
   const ids = [...new Set(userIds)];
@@ -119,13 +128,13 @@ export async function notifyUsers(
     const lang = isLanguage(language) ? language : DEFAULT_LANGUAGE;
     let payload = payloads.get(lang);
     if (!payload) {
-      payload = JSON.stringify({ ...text(API_MESSAGES[lang]), lang });
+      payload = JSON.stringify({ ...text(API_MESSAGES[lang], lang), lang });
       payloads.set(lang, payload);
     }
     return payload;
   };
   // The tag (replacing older notifications) does not depend on the language.
-  const topic = text(API_MESSAGES[DEFAULT_LANGUAGE])
+  const topic = text(API_MESSAGES[DEFAULT_LANGUAGE], DEFAULT_LANGUAGE)
     .tag.replace(/[^A-Za-z0-9_-]/g, '')
     .slice(0, 32);
   const subject = vapidSubject(ctx.origin);
@@ -136,7 +145,7 @@ export async function notifyUsers(
       try {
         const status = await sendPush(target, payload, keys, subject, {
           topic,
-          ttl: 86_400,
+          ttl: Math.max(0, Math.min(PUSH_TTL_SECONDS, Math.floor(options.ttl ?? PUSH_TTL_SECONDS))),
         });
         if (status >= 200 && status < 300) {
           result.sent++;
@@ -168,9 +177,11 @@ async function adminIds(db: D1Database, except: number): Promise<number[]> {
   return results.map((r) => r.id);
 }
 
-const shorten = (text: string, max = 140) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
+/** A text cut to `max` characters with an ellipsis; a title in a push's title line to 60. */
+export const shorten = (text: string, max = 140) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
 
-const jobPath = (job: Job, forAdmin: boolean) => (forAdmin ? `/admin/job/${job.id}` : `/job/${job.id}`);
+const jobPath = (job: Pick<Job, 'id'>, forAdmin: boolean) =>
+  forAdmin ? `/admin/job/${job.id}` : `/job/${job.id}`;
 
 /** New job → all admins except the submitting person. */
 export async function notifyNewJob(ctx: PushContext, job: Job): Promise<void> {
@@ -183,15 +194,21 @@ export async function notifyNewJob(ctx: PushContext, job: Job): Promise<void> {
   }));
 }
 
-/** Status change → the owner, if someone else changed it. */
+/**
+ * Status change → the owner, if someone else changed it and the owner's switch for it is on (`statusPushEvent`:
+ * started, finished, the rest). `actor` `null`: nobody did, the printer bridge reported it (services/bridge/events.ts);
+ * the owner then hears of it also when it is their own token (services/machinePush.ts decides for an admin).
+ */
 export async function notifyStatus(
   ctx: PushContext,
-  job: Job,
-  actor: SessionUser,
+  job: Pick<Job, 'id' | 'user_id' | 'status' | 'title'>,
+  actor: Pick<SessionUser, 'id'> | null,
   comment: string | null,
 ): Promise<void> {
-  if (job.user_id === actor.id) return;
-  await notifyUsers(ctx, [job.user_id], (m) => {
+  if (job.user_id === actor?.id) return;
+  const recipients = await withPushOn(ctx.db, statusPushEvent(job.status), [job.user_id]);
+  if (recipients.length === 0) return;
+  await notifyUsers(ctx, recipients, (m) => {
     const text = m.push.statusText[job.status];
     return {
       title: `${m.status[job.status]}: ${shorten(job.title, 60)}`,

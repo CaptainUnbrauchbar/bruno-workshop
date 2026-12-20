@@ -19,6 +19,37 @@ export type PrinterState = (typeof PRINTER_STATES)[number];
 export const PRINTER_SOURCES = ['printer', 'simulation', 'replay'] as const;
 export type PrinterSource = (typeof PRINTER_SOURCES)[number];
 
+/** The printer's speed levels (Bambu `spd_lvl` 1–4: 50, 100, 124 and 166 %), slowest first. */
+export const SPEED_LEVELS = ['silent', 'standard', 'sport', 'ludicrous'] as const;
+export type SpeedLevel = (typeof SPEED_LEVELS)[number];
+
+/**
+ * What the printer is doing within a print (`stage.name`, the bridge's `PRINTER_STAGES`): `none` between prints,
+ * `unknown` for a stage number the bridge has not named (shown with its `code`). A newer bridge may add names.
+ */
+export const PRINTER_STAGES = [
+  'none',
+  'printing',
+  'auto_bed_leveling',
+  'heatbed_preheating',
+  'sweeping_xy_mech_mode',
+  'changing_filament',
+  'heating_hotend',
+  'calibrating_extrusion',
+  'identifying_build_plate_type',
+  'homing_toolhead',
+  'cleaning_nozzle_tip',
+  'print_calibration_lines',
+  'waiting_for_heatbed_temperature',
+  'purifying_chamber_air',
+  'unknown',
+] as const;
+export type PrinterStageName = (typeof PRINTER_STAGES)[number];
+
+/** Whether the printer runs the firmware the bridge was tested with (`firmware.check.status`). */
+export const FIRMWARE_STATUSES = ['tested', 'older', 'newer', 'unknown'] as const;
+export type FirmwareStatus = (typeof FIRMWARE_STATUSES)[number];
+
 /** `clear` only after a person confirmed it; `occupied` from the start of a print; `unknown` after a restart. */
 export const PLATE_STATES = ['clear', 'occupied', 'unknown'] as const;
 export type PlateState = (typeof PLATE_STATES)[number];
@@ -33,6 +64,19 @@ export const PLATE_TYPES = [
   'supertack_plate',
 ] as const;
 export type PlateType = (typeof PLATE_TYPES)[number];
+
+/**
+ * The plate types by their English original names, in every language (owner, 2026-12-19: the names printed on the
+ * plates and used by the printer and the slicer; the touch panel shows the same).
+ */
+export const PLATE_TYPE_NAMES: Record<PlateType, string> = {
+  cool_plate: 'Cool Plate',
+  eng_plate: 'Engineering Plate',
+  hot_plate: 'High Temp / Smooth PEI',
+  textured_plate: 'Textured PEI Plate',
+  textured_cool_plate: 'Textured Cool Plate',
+  supertack_plate: 'Cool Plate SuperTack',
+};
 
 export const BRIDGE_JOB_STATUSES = [
   'QUEUED',
@@ -122,6 +166,52 @@ export const TRAY_STATE_READY = 11;
 export const BRIDGE_SLOT_SOURCES = ['manual', 'bambu'] as const;
 export type BridgeSlotSource = (typeof BRIDGE_SLOT_SOURCES)[number];
 
+/** Why the slot list is not the printer's now (`stale_reason` of `GET /api/slots`). */
+export const BRIDGE_SLOT_STALE_REASONS = [
+  'no_report',
+  'printer_unreachable',
+  'printer_silent',
+  'awaiting_slots',
+] as const;
+export type BridgeSlotStaleReason = (typeof BRIDGE_SLOT_STALE_REASONS)[number];
+
+// --- The printer's smart plug (`GET /api/plug`, `POST /api/plug/switch`; AP-44) ---
+
+/** Whether the plug is on. */
+export const BRIDGE_PLUG_STATES = ['on', 'off'] as const;
+export type BridgePlugState = (typeof BRIDGE_PLUG_STATES)[number];
+
+/**
+ * What the bridge warns of before the plug goes off (`switch.off_warnings`, most important first, in this order): the
+ * printer prints, a queue job is active, it is hot, the plug drew a printer's power in the last 3 min, or – out of
+ * sight – its power is not known. Hints only: the owner switches off anyway (2026-12-19); only while the printer may
+ * be printing the off is an emergency stop behind a longer hold (`off_hold`). An older bridge refused with these
+ * codes (`off_refused`). The bridge may add codes. As the bridge's `PLUG_OFF_WARNINGS`.
+ */
+export const BRIDGE_PLUG_OFF_WARNINGS = [
+  'off_printing',
+  'off_job_active',
+  'off_hot',
+  'off_power_high',
+  'off_unverified',
+] as const;
+export type BridgePlugOffWarning = (typeof BRIDGE_PLUG_OFF_WARNINGS)[number];
+
+/** How the off is held: `normal` 2 s, `emergency` 10 s while the printer prints (sent with `emergency: true`). */
+export const BRIDGE_PLUG_OFF_HOLDS = ['normal', 'emergency'] as const;
+export type BridgePlugOffHold = (typeof BRIDGE_PLUG_OFF_HOLDS)[number];
+
+/** The plug's code of a 409 for an off without `emergency: true` while the bridge asks for the emergency hold. */
+export const BRIDGE_PLUG_OFF_NEEDS_EMERGENCY = 'off_needs_emergency';
+
+/** Why the plug cannot be switched at all (`switch.unavailable`; `plug.<code>` in the 503's `details`). */
+export const BRIDGE_PLUG_UNAVAILABLE_REASONS = [
+  'not_configured',
+  'broker_unreachable',
+  'unavailable',
+] as const;
+export type BridgePlugUnavailableReason = (typeof BRIDGE_PLUG_UNAVAILABLE_REASONS)[number];
+
 /** The K profile step of an assignment: selected, selected already, the printer default, or failed. */
 export const BRIDGE_K_PROFILE_STATUSES = ['set', 'unchanged', 'default', 'failed'] as const;
 export type BridgeKProfileStatus = (typeof BRIDGE_K_PROFILE_STATUSES)[number];
@@ -132,3 +222,10 @@ export type BridgeKProfileReason = (typeof BRIDGE_K_PROFILE_REASONS)[number];
 
 /** The most spools `GET /api/spools` answers with at once. */
 export const BRIDGE_SPOOL_LIMIT = 200;
+
+/**
+ * The largest file `POST /api/jobs` takes (bridge `DEFAULT_MAX_UPLOAD_BYTES`, `src/services/queue/files.ts`, 256 MiB).
+ * The app checks it before sending: for a larger body the bridge answers 413 before reading it and the connection
+ * closes, which a browser that is still sending reports as a network error, not as the 413.
+ */
+export const BRIDGE_UPLOAD_MAX_BYTES = 256 * 1024 * 1024;

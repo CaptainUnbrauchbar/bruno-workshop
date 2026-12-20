@@ -69,7 +69,7 @@ describe('describePrintWarning', () => {
     });
     expect(warning?.text).toContain('Textured PEI Plate');
     expect(describePrintWarning(paused(PRINT_ERROR_PLATE_MISMATCH, 'textured_plate'), DE)?.text).toContain(
-      'Strukturierte PEI-Platte',
+      'Textured PEI Plate',
     );
   });
 
@@ -156,9 +156,7 @@ describe('detectedPlateHint', () => {
   it('names the recognised plate with its marker', () => {
     const snapshot = { ...IDLE, detected_plate_id: 'P0101', detected_plate_type: 'textured_plate' };
     expect(detectedPlateHint(snapshot, EN)).toBe('Camera last saw: Textured PEI Plate (P0101)');
-    expect(detectedPlateHint(snapshot, DE)).toBe(
-      DE.bridgeQueue.detectedPlate('Strukturierte PEI-Platte', 'P0101'),
-    );
+    expect(detectedPlateHint(snapshot, DE)).toBe(DE.bridgeQueue.detectedPlate('Textured PEI Plate', 'P0101'));
   });
 
   it('says when the camera could not read the marker, and names a marker the bridge does not know', () => {

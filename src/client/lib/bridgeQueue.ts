@@ -5,8 +5,10 @@ import type {
   BridgeJob,
   BridgeJobFilament,
   BridgePlateStatus,
+  BridgePreflightResult,
   BridgePrintMapping,
   BridgeQueueDecision,
+  BridgeQueueOverview,
   PrinterSnapshot,
 } from '../../shared/bridge';
 import { formatMinutes } from '../../shared/format';
@@ -18,6 +20,8 @@ import {
   BRIDGE_PREFLIGHT_STATES,
   BRIDGE_PRINT_OUTCOMES,
   BRIDGE_WAIT_REASONS,
+  FILAMENT_COLOR_HEX,
+  PLATE_TYPE_NAMES,
   PLATE_TYPES,
   type BridgeJobStatus,
   type BridgePreflightState,
@@ -84,10 +88,13 @@ export function isPlateType(value: string | null | undefined): value is PlateTyp
   return typeof value === 'string' && KNOWN_PLATE_TYPES.has(value);
 }
 
-/** Human-readable build plate label in EN/DE; falls back to raw text for any future unknown type. */
+/**
+ * A build plate by its English original name in every language (`PLATE_TYPE_NAMES`, owner 2026-12-19); "not set"
+ * in the app's language; the raw text for a type a newer bridge adds.
+ */
 export function plateTypeLabel(type: string | null | undefined, t: Messages): string {
   if (!type) return t.printer.plateTypeUnset;
-  if (isPlateType(type)) return t.bridgeQueue.plateTypes[type];
+  if (isPlateType(type)) return PLATE_TYPE_NAMES[type];
   return type;
 }
 
@@ -430,12 +437,84 @@ export function jobActions(job: BridgeJob, queuedCount: number, t: Messages): Jo
   // A status a newer bridge added: shown neutrally, no actions (the app cannot know which ones the bridge allows).
   if (!isBridgeJobEnded(job.status)) return none;
 
-  // Ended: COMPLETED, FAILED, CANCELLED
+  // Ended: COMPLETED, FAILED, CANCELLED. A job whose file the bridge no longer keeps cannot be queued again (the
+  // bridge answers 409); `has_file` absent (an older bridge) reads as stored.
   return {
     ...none,
-    requeue: { enabled: true, reason: null },
+    requeue:
+      job.has_file === false
+        ? { enabled: false, reason: t.bridgeQueue.reasons.fileGone }
+        : { enabled: true, reason: null },
     delete: { enabled: true, reason: null },
   };
+}
+
+/**
+ * How many ended jobs there are, and how many of them the list leaves out: the bridge lists only the newest ones
+ * (`ended_total` counts all). Without `ended_total` (an older bridge, which lists all) the list's length.
+ */
+export function endedJobsCount(listed: number, total: number | undefined): { total: number; hidden: number } {
+  const all = total === undefined ? listed : Math.max(total, listed);
+  return { total: all, hidden: all - listed };
+}
+
+// --- A release applies to what was seen (`preflight_fingerprint`) ----------------------------------------------
+
+/** Prefix of the `details` paths that carry a refused release's blockers (`preflight.<code>`). */
+const PREFLIGHT_DETAIL_PREFIX = 'preflight.';
+
+export type ReleaseRefusal =
+  /** The fresh pre-flight no longer stands for what was shown: the job as it is now, and the bridge's words. */
+  | { kind: 'changed'; job: BridgeJob; message: string }
+  /** The release pre-flight is blocked (its blockers in `details`). */
+  | { kind: 'blocked' }
+  /** Anything else (a job that is gone, not queued, the bridge away …). */
+  | { kind: 'other' };
+
+/**
+ * What a refused release means: a 409 that carries `job` – the pre-flight maps the filaments differently, found
+ * another spool in a mapped slot or a new warning – is shown at once with that job; a 409 with `preflight.<code>`
+ * details stays the blocked case.
+ */
+export function releaseRefusal(error: unknown): ReleaseRefusal {
+  if (!(error instanceof BridgeError) || error.status !== 409) return { kind: 'other' };
+  if (error.job) return { kind: 'changed', job: error.job, message: error.message };
+  if (error.details.some((detail) => detail.path.startsWith(PREFLIGHT_DETAIL_PREFIX)))
+    return { kind: 'blocked' };
+  return { kind: 'other' };
+}
+
+/** The queue with `job` in place of the one of its id (unchanged when the list does not hold it). */
+export function withJob(overview: BridgeQueueOverview, job: BridgeJob): BridgeQueueOverview {
+  if (!overview.jobs.some((item) => item.id === job.id)) return overview;
+  return { ...overview, jobs: overview.jobs.map((item) => (item.id === job.id ? job : item)) };
+}
+
+/** What the mapped slot of a filament held when the pre-flight read it ("file colour → slot colour"). */
+export interface FilamentTargetView {
+  /** `#RRGGBB(AA)` upper case; `null` when not reported or not a colour. */
+  color: string | null;
+  /** The slot's material, only when it differs from the file's (the same material says nothing new). */
+  material: string | null;
+}
+
+/**
+ * The slot side of a filament chip, from the pre-flight result's `filaments` (a newer bridge); `null` without it,
+ * without a mapped slot, or when the slot reported neither colour nor material.
+ */
+export function filamentTargetView(
+  filament: Pick<BridgeJobFilament, 'id' | 'type'>,
+  result: BridgePreflightResult | null | undefined,
+): FilamentTargetView | null {
+  const entry = result?.filaments?.find((item) => item.filament_id === filament.id);
+  if (!entry) return null;
+  const hex = entry.target_color_hex?.toUpperCase() ?? null;
+  const color = hex !== null && FILAMENT_COLOR_HEX.test(hex) ? hex : null;
+  const reported = entry.target_material?.trim() || null;
+  const material =
+    reported !== null && reported.toUpperCase() !== filament.type.trim().toUpperCase() ? reported : null;
+  if (color === null && reported === null) return null;
+  return { color, material };
 }
 
 // --- Cancel ----------------------------------------------------------------------------------------------------

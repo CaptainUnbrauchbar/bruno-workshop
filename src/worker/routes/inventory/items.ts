@@ -8,6 +8,7 @@ import {
   ItemListSchema,
   ItemPatchSchema,
   ItemSchema,
+  SpoolFieldsWriteSchema,
   SpoolLookupQuerySchema,
   WeighSchema,
 } from '../../../shared/inventory/schemas';
@@ -27,6 +28,7 @@ import {
   deleteItem,
   getItem,
   listItems,
+  setSpoolFields,
   updateItem,
   weighFilament,
 } from '../../services/inventory/items';
@@ -141,7 +143,13 @@ app.openapi(
     tags,
     summary: 'Edit an item',
     description:
-      'Only the fields sent are changed; `attributes` is replaced as a whole. Better change quantities through `adjust`/`weigh`.',
+      'Only the fields sent are changed; `attributes` is replaced as a whole, except the spool fields `nfc_uid`, ' +
+      '`bambu_tray_uuid` and `tray_info_idx` and, for filament, the gross weight `bruttogewicht_g`: one left out ' +
+      'keeps its stored value (the bridge writes the spool fields when it links a spool, `adjust` and `weigh` the ' +
+      'gross weight), `null` removes a spool field. The gross weight follows the quantity as long as the empty ' +
+      'weight `leergewicht_g` is known, so `null` there leaves the quantity as it is and the gross weight is ' +
+      'derived again. Better change quantities through `adjust`/`weigh`. 409 also when the item was written at ' +
+      'the same moment twice in a row (a weighing, a booking, another save): load it again and repeat.',
     request: { params: IdParamSchema, body: jsonBody(ItemPatchSchema) },
     responses: {
       200: jsonContent(ItemSchema, 'Changed item'),
@@ -153,6 +161,35 @@ app.openapi(
   }),
   async (c) => {
     const item = await updateItem(c.env.DB, c.req.valid('param').id, c.req.valid('json'));
+    return c.json(item, 200);
+  },
+);
+
+app.openapi(
+  createRoute({
+    method: 'patch',
+    path: '/api/admin/inventory/items/{id}/spool-fields',
+    tags,
+    summary: 'Set or remove spool fields',
+    description:
+      'For the bridge at the printer when it links a tag or a Bambu spool: changes only the spool fields sent ' +
+      '(`nfc_uid`, `bambu_tray_uuid`, `tray_info_idx`) and no other attribute, in one statement, so an edit, ' +
+      'adjust or weigh at the same moment keeps its values. `null` or an empty text removes a field. Values are ' +
+      'normalised, filament only (400) and unique (409 names the item that holds the value), as on a PATCH of the item. ' +
+      'Optional `if_current` (the values the caller read, `null` = empty): the write happens only if those fields still ' +
+      'have them, otherwise 409 `precondition_failed` with the stored values in `error.current`.',
+    request: { params: IdParamSchema, body: jsonBody(SpoolFieldsWriteSchema) },
+    responses: {
+      200: jsonContent(ItemSchema, 'The item with its new spool fields'),
+      400: errorResponses[400],
+      403: forbiddenResponse,
+      404: errorResponses[404],
+      409: errorResponses[409],
+    },
+  }),
+  async (c) => {
+    const { if_current, ...fields } = c.req.valid('json');
+    const item = await setSpoolFields(c.env.DB, c.req.valid('param').id, fields, if_current);
     return c.json(item, 200);
   },
 );
@@ -210,13 +247,16 @@ app.openapi(
     tags,
     summary: 'Weigh a filament spool',
     description:
-      'Sets `quantity` = max(0, bruttogewicht_g − leergewicht_g). Only for filament with a known empty weight.',
+      'Sets `quantity` = max(0, bruttogewicht_g − leergewicht_g). Only for filament with a known empty weight. ' +
+      'The other attributes stay as they are, also a spool field written at the same moment (409 when the item ' +
+      'was written at the same moment twice in a row: weigh again).',
     request: { params: IdParamSchema, body: jsonBody(WeighSchema) },
     responses: {
       200: jsonContent(ItemSchema, 'The filament with its new remaining weight'),
       400: errorResponses[400],
       403: forbiddenResponse,
       404: errorResponses[404],
+      409: errorResponses[409],
     },
   }),
   async (c) => {

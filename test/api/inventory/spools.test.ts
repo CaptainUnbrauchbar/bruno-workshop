@@ -3,7 +3,7 @@
 import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 import type { Item } from '../../../src/shared/inventory/schemas';
-import type { ErrorResponse, FilamentOverview, Job } from '../../../src/shared/schemas';
+import type { FilamentOverview, Job } from '../../../src/shared/schemas';
 import { SAMPLE, call, loginAs } from '../helpers';
 import { api, json } from './helpers';
 
@@ -129,7 +129,7 @@ describe('filament from the own inventory tables', () => {
     expect((await call(`/api/filaments/7/image/${name}`, { cookie: max })).status).toBe(404);
   });
 
-  it('deducts the usage from the spool when a job is marked done, once', async () => {
+  it('records the usage when a job is marked done but never deducts, even if asked', async () => {
     const admin = await loginAs('admin');
     const patch = (id: number, body: unknown) =>
       call(`/api/admin/jobs/${id}`, { method: 'PATCH', cookie: admin, body });
@@ -141,29 +141,32 @@ describe('filament from the own inventory tables', () => {
       spool_id: 7,
       filament_used_g: 25.04,
       filament_cost_eur: 0.58,
-      filament_deducted: true,
+      filament_deducted: false,
     });
-    // Rounded to 0.1 g; the gross weight follows.
+    // The stock is the bridge's business (bookings) and the weighing's: untouched.
     const spool = await json<Item>(await api('/api/admin/inventory/items/7'));
-    expect(spool.quantity).toBe(905);
-    expect(spool.attributes.bruttogewicht_g).toBe(1155);
+    expect(spool.quantity).toBe(930);
+    expect(spool.attributes.bruttogewicht_g).toBe(1180);
 
     // The owner sees usage and cost.
     const own = await json<Job>(await call('/api/jobs/1', { cookie: await loginAs('max') }));
     expect(own).toMatchObject({ filament_used_g: 25.04, filament_cost_eur: 0.58 });
 
-    // Not deducted twice; correcting the usage without deducting works and leaves the spool alone.
-    expect((await patch(1, { filament: { spool_id: 7, grams: 30, deduct: true } })).status).toBe(409);
-    const fixed = await json<Job>(await patch(1, { filament: { spool_id: 7, grams: 30, deduct: false } }));
-    expect(fixed).toMatchObject({ filament_used_g: 30, filament_cost_eur: 0.69, filament_deducted: true });
-    expect((await json<Item>(await api('/api/admin/inventory/items/7'))).quantity).toBe(905);
-
-    // Unknown spool, a part instead of a spool, no spool at all: nothing is deducted.
-    for (const spool_id of [99, 1, null]) {
-      const refused = await patch(2, { filament: { spool_id, grams: 5, deduct: true } });
-      expect(refused.status, String(spool_id)).toBe(400);
-      expect((await json<ErrorResponse>(refused)).error.code).toBe('validation_error');
+    // Correcting the usage works, with or without the old flag, and leaves the spool alone.
+    for (const deduct of [true, false, undefined]) {
+      const fixed = await json<Job>(await patch(1, { filament: { spool_id: 7, grams: 30, deduct } }));
+      expect(fixed).toMatchObject({ filament_used_g: 30, filament_cost_eur: 0.69, filament_deducted: false });
     }
+    expect((await json<Item>(await api('/api/admin/inventory/items/7'))).quantity).toBe(930);
+
+    // The old flag with an unknown spool, a part or no spool at all: nothing to refuse, nothing deducted.
+    for (const spool_id of [99, 1, null]) {
+      const res = await patch(2, { filament: { spool_id, grams: 5, deduct: true } });
+      expect(res.status, String(spool_id)).toBe(200);
+      expect(await json<Job>(res)).toMatchObject({ filament_deducted: false });
+    }
+    expect((await json<Item>(await api('/api/admin/inventory/items/7'))).quantity).toBe(930);
+    expect((await json<Item>(await api('/api/admin/inventory/items/8'))).quantity).toBe(165);
     // Without deducting, the price of the spool still gives the cost.
     const priced = await json<Job>(await patch(2, { filament: { spool_id: 8, grams: 100, deduct: false } }));
     expect(priced).toMatchObject({ filament_cost_eur: 2.5, filament_deducted: false });

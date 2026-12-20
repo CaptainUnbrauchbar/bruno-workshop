@@ -5,7 +5,7 @@
 import type { MaterialKey } from '../../shared/filaments';
 import { formatNumber, plural } from '../../shared/i18n/core';
 import { ADMIN_PIN_MIN, FILE_RETENTION_DAYS, PIN_MAX, PIN_MIN } from '../../shared/jobs';
-import { PRINTER_SNAPSHOT_VERSION } from '../../shared/printer';
+import { PRINTER_SNAPSHOT_VERSION, type PrinterStageName } from '../../shared/printer';
 
 const common = {
   loading: 'Loading …',
@@ -79,6 +79,8 @@ const activity = {
   deleteMessage: 'Delete message',
   you: 'You',
   deletedPerson: 'Deleted person',
+  /** Who wrote a status change the printer reported. */
+  printer: 'Printer',
   submitted: 'Submitted',
   submittedBy: (name: string | null) => `Submitted by ${name}`,
   loading: 'Loading history',
@@ -251,7 +253,7 @@ const push = {
     on: 'On for this device: status changes and new messages.',
   },
   checking: 'Checking …',
-  adminToo: ' As an admin, also for new jobs.',
+  adminToo: ' As an admin, also for new jobs and what the printer reports.',
   switchLabel: 'Notifications on this device',
   testSent: 'Test message sent.',
   testFailed: 'No message delivered. Switch notifications off and on again.',
@@ -263,6 +265,34 @@ const push = {
   bannerText: 'When your job prints, is done or someone writes.',
   enable: 'Switch on',
   hideHint: 'Hide hint',
+  /** A switch per kind of notification (AP-40); they apply on all devices of the person. */
+  events: {
+    title: 'What you hear about',
+    hint: 'On all your devices.',
+    /** What has no switch: it always comes while notifications are on. */
+    always: {
+      admin: 'New jobs and messages always come: they have no switch.',
+      user: 'Messages on your jobs always come: they have no switch.',
+    },
+    groups: { owner: 'Your jobs', admin: 'The printer' },
+    label: {
+      request_printing: 'Your job is being printed',
+      request_done: 'Your job is done',
+      request_other: 'Other changes to your jobs',
+      print_finished: 'Print finished',
+      print_paused: 'Paused by the printer',
+      hms_error: 'Printer error',
+    },
+    detail: {
+      request_printing: null,
+      request_done: null,
+      request_other: 'Back in the queue, rejected, picked up',
+      print_finished: 'Clear the plate for the next print',
+      print_paused: 'The filament ran out, a filament change, an error',
+      hms_error: 'An error the printer reports (HMS)',
+    },
+    loadFailed: 'The switches could not be loaded.',
+  },
 };
 
 const tokens = {
@@ -292,6 +322,17 @@ const tokens = {
   docsBefore: 'All endpoints are in the',
   docsLink: 'OpenAPI description',
   docsAfter: '. AI agents can read it directly.',
+  kindLabel: 'Kind',
+  kind: { personal: 'Personal', bridge: 'Printer bridge' },
+  kindHint: {
+    personal: 'For scripts and AI agents.',
+    bridge:
+      'For the bridge on the home server. It can report prints, filament usage and progress, read the filament spools, create one and write the tag fields of one (NFC UID, Bambu spool ID, filament ID). Nothing else.',
+  },
+  bridgePlaceholder: 'e.g. Bridge at the printer',
+  bridgePurposeHint: 'Only for recognising it.',
+  bridgeNext:
+    'Put it on the home server as APP_API_TOKEN of the bridge, then revoke the token the bridge used before.',
 };
 
 const bridge = {
@@ -415,9 +456,7 @@ const printer = {
   usbOut: 'No USB stick – a print needs one',
   doorOpen: 'Door open',
   doorClosed: 'Door closed',
-  controlsLater: 'Pause, cancel and speed follow once the bridge offers them.',
   camera: 'Camera',
-  cameraLater: 'The camera image comes later – the bridge does not offer it yet.',
   ams: 'AMS',
   amsUnit: (letter: string) => `AMS ${letter}`,
   noAms: 'No AMS reported.',
@@ -432,7 +471,6 @@ const printer = {
   colorUnknown: 'Colour unknown',
   remain: (percent: string) => `${percent} left`,
   remainUnknown: 'Remaining unknown',
-  remainNoTag: 'Remaining unknown (no RFID tag)',
   external: 'External',
   externalNotReported: 'not reported',
   details: 'Plate and printer',
@@ -446,6 +484,37 @@ const printer = {
   plateTypeUnset: 'not set',
   firmware: 'Firmware',
   firmwareOf: (name: string) => `Firmware ${name}`,
+  /** The printer runs another firmware than the one the bridge was tested with (a note, not an alarm). */
+  firmwareCheck: {
+    newer: (tested: string, date: string) =>
+      `Newer than the firmware the bridge was tested with (${tested}, ${date}). The bridge works on, but may misread what changed.`,
+    older: (tested: string, date: string) =>
+      `Older than the firmware the bridge was tested with (${tested}, ${date}). The bridge works on, but may misread what differs.`,
+  },
+  /** What the printer is doing while it prepares or prints (`stage`), in place of the state. */
+  stage: {
+    none: 'No stage',
+    printing: 'Printing',
+    auto_bed_leveling: 'Levelling the bed',
+    heatbed_preheating: 'Preheating the bed',
+    sweeping_xy_mech_mode: 'Calibrating vibration',
+    changing_filament: 'Changing filament',
+    heating_hotend: 'Heating the nozzle',
+    calibrating_extrusion: 'Calibrating extrusion',
+    identifying_build_plate_type: 'Identifying the plate',
+    homing_toolhead: 'Homing the toolhead',
+    cleaning_nozzle_tip: 'Cleaning the nozzle tip',
+    print_calibration_lines: 'Printing calibration lines',
+    waiting_for_heatbed_temperature: 'Waiting for the bed temperature',
+    purifying_chamber_air: 'Purifying the chamber air',
+    unknown: 'Unknown stage',
+  } satisfies Record<PrinterStageName, string>,
+  stageUnknown: (code: string) => `Unknown stage (${code})`,
+  fans: {
+    partCooling: 'Part cooling fan',
+    chamber: 'Chamber fan',
+    heatbreak: 'Heat break fan',
+  },
   lastReport: 'Last report',
   noReport: 'none yet',
   source: 'Source',
@@ -491,6 +560,46 @@ const printer = {
   },
 };
 
+/** The printer's camera (components/printer/PrinterCamera.tsx). */
+const printerCamera = {
+  /** The state on the frame's chip. */
+  state: {
+    checking: 'connecting',
+    connecting: 'connecting',
+    live: 'live',
+    off: 'off',
+    refused: 'refused',
+    unsupported: 'unsupported',
+    away: 'unreachable',
+    busy: 'full',
+    unreachable: 'offline',
+    failed: 'interrupted',
+  },
+  /** One line in the frame instead of the picture. */
+  title: {
+    off: 'No camera on the bridge',
+    refused: 'The bridge refuses the camera for this sign-in',
+    unsupported: 'This browser cannot play the camera',
+    away: 'The camera does not answer',
+    busy: 'Too many viewers',
+    unreachable: 'The bridge does not answer',
+    failed: 'The picture broke off',
+  },
+  hint: {
+    off: 'It shows here once go2rtc is set up on the server.',
+    refused: 'Check the token and the app’s address in the bridge settings, then try again.',
+    unsupported: 'It needs WebRTC or Media Source Extensions.',
+    away: 'Printer on, LAN-only liveview on? Tries again by itself.',
+    busy: 'The bridge lets four viewers watch at once. Tries again by itself.',
+    unreachable: 'The picture comes back with the bridge.',
+    failed: 'Tries again by itself.',
+  },
+  retry: 'Try now',
+  fullscreen: 'Full screen',
+  exitFullscreen: 'Exit full screen',
+  label: 'Live picture of the printer',
+};
+
 const bridgeQueue = {
   title: 'Print queue',
   plateCardTitle: 'Build plate & start gate',
@@ -510,14 +619,6 @@ const bridgeQueue = {
   detectSet: (plate: string) => `Detected ${plate} – plate type set.`,
   detectUnread: 'Could not read the plate marker – plate type unchanged.',
   detectUnknown: (id: string) => `Unknown plate marker ${id} – plate type unchanged.`,
-  plateTypes: {
-    cool_plate: 'Cool Plate',
-    eng_plate: 'Engineering Plate',
-    hot_plate: 'High Temp / Smooth PEI',
-    textured_plate: 'Textured PEI Plate',
-    textured_cool_plate: 'Textured Cool Plate',
-    supertack_plate: 'Cool Plate SuperTack',
-  },
   plateTypeSaved: (label: string) => `Plate on bed: ${label}.`,
   plateClearAction: 'Plate is clear',
   plateAlreadyClear: 'Plate is already confirmed clear.',
@@ -562,7 +663,7 @@ const bridgeQueue = {
   },
   emptyTitle: 'No jobs in the print queue',
   emptyText:
-    'Upload sliced .gcode.3mf files from OrcaSlicer. New jobs always wait on hold until you release them.',
+    'Upload a sliced .gcode.3mf here or send it from OrcaSlicer. New jobs always wait on hold until you release them.',
   jobStatus: {
     QUEUED: 'queued',
     UPLOADING: 'uploading',
@@ -626,7 +727,11 @@ const bridgeQueue = {
     stopPending: 'Stop sent – waiting for the printer to confirm. If it keeps printing, send the stop again.',
     alreadyFirst: 'Already first in queue.',
     alreadyLast: 'Already last in queue.',
+    fileGone: 'The bridge no longer keeps the file of this job. Upload it again to print it.',
   },
+  endedNewest: (shown: string, total: string) => `The newest ${shown} of ${total} ended jobs.`,
+  /** A release the bridge refused because its fresh pre-flight no longer stands for what was shown. */
+  releaseChanged: 'Not released – the pre-flight check changed since you looked.',
   confirmCancel: {
     uploadTitle: 'Cancel upload?',
     uploadText: (name: string) =>
@@ -644,6 +749,19 @@ const bridgeQueue = {
   confirmDeleteTitle: 'Delete job?',
   confirmDeleteText: (name: string) => `Delete “${name}” and its stored file from the bridge?`,
   confirmDeleteSubmit: 'Delete job',
+  /** The run-out prompt of a release (to-do `release-runout-prompt`), worded as on the touch panel. */
+  runout: {
+    title: 'A spool will likely run out',
+    /** One spool: `queue` when jobs before this one take from the same slot too. */
+    line: (slot: string, filament: string, left: string, needed: string, queue: boolean) =>
+      queue
+        ? `${slot} · ${filament}: about ${left} left, the queue needs about ${needed}`
+        : `${slot} · ${filament}: about ${left} left, the job needs about ${needed}`,
+    estimated: 'AMS estimate',
+    note: 'The job can still start: the spool can be swapped during the print.',
+    confirmRelease: 'Release anyway',
+    confirmStart: 'Start anyway',
+  },
   toasts: {
     released: 'Job released. The bridge starts it once the plate is clear.',
     held: 'Job put on hold.',
@@ -656,7 +774,37 @@ const bridgeQueue = {
   },
   loading: 'Loading print queue …',
   unavailable: 'The bridge does not offer the print queue API yet.',
+  unavailableText: 'Update the bridge to queue and start prints from here.',
   stale: (time: string) => `Queue could not be refreshed – showing values from ${time}.`,
+};
+
+/** Uploading a sliced file from this device into the bridge's queue (`POST /api/jobs`). */
+const bridgeUpload = {
+  open: 'Upload',
+  title: 'Upload a print file',
+  choose: 'Choose a .gcode.3mf',
+  chooseAnother: 'Choose another file',
+  chooseHint: 'A plate sliced in OrcaSlicer, exported as .gcode.3mf.',
+  fileLabel: 'File',
+  notSliced: 'Not a sliced file: the name must end in .gcode.3mf. Export the sliced plate from OrcaSlicer.',
+  tooLarge: (max: string) => `Too large: the bridge takes files up to ${max}.`,
+  readingPlates: 'Reading the plates …',
+  plateLabel: 'Plate',
+  plateOption: (n: string) => `Plate ${n}`,
+  plateChooseHint: 'The file holds several sliced plates. Choose the one to print.',
+  onHoldHint: 'The job waits on hold in the queue until you release it.',
+  submit: 'Upload',
+  uploading: 'Uploading …',
+  progressLabel: 'Upload',
+  progressBytes: (sent: string, total: string) => `${sent} of ${total}`,
+  checking: 'The bridge checks the file …',
+  checkingHint: 'The whole file has reached the bridge. This step can no longer be cancelled.',
+  cancelUpload: 'Cancel upload',
+  cancelled: 'Upload cancelled. Nothing was queued.',
+  refused: 'The bridge did not queue the file',
+  done: (name: string) => `“${name}” is in the queue, on hold.`,
+  unconfirmed: (name: string) =>
+    `The bridge received “${name}” but did not answer. It may have queued it anyway: look in the queue before you upload it again.`,
 };
 
 /** The spools in the AMS slots (AP-33): the line on a tray tile and the slot sheet with assign, link and remove. */
@@ -750,6 +898,122 @@ const slots = {
     `The bridge forgets that ${spool} is in ${slot}. Nothing is sent to the printer.`,
   removed: (slot: string) => `Spool removed from ${slot}.`,
   unavailable: (error: string) => `Spools of the slots: ${error}`,
+  /** The slot values are the last ones known, not the printer's now (`fresh` false), by `stale_reason`. */
+  stale: {
+    awaiting: 'Waiting for the AMS’s state from the printer',
+    unreachable: 'Printer not reachable',
+    silent: 'No report from the printer',
+    noReport: 'Not yet heard from the printer',
+    other: 'Not the printer’s state right now',
+    line: (reason: string, time: string | null) =>
+      time
+        ? `${reason} – the slots as of ${time}. Assigning waits until they are current.`
+        : `${reason}. Assigning waits until the slots are current.`,
+    marker: (time: string | null) => (time ? `as of ${time}` : 'not current'),
+  },
+};
+
+/** The printer's smart plug (AP-44), in the printer view. */
+const plug = {
+  title: 'Smart plug',
+  state: {
+    on: 'on',
+    off: 'off',
+    unknown: 'unknown',
+    offline: 'offline',
+    switchingOn: 'switching on',
+    switchingOff: 'switching off',
+  },
+  offline: {
+    broker: 'Plug offline: the bridge has no connection to the MQTT broker.',
+    bridge: 'Plug offline: the MQTT bridge that controls it is offline.',
+    plug: 'Plug offline: the MQTT bridge does not reach it.',
+  },
+  waiting: 'Waiting for the first report of the plug.',
+  power: 'Power',
+  today: 'Today',
+  voltage: 'Voltage',
+  current: 'Current',
+  frequency: 'Frequency',
+  watts: (value: string) => `${value}\u00a0W`,
+  volts: (value: string) => `${value}\u00a0V`,
+  amperes: (value: string) => `${value}\u00a0A`,
+  hertz: (value: string) => `${value}\u00a0Hz`,
+  kwh: (value: string) => `${value}\u00a0kWh`,
+  asOf: (time: string) => `As of ${time} – no current values from the plug.`,
+  energyStale: 'not current',
+  autoOff: (time: string) => `Switches off by itself at ${time}`,
+  simulated: 'simulated',
+  holdHint: 'hold for 2 s',
+  emergencyHint: 'hold for 10 s – emergency stop',
+  switchOn: 'Switch on',
+  switchOff: 'Switch off',
+  switchingOn: 'Switching on …',
+  switchingOff: 'Switching off …',
+  pending: 'The plug has not reported the last switch yet.',
+  offWarning: {
+    off_job_active: 'A job of the queue is being sent, started or printed.',
+    off_printing: 'The printer is printing: switching off ends the print.',
+    off_hot: 'The nozzle or the bed is still hot.',
+    off_power_high: 'The printer draws a lot of power – it may be heating or printing.',
+    off_unverified: 'The printer is out of sight and the plug’s power is not known.',
+  },
+  offWarningOther: 'The bridge has a note on switching off.',
+  needsEmergency: 'The printer is printing: hold for 10 s to switch off as an emergency stop.',
+  unavailable: {
+    not_configured: 'The bridge has no plug set up.',
+    broker_unreachable: 'The bridge has no connection to the MQTT broker.',
+    unavailable: 'The plug or the MQTT bridge that controls it is offline.',
+  },
+  unavailableOther: 'The plug cannot be switched now.',
+  switchedOn: 'The plug is on. The printer starts.',
+  switchedOff: 'The plug is off.',
+  switchPublished: 'Switch sent. The plug has not reported it yet.',
+  printerOff: 'The printer is off: its plug is switched off. These are the last values the bridge knows.',
+  printerOffShort: 'Printer: off',
+  lastKnown: (facts: string, time: string | null) =>
+    facts ? `Last seen: ${facts}${time ? `, ${time}` : ''}` : `Last seen${time ? ` at ${time}` : ''}`,
+  printerOffTitle: 'Printer off',
+  printerOffHint: 'Switch it on with its plug. It starts in about a minute.',
+  /** The switch of a job (AP-44, owner 2026-12-19): the bridge switches the plug off after it completes. */
+  powerOffAfter: 'Power off after the print',
+  powerOffAfterHint: 'Switches off once the nozzle has cooled down.',
+  powerOffAfterSkipped: 'Skipped while another job is released to follow.',
+  /** In the status block for a print that did not come from the queue. */
+  powerOffAfterQueueOnly: 'Only for jobs from the queue.',
+};
+
+/** Pause, resume, stop, speed level and chamber light in the printer view (`app-printer-controls`). */
+const printerControls = {
+  label: 'Printer controls',
+  pause: 'Pause',
+  pausing: 'Pausing …',
+  resume: 'Resume',
+  resuming: 'Resuming …',
+  stop: 'Stop',
+  stopping: 'Stopping …',
+  speedLabel: 'Speed',
+  speed: { silent: 'Silent', standard: 'Standard', sport: 'Sport', ludicrous: 'Ludicrous' },
+  light: 'Chamber light',
+  lightOn: 'Chamber light on – switch off',
+  lightOff: 'Chamber light off – switch on',
+  lightUnknown: 'Chamber light unknown – switch on',
+  blocked: {
+    bridge: 'Controls off: the bridge does not answer.',
+    printer: 'Controls off: the bridge does not see the printer right now.',
+  },
+  stopTitle: 'Stop the print?',
+  stopText: (name: string) =>
+    `“${name}” stops at once and cannot be resumed; a job of the queue ends as cancelled. The plate stays occupied until someone clears it.`,
+  stopSubmit: 'Stop print',
+  toasts: {
+    paused: 'Print paused.',
+    resumed: 'Print resumed.',
+    stopped: 'Print stopped.',
+    speed: (level: string) => `Speed: ${level}.`,
+    lightOn: 'Chamber light on.',
+    lightOff: 'Chamber light off.',
+  },
 };
 
 const maintenance = {
@@ -1112,11 +1376,90 @@ const detail = {
   deleted: (title: string) => `“${title}” deleted.`,
 };
 
+// The live progress of a job on its page (lib/requestProgress.ts), for its owner and for admins.
+const requestProgress = {
+  title: 'Print',
+  state: {
+    preparing: 'preparing',
+    printing: 'printing',
+    paused: 'paused',
+    stale: 'no signal',
+    finished: 'finished',
+    failed: 'failed',
+    cancelled: 'cancelled',
+  },
+  progress: 'Progress',
+  percent: (value: string) => `${value}%`,
+  remaining: 'Remaining',
+  finishAt: 'Done at',
+  layer: 'Layer',
+  approx: (time: string) => `approx. ${time}`,
+  layers: (current: string, total: string | null) => (total === null ? current : `${current} / ${total}`),
+  plate: (n: string) => `Plate ${n}`,
+  platesDone: (n: number) => `${n} finished`,
+  asOf: (time: string) => `as of ${time}`,
+  unknown: 'unknown',
+  dash: '–',
+  hint: {
+    preparing: 'The printer is getting ready.',
+    paused: 'Paused at the printer. No end time until it goes on.',
+    stale: (time: string) => `No current values from the printer. Last report ${time}.`,
+    finished: 'This plate is finished. The next one has not started.',
+    failed: 'This print failed. The history says what happens next.',
+    cancelled: 'This print was cancelled. The history says what happens next.',
+  },
+};
+
+// What the printer reported for a job, on its page (admins): prints, booked filament, the reports themselves.
+const machineRecords = {
+  title: 'On the printer',
+  empty: 'The printer has reported nothing for this job.',
+  jobs: 'Prints',
+  jobState: { printing: 'printing', completed: 'finished', failed: 'failed', cancelled: 'cancelled' },
+  neverStarted: 'never started',
+  outcome: { good: 'came out well', bad: 'called failed at the plate' },
+  plate: (n: string) => `Plate ${n}`,
+  noPlate: 'Print',
+  printTime: (time: string) => `${time} print time`,
+  energy: (energy: string) => `energy\u00a0${energy}`,
+  energyTotal: (energy: string) => `Energy in total ${energy}`,
+  usage: 'Filament booked',
+  usageNone: 'No filament booked.',
+  usageStatus: {
+    booked: 'deducted',
+    unassigned: 'no spool, not deducted',
+    spool_missing: 'spool gone, not deducted',
+  },
+  unknownSpool: 'No spool',
+  grams: (value: string) => `${value} g`,
+  total: (grams: string, cost: string | null) => `Total ${grams} g${cost ? ` · ${cost}` : ''}`,
+  reports: (n: number) => `Reports from the printer (${n})`,
+  reportType: {
+    job_started: 'Print started',
+    job_completed: 'Print finished',
+    job_failed: 'Print failed',
+    job_cancelled: 'Print cancelled',
+    job_outcome: 'Outcome at the plate',
+    job_removed: 'Taken out of the printer queue',
+  },
+  change: (before: string, after: string) => `${before} → ${after}`,
+  noChange: 'no change',
+  ignored: {
+    superseded: 'ignored: status set by hand since',
+    request_closed: 'ignored: job is closed',
+    request_not_3d: 'ignored: not a 3D job',
+    request_not_found: 'ignored',
+  },
+  ignoredOther: 'ignored',
+  openJobs: (n: number) => `${n} more queued`,
+  loading: 'Loading reports',
+  loadFailed: 'Reports not loaded.',
+};
+
 const adminJob = {
   title: 'Management',
   status: 'Status',
-  statusToast: (status: string, deducted: boolean) =>
-    `Status: ${status}${deducted ? ' – filament deducted' : ''}`,
+  statusToast: (status: string) => `Status: ${status}`,
   usageSaved: 'Usage saved.',
   reject: 'Reject job',
   recordUsage: 'Record usage',
@@ -1136,10 +1479,10 @@ const adminJob = {
   estimatedHint: (grams: number) =>
     `Estimated from the model: approx. ${grams} g. More accurate: the figure from the slicer.`,
   slicerHint: 'Figure from the slicer. Leave empty if you do not want to record it.',
-  alreadyDeducted: 'The usage has already been deducted from the inventory.',
-  deduct: 'Deduct from inventory',
-  deductSpool: (spool: string, grams: number) => ` (${spool}, ${grams} g left)`,
-  deductPickFirst: ' – choose a spool first',
+  bookedByBridge: (grams: number) =>
+    `The printer bridge booked ${formatNumber(grams, 'en')} g from its spool for this print. To correct the spool, weigh it in the inventory.`,
+  stockHint:
+    'This does not change the stock: the printer bridge deducts what a print used. To correct a spool, weigh it in the inventory.',
   rejectReason: (name: string | null) => `Reason for ${name}`,
   messageTo: (name: string | null) => `Message to ${name} (optional)`,
   rejectPlaceholder: 'e.g. too big for the printer – can you upload it in parts?',
@@ -1218,6 +1561,8 @@ const item = {
   noLocation: 'No location',
   lowBadge: 'Running low',
   properties: 'Properties',
+  /** The badge of a spool in an AMS slot (from the bridge); the slot as the printer view names it. */
+  slotBadge: (slot: string) => `In the printer: ${slot}`,
 };
 
 const fill = {
@@ -1405,9 +1750,11 @@ const itemForm = {
   rangeToLabel: (label: string) => `${label}, to (optional)`,
   spoolIds: 'Spool identification',
   spoolIdsHint:
-    'Tags are scanned and written at the touch panel by the printer. Here you can see and correct the values.',
-  nfcUidHint: 'Hex, e.g. 04A1B2C3D4E5F6. Spaces, colons and dashes are removed.',
-  trayUuidHint: 'Original Bambu spools only: the spool ID the AMS reports (32 hex digits).',
+    'Tags are scanned and linked at the touch panel by the printer: scan an unknown tag there and pick this spool.',
+  notLinked: 'Not linked',
+  nfcUidHint: 'Linked at the touch panel. To change it, remove it on the spool’s page first.',
+  trayUuidHint:
+    'Original Bambu spools only: the spool ID the AMS reports. To change it, remove it on the spool’s page first.',
   filamentIdHint: (id: string | null) =>
     id
       ? `Empty: ${id}, from the material. Change it only if the printer should use another profile.`
@@ -1443,6 +1790,11 @@ const categoryForm = {
   filamentInfo:
     'Filament is kept in g and weighed. Nominal weight, empty spool weight and gross weight are always ' +
     'included, so they are not in the list below.',
+  slicerPreset: 'OrcaSlicer filament preset',
+  slicerPresetHint:
+    'For spools of other makers: the name of your filament preset in OrcaSlicer, exactly as it appears there. ' +
+    'The bridge passes it on for each AMS slot, so that OrcaSlicer picks it. Bambu spools do not need it.',
+  slicerPresetPlaceholder: 'optional, e.g. Sunlu PLA+ @BBL P2S',
   defaultUnit: 'Default unit',
   defaultUnitHint: 'For new items of this category.',
   units: 'Units',
@@ -1515,8 +1867,28 @@ const labels = {
       name: 'A4 sheet 70 × 36 mm',
       description: '24 labels (3 × 8), e.g. Avery Zweckform 3475 or 3490',
     },
+    'a4-25x10': {
+      name: 'A4 sheet 25.4 × 10 mm',
+      description: "189 labels (7 × 27), e.g. Avery Zweckform L4731REV; QR for the app's scanner only",
+    },
     roll62: { name: 'Label printer 62 × 29 mm', description: 'One label per page, e.g. Brother DK-11209' },
     mini: { name: 'Mini 30 × 15 mm', description: 'Only QR code and number, one label per page' },
+  },
+  calibration: {
+    title: 'Sheet calibration',
+    hint: 'Measure on the sheet where the first label begins and enter the values here. Distances run from the start of one label to the start of the next. Applies on this device only.',
+    reset: 'Reset',
+    fields: {
+      marginTop: 'Top margin',
+      marginLeft: 'Left margin',
+      pitchX: 'Column pitch',
+      pitchY: 'Row pitch',
+      padding: 'Inner margin',
+      paddingLeft: 'Inner margin left',
+    },
+    range: (min: number, max: number) => `From ${formatNumber(min, 'en')} to ${formatNumber(max, 'en')} mm.`,
+    overflowRight: 'The last column runs off the right edge of the sheet.',
+    overflowBottom: 'The last row runs off the bottom of the sheet.',
   },
   edgeOffset: 'Printer margin',
   edgeOffsetHint:
@@ -1528,6 +1900,10 @@ const labels = {
   firstFree: 'First free slot',
   firstFreeHint: 'For partly used sheets: tap the slot to start with.',
   slot: (row: number, column: number) => `Row ${row}, column ${column}`,
+  firstFreeHintRowColumn: 'For partly used sheets: choose the row and column of the first free label.',
+  startRow: (rows: number) => `Row (1–${rows})`,
+  startColumn: (columns: number) => `Column (1–${columns})`,
+  startSlot: (n: number, total: number) => `Starts with label ${n} of ${total}.`,
   selection: 'Selection',
   nothingSelected: 'Nothing selected yet.',
   remove: (title: string) => `Remove ${title}`,
@@ -1542,7 +1918,6 @@ const labels = {
   printHint:
     'In the print dialog: margins “None”, scale 100% (not “Fit to page”). In a PDF viewer: “Actual size”.',
   morePages: (n: number) => `… and ${plural('en', n, 'more page', 'more pages')}.`,
-  locationNumber: (id: number) => `Location #${id}`,
   /** Short row labels on a filament label. */
   specs: { nozzle: 'Nozzle', bed: 'Bed', spool: 'Spool' },
   pickItems: 'Select items',
@@ -1567,12 +1942,10 @@ const scan = {
   hint: 'Hold the QR code of a label inside the frame.',
   foreign: 'Not a label from this app',
   continue: 'Keep scanning',
-  numberRequired: 'Please enter a number like 12.',
+  numberRequired: 'Enter a number like T042, F007 or O013.',
+  numberNotFound: (code: string) => `Nothing has the number ${code}.`,
   enterNumber: 'Enter number',
-  kind: 'Type',
-  item: 'Item',
-  location: 'Location',
-  numberPlaceholder: 'e.g. 12',
+  numberPlaceholder: 'e.g. T042',
   open: 'Open',
 };
 
@@ -1655,11 +2028,11 @@ const itemDetail = {
   costs: 'Costs',
   notes: 'Notes',
   duplicate: 'Duplicate',
-  meta: (id: number, category: string, created: string, updated: string) =>
-    `#${id} · ${category} · created ${created} · changed ${updated}`,
+  meta: (code: string, category: string, created: string, updated: string) =>
+    `${code} · ${category} · created ${created} · changed ${updated}`,
   deleteTitle: 'Delete item?',
-  deleteMessage: (name: string, id: number) =>
-    `“${name}” will be deleted permanently. Number #${id} is never reused, so printed labels will point nowhere.`,
+  deleteMessage: (name: string, code: string) =>
+    `“${name}” will be deleted permanently. Number ${code} is never reused, so printed labels will point nowhere.`,
   spoolPrice: 'Spool price',
   priceFor: (price: string, grams: string) => `${price} for ${grams} g`,
   perKg: 'Price per kg',
@@ -1668,9 +2041,23 @@ const itemDetail = {
   stockValue: 'Value of the stock',
   spoolIds: 'Spool identification',
   fromMaterial: 'from the material',
+  notInPrinter: 'Not in the printer',
   copy: (label: string) => `Copy ${label}`,
   copied: 'Copied.',
   copyFailed: 'Copying did not work – please select it by hand.',
+  removeNfcTag: 'Remove NFC tag',
+  removeNfcTagTitle: 'Remove NFC tag?',
+  removeNfcTagMessage: (uid: string) =>
+    `Tag ${uid} will be detached from this spool. Then you can link it to another spool at the touch panel.`,
+  nfcTagRemoved: 'NFC tag removed.',
+  removeTrayUuid: 'Remove Bambu ID',
+  removeTrayUuidTitle: 'Remove Bambu ID?',
+  removeTrayUuidMessage: (id: string) =>
+    `Bambu spool ID ${id} will be detached from this spool. Then you can link the spool anew.`,
+  trayUuidRemoved: 'Bambu ID removed.',
+  remove: 'Remove',
+  spoolIdChanged:
+    'This value changed in the meantime (linked at the touch panel?). Nothing was removed; the page shows what is stored now.',
 };
 
 const weigh = {
@@ -1752,6 +2139,65 @@ const transfer = {
 
 // --- End of the sections ---
 
+/** The filament bookings of the printer bridge: the usage of a spool, and the bookings without a spool. */
+const usage = {
+  title: 'Used by prints',
+  loading: 'Loading the usage …',
+  loadFailed: 'The usage could not be loaded.',
+  summary: (grams: string, count: number) => `${grams} g in ${plural('en', count, 'print', 'prints')}`,
+  note: 'What the printer bridge booked. Weighing the spool and changes by hand change the weight too; they are not listed here.',
+  empty: 'No print has booked filament from this spool yet.',
+  more: (shown: string, total: string) => `The latest ${shown} of ${total}.`,
+  noRequest: 'Print without a request',
+  job: (id: string) => `Job #${id}`,
+  file: (name: string, plate: number | null) =>
+    plate !== null && plate > 1 ? `${name}, plate ${plate}` : name,
+  deletedRequest: (id: string) => `Request #${id} (deleted)`,
+  cause: {
+    completed: null,
+    failed: (percent: string | null) => (percent ? `failed at ${percent} %` : 'failed'),
+    cancelled: (percent: string | null) => (percent ? `cancelled at ${percent} %` : 'cancelled'),
+  },
+  weights: (before: string, after: string) => `${before} → ${after} g`,
+  shortfall: (before: string) => `only ${before} g were left`,
+  assignedBy: (name: string | null) =>
+    name ? `assigned afterwards by ${name}` : 'assigned afterwards by an account that is gone',
+  // The bookings without a spool
+  notice: (count: number) => `${plural('en', count, 'booking', 'bookings')} without a spool`,
+  openTitle: 'Filament without a spool',
+  openIntro:
+    'These prints used filament that came off no spool: the slot had none assigned, or the spool no longer exists. Assign each to the spool it came from – it is deducted then, once.',
+  openEmptyTitle: 'Every booking has its spool',
+  openEmptyText: 'Nothing to assign.',
+  status: {
+    unassigned: 'The slot had no spool',
+    spool_missing: (id: string) => `Spool #${id} no longer exists`,
+  },
+  slot: (slot: string) => `from ${slot}`,
+  filament: (index: string) => `filament ${index} of the file`,
+  assign: 'Assign to a spool',
+  pickTitle: (grams: string) => `Which spool gave ${grams} g?`,
+  pickSearch: 'Search spools',
+  pickPlaceholder: 'Name, material, colour',
+  pickNone: 'No spool matches the search.',
+  pickNoSpools: 'There are no spools in the inventory.',
+  sameMaterial: 'same material',
+  left: (grams: string) => `${grams} g left`,
+  confirm: (grams: string, name: string) => `Take ${grams} g off “${name}”`,
+  confirmAction: 'Deduct',
+  back: 'Back',
+  assigned: (grams: string, name: string) => `${grams} g taken off “${name}”.`,
+  assignedShort: (before: string, name: string) => `“${name}” had only ${before} g left: it is at 0 g now.`,
+  /** The spool was weighed after the print: the weighing holds its grams already. */
+  weighedAfter: (name: string, weighed: string, printed: string, grams: string) =>
+    `“${name}” was weighed on ${weighed}, after this print (${printed}). That weighing already counts what the print took – deducting the ${grams} g now would count them twice.`,
+  checkingSpool: 'Checking when the spool was last weighed …',
+  recordOnly: 'Assign without deducting',
+  deductAnyway: 'Deduct anyway',
+  recorded: (name: string) => `Assigned to “${name}” without deducting.`,
+  notDeducted: 'assigned without deducting: the spool was weighed after the print',
+};
+
 export const en = {
   common,
   nav,
@@ -1767,8 +2213,12 @@ export const en = {
   tokens,
   bridge,
   printer,
+  printerCamera,
   bridgeQueue,
+  bridgeUpload,
   slots,
+  plug,
+  printerControls,
   maintenance,
   users,
   queue,
@@ -1778,6 +2228,8 @@ export const en = {
   materials,
   filament,
   detail,
+  requestProgress,
+  machineRecords,
   adminJob,
   form,
   // Inventory
@@ -1803,6 +2255,7 @@ export const en = {
   itemDetail,
   weigh,
   transfer,
+  usage,
 };
 
 export type UiMessages = typeof en;

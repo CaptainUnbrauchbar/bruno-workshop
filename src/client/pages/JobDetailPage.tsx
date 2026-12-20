@@ -2,18 +2,21 @@
 // /admin/job/:id).
 
 import { Archive, ExternalLink, FileQuestion, Link2, User, X } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { CLOSED_STATUSES, canDeleteJob, canEditJob, filePurgeDate } from '../../shared/jobs';
 import type { Job } from '../../shared/schemas';
 import { ApiError } from '../api/client';
 import { useAllJobs, useCurrentUser, useDeleteJob, useJob, useMyJobs } from '../api/queries';
+import { useRequestProgress } from '../api/requestQueries';
 import { ActivityThread } from '../components/ActivityThread';
 import { AdminJobPanel } from '../components/AdminJobPanel';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { EmptyState } from '../components/EmptyState';
 import { Swatch } from '../components/FilamentSelector';
 import { FileList } from '../components/FileList';
+import { MachineRecords } from '../components/MachineRecords';
+import { RequestProgressCard } from '../components/RequestProgressCard';
 import { ApiLabel, DueLabel, PrinterLabel, StatusLight, TicketStub } from '../components/JobBadges';
 import { BackButton } from '../components/PageHeader';
 import { ErrorState } from '../components/QueryState';
@@ -89,9 +92,41 @@ export function JobDetailPage() {
   const id = Number(params.id);
   const user = useCurrentUser();
   const isAdmin = user?.role === 'admin';
-  const { data: job, isPending, isError, error, refetch } = useJob(id);
+  const {
+    data: job,
+    isPending,
+    isError,
+    error,
+    refetch,
+    isFetching,
+    isPlaceholderData,
+    dataUpdatedAt,
+  } = useJob(id);
   const { data: mine } = useMyJobs();
   const { data: all } = useAllJobs(isAdmin);
+  // The live progress of its print; the hook also loads the request again when something of it changed
+  // (api/requestQueries.ts).
+  const progress = useRequestProgress(job);
+  // The lists are refreshed every 30 s: when they show another status than this page, the request moved (the
+  // printer started it, the admin set it) – load it again.
+  const listedStatus = (all ?? mine)?.jobs.find((j) => j.id === id)?.status;
+  const shownStatus = job?.status;
+  useEffect(() => {
+    if (listedStatus !== undefined && shownStatus !== undefined && listedStatus !== shownStatus) {
+      void refetch();
+    }
+    // Deliberately only on a change of either status: a list that is older than the page must not loop.
+  }, [listedStatus, shownStatus]);
+  // A request taken from a list or returned by a change comes without what the printer reported: load it, once
+  // for that state of the data (a call that fails is not repeated here).
+  const withoutMachine = job !== undefined && job.printer === '3d' && job.machine === undefined;
+  const askedFor = useRef(0);
+  useEffect(() => {
+    if (withoutMachine && !isPlaceholderData && !isFetching && askedFor.current !== dataUpdatedAt) {
+      askedFor.current = dataUpdatedAt;
+      void refetch();
+    }
+  }, [withoutMachine, isPlaceholderData, isFetching, dataUpdatedAt]);
   const location = useLocation();
   const navigate = useNavigate();
   const remove = useDeleteJob();
@@ -155,7 +190,14 @@ export function JobDetailPage() {
 
       <div className="space-y-5 px-4 pt-2 lg:px-6">
         <div className={cn('ticket', job.status === 'done' && 'border-ok/60')}>
-          <TicketStub job={job} queues={queues} className="w-24 [&_.place]:text-[42px]" />
+          <TicketStub
+            job={job}
+            queues={queues}
+            percent={
+              progress?.phase === 'printing' || progress?.phase === 'paused' ? progress.percent : undefined
+            }
+            className="w-24 [&_.place]:text-[42px]"
+          />
           <div className="flex min-w-0 flex-1 flex-col gap-2 p-4">
             <StatusLight status={job.status} />
             <h1 className="text-[1.375rem] leading-tight font-semibold break-words hyphens-auto">
@@ -175,6 +217,8 @@ export function JobDetailPage() {
             <p className="text-[15px] font-medium">{positionSentence(job, queues, t, isOwner)}</p>
           </div>
         </div>
+
+        {progress && <RequestProgressCard view={progress} reserve={job.status === 'printing'} />}
 
         {isAdmin && (
           <AdminJobPanel
@@ -236,6 +280,8 @@ export function JobDetailPage() {
             </p>
           )}
         </Section>
+
+        {isAdmin && job.printer === '3d' && <MachineRecords jobId={job.id} machine={job.machine} />}
 
         <ActivityThread job={job} user={user} />
 

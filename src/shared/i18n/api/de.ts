@@ -3,7 +3,12 @@
 import { formatBytes } from '../../format';
 import { MAX_CATEGORY_FIELDS, MAX_SUMMARY_KEYS } from '../../inventory/categories';
 import { IMAGE_MAX_BYTES } from '../../inventory/images';
-import { CATEGORY_NAME_MAX_LENGTH, MAX_ATTRIBUTES, NAME_MAX_LENGTH } from '../../inventory/limits';
+import {
+  CATEGORY_NAME_MAX_LENGTH,
+  MAX_ATTRIBUTES,
+  NAME_MAX_LENGTH,
+  SLICER_PRESET_MAX_LENGTH,
+} from '../../inventory/limits';
 import { RANGE_MAX_VALUE } from '../../inventory/range';
 import {
   ADMIN_PIN_MIN,
@@ -62,10 +67,12 @@ export const de = {
     token_name_empty: 'Bitte einen Namen eingeben',
     token_name_too_long: 'Name ist zu lang (max. 60 Zeichen)',
     language_invalid: 'Unbekannte Sprache',
+    push_preferences_empty: 'Nenn mindestens einen Schalter, der sich ändern soll',
   },
 
   errors: {
     invalidInput: (summary: string) => `Ungültige Eingabe – ${summary}`,
+    moreIssues: (count: number) => (count === 1 ? 'und 1 weiterer Fehler' : `und ${count} weitere Fehler`),
     unknownPath: (method: string, path: string) => `Unbekannter API-Pfad: ${method} ${path}`,
     invalidJson: 'Der Request-Body ist kein gültiges JSON.',
     unsupportedContentType: 'Nicht unterstützter Content-Type. Erwartet wird application/json.',
@@ -103,8 +110,6 @@ export const de = {
     tooManyQueued: `Du hast schon ${MAX_QUEUED_PER_USER} wartende Aufträge. Warte, bis einige gedruckt sind, oder ziehe welche zurück.`,
     moveQueuedOnly: 'Nur wartende Aufträge lassen sich verschieben.',
     filamentOnly3d: 'Filamentverbrauch gibt es nur bei 3D-Aufträgen.',
-    filamentAlreadyDeducted:
-      'Der Verbrauch wurde schon vom Inventar abgezogen. Korrigiere bei Bedarf die Spule im Inventar.',
     eventNotFound: (id: number) => `Eintrag #${id} wurde nicht gefunden.`,
     commentNotFound: (id: number) => `Nachricht #${id} wurde nicht gefunden.`,
     ownCommentsOnly: 'Nur eigene Nachrichten lassen sich löschen.',
@@ -131,12 +136,23 @@ export const de = {
     cannotDeleteSelf: 'Du kannst dich nicht selbst löschen.',
     tooManyTokens: (max: number) => `Höchstens ${max} Tokens. Lösch erst ein altes.`,
     tokenNotFound: (id: number) => `Token #${id} wurde nicht gefunden.`,
+    bridgeTokenAdminOnly: 'Nur Admins können ein Token für die Drucker-Bridge anlegen.',
+    bridgeTokenScope:
+      'Das ist ein Token der Drucker-Bridge. Es erreicht /api/bridge/ und vom Inventar nur die Filamentspulen: ' +
+      'lesen, eine anlegen, die Tag-Felder einer Spule schreiben.',
+    bridgeSpoolCategory: (name: string) =>
+      `„${name}“ ist keine Filament-Kategorie des Inventars. Die Drucker-Bridge legt Spulen nur in einer ` +
+      'vorhandenen Filament-Kategorie an.',
+    bridgeOnly:
+      'Dieser Pfad ist für die Drucker-Bridge. Ruf ihn mit einem Bridge-Token oder dem API-Token eines Admins auf.',
+    bridgeIdMissing:
+      'Jedes Ereignis und jede Buchung braucht eine ID (eine UUID): `id` oder, bei nur einem Eintrag, den Header Idempotency-Key.',
+    bridgeBodyTooLarge: (maxBytes: number) =>
+      `Der Body ist größer als ${formatBytes(maxBytes, 'de')}. Schick weniger Ereignisse oder Buchungen pro Aufruf.`,
+    pushEventAdminOnly: (events: string) => `Diese Benachrichtigungen gibt es nur für Admins: ${events}.`,
 
     photoNotFound: 'Foto wurde nicht gefunden.',
     inventoryUnavailable: 'Inventar nicht verfügbar.',
-    chooseSpool: 'Zum Abziehen bitte eine Spule wählen.',
-    spoolGone: 'Die Spule gibt es im Inventar nicht (mehr).',
-    notDeducted: 'Der Verbrauch wurde nicht abgezogen.',
   },
 
   inventory: {
@@ -150,6 +166,7 @@ export const de = {
     categoryExists: (name) => `Die Kategorie „${name}“ gibt es schon.`,
     categoryBuiltinRename: (name) => `„${name}“ ist eine Standardkategorie und kann nicht umbenannt werden.`,
     categoryBuiltinDelete: (name) => `„${name}“ ist eine Standardkategorie und kann nicht gelöscht werden.`,
+    slicerPresetFilamentOnly: 'Nur Filament-Kategorien haben ein OrcaSlicer-Filamentprofil.',
     categoryIssue: (issue) => {
       switch (issue.code) {
         case 'duplicate_field':
@@ -174,6 +191,8 @@ export const de = {
     },
 
     itemNotFound: (id) => `Teil #${id} wurde nicht gefunden.`,
+    itemChangedMeanwhile:
+      'Das Teil wurde im selben Moment geändert (gewogen, gebucht oder anderswo gespeichert). Lade es neu und wiederhole es.',
     locationMissing: (id) => `Lagerort #${id} existiert nicht.`,
     unknownLocation: 'Unbekannter Lagerort',
     rangeInvalid: (label) =>
@@ -204,12 +223,20 @@ export const de = {
       `${key === 'nfc_uid' ? `Der NFC-Tag ${value}` : `Die Bambu-Spulen-ID ${value}`} gehört schon zu ` +
       `„${name}“ (#${id}).`,
     spoolIdTakenShort: (name, id) => `Gehört schon zu „${name}“ (#${id})`,
+    spoolChanged: (key) =>
+      `„${key}“ dieser Spule ist nicht mehr, was du gelesen hast: Jemand hat es zwischenzeitlich geändert. Es wurde nichts geschrieben.`,
+    spoolChangedShort: 'Zwischenzeitlich geändert',
     spoolIdTwiceInFile: (key, value, first, second) =>
       `${key === 'nfc_uid' ? `Der NFC-Tag ${value}` : `Die Bambu-Spulen-ID ${value}`} gehört in der Datei zu ` +
       `Teil #${first} und zu Teil #${second}; erlaubt ist nur ein Teil.`,
     lookupNeedsOne: 'Gib genau einen der Parameter nfc_uid und bambu_tray_uuid an.',
     spoolNotFound: (key, value) =>
       `${key === 'nfc_uid' ? `Kein Teil hat den NFC-Tag ${value}` : `Kein Teil hat die Bambu-Spulen-ID ${value}`}.`,
+
+    notASpool: (id) => `Teil #${id} ist keine Filamentspule.`,
+    bookingNotFound: 'Diese Buchung gibt es nicht.',
+    bookingHasSpool:
+      'Diese Buchung hat ihre Spule schon: Sie wurde abgezogen und wird nicht noch einmal abgezogen.',
 
     locationNotFound: (id) => `Lagerort #${id} wurde nicht gefunden.`,
     parentMissing: (id) => `Übergeordneter Ort #${id} existiert nicht.`,
@@ -248,12 +275,34 @@ export const de = {
       category_name_too_long: `Name ist zu lang (max. ${CATEGORY_NAME_MAX_LENGTH} Zeichen)`,
       too_many_fields: `Höchstens ${MAX_CATEGORY_FIELDS} Felder pro Kategorie`,
       too_many_summary: `Höchstens ${MAX_SUMMARY_KEYS} Felder auf der Karte`,
+      slicer_preset_too_long: `Der Profilname ist zu lang (max. ${SLICER_PRESET_MAX_LENGTH} Zeichen)`,
+      slicer_preset_line: 'Der Profilname muss eine Zeile Text sein',
+      slicer_preset_filament_only: 'Nur Filament-Kategorien haben ein OrcaSlicer-Filamentprofil',
       import_shape:
         'Erwartet wird ein Inventar-Export mit `locations`, `categories` und `items` (oben oder unter `inventory`)',
       filament_unit: 'Filament hat immer die Einheit g',
       filament_not_estimated: 'Nur Bauteile können einen geschätzten Bestand haben, Filament wird gewogen',
       filament_category: 'Filament-Kategorien haben die Einheit g und werden nie geschätzt',
       image_key_invalid: 'Kein Foto des Inventars (erwartet wird items/{id}/{uuid}.webp oder .jpg)',
+      timestamp_invalid: 'Keine gültige Zeitangabe (erwartet wird ISO 8601, z. B. 2026-12-11T14:03:00Z)',
+    },
+  },
+
+  bridge: {
+    history: {
+      job_failed: 'Der Druck ist fehlgeschlagen.',
+      job_cancelled: 'Der Druck wurde abgebrochen.',
+      outcome_bad: 'Der Druck ist nicht gelungen.',
+      job_removed: 'Der Druck wurde aus der Druckerwarteschlange genommen.',
+      plate_missing: 'Noch nicht fertig: Ein fehlgeschlagener Teil muss noch einmal gedruckt werden.',
+      not_started: 'Ein Druck ist nicht gestartet, und am Drucker ist nichts weiter eingeplant.',
+      start_after_end: 'Der Start eines Drucks kam erst nach seinem Ende an: Es hat sich nichts geändert.',
+    },
+    late: (minutes) => {
+      const hours = Math.round(minutes / 60);
+      const duration =
+        hours < 48 ? plural(hours, 'Stunde', 'Stunden') : plural(Math.round(hours / 24), 'Tag', 'Tage');
+      return `Der Drucker hat das erst ${duration} später gemeldet, darum kam keine Benachrichtigung.`;
     },
   },
 
@@ -269,5 +318,21 @@ export const de = {
     comment: (name: string, title: string) => `${name} zu „${title}“`,
     testTitle: 'Benachrichtigungen funktionieren',
     testBody: 'So erfährst du, wenn sich bei deinen Druckaufträgen etwas tut.',
+    machine: {
+      finishedTitle: 'Druck fertig – Platte freiräumen',
+      finishedNothing: 'Vor dem nächsten Druck muss die Platte frei sein.',
+      pausedTitle: {
+        filament_runout: 'Druck pausiert: Das Filament ist leer',
+        filament_change: 'Druck pausiert für einen Filamentwechsel',
+        error: 'Druck pausiert wegen eines Fehlers',
+        unknown: 'Druck pausiert',
+      },
+      pausedWaiting: 'Der Drucker wartet auf dich.',
+      printError: (code: string) => `Fehler ${code}.`,
+      hmsTitle: 'Druckerfehler',
+      hmsNoText: 'Was er bedeutet, zeigt die Druckeransicht.',
+      request: (title: string) => `„${title}“`,
+      file: (name: string, plate: number) => (plate > 1 ? `${name}, Platte ${plate}` : name),
+    },
   },
 } satisfies ApiMessages;

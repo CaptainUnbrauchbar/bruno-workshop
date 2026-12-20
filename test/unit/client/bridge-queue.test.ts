@@ -42,7 +42,12 @@ import {
   type BridgeQueueOverview,
   type PrinterSnapshot,
 } from '../../../src/shared/bridge';
-import { BRIDGE_HOLD_REASONS, BRIDGE_WAIT_REASONS, PLATE_TYPES } from '../../../src/shared/printer';
+import {
+  BRIDGE_HOLD_REASONS,
+  BRIDGE_WAIT_REASONS,
+  PLATE_TYPE_NAMES,
+  PLATE_TYPES,
+} from '../../../src/shared/printer';
 import { DE, EN } from './messages';
 
 const SETTINGS = { url: 'https://bridge.example.net', token: 'test-token-'.padEnd(43, 'x') };
@@ -443,14 +448,16 @@ describe('filamentSlotDisplay', () => {
 });
 
 describe('plateTypeLabel & isPlateType', () => {
-  it('labels every canonical plate type in EN and DE', () => {
+  it('names every canonical plate type by its English original name, in German too', () => {
     for (const type of PLATE_TYPES) {
       expect(isPlateType(type)).toBe(true);
-      expect(plateTypeLabel(type, EN)).toBe(EN.bridgeQueue.plateTypes[type]);
-      expect(plateTypeLabel(type, DE)).toBe(DE.bridgeQueue.plateTypes[type]);
+      expect(plateTypeLabel(type, EN)).toBe(PLATE_TYPE_NAMES[type]);
+      expect(plateTypeLabel(type, DE)).toBe(PLATE_TYPE_NAMES[type]);
     }
-    expect(plateTypeLabel('textured_plate', EN)).toBe('Textured PEI Plate');
-    expect(plateTypeLabel('textured_plate', DE)).toBe('Strukturierte PEI-Platte');
+    expect(plateTypeLabel('textured_plate', DE)).toBe('Textured PEI Plate');
+    expect(plateTypeLabel('hot_plate', DE)).toBe('High Temp / Smooth PEI');
+    // "Not set" stays in the app's language.
+    expect(plateTypeLabel(null, DE)).toBe(DE.printer.plateTypeUnset);
   });
 
   it('falls back cleanly for null and unknown future types', () => {
@@ -858,7 +865,7 @@ describe('bridgeApi queue & plate routes (mocked fetch)', () => {
       return json(200, makeJob({ id: 3 }));
     }) as typeof globalThis.fetch;
 
-    await bridgeApi.releaseJob(SETTINGS, 3, { fetch });
+    await bridgeApi.releaseJob(SETTINGS, 3, undefined, { fetch });
     await bridgeApi.holdJob(SETTINGS, 3, { fetch });
     await bridgeApi.cancelJob(SETTINGS, 3, { fetch });
     await bridgeApi.requeueJob(SETTINGS, 3, { fetch });
@@ -883,7 +890,7 @@ describe('bridgeApi queue & plate routes (mocked fetch)', () => {
         error: { code: 'preflight_not_passed', message: 'Vorabprüfung nicht bestanden.' },
       })) as typeof globalThis.fetch;
     const conflict = await failure(
-      bridgeApi.releaseJob(SETTINGS, 1, { fetch: conflictFetch, language: 'de' }),
+      bridgeApi.releaseJob(SETTINGS, 1, undefined, { fetch: conflictFetch, language: 'de' }),
     );
     expect(conflict.kind).toBe('http');
     expect(conflict.status).toBe(409);

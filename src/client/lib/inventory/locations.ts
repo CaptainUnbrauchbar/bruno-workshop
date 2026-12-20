@@ -1,4 +1,4 @@
-// Derived views of the flat location list (tree, paths, subtrees) – without extra requests.
+// Derived views of the flat location list (tree, paths, subtrees, an item's place) – without extra requests.
 
 import type { Item, Location } from '../../../shared/inventory/schemas';
 
@@ -67,6 +67,42 @@ export function subtreeItemCounts(locations: Location[], items: Item[]): Map<num
     totals.set(location.id, sum);
   }
   return totals;
+}
+
+/** Where an item lies, for the item card and the detail: its lowest location and that location's note. */
+export interface ItemPlace {
+  /** The full path from the root ("Workshop › Shelf 2 › Box 4"): the detail, search and tooltips. */
+  path: string;
+  /** The lowest location's name ("Box 4"). */
+  name: string;
+  /** The lowest location's note, trimmed, line breaks kept (where the compartment's coordinate stands, `A1`). */
+  notes: string | null;
+  /** The note's first non-empty line, trimmed: the card has one line for the place. */
+  note: string | null;
+}
+
+/** Joins the names of a location path (`path` of a location, `location_path` of an item). */
+const PATH_SEPARATOR = ' › ';
+
+/**
+ * The place of an item; `null` without a location. A location missing from `byId` (people who may only read the
+ * inventory get no list of locations; or it has not arrived yet) leaves the last part of the item's path, without
+ * a note.
+ */
+export function itemPlace(
+  item: Pick<Item, 'location_id' | 'location_path'>,
+  byId: ReadonlyMap<number, Location>,
+): ItemPlace | null {
+  if (item.location_id === null) return null;
+  const location = byId.get(item.location_id);
+  if (location) {
+    const notes = location.notes?.replace(/\r\n?/g, '\n').trim() || null;
+    const note = notes?.split('\n')[0]?.trim() ?? null;
+    return { path: item.location_path ?? location.path, name: location.name, notes, note };
+  }
+  if (item.location_path === null) return null;
+  const name = item.location_path.split(PATH_SEPARATOR).at(-1) ?? item.location_path;
+  return { path: item.location_path, name, notes: null, note: null };
 }
 
 /** Targets for “Move”: all locations except `id` itself and its sublocations. */

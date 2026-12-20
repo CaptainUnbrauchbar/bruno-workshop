@@ -2,10 +2,13 @@
 // Own messages are keys (`msg('title_empty')`); the Worker translates them into the language of the request
 // (src/shared/i18n/api/). zod's built-in messages come in the default language (z.config in the Worker).
 import { z } from 'zod';
+import { BridgeRecordsSchema } from './bridgeRecords';
+import { API_TOKEN_KINDS } from './bridgeRules';
 import type { ValidationKey } from './i18n/api';
 import { LANGUAGES } from './i18n/core';
 import { InventoryExportSchema } from './inventory/schemas';
 import { PERMISSIONS, normalizePermissions } from './permissions';
+import { PUSH_EVENTS } from './pushEvents';
 import {
   ADMIN_PIN_MIN,
   COLOR_MODES,
@@ -34,6 +37,7 @@ export const ErrorCodeSchema = z.enum([
   'not_found',
   'validation_error',
   'conflict',
+  'precondition_failed',
   'unauthorized',
   'forbidden',
   'rate_limited',
@@ -53,6 +57,14 @@ export const ErrorResponseSchema = z
         .array(z.object({ path: z.string(), message: z.string() }))
         .optional()
         .meta({ description: 'Only with `validation_error`: the fields concerned' }),
+      current: z
+        .record(z.string(), z.string().nullable())
+        .optional()
+        .meta({
+          description:
+            'Only with `precondition_failed`: the stored value of each field of `if_current` that did not match, ' +
+            '`null` when the field is empty',
+        }),
     }),
   })
   .meta({ id: 'Error' });
@@ -421,7 +433,16 @@ export const FilamentUsageSchema = z
   .object({
     spool_id: IdSchema.nullable().meta({ description: 'Spool in the inventory (`items.id`)' }),
     grams: z.number().min(0, msg('grams_negative')).max(10_000, msg('grams_too_large')),
-    deduct: z.boolean().meta({ description: 'Take the usage off the inventory (needs `spool_id`)' }),
+    deduct: z
+      .boolean()
+      .optional()
+      .meta({
+        description:
+          'Deprecated and ignored: a person never deducts a print by hand – the printer bridge deducts what a print ' +
+          'used from its spool (a booking). Correct a spool by weighing it in the inventory. Old clients may still ' +
+          'send it.',
+        deprecated: true,
+      }),
   })
   .meta({ id: 'FilamentUsage' });
 export type FilamentUsage = z.infer<typeof FilamentUsageSchema>;
@@ -497,6 +518,14 @@ export const JobEventSchema = z
     status: JobStatusSchema.nullable().meta({ description: 'Only with `kind: status`: the new status' }),
     body: z.string().nullable().meta({ description: 'Text of the message (optional with status changes)' }),
     created_at: TimestampSchema,
+    bridge_event_id: z
+      .string()
+      .nullable()
+      .meta({
+        description:
+          'Set on a status change the printer reported (the id of the report of the printer bridge); `null` on ' +
+          'everything a person wrote. Such an entry has no author: `user_id` and `user_name` are `null`',
+      }),
   })
   .meta({ id: 'JobEvent' });
 export type JobEvent = z.infer<typeof JobEventSchema>;
@@ -582,14 +611,58 @@ export const PushTestResultSchema = z
   .meta({ id: 'PushTestResult' });
 export type PushTestResult = z.infer<typeof PushTestResultSchema>;
 
+export const PushEventSchema = z.enum(PUSH_EVENTS).meta({
+  id: 'PushEvent',
+  description:
+    'A kind of push. `request_printing`, `request_done`, `request_other` (back in the queue, picked up, ' +
+    'rejected): the status of your own requests. Admins only: `print_finished` (clear the plate), `print_paused` ' +
+    '(by the printer: filament ran out, a filament change, an error), `hms_error`',
+});
+
+export const PushPreferenceSchema = z
+  .object({
+    event: PushEventSchema,
+    enabled: z.boolean(),
+    default: z.boolean().meta({ description: 'What applies without a switch of your own' }),
+  })
+  .meta({ id: 'PushPreference' });
+export type PushPreference = z.infer<typeof PushPreferenceSchema>;
+
+export const PushPreferencesSchema = z
+  .object({
+    preferences: z
+      .array(PushPreferenceSchema)
+      .meta({ description: 'The switches you have, in the order of the app' }),
+  })
+  .meta({ id: 'PushPreferences' });
+export type PushPreferences = z.infer<typeof PushPreferencesSchema>;
+
+export const PushPreferencesPatchSchema = z
+  .partialRecord(PushEventSchema, z.boolean())
+  .refine((patch) => Object.keys(patch).length > 0, msg('push_preferences_empty'))
+  .meta({
+    id: 'PushPreferencesPatch',
+    description: 'Only the switches to change; an admin-only one is refused for everybody else',
+    example: { request_done: true, print_paused: false },
+  });
+export type PushPreferencesPatch = z.infer<typeof PushPreferencesPatchSchema>;
+
 // ---------------------------------------------------------------------------------------------------------
 // API tokens
 // ---------------------------------------------------------------------------------------------------------
+
+export const ApiTokenKindSchema = z.enum(API_TOKEN_KINDS).meta({
+  id: 'ApiTokenKind',
+  description:
+    '`personal`: acts with the rights of its person. `bridge` (admins only): the token of the printer bridge, ' +
+    'which reaches /api/bridge/* and the inventory calls the bridge makes, and nothing else',
+});
 
 export const ApiTokenSchema = z
   .object({
     id: IdSchema,
     name: z.string(),
+    kind: ApiTokenKindSchema,
     prefix: z.string().meta({ description: 'Start of the token, to recognise it', example: 'pq_3fA9x' }),
     created_at: TimestampSchema,
     last_used_at: TimestampSchema.nullable(),
@@ -602,6 +675,7 @@ export const ApiTokenListSchema = z.object({ tokens: z.array(ApiTokenSchema) }).
 export const ApiTokenCreateSchema = z
   .object({
     name: z.string().trim().min(1, msg('token_name_empty')).max(60, msg('token_name_too_long')),
+    kind: ApiTokenKindSchema.default('personal'),
   })
   .meta({ id: 'ApiTokenCreate', example: { name: 'Claude' } });
 
@@ -654,6 +728,7 @@ export const ExportSchema = z
     jobs: z.array(JobSchema),
     events: z.array(JobEventSchema),
     inventory: InventoryExportSchema,
+    bridge: BridgeRecordsSchema,
   })
   .meta({ id: 'Export', description: 'All data except PINs, sessions, tokens and the files themselves' });
 export type Export = z.infer<typeof ExportSchema>;

@@ -3,7 +3,9 @@
 // After every change both lists are loaded again (places in the queue shift).
 
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import type { ApiTokenKind } from '../../shared/bridgeRules';
 import type { Language } from '../../shared/i18n/core';
+import type { PushEvent } from '../../shared/pushEvents';
 import type {
   AdminJobPatch,
   AuthStatus,
@@ -14,6 +16,7 @@ import type {
   JobPatch,
   MoveDirection,
   PinChange,
+  PushPreference,
   UserCreateInput,
   UserPatch,
 } from '../../shared/schemas';
@@ -21,6 +24,7 @@ import { i18n } from '../i18n';
 import { forgetBridgeSettings } from '../lib/bridge';
 import { forgetAuthStatus, rememberAuthStatus, rememberedAuthStatus } from '../lib/offlineAdmin';
 import { forgetPushDevice } from '../lib/push';
+import { withSwitch, withSwitchFrom } from '../lib/pushSwitches';
 import { ApiError, api } from './client';
 
 declare module '@tanstack/react-query' {
@@ -33,6 +37,7 @@ declare module '@tanstack/react-query' {
 }
 
 export const queryKeys = {
+  // lib/bridgeSpoolHint.ts reads it under the same key (SPOOL_HINT_KEYS).
   auth: ['auth'] as const,
   jobs: ['jobs'] as const,
   myJobs: ['jobs', 'mine'] as const,
@@ -42,6 +47,7 @@ export const queryKeys = {
   users: ['users'] as const,
   filaments: ['filaments'] as const,
   tokens: ['tokens'] as const,
+  pushPreferences: ['push', 'preferences'] as const,
   storage: ['storage'] as const,
   backups: ['backups'] as const,
   /** Root of every key of the inventory section (api/inventory/queries.ts): none collides with the above. */
@@ -237,10 +243,10 @@ export function useAdminUpdateJob() {
     mutationFn: ({ id, patch }: { id: number; patch: AdminJobPatch }) => api.adminUpdateJob(id, patch),
     onSuccess: (job) => {
       afterJobChange(qc, job);
-      // Status change and message are in the history; deducted filament changes the spools.
+      // Status change and message are in the history.
       void qc.invalidateQueries({ queryKey: queryKeys.events(job.id) });
       void qc.invalidateQueries({ queryKey: queryKeys.filaments });
-      // A spool is an item of the inventory: its list (if an admin has it open) shows the new weight.
+      // The recorded usage (spool, grams, cost) is shown with the spool's own data.
       void qc.invalidateQueries({ queryKey: queryKeys.inventory });
     },
   });
@@ -328,6 +334,36 @@ export function useFilaments(enabled = true) {
 
 // --- API tokens -------------------------------------------------------------------------------------------
 
+// --- Notifications ----------------------------------------------------------------------------------------
+
+/** The person's switches per kind of push (they apply on all devices). */
+export function usePushPreferences() {
+  return useQuery({ queryKey: queryKeys.pushPreferences, queryFn: api.pushPreferences });
+}
+
+/**
+ * Sets one switch; the list shows it at once and goes back if the server refuses. Every answer and every refusal
+ * touches its own switch only, so two quick taps on different switches do not flicker (lib/pushSwitches.ts).
+ */
+export function useSetPushPreference() {
+  const qc = useQueryClient();
+  const key = queryKeys.pushPreferences;
+  return useMutation({
+    mutationFn: ({ event, enabled }: { event: PushEvent; enabled: boolean }) =>
+      api.setPushPreferences({ [event]: enabled }),
+    onMutate: async ({ event, enabled }) => {
+      await qc.cancelQueries({ queryKey: key });
+      const before = qc.getQueryData<PushPreference[]>(key);
+      qc.setQueryData<PushPreference[]>(key, (list) => withSwitch(list, event, enabled));
+      return { before };
+    },
+    onError: (_error, { event }, context) =>
+      qc.setQueryData<PushPreference[]>(key, (list) => withSwitchFrom(list, context?.before, event)),
+    onSuccess: (answer, { event }) =>
+      qc.setQueryData<PushPreference[]>(key, (list) => withSwitchFrom(list ?? answer, answer, event)),
+  });
+}
+
 export function useTokens() {
   return useQuery({ queryKey: queryKeys.tokens, queryFn: api.listTokens });
 }
@@ -336,7 +372,7 @@ export function useCreateToken() {
   const qc = useQueryClient();
   return useMutation({
     meta: { errorToast: false },
-    mutationFn: (name: string) => api.createToken(name),
+    mutationFn: ({ name, kind }: { name: string; kind: ApiTokenKind }) => api.createToken(name, kind),
     onSuccess: () => void qc.invalidateQueries({ queryKey: queryKeys.tokens }),
   });
 }

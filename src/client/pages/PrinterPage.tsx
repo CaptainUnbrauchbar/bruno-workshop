@@ -3,17 +3,28 @@
 // answering (each with what to check), the printer unreachable from the bridge (the last values stay, marked), values
 // of a simulation or a replay (marked), and the printer itself (with “Ignore issue” on a plate warning pause).
 
-import { KeyRound, LoaderCircle, PlugZap, RefreshCw, ServerOff, Settings } from 'lucide-react';
+import {
+  Gauge,
+  KeyRound,
+  ListOrdered,
+  LoaderCircle,
+  PlugZap,
+  RefreshCw,
+  ServerOff,
+  Settings,
+} from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import type { PrinterSnapshot } from '../../shared/bridge';
 import { BridgeError, describeBridgeError } from '../api/bridge';
 import {
+  useBridgePlug,
   useBridgePrinter,
   useBridgePrinterLive,
   useBridgeSettings,
   useBridgeSlots,
 } from '../api/bridgeQueries';
+import { useSpoolWeights } from '../api/inventory/queries';
 import { BridgeStatusLight } from '../components/BridgeStatusLight';
 import { EmptyState } from '../components/EmptyState';
 import { PageHeader } from '../components/PageHeader';
@@ -23,8 +34,9 @@ import { useT } from '../i18n';
 import { cn } from '../lib/cn';
 import { appName } from '../lib/appConfig';
 import { formatClock } from '../lib/format';
+import { printerPoweredOff } from '../lib/plug';
 import { statusFromPrinter } from '../lib/printer';
-import { traySignature } from '../lib/slots';
+import { traySignature, withInventoryWeights } from '../lib/slots';
 
 const SETTINGS_LINK = '/more#bridge';
 
@@ -44,16 +56,15 @@ function SourceNotice({ snapshot }: { snapshot: PrinterSnapshot }) {
   );
 }
 
-function Notice({ tone, children }: { tone: 'bad' | 'warn'; children: ReactNode }) {
+const NOTICE_TONE = {
+  bad: 'border-bad/40 bg-bad-soft',
+  warn: 'border-warn/40 bg-warn-soft',
+  quiet: 'border-line bg-sunk',
+} as const;
+
+function Notice({ tone, children }: { tone: keyof typeof NOTICE_TONE; children: ReactNode }) {
   return (
-    <div
-      role="status"
-      className={
-        tone === 'bad'
-          ? 'rounded-field border border-bad/40 bg-bad-soft px-4 py-3 text-sm text-ink'
-          : 'rounded-field border border-warn/40 bg-warn-soft px-4 py-3 text-sm text-ink'
-      }
-    >
+    <div role="status" className={cn('rounded-field border px-4 py-3 text-sm text-ink', NOTICE_TONE[tone])}>
       {children}
     </div>
   );
@@ -134,6 +145,11 @@ export function PrinterPage() {
   const snapshot = printer.data;
   const status = statusFromPrinter(settings !== null, snapshot, printer.error);
   const slots = useBridgeSlots(settings, revision, traySignature(snapshot));
+  // A slot's grams from the inventory, which a weighing changes at once; the bridge's copy may be minutes old.
+  const weights = useSpoolWeights(settings !== null);
+  const plug = useBridgePlug(settings, revision);
+  // The plug says it is off: the printer has no power – "off", not "unreachable".
+  const poweredOff = snapshot !== undefined && printerPoweredOff(plug.data, snapshot.connection.reachable);
 
   let body: ReactNode;
   if (!settings) {
@@ -153,20 +169,22 @@ export function PrinterPage() {
   } else if (snapshot) {
     const away = !snapshot.connection.reachable;
     const plateAttention = snapshot.plate.state !== 'clear';
+    const tabs = [
+      ['status', t.printer.tabs.status],
+      ['queue', t.printer.tabs.queue],
+    ] as const;
     body = (
       <div className="flex flex-col gap-4 lg:gap-6">
+        {/* A large segmented control (owner, 2026-12-19): the whole width on the phone, 30 rem on the desktop; 48 px
+            segments, 15 px text and an icon each from 640 px (the phone keeps the room for the plate's dot). */}
         <div
           role="tablist"
           aria-label={t.printer.title}
-          className="seg grid w-full max-w-sm grid-cols-2 gap-0.5 p-[3px]"
+          className="seg grid w-full grid-cols-2 gap-1 p-1 lg:max-w-[30rem]"
         >
-          {(
-            [
-              ['status', t.printer.tabs.status],
-              ['queue', t.printer.tabs.queue],
-            ] as const
-          ).map(([value, label]) => {
+          {tabs.map(([value, label]) => {
             const selected = tab === value;
+            const Icon = value === 'status' ? Gauge : ListOrdered;
             return (
               <button
                 key={value}
@@ -174,14 +192,14 @@ export function PrinterPage() {
                 role="tab"
                 id={`printer-tab-${value}`}
                 aria-selected={selected}
-                // Only the selected tab's panel is rendered.
                 aria-controls={selected ? `printer-panel-${value}` : undefined}
                 className={cn(
-                  'btn btn-sm min-h-11',
+                  'btn min-h-12 gap-2 px-2 text-sm sm:text-[15px]',
                   selected ? 'seg-item-active' : 'seg-item hover:bg-surface/60',
                 )}
                 onClick={() => selectTab(value)}
               >
+                <Icon className="hidden size-[18px] sm:block" aria-hidden />
                 <span>{label}</span>
                 {value === 'queue' && plateAttention && (
                   <span
@@ -202,6 +220,8 @@ export function PrinterPage() {
             </span>{' '}
             {t.printer.stale(formatClock(snapshot.generated_at))}
           </Notice>
+        ) : away && poweredOff ? (
+          <Notice tone="quiet">{t.plug.printerOff}</Notice>
         ) : (
           away && (
             <Notice tone="warn">
@@ -219,13 +239,19 @@ export function PrinterPage() {
               revision={revision}
               snapshot={snapshot}
               active={tab === 'queue'}
+              plugConfigured={plug.data?.configured === true}
             />
           ) : (
             <PrinterView
               snapshot={snapshot}
               settings={settings}
               revision={revision}
-              slotControl={{ slots: slots.data?.slots, error: slots.error }}
+              slotControl={{
+                slots: withInventoryWeights(slots.data?.slots, weights),
+                error: slots.error,
+                freshness: slots.data,
+              }}
+              plug={plug.data}
             />
           )}
         </div>

@@ -1,4 +1,4 @@
-# Print Queue
+# bruno workshop
 
 [![CI](https://github.com/CaptainUnbrauchbar/bruno-workshop/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/CaptainUnbrauchbar/bruno-workshop/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/CaptainUnbrauchbar/bruno-workshop?label=Release)](https://github.com/CaptainUnbrauchbar/bruno-workshop/releases)
@@ -102,8 +102,8 @@ The settings of your own instance are in [`app.config.ts`](app.config.ts) in the
 ```ts
 const config: AppConfig = {
   language: 'en', // default language: 'en' (English) or 'de' (German)
-  // appName: 'Print Queue', // browser tab, header, sign-in, install dialog
-  // shortName: 'Print', // name below the app icon on the home screen
+  // appName: 'bruno workshop', // browser tab, header, sign-in, install dialog
+  // shortName: 'bruno', // name below the app icon on the home screen
   // queueTitle: 'Queue', // heading of the queue (admin)
   // inventoryTitle: 'Inventory', // heading of the inventory list (admin)
   // adminName: 'Alex', // name of the admin in some texts (job form); left out: “the admin”
@@ -120,8 +120,9 @@ const config: AppConfig = {
   DD-MM-YYYY in both languages. Data stays as it was entered – names of items, categories and field labels; only
   the built-in category “Sonstiges” is shown as “Other” in English. The starter categories of a new database
   (Schrauben, Muttern …) are German and can be renamed.
-- **Names** – optional. Left out, they follow the language (“Print Queue” / “Druckwarteschlange”, “Print” /
-  “Drucken”, “Queue” / “Warteschlange”, “Inventory” / “Inventar”); set, they apply as they are in every language.
+- **Names** – optional. Left out, the app is “bruno workshop” with “bruno” under the icon in every language, and
+  the headings follow the language (“Queue” / “Warteschlange”, “Inventory” / “Inventar”); set, they apply as they
+  are in every language.
   `shortName` should have about 12 characters at most, otherwise the phone cuts it off. Title, name and
   description in the install dialog (manifest) and in `index.html` come from the default language.
 - **`adminName`** – optional name of the admin. Set, the job form says “No problem – Alex picks a suitable
@@ -168,7 +169,7 @@ the QR labels point to it ([docs/DEPLOY.md](docs/DEPLOY.md#the-address-in-the-qr
 | `npm run dev` | Vite + Worker locally (applies pending migrations first) |
 | `npm run db:reset` | Reset the local database, files and photos (stop the dev server first) |
 | `npm run typecheck` | TypeScript for shared code, client, worker and tests |
-| `npm run test` | Unit tests (Node) and API tests (workerd with a local D1/R2) |
+| `npm run test` | Unit tests (Node), component tests (happy-dom) and API tests (workerd with a local D1/R2) |
 | `npm run format` / `format:check` | Apply or check Prettier |
 | `npm run build` / `preview` | Production build; run it locally as in production (with the service worker) |
 | `npm run deploy` | Build + `wrangler deploy` (otherwise by tag `v*`, see [Releases](docs/DEPLOY.md#releases-automatically-by-tag)) |

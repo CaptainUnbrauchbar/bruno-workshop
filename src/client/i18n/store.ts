@@ -61,6 +61,9 @@ export function createI18n<M>({ defaultLanguage, load }: I18nOptions<M>): I18n<M
     for (const listener of listeners) listener();
   }
 
+  const currentMessages = () => messages;
+  const currentLanguage = () => language;
+
   function getT(): M {
     if (messages === undefined) throw new Error('i18n: init() was not called');
     return messages;
@@ -81,11 +84,12 @@ export function createI18n<M>({ defaultLanguage, load }: I18nOptions<M>): I18n<M
     },
     getLanguage: () => language,
     getT,
+    // The same snapshot for a server render too (`getServerSnapshot`): the unit tests render components to markup.
     useT() {
-      useSyncExternalStore(subscribe, () => messages);
+      useSyncExternalStore(subscribe, currentMessages, currentMessages);
       return getT();
     },
-    useLanguage: () => useSyncExternalStore(subscribe, () => language),
+    useLanguage: () => useSyncExternalStore(subscribe, currentLanguage, currentLanguage),
     use: apply,
   };
 }

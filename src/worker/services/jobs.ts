@@ -21,7 +21,7 @@ import {
   type QueueSummary,
   type SessionUser,
 } from '../../shared/schemas';
-import { conflict, forbidden, notFound, validationError } from '../lib/errors';
+import { forbidden, notFound, validationError } from '../lib/errors';
 import { nowIso, parseJson } from './common';
 import { insertEventStatement, markReadStatement } from './events';
 
@@ -449,12 +449,11 @@ export async function deleteJob(db: D1Database, actor: SessionUser, id: number):
 // Admin: Status, Nachricht, Filamentverbrauch, Reihenfolge
 // ---------------------------------------------------------------------------------------------------------
 
-/** Recorded consumption (cost and deduction have already been settled with the inventory by the caller). */
+/** Recorded consumption: spool, grams and cost. It never touches the stock (the bridge's bookings do). */
 export interface FilamentRecord {
   spoolId: number | null;
   grams: number;
   costEur: number | null;
-  deducted: boolean;
 }
 
 export interface AdminUpdate {
@@ -463,13 +462,9 @@ export interface AdminUpdate {
   filament?: FilamentRecord;
 }
 
-/** Has filament already been deducted from the inventory for this job? Then not again. */
-export function assertFilamentUsable(job: Job, usage: { deduct: boolean } | undefined): void {
-  if (!usage) return;
+/** Usage is recorded for 3D jobs only. */
+export function assertFilamentUsable(job: Job): void {
   if (job.printer !== '3d') throw validationError((m) => m.errors.filamentOnly3d);
-  if (usage.deduct && job.filament_deducted) {
-    throw conflict((m) => m.errors.filamentAlreadyDeducted);
-  }
 }
 
 /**
@@ -485,7 +480,7 @@ export async function adminUpdateJob(
   update: AdminUpdate,
 ): Promise<{ job: Job; statusChanged: boolean; eventId: number | null }> {
   const job = await getJob(db, actor.id, id);
-  assertFilamentUsable(job, update.filament ? { deduct: update.filament.deducted } : undefined);
+  if (update.filament) assertFilamentUsable(job);
   const now = nowIso();
   let { started_at: startedAt, finished_at: finishedAt, status_changed_at: statusChangedAt } = job;
   let slot: QueueSlot | null = null;
@@ -529,14 +524,15 @@ export async function adminUpdateJob(
   ];
   if (update.filament) {
     const f = update.filament;
+    // Only while the bridge has booked nothing for it: a booking that landed since the caller looked (the route
+    // checks `filament_deducted` first) keeps its grams and cost.
     statements.push(
       db
         .prepare(
-          `UPDATE jobs SET spool_id = coalesce(?, spool_id), filament_used_g = ?, filament_cost_eur = ?,
-                           filament_deducted = max(filament_deducted, ?)
-           WHERE id = ?`,
+          `UPDATE jobs SET spool_id = coalesce(?, spool_id), filament_used_g = ?, filament_cost_eur = ?
+           WHERE id = ? AND filament_deducted = 0`,
         )
-        .bind(f.spoolId, f.grams, f.costEur, f.deducted ? 1 : 0, id),
+        .bind(f.spoolId, f.grams, f.costEur, id),
     );
   }
   const comment = update.comment?.trim() || null;

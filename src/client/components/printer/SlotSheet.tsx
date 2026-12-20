@@ -15,6 +15,7 @@ import type {
 } from '../../../shared/bridge';
 import { describeBridgeError } from '../../api/bridge';
 import { useBridgeSlotActions, useBridgeSpools } from '../../api/bridgeQueries';
+import { useSpoolWeights } from '../../api/inventory/queries';
 import { useLanguage, useT } from '../../i18n';
 import type { BridgeSettings } from '../../lib/bridge';
 import { bridgeActionErrorMessage } from '../../lib/bridgeQueue';
@@ -25,6 +26,7 @@ import {
   findSlot,
   gramsText,
   isAlreadyLinked,
+  isSlotsAwaitedError,
   slotKey,
   reportedFacts,
   sourceText,
@@ -40,6 +42,7 @@ import {
   swatchColor,
   type SpoolChoice,
   type StepState,
+  withInventoryWeight,
 } from '../../lib/slots';
 import { toast } from '../../lib/toast';
 import { BottomSheet } from '../BottomSheet';
@@ -169,6 +172,7 @@ function ReportedLine({ slot }: { slot: BridgeSlot }) {
 export function SlotSheet({
   address,
   slots,
+  stale = null,
   snapshot,
   settings,
   revision,
@@ -177,6 +181,8 @@ export function SlotSheet({
   /** The slot to show; `null` closes the sheet. */
   address: { ams_id: number; tray_id: number } | null;
   slots: readonly BridgeSlot[] | undefined;
+  /** The slot values are not the printer's now (why and since when): no assigning or linking until they are. */
+  stale?: string | null;
   snapshot: PrinterSnapshot;
   settings: BridgeSettings;
   revision: number;
@@ -199,6 +205,8 @@ export function SlotSheet({
 
   const actions = useBridgeSlotActions(settings, revision);
   const spools = useBridgeSpools(settings, revision, open && (view === 'pick' || view === 'link'));
+  // The grams of the picker's spools from the inventory, as the slots' (PrinterPage).
+  const weights = useSpoolWeights(open);
 
   // A new slot (or the sheet opened again) starts at the overview; a running assignment goes on in the background.
   const key = address ? `${address.ams_id}/${address.tray_id}` : null;
@@ -346,9 +354,10 @@ export function SlotSheet({
             <p className="muted text-sm">{s.noneAssigned}</p>
           )}
         </section>
+        {stale && <Notice tone="plain">{stale}</Notice>}
         {spoolView.hint === 'unverified' && <Notice tone="warn">{s.unverifiedText}</Notice>}
         {slot.unknown_bambu_spool && <Notice tone="plain">{s.unknownBambuText}</Notice>}
-        {block && <p className="muted text-sm">{s.block[block]}</p>}
+        {block && !stale && <p className="muted text-sm">{s.block[block]}</p>}
         {removeError !== null && (
           <Notice tone="bad">{bridgeActionErrorMessage(removeError, t, origin)}</Notice>
         )}
@@ -364,7 +373,7 @@ export function SlotSheet({
         <button
           type="button"
           className="btn btn-primary flex-1"
-          disabled={block !== null || running}
+          disabled={block !== null || running || stale !== null}
           onClick={() => {
             setQuery('');
             setSelected(null);
@@ -378,7 +387,7 @@ export function SlotSheet({
     );
   } else if (slot && (view === 'pick' || view === 'link')) {
     const link = view === 'link';
-    const all = spools.data?.spools ?? [];
+    const all = (spools.data?.spools ?? []).map((spool) => withInventoryWeight(spool, weights));
     const choices = link
       ? linkChoices(all, slot, slots, query, lang)
       : spoolChoices(all, slot, slots, query, lang);
@@ -449,6 +458,7 @@ export function SlotSheet({
             ))}
           </ul>
         )}
+        {stale && <Notice tone="plain">{stale}</Notice>}
         {link && linkError !== null && (
           <Notice tone="bad">
             <span className="flex flex-col items-start gap-2">
@@ -476,7 +486,7 @@ export function SlotSheet({
         <button
           type="button"
           className="btn btn-primary flex-1"
-          disabled={chosen === null || chosen.current || pending}
+          disabled={chosen === null || chosen.current || pending || stale !== null}
           onClick={() => {
             if (!chosen) return;
             if (link) startLink(chosen.spool, false);
@@ -532,14 +542,18 @@ export function SlotSheet({
             </Notice>
           </div>
         )}
-        {failed && (
-          <Notice tone="bad">
-            <span className="flex flex-col gap-0.5">
-              <span className="font-medium">{s.assignFailed}</span>
-              <span>{bridgeActionErrorMessage(progress.error, t, origin)}</span>
-            </span>
-          </Notice>
-        )}
+        {failed &&
+          (isSlotsAwaitedError(progress.error) ? (
+            // The bridge waits for the slot values after a connect: a passing hint, try again in a moment.
+            <Notice tone="plain">{bridgeActionErrorMessage(progress.error, t, origin)}</Notice>
+          ) : (
+            <Notice tone="bad">
+              <span className="flex flex-col gap-0.5">
+                <span className="font-medium">{s.assignFailed}</span>
+                <span>{bridgeActionErrorMessage(progress.error, t, origin)}</span>
+              </span>
+            </Notice>
+          ))}
       </div>
     );
     footer = failed ? (

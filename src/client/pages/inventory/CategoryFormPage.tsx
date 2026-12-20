@@ -6,12 +6,13 @@ import { Boxes, ChevronDown, Cylinder, Tags, Wrench } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 import {
+  FILAMENT_CATEGORY,
   MAX_SUMMARY_KEYS,
   isProtectedCategory,
   sameCategory,
   unitSuggestions,
 } from '../../../shared/inventory/categories';
-import { CATEGORY_NAME_MAX_LENGTH } from '../../../shared/inventory/limits';
+import { CATEGORY_NAME_MAX_LENGTH, SLICER_PRESET_MAX_LENGTH } from '../../../shared/inventory/limits';
 import type { Category, CategoryPatch, FieldKind, ItemType } from '../../../shared/inventory/schemas';
 import { ApiError, errorMessage } from '../../api/client';
 import {
@@ -36,6 +37,7 @@ import {
   removeField,
   toggleSummary,
   updateField,
+  withFilamentFields,
   type CategoryFormState,
   type FieldDraft,
 } from '../../lib/inventory/categoryForm';
@@ -87,11 +89,16 @@ export function CategoryFormPage({ mode }: { mode: Mode }) {
   }
 
   const typeParam = search.get('type');
+  // A new filament category starts with the fields of the built-in “Filament”.
+  const builtinFilament = list.data?.find((c) => sameCategory(c.name, FILAMENT_CATEGORY));
   const initial = category
     ? categoryToForm(category)
-    : emptyCategoryForm(
-        typeParam === 'filament' || typeParam === 'tool' ? typeParam : 'part',
-        search.get('name') ?? '',
+    : withFilamentFields(
+        emptyCategoryForm(
+          typeParam === 'filament' || typeParam === 'tool' ? typeParam : 'part',
+          search.get('name') ?? '',
+        ),
+        builtinFilament,
       );
   const itemCount = category ? (entries.find((e) => sameCategory(e.name, category.name))?.count ?? 0) : 0;
 
@@ -102,6 +109,7 @@ export function CategoryFormPage({ mode }: { mode: Mode }) {
       initial={initial}
       category={category}
       itemCount={itemCount}
+      builtinFilament={builtinFilament}
     />
   );
 }
@@ -120,9 +128,11 @@ interface CategoryFormProps {
   initial: CategoryFormState;
   category?: Category;
   itemCount: number;
+  /** The built-in category “Filament”, whose fields a new filament category starts with. */
+  builtinFilament?: Category;
 }
 
-function CategoryForm({ title, initial, category, itemCount }: CategoryFormProps) {
+function CategoryForm({ title, initial, category, itemCount, builtinFilament }: CategoryFormProps) {
   const t = useT();
   const language = useLanguage();
   const [state, setState] = useState(initial);
@@ -156,6 +166,7 @@ function CategoryForm({ title, initial, category, itemCount }: CategoryFormProps
       if (draft) mapped[`field.${draft.id}.${part === 'default' ? 'default' : 'label'}`] = detail.message;
       else if (head === 'name') mapped.name = detail.message;
       else if (head === 'summary') mapped.summary = detail.message;
+      else if (head === 'slicer_preset') mapped.slicer_preset = detail.message;
     }
     // Here a 409 is always about the name (exists already / built-in category).
     if (error.code === 'conflict') mapped.name = error.message;
@@ -187,6 +198,7 @@ function CategoryForm({ title, initial, category, itemCount }: CategoryFormProps
         estimate: payload.estimate,
         fields: payload.fields,
         summary: payload.summary,
+        slicer_preset: payload.slicer_preset ?? null,
       };
       update.mutate({ id: category.id, patch }, { onSuccess, onError });
     } else {
@@ -271,7 +283,9 @@ function CategoryForm({ title, initial, category, itemCount }: CategoryFormProps
                   type="button"
                   role="radio"
                   aria-checked={state.item_type === value}
-                  onClick={() => setState((s) => ({ ...s, item_type: value }))}
+                  onClick={() =>
+                    setState((s) => withFilamentFields({ ...s, item_type: value }, builtinFilament))
+                  }
                   className={cn('btn min-h-12', state.item_type === value ? 'seg-item-active' : 'seg-item')}
                 >
                   <Icon className="size-5" aria-hidden />
@@ -282,7 +296,28 @@ function CategoryForm({ title, initial, category, itemCount }: CategoryFormProps
           )}
 
           {filament ? (
-            <p className="muted text-sm">{t.categoryForm.filamentInfo}</p>
+            <>
+              <p className="muted text-sm">{t.categoryForm.filamentInfo}</p>
+              <FormField
+                label={t.categoryForm.slicerPreset}
+                error={errors.slicer_preset}
+                hint={t.categoryForm.slicerPresetHint}
+              >
+                {(field) => (
+                  <input
+                    {...field}
+                    className={cn('input', errors.slicer_preset && 'input-invalid')}
+                    autoComplete="off"
+                    autoCapitalize="off"
+                    spellCheck={false}
+                    maxLength={SLICER_PRESET_MAX_LENGTH}
+                    placeholder={t.categoryForm.slicerPresetPlaceholder}
+                    value={state.slicer_preset}
+                    onChange={(e) => setState((s) => ({ ...s, slicer_preset: e.target.value }))}
+                  />
+                )}
+              </FormField>
+            </>
           ) : (
             <>
               <FormField

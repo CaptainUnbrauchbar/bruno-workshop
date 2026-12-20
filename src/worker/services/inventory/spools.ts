@@ -5,8 +5,8 @@ import { filamentCost, findMaterial, spoolPricePerKg } from '../../../shared/fil
 import type { ApiMessages } from '../../../shared/i18n/api';
 import type { Item } from '../../../shared/inventory/schemas';
 import type { FilamentOverview, FilamentUsage, Spool } from '../../../shared/schemas';
-import { AppError, notFound, validationError } from '../../lib/errors';
-import { adjustQuantity, findItem, listItems } from './items';
+import { notFound } from '../../lib/errors';
+import { findItem, listItems } from './items';
 
 /** A spool with the R2 key of its photo (stays in the Worker; outwards only `image_url`). */
 export interface InventorySpool extends Spool {
@@ -138,40 +138,24 @@ export interface ResolvedUsage {
   spoolId: number | null;
   grams: number;
   costEur: number | null;
-  deducted: boolean;
 }
 
 /**
- * Works out the cost and, if asked, takes the usage off the spool. Price: the spool's, otherwise the typical price
- * of the material (an estimate). Deducting needs a spool of the list.
+ * Works out the cost of the recorded usage. Price: the spool's, otherwise the typical price of the material (an
+ * estimate). It never changes the stock: the printer bridge deducts what a print used (a booking), and a person
+ * corrects a spool by weighing it in the inventory. `usage.deduct` of an old client is ignored.
  */
 export async function resolveFilamentUsage(
   db: D1Database,
   material: string | null,
   usage: FilamentUsage,
 ): Promise<ResolvedUsage> {
-  if (usage.deduct && usage.spool_id === null) throw validationError((m) => m.errors.chooseSpool);
-
   const spool = usage.spool_id !== null ? await findSpool(db, usage.spool_id) : null;
-  if (usage.deduct && !spool) throw validationError((m) => m.errors.spoolGone);
   const pricePerKg =
     spool?.price_per_kg ?? findMaterial(spool?.material ?? material)?.typicalEurPerKg ?? null;
-  if (usage.deduct && usage.spool_id !== null && usage.grams > 0) {
-    try {
-      // Rounded to 0.1 g; the gross weight of the spool follows (adjustQuantity).
-      await adjustQuantity(db, usage.spool_id, -Math.round(usage.grams * 10) / 10);
-    } catch (err) {
-      // The spool was deleted between the check and the deduction.
-      if (err instanceof AppError && err.code === 'not_found') {
-        throw validationError((m) => `${m.errors.spoolGone} ${m.errors.notDeducted}`);
-      }
-      throw err;
-    }
-  }
   return {
     spoolId: usage.spool_id,
     grams: usage.grams,
     costEur: pricePerKg !== null ? filamentCost(usage.grams, pricePerKg) : null,
-    deducted: usage.deduct && usage.grams > 0,
   };
 }

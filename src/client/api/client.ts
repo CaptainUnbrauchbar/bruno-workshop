@@ -1,6 +1,8 @@
 // fetch wrapper for the app's own API: JSON in and out, errors as ApiError with the message in the active language
 // (`Accept-Language`). Files are uploaded with XMLHttpRequest, because fetch reports no upload progress.
 
+import type { Machine } from '../../shared/bridgeChannel';
+import type { ApiTokenKind } from '../../shared/bridgeRules';
 import type { FileKind } from '../../shared/jobs';
 import type {
   AccountPatch,
@@ -20,6 +22,8 @@ import type {
   MoveDirection,
   PinChange,
   PurgeResult,
+  PushPreferences,
+  PushPreferencesPatch,
   PushSubscriptionInput,
   PushTestResult,
   Storage,
@@ -27,7 +31,14 @@ import type {
   UserCreateInput,
   UserPatch,
 } from '../../shared/schemas';
+import type { BridgeReport, RequestProgress } from '../../shared/requestProgress';
 import { getLanguage, getT } from '../i18n';
+
+/**
+ * A job as its detail page holds it: `GET /api/jobs/{id}` adds `machine` (what the printer reported). A job taken
+ * from a list, or returned by a change, comes without it until the detail is loaded again.
+ */
+export type JobWithMachine = Job & { machine?: Machine };
 
 export class ApiError extends Error {
   readonly status: number;
@@ -169,7 +180,12 @@ export const api = {
   updateAccount: (body: AccountPatch) => request<AuthStatus>('/api/auth/me', { method: 'PATCH', body }),
 
   myJobs: () => request<JobList>('/api/jobs'),
-  getJob: (id: number) => request<Job>(`/api/jobs/${id}`),
+  getJob: (id: number) => request<JobWithMachine>(`/api/jobs/${id}`),
+  /** The live state of a job, for the page that stays open while it prints. */
+  jobProgress: (id: number) => request<RequestProgress>(`/api/jobs/${id}/progress`),
+  /** Admins: the reports of the printer bridge about a job. */
+  bridgeReports: (id: number) =>
+    request<{ events: BridgeReport[] }>(`/api/admin/jobs/${id}/bridge-events`).then((r) => r.events),
   createJob: (body: JobCreateInput) => request<Job>('/api/jobs', { method: 'POST', body }),
   updateJob: (id: number, body: JobPatch) => request<Job>(`/api/jobs/${id}`, { method: 'PATCH', body }),
   deleteJob: (id: number) => request<void>(`/api/jobs/${id}`, { method: 'DELETE' }),
@@ -198,9 +214,13 @@ export const api = {
   pushUnsubscribe: (endpoint: string) =>
     request<void>('/api/push/subscriptions', { method: 'DELETE', body: { endpoint } }),
   pushTest: () => request<PushTestResult>('/api/push/test', { method: 'POST' }),
+  pushPreferences: () => request<PushPreferences>('/api/push/preferences').then((r) => r.preferences),
+  setPushPreferences: (body: PushPreferencesPatch) =>
+    request<PushPreferences>('/api/push/preferences', { method: 'PATCH', body }).then((r) => r.preferences),
 
   listTokens: () => request<{ tokens: ApiToken[] }>('/api/tokens').then((r) => r.tokens),
-  createToken: (name: string) => request<ApiTokenCreated>('/api/tokens', { method: 'POST', body: { name } }),
+  createToken: (name: string, kind: ApiTokenKind = 'personal') =>
+    request<ApiTokenCreated>('/api/tokens', { method: 'POST', body: { name, kind } }),
   deleteToken: (id: number) => request<void>(`/api/tokens/${id}`, { method: 'DELETE' }),
 
   purgeJobFiles: (id: number) => request<PurgeResult>(`/api/admin/jobs/${id}/files`, { method: 'DELETE' }),

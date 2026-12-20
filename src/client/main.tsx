@@ -15,9 +15,13 @@ import { ApiError, errorMessage, setUnauthorizedHandler } from './api/client';
 import { queryKeys } from './api/queries';
 import { router } from './App';
 import { STARTED_EVENT, START_FAILED_EVENT } from './startWatchdog';
+import { lockZoomWhenInstalled } from './lib/installedZoom';
 import { forgetAuthStatus } from './lib/offlineAdmin';
 import { answerAlivePings } from './lib/swAlive';
 import { toast } from './lib/toast';
+
+// The installed app does not zoom (a browser tab does): set before anything renders.
+lockZoomWhenInstalled();
 
 const isUnauthorized = (error: unknown) => error instanceof ApiError && error.status === 401;
 

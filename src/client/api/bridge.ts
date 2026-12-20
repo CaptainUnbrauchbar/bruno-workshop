@@ -9,31 +9,45 @@
 
 import type { Language } from '../../shared/i18n/core';
 import type {
+  BridgeCameraStatus,
   BridgeErrorResponse,
   BridgeHealth,
   BridgeJob,
+  BridgeJobPowerOffAfterRequest,
   BridgePlateStatus,
+  BridgePlugStatus,
+  BridgePlugSwitchRequest,
+  BridgePlugSwitchResult,
   BridgeQueueOverview,
+  BridgeReleaseRequest,
+  BridgeRunoutForecast,
   BridgeSlot,
   BridgeSlotAssignResult,
   BridgeSlotList,
   BridgeSpool,
   BridgeSpoolList,
   DetectPlateResult,
+  LightControlResult,
   LiveTicket,
   PrinterControlResult,
   PrinterSnapshot,
+  SetLightRequest,
+  SetSpeedRequest,
+  SpeedControlResult,
 } from '../../shared/bridge';
 import {
+  BRIDGE_PLUG_STATES,
   BRIDGE_SPOOL_LIMIT,
   FILAMENT_COLOR_HEX,
   PLATE_STATES,
   PRINTER_SNAPSHOT_VERSION,
   PRINTER_SOURCES,
   PRINTER_STATES,
+  SPEED_LEVELS,
   type BridgeJobMove,
   type BridgePrintOutcome,
   type PlateType,
+  type SpeedLevel,
 } from '../../shared/printer';
 import type { Messages } from '../i18n';
 import { getLanguage } from '../i18n';
@@ -43,6 +57,8 @@ import type { BridgeSettings } from '../lib/bridge';
 export const BRIDGE_TIMEOUT_MS = 8000;
 /** `POST /api/printer/ignore` waits up to 10 s for the printer to confirm: that plus room for the network. */
 export const BRIDGE_IGNORE_TIMEOUT_MS = 20_000;
+/** Pause, resume, stop, speed and light: the bridge waits up to 10 s for a report that shows the change. */
+export const BRIDGE_CONTROL_TIMEOUT_MS = 20_000;
 /** `POST /api/plate/detect` waits for the scan (up to 90 s, then 5 s to settle): that plus room for the network. */
 export const BRIDGE_DETECT_TIMEOUT_MS = 120_000;
 
@@ -70,6 +86,12 @@ export class BridgeError extends Error {
   /** Error code of the bridge (`not_found`, `validation_error` …), empty without an error body. */
   readonly code: string;
   readonly details: { path: string; message: string }[];
+  /** The job as it is now, when the error body carries one (a release whose pre-flight changed, `ReleaseConflict`);
+   * `null` otherwise and for a `job` that does not pass the guard. */
+  readonly job: BridgeJob | null;
+  /** The spools a release is expected to empty, when the error body carries them (a release refused for the run-out
+   * prompt, `ReleaseConflict.runout`); `null` otherwise. Entries that do not pass the guard are dropped. */
+  readonly runout: BridgeRunoutForecast[] | null;
 
   constructor(
     kind: BridgeErrorKind,
@@ -77,6 +99,8 @@ export class BridgeError extends Error {
     status = 0,
     code = '',
     details: { path: string; message: string }[] = [],
+    job: BridgeJob | null = null,
+    runout: BridgeRunoutForecast[] | null = null,
   ) {
     super(message);
     this.name = 'BridgeError';
@@ -84,7 +108,46 @@ export class BridgeError extends Error {
     this.status = status;
     this.code = code;
     this.details = details;
+    this.job = job;
+    this.runout = runout;
   }
+}
+
+/** The error of an error body, with the job and the run-out forecast it may carry. */
+function errorOfBody(kind: BridgeErrorKind, status: number, data: BridgeErrorResponse): BridgeError {
+  const { job, runout } = data as { job?: unknown; runout?: unknown };
+  const forecasts = Array.isArray(runout) ? runout.filter(isBridgeRunoutForecast) : [];
+  return new BridgeError(
+    kind,
+    data.error.message,
+    status,
+    data.error.code,
+    data.error.details,
+    isBridgeJob(job) ? job : null,
+    forecasts.length > 0 ? forecasts : null,
+  );
+}
+
+const isGrams = (value: unknown): boolean =>
+  typeof value === 'number' && Number.isFinite(value) && value >= 0;
+const isCount = (value: unknown): boolean => Number.isInteger(value) && (value as number) >= 0;
+
+/** One spool of a release refused for the run-out prompt (`RunoutForecast`). */
+export function isBridgeRunoutForecast(value: unknown): value is BridgeRunoutForecast {
+  if (typeof value !== 'object' || value === null) return false;
+  const v = value as Record<string, unknown>;
+  const target = v.target as Record<string, unknown> | null | undefined;
+  const targetOk =
+    typeof target === 'object' &&
+    target !== null &&
+    (target.kind === 'external' || (target.kind === 'ams' && isCount(target.unit) && isCount(target.slot)));
+  return (
+    targetOk &&
+    isGrams(v.remaining_grams) &&
+    isGrams(v.needed_grams) &&
+    isGrams(v.ahead_grams) &&
+    typeof v.estimated === 'boolean'
+  );
 }
 
 export function isBridgeErrorResponse(value: unknown): value is BridgeErrorResponse {
@@ -112,6 +175,14 @@ export function isLiveTicket(value: unknown): value is LiveTicket {
     v.ticket.length > 0 &&
     typeof v.expires_at === 'string' &&
     typeof v.expires_in_seconds === 'number'
+  );
+}
+
+export function isBridgeCameraStatus(value: unknown): value is BridgeCameraStatus {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    typeof (value as Partial<BridgeCameraStatus>).available === 'boolean'
   );
 }
 
@@ -156,6 +227,8 @@ const shape =
     isRecord(value) && Object.entries(fields).every(([key, check]) => check(value[key]));
 
 const isTemperature = shape({ current: nullable(isNumber), target: nullable(isNumber) });
+/** A name of a list the bridge may extend (a stage, a firmware status): any non-empty string. */
+const isNonEmptyText: Check = (value) => typeof value === 'string' && value.length > 0;
 const filamentChecks: Record<string, Check> = {
   present: nullable(isBoolean),
   material: nullable(isString),
@@ -195,12 +268,29 @@ const isPrinterSnapshotShape = shape({
   ),
   external_spool: nullable(shape(filamentChecks)),
   plate: shape({ state: oneOf(PLATE_STATES), since: isTime, type: nullable(isString) }),
-  firmware: shape({ printer: nullable(isString) }),
+  firmware: shape({
+    printer: nullable(isString),
+    check: optional(shape({ status: isNonEmptyText, tested: isString, tested_on: isString })),
+  }),
   usb_stick: nullable(isBoolean),
   door_open: nullable(isBoolean),
   print_error: optional(nullable(isInt(0))),
   detected_plate_id: optional(nullable(isString)),
   detected_plate_type: optional(nullable(isString)),
+  speed_level: optional(nullable(oneOf(SPEED_LEVELS))),
+  chamber_light: optional(nullable(isBoolean)),
+  stage: optional(
+    nullable(shape({ code: isInt(Number.MIN_SAFE_INTEGER), name: isNonEmptyText, label: isString })),
+  ),
+  fans: optional(
+    nullable(
+      shape({
+        part_cooling_percent: nullable(isInt(0, 100)),
+        chamber_percent: nullable(isInt(0, 100)),
+        heatbreak_percent: nullable(isInt(0, 100)),
+      }),
+    ),
+  ),
 });
 
 export function isPrinterSnapshot(value: unknown): value is PrinterSnapshot {
@@ -259,6 +349,12 @@ const isPrintMapping = shape({
   ),
 });
 
+const isFilamentMapping = shape({
+  filament_id: isInt(1),
+  target_material: optional(nullable(isString)),
+  target_color_hex: optional(nullable(isString)),
+});
+
 const isPreflightResult = shape({
   phase: isOpenEnum,
   status: oneOf(['passed', 'blocked']),
@@ -266,6 +362,7 @@ const isPreflightResult = shape({
   blockers: arrayOf(isPreflightMessage),
   warnings: arrayOf(isPreflightMessage),
   print_mapping: nullable(isPrintMapping),
+  filaments: optional(arrayOf(isFilamentMapping)),
 });
 
 const isBridgeJobShape = shape({
@@ -297,6 +394,9 @@ const isBridgeJobShape = shape({
   finished_at: nullable(isTime),
   preflight_result: optional(nullable(isPreflightResult)),
   hold_reason: optional(nullable(isOpenEnum)),
+  has_file: optional(isBoolean),
+  preflight_fingerprint: optional(isString),
+  power_off_after: optional(isBoolean),
 });
 
 export function isBridgeJob(value: unknown): value is BridgeJob {
@@ -314,6 +414,7 @@ const isBridgeQueueOverviewShape = shape({
   plate: isBridgePlateStatusShape,
   decision: isBridgeQueueDecision,
   jobs: arrayOf(isBridgeJobShape),
+  ended_total: optional(isInt(0)),
 });
 
 export function isBridgeQueueOverview(value: unknown): value is BridgeQueueOverview {
@@ -324,6 +425,18 @@ const isPrinterControlResultShape = shape({ state: isOpenEnum, confirmed_at: isT
 
 export function isPrinterControlResult(value: unknown): value is PrinterControlResult {
   return isPrinterControlResultShape(value);
+}
+
+const isSpeedControlResultShape = shape({ speed_level: isOpenEnum, confirmed_at: isTime });
+
+export function isSpeedControlResult(value: unknown): value is SpeedControlResult {
+  return isSpeedControlResultShape(value);
+}
+
+const isLightControlResultShape = shape({ chamber_light: isBoolean, confirmed_at: isTime });
+
+export function isLightControlResult(value: unknown): value is LightControlResult {
+  return isLightControlResultShape(value);
 }
 
 const isDetectPlateResultShape = shape({
@@ -396,10 +509,73 @@ export function isBridgeSlot(value: unknown): value is BridgeSlot {
   return isBridgeSlotShape(value);
 }
 
-const isBridgeSlotListShape = shape({ slots: arrayOf(isBridgeSlotShape) });
+const isBridgeSlotListShape = shape({
+  slots: arrayOf(isBridgeSlotShape),
+  fresh: optional(isBoolean),
+  stale_since: optional(nullable(isTime)),
+  stale_reason: optional(nullable(isOpenEnum)),
+});
 
 export function isBridgeSlotList(value: unknown): value is BridgeSlotList {
   return isBridgeSlotListShape(value);
+}
+
+// --- The smart plug (AP-44) ---
+
+const isPlugValue = nullable((value) => isNumber(value) && (value as number) >= 0);
+const isPlugState = oneOf(BRIDGE_PLUG_STATES);
+const isBridgePlugStatusShape = shape({
+  configured: isBoolean,
+  simulated: optional(isBoolean),
+  broker_connected: isBoolean,
+  bridge_online: nullable(isBoolean),
+  available: nullable(isBoolean),
+  state: nullable(isPlugState),
+  power_w: isPlugValue,
+  voltage_v: isPlugValue,
+  current_a: isPlugValue,
+  freq_hz: isPlugValue,
+  state_at: nullable(isTime),
+  state_stale: isBoolean,
+  today_kwh: isPlugValue,
+  energy_at: nullable(isTime),
+  energy_stale: isBoolean,
+  switch: shape({
+    can_on: isBoolean,
+    can_off: isBoolean,
+    unavailable: optional(nullable(isOpenEnum)),
+    off_hold: optional(isOpenEnum),
+    off_warnings: optional(arrayOf(isOpenEnum)),
+    off_refused: optional(nullable(isOpenEnum)),
+    pending: optional(nullable(isPlugState)),
+  }),
+  auto_off: optional(
+    shape({
+      enabled: isBoolean,
+      minutes: nullable(isInt(1)),
+      due_at: nullable(isTime),
+    }),
+  ),
+});
+
+export function isBridgePlugStatus(value: unknown): value is BridgePlugStatus {
+  return isBridgePlugStatusShape(value);
+}
+
+const isBridgePlugSwitchResultShape = shape({
+  requested: isPlugState,
+  followed: isBoolean,
+  plug: isBridgePlugStatusShape,
+});
+
+export function isBridgePlugSwitchResult(value: unknown): value is BridgePlugSwitchResult {
+  return isBridgePlugSwitchResultShape(value);
+}
+
+/** The plug of a live `plug` message (`{ type: "plug", plug }`), or `null` when it does not pass the guard. */
+export function plugOfLiveMessage(message: unknown): BridgePlugStatus | null {
+  const plug = isRecord(message) ? message.plug : undefined;
+  return isBridgePlugStatus(plug) ? plug : null;
 }
 
 const isBridgeSlotAssignResultShape = shape({
@@ -505,9 +681,7 @@ export async function bridgeRequest<T>(
     if (!res.ok) {
       const kind: BridgeErrorKind =
         res.status === 401 ? 'unauthorized' : res.status === 403 ? 'forbidden' : 'http';
-      if (isBridgeErrorResponse(data)) {
-        throw new BridgeError(kind, data.error.message, res.status, data.error.code, data.error.details);
-      }
+      if (isBridgeErrorResponse(data)) throw errorOfBody(kind, res.status, data);
       // An error without the bridge's error body: something else answered (a proxy, another server).
       throw new BridgeError(kind === 'http' ? 'invalid_response' : kind, `HTTP ${res.status}`, res.status);
     }
@@ -583,6 +757,197 @@ export async function bridgeBlobRequest(
   }
 }
 
+// --- Uploads (`POST /api/jobs`) ---------------------------------------------------------------------------------
+//
+// `fetch` cannot report how much of a request body is sent (a streamed body needs HTTP/2 and is missing in Safari
+// and Firefox), so an upload goes through XMLHttpRequest, with the same headers, rules and errors as
+// `bridgeRequest`. The browser sends no cookies (`withCredentials` false) and, cross-origin, only the app's origin as
+// the referrer, which the bridge sees as `Origin` anyway. An upload has no fixed time limit (a large file over the
+// phone network takes minutes): it fails when nothing moves for `BRIDGE_UPLOAD_STALL_MS`.
+
+/** Bytes of an upload sent so far, as the browser reports them. */
+export interface UploadProgress {
+  loaded: number;
+  /** Bytes of the whole request; 0 while the browser does not know it. */
+  total: number;
+}
+
+/**
+ * Time without any progress after which an upload counts as `timeout`; once the file is sent, the time the bridge
+ * may take to read and parse it.
+ */
+export const BRIDGE_UPLOAD_STALL_MS = 60_000;
+
+/** The part of XMLHttpRequest an upload uses: the browser's, or a fake in tests (they compile without the DOM). */
+export interface UploadXhr {
+  open(method: string, url: string): void;
+  setRequestHeader(name: string, value: string): void;
+  send(body: FormData): void;
+  abort(): void;
+  withCredentials: boolean;
+  readonly status: number;
+  readonly responseText: string;
+  readonly upload: {
+    onprogress: ((event: { loaded: number; total: number; lengthComputable: boolean }) => void) | null;
+    onload: (() => void) | null;
+  };
+  onload: (() => void) | null;
+  onerror: (() => void) | null;
+  onabort: (() => void) | null;
+}
+
+export interface BridgeUploadOptions {
+  /** Every progress event of the browser. */
+  onProgress?: (progress: UploadProgress) => void;
+  /** The browser has sent the whole request: the bridge reads the file now. */
+  onSent?: () => void;
+  /** Cancels the upload: an `AbortError`; once the file is sent, only the wait (`UploadUnconfirmedError`). */
+  signal?: AbortSignal;
+  /** Defaults to `BRIDGE_UPLOAD_STALL_MS`. */
+  stallMs?: number;
+  /** Defaults to the active language of the app. */
+  language?: Language;
+  /** For tests. */
+  xhr?: () => UploadXhr;
+}
+
+function browserXhr(): UploadXhr {
+  const Xhr = (globalThis as { XMLHttpRequest?: new () => UploadXhr }).XMLHttpRequest;
+  if (!Xhr) throw new BridgeError('network', 'network');
+  return new Xhr();
+}
+
+const uploadCancelled = () => new DOMException('The upload was cancelled.', 'AbortError');
+
+/**
+ * The whole file reached the bridge, but its answer did not: no answer in the stall time (`timeout`), the connection
+ * broke (`network`), or the caller stopped waiting (`cancelled`). The bridge may have queued the job all the same,
+ * so this is not "nothing was queued" – the caller sends the user to the queue rather than offering the same upload
+ * again. Before the file is sent, a cancel is an `AbortError` and no answer a `BridgeError`: nothing was queued then.
+ */
+export class UploadUnconfirmedError extends Error {
+  readonly reason: 'timeout' | 'network' | 'cancelled';
+
+  constructor(reason: UploadUnconfirmedError['reason']) {
+    super(`The bridge received the file but did not answer (${reason}).`);
+    this.name = 'UploadUnconfirmedError';
+    this.reason = reason;
+  }
+}
+
+/** An answer of the bridge by the rules of `bridgeRequest`: its JSON, or the matching `BridgeError`. */
+function readAnswer<T>(status: number, text: string, guard?: (value: unknown) => value is T): T {
+  let data: unknown = null;
+  try {
+    data = text ? JSON.parse(text) : null;
+  } catch {
+    data = null;
+  }
+  if (status < 200 || status >= 300) {
+    const kind: BridgeErrorKind = status === 401 ? 'unauthorized' : status === 403 ? 'forbidden' : 'http';
+    if (isBridgeErrorResponse(data)) throw errorOfBody(kind, status, data);
+    throw new BridgeError(kind === 'http' ? 'invalid_response' : kind, `HTTP ${status}`, status);
+  }
+  if (guard && !guard(data)) throw new BridgeError('invalid_response', 'invalid response', status);
+  return data as T;
+}
+
+/**
+ * A `multipart/form-data` POST to the bridge with progress (XMLHttpRequest). `path` starts with `/api/`. Two phases:
+ * while the file is sent, a cancel, a stall or a lost connection means nothing arrived (`AbortError`, `BridgeError`);
+ * once it is sent (`onSent`), the same events end in an `UploadUnconfirmedError`, since the bridge may act on it.
+ */
+export function bridgeUploadRequest<T>(
+  settings: BridgeSettings,
+  path: string,
+  form: FormData,
+  options: BridgeUploadOptions & { guard?: (value: unknown) => value is T } = {},
+): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    if (options.signal?.aborted) {
+      reject(uploadCancelled());
+      return;
+    }
+    const xhr = (options.xhr ?? browserXhr)();
+    let settled = false;
+    let sent = false;
+    let stall: ReturnType<typeof setTimeout> | undefined;
+    const cancelled = () => (sent ? new UploadUnconfirmedError('cancelled') : uploadCancelled());
+    const onAbort = () => {
+      finish(() => reject(cancelled()));
+      xhr.abort();
+    };
+    function finish(done: () => void) {
+      if (settled) return;
+      settled = true;
+      clearTimeout(stall);
+      options.signal?.removeEventListener('abort', onAbort);
+      done();
+    }
+    const watch = () => {
+      clearTimeout(stall);
+      stall = setTimeout(() => {
+        finish(() =>
+          reject(sent ? new UploadUnconfirmedError('timeout') : new BridgeError('timeout', 'timeout')),
+        );
+        xhr.abort();
+      }, options.stallMs ?? BRIDGE_UPLOAD_STALL_MS);
+    };
+
+    options.signal?.addEventListener('abort', onAbort);
+    xhr.open('POST', settings.url + path);
+    xhr.withCredentials = false;
+    xhr.setRequestHeader('Accept', 'application/json');
+    xhr.setRequestHeader('Accept-Language', options.language ?? getLanguage());
+    xhr.setRequestHeader('Authorization', `Bearer ${settings.token}`);
+    // No Content-Type: the browser writes it with the boundary of the form.
+    const markSent = () => {
+      if (sent) return;
+      sent = true;
+      options.onSent?.();
+    };
+    xhr.upload.onprogress = (event) => {
+      watch();
+      // The last progress event (all bytes out) comes before the upload's `load`: the bridge has the file from here,
+      // also for a cancel issued inside this event.
+      if (event.lengthComputable && event.total > 0 && event.loaded >= event.total) markSent();
+      options.onProgress?.({ loaded: event.loaded, total: event.lengthComputable ? event.total : 0 });
+    };
+    xhr.upload.onload = () => {
+      watch();
+      markSent();
+    };
+    xhr.onload = () =>
+      finish(() => {
+        try {
+          resolve(readAnswer(xhr.status, xhr.responseText, options.guard));
+        } catch (err) {
+          reject(err);
+        }
+      });
+    // No answer: offline, not in the VPN, CORS, or the bridge refused the body early and closed the connection.
+    // After the whole file went out, the bridge may have it all the same.
+    xhr.onerror = () =>
+      finish(() =>
+        reject(sent ? new UploadUnconfirmedError('network') : new BridgeError('network', 'network')),
+      );
+    xhr.onabort = () => finish(() => reject(cancelled()));
+    watch();
+    xhr.send(form);
+  });
+}
+
+/** What `POST /api/jobs` takes besides the file. */
+export interface JobUpload {
+  file: Blob;
+  /** The file name the bridge keeps (it names the job). */
+  filename: string;
+  /** 1-based plate; required by the bridge when the file holds several sliced plates. */
+  plate?: number;
+  /** A print request of this app the job belongs to. */
+  requestId?: number;
+}
+
 type ReadOptions = Omit<BridgeRequestOptions<unknown>, 'guard' | 'method' | 'body'>;
 
 /** A slot as the slot API addresses it. */
@@ -601,6 +966,38 @@ export const SLOT_ASSIGN_TIMEOUT_MS = 40_000;
 /** Linking goes through to the app (10 s per attempt on the bridge, a retry after a failure). */
 export const SPOOL_LINK_TIMEOUT_MS = 35_000;
 
+/**
+ * The body of a release: the fingerprint the person saw (an older bridge sends none to give back) and the switch
+ * "power off after the print" when the person was shown it; no body when neither applies.
+ */
+export function releaseRequestBody(
+  fingerprint: string | undefined,
+  powerOffAfter?: boolean,
+  acknowledgeRunout?: boolean,
+): BridgeReleaseRequest | undefined {
+  const body: BridgeReleaseRequest = {};
+  if (fingerprint) body.preflight_fingerprint = fingerprint;
+  if (powerOffAfter !== undefined) body.power_off_after = powerOffAfter;
+  if (acknowledgeRunout !== undefined) body.acknowledge_runout = acknowledgeRunout;
+  return Object.keys(body).length > 0 ? body : undefined;
+}
+
+/**
+ * Options of a release: the request's, the switch "power off after the print" (left out: unchanged), and the
+ * run-out prompt (`acknowledgeRunout`: `false` asks the bridge to refuse a job expected to empty a spool with the
+ * forecast, `true` after the person confirmed it; left out: released as before).
+ */
+export type ReleaseJobOptions = ReadOptions & { powerOffAfter?: boolean; acknowledgeRunout?: boolean };
+
+/**
+ * A bridge from before the run-out prompt (bruno-bridge before PR 134) refuses the unknown `acknowledge_runout`:
+ * its release body is strict and answers 400 `validation_error`. The field is the only thing such a bridge has not
+ * seen in the body, so the release goes again without it and behaves as it did before the prompt.
+ */
+function refusedRunoutField(error: unknown): boolean {
+  return error instanceof BridgeError && error.status === 400 && error.code === 'validation_error';
+}
+
 /** The routes of the bridge the app uses so far. */
 export const bridgeApi = {
   /** Cheap and token-checked: accepts every kind of token of the bridge (admin, panel, slicer). */
@@ -616,20 +1013,77 @@ export const bridgeApi = {
       method: 'POST',
       guard: isLiveTicket,
     }),
+  /** Whether the bridge offers the camera (`GET /api/camera`); a bridge from before the camera answers 404. */
+  camera: (settings: BridgeSettings, options: ReadOptions = {}) =>
+    bridgeRequest<BridgeCameraStatus>(settings, '/api/camera', { ...options, guard: isBridgeCameraStatus }),
+  /** A single-use ticket for the camera's WebSocket (`GET /api/camera/live?ticket=…`); 503 without a camera. */
+  cameraTicket: (settings: BridgeSettings, options: ReadOptions = {}) =>
+    bridgeRequest<LiveTicket>(settings, '/api/camera/live/ticket', {
+      ...options,
+      method: 'POST',
+      guard: isLiveTicket,
+    }),
   /** Queue overview: plate status, scheduler decision and all jobs (`GET /api/queue`). */
   queue: (settings: BridgeSettings, options: ReadOptions = {}) =>
     bridgeRequest<BridgeQueueOverview>(settings, '/api/queue', { ...options, guard: isBridgeQueueOverview }),
   /** One bridge job (`GET /api/jobs/{id}`). */
   job: (settings: BridgeSettings, id: number, options: ReadOptions = {}) =>
     bridgeRequest<BridgeJob>(settings, `/api/jobs/${id}`, { ...options, guard: isBridgeJob }),
+  /**
+   * Uploads a sliced `.gcode.3mf` into the queue (`POST /api/jobs`, admin token only): the bridge parses it and
+   * queues it on hold with its pre-flight pending, which the bridge runs by itself once it sees the printer. Refused
+   * with the bridge's message: too large (413), not a sliced file or another plate needed (400).
+   */
+  uploadJob: (settings: BridgeSettings, upload: JobUpload, options: BridgeUploadOptions = {}) => {
+    const form = new FormData();
+    if (upload.plate !== undefined) form.append('plate', String(upload.plate));
+    if (upload.requestId !== undefined) form.append('request_id', String(upload.requestId));
+    form.append('file', upload.file, upload.filename);
+    return bridgeUploadRequest<BridgeJob>(settings, '/api/jobs', form, { ...options, guard: isBridgeJob });
+  },
   /** Authenticated PNG thumbnail of a job (`GET /api/jobs/{id}/thumbnail`). */
   jobThumbnail: (settings: BridgeSettings, id: number, options: ReadOptions = {}) =>
     bridgeBlobRequest(settings, `/api/jobs/${id}/thumbnail`, options),
-  /** Releases a queued job whose pre-flight passed (`POST /api/jobs/{id}/release`). */
-  releaseJob: (settings: BridgeSettings, id: number, options: ReadOptions = {}) =>
-    bridgeRequest<BridgeJob>(settings, `/api/jobs/${id}/release`, {
+  /**
+   * Releases a queued job whose pre-flight passed (`POST /api/jobs/{id}/release`), for the pre-flight result the
+   * person saw: `fingerprint` is the job's `preflight_fingerprint` from the same job object the chips and warnings
+   * were drawn from. The bridge refuses (409, with the job as it is now in `BridgeError.job`) when its fresh check
+   * no longer stands for it. Without a fingerprint (an older bridge) no body, as before. `powerOffAfter` goes with
+   * it only when given: the person saw the switch (a plug, and a bridge whose jobs carry the field).
+   * `acknowledgeRunout` (to-do `release-runout-prompt`): with `false` a job expected to empty a spool comes back as a
+   * 409 whose `BridgeError.runout` holds the forecast; a bridge from before the prompt refuses the field (400) and
+   * the release goes again without it, as before.
+   */
+  releaseJob: async (
+    settings: BridgeSettings,
+    id: number,
+    fingerprint: string | undefined,
+    { powerOffAfter, acknowledgeRunout, ...options }: ReleaseJobOptions = {},
+  ): Promise<BridgeJob> => {
+    const send = (acknowledge: boolean | undefined) =>
+      bridgeRequest<BridgeJob>(settings, `/api/jobs/${id}/release`, {
+        ...options,
+        method: 'POST',
+        body: releaseRequestBody(fingerprint, powerOffAfter, acknowledge),
+        guard: isBridgeJob,
+      });
+    if (acknowledgeRunout === undefined) return send(undefined);
+    try {
+      return await send(acknowledgeRunout);
+    } catch (error) {
+      if (!refusedRunoutField(error)) throw error;
+      return send(undefined);
+    }
+  },
+  /**
+   * Switches "power off after the print" of a job that has not ended, also while it prints
+   * (`PUT /api/jobs/{id}/power-off-after`, admin token); 409 with the bridge's text for an ended job.
+   */
+  setJobPowerOffAfter: (settings: BridgeSettings, id: number, value: boolean, options: ReadOptions = {}) =>
+    bridgeRequest<BridgeJob>(settings, `/api/jobs/${id}/power-off-after`, {
       ...options,
-      method: 'POST',
+      method: 'PUT',
+      body: { value } satisfies BridgeJobPowerOffAfterRequest,
       guard: isBridgeJob,
     }),
   /** Puts a queued job back on hold (`POST /api/jobs/{id}/hold`). */
@@ -699,6 +1153,48 @@ export const bridgeApi = {
       method: 'POST',
       guard: isPrinterControlResult,
     }),
+  /** Pauses the running print (`POST /api/printer/pause`); answers once the printer reports `paused`. */
+  pausePrint: (settings: BridgeSettings, options: ReadOptions = {}) =>
+    bridgeRequest<PrinterControlResult>(settings, '/api/printer/pause', {
+      timeoutMs: BRIDGE_CONTROL_TIMEOUT_MS,
+      ...options,
+      method: 'POST',
+      guard: isPrinterControlResult,
+    }),
+  /** Resumes a paused print (`POST /api/printer/resume`); after a plate warning the printer checks the plate again. */
+  resumePrint: (settings: BridgeSettings, options: ReadOptions = {}) =>
+    bridgeRequest<PrinterControlResult>(settings, '/api/printer/resume', {
+      timeoutMs: BRIDGE_CONTROL_TIMEOUT_MS,
+      ...options,
+      method: 'POST',
+      guard: isPrinterControlResult,
+    }),
+  /** Stops the active print (`POST /api/printer/stop`); a job of the queue it stops ends as cancelled. */
+  stopPrint: (settings: BridgeSettings, options: ReadOptions = {}) =>
+    bridgeRequest<PrinterControlResult>(settings, '/api/printer/stop', {
+      timeoutMs: BRIDGE_CONTROL_TIMEOUT_MS,
+      ...options,
+      method: 'POST',
+      guard: isPrinterControlResult,
+    }),
+  /** Sets the speed level of the active print (`POST /api/printer/speed`, admin token only). */
+  setSpeed: (settings: BridgeSettings, level: SpeedLevel, options: ReadOptions = {}) =>
+    bridgeRequest<SpeedControlResult>(settings, '/api/printer/speed', {
+      timeoutMs: BRIDGE_CONTROL_TIMEOUT_MS,
+      ...options,
+      method: 'POST',
+      body: { level } satisfies SetSpeedRequest,
+      guard: isSpeedControlResult,
+    }),
+  /** Switches the chamber light (`POST /api/printer/light`). */
+  setLight: (settings: BridgeSettings, on: boolean, options: ReadOptions = {}) =>
+    bridgeRequest<LightControlResult>(settings, '/api/printer/light', {
+      timeoutMs: BRIDGE_CONTROL_TIMEOUT_MS,
+      ...options,
+      method: 'POST',
+      body: { on } satisfies SetLightRequest,
+      guard: isLightControlResult,
+    }),
   /** Scans the plate with the printer's camera while idle and the plate is clear (`POST /api/plate/detect`): the
    * printer homes and moves the bed. Sets the plate type when the marker is recognised. */
   detectPlate: (settings: BridgeSettings, options: ReadOptions = {}) =>
@@ -707,6 +1203,26 @@ export const bridgeApi = {
       timeoutMs: options.timeoutMs ?? BRIDGE_DETECT_TIMEOUT_MS,
       method: 'POST',
       guard: isDetectPlateResult,
+    }),
+  /** The printer's smart plug (`GET /api/plug`; admin token). A bridge without one answers `configured: false`, an
+   * older bridge 404. */
+  plug: (settings: BridgeSettings, options: ReadOptions = {}) =>
+    bridgeRequest<BridgePlugStatus>(settings, '/api/plug', { ...options, guard: isBridgePlugStatus }),
+  /**
+   * Switches the plug (`POST /api/plug/switch`). The bridge waits up to 5 s for the plug to follow (200), otherwise
+   * it answers 202 with the switch published; 409 `plug.off_needs_emergency` for an off without `emergency: true`
+   * while the printer prints, 503 when the plug cannot be switched – the plug's code in `details[0].path`, the text
+   * in the message. `emergency` is sent only when true.
+   */
+  switchPlug: (settings: BridgeSettings, request: BridgePlugSwitchRequest, options: ReadOptions = {}) =>
+    bridgeRequest<BridgePlugSwitchResult>(settings, '/api/plug/switch', {
+      timeoutMs: 15_000,
+      ...options,
+      method: 'POST',
+      body: (request.emergency
+        ? { state: request.state, emergency: true }
+        : { state: request.state }) satisfies BridgePlugSwitchRequest,
+      guard: isBridgePlugSwitchResult,
     }),
   /** The spools in the AMS slots and the external holder (`GET /api/slots`; tokens admin and panel). */
   slots: (settings: BridgeSettings, options: ReadOptions = {}) =>
@@ -730,6 +1246,14 @@ export const bridgeApi = {
       method: 'DELETE',
       guard: isBridgeSlot,
     }),
+  /**
+   * Asks the bridge to read the app's spools into its copy now (`POST /api/app-access/refresh`; tokens admin and
+   * panel): sent after this app changed a filament spool (lib/bridgeSpoolHint.ts), so the panel and the slots show
+   * the new values at once. A newer bridge follows a refresh under way with one more; an older one joins it. The
+   * answer (the bridge's app access state) is not read.
+   */
+  refreshSpools: (settings: BridgeSettings, options: ReadOptions = {}) =>
+    bridgeRequest<unknown>(settings, '/api/app-access/refresh', { ...options, method: 'POST' }),
   /** The bridge's copy of the app's spools (`GET /api/spools`), by name; answers without the app. */
   spools: (settings: BridgeSettings, query = '', options: ReadOptions = {}) => {
     const params = new URLSearchParams({ limit: String(BRIDGE_SPOOL_LIMIT) });

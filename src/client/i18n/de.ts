@@ -76,11 +76,12 @@ const activity = {
   deleteMessage: 'Nachricht löschen',
   you: 'Du',
   deletedPerson: 'Gelöschte Person',
+  printer: 'Drucker',
   submitted: 'Eingereicht',
   submittedBy: (name: string | null) => `Eingereicht von ${name}`,
   loading: 'Lade Verlauf',
   loadFailed: 'Verlauf nicht geladen.',
-  admin: 'dem Admin',
+  admin: 'den Admin',
   messageTo: (partner: string | null) => `Nachricht an ${partner}`,
   notifiesAdmin: 'Der Admin wird benachrichtigt.',
   notifiesUser: (name: string | null) => `${name} wird benachrichtigt.`,
@@ -244,7 +245,7 @@ const push = {
     on: 'An auf diesem Gerät: Statuswechsel und neue Nachrichten.',
   },
   checking: 'Prüfe …',
-  adminToo: ' Als Admin auch bei neuen Aufträgen.',
+  adminToo: ' Als Admin auch bei neuen Aufträgen und dem, was der Drucker meldet.',
   switchLabel: 'Benachrichtigungen auf diesem Gerät',
   testSent: 'Testnachricht verschickt.',
   testFailed: 'Keine Nachricht zugestellt. Schalte die Benachrichtigungen aus und wieder ein.',
@@ -256,6 +257,32 @@ const push = {
   bannerText: 'Wenn dein Auftrag gedruckt wird, fertig ist oder jemand schreibt.',
   enable: 'Einschalten',
   hideHint: 'Hinweis ausblenden',
+  events: {
+    title: 'Worüber du Bescheid bekommst',
+    hint: 'Auf allen deinen Geräten.',
+    always: {
+      admin: 'Neue Aufträge und Nachrichten kommen immer: Für sie gibt es keinen Schalter.',
+      user: 'Nachrichten zu deinen Aufträgen kommen immer: Für sie gibt es keinen Schalter.',
+    },
+    groups: { owner: 'Deine Aufträge', admin: 'Der Drucker' },
+    label: {
+      request_printing: 'Dein Auftrag wird gedruckt',
+      request_done: 'Dein Auftrag ist fertig',
+      request_other: 'Andere Änderungen an deinen Aufträgen',
+      print_finished: 'Druck fertig',
+      print_paused: 'Vom Drucker pausiert',
+      hms_error: 'Druckerfehler',
+    },
+    detail: {
+      request_printing: null,
+      request_done: null,
+      request_other: 'Wieder in der Warteschlange, abgelehnt, abgeholt',
+      print_finished: 'Platte freiräumen für den nächsten Druck',
+      print_paused: 'Filament leer, Filamentwechsel, ein Fehler',
+      hms_error: 'Ein Fehler, den der Drucker meldet (HMS)',
+    },
+    loadFailed: 'Die Schalter konnten nicht geladen werden.',
+  },
 } satisfies UiMessages['push'];
 
 const tokens = {
@@ -285,6 +312,17 @@ const tokens = {
   docsBefore: 'Alle Endpunkte stehen in der',
   docsLink: 'OpenAPI-Beschreibung',
   docsAfter: '. KI-Agenten können sie direkt lesen.',
+  kindLabel: 'Art',
+  kind: { personal: 'Persönlich', bridge: 'Drucker-Bridge' },
+  kindHint: {
+    personal: 'Für Skripte und KI-Agenten.',
+    bridge:
+      'Für die Bridge auf dem Heimserver. Es kann Drucke, Filamentverbrauch und Fortschritt melden, die Filamentspulen lesen, eine anlegen und die Tag-Felder einer Spule schreiben (NFC-UID, Bambu-Spulen-ID, Filament-ID). Sonst nichts.',
+  },
+  bridgePlaceholder: 'z. B. Bridge am Drucker',
+  bridgePurposeHint: 'Nur zum Wiedererkennen.',
+  bridgeNext:
+    'Trag es auf dem Heimserver als APP_API_TOKEN der Bridge ein und widerruf danach das Token, das die Bridge bisher benutzt hat.',
 } satisfies UiMessages['tokens'];
 
 const bridge = {
@@ -408,9 +446,7 @@ const printer = {
   usbOut: 'Kein USB-Stick – ein Druck braucht einen',
   doorOpen: 'Tür offen',
   doorClosed: 'Tür zu',
-  controlsLater: 'Pausieren, Abbrechen und Tempo folgen, sobald die Bridge sie anbietet.',
   camera: 'Kamera',
-  cameraLater: 'Das Kamerabild kommt später – die Bridge bietet es noch nicht an.',
   ams: 'AMS',
   amsUnit: (letter: string) => `AMS ${letter}`,
   noAms: 'Kein AMS gemeldet.',
@@ -425,7 +461,6 @@ const printer = {
   colorUnknown: 'Farbe unbekannt',
   remain: (percent: string) => `noch ${percent}`,
   remainUnknown: 'Rest unbekannt',
-  remainNoTag: 'Rest unbekannt (kein RFID-Tag)',
   external: 'Extern',
   externalNotReported: 'nicht gemeldet',
   details: 'Platte und Drucker',
@@ -439,6 +474,35 @@ const printer = {
   plateTypeUnset: 'nicht gesetzt',
   firmware: 'Firmware',
   firmwareOf: (name: string) => `Firmware ${name}`,
+  firmwareCheck: {
+    newer: (tested: string, date: string) =>
+      `Neuer als die Firmware, mit der die Bridge getestet wurde (${tested}, ${date}). Die Bridge arbeitet weiter, kann Geändertes aber falsch lesen.`,
+    older: (tested: string, date: string) =>
+      `Älter als die Firmware, mit der die Bridge getestet wurde (${tested}, ${date}). Die Bridge arbeitet weiter, kann Abweichendes aber falsch lesen.`,
+  },
+  stage: {
+    none: 'Keine Phase',
+    printing: 'Druckt',
+    auto_bed_leveling: 'Bettnivellierung',
+    heatbed_preheating: 'Bett heizt vor',
+    sweeping_xy_mech_mode: 'Vibrationskalibrierung',
+    changing_filament: 'Filamentwechsel',
+    heating_hotend: 'Düse heizt auf',
+    calibrating_extrusion: 'Extrusionskalibrierung',
+    identifying_build_plate_type: 'Druckplatte wird erkannt',
+    homing_toolhead: 'Referenzfahrt',
+    cleaning_nozzle_tip: 'Düsenspitze wird gereinigt',
+    print_calibration_lines: 'Kalibrierlinien werden gedruckt',
+    waiting_for_heatbed_temperature: 'Wartet auf die Betttemperatur',
+    purifying_chamber_air: 'Kammerluft wird gereinigt',
+    unknown: 'Unbekannte Phase',
+  },
+  stageUnknown: (code: string) => `Unbekannte Phase (${code})`,
+  fans: {
+    partCooling: 'Bauteillüfter',
+    chamber: 'Kammerlüfter',
+    heatbreak: 'Heatbreak-Lüfter',
+  },
   lastReport: 'Letzte Meldung',
   noReport: 'noch keine',
   source: 'Quelle',
@@ -482,6 +546,43 @@ const printer = {
   },
 } satisfies UiMessages['printer'];
 
+const printerCamera = {
+  state: {
+    checking: 'verbindet',
+    connecting: 'verbindet',
+    live: 'live',
+    off: 'aus',
+    refused: 'abgelehnt',
+    unsupported: 'nicht unterstützt',
+    away: 'nicht erreichbar',
+    busy: 'voll',
+    unreachable: 'offline',
+    failed: 'unterbrochen',
+  },
+  title: {
+    off: 'Keine Kamera an der Bridge',
+    refused: 'Die Bridge lässt die Kamera für diese Anmeldung nicht zu',
+    unsupported: 'Dieser Browser kann die Kamera nicht abspielen',
+    away: 'Die Kamera antwortet nicht',
+    busy: 'Zu viele Zuschauer',
+    unreachable: 'Die Bridge antwortet nicht',
+    failed: 'Das Bild ist abgerissen',
+  },
+  hint: {
+    off: 'Sie erscheint hier, sobald go2rtc auf dem Server eingerichtet ist.',
+    refused: 'Prüf Token und App-Adresse in den Bridge-Einstellungen, dann versuch es noch einmal.',
+    unsupported: 'Er braucht WebRTC oder Media Source Extensions.',
+    away: 'Drucker an, LAN-only-Liveview an? Versucht es von selbst wieder.',
+    busy: 'Die Bridge lässt vier Zuschauer gleichzeitig zu. Versucht es von selbst wieder.',
+    unreachable: 'Das Bild kommt mit der Bridge zurück.',
+    failed: 'Versucht es von selbst wieder.',
+  },
+  retry: 'Jetzt versuchen',
+  fullscreen: 'Vollbild',
+  exitFullscreen: 'Vollbild beenden',
+  label: 'Livebild des Druckers',
+} satisfies UiMessages['printerCamera'];
+
 const bridgeQueue = {
   title: 'Druckwarteschlange',
   plateCardTitle: 'Druckplatte & Startfreigabe',
@@ -501,14 +602,6 @@ const bridgeQueue = {
   detectSet: (plate: string) => `${plate} erkannt – Plattentyp gesetzt.`,
   detectUnread: 'Plattenmarker nicht lesbar – Plattentyp unverändert.',
   detectUnknown: (id: string) => `Unbekannter Plattenmarker ${id} – Plattentyp unverändert.`,
-  plateTypes: {
-    cool_plate: 'Cool Plate',
-    eng_plate: 'Engineering Plate',
-    hot_plate: 'Glatte PEI-Platte (High Temp)',
-    textured_plate: 'Strukturierte PEI-Platte',
-    textured_cool_plate: 'Strukturierte Cool Plate',
-    supertack_plate: 'Cool Plate SuperTack',
-  },
   plateTypeSaved: (label: string) => `Platte auf dem Bett: ${label}.`,
   plateClearAction: 'Platte ist frei',
   plateAlreadyClear: 'Die Platte ist bereits als frei bestätigt.',
@@ -525,7 +618,7 @@ const bridgeQueue = {
   plateConfirmStartsNext: (name: string) => `Die Bridge startet danach sofort „${name}“.`,
   plateConfirmSubmit: 'Als frei bestätigen',
   plateConfirmed: 'Platte als frei bestätigt.',
-  plateConfirmStartLabel: 'Danach einen Job starten',
+  plateConfirmStartLabel: 'Danach einen Auftrag starten',
   plateConfirmOnly: 'Nur die Platte bestätigen',
   plateConfirmOnlyHint: 'Es startet kein Job.',
   plateConfirmStartSubmit: 'Bestätigen und starten',
@@ -555,7 +648,7 @@ const bridgeQueue = {
   },
   emptyTitle: 'Keine Jobs in der Druckwarteschlange',
   emptyText:
-    'Lade gesliceten .gcode.3mf-Dateien aus OrcaSlicer hoch. Neue Jobs werden zurückgehalten, bis du sie freigibst.',
+    'Lade die gesliceten .gcode.3mf-Dateien hier hoch oder schick sie aus OrcaSlicer. Neue Jobs werden zurückgehalten, bis du sie freigibst.',
   jobStatus: {
     QUEUED: 'wartet',
     UPLOADING: 'lädt hoch',
@@ -621,7 +714,10 @@ const bridgeQueue = {
       'Stopp gesendet – wartet auf die Bestätigung des Druckers. Druckt er weiter, sende den Stopp erneut.',
     alreadyFirst: 'Schon ganz oben in der Warteschlange.',
     alreadyLast: 'Schon ganz unten in der Warteschlange.',
+    fileGone: 'Die Bridge hat die Datei dieses Jobs nicht mehr. Lade sie erneut hoch, um sie zu drucken.',
   },
+  endedNewest: (shown: string, total: string) => `Die neuesten ${shown} von ${total} beendeten Jobs.`,
+  releaseChanged: 'Nicht freigegeben – die Vorabprüfung hat sich geändert, seit du draufgeschaut hast.',
   confirmCancel: {
     uploadTitle: 'Upload abbrechen?',
     uploadText: (name: string) =>
@@ -639,6 +735,17 @@ const bridgeQueue = {
   confirmDeleteTitle: 'Job löschen?',
   confirmDeleteText: (name: string) => `„${name}“ samt gespeicherter Datei von der Bridge löschen?`,
   confirmDeleteSubmit: 'Job löschen',
+  runout: {
+    title: 'Eine Spule geht wahrscheinlich aus',
+    line: (slot: string, filament: string, left: string, needed: string, queue: boolean) =>
+      queue
+        ? `${slot} · ${filament}: noch etwa ${left}, die Warteschlange braucht etwa ${needed}`
+        : `${slot} · ${filament}: noch etwa ${left}, der Auftrag braucht etwa ${needed}`,
+    estimated: 'Schätzung des AMS',
+    note: 'Der Auftrag kann trotzdem starten: Die Spule lässt sich während des Drucks wechseln.',
+    confirmRelease: 'Trotzdem freigeben',
+    confirmStart: 'Trotzdem starten',
+  },
   toasts: {
     released: 'Job freigegeben. Die Bridge startet, sobald die Platte frei ist.',
     held: 'Job zurückgehalten.',
@@ -651,8 +758,38 @@ const bridgeQueue = {
   },
   loading: 'Lade Druckwarteschlange …',
   unavailable: 'Die Bridge bietet die Warteschlangen-API noch nicht an.',
+  unavailableText: 'Aktualisiere die Bridge, um Drucke von hier einzureihen und zu starten.',
   stale: (time: string) => `Warteschlange konnte nicht aktualisiert werden – Stand von ${time}.`,
 } satisfies UiMessages['bridgeQueue'];
+
+const bridgeUpload = {
+  open: 'Hochladen',
+  title: 'Druckdatei hochladen',
+  choose: '.gcode.3mf wählen',
+  chooseAnother: 'Andere Datei wählen',
+  chooseHint: 'Eine in OrcaSlicer geslicete Platte, exportiert als .gcode.3mf.',
+  fileLabel: 'Datei',
+  notSliced:
+    'Keine geslicete Datei: Der Name muss auf .gcode.3mf enden. Exportiere die geslicete Platte aus OrcaSlicer.',
+  tooLarge: (max: string) => `Zu groß: Die Bridge nimmt Dateien bis ${max}.`,
+  readingPlates: 'Lese die Platten …',
+  plateLabel: 'Platte',
+  plateOption: (n: string) => `Platte ${n}`,
+  plateChooseHint: 'Die Datei enthält mehrere geslicete Platten. Wähle die, die gedruckt werden soll.',
+  onHoldHint: 'Der Job wartet zurückgehalten in der Warteschlange, bis du ihn freigibst.',
+  submit: 'Hochladen',
+  uploading: 'Lädt hoch …',
+  progressLabel: 'Hochladen',
+  progressBytes: (sent: string, total: string) => `${sent} von ${total}`,
+  checking: 'Die Bridge prüft die Datei …',
+  checkingHint: 'Die ganze Datei ist bei der Bridge. Dieser Schritt lässt sich nicht mehr abbrechen.',
+  cancelUpload: 'Hochladen abbrechen',
+  cancelled: 'Hochladen abgebrochen. Nichts wurde eingereiht.',
+  refused: 'Die Bridge hat die Datei nicht eingereiht',
+  done: (name: string) => `„${name}“ ist in der Warteschlange, zurückgehalten.`,
+  unconfirmed: (name: string) =>
+    `Die Bridge hat „${name}“ erhalten, aber nicht geantwortet. Vielleicht hat sie den Job trotzdem eingereiht: Schau in die Warteschlange, bevor du die Datei noch einmal hochlädst.`,
+} satisfies UiMessages['bridgeUpload'];
 
 const slots = {
   grams: (value: string) => `${value} g`,
@@ -744,7 +881,119 @@ const slots = {
     `Die Bridge vergisst, dass ${spool} in ${slot} steckt. An den Drucker geht nichts.`,
   removed: (slot: string) => `Spule aus ${slot} entfernt.`,
   unavailable: (error: string) => `Spulen der Slots: ${error}`,
+  stale: {
+    awaiting: 'Warte auf den Stand des AMS vom Drucker',
+    unreachable: 'Drucker nicht erreichbar',
+    silent: 'Keine Meldung vom Drucker',
+    noReport: 'Noch nichts vom Drucker gehört',
+    other: 'Nicht der aktuelle Stand des Druckers',
+    line: (reason: string, time: string | null) =>
+      time
+        ? `${reason} – die Slots mit Stand ${time}. Zuordnen geht erst wieder, wenn sie aktuell sind.`
+        : `${reason}. Zuordnen geht erst wieder, wenn die Slots aktuell sind.`,
+    marker: (time: string | null) => (time ? `Stand ${time}` : 'nicht aktuell'),
+  },
 } satisfies UiMessages['slots'];
+
+const plug = {
+  title: 'Steckdose',
+  state: {
+    on: 'an',
+    off: 'aus',
+    unknown: 'unbekannt',
+    offline: 'offline',
+    switchingOn: 'schaltet ein',
+    switchingOff: 'schaltet aus',
+  },
+  offline: {
+    broker: 'Steckdose offline: Die Bridge hat keine Verbindung zum MQTT-Broker.',
+    bridge: 'Steckdose offline: Die MQTT-Bridge, die sie steuert, ist offline.',
+    plug: 'Steckdose offline: Die MQTT-Bridge erreicht sie nicht.',
+  },
+  waiting: 'Warte auf die erste Meldung der Steckdose.',
+  power: 'Leistung',
+  today: 'Heute',
+  voltage: 'Spannung',
+  current: 'Strom',
+  frequency: 'Frequenz',
+  watts: (value: string) => `${value}\u00a0W`,
+  volts: (value: string) => `${value}\u00a0V`,
+  amperes: (value: string) => `${value}\u00a0A`,
+  hertz: (value: string) => `${value}\u00a0Hz`,
+  kwh: (value: string) => `${value}\u00a0kWh`,
+  asOf: (time: string) => `Stand ${time} – keine aktuellen Werte von der Steckdose.`,
+  energyStale: 'nicht aktuell',
+  autoOff: (time: string) => `Schaltet um ${time} von selbst aus`,
+  simulated: 'simuliert',
+  holdHint: '2 s halten',
+  emergencyHint: '10 s halten – Not-Aus',
+  switchOn: 'Einschalten',
+  switchOff: 'Ausschalten',
+  switchingOn: 'Schalte ein …',
+  switchingOff: 'Schalte aus …',
+  pending: 'Die Steckdose hat das letzte Schalten noch nicht gemeldet.',
+  offWarning: {
+    off_job_active: 'Ein Auftrag der Warteschlange wird gerade gesendet, gestartet oder gedruckt.',
+    off_printing: 'Der Drucker druckt: Ausschalten bricht den Druck ab.',
+    off_hot: 'Düse oder Bett sind noch heiß.',
+    off_power_high: 'Der Drucker zieht viel Strom – er heizt oder druckt vielleicht.',
+    off_unverified: 'Der Drucker ist außer Sicht und die Leistung der Steckdose ist unbekannt.',
+  },
+  offWarningOther: 'Die Bridge hat einen Hinweis zum Ausschalten.',
+  needsEmergency: 'Der Drucker druckt: 10 s halten schaltet als Not-Aus aus.',
+  unavailable: {
+    not_configured: 'Die Bridge hat keine Steckdose eingerichtet.',
+    broker_unreachable: 'Die Bridge hat keine Verbindung zum MQTT-Broker.',
+    unavailable: 'Die Steckdose oder die MQTT-Bridge, die sie steuert, ist offline.',
+  },
+  unavailableOther: 'Die Steckdose lässt sich gerade nicht schalten.',
+  switchedOn: 'Die Steckdose ist an. Der Drucker startet.',
+  switchedOff: 'Die Steckdose ist aus.',
+  switchPublished: 'Schaltbefehl gesendet. Die Steckdose hat ihn noch nicht gemeldet.',
+  printerOff:
+    'Der Drucker ist aus: Seine Steckdose ist ausgeschaltet. Das sind die letzten Werte, die die Bridge kennt.',
+  printerOffShort: 'Drucker: aus',
+  lastKnown: (facts: string, time: string | null) =>
+    facts ? `Zuletzt: ${facts}${time ? `, ${time}` : ''}` : `Zuletzt gesehen${time ? ` ${time}` : ''}`,
+  printerOffTitle: 'Drucker aus',
+  printerOffHint: 'Schalte ihn über die Steckdose ein. Er startet in etwa einer Minute.',
+  powerOffAfter: 'Nach dem Druck ausschalten',
+  powerOffAfterHint: 'Schaltet ab, sobald die Düse abgekühlt ist.',
+  powerOffAfterSkipped: 'Wird übersprungen, solange danach ein Auftrag freigegeben ist.',
+  powerOffAfterQueueOnly: 'Nur für Aufträge aus der Warteschlange.',
+} satisfies UiMessages['plug'];
+
+const printerControls = {
+  label: 'Druckersteuerung',
+  pause: 'Pausieren',
+  pausing: 'Pausiere …',
+  resume: 'Fortsetzen',
+  resuming: 'Setze fort …',
+  stop: 'Stoppen',
+  stopping: 'Stoppe …',
+  speedLabel: 'Tempo',
+  speed: { silent: 'Leise', standard: 'Standard', sport: 'Sport', ludicrous: 'Ludicrous' },
+  light: 'Kammerlicht',
+  lightOn: 'Kammerlicht an – ausschalten',
+  lightOff: 'Kammerlicht aus – einschalten',
+  lightUnknown: 'Kammerlicht unbekannt – einschalten',
+  blocked: {
+    bridge: 'Steuerung aus: Die Bridge antwortet nicht.',
+    printer: 'Steuerung aus: Die Bridge sieht den Drucker gerade nicht.',
+  },
+  stopTitle: 'Druck stoppen?',
+  stopText: (name: string) =>
+    `„${name}“ stoppt sofort und lässt sich nicht fortsetzen; ein Job der Warteschlange endet als abgebrochen. Die Platte bleibt belegt, bis jemand sie freigibt.`,
+  stopSubmit: 'Druck stoppen',
+  toasts: {
+    paused: 'Druck pausiert.',
+    resumed: 'Druck läuft weiter.',
+    stopped: 'Druck gestoppt.',
+    speed: (level: string) => `Tempo: ${level}.`,
+    lightOn: 'Kammerlicht an.',
+    lightOff: 'Kammerlicht aus.',
+  },
+} satisfies UiMessages['printerControls'];
 
 const maintenance = {
   title: 'Speicher & Backups',
@@ -1093,11 +1342,90 @@ const detail = {
   deleted: (title: string) => `„${title}“ gelöscht.`,
 } satisfies UiMessages['detail'];
 
+// The live progress of a job on its page (lib/requestProgress.ts), for its owner and for admins.
+const requestProgress = {
+  title: 'Druck',
+  state: {
+    preparing: 'bereitet vor',
+    printing: 'druckt',
+    paused: 'pausiert',
+    stale: 'kein Signal',
+    finished: 'fertig',
+    failed: 'fehlgeschlagen',
+    cancelled: 'abgebrochen',
+  },
+  progress: 'Fortschritt',
+  percent: (value: string) => `${value} %`,
+  remaining: 'Rest',
+  finishAt: 'Fertig um',
+  layer: 'Schicht',
+  approx: (time: string) => `ca. ${time}`,
+  layers: (current: string, total: string | null) => (total === null ? current : `${current} / ${total}`),
+  plate: (n: string) => `Platte ${n}`,
+  platesDone: (n: number) => `${n} fertig`,
+  asOf: (time: string) => `Stand ${time}`,
+  unknown: 'unbekannt',
+  dash: '–',
+  hint: {
+    preparing: 'Der Drucker bereitet den Druck vor.',
+    paused: 'Am Drucker pausiert. Keine Endzeit, bis es weitergeht.',
+    stale: (time: string) => `Keine aktuellen Werte vom Drucker. Letzte Meldung ${time}.`,
+    finished: 'Diese Platte ist fertig. Die nächste hat noch nicht begonnen.',
+    failed: 'Dieser Druck ist fehlgeschlagen. Der Verlauf sagt, wie es weitergeht.',
+    cancelled: 'Dieser Druck wurde abgebrochen. Der Verlauf sagt, wie es weitergeht.',
+  },
+} satisfies UiMessages['requestProgress'];
+
+// What the printer reported for a job, on its page (admins): prints, booked filament, the reports themselves.
+const machineRecords = {
+  title: 'Am Drucker',
+  empty: 'Der Drucker hat zu diesem Auftrag nichts gemeldet.',
+  jobs: 'Drucke',
+  jobState: { printing: 'druckt', completed: 'fertig', failed: 'fehlgeschlagen', cancelled: 'abgebrochen' },
+  neverStarted: 'nie gestartet',
+  outcome: { good: 'gut geworden', bad: 'an der Platte als misslungen gemeldet' },
+  plate: (n: string) => `Platte ${n}`,
+  noPlate: 'Druck',
+  printTime: (time: string) => `${time} Druckzeit`,
+  energy: (energy: string) => `Strom\u00a0${energy}`,
+  energyTotal: (energy: string) => `Strom gesamt ${energy}`,
+  usage: 'Gebuchtes Filament',
+  usageNone: 'Kein Filament gebucht.',
+  usageStatus: {
+    booked: 'abgezogen',
+    unassigned: 'keine Spule, nicht abgezogen',
+    spool_missing: 'Spule weg, nicht abgezogen',
+  },
+  unknownSpool: 'Keine Spule',
+  grams: (value: string) => `${value} g`,
+  total: (grams: string, cost: string | null) => `Gesamt ${grams} g${cost ? ` · ${cost}` : ''}`,
+  reports: (n: number) => `Meldungen des Druckers (${n})`,
+  reportType: {
+    job_started: 'Druck gestartet',
+    job_completed: 'Druck fertig',
+    job_failed: 'Druck fehlgeschlagen',
+    job_cancelled: 'Druck abgebrochen',
+    job_outcome: 'Ergebnis an der Platte',
+    job_removed: 'Aus der Druckerwarteschlange genommen',
+  },
+  change: (before: string, after: string) => `${before} → ${after}`,
+  noChange: 'keine Änderung',
+  ignored: {
+    superseded: 'ignoriert: Status seither von Hand gesetzt',
+    request_closed: 'ignoriert: Auftrag ist abgeschlossen',
+    request_not_3d: 'ignoriert: kein 3D-Auftrag',
+    request_not_found: 'ignoriert',
+  },
+  ignoredOther: 'ignoriert',
+  openJobs: (n: number) => `${n} weitere in der Warteschlange`,
+  loading: 'Lade Meldungen',
+  loadFailed: 'Meldungen nicht geladen.',
+} satisfies UiMessages['machineRecords'];
+
 const adminJob = {
   title: 'Verwaltung',
   status: 'Status',
-  statusToast: (status: string, deducted: boolean) =>
-    `Status: ${status}${deducted ? ' – Filament abgezogen' : ''}`,
+  statusToast: (status: string) => `Status: ${status}`,
   usageSaved: 'Verbrauch gespeichert.',
   reject: 'Auftrag ablehnen',
   recordUsage: 'Verbrauch erfassen',
@@ -1117,10 +1445,10 @@ const adminJob = {
   estimatedHint: (grams: number) =>
     `Geschätzt aus dem Modell: ca. ${grams} g. Genauer: Angabe aus dem Slicer.`,
   slicerHint: 'Angabe aus dem Slicer. Leer lassen, wenn du es nicht erfassen willst.',
-  alreadyDeducted: 'Der Verbrauch wurde schon vom Inventar abgezogen.',
-  deduct: 'Vom Inventar abziehen',
-  deductSpool: (spool: string, grams: number) => ` (${spool}, noch ${grams} g)`,
-  deductPickFirst: ' – erst Spule wählen',
+  bookedByBridge: (grams: number) =>
+    `Die Druckerbrücke hat für diesen Druck ${formatNumber(grams, 'de')} g von ihrer Spule gebucht. Zum Korrigieren die Spule im Inventar wiegen.`,
+  stockHint:
+    'Das ändert den Bestand nicht: Die Druckerbrücke zieht ab, was ein Druck verbraucht hat. Zum Korrigieren eine Spule im Inventar wiegen.',
   rejectReason: (name: string | null) => `Begründung für ${name}`,
   messageTo: (name: string | null) => `Nachricht an ${name} (optional)`,
   rejectPlaceholder: 'z. B. zu groß für den Drucker – kannst du es geteilt hochladen?',
@@ -1199,6 +1527,7 @@ const item = {
   noLocation: 'Kein Lagerort',
   lowBadge: 'Bald leer',
   properties: 'Eigenschaften',
+  slotBadge: (slot) => `Im Drucker: ${slot}`,
 } satisfies UiMessages['item'];
 
 const fill = {
@@ -1386,9 +1715,11 @@ const itemForm = {
   rangeToLabel: (label) => `${label}, bis (optional)`,
   spoolIds: 'Spulenerkennung',
   spoolIdsHint:
-    'Tags werden am Touch-Panel beim Drucker gescannt und beschrieben. Hier siehst und korrigierst du die Werte.',
-  nfcUidHint: 'Hex, z. B. 04A1B2C3D4E5F6. Leerzeichen, Doppelpunkte und Bindestriche fallen weg.',
-  trayUuidHint: 'Nur bei Original-Bambu-Spulen: die Spulen-ID, die das AMS meldet (32 Hex-Ziffern).',
+    'Tags werden am Touch-Panel beim Drucker gescannt und verknüpft: dort einen unbekannten Tag scannen und diese Spule wählen.',
+  notLinked: 'Nicht verknüpft',
+  nfcUidHint: 'Wird am Touch-Panel verknüpft. Zum Ändern entfernst du ihn zuerst auf der Seite der Spule.',
+  trayUuidHint:
+    'Nur bei Original-Bambu-Spulen: die Spulen-ID, die das AMS meldet. Zum Ändern entfernst du sie zuerst auf der Seite der Spule.',
   filamentIdHint: (id) =>
     id
       ? `Leer: ${id}, aus dem Material. Nur ändern, wenn der Drucker ein anderes Profil nehmen soll.`
@@ -1424,6 +1755,11 @@ const categoryForm = {
   filamentInfo:
     'Filament wird in g geführt und gewogen. Nenngewicht, Leergewicht und Bruttogewicht sind immer dabei und ' +
     'stehen deshalb nicht in der Liste unten.',
+  slicerPreset: 'OrcaSlicer-Filamentprofil',
+  slicerPresetHint:
+    'Für Spulen anderer Hersteller: der Name deines Filamentprofils in OrcaSlicer, genau wie er dort steht. ' +
+    'Die Bridge gibt ihn für jeden AMS-Slot weiter, damit OrcaSlicer es auswählt. Bambu-Spulen brauchen das nicht.',
+  slicerPresetPlaceholder: 'optional, z. B. Sunlu PLA+ @BBL P2S',
   defaultUnit: 'Standard-Einheit',
   defaultUnitHint: 'Für neue Teile dieser Kategorie.',
   units: 'Einheiten',
@@ -1495,11 +1831,31 @@ const labels = {
       name: 'A4-Bogen 70 × 36 mm',
       description: '24 Etiketten (3 × 8), z. B. Avery Zweckform 3475 oder 3490',
     },
+    'a4-25x10': {
+      name: 'A4-Bogen 25,4 × 10 mm',
+      description: '189 Etiketten (7 × 27), z. B. Avery Zweckform L4731REV; QR nur für den App-Scanner',
+    },
     roll62: {
       name: 'Etikettendrucker 62 × 29 mm',
       description: 'Ein Etikett pro Seite, z. B. Brother DK-11209',
     },
     mini: { name: 'Mini 30 × 15 mm', description: 'Nur QR-Code und Nummer, ein Etikett pro Seite' },
+  },
+  calibration: {
+    title: 'Bogen ausmessen',
+    hint: 'Miss am Bogen nach, wo das erste Etikett beginnt, und trage die Werte hier ein. Abstände zählen von Etikettanfang zu Etikettanfang. Gilt nur auf diesem Gerät.',
+    reset: 'Zurücksetzen',
+    fields: {
+      marginTop: 'Rand oben',
+      marginLeft: 'Rand links',
+      pitchX: 'Spaltenabstand',
+      pitchY: 'Zeilenabstand',
+      padding: 'Innenabstand',
+      paddingLeft: 'Innenabstand links',
+    },
+    range: (min, max) => `Von ${formatNumber(min, 'de')} bis ${formatNumber(max, 'de')} mm.`,
+    overflowRight: 'Die letzte Spalte ragt über den rechten Bogenrand hinaus.',
+    overflowBottom: 'Die letzte Zeile ragt über den unteren Bogenrand hinaus.',
   },
   edgeOffset: 'Druckerrand',
   edgeOffsetHint:
@@ -1511,6 +1867,10 @@ const labels = {
   firstFree: 'Erstes freies Feld',
   firstFreeHint: 'Für angebrochene Bögen: Tippe auf das Feld, mit dem es losgehen soll.',
   slot: (row, column) => `Zeile ${row}, Spalte ${column}`,
+  firstFreeHintRowColumn: 'Für angebrochene Bögen: Wähle Zeile und Spalte des ersten freien Etiketts.',
+  startRow: (rows) => `Zeile (1–${rows})`,
+  startColumn: (columns) => `Spalte (1–${columns})`,
+  startSlot: (n, total) => `Beginnt mit Etikett ${n} von ${total}.`,
   selection: 'Auswahl',
   nothingSelected: 'Noch nichts ausgewählt.',
   remove: (title) => `${title} entfernen`,
@@ -1525,7 +1885,6 @@ const labels = {
   printHint:
     'Im Druckdialog: Ränder „Keine“, Skalierung 100 % (nicht „An Seite anpassen“). Im PDF-Programm: „Tatsächliche Größe“.',
   morePages: (n) => `… und ${plural('de', n, 'weitere Seite', 'weitere Seiten')}.`,
-  locationNumber: (id) => `Ort #${id}`,
   specs: { nozzle: 'Düse', bed: 'Bett', spool: 'Spule' },
   pickItems: 'Teile auswählen',
   pickLocations: 'Orte auswählen',
@@ -1549,12 +1908,10 @@ const scan = {
   hint: 'Halte den QR-Code eines Etiketts in den Rahmen.',
   foreign: 'Kein Etikett dieser App',
   continue: 'Weiter scannen',
-  numberRequired: 'Bitte eine Nummer wie 12 eingeben.',
+  numberRequired: 'Gib eine Nummer wie T042, F007 oder O013 ein.',
+  numberNotFound: (code) => `Nichts hat die Nummer ${code}.`,
   enterNumber: 'Nummer eingeben',
-  kind: 'Art',
-  item: 'Teil',
-  location: 'Ort',
-  numberPlaceholder: 'z. B. 12',
+  numberPlaceholder: 'z. B. T042',
   open: 'Öffnen',
 } satisfies UiMessages['scan'];
 
@@ -1638,11 +1995,11 @@ const itemDetail = {
   costs: 'Kosten',
   notes: 'Notizen',
   duplicate: 'Duplizieren',
-  meta: (id, category, created, updated) =>
-    `#${id} · ${category} · angelegt ${created} · geändert ${updated}`,
+  meta: (code, category, created, updated) =>
+    `${code} · ${category} · angelegt ${created} · geändert ${updated}`,
   deleteTitle: 'Teil löschen?',
-  deleteMessage: (name, id) =>
-    `„${name}“ wird endgültig gelöscht. Die Nummer #${id} wird nicht neu vergeben, gedruckte Etiketten zeigen dann ins Leere.`,
+  deleteMessage: (name, code) =>
+    `„${name}“ wird endgültig gelöscht. Die Nummer ${code} wird nicht neu vergeben, gedruckte Etiketten zeigen dann ins Leere.`,
   spoolPrice: 'Preis der Spule',
   priceFor: (price, grams) => `${price} für ${grams} g`,
   perKg: 'Preis je kg',
@@ -1651,9 +2008,23 @@ const itemDetail = {
   stockValue: 'Wert des Bestands',
   spoolIds: 'Spulenerkennung',
   fromMaterial: 'aus dem Material',
+  notInPrinter: 'Nicht im Drucker',
   copy: (label) => `${label} kopieren`,
   copied: 'Kopiert.',
   copyFailed: 'Kopieren hat nicht geklappt – bitte von Hand markieren.',
+  removeNfcTag: 'NFC-Tag entfernen',
+  removeNfcTagTitle: 'NFC-Tag entfernen?',
+  removeNfcTagMessage: (uid) =>
+    `Der Tag ${uid} wird von dieser Spule gelöst. Danach kannst du ihn am Touch-Panel einer anderen Spule zuordnen.`,
+  nfcTagRemoved: 'NFC-Tag entfernt.',
+  removeTrayUuid: 'Bambu-ID entfernen',
+  removeTrayUuidTitle: 'Bambu-ID entfernen?',
+  removeTrayUuidMessage: (id) =>
+    `Die Bambu-Spulen-ID ${id} wird von dieser Spule gelöst. Danach kannst du die Spule neu verknüpfen.`,
+  trayUuidRemoved: 'Bambu-ID entfernt.',
+  remove: 'Entfernen',
+  spoolIdChanged:
+    'Der Wert hat sich inzwischen geändert (am Touch-Panel verknüpft?). Nichts wurde entfernt; die Seite zeigt jetzt den gespeicherten Stand.',
 } satisfies UiMessages['itemDetail'];
 
 const weigh = {
@@ -1731,6 +2102,61 @@ const transfer = {
   offline: 'Offline – der Import braucht eine Verbindung.',
 } satisfies UiMessages['transfer'];
 
+const usage = {
+  title: 'Von Drucken verbraucht',
+  loading: 'Verbrauch wird geladen …',
+  loadFailed: 'Der Verbrauch konnte nicht geladen werden.',
+  summary: (grams, count) => `${grams} g in ${plural('de', count, 'Druck', 'Drucken')}`,
+  note: 'Was die Drucker-Bridge gebucht hat. Wiegen und Änderungen von Hand ändern das Gewicht auch; sie stehen nicht hier.',
+  empty: 'Noch kein Druck hat Filament von dieser Spule gebucht.',
+  more: (shown, total) => `Die letzten ${shown} von ${total}.`,
+  noRequest: 'Druck ohne Auftrag',
+  job: (id) => `Job #${id}`,
+  file: (name, plate) => (plate !== null && plate > 1 ? `${name}, Platte ${plate}` : name),
+  deletedRequest: (id) => `Auftrag #${id} (gelöscht)`,
+  cause: {
+    completed: null,
+    failed: (percent) => (percent ? `fehlgeschlagen bei ${percent} %` : 'fehlgeschlagen'),
+    cancelled: (percent) => (percent ? `abgebrochen bei ${percent} %` : 'abgebrochen'),
+  },
+  weights: (before, after) => `${before} → ${after} g`,
+  shortfall: (before) => `nur noch ${before} g übrig`,
+  assignedBy: (name) =>
+    name ? `nachträglich zugeordnet von ${name}` : 'nachträglich zugeordnet von einem gelöschten Konto',
+  notice: (count) => `${plural('de', count, 'Buchung', 'Buchungen')} ohne Spule`,
+  openTitle: 'Filament ohne Spule',
+  openIntro:
+    'Diese Drucke haben Filament verbraucht, das von keiner Spule abgezogen wurde: Dem Slot war keine Spule zugeordnet, oder die Spule gibt es nicht mehr. Ordne jede Buchung der Spule zu, von der sie kam – dann wird sie abgezogen, einmal.',
+  openEmptyTitle: 'Jede Buchung hat ihre Spule',
+  openEmptyText: 'Nichts zuzuordnen.',
+  status: {
+    unassigned: 'Der Slot hatte keine Spule',
+    spool_missing: (id) => `Spule #${id} gibt es nicht mehr`,
+  },
+  slot: (slot) => `aus ${slot}`,
+  filament: (index) => `Filament ${index} der Datei`,
+  assign: 'Einer Spule zuordnen',
+  pickTitle: (grams) => `Welche Spule hat ${grams} g gegeben?`,
+  pickSearch: 'Spulen suchen',
+  pickPlaceholder: 'Name, Material, Farbe',
+  pickNone: 'Keine Spule passt zur Suche.',
+  pickNoSpools: 'Im Inventar gibt es keine Spulen.',
+  sameMaterial: 'gleiches Material',
+  left: (grams) => `noch ${grams} g`,
+  confirm: (grams, name) => `${grams} g von „${name}“ abziehen`,
+  confirmAction: 'Abziehen',
+  back: 'Zurück',
+  assigned: (grams, name) => `${grams} g von „${name}“ abgezogen.`,
+  assignedShort: (before, name) => `„${name}“ hatte nur noch ${before} g: Sie steht jetzt auf 0 g.`,
+  weighedAfter: (name, weighed, printed, grams) =>
+    `„${name}“ wurde am ${weighed} gewogen, nach diesem Druck (${printed}). Diese Wägung enthält schon, was der Druck verbraucht hat – die ${grams} g jetzt abzuziehen, würde sie doppelt zählen.`,
+  checkingSpool: 'Prüfe, wann die Spule zuletzt gewogen wurde …',
+  recordOnly: 'Zuordnen, ohne abzuziehen',
+  deductAnyway: 'Trotzdem abziehen',
+  recorded: (name) => `„${name}“ zugeordnet, ohne abzuziehen.`,
+  notDeducted: 'ohne Abzug zugeordnet: Die Spule wurde nach dem Druck gewogen',
+} satisfies UiMessages['usage'];
+
 // --- End of the sections ---
 
 export const de = {
@@ -1748,8 +2174,12 @@ export const de = {
   tokens,
   bridge,
   printer,
+  printerCamera,
   bridgeQueue,
+  bridgeUpload,
   slots,
+  plug,
+  printerControls,
   maintenance,
   users,
   queue,
@@ -1759,6 +2189,8 @@ export const de = {
   materials,
   filament,
   detail,
+  requestProgress,
+  machineRecords,
   adminJob,
   form,
   // Inventory
@@ -1784,4 +2216,5 @@ export const de = {
   itemDetail,
   weigh,
   transfer,
+  usage,
 } satisfies UiMessages;

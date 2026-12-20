@@ -14,13 +14,23 @@ import {
   LABEL_FORMATS,
   isLocalBase,
   labelFormat,
-  labelUrl,
+  qrContent,
   paginate,
   parseIdList,
   DEFAULT_EDGE_OFFSET,
   MAX_EDGE_OFFSET,
   clampEdgeOffset,
+  calibrate,
+  calibrationBounds,
+  calibrationOverflow,
+  clampCalibrationValue,
+  contentInsets,
+  defaultCalibration,
+  isCalibratable,
+  normalizeCalibration,
   placeContent,
+  type CalibrationKey,
+  type LabelCalibration,
   slotPosition,
   slotsPerPage,
   type ContentPlacement,
@@ -28,6 +38,7 @@ import {
 } from '../../lib/inventory/labels';
 import {
   fitFontSize,
+  fitLineSize,
   itemLabelContent,
   locationLabelContent,
   type LabelContent,
@@ -41,7 +52,10 @@ interface LabelData {
   key: string;
   kind: 'item' | 'location';
   id: number;
-  url: string;
+  /** The number printed on the label (`T042`, `F007`, `O013`): no “#”, the letter says what it is. */
+  code: string;
+  /** Content of the QR code (`qrContent`): the link, or the short code on small formats. */
+  qr: string;
   content: LabelContent;
 }
 
@@ -92,6 +106,158 @@ function useStoredFormat(): [string | null, (id: string) => void] {
     }
   };
   return [value, set];
+}
+
+const calibrationKey = (id: string) => `labelCalibration:${id}`;
+
+/**
+ * The calibration of a sheet format on this device (`localStorage`, one entry per format id), so that each sheet
+ * type keeps its own measurements. Without an entry: the format's defaults.
+ */
+function useCalibration(format: LabelFormat): [LabelCalibration, (value: LabelCalibration | null) => void] {
+  const [version, setVersion] = useState(0);
+  const value = useMemo(() => {
+    try {
+      const stored = localStorage.getItem(calibrationKey(format.id));
+      return normalizeCalibration(format, stored === null ? null : JSON.parse(stored));
+    } catch {
+      return defaultCalibration(format);
+    }
+    // `version` re-reads the stored entry after a change.
+  }, [format, version]);
+  const set = (next: LabelCalibration | null) => {
+    try {
+      if (next === null) localStorage.removeItem(calibrationKey(format.id));
+      else localStorage.setItem(calibrationKey(format.id), JSON.stringify(next));
+    } catch {
+      // Private mode: nothing is kept.
+    }
+    setVersion((v) => v + 1);
+  };
+  return [value, set];
+}
+
+/** A length in mm: applies a valid value at once; shows the stored value again on leaving the field. */
+function MmInput({
+  label,
+  value,
+  min,
+  max,
+  onChange,
+}: {
+  label: string;
+  value: number;
+  min: number;
+  max: number;
+  onChange: (value: number) => void;
+}) {
+  const t = useT();
+  const language = useLanguage();
+  const id = useId();
+  const [text, setText] = useState(() => toInputString(value, language));
+  // A value set from outside (reset, other format) replaces the text unless it already says the same.
+  useEffect(() => {
+    if (parseNumber(text) !== value) setText(toInputString(value, language));
+    // Only the value from outside counts here, not every keystroke.
+  }, [value]);
+  const parsed = parseNumber(text);
+  const valid = parsed !== null && parsed >= min && parsed <= max;
+  return (
+    <div className="min-w-0 space-y-1">
+      <label htmlFor={id} className="block text-sm font-medium">
+        {label}
+      </label>
+      <div className="flex items-center gap-2">
+        <input
+          id={id}
+          className={cn('input min-w-0 flex-1 tabular-nums', !valid && 'input-invalid')}
+          inputMode="decimal"
+          value={text}
+          onChange={(e) => {
+            const next = e.target.value.replace(/[^\d.,]/g, '');
+            setText(next);
+            const n = parseNumber(next);
+            if (n !== null && n >= min && n <= max) onChange(n);
+          }}
+          onBlur={() => setText(toInputString(value, language))}
+        />
+        <span className="muted text-sm">mm</span>
+      </div>
+      {!valid && <p className="text-xs text-bad">{t.labels.calibration.range(min, max)}</p>}
+    </div>
+  );
+}
+
+const CALIBRATION_KEYS: readonly CalibrationKey[] = [
+  'marginTop',
+  'marginLeft',
+  'pitchX',
+  'pitchY',
+  'padding',
+  'paddingLeft',
+];
+
+/** Where the grid and the content sit on the sheet, as measured at a real sheet. */
+function CalibrationFields({
+  format,
+  calibrated,
+  value,
+  onChange,
+}: {
+  /** The format with its defaults (for the bounds and the reset). */
+  format: LabelFormat;
+  calibrated: LabelFormat;
+  value: LabelCalibration;
+  onChange: (value: LabelCalibration | null) => void;
+}) {
+  const t = useT();
+  const id = useId();
+  const defaults = defaultCalibration(format);
+  const changed = CALIBRATION_KEYS.some((key) => value[key] !== defaults[key]);
+  const overflow = calibrationOverflow(calibrated);
+  const keys = CALIBRATION_KEYS.filter((key) => key !== 'pitchX' || format.columns > 1);
+  return (
+    <section className="card space-y-3 p-4" aria-labelledby={`${id}-heading`}>
+      <div className="flex items-baseline justify-between gap-3">
+        <h2 id={`${id}-heading`} className="section-title px-0">
+          {t.labels.calibration.title}
+        </h2>
+        {changed && (
+          <button
+            type="button"
+            className="text-sm font-medium text-accent-ink"
+            onClick={() => onChange(null)}
+          >
+            {t.labels.calibration.reset}
+          </button>
+        )}
+      </div>
+      <p className="muted text-sm">{t.labels.calibration.hint}</p>
+      <div className="grid grid-cols-2 gap-3">
+        {keys.map((key) => {
+          const { min, max } = calibrationBounds(format, key);
+          return (
+            <MmInput
+              key={`${format.id}-${key}`}
+              label={t.labels.calibration.fields[key]}
+              value={value[key]}
+              min={min}
+              max={max}
+              onChange={(n) => onChange({ ...value, [key]: clampCalibrationValue(format, key, n) })}
+            />
+          );
+        })}
+      </div>
+      {(overflow.right || overflow.bottom) && (
+        <p role="alert" className="flex gap-2 rounded-lg bg-warn-soft p-3 text-sm text-ink">
+          <TriangleExclamationPoint className="size-5 shrink-0" aria-hidden />
+          <span>
+            {overflow.right ? t.labels.calibration.overflowRight : t.labels.calibration.overflowBottom}
+          </span>
+        </p>
+      )}
+    </section>
+  );
 }
 
 /** The switch “keep centred in the label” (default: on), kept on this device like the margin. */
@@ -181,17 +347,19 @@ function EdgeOffsetField({
 const PX_PER_MM = 96 / 25.4;
 const mm = (value: number) => `${value}mm`;
 
-function useQrCodes(urls: string[]): Map<string, string> {
+/** QR codes as data URLs, by content (a link or a short code); error correction M. */
+function useQrCodes(contents: string[]): Map<string, string> {
   const [codes, setCodes] = useState(() => new Map<string, string>());
-  const key = urls.join('\n');
+  const key = contents.join('\n');
   useEffect(() => {
     let cancelled = false;
-    const missing = urls.filter((u) => !codes.has(u));
+    const missing = contents.filter((c) => !codes.has(c));
     if (missing.length === 0) return;
     void Promise.all(
-      missing.map(async (url) => {
-        const svg = await QRCode.toString(url, { type: 'svg', errorCorrectionLevel: 'M', margin: 0 });
-        return [url, `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`] as const;
+      missing.map(async (content) => {
+        // Upper-case short codes: `qrcode` picks the alphanumeric mode for them by itself.
+        const svg = await QRCode.toString(content, { type: 'svg', errorCorrectionLevel: 'M', margin: 0 });
+        return [content, `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`] as const;
       }),
     ).then((entries) => {
       if (!cancelled) setCodes((prev) => new Map([...prev, ...entries]));
@@ -199,14 +367,13 @@ function useQrCodes(urls: string[]): Map<string, string> {
     return () => {
       cancelled = true;
     };
-    // `key` stands for the list of URLs; new codes are only added for missing URLs.
+    // `key` stands for the list of contents; new codes are only added for missing ones.
   }, [key]);
   return codes;
 }
 
 /** Sizes per format in mm (fonts in pt). The QR code stays at a size that scans reliably from a phone. */
 interface LabelLayout {
-  padding: number;
   qr: number;
   gap: number;
   title: number;
@@ -214,9 +381,13 @@ interface LabelLayout {
   number: number;
 }
 
-const LAYOUTS: Record<'sheet' | 'roll62', LabelLayout> = {
-  sheet: { padding: 2.5, qr: 24, gap: 2.5, title: 12, small: 8, number: 10 },
-  roll62: { padding: 1.8, qr: 20, gap: 2, title: 10.5, small: 7.5, number: 9 },
+const LAYOUTS: Record<'sheet' | 'roll62' | 'tiny', LabelLayout> = {
+  sheet: { qr: 24, gap: 2.5, title: 12, small: 8, number: 10 },
+  roll62: { qr: 20, gap: 2, title: 10.5, small: 7.5, number: 9 },
+  // 25.4 × 10 mm (insets: `padding` of the format, 1.5 mm on the left, 0.8 mm elsewhere). The QR code is a short
+  // code of 21 × 21 modules (`shortCode`), 7.2 mm high (0.34 mm per module); the number as large as the column
+  // next to it allows (14.9 mm by default), the name in one 5.5 pt line (≈ 1.9 mm).
+  tiny: { qr: 7.2, gap: 1, title: 5.5, small: 5.5, number: 15 },
 };
 
 // Black on white for every printer; grey only for secondary text (thermal printers dither it, so not too light).
@@ -225,14 +396,16 @@ const MUTED = '#3f3f46';
 
 const exactColors: CSSProperties = { printColorAdjust: 'exact', WebkitPrintColorAdjust: 'exact' };
 
-/** Both A4 sheets share one layout. The mini label has its own and does not use it. */
+/** Both 70 mm A4 sheets share one layout. The mini label has its own and does not use it. */
 const layoutFor = (format: LabelFormat): LabelLayout =>
-  format.id === 'roll62' ? LAYOUTS.roll62 : LAYOUTS.sheet;
+  format.id === 'roll62' ? LAYOUTS.roll62 : format.id === 'a4-25x10' ? LAYOUTS.tiny : LAYOUTS.sheet;
 
-/** The mini label has room for about 13 mm of number: the more digits, the smaller. */
-function miniNumberSize(id: number): number {
-  const digits = String(id).length;
-  return digits <= 2 ? 15 : digits === 3 ? 12.5 : 10;
+/** The sheets of tiny labels have more slots than a grid of buttons can show: there row and column are chosen. */
+const pickStartByRowAndColumn = (format: LabelFormat): boolean => format.rows > 10;
+
+/** The mini label has room for about 13 mm of number: the longer the code, the smaller. */
+function miniNumberSize(code: string): number {
+  return code.length <= 3 ? 15 : code.length === 4 ? 12.5 : 10;
 }
 
 function QrImage({ qr, size }: { qr: string | undefined; size: number }) {
@@ -249,6 +422,8 @@ function Label({
   qr,
   scale,
   at,
+  boxWidth,
+  boxHeight,
 }: {
   label: LabelData;
   format: LabelFormat;
@@ -256,8 +431,10 @@ function Label({
   /** Scale and position of the content in the cell (see `placeContent`): the same scale for every label. */
   scale: number;
   at: { left: number; top: number };
+  /** The content's box before scaling: the label minus the insets. */
+  boxWidth: number;
+  boxHeight: number;
 }) {
-  const t = useT();
   const language = useLanguage();
   const frame: CSSProperties = {
     width: mm(format.width),
@@ -266,6 +443,54 @@ function Label({
     background: '#fff',
     hyphens: 'auto',
   };
+
+  if (format.id === 'a4-25x10') {
+    // 25.4 × 10 mm: QR code on the left, the number large next to it, the name in one line below.
+    const layout = layoutFor(format);
+    const textWidth = boxWidth - layout.qr - layout.gap;
+    const number = label.code;
+    const name = label.content.title.trim();
+    return (
+      <div
+        lang={language}
+        className="flex items-center overflow-hidden"
+        style={{
+          position: 'absolute',
+          left: mm(at.left),
+          top: mm(at.top),
+          width: mm(boxWidth),
+          height: mm(boxHeight),
+          color: INK,
+          background: '#fff',
+          transform: scale === 1 ? undefined : `scale(${scale})`,
+          transformOrigin: '0 0',
+          gap: mm(layout.gap),
+        }}
+      >
+        <QrImage qr={qr} size={layout.qr} />
+        <div className="flex min-w-0 flex-1 flex-col justify-center" style={{ gap: '0.4mm' }}>
+          <p
+            style={{
+              fontSize: `${fitLineSize(number, textWidth, layout.number, 7)}pt`,
+              fontWeight: 800,
+              lineHeight: 1,
+            }}
+            className="code-text tabular-nums whitespace-nowrap"
+          >
+            {number}
+          </p>
+          {name && (
+            <p
+              style={{ fontSize: `${layout.small}pt`, fontWeight: 600, lineHeight: 1.2 }}
+              className="truncate"
+            >
+              {name}
+            </p>
+          )}
+        </div>
+      </div>
+    );
+  }
 
   if (format.id === 'mini') {
     // Too small for text: QR code and the number, as large as it fits.
@@ -277,10 +502,10 @@ function Label({
       >
         <QrImage qr={qr} size={format.height - 2} />
         <p
-          style={{ fontSize: `${miniNumberSize(label.id)}pt`, fontWeight: 800, lineHeight: 1 }}
-          className="min-w-0 break-all"
+          style={{ fontSize: `${miniNumberSize(label.code)}pt`, fontWeight: 800, lineHeight: 1 }}
+          className="code-text min-w-0 break-all"
         >
-          #{label.id}
+          {label.code}
         </p>
       </div>
     );
@@ -294,9 +519,7 @@ function Label({
   const hasSpecs = specs.length > 0;
   const swatchSize = layout.title * 0.3; // ≈ the cap height of the title in mm
   // Width of the text column; the title shrinks until its longest word fits into it.
-  // The content is laid out in its box (the cell minus the padding) and scaled as a whole.
-  const boxWidth = format.width - 2 * layout.padding;
-  const boxHeight = format.height - 2 * layout.padding;
+  // The content is laid out in its box (the cell minus the insets) and scaled as a whole.
   const textWidth = boxWidth - layout.qr - layout.gap - (swatch ? swatchSize + 1.2 : 0);
   const titleSize = fitFontSize(
     title,
@@ -327,9 +550,9 @@ function Label({
         <QrImage qr={qr} size={layout.qr} />
         <p
           style={{ fontSize: pt(layout.number), fontWeight: 800, lineHeight: 1, letterSpacing: '0.02em' }}
-          className="tabular-nums whitespace-nowrap"
+          className="code-text tabular-nums whitespace-nowrap"
         >
-          {label.kind === 'location' ? t.labels.locationNumber(label.id) : `#${label.id}`}
+          {label.code}
         </p>
       </div>
 
@@ -460,9 +683,11 @@ function Page({
               <Label
                 label={label}
                 format={format}
-                qr={codes.get(label.url)}
+                qr={codes.get(label.qr)}
                 scale={placement.scale}
                 at={placement.at(index)}
+                boxWidth={placement.boxWidth}
+                boxHeight={placement.boxHeight}
               />
             )}
           </div>
@@ -507,7 +732,10 @@ export function LabelsPage() {
 
   const [storedFormat, setStoredFormat] = useStoredFormat();
   // An address with `format=` wins; without one the format last chosen on this device applies.
-  const format = labelFormat(params.get('format') ?? storedFormat);
+  const baseFormat = labelFormat(params.get('format') ?? storedFormat);
+  const [calibration, setCalibration] = useCalibration(baseFormat);
+  // Every position below comes from the calibrated format (its defaults are the format's own values).
+  const format = useMemo(() => calibrate(baseFormat, calibration), [baseFormat, calibration]);
   const start = Math.max(0, Number(params.get('start')) || 0);
   const itemIds = parseIdList(params.get('items'));
   const locationIds = parseIdList(params.get('locations'));
@@ -539,7 +767,8 @@ export function LabelsPage() {
         key: `l${id}`,
         kind: 'location',
         id,
-        url: labelUrl(base, 'location', id),
+        code: loc.code,
+        qr: qrContent(format, base, 'location', id),
         content: locationLabelContent(loc),
       });
     }
@@ -550,20 +779,21 @@ export function LabelsPage() {
         key: `i${id}`,
         kind: 'item',
         id,
-        url: labelUrl(base, 'item', id),
+        code: item.code,
+        qr: qrContent(format, base, 'item', id),
         content: itemLabelContent(categoryIndex, item),
       });
     }
     return result;
-  }, [items, locations, params, base, categoryIndex]);
+  }, [items, locations, params, base, categoryIndex, format]);
 
-  const codes = useQrCodes(labels.map((l) => l.url));
+  const codes = useQrCodes(labels.map((l) => l.qr));
   const pages = paginate(labels, format, start);
   // Not before the base address is known (or cannot be loaded: then the current address is the best guess).
-  const ready = !status.isPending && labels.every((l) => codes.has(l.url));
+  const ready = !status.isPending && labels.every((l) => codes.has(l.qr));
   const perPage = slotsPerPage(format);
   const placement = useMemo(
-    () => placeContent(format, format.id === 'mini' ? 1 : layoutFor(format).padding, edgeOffset, centered),
+    () => placeContent(format, contentInsets(format), edgeOffset, centered),
     [format, edgeOffset, centered],
   );
 
@@ -614,32 +844,54 @@ export function LabelsPage() {
                 <h2 id="start-heading" className="section-title px-0">
                   {t.labels.firstFree}
                 </h2>
-                <p className="muted text-sm">{t.labels.firstFreeHint}</p>
-                <div
-                  className="mx-auto grid w-40 gap-1"
-                  style={{ gridTemplateColumns: `repeat(${format.columns}, minmax(0, 1fr))` }}
-                  role="radiogroup"
-                  aria-labelledby="start-heading"
-                >
-                  {Array.from({ length: perPage }, (_, i) => (
-                    <button
-                      key={i}
-                      type="button"
-                      role="radio"
-                      aria-checked={i === Math.min(start, perPage - 1)}
-                      aria-label={t.labels.slot(Math.floor(i / format.columns) + 1, (i % format.columns) + 1)}
-                      onClick={() => update({ start: i === 0 ? null : String(i) })}
-                      className={cn(
-                        'h-6 rounded border',
-                        i < start
-                          ? 'border-stone-200 bg-stone-200 dark:border-stone-700 dark:bg-stone-700'
-                          : 'border-stone-300 dark:border-stone-600',
-                        i === Math.min(start, perPage - 1) && 'border-mark bg-mark',
-                      )}
-                    />
-                  ))}
-                </div>
+                {pickStartByRowAndColumn(format) ? (
+                  <StartRowColumn
+                    format={format}
+                    start={Math.min(start, perPage - 1)}
+                    onChange={(i) => update({ start: i === 0 ? null : String(i) })}
+                  />
+                ) : (
+                  <>
+                    <p className="muted text-sm">{t.labels.firstFreeHint}</p>
+                    <div
+                      className="mx-auto grid w-40 gap-1"
+                      style={{ gridTemplateColumns: `repeat(${format.columns}, minmax(0, 1fr))` }}
+                      role="radiogroup"
+                      aria-labelledby="start-heading"
+                    >
+                      {Array.from({ length: perPage }, (_, i) => (
+                        <button
+                          key={i}
+                          type="button"
+                          role="radio"
+                          aria-checked={i === Math.min(start, perPage - 1)}
+                          aria-label={t.labels.slot(
+                            Math.floor(i / format.columns) + 1,
+                            (i % format.columns) + 1,
+                          )}
+                          onClick={() => update({ start: i === 0 ? null : String(i) })}
+                          className={cn(
+                            'h-6 rounded border',
+                            i < start
+                              ? 'border-stone-200 bg-stone-200 dark:border-stone-700 dark:bg-stone-700'
+                              : 'border-stone-300 dark:border-stone-600',
+                            i === Math.min(start, perPage - 1) && 'border-mark bg-mark',
+                          )}
+                        />
+                      ))}
+                    </div>
+                  </>
+                )}
               </section>
+            )}
+
+            {isCalibratable(baseFormat) && (
+              <CalibrationFields
+                format={baseFormat}
+                calibrated={format}
+                value={calibration}
+                onChange={setCalibration}
+              />
             )}
 
             {perPage > 1 && (
@@ -668,7 +920,7 @@ export function LabelsPage() {
                         <MapPin className="muted size-4 shrink-0" aria-hidden />
                       )}
                       <span className="min-w-0 flex-1 truncate text-sm">
-                        <span className="figure muted">#{label.id}</span> {label.content.title}
+                        <span className="figure code-text muted">{label.code}</span> {label.content.title}
                       </span>
                       <button
                         type="button"
@@ -705,7 +957,8 @@ export function LabelsPage() {
 
           {/* min-w-0: the preview is as wide as its zoom makes it; without it a narrow phone scrolls sideways. */}
           <div className="min-w-0 space-y-4">
-            {isLocalBase(base) && (
+            {/* Short codes carry no address: nothing a phone could fail to reach. */}
+            {!format.shortCode && isLocalBase(base) && (
               <p role="alert" className="flex gap-2 rounded-lg bg-warn-soft p-3 text-sm text-ink">
                 <TriangleExclamationPoint className="size-5 shrink-0" aria-hidden />
                 <span>
@@ -767,6 +1020,58 @@ export function LabelsPage() {
         onAddItems={(ids) => setIds('items', [...new Set([...itemIds, ...ids])])}
       />
     </div>
+  );
+}
+
+/** First free label of a sheet with many slots: row and column, each a native select (calm on a phone). */
+function StartRowColumn({
+  format,
+  start,
+  onChange,
+}: {
+  format: LabelFormat;
+  start: number;
+  onChange: (index: number) => void;
+}) {
+  const t = useT();
+  const id = useId();
+  const row = Math.floor(start / format.columns);
+  const column = start % format.columns;
+  const options = (count: number) =>
+    Array.from({ length: count }, (_, i) => (
+      <option key={i} value={i}>
+        {i + 1}
+      </option>
+    ));
+  return (
+    <>
+      <p className="muted text-sm">{t.labels.firstFreeHintRowColumn}</p>
+      <div className="grid grid-cols-2 gap-3">
+        <label htmlFor={`${id}-row`} className="space-y-1">
+          <span className="block text-sm font-medium">{t.labels.startRow(format.rows)}</span>
+          <select
+            id={`${id}-row`}
+            className="input tabular-nums"
+            value={row}
+            onChange={(e) => onChange(Number(e.target.value) * format.columns + column)}
+          >
+            {options(format.rows)}
+          </select>
+        </label>
+        <label htmlFor={`${id}-column`} className="space-y-1">
+          <span className="block text-sm font-medium">{t.labels.startColumn(format.columns)}</span>
+          <select
+            id={`${id}-column`}
+            className="input tabular-nums"
+            value={column}
+            onChange={(e) => onChange(row * format.columns + Number(e.target.value))}
+          >
+            {options(format.columns)}
+          </select>
+        </label>
+      </div>
+      <p className="muted text-sm">{t.labels.startSlot(start + 1, slotsPerPage(format))}</p>
+    </>
   );
 }
 
@@ -856,7 +1161,7 @@ function ItemPickerSheet(props: {
           >
             <span className="block truncate font-medium">{item.name}</span>
             <span className="muted block truncate text-xs">
-              #{item.id} · {item.location_path ?? t.item.noLocation}
+              <span className="code-text">{item.code}</span> · {item.location_path ?? t.item.noLocation}
             </span>
           </CheckRow>
         ))}
@@ -898,7 +1203,7 @@ function LocationPickerSheet(props: {
               <span className="flex items-center gap-2">
                 <span className="min-w-0 flex-1" style={{ paddingLeft: `${loc.depth * 0.75}rem` }}>
                   <span className="block truncate font-medium">{loc.name}</span>
-                  <span className="muted block text-xs">{t.labels.locationNumber(loc.id)}</span>
+                  <span className="code-text muted block text-xs">{loc.code}</span>
                 </span>
                 {here.length > 0 && (
                   <button

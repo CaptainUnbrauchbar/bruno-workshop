@@ -58,15 +58,13 @@ describe('usage when a job is marked done', () => {
     expect(job).toMatchObject({ filament_used_g: 10, filament_cost_eur: 0.2, filament_deducted: false });
   });
 
-  it('checks the input: paper, missing spool, unknown spool', async () => {
+  it('checks the input: paper, negative grams; the old deduct flag is ignored', async () => {
     const admin = await loginAs('admin');
     expect((await patch(admin, 5, { filament: { spool_id: null, grams: 5, deduct: false } })).status).toBe(
       400,
     );
-    expect((await patch(admin, 1, { filament: { spool_id: null, grams: 5, deduct: true } })).status).toBe(
-      400,
-    );
-    expect((await patch(admin, 1, { filament: { spool_id: 99, grams: 5, deduct: true } })).status).toBe(400);
+    // Paper is refused whatever the flag says.
+    expect((await patch(admin, 5, { filament: { spool_id: 7, grams: 5, deduct: true } })).status).toBe(400);
     expect((await patch(admin, 1, { filament: { spool_id: 7, grams: -1, deduct: false } })).status).toBe(400);
   });
 });

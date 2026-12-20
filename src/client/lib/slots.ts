@@ -1,17 +1,20 @@
 // The spools in the AMS slots (AP-33, admins), DOM-free: which slot is which, what a tile shows under the printer's
 // values, whether a slot may take a spool now (the bridge's own checks, so that a button can say why not before the
 // bridge refuses), the spool picker's filter and order, the progress of an assignment and the K-profile outcome.
-// The bridge decides in the end: every refusal it answers is shown as it words it.
+// The bridge decides in the end: every refusal it answers is shown as it words it. The grams left on a spool come
+// from this app's own inventory where it knows the spool (`withInventoryWeights`), not from the bridge's copy.
 
 import type {
   AmsTray,
   BridgeKProfileResult,
   BridgeSlot,
+  BridgeSlotFreshness,
+  BridgeSlotList,
   BridgeSpool,
   ExternalSpool,
   PrinterSnapshot,
 } from '../../shared/bridge';
-import { tokenizeSearch } from '../../shared/format';
+import { formatClock, tokenizeSearch } from '../../shared/format';
 import { formatNumber, LOCALES, type Language } from '../../shared/i18n/core';
 import { EXTERNAL_SLOT, FILAMENT_COLOR_HEX, TRAY_STATE_READY } from '../../shared/printer';
 import { BridgeError, type SlotAddress } from '../api/bridge';
@@ -111,6 +114,63 @@ export function slotsAvailable(error: unknown): boolean {
   return !(error instanceof BridgeError && error.status === 404);
 }
 
+// --- Slot values that are not the printer's now (`fresh`) ------------------------------------------------------
+
+/** The slot list as the app keeps it: the slots and, from a newer bridge, whether they are the printer's now. */
+export function slotListOf(list: BridgeSlotList): BridgeSlotList {
+  const { slots, fresh, stale_since, stale_reason } = list;
+  return {
+    slots,
+    ...(fresh !== undefined && { fresh }),
+    ...(stale_since !== undefined && { stale_since }),
+    ...(stale_reason !== undefined && { stale_reason }),
+  };
+}
+
+/**
+ * The line of a slot list that is not the printer's now (`fresh` `false`): why, by `stale_reason` – waiting for the
+ * AMS's state is never "printer unreachable" (the printer reports, only not its slots yet) – and since when the
+ * values are those (`stale_since`). `null` while the list is fresh, and from an older bridge (no `fresh`): as before.
+ */
+export function staleSlotsText(freshness: BridgeSlotFreshness | undefined, t: Messages): string | null {
+  if (freshness?.fresh !== false) return null;
+  const s = t.slots.stale;
+  const reason = freshness.stale_reason;
+  const why =
+    reason === 'awaiting_slots'
+      ? s.awaiting
+      : reason === 'printer_unreachable'
+        ? s.unreachable
+        : reason === 'printer_silent'
+          ? s.silent
+          : reason === 'no_report'
+            ? s.noReport
+            : s.other;
+  return s.line(why, freshness.stale_since ? formatClock(freshness.stale_since) : null);
+}
+
+/**
+ * The marker of a stale slot list in the AMS card's head (owner, 2026-12-19): a short `Stand 19:05` that fits the
+ * head's line, so nothing below it moves when it comes or goes, and the full line (`staleSlotsText`) for its title,
+ * screen readers and the slot sheet. `null` while the list is fresh.
+ */
+export function staleSlotsMarker(
+  freshness: BridgeSlotFreshness | undefined,
+  t: Messages,
+): { short: string; full: string } | null {
+  const full = staleSlotsText(freshness, t);
+  if (full === null) return null;
+  const since = freshness?.stale_since;
+  return { short: t.slots.stale.marker(since ? formatClock(since) : null), full };
+}
+
+/** A 503 of an assignment while the bridge waits for the slot values after a connect: a passing hint, no error. */
+export function isSlotsAwaitedError(error: unknown): boolean {
+  return (
+    error instanceof BridgeError && error.status === 503 && error.details[0]?.path === 'slots.awaiting_slots'
+  );
+}
+
 // --- What a tile shows -----------------------------------------------------------------------------------------
 
 export type SlotHint = 'unverified' | 'unknown_bambu' | 'none';
@@ -161,6 +221,48 @@ export function reportedFacts(slot: BridgeSlot, t: Messages, lang: Language): st
 /** How the assignment came about, in words (a source of a newer bridge with its code). */
 export function sourceText(source: string, t: Messages): string {
   return source === 'manual' || source === 'bambu' ? t.slots.source[source] : t.slots.sourceOther(source);
+}
+
+// --- The grams from the app's own inventory ----------------------------------------------------------------------
+
+/** What `withInventoryWeights` needs of an inventory item. */
+export interface WeighedItem {
+  id: number;
+  item_type: string;
+  quantity: number;
+}
+
+/**
+ * The grams left per filament spool of the app's inventory (its `quantity`), by id. The bridge's copy of the spools
+ * is refreshed every few minutes, so a spool weighed a moment ago would show its old weight there (to-do
+ * `spool-copy-stale-weight`).
+ */
+export function spoolWeights(items: readonly WeighedItem[] | undefined): ReadonlyMap<number, number> {
+  const weights = new Map<number, number>();
+  for (const item of items ?? []) if (item.item_type === 'filament') weights.set(item.id, item.quantity);
+  return weights;
+}
+
+/** The spool with the grams of the inventory where it knows the spool; otherwise the bridge's value. */
+export function withInventoryWeight<T extends Pick<BridgeSpool, 'id' | 'quantity_g'>>(
+  spool: T,
+  weights: ReadonlyMap<number, number>,
+): T {
+  const grams = weights.get(spool.id);
+  return grams === undefined || grams === spool.quantity_g ? spool : { ...spool, quantity_g: grams };
+}
+
+/** The slots with the grams of the inventory for their spools; everything else as the bridge says. */
+export function withInventoryWeights(
+  slots: BridgeSlot[] | undefined,
+  weights: ReadonlyMap<number, number>,
+): BridgeSlot[] | undefined {
+  if (!slots || weights.size === 0) return slots;
+  return slots.map((slot) => {
+    if (!slot.spool) return slot;
+    const spool = withInventoryWeight(slot.spool, weights);
+    return spool === slot.spool ? slot : { ...slot, spool };
+  });
 }
 
 /** "930 g": the grams left on a spool, rounded. */

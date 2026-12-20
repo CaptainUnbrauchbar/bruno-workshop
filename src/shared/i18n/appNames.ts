@@ -14,11 +14,13 @@ export interface AppNames {
   inventoryTitle: string;
 }
 
+// The app's name is the project's brand, lowercase on purpose and the same in both languages; the headings of the
+// sections are translated.
 export const DEFAULT_APP_NAMES: Record<Language, AppNames> = {
-  en: { appName: 'Print Queue', shortName: 'Print', queueTitle: 'Queue', inventoryTitle: 'Inventory' },
+  en: { appName: 'bruno workshop', shortName: 'bruno', queueTitle: 'Queue', inventoryTitle: 'Inventory' },
   de: {
-    appName: 'Druckwarteschlange',
-    shortName: 'Drucken',
+    appName: 'bruno workshop',
+    shortName: 'bruno',
     queueTitle: 'Warteschlange',
     inventoryTitle: 'Inventar',
   },

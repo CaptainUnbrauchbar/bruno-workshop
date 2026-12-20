@@ -102,3 +102,14 @@ export function fitFontSize(text: string, widthMm: number, basePt: number, minPt
   const fitting = widthMm / (longest * BOLD_CHAR_EM * MM_PER_PT);
   return Math.max(minPt, Math.min(basePt, Math.floor(fitting * 2) / 2));
 }
+
+/**
+ * Font size in pt at which `text` fits into `widthMm` as one line (it is never broken: a number): `basePt` if it
+ * fits, otherwise smaller, but not below `minPt`.
+ */
+export function fitLineSize(text: string, widthMm: number, basePt: number, minPt: number): number {
+  const length = [...text].length;
+  if (length === 0) return basePt;
+  const fitting = widthMm / (length * BOLD_CHAR_EM * MM_PER_PT);
+  return Math.max(minPt, Math.min(basePt, Math.floor(fitting * 2) / 2));
+}

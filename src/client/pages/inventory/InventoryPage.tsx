@@ -5,18 +5,23 @@
 // actions, and only the kinds of items granted to them (the API filters).
 
 import { PackageSearch, Plus, SearchX } from 'lucide-react';
-import { useEffect, useMemo, useRef, type ReactNode, type RefObject } from 'react';
+import { useEffect, useMemo, useRef, type ReactNode } from 'react';
 import { Link, Outlet, useLocation, useMatch, useSearchParams } from 'react-router';
-import { useCategories, useItems } from '../../api/inventory/queries';
+import { useCategories, useItems, useLocationIndex } from '../../api/inventory/queries';
 import { EmptyState } from '../../components/EmptyState';
 import { FilterChips } from '../../components/inventory/FilterChips';
 import { ItemCard } from '../../components/inventory/ItemCard';
+import { OpenBookingsNotice } from '../../components/inventory/OpenBookings';
 import { InventoryHeader } from '../../components/inventory/SectionNav';
 import { CardSkeletons, ErrorState } from '../../components/QueryState';
 import { SearchBar } from '../../components/SearchBar';
+import { useBottomPanelHeight } from '../../lib/bottomPanel';
 import { cn } from '../../lib/cn';
+import { itemPlace } from '../../lib/inventory/locations';
 import { INVENTORY_PATHS, rememberInventorySearch } from '../../lib/inventory/routes';
 import { useInventoryAccess } from '../../lib/inventory/useInventoryAccess';
+import { slotBadges } from '../../lib/inventory/slotBadges';
+import { useSpoolSlots } from '../../lib/inventory/useSpoolSlots';
 import {
   filterItems,
   inventoryQueryToParams,
@@ -27,28 +32,6 @@ import {
 import { useT } from '../../i18n';
 import { appName, inventoryTitle } from '../../lib/appConfig';
 import { formatNumber } from '../../lib/format';
-
-/** Keeps `--bottom-panel` at the height of the bottom search area, so toasts sit above it. */
-function useBottomPanelHeight(ref: RefObject<HTMLElement | null>) {
-  useEffect(() => {
-    const element = ref.current;
-    if (!element) return;
-    const root = document.documentElement;
-    const update = () => {
-      const fixed = getComputedStyle(element).position === 'fixed';
-      root.style.setProperty('--bottom-panel', fixed ? `${element.offsetHeight}px` : '0px');
-    };
-    const observer = new ResizeObserver(update);
-    observer.observe(element);
-    window.addEventListener('resize', update);
-    update();
-    return () => {
-      observer.disconnect();
-      window.removeEventListener('resize', update);
-      root.style.removeProperty('--bottom-panel');
-    };
-  }, [ref]);
-}
 
 export function InventoryPage() {
   const t = useT();
@@ -70,6 +53,15 @@ export function InventoryPage() {
     [items, q, filter, category, sort],
   );
   const lowCount = useMemo(() => items?.filter((i) => i.is_low).length ?? 0, [items]);
+  // The AMS slots from the bridge (admins with a bridge on this device); the list never waits for them.
+  const { bySpool } = useSpoolSlots();
+  const badges = useMemo(() => slotBadges(items, bySpool, t), [items, bySpool, t]);
+  // The card names only the lowest location with its note (the compartment); search keeps the full path.
+  const { byId: locationsById } = useLocationIndex(canEdit);
+  const places = useMemo(
+    () => new Map((items ?? []).map((item) => [item.id, itemPlace(item, locationsById)])),
+    [items, locationsById],
+  );
 
   useEffect(() => rememberInventorySearch(location.search), [location.search]);
 
@@ -133,6 +125,8 @@ export function InventoryPage() {
         selected={selectedId === String(item.id)}
         search={location.search}
         readOnly={!canEdit}
+        slot={badges.get(item.id) ?? null}
+        place={places.get(item.id) ?? null}
       />
     ));
 
@@ -141,7 +135,12 @@ export function InventoryPage() {
       <section className={cn('min-w-0 flex-1', detail && 'hidden lg:block')} aria-label={inventoryTitle()}>
         <title>{`${inventoryTitle()} · ${appName()}`}</title>
         <div className="lg:sticky lg:top-0 lg:z-20 lg:bg-ground/90 lg:pb-3 lg:backdrop-blur-md">
-          <InventoryHeader subtitle={subtitle} sticky={false} nav={canEdit} />
+          <InventoryHeader
+            subtitle={subtitle}
+            sticky={false}
+            nav={canEdit}
+            actions={canEdit ? <OpenBookingsNotice /> : undefined}
+          />
           <div
             ref={panelRef}
             className={cn(

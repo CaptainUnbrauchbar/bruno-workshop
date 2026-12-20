@@ -16,6 +16,11 @@ import {
   type BridgeKProfileReason,
   type BridgeKProfileStatus,
   type BridgeSlotSource,
+  type BridgeSlotStaleReason,
+  BRIDGE_PLUG_STATES,
+  type BridgePlugOffHold,
+  type BridgePlugOffWarning,
+  type BridgePlugUnavailableReason,
   BRIDGE_PRINT_OUTCOMES,
   FILAMENT_COLOR_HEX,
   type BridgeFailureReason,
@@ -26,12 +31,16 @@ import {
   type BridgePreflightState,
   type BridgePrintOutcome,
   type BridgeWaitReason,
+  type FirmwareStatus,
+  type PrinterStageName,
   type PrinterState,
   PLATE_STATES,
   PLATE_TYPES,
   PRINTER_SNAPSHOT_VERSION,
   PRINTER_SOURCES,
   PRINTER_STATES,
+  SPEED_LEVELS,
+  type SpeedLevel,
 } from './printer';
 
 /** `code` stays a string: the bridge may add codes (today not_found, validation_error, conflict, unauthorized,
@@ -60,6 +69,14 @@ export const LiveTicketSchema = z.object({
   expires_in_seconds: z.number().int().positive(),
 });
 export type LiveTicket = z.infer<typeof LiveTicketSchema>;
+
+/**
+ * `GET /api/camera` (tokens admin, panel and slicer): whether the bridge offers the printer's camera through its
+ * relay `GET /api/camera/live`. Says what is set up, not whether a picture comes through right now. The ticket of
+ * the camera's WebSocket (`POST /api/camera/live/ticket`, 503 without a camera) has the shape of `LiveTicket`.
+ */
+export const BridgeCameraStatusSchema = z.object({ available: z.boolean() });
+export type BridgeCameraStatus = z.infer<typeof BridgeCameraStatusSchema>;
 
 // --- The printer snapshot (`GET /api/printer`, tokens admin and panel) ---
 //
@@ -130,6 +147,36 @@ export const PrinterConnectionSchema = z.object({
 });
 export type PrinterConnection = z.infer<typeof PrinterConnectionSchema>;
 
+/**
+ * What the printer is doing within a print (`stg_cur`): `code` the printer's number, `name` one of
+ * `PRINTER_STAGES` or a name a newer bridge added (any non-empty string), `label` the bridge's words for it in the
+ * language of the request ("Unknown stage (99)" for an `unknown` one).
+ */
+export const PrinterStageSchema = z.object({
+  code: z.number().int(),
+  name: z.string().min(1) as unknown as z.ZodType<PrinterStageName | (string & {})>,
+  label: z.string(),
+});
+export type PrinterStage = z.infer<typeof PrinterStageSchema>;
+
+const fanPercent = z.number().int().min(0).max(100).nullable();
+
+/** The fans in percent (0 off); each `null` while unknown. */
+export const PrinterFansSchema = z.object({
+  part_cooling_percent: fanPercent,
+  chamber_percent: fanPercent,
+  heatbreak_percent: fanPercent,
+});
+export type PrinterFans = z.infer<typeof PrinterFansSchema>;
+
+/** `tested_on` is a date, `YYYY-MM-DD`. */
+export const FirmwareCheckSchema = z.object({
+  status: z.string().min(1) as unknown as z.ZodType<FirmwareStatus | (string & {})>,
+  tested: z.string(),
+  tested_on: z.string(),
+});
+export type FirmwareCheck = z.infer<typeof FirmwareCheckSchema>;
+
 export const PlateInfoSchema = z.object({
   /** `clear` only after a person confirmed it; `unknown` after a start of the bridge. */
   state: z.enum(PLATE_STATES),
@@ -158,7 +205,12 @@ export const PrinterSnapshotSchema = z.object({
   /** `null` when the printer does not report it. */
   external_spool: ExternalSpoolSchema.nullable(),
   plate: PlateInfoSchema,
-  firmware: z.object({ printer: z.string().nullable() }),
+  firmware: z.object({
+    printer: z.string().nullable(),
+    /** Whether the printer runs the firmware the bridge was tested with. Informs, refuses nothing. Added after
+     * schema_version 1. */
+    check: FirmwareCheckSchema.optional(),
+  }),
   usb_stick: z.boolean().nullable(),
   door_open: z.boolean().nullable(),
   // Added after schema_version 1 (optional: absent on older bridges).
@@ -171,6 +223,15 @@ export const PrinterSnapshotSchema = z.object({
   /** The canonical plate type of `detected_plate_id` (`PLATE_TYPES`, or a future string); `null` when unread or
    * unknown. */
   detected_plate_type: z.string().nullable().optional(),
+  /** The speed level the printer reports (`spd_lvl`); `null` while unknown. */
+  speed_level: z.enum(SPEED_LEVELS).nullable().optional(),
+  /** The chamber light is on; `null` while unknown. */
+  chamber_light: z.boolean().nullable().optional(),
+  /** What the printer is doing within a print, finer than `state`; kept while paused. `null` while unknown. */
+  stage: PrinterStageSchema.nullable().optional(),
+  /** The fans the P2S reports, in percent; `null` while unknown. (`airduct_mode` is not read: its names are not
+   * confirmed yet.) */
+  fans: PrinterFansSchema.nullable().optional(),
 });
 export type PrinterSnapshot = z.infer<typeof PrinterSnapshotSchema>;
 
@@ -230,6 +291,21 @@ export const BridgePrintMappingSchema = z.object({
 });
 export type BridgePrintMapping = z.infer<typeof BridgePrintMappingSchema>;
 
+/**
+ * One used filament of the file in a pre-flight result: what its mapped slot held when the check read it, for
+ * "file colour → slot colour". Only the fields this app reads; both absent without a mapped slot and on older
+ * bridges.
+ */
+export const BridgeFilamentMappingSchema = z.object({
+  /** `id` of the job's filament. */
+  filament_id: z.number().int().min(1),
+  /** The material the mapped slot reported, as the printer names it. */
+  target_material: z.string().nullable().optional(),
+  /** The colour the mapped slot reported, `#RRGGBB` or `#RRGGBBAA` as given. */
+  target_color_hex: z.string().nullable().optional(),
+});
+export type BridgeFilamentMapping = z.infer<typeof BridgeFilamentMappingSchema>;
+
 /** Detailed pre-flight result carried on jobs by the parallel backend PR (optional for backwards compatibility). */
 export const BridgePreflightResultSchema = z.object({
   phase: openEnum<BridgePreflightPhase>(),
@@ -238,6 +314,8 @@ export const BridgePreflightResultSchema = z.object({
   blockers: z.array(BridgePreflightMessageSchema),
   warnings: z.array(BridgePreflightMessageSchema),
   print_mapping: BridgePrintMappingSchema.nullable(),
+  /** Each used filament and what its mapped slot held; absent on older bridges and older results. */
+  filaments: z.array(BridgeFilamentMappingSchema).optional(),
 });
 export type BridgePreflightResult = z.infer<typeof BridgePreflightResultSchema>;
 
@@ -272,8 +350,71 @@ export const BridgeJobSchema = z.object({
   preflight_result: BridgePreflightResultSchema.nullable().optional(),
   /** Why the bridge put the job back on hold after a start that failed before the send; absent on older bridges. */
   hold_reason: openEnum<BridgeHoldReason>().nullable().optional(),
+  /** The job's file is still stored on the bridge; `false`: an ended job lost it (the newest ended jobs keep theirs)
+   * and cannot be queued again – the file must be uploaded again. Absent on older bridges (read as stored). */
+  has_file: z.boolean().optional(),
+  /** Stands for what a release would start (mapping, what the mapped slots hold, warnings). Opaque: the app sends it
+   * back as shown with a release, never builds it. Absent on older bridges: a release then has no body. */
+  preflight_fingerprint: z.string().optional(),
+  /** Power off after the print (AP-44): when the job ends `COMPLETED`, the bridge switches the smart plug off once
+   * the nozzle has cooled down. Set with the release or `PUT /api/jobs/{id}/power-off-after` until the job ends.
+   * Absent on older bridges: the app offers no switch. */
+  power_off_after: z.boolean().optional(),
 });
 export type BridgeJob = z.infer<typeof BridgeJobSchema>;
+
+/**
+ * `POST /api/jobs/{id}/release` with the job's `preflight_fingerprint` as the person was shown it, and the switch
+ * "power off after the print" when the person was shown it (left out: unchanged). The bridge's body is strict:
+ * `power_off_after` goes only to a bridge whose jobs carry it. `acknowledge_runout` (to-do `release-runout-prompt`):
+ * `false` asks a bridge that knows it for the run-out prompt (409 with `runout`), `true` after the person confirmed
+ * it; a bridge before it refuses the field (400), and the app releases again without it (`bridgeApi.releaseJob`).
+ */
+export const BridgeReleaseRequestSchema = z.object({
+  preflight_fingerprint: z.string().min(1).max(400).optional(),
+  power_off_after: z.boolean().optional(),
+  acknowledge_runout: z.boolean().optional(),
+});
+export type BridgeReleaseRequest = z.infer<typeof BridgeReleaseRequestSchema>;
+
+/** `PUT /api/jobs/{id}/power-off-after`: the switch of a job that has not ended, also while it prints. */
+export const BridgeJobPowerOffAfterRequestSchema = z.object({ value: z.boolean() });
+export type BridgeJobPowerOffAfterRequest = z.infer<typeof BridgeJobPowerOffAfterRequestSchema>;
+
+/** A slot a filament maps to: an AMS unit (from 0; an AMS HT from 128) and its slot (from 0), or the external spool. */
+export const BridgeFilamentTargetSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('ams'), unit: z.number().int().min(0), slot: z.number().int().min(0) }),
+  z.object({ kind: z.literal('external') }),
+]);
+export type BridgeFilamentTarget = z.infer<typeof BridgeFilamentTargetSchema>;
+
+/**
+ * A spool a job is expected to empty (bridge `RunoutForecast`, to-do `release-runout-prompt`): what is known to be
+ * left on it, what the job takes from its slot, and what the jobs before it take from the same slot. Never a
+ * blocker: the person may release anyway, as the spool is swapped during the print.
+ */
+export const BridgeRunoutForecastSchema = z.object({
+  target: BridgeFilamentTargetSchema,
+  /** The copy of the app's spool, else a Bambu spool's own estimate (`estimated`). */
+  remaining_grams: z.number().min(0),
+  needed_grams: z.number().min(0),
+  ahead_grams: z.number().min(0),
+  estimated: z.boolean(),
+});
+export type BridgeRunoutForecast = z.infer<typeof BridgeRunoutForecastSchema>;
+
+/**
+ * The 409 of a release whose fresh pre-flight no longer stands for what was shown (another mapping, another spool in
+ * a mapped slot, a new warning): the error and the job as it is now, with its new result and fingerprint. A 409
+ * whose `details` are `preflight.<code>` is a blocked release (no `job`).
+ */
+export const BridgeReleaseConflictSchema = BridgeErrorResponseSchema.extend({
+  job: BridgeJobSchema.optional(),
+  /** A release refused for the run-out prompt (`acknowledge_runout: false`, details path
+   * `queue.runout_unacknowledged`): each spool the job is expected to empty. */
+  runout: z.array(BridgeRunoutForecastSchema).optional(),
+});
+export type BridgeReleaseConflict = z.infer<typeof BridgeReleaseConflictSchema>;
 
 export const BridgeQueueDecisionSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('start'), job_id: z.number().int().min(1) }),
@@ -284,7 +425,10 @@ export type BridgeQueueDecision = z.infer<typeof BridgeQueueDecisionSchema>;
 export const BridgeQueueOverviewSchema = z.object({
   plate: BridgePlateStatusSchema,
   decision: BridgeQueueDecisionSchema,
+  /** The active job, every queued job, the newest ended jobs (50 by default) and the job on the plate. */
   jobs: z.array(BridgeJobSchema),
+  /** How many ended jobs there are in all (`jobs` holds only the newest); absent on older bridges, which list all. */
+  ended_total: z.number().int().min(0).optional(),
 });
 export type BridgeQueueOverview = z.infer<typeof BridgeQueueOverviewSchema>;
 
@@ -296,18 +440,38 @@ export const BridgeConfirmPlateRequestSchema = z.object({
 });
 export type BridgeConfirmPlateRequest = z.infer<typeof BridgeConfirmPlateRequestSchema>;
 
-// --- Printer actions (`POST /api/printer/ignore`, `POST /api/plate/detect`; tokens admin and panel) ---
+// --- Printer actions (`POST /api/printer/{ignore,pause,resume,stop,speed,light}`, `POST /api/plate/detect`) ---
 //
-// Both answer once the printer confirmed. Plate types are open strings like `plate.type`; the state of a control
-// result too (the app does not read it, so a newer bridge's value must not turn a done action into an error).
+// Each answers once a report of the printer shows the change (else 504 `timeout`). Plate types are open strings like
+// `plate.type`; the state and the speed level of a control result too (the app does not read them – it waits for
+// the snapshot – so a newer bridge's value must not turn a done action into an error). Speed is admin only, the
+// others admin and panel.
 
-/** `POST /api/printer/ignore`: the printer skipped a warning pause and reported this state (`printing`,
- * `preparing`). */
+/** `POST /api/printer/{ignore,pause,resume,stop}`: the state the printer reported after the command (`printing`,
+ * `paused`, `failed` …). */
 export const PrinterControlResultSchema = z.object({
   state: openEnum<PrinterState>(),
   confirmed_at: isoTime,
 });
 export type PrinterControlResult = z.infer<typeof PrinterControlResultSchema>;
+
+/** `POST /api/printer/speed` with `{ level }`: the speed level the printer reported. */
+export const SetSpeedRequestSchema = z.object({ level: z.enum(SPEED_LEVELS) });
+export type SetSpeedRequest = z.infer<typeof SetSpeedRequestSchema>;
+export const SpeedControlResultSchema = z.object({
+  speed_level: openEnum<SpeedLevel>(),
+  confirmed_at: isoTime,
+});
+export type SpeedControlResult = z.infer<typeof SpeedControlResultSchema>;
+
+/** `POST /api/printer/light` with `{ on }`: the chamber light as the printer reported it. */
+export const SetLightRequestSchema = z.object({ on: z.boolean() });
+export type SetLightRequest = z.infer<typeof SetLightRequestSchema>;
+export const LightControlResultSchema = z.object({
+  chamber_light: z.boolean(),
+  confirmed_at: isoTime,
+});
+export type LightControlResult = z.infer<typeof LightControlResultSchema>;
 
 /** `POST /api/plate/detect`: the camera scan of the plate. Never changes `plate.state`. */
 export const DetectPlateResultSchema = z.object({
@@ -412,8 +576,21 @@ export const BridgeSlotSchema = z.object({
 });
 export type BridgeSlot = z.infer<typeof BridgeSlotSchema>;
 
-export const BridgeSlotListSchema = z.object({ slots: z.array(BridgeSlotSchema) });
+/**
+ * The slot list of `GET /api/slots` and of the live `slots` message. `fresh` `false`: the reported values are the
+ * last ones known, not the printer's now (assigning answers 503 until they are), as of `stale_since` (`null` when
+ * there was no such report since the bridge started), for `stale_reason` (`no_report`, `printer_unreachable`,
+ * `printer_silent`, `awaiting_slots`; the bridge may add reasons). All three absent on older bridges: as before.
+ */
+export const BridgeSlotListSchema = z.object({
+  slots: z.array(BridgeSlotSchema),
+  fresh: z.boolean().optional(),
+  stale_since: isoTime.nullable().optional(),
+  stale_reason: openEnum<BridgeSlotStaleReason>().nullable().optional(),
+});
 export type BridgeSlotList = z.infer<typeof BridgeSlotListSchema>;
+/** Whether the slot list is the printer's now (the fields of `BridgeSlotList` besides `slots`). */
+export type BridgeSlotFreshness = Pick<BridgeSlotList, 'fresh' | 'stale_since' | 'stale_reason'>;
 
 export const BridgeKProfileResultSchema = z.object({
   status: openEnum<BridgeKProfileStatus>(),
@@ -430,3 +607,84 @@ export const BridgeSlotAssignResultSchema = z.object({
   k_profile: BridgeKProfileResultSchema.nullable(),
 });
 export type BridgeSlotAssignResult = z.infer<typeof BridgeSlotAssignResultSchema>;
+
+// --- The printer's smart plug (`GET /api/plug`, `POST /api/plug/switch`, the live `plug` message; AP-44) ---
+//
+// A Voltcraft SEM6000 that an MQTT bridge on the server owns (Home Assistant uses the plug too, and it takes one
+// Bluetooth connection at a time): the bruno bridge reads its state and energy over MQTT and switches it. Admin
+// token only. The bridge's contract is its src/shared/plug.ts.
+
+/** What a switch would do now. */
+export const BridgePlugSwitchInfoSchema = z.object({
+  /** `POST /api/plug/switch` with `on` would be taken: set up, the broker connected, the plug reachable. */
+  can_on: z.boolean(),
+  /** With `off`: as `can_on` (warnings do not stop it; `emergency: true` while `off_hold` is `emergency`). */
+  can_off: z.boolean(),
+  /** Why the plug cannot be switched at all now; `null` when it can. */
+  unavailable: openEnum<BridgePlugUnavailableReason>().nullable().optional(),
+  /** `normal`: the off is a hold of 2 s; `emergency`: the printer prints, a hold of 10 s and `emergency: true`.
+   * Absent on an older bridge (normal). */
+  off_hold: openEnum<BridgePlugOffHold>().optional(),
+  /** What to know before the off, most important first (hints, not a refusal). Absent on an older bridge. */
+  off_warnings: z.array(openEnum<BridgePlugOffWarning>()).optional(),
+  /** An older bridge: why it would refuse an off (shown as a warning). */
+  off_refused: openEnum<BridgePlugOffWarning>().nullable().optional(),
+  /** A switch published whose state the plug has not reported yet; `null` when none. */
+  pending: z.enum(BRIDGE_PLUG_STATES).nullable().optional(),
+});
+export type BridgePlugSwitchInfo = z.infer<typeof BridgePlugSwitchInfoSchema>;
+
+/** The automatic off of a cold, idle printer without work. */
+export const BridgePlugAutoOffSchema = z.object({
+  enabled: z.boolean(),
+  minutes: z.number().int().positive().nullable(),
+  /** When the plug goes off if nothing changes; `null` while a condition does not hold or when not set up. */
+  due_at: isoTime.nullable(),
+});
+export type BridgePlugAutoOff = z.infer<typeof BridgePlugAutoOffSchema>;
+
+const plugValue = z.number().min(0).nullable();
+
+/** The plug as the bridge sees it (`GET /api/plug`; the live `plug` message carries the same in `plug`). */
+export const BridgePlugStatusSchema = z.object({
+  /** The bridge has a plug (or the simulated one of `MOCK_HARDWARE`). `false`: the app shows nothing of it. */
+  configured: z.boolean(),
+  simulated: z.boolean().optional(),
+  broker_connected: z.boolean(),
+  /** What the MQTT bridge that owns the plug says of itself; `null` until it said something. */
+  bridge_online: z.boolean().nullable(),
+  /** Whether that MQTT bridge reaches the plug; `null` until it said something. */
+  available: z.boolean().nullable(),
+  /** As the plug last reported; `null` until it reported. */
+  state: z.enum(BRIDGE_PLUG_STATES).nullable(),
+  power_w: plugValue,
+  voltage_v: plugValue,
+  current_a: plugValue,
+  freq_hz: plugValue,
+  /** When the bridge got the state and the four values. */
+  state_at: isoTime.nullable(),
+  /** The state and its values are older than 60 s or were never reported: shown as they were, marked. */
+  state_stale: z.boolean(),
+  /** The plug's own counter of today, in kWh (from midnight). */
+  today_kwh: plugValue,
+  energy_at: isoTime.nullable(),
+  energy_stale: z.boolean(),
+  switch: BridgePlugSwitchInfoSchema,
+  auto_off: BridgePlugAutoOffSchema.optional(),
+});
+export type BridgePlugStatus = z.infer<typeof BridgePlugStatusSchema>;
+
+/** `POST /api/plug/switch` with `{ state }`; `emergency: true` for an off while `off_hold` is `emergency`. */
+export const BridgePlugSwitchRequestSchema = z.object({
+  state: z.enum(BRIDGE_PLUG_STATES),
+  emergency: z.boolean().optional(),
+});
+export type BridgePlugSwitchRequest = z.infer<typeof BridgePlugSwitchRequestSchema>;
+
+/** The answer of a switch: 200 when the plug followed within 5 s, 202 (`followed: false`) when it was published. */
+export const BridgePlugSwitchResultSchema = z.object({
+  requested: z.enum(BRIDGE_PLUG_STATES),
+  followed: z.boolean(),
+  plug: BridgePlugStatusSchema,
+});
+export type BridgePlugSwitchResult = z.infer<typeof BridgePlugSwitchResultSchema>;

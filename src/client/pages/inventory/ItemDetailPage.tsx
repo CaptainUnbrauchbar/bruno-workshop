@@ -3,12 +3,20 @@
 // link to the location page, no edit, duplicate, label or delete.
 
 import { Camera, Check, Copy, MapPin, PackageX, X } from 'lucide-react';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { numberAttribute } from '../../../shared/inventory/filament';
 import { pricePerKg, stockValue } from '../../../shared/inventory/price';
 import type { Item } from '../../../shared/inventory/schemas';
-import { useCategoryIndex, useDeleteItem, useItem } from '../../api/inventory/queries';
+import { BAMBU_TRAY_UUID_KEY, NFC_UID_KEY, type UniqueSpoolKey } from '../../../shared/inventory/spoolFields';
+import {
+  useCategoryIndex,
+  useDeleteItem,
+  useItem,
+  useLocationIndex,
+  useRemoveSpoolId,
+} from '../../api/inventory/queries';
+import { ApiError } from '../../api/client';
 import { ColorSwatch } from '../../components/inventory/ColorSwatch';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { EmptyState } from '../../components/EmptyState';
@@ -16,15 +24,21 @@ import { ItemThumb } from '../../components/inventory/ItemThumb';
 import { BackButton } from '../../components/PageHeader';
 import { PhotoSheet } from '../../components/inventory/PhotoSheet';
 import { QuantityControls } from '../../components/inventory/QuantityControls';
+import { SlotBadge } from '../../components/inventory/SlotBadge';
+import { SpoolUsageSection } from '../../components/inventory/SpoolUsage';
 import { StockLevelGauge } from '../../components/inventory/StockLevel';
 import { ErrorState } from '../../components/QueryState';
 import { attributeRows, isValidHex, spoolRows, type SpoolRow } from '../../lib/inventory/attributes';
+import { itemPlace, type ItemPlace } from '../../lib/inventory/locations';
 import { INVENTORY_PATHS } from '../../lib/inventory/routes';
 import { useInventoryAccess } from '../../lib/inventory/useInventoryAccess';
+import { itemSlot, slotBadgeText, slotDetailText } from '../../lib/inventory/slotBadges';
+import { useSpoolSlots } from '../../lib/inventory/useSpoolSlots';
+import { Printer3D } from '../../components/icons';
 import { useT, type Messages } from '../../i18n';
 import { appName } from '../../lib/appConfig';
 import { categoryName } from '../../lib/inventory/categoryName';
-import { formatDateTime, formatNumber, formatPrice, formatQuantity } from '../../lib/format';
+import { formatDateTime, formatNumber, formatPrice, formatQuantity, formatRelative } from '../../lib/format';
 import { useOnline } from '../../lib/online';
 import { toast } from '../../lib/toast';
 
@@ -51,6 +65,19 @@ function costRows(t: Messages, item: Item): { label: string; value: string }[] {
     { label: t.itemDetail.perUnit(item.unit), value: formatPrice(item.price) },
     ...(value !== null ? [{ label: t.itemDetail.stockValue, value: formatPrice(value) }] : []),
   ];
+}
+
+/** The full path of the item's location and below it the lowest location's note (the compartment, e.g. `A1`). */
+function PlaceLines({ place }: { place: ItemPlace }) {
+  return (
+    <>
+      <span className="flex items-center gap-1">
+        <MapPin className="size-4 shrink-0" aria-hidden />
+        <span className="truncate">{place.path}</span>
+      </span>
+      {place.notes !== null && <span className="pl-5 break-words whitespace-pre-line">{place.notes}</span>}
+    </>
+  );
 }
 
 /** A spool ID: small, monospace, selectable, with a copy button. */
@@ -99,12 +126,19 @@ export function ItemDetailPage() {
   const remove = useDeleteItem();
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [photoOpen, setPhotoOpen] = useState(false);
+  // The tag or Bambu ID to remove, with the value shown when the dialog opened (the precondition of the request).
+  const [removing, setRemoving] = useState<{ key: UniqueSpoolKey; value: string } | null>(null);
+  const removeSpoolId = useRemoveSpoolId();
   const online = useOnline();
   const categoryIndex = useCategoryIndex();
   const { canEdit } = useInventoryAccess();
+  // The location's note (the compartment) comes from the list of locations, which only admins get.
+  const { byId: locationsById } = useLocationIndex(canEdit);
+  // The AMS slot from the bridge (admins with a bridge on this device); the page never waits for it.
+  const spoolSlots = useSpoolSlots();
   const listUrl = `${INVENTORY_PATHS.list}${location.search}`;
 
-  const header = (title?: string) => (
+  const header = (title?: ReactNode) => (
     <header className="sticky top-0 z-10 flex min-h-14 items-center gap-1 bg-stone-100/90 px-2 backdrop-blur-md lg:bg-white/90 dark:bg-stone-950/90 dark:lg:bg-stone-900/90">
       <BackButton fallback={listUrl} className="lg:hidden" />
       <p className="muted min-w-0 flex-1 truncate pl-1 text-sm">{title}</p>
@@ -147,12 +181,28 @@ export function ItemDetailPage() {
 
   const rows = attributeRows(categoryIndex, item);
   const spool = spoolRows(categoryIndex, item);
+  // Tags change only here (removed) and at the touch panel (linked): the actions for what the spool holds.
+  const removable = canEdit
+    ? spool.filter(
+        (row): row is SpoolRow & { key: UniqueSpoolKey } =>
+          row.key === NFC_UID_KEY || row.key === BAMBU_TRAY_UUID_KEY,
+      )
+    : [];
   const costs = costRows(t, item);
+  const slot = itemSlot(item, spoolSlots.bySpool);
+  const place = itemPlace(item, locationsById);
+  // With a bridge set up, a spool's slot line holds its place from the start: the answer fills it, nothing below
+  // moves under the finger (a page opened by a QR scan). Without one, no line at all.
+  const slotLine = item.item_type === 'filament' && spoolSlots.configured;
 
   return (
     <article className="pb-8">
       <title>{`${item.name} · ${appName()}`}</title>
-      {header(`#${item.id} · ${categoryName(item.category)}`)}
+      {header(
+        <>
+          <span className="code-text">{item.code}</span> · {categoryName(item.category)}
+        </>,
+      )}
 
       <div className="space-y-5 px-4 pt-2 lg:px-6">
         <div className="flex gap-4">
@@ -177,23 +227,40 @@ export function ItemDetailPage() {
             <h1 className="text-xl leading-tight font-bold break-words hyphens-auto sm:text-2xl">
               {item.name}
             </h1>
-            {item.location_id !== null && !canEdit ? (
-              <p className="muted flex min-h-12 items-center gap-1 text-sm">
-                <MapPin className="size-4 shrink-0" aria-hidden />
-                <span className="truncate">{item.location_path}</span>
+            {place && !canEdit ? (
+              <p className="muted flex min-h-12 flex-col justify-center text-sm">
+                <PlaceLines place={place} />
               </p>
-            ) : item.location_id !== null ? (
+            ) : place && item.location_id !== null ? (
               <Link
                 to={`/location/${item.location_id}`}
-                className="muted -ml-1 flex min-h-12 items-center gap-1 rounded-lg px-1 text-sm hover:underline"
+                className="muted -ml-1 flex min-h-12 flex-col justify-center rounded-lg px-1 text-sm hover:underline"
               >
-                <MapPin className="size-4 shrink-0" aria-hidden />
-                <span className="truncate">{item.location_path}</span>
+                <PlaceLines place={place} />
               </Link>
             ) : (
               <p className="muted flex min-h-12 items-center gap-1 text-sm">
                 <MapPin className="size-4 shrink-0" aria-hidden />
                 {t.item.noLocation}
+              </p>
+            )}
+            {slotLine && (
+              <p className="mb-2 flex h-6 min-w-0 items-center gap-2 text-sm">
+                {slot ? (
+                  <>
+                    <SlotBadge {...slotBadgeText(slot, t)} />
+                    <span className="muted truncate" title={slotDetailText(slot, t, formatRelative)}>
+                      {slotDetailText(slot, t, formatRelative)}
+                    </span>
+                  </>
+                ) : (
+                  spoolSlots.known && (
+                    <span className="muted inline-flex items-center gap-1.5">
+                      <Printer3D className="size-4 shrink-0" aria-hidden />
+                      {t.itemDetail.notInPrinter}
+                    </span>
+                  )
+                )}
               </p>
             )}
           </div>
@@ -262,8 +329,27 @@ export function ItemDetailPage() {
                 <SpoolIdRow key={row.key} row={row} />
               ))}
             </dl>
+            {removable.length > 0 && (
+              <div className="mt-2 flex flex-wrap gap-2">
+                {removable.map((row) => (
+                  <button
+                    key={row.key}
+                    type="button"
+                    className="btn btn-secondary text-bad"
+                    onClick={() => setRemoving({ key: row.key, value: row.value })}
+                    disabled={!online}
+                    title={online ? undefined : t.common.offlineHint}
+                  >
+                    {row.key === NFC_UID_KEY ? t.itemDetail.removeNfcTag : t.itemDetail.removeTrayUuid}
+                  </button>
+                ))}
+              </div>
+            )}
           </section>
         )}
+
+        {/* What prints took from the spool: the bridge's bookings, for admins. */}
+        {canEdit && item.item_type === 'filament' && <SpoolUsageSection spoolId={item.id} />}
 
         {costs.length > 0 && (
           <section aria-labelledby="cost-heading">
@@ -315,7 +401,7 @@ export function ItemDetailPage() {
 
         <p className="muted text-xs">
           {t.itemDetail.meta(
-            item.id,
+            item.code,
             categoryName(item.category),
             formatDateTime(item.created_at),
             formatDateTime(item.updated_at),
@@ -324,10 +410,51 @@ export function ItemDetailPage() {
       </div>
 
       {canEdit && <PhotoSheet item={item} open={photoOpen} onClose={() => setPhotoOpen(false)} />}
+      {canEdit && (
+        <ConfirmDialog
+          open={removing !== null}
+          title={
+            removing?.key === BAMBU_TRAY_UUID_KEY
+              ? t.itemDetail.removeTrayUuidTitle
+              : t.itemDetail.removeNfcTagTitle
+          }
+          message={
+            removing?.key === BAMBU_TRAY_UUID_KEY
+              ? t.itemDetail.removeTrayUuidMessage(removing.value)
+              : t.itemDetail.removeNfcTagMessage(removing?.value ?? '')
+          }
+          confirmLabel={t.itemDetail.remove}
+          pending={removeSpoolId.isPending}
+          onClose={() => setRemoving(null)}
+          onConfirm={() => {
+            if (!removing) return;
+            const { key, value } = removing;
+            removeSpoolId.mutate(
+              { id: item.id, key, current: value },
+              {
+                onSuccess: () => {
+                  setRemoving(null);
+                  toast.success(
+                    key === NFC_UID_KEY ? t.itemDetail.nfcTagRemoved : t.itemDetail.trayUuidRemoved,
+                  );
+                },
+                onError: (error) => {
+                  setRemoving(null);
+                  toast.error(
+                    error instanceof ApiError && error.code === 'precondition_failed'
+                      ? t.itemDetail.spoolIdChanged
+                      : error.message,
+                  );
+                },
+              },
+            );
+          }}
+        />
+      )}
       <ConfirmDialog
         open={confirmDelete}
         title={t.itemDetail.deleteTitle}
-        message={t.itemDetail.deleteMessage(item.name, item.id)}
+        message={t.itemDetail.deleteMessage(item.name, item.code)}
         confirmLabel={t.common.delete}
         pending={remove.isPending}
         onClose={() => setConfirmDelete(false)}
