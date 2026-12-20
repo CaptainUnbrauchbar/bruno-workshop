@@ -937,6 +937,31 @@ they need it. Read the section of the area you change; keep it current in the sa
   `other`; infill with the surfaces, bridges, gap fill and ironing; supports), the upright slider at the right edge
   and the readout `Layer 240/480 · Z 48.00 mm` with a step back and forth. The scene draws only when something
   changed, and frames the print in the part of the screen the page's header and sheet leave free.
+- **Slicing view (admins, AP-61; `pages/SlicingPage.tsx`, lazy, route `/admin/job/:id/slice/:fileId`):** "Print
+  now" sits on the file row of a 3D request with exactly one STL (`printableStl` in `components/FileList.tsx`), only
+  for an admin whose bridge says `slicing: true` in `GET /api/health`. The view is full screen: set up (the model on
+  the plate in `components/slicing/SlicingStage.tsx`, three.js; the turn tools – axis, step, ±, lay on a face, auto –
+  in `TurnTools.tsx`; spool, profile and plate in a dock with bottom sheets on the phone and a column of 440 px from
+  1024 px) and check (the layer preview above, time, grams, warnings). The browser talks to the bridge directly with
+  the device's bridge settings (`api/slicing.ts`, hand-written guards that agree with the zod schemas of
+  `src/shared/bridgeSlicing.ts`, tested in `slicing.test.ts`; queries in `api/slicingQueries.ts`):
+  `GET /api/slicing/profiles`, `POST /api/slicings` (request, file, profile, the spool's slot, the turn as angles
+  about X, then Y, then Z – the view keeps a quaternion, `lib/slicing.ts` – or `orient`), `GET /api/slicings/{id}`
+  followed by the live connection's `slicing` messages (`onOther` in `lib/printerLive.ts`, `subscribeLiveMessages`
+  in `bridgeQueries.ts`) and polled every 2 s without it, `POST /api/slicings/{id}/cancel`, the preview. The
+  bridge keeps slicing when the view is left; opening it again resumes a slicing under way, the one in the address
+  (`?slicing=`) or the newest result whose job is still in the queue (`slicingToResume`). There is no percentage:
+  the state, the bytes fetched and the time since the state began. Profiles: the server's presets as facets (layer
+  height × speed × tree supports; the speed is read from the name or the inherited system preset), the owner's own
+  below, a search once there are more than eight; the last one used is remembered on the device. Flat faces for
+  "lay on a face" come from `lib/slicingFaces.ts` (triangles merged by normal and plane, the largest three offered,
+  a tap on the model picks one). The plate type is the bridge's (`PUT /api/plate/type`, `PlatePicker.tsx`): it
+  refuses to slice without one. **Safety:** the result is an ordinary job of the bridge's queue, on hold; the view
+  never releases or starts it – "Release in the queue" leads to the queue's own release flow with its pre-flight
+  and plate confirmation. Slicing again (another spool for a short one – only a warning –, other settings) deletes
+  the previous result's job first, but only while it still waits on hold (`isHeldJob`). Powering the printer on,
+  the camera's plate check and its boot belong to AP-62. Push when a slicing is done: not yet (the bridge sends no
+  notice for it).
 - **Intake for the bridge (`/api/bridge/*`; AP-27, AP-34, AP-47, AP-60):** the other direction of the bridge. The
   bridge starts plain HTTPS calls to the Worker and reports what happens on the machine; the requests follow.
   The contract both sides are built against is `docs/BRIDGE_APP_CHANNEL.md` in the umbrella repo (contract 1);
@@ -1286,7 +1311,8 @@ src/worker/             index.ts, env.ts, lib/ (auth, session, pin, errors, open
                         import, spools, status, usage)
 src/client/             main.tsx, App.tsx (routes), startWatchdog.ts (inlined into index.html), index.css
                         (Tailwind component classes), api/ (client,
-                        queries, bridge + bridgeQueries (the bridge, admins), inventory/: client, queries, useQuantityActions), i18n/ (store, index, en,
+                        queries, bridge + bridgeQueries (the bridge, admins), slicing + slicingQueries (the
+                        bridge's slicing, admins), inventory/: client, queries, useQuantityActions), i18n/ (store, index, en,
                         de), lib/ (DOM-free logic: jobs, jobForm, filament, model, access, pinRules,
                         offlineAdmin, swAlive, startRepair (the watchdog's repair of a lazy chunk), viewport (the zoom lock of the installed app),
                         requestProgress (the live progress of a request: states,
@@ -1296,6 +1322,8 @@ src/client/             main.tsx, App.tsx (routes), startWatchdog.ts (inlined in
                         bridgeMemory (what the device saw last of the bridge: camera, plug),
                         blp (the reader of the layer preview, BLP v1: checks, walks and packs it),
                         bed3d + blpScene (lazy, three.js: the plate, the camera and the layer preview's objects),
+                        slicing (the slicing view's logic: profile facets, spools, the turn, states) + slicingFaces
+                        (the flat faces of a model),
                         hold (hold to act), inventory/: search, itemForm,
                         categoryForm, categoryName, attributes, locations, scan, labels, labelContent,
                         routes, importPreview, photo, slotBadges + useSpoolSlots (the slot of a spool),
@@ -1303,8 +1331,9 @@ src/client/             main.tsx, App.tsx (routes), startWatchdog.ts (inlined in
                         useInventoryAccess; plus format,
                         three (lazy), push, image, theme, installedZoom, toast, online, cn), components/
                         (inventory/ for the section, printer/ for the printer view and its camera, slicing/
-                        for the slicing view: LayerPreview (lazy) and its controls), pages/
-                        (inventory/), vendor/
+                        for the slicing view: stage (lazy), turn tools, pickers, sheets, LayerPreview (lazy) and its
+                        controls), pages/ (SlicingPage, lazy;
+                        inventory/), vendor/
                         (third-party files, unchanged, each with a NOTICE: go2rtc/video-rtc.js)
 test/unit/              Unit tests for src/shared/ (also i18n-core), pin/session, scripts/accent.ts +
                         app-config.ts and (in client/) the DOM-free client logic (catalogs from messages.ts)
@@ -1312,7 +1341,8 @@ test/unit/inventory/    Unit tests of src/shared/inventory/, fixtures.ts (starte
 test/unit/client/inventory/  DOM-free logic of the inventory; setup.ts loads the German catalog, because its
                         test data is German
 test/component/         Component tests of the printer view (happy-dom, @testing-library/react; own tsconfig with the
-                        DOM): printer controls, extended control, plug card, camera view, upload sheet, AMS card.
+                        DOM): printer controls, extended control, plug card, camera view, upload sheet, AMS card,
+                        the slicing view's sheets and layer preview controls.
                         harness.tsx: providers, fixtures; the bridge's calls are replaced (`vi.spyOn(bridgeApi, …)`), found by role and text
 test/api/               API tests; setup.ts resets the database to the seed before every test. inventory/:
                         the inventory API (helpers.ts signs in as the seed admin), access, import, schema,

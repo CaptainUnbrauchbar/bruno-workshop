@@ -7,8 +7,8 @@
 // Messages are JSON objects with a `type`: `snapshot` (the whole snapshot, the contract of `GET /api/printer`),
 // `slots` (the spools in the slots after every change of an assignment, the list of `GET /api/slots`; admin and
 // panel only), `plug` (the smart plug whenever it changed, `GET /api/plug` in `plug`; admin and panel, only on a
-// bridge with a plug) and `heartbeat` (every 30 s of silence). Every other type is ignored: the bridge may add kinds of
-// message.
+// bridge with a plug) and `heartbeat` (every 30 s of silence). Every other type goes to `onOther` unchecked (the
+// slicing view reads `slicing`, AP-61) and is otherwise ignored: the bridge may add kinds of message.
 
 import type { BridgePlugStatus, BridgeSlotList, PrinterSnapshot } from '../../shared/bridge';
 import { BridgeError, isBridgeSlotList, parsePrinterSnapshot, plugOfLiveMessage } from '../api/bridge';
@@ -64,6 +64,8 @@ export interface PrinterLiveOptions {
   onSlots?: (list: BridgeSlotList) => void;
   /** Every `plug` message whose plug passed the guard of `GET /api/plug`; one that does not is ignored. */
   onPlug?: (plug: BridgePlugStatus) => void;
+  /** Every other message object with a `type` (e.g. `slicing`, admin only): a view that reads it checks it itself. */
+  onOther?: (type: string, message: Record<string, unknown>) => void;
   /** The state changed; `error` explains `stopped`. */
   onState: (state: LiveState, error?: unknown) => void;
   /** Defaults to the browser's. */
@@ -164,7 +166,12 @@ export function startPrinterLive(options: PrinterLiveOptions): PrinterLive {
       if (plug) options.onPlug?.(plug);
       return;
     }
-    if (type !== 'snapshot') return;
+    if (type !== 'snapshot') {
+      if (typeof type === 'string' && type !== 'heartbeat') {
+        options.onOther?.(type, message as Record<string, unknown>);
+      }
+      return;
+    }
     let parsed: PrinterSnapshot;
     try {
       parsed = parsePrinterSnapshot(snapshot);

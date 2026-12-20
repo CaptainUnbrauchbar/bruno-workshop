@@ -4,7 +4,145 @@
 // preview); the tests check those guards against these schemas.
 
 import { z } from 'zod';
-import { BLP_FORMAT, BLP_MAJOR } from './slicing';
+import { BridgeFilamentTargetSchema } from './bridge';
+import {
+  BLP_FORMAT,
+  BLP_MAJOR,
+  type SlicingErrorCode,
+  type SlicingProfileSource,
+  type SlicingStatus,
+  type SlicingWarningCode,
+} from './slicing';
+
+const isoTime = z.string();
+/** A value of a known list, or another string from a newer bridge (the client shows a fallback). */
+const openEnum = <T extends string>() => z.string() as unknown as z.ZodType<T | (string & {})>;
+
+// --- Profiles (`GET /api/slicing/profiles`) ------------------------------------------------------------------------
+
+export const SlicingProfileSchema = z.object({
+  /** Names the profile in `POST /api/slicings`: its source and its preset name. */
+  id: z.string(),
+  /** The preset's name as OrcaSlicer shows it. */
+  name: z.string(),
+  /** `server` or `desktop` (the owner's own); the bridge may add sources. */
+  source: openEnum<SlicingProfileSource>(),
+  /** The layer height, from the preset or the name of the system preset it inherits; `null` when neither says. */
+  layer_height_mm: z.number().positive().nullable(),
+  /** Whether the profile generates supports. */
+  supports: z.boolean(),
+  /** OrcaSlicer's `support_type` when the preset sets it, e.g. `tree(auto)`. */
+  support_type: z.string().nullable(),
+  /** The system preset it builds on, e.g. `0.20mm High Quality @BBL P2S`. */
+  inherits: z.string().nullable(),
+});
+export type SlicingProfile = z.infer<typeof SlicingProfileSchema>;
+
+export const SlicingProfileListSchema = z.object({
+  /** The server's first, each group by layer height and name. */
+  profiles: z.array(SlicingProfileSchema),
+  /** The printer preset every slicing uses; `null`: the server has none, nothing can be sliced. */
+  machine: z.string().nullable(),
+  max_model_bytes: z.number().int(),
+  formats: z.array(z.string()),
+  /** A stand-in slices (a bridge with mock hardware): the results are made up. */
+  mock: z.boolean(),
+});
+export type SlicingProfileList = z.infer<typeof SlicingProfileListSchema>;
+
+// --- A slicing -------------------------------------------------------------------------------------------------------
+
+/** Degrees about the bed's axes, applied about X, then Y, then Z; then the model is set down and centred. */
+export const SlicingRotationSchema = z.object({ x: z.number(), y: z.number(), z: z.number() });
+export type SlicingRotation = z.infer<typeof SlicingRotationSchema>;
+
+/** `POST /api/slicings` (202 with the slicing). */
+export const StartSlicingBodySchema = z.object({
+  request_id: z.number().int().positive(),
+  file_id: z.number().int().positive(),
+  profile_id: z.string().min(1).max(300),
+  target: BridgeFilamentTargetSchema,
+  rotate: SlicingRotationSchema.optional(),
+  /** OrcaSlicer lays the model down itself; `rotate` is then ignored. */
+  orient: z.boolean().optional(),
+});
+export type StartSlicingBody = z.infer<typeof StartSlicingBodySchema>;
+
+export const SlicingErrorSchema = z.object({
+  code: openEnum<SlicingErrorCode>(),
+  /** In the language of the request (or of the live connection). */
+  message: z.string(),
+  /** OrcaSlicer's own error text, or the server's reason for a refusal, in English. */
+  detail: z.string().nullable(),
+  exit_code: z.number().int().nullable(),
+});
+export type SlicingError = z.infer<typeof SlicingErrorSchema>;
+
+export const SlicingWarningSchema = z.object({
+  code: openEnum<SlicingWarningCode>(),
+  message: z.string(),
+  detail: z.string().nullable(),
+});
+export type SlicingWarning = z.infer<typeof SlicingWarningSchema>;
+
+export const SlicingResultSchema = z.object({
+  print_time_seconds: z.number().int().min(0).nullable(),
+  /** Model and supports. */
+  filament_grams: z.number().min(0).nullable(),
+  support_grams: z.number().min(0).nullable(),
+  filament_meters: z.number().min(0).nullable(),
+  layer_count: z.number().int().min(0).nullable(),
+  /** Whether `GET /api/slicings/{id}/preview` has the layers (BLP v1). */
+  preview: z.boolean(),
+});
+export type SlicingResult = z.infer<typeof SlicingResultSchema>;
+
+export const SlicingFilamentSchema = z.object({
+  preset: z.string(),
+  preset_source: z.string(),
+  filament_id: z.string().nullable(),
+  material: z.string().nullable(),
+  color_hex: z.string().nullable(),
+});
+export type SlicingFilament = z.infer<typeof SlicingFilamentSchema>;
+
+export const SlicingSchema = z.object({
+  id: z.string().min(1),
+  request_id: z.number().int().positive(),
+  file_id: z.number().int().positive(),
+  filename: z.string().nullable(),
+  status: openEnum<SlicingStatus>(),
+  /** When `status` was reached: count the seconds from it. */
+  status_since: isoTime,
+  created_at: isoTime,
+  ended_at: isoTime.nullable(),
+  profile: z.object({ id: z.string(), name: z.string() }),
+  target: BridgeFilamentTargetSchema,
+  spool_id: z.number().int().positive().nullable(),
+  filament: SlicingFilamentSchema.nullable(),
+  rotate: SlicingRotationSchema,
+  orient: z.boolean(),
+  plate_type: z.string().nullable(),
+  /** While `fetching`: how much of the model has arrived. */
+  fetched_bytes: z.number().int().min(0).nullable(),
+  total_bytes: z.number().int().min(0).nullable(),
+  error: SlicingErrorSchema.nullable(),
+  warnings: z.array(SlicingWarningSchema),
+  /** The job the result became (on hold); `null` until `done`, and again once that job was deleted. */
+  job_id: z.number().int().positive().nullable(),
+  result: SlicingResultSchema.nullable(),
+});
+export type Slicing = z.infer<typeof SlicingSchema>;
+
+export const SlicingListSchema = z.object({
+  /** The newest first. */
+  slicings: z.array(SlicingSchema),
+  /** The slicing under way, whatever the list was narrowed to: only one runs at a time. */
+  active_id: z.string().nullable(),
+});
+export type SlicingList = z.infer<typeof SlicingListSchema>;
+
+// --- The preview -----------------------------------------------------------------------------------------------------
 
 /**
  * The JSON header of a preview file (BLP v1, `GET /api/slicings/{id}/preview`). A newer minor version may add keys:

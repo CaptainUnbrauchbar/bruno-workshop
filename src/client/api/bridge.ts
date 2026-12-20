@@ -793,14 +793,14 @@ export async function bridgeRequest<T>(
   }
 }
 
-/** Fetches a binary asset (e.g. a job thumbnail PNG) from the bridge with the admin token. */
+/** Fetches a binary asset (a job thumbnail PNG, a slicing's preview) from the bridge with the admin token. */
 export async function bridgeBlobRequest(
   settings: BridgeSettings,
   path: string,
-  options: Omit<BridgeRequestOptions<Blob>, 'guard' | 'method' | 'body'> = {},
+  options: Omit<BridgeRequestOptions<Blob>, 'guard' | 'method' | 'body'> & { accept?: string } = {},
 ): Promise<Blob> {
   const headers: Record<string, string> = {
-    Accept: 'image/png, */*',
+    Accept: options.accept ?? 'image/png, */*',
     'Accept-Language': options.language ?? getLanguage(),
     Authorization: `Bearer ${settings.token}`,
   };
@@ -1046,7 +1046,7 @@ export interface JobUpload {
   requestId?: number;
 }
 
-type ReadOptions = Omit<BridgeRequestOptions<unknown>, 'guard' | 'method' | 'body'>;
+export type ReadOptions = Omit<BridgeRequestOptions<unknown>, 'guard' | 'method' | 'body'>;
 
 /** A slot as the slot API addresses it. */
 export interface SlotAddress {

@@ -3,6 +3,7 @@
 
 import { Box, Download, FileBox, FileText, ImageOff, Trash2 } from 'lucide-react';
 import { useState } from 'react';
+import { Link } from 'react-router';
 import type { JobFile } from '../../shared/schemas';
 import { getT, useT } from '../i18n';
 import { formatBytes, formatDate, formatSize, formatVolume } from '../lib/format';
@@ -22,7 +23,25 @@ function fileDetails(file: JobFile): string {
   return parts.join(' · ');
 }
 
-export function FileList({ files, color }: { files: JobFile[]; color?: string | null }) {
+/** The STL a request can be printed from directly (the slicing view, AP-61): its only STL, or `null` with none or
+ * several (then the admin slices on the desktop as before). */
+export function printableStl(files: readonly JobFile[]): JobFile | null {
+  const stls = files.filter(
+    (f) => !f.deleted_at && f.kind === 'model' && previewExtension(f.filename) === 'stl',
+  );
+  return stls.length === 1 ? stls[0]! : null;
+}
+
+export function FileList({
+  files,
+  color,
+  printNow,
+}: {
+  files: JobFile[];
+  color?: string | null;
+  /** The address of the slicing view for the file that has "Print now" (admins, a bridge that slices). */
+  printNow?: { fileId: number; to: string } | null;
+}) {
   const t = useT();
   const [viewing, setViewing] = useState<JobFile | null>(null);
   const [model, setModel] = useState<JobFile | null>(null);
@@ -71,6 +90,12 @@ export function FileList({ files, color }: { files: JobFile[]; color?: string | 
                 </span>
                 <Download className="muted size-5 shrink-0" aria-label={t.files.download} />
               </a>
+              {printNow?.fileId === file.id && (
+                <Link to={printNow.to} className="btn btn-tonal btn-sm mr-1 shrink-0">
+                  {t.slicing.printNow}
+                  <span className="sr-only"> ({file.filename})</span>
+                </Link>
+              )}
               {file.kind === 'model' && previewExtension(file.filename) && (
                 <button
                   type="button"
