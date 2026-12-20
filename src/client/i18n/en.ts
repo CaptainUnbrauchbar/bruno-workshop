@@ -881,6 +881,8 @@ const slots = {
     change: 'Change spool',
     link: 'Link a spool',
     remove: 'Remove',
+    clearHolder: 'Clear holder',
+    confirmClear: 'Clear',
     back: 'Back',
     done: 'Done',
     confirmAssign: 'Assign',
@@ -936,10 +938,13 @@ const slots = {
   /** The external holder has no sensor: removing its spool also resets it at the printer. */
   removeTextExternal: (spool: string) =>
     `The bridge forgets ${spool} on the external holder and resets the holder at the printer to empty: no material, no colour.`,
-  removedNotCleared:
-    'Spool removed from the external holder, but the printer still shows its filament. Reset it at the printer.',
-  removedNotSent:
-    'Spool removed from the external holder. The printer could not be reached, so it still shows its filament.',
+  removedNotCleared: 'The printer still shows the filament of the external holder. Reset it at the printer.',
+  removedNotSent: 'The printer could not be reached, so it still shows the filament of the external holder.',
+  /** The external holder without an assignment, but reporting a filament: only the printer's setting is reset. */
+  clearTitle: 'Clear the external holder?',
+  clearText:
+    'The bridge resets the external holder at the printer to empty: no material, no colour. No spool is assigned to it.',
+  cleared: 'External holder cleared.',
   unavailable: (error: string) => `Spools of the slots: ${error}`,
   /** The slot values are the last ones known, not the printer's now (`fresh` false), by `stale_reason`. */
   stale: {

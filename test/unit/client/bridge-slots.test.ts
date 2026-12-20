@@ -12,6 +12,8 @@ import {
 import { startPrinterLive, type LiveSocket } from '../../../src/client/lib/printerLive';
 import {
   assignProgress,
+  holderShowsFilament,
+  slotReleaseAction,
   isAlreadyLinked,
   kProfileOutcome,
   linkChoices,
@@ -251,6 +253,32 @@ describe('slot calls', () => {
 });
 
 describe('what a slot may do', () => {
+  it('offers to clear the external holder whenever it reports a material, with or without a spool', () => {
+    expect(holderShowsFilament(EXTERNAL)).toBe(true);
+    expect(holderShowsFilament({ ...EXTERNAL, assignment: ASSIGNED.assignment })).toBe(true);
+    const reported = (tray_type: string | null, tray_info_idx: string | null) => ({
+      ...EXTERNAL,
+      reported: { ...EXTERNAL.reported!, tray_type, tray_info_idx },
+    });
+    expect(holderShowsFilament(reported(null, null))).toBe(false);
+    expect(holderShowsFilament(reported(' ', ''))).toBe(false);
+    // A filament ID alone counts, as the bridge's own rule for an empty holder.
+    expect(holderShowsFilament(reported(null, 'GFL99'))).toBe(true);
+    expect(holderShowsFilament(reported('PLA', null))).toBe(true);
+    expect(holderShowsFilament({ ...EXTERNAL, reported: null })).toBe(false);
+    // An AMS slot reports its spool by itself: never "Clear holder".
+    expect(holderShowsFilament(slot())).toBe(false);
+  });
+
+  it('labels the release as on an AMS slot with an assignment, "Clear holder" only without one', () => {
+    expect(slotReleaseAction(EXTERNAL)).toBe('clearHolder');
+    // With an assignment the external holder reads "Remove"; its confirmation says the holder is reset too.
+    expect(slotReleaseAction({ ...EXTERNAL, assignment: ASSIGNED.assignment })).toBe('remove');
+    expect(slotReleaseAction(ASSIGNED)).toBe('remove');
+    expect(slotReleaseAction({ ...EXTERNAL, reported: null })).toBeNull();
+    expect(slotReleaseAction(slot())).toBeNull();
+  });
+
   it('blocks like the bridge: not reported, feeding, empty, reading', () => {
     expect(slotAssignBlock(slot())).toBeNull();
     expect(slotAssignBlock(slot({ reported: null }))).toBe('not_reported');

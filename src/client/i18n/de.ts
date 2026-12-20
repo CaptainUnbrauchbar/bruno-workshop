@@ -857,6 +857,8 @@ const slots = {
     change: 'Spule wechseln',
     link: 'Spule verknüpfen',
     remove: 'Entfernen',
+    clearHolder: 'Halter leeren',
+    confirmClear: 'Leeren',
     back: 'Zurück',
     done: 'Fertig',
     confirmAssign: 'Zuordnen',
@@ -911,10 +913,12 @@ const slots = {
   removed: (slot: string) => `Spule aus ${slot} entfernt.`,
   removeTextExternal: (spool: string) =>
     `Die Bridge vergisst ${spool} am externen Halter und setzt den Halter am Drucker auf leer zurück: kein Material, keine Farbe.`,
-  removedNotCleared:
-    'Spule vom externen Halter entfernt, aber der Drucker zeigt noch ihr Filament. Setz es am Drucker zurück.',
-  removedNotSent:
-    'Spule vom externen Halter entfernt. Der Drucker war nicht erreichbar und zeigt daher noch ihr Filament.',
+  removedNotCleared: 'Der Drucker zeigt noch das Filament des externen Halters. Setz es am Drucker zurück.',
+  removedNotSent: 'Der Drucker war nicht erreichbar und zeigt daher noch das Filament des externen Halters.',
+  clearTitle: 'Externen Halter leeren?',
+  clearText:
+    'Die Bridge setzt den externen Halter am Drucker auf leer zurück: kein Material, keine Farbe. Ihm ist keine Spule zugeordnet.',
+  cleared: 'Externer Halter geleert.',
   unavailable: (error: string) => `Spulen der Slots: ${error}`,
   stale: {
     awaiting: 'Warte auf den Stand des AMS vom Drucker',
