@@ -431,6 +431,46 @@ export const BridgeProgressResultSchema = z
 export type BridgeProgressResult = z.infer<typeof BridgeProgressResultSchema>;
 
 // ---------------------------------------------------------------------------------------------------------
+// GET /api/bridge/requests/{request_id}/files (and /files/{file_id}: the bytes of one)
+// ---------------------------------------------------------------------------------------------------------
+
+/** A model file of a request, for the bridge to fetch and slice (AP-60). */
+export const BridgeRequestFileSchema = z
+  .object({
+    id: PositiveIdSchema.meta({ description: 'The file; `GET …/files/{id}` gives its bytes' }),
+    kind: z.literal('model'),
+    filename: z.string().meta({ description: 'The name the person uploaded, with its extension' }),
+    content_type: z.string(),
+    size: CountSchema.meta({ description: 'Bytes; the `Content-Length` of the download' }),
+    created_at: StoredTimestampSchema,
+  })
+  .meta({ id: 'BridgeRequestFile' });
+export type BridgeRequestFile = z.infer<typeof BridgeRequestFileSchema>;
+
+export const BridgeRequestFilesSchema = z
+  .object({
+    files: z.array(BridgeRequestFileSchema).meta({
+      description: 'The model files of the request that are not deleted, oldest first; may be empty',
+    }),
+  })
+  .meta({
+    id: 'BridgeRequestFiles',
+    example: {
+      files: [
+        {
+          id: 12,
+          kind: 'model',
+          filename: 'bracket.stl',
+          content_type: 'model/stl',
+          size: 184684,
+          created_at: '2026-12-18T14:03:00Z',
+        },
+      ],
+    },
+  });
+export type BridgeRequestFiles = z.infer<typeof BridgeRequestFilesSchema>;
+
+// ---------------------------------------------------------------------------------------------------------
 // The machine part of a request (GET /api/jobs/{id})
 // ---------------------------------------------------------------------------------------------------------
 

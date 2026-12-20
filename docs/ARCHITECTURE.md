@@ -918,13 +918,17 @@ they need it. Read the section of the area you change; keep it current in the sa
   status from it once asked and from the health check (every 60 s) before; in the rail a light with the progress
   while a print runs, on the tab a dot while something runs or something is wrong (bridge unreachable, token
   refused, printer unreachable, paused, failed). The page header shows the status light, a link to the settings.
-- **Intake for the bridge (`/api/bridge/*`; AP-27, AP-34, AP-47):** the other direction of the bridge. The
+- **Intake for the bridge (`/api/bridge/*`; AP-27, AP-34, AP-47, AP-60):** the other direction of the bridge. The
   bridge starts plain HTTPS calls to the Worker and reports what happens on the machine; the requests follow.
   The contract both sides are built against is `docs/BRIDGE_APP_CHANNEL.md` in the umbrella repo (contract 1);
   `docs/API.md` has the same from the app's side. Here a *request* is a row of `jobs` and a *machine job* is a
   job of the bridge, known only by its id there. `routes/bridge.ts` → `services/bridge/` (`events.ts`,
-  `bookings.ts`, `progress.ts`, `machine.ts`); schemas in `shared/bridgeChannel.ts`, the fixed values and the
-  rule in the zod-free `shared/bridgeRules.ts`.
+  `bookings.ts`, `progress.ts`, `machine.ts`, `files.ts`); schemas in `shared/bridgeChannel.ts`, the fixed values
+  and the rule in the zod-free `shared/bridgeRules.ts`. Read only, like `hello`: the model files of a 3D request,
+  which the bridge fetches to slice (`GET /api/bridge/requests/:request_id/files` and `…/files/:file_id`;
+  `services/bridge/files.ts`): one query by request and file together (a file of another request, a deleted one
+  or one that is no model is a 404, as is a paper request), and the R2 body is passed on as a stream with
+  `Content-Length` from R2 and `Cache-Control: private, no-store, no-transform` – no redirect, no signed URL.
   - **Access:** `app.use('/api/bridge/*', requireBridge, bodyLimit(64 KiB))`: a bridge token, or the personal
     token of an admin (the token a bridge had before bridge tokens existed keeps working); never a session. A
     bridge token reaches besides only the inventory calls the bridge makes, in two steps (`lib/bridgeScope.ts`):

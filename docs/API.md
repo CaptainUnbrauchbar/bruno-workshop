@@ -901,7 +901,7 @@ above), one progress snapshot per request every 30 seconds.
 | 200 | Every item of the call is done with; the body tells what became of each | Delivered |
 | 400, 413, 415 | The call does not fit and never will (`validation_error` with `details`) | Parks it: no retry |
 | 401, 403 | The token is wrong or may not call this | Pauses until its settings are right |
-| 404 | Progress only: no such request | Sends no further snapshot for this machine job |
+| 404 | Progress and model files only: no such request (or file) | Progress: sends no further snapshot for this machine job |
 | 5xx, 429 | The app failed; nothing of the failing item was stored | Sends the same call again |
 
 **Exactly once:** every event and every booking has an id, a UUID the bridge makes when it queues the item: `id`
@@ -1130,6 +1130,26 @@ temperatures, no AMS. The app keeps one snapshot per request and shows it as `ma
   `job_started` has arrived (it clears the stored end).
 - 404 when the request does not exist or is a paper job.
 - It may arrive before the `job_started` of its machine job; it is stored whatever the status of the request.
+
+### `GET /api/bridge/requests/:request_id/files` – the model files of a request
+
+The bridge slices a request's models itself (AP-60) and fetches a copy of each; the files stay here. Read only.
+
+```bash
+curl "${B[@]}" $BASE/api/bridge/requests/7/files
+# {"files":[{"id":12,"kind":"model","filename":"bracket.stl","content_type":"model/stl","size":184684,
+#            "created_at":"2026-12-18T14:03:00Z"}]}
+curl "${B[@]}" -o bracket.stl $BASE/api/bridge/requests/7/files/12
+```
+
+- The list holds the request's models that are not deleted, oldest first; photos and documents are not in it. An
+  empty list is an answer. `filename` is the name the person uploaded, with its extension; `size` is in bytes.
+- `GET …/files/:file_id` answers with the file itself, streamed from storage and never a redirect:
+  `Content-Length` is its size, `Content-Type` the stored type, no `Content-Encoding`,
+  `Cache-Control: private, no-store, no-transform`.
+- 404 when the request does not exist or is a paper job (as for the progress), and for a file that does not
+  exist, belongs to another request, is deleted or is no model, or whose object is missing from storage. An id
+  that is no positive integer is a 400 (`validation_error`).
 
 ---
 

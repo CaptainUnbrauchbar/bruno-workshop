@@ -14,6 +14,7 @@ import {
   BridgeHelloSchema,
   BridgeProgressResultSchema,
   BridgeProgressSchema,
+  BridgeRequestFilesSchema,
   CHANNEL_ID_PATTERN,
 } from '../../shared/bridgeChannel';
 import {
@@ -25,13 +26,15 @@ import {
 import { ErrorResponseSchema } from '../../shared/schemas';
 import type { AppEnv } from '../env';
 import { inBackground, pushContext } from '../lib/background';
-import { validationError } from '../lib/errors';
+import { notFound, validationError } from '../lib/errors';
 import { createRouter, errorResponses, jsonBody, jsonContent, zodToAppError } from '../lib/openapi';
 import { receiveBookings, repeatedBookings } from '../services/bridge/bookings';
 import { BRIDGE_TIME_HEADER, bridgeClockOffset } from '../services/bridge/common';
 import { receiveEvents, repeatedEvents } from '../services/bridge/events';
+import { findModelFile, listModelFiles } from '../services/bridge/files';
 import { storeProgress } from '../services/bridge/progress';
 import { nowIso } from '../services/common';
+import { contentDisposition } from '../services/files';
 import { notifyBridgeEvents } from '../services/machinePush';
 
 const tags = ['Bridge'];
@@ -275,6 +278,81 @@ app.openapi(
   async (c) => {
     const { request_id: requestId } = c.req.valid('param');
     return c.json(await storeProgress(c.env.DB, requestId, c.req.valid('json')), 200);
+  },
+);
+
+// The model files of a request, for slicing (AP-60). Read only; the bridge fetches a copy.
+
+app.openapi(
+  createRoute({
+    method: 'get',
+    path: '/api/bridge/requests/{request_id}/files',
+    tags,
+    summary: 'The model files of a request',
+    description:
+      'The model files of a 3D request that are not deleted, for the bridge to slice; photos and documents are ' +
+      'not listed. An empty list is an answer. 404 when the request does not exist or is a paper request.',
+    request: { params: ProgressParamsSchema },
+    responses: {
+      200: jsonContent(BridgeRequestFilesSchema, 'The model files'),
+      400: errorResponses[400],
+      403: forbiddenResponse,
+      404: errorResponses[404],
+    },
+  }),
+  async (c) => {
+    const { request_id: requestId } = c.req.valid('param');
+    return c.json({ files: await listModelFiles(c.env.DB, requestId) }, 200);
+  },
+);
+
+const FileParamsSchema = ProgressParamsSchema.extend({
+  file_id: z.coerce
+    .number()
+    .int()
+    .positive()
+    .meta({ description: 'A model file of that request (`id` in the list)', example: 12 }),
+});
+
+app.openapi(
+  createRoute({
+    method: 'get',
+    path: '/api/bridge/requests/{request_id}/files/{file_id}',
+    tags,
+    summary: 'The bytes of a model file',
+    description:
+      'The file as it was uploaded, streamed from storage; never a redirect. `Content-Length` is its size, there ' +
+      'is no `Content-Encoding`, and `Cache-Control: private, no-store, no-transform`. 404 when the request does ' +
+      'not exist or is a paper request, and when the file does not exist, belongs to another request, is ' +
+      'deleted or is no model.',
+    request: { params: FileParamsSchema },
+    responses: {
+      200: {
+        description: 'The file',
+        content: { 'application/octet-stream': { schema: z.string().meta({ format: 'binary' }) } },
+      },
+      400: errorResponses[400],
+      403: forbiddenResponse,
+      404: errorResponses[404],
+    },
+  }),
+  async (c) => {
+    const { request_id: requestId, file_id: fileId } = c.req.valid('param');
+    const file = await findModelFile(c.env.DB, requestId, fileId);
+    const object = await c.env.FILES.get(file.r2_key);
+    if (!object) throw notFound((m) => m.errors.fileNotFound);
+    // The body is R2's stream of known length: the Worker passes it on without reading it, and the runtime sends
+    // it with this length. `no-transform` keeps the edge from compressing it, which would drop the length (the
+    // bridge refuses a file that is too large by its `Content-Length`, before it reads a byte).
+    return new Response(object.body, {
+      headers: {
+        'Content-Type': file.content_type || 'application/octet-stream',
+        'Content-Length': String(object.size),
+        'Content-Disposition': contentDisposition('attachment', file.filename),
+        'X-Content-Type-Options': 'nosniff',
+        'Cache-Control': 'private, no-store, no-transform',
+      },
+    });
   },
 );
 
