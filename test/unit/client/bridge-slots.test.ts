@@ -13,6 +13,7 @@ import { startPrinterLive, type LiveSocket } from '../../../src/client/lib/print
 import {
   assignProgress,
   holderShowsFilament,
+  slotReleaseAction,
   isAlreadyLinked,
   kProfileOutcome,
   linkChoices,
@@ -267,6 +268,15 @@ describe('what a slot may do', () => {
     expect(holderShowsFilament({ ...EXTERNAL, reported: null })).toBe(false);
     // An AMS slot reports its spool by itself: never "Clear holder".
     expect(holderShowsFilament(slot())).toBe(false);
+  });
+
+  it('labels the release as on an AMS slot with an assignment, "Clear holder" only without one', () => {
+    expect(slotReleaseAction(EXTERNAL)).toBe('clearHolder');
+    // With an assignment the external holder reads "Remove"; its confirmation says the holder is reset too.
+    expect(slotReleaseAction({ ...EXTERNAL, assignment: ASSIGNED.assignment })).toBe('remove');
+    expect(slotReleaseAction(ASSIGNED)).toBe('remove');
+    expect(slotReleaseAction({ ...EXTERNAL, reported: null })).toBeNull();
+    expect(slotReleaseAction(slot())).toBeNull();
   });
 
   it('blocks like the bridge: not reported, feeding, empty, reading', () => {

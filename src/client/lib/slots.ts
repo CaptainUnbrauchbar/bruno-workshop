@@ -31,14 +31,23 @@ export const isExternalSlot = (slot: SlotAddress): boolean =>
 
 /**
  * The external holder reports a material or a filament ID. It has no sensor, so the printer keeps them until it is
- * reset:
- * the slot sheet offers "Clear holder" (the same `DELETE` as removing its spool), with or without an assignment.
+ * reset: without an assignment the slot sheet offers "Clear holder" (the same `DELETE` as removing a spool).
  */
 export function holderShowsFilament(slot: BridgeSlot): boolean {
   if (!slot.external && !isExternalSlot(slot)) return false;
   // The bridge's own rule for an empty holder: neither a material nor a filament ID.
   const filled = (value: string | null | undefined) => typeof value === 'string' && value.trim() !== '';
   return filled(slot.reported?.tray_type) || filled(slot.reported?.tray_info_idx);
+}
+
+/**
+ * The slot sheet's release action: "Remove" for a slot with an assignment – the external holder too, as on an AMS
+ * slot (its confirmation says the holder is reset at the printer as well); "Clear holder" for the external holder
+ * that shows filament without one; none otherwise.
+ */
+export function slotReleaseAction(slot: BridgeSlot): 'remove' | 'clearHolder' | null {
+  if (slot.assignment) return 'remove';
+  return holderShowsFilament(slot) ? 'clearHolder' : null;
 }
 
 export function findSlot(

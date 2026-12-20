@@ -37,7 +37,7 @@ import {
   slotAssignBlock,
   slotLabel,
   slotMode,
-  holderShowsFilament,
+  slotReleaseAction,
   slotSpoolView,
   snapshotTray,
   spoolChoices,
@@ -296,7 +296,7 @@ export function SlotSheet({
   };
 
   // No assignment, but the external holder reports a filament: "Clear holder" resets only the printer's setting.
-  const holderOnly = slot !== undefined && !slot.assignment && holderShowsFilament(slot);
+  const holderOnly = slot !== undefined && slotReleaseAction(slot) === 'clearHolder';
   const remove = () => {
     if (!slot) return;
     setRemoveError(null);
@@ -375,7 +375,7 @@ export function SlotSheet({
       <>
         {assignment ? (
           <button type="button" className="btn btn-danger-line flex-1" onClick={() => setView('remove')}>
-            {holderShowsFilament(slot) ? s.actions.clearHolder : s.actions.remove}
+            {s.actions.remove}
           </button>
         ) : (
           holderOnly && (
