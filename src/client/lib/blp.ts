@@ -15,8 +15,17 @@ import {
 } from '../../shared/slicing';
 
 /** Why a file cannot be read: not a BLP file, a major version this app does not read, a header that does not fit,
- * or a block that ends in the middle of a path. */
-export type BlpErrorReason = 'magic' | 'version' | 'header' | 'truncated';
+ * a block that ends in the middle of a path, or more bytes than the app reads (`BLP_MAX_BYTES`). */
+export type BlpErrorReason = 'magic' | 'version' | 'header' | 'truncated' | 'too_large';
+
+/**
+ * The most bytes the app reads of a preview, unpacked: the bridge's budget of about 2 M segments makes files of a
+ * few MiB; far more is no preview but a file that would exhaust the browser's memory (a gzip bomb).
+ */
+export const BLP_MAX_BYTES = 64 * 1024 * 1024;
+
+/** The smallest path a block holds: kind, width and count, then two points of two one-byte numbers each. */
+const MIN_PATH_BYTES = 7;
 
 export class BlpError extends Error {
   readonly reason: BlpErrorReason;
@@ -72,13 +81,48 @@ export function isGzip(bytes: Uint8Array): boolean {
   return bytes.length >= 2 && bytes[0] === 0x1f && bytes[1] === 0x8b;
 }
 
-/** Unpacks gzipped bytes with the platform's `DecompressionStream`; other bytes come back as they are. */
-export async function gunzipIfNeeded(bytes: Uint8Array): Promise<Uint8Array> {
+/**
+ * Reads a stream into one array, at most `cap` bytes: above it the stream is cancelled and a `BlpError`
+ * (`too_large`) thrown, before the bytes past the cap are held. For a response body (which the browser may have
+ * unpacked from `Content-Encoding: gzip` on its own) and for `DecompressionStream`'s output.
+ */
+export async function readCapped(
+  stream: ReadableStream<Uint8Array>,
+  cap: number = BLP_MAX_BYTES,
+): Promise<Uint8Array> {
+  const reader = stream.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > cap) {
+      await reader.cancel().catch(() => undefined);
+      throw new BlpError('too_large', `The preview is larger than ${cap} bytes`);
+    }
+    chunks.push(value);
+  }
+  if (chunks.length === 1) return chunks[0]!;
+  const bytes = new Uint8Array(total);
+  let at = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, at);
+    at += chunk.byteLength;
+  }
+  return bytes;
+}
+
+/**
+ * Unpacks gzipped bytes with the platform's `DecompressionStream`, at most `cap` bytes of output (`readCapped`);
+ * other bytes come back as they are.
+ */
+export async function gunzipIfNeeded(bytes: Uint8Array, cap: number = BLP_MAX_BYTES): Promise<Uint8Array> {
   if (!isGzip(bytes)) return bytes;
   const copy = new Uint8Array(bytes.byteLength);
   copy.set(bytes);
   const stream = new Blob([copy.buffer]).stream().pipeThrough(new DecompressionStream('gzip'));
-  return new Uint8Array(await new Response(stream).arrayBuffer());
+  return readCapped(stream, cap);
 }
 
 /** Checks a preview file and finds its layers. Throws a `BlpError`. */
@@ -104,10 +148,17 @@ export function readBlp(input: ArrayBuffer | Uint8Array): BlpFile {
   }
   if (!isSlicingPreviewHeader(header)) throw new BlpError('header', 'The header does not fit BLP v1');
   const starts = new Float64Array(header.layer_count + 1);
+  const { bytes: blockBytes, paths, points } = header.layers;
   let at = body;
   for (let i = 0; i < header.layer_count; i++) {
+    // The counts size the buffers (packLines): they must fit the block they describe. Every point takes at least two
+    // bytes, every path at least seven, and a path has at least two points.
+    const size = blockBytes[i]!;
+    if (points[i]! > size / 2 || paths[i]! > size / MIN_PATH_BYTES || points[i]! < 2 * paths[i]!) {
+      throw new BlpError('header', `The counts of layer ${i + 1} do not fit its block`);
+    }
     starts[i] = at;
-    at += header.layers.bytes[i]!;
+    at += size;
   }
   starts[header.layer_count] = at;
   if (at > bytes.length) throw new BlpError('truncated', 'The layers are cut off');
@@ -165,6 +216,10 @@ export function forEachPath(file: BlpFile, layer: number, visit: BlpPathVisitor)
     const kind = unsigned();
     const widthMm = unsigned() / 100;
     const count = unsigned();
+    // A path has at least two points, and each takes at least two bytes of what is left of the block.
+    if (count < 2 || count * 2 > end - at) {
+      throw new BlpError('truncated', `Layer ${layer + 1} has a path that does not fit its block`);
+    }
     if (count > xs.length) {
       xs = new Int32Array(count * 2);
       ys = new Int32Array(count * 2);

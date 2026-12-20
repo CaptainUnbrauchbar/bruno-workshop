@@ -8,6 +8,7 @@ import {
   forEachPath,
   groupOf,
   gunzipIfNeeded,
+  readCapped,
   isSlicingPreviewHeader,
   layerTopMm,
   packLines,
@@ -76,6 +77,24 @@ describe('readBlp', () => {
     expect(reason(() => readBlp(encodeBlp(TWO_LAYERS, { cut: 3 })))).toBe('truncated');
   });
 
+  it('refuses counts that do not fit the block they describe (they size the buffers)', () => {
+    const counts = (change: (layers: { bytes: number[]; paths: number[]; points: number[] }) => object) =>
+      encodeBlp(TWO_LAYERS, {
+        header: (h) => ({ ...h, layers: { ...(h.layers as object), ...change(h.layers as never) } }),
+      });
+    // More points than half the block's bytes: a header asking for a huge buffer.
+    expect(reason(() => readBlp(counts((l) => ({ points: [l.bytes[0]! + 1, l.points[1]!] }))))).toBe(
+      'header',
+    );
+    expect(reason(() => readBlp(counts(() => ({ points: [2 ** 40, 1] }))))).toBe('header');
+    // More paths than seven bytes each would fit.
+    expect(reason(() => readBlp(counts((l) => ({ paths: [l.bytes[0]!, l.paths[1]!] }))))).toBe('header');
+    // Fewer than two points per path.
+    expect(reason(() => readBlp(counts((l) => ({ points: [2 * l.paths[0]! - 1, l.points[1]!] }))))).toBe(
+      'header',
+    );
+  });
+
   it('passes the keys a newer minor version adds', () => {
     const newer = encodeBlp(TWO_LAYERS, { header: (h) => ({ ...h, extra: { a: 1 } }) });
     expect(readBlp(newer).header.layer_count).toBe(2);
@@ -114,6 +133,21 @@ describe('forEachPath', () => {
       width: 3,
       points: [12_800, 12_800, -400, 0],
     });
+  });
+
+  it('refuses a path whose point count does not fit the rest of its block', () => {
+    // One path of two points at 0,0: kind, width, count, then four one-byte numbers – the count is byte 3 of 7.
+    const one = [{ z: 1, h: 1, paths: [{ feature: 1, width: 42, points: [0, 0, 0, 0] }] }];
+    const withCount = (count: number) => {
+      const bytes = encodeBlp(one);
+      bytes[bytes.length - 5] = count;
+      return readBlp(bytes);
+    };
+    expect(walk(encodeBlp(one), 0)).toHaveLength(1);
+    expect(reason(() => forEachPath(withCount(1), 0, () => undefined))).toBe('truncated');
+    expect(reason(() => forEachPath(withCount(0), 0, () => undefined))).toBe('truncated');
+    expect(reason(() => forEachPath(withCount(3), 0, () => undefined))).toBe('truncated');
+    expect(reason(() => forEachPath(withCount(127), 0, () => undefined))).toBe('truncated');
   });
 
   it('stops at a block that ends inside a path', () => {
@@ -213,5 +247,48 @@ describe('gunzipIfNeeded', () => {
     expect(gz[0]).toBe(0x1f);
     expect([...(await gunzipIfNeeded(gz))]).toEqual([...bytes]);
     expect(await gunzipIfNeeded(bytes)).toBe(bytes);
+  });
+
+  it('stops unpacking above the cap (a gzip bomb)', async () => {
+    const zeros = new Uint8Array(1024 * 1024);
+    const gz = new Uint8Array(
+      await new Response(new Blob([zeros]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer(),
+    );
+    expect(gz.length).toBeLessThan(10_000);
+    await expect(gunzipIfNeeded(gz, 64 * 1024)).rejects.toMatchObject({ reason: 'too_large' });
+    expect((await gunzipIfNeeded(gz, 2 * 1024 * 1024)).length).toBe(zeros.length);
+  });
+});
+
+describe('readCapped', () => {
+  const streamOf = (chunks: number[], onCancel?: () => void) =>
+    new ReadableStream<Uint8Array>({
+      start(controller) {
+        for (const size of chunks) controller.enqueue(new Uint8Array(size).fill(7));
+        controller.close();
+      },
+      cancel: onCancel,
+    });
+
+  it('joins the chunks up to the cap', async () => {
+    const bytes = await readCapped(streamOf([3, 4, 5]), 12);
+    expect(bytes.length).toBe(12);
+    expect(bytes.every((b) => b === 7)).toBe(true);
+    expect((await readCapped(streamOf([]), 12)).length).toBe(0);
+  });
+
+  it('cancels the stream and refuses above the cap', async () => {
+    let cancelled = false;
+    const stream = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        controller.enqueue(new Uint8Array(1000));
+      },
+      cancel() {
+        cancelled = true;
+      },
+    });
+    await expect(readCapped(stream, 10_000)).rejects.toMatchObject({ reason: 'too_large' });
+    expect(cancelled).toBe(true);
+    await expect(readCapped(streamOf([6, 7]), 12)).rejects.toBeInstanceOf(BlpError);
   });
 });
