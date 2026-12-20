@@ -660,7 +660,14 @@ export function useBridgeSlotActions(settings: BridgeSettings | null, revision: 
   const release = useMutation({
     meta: { errorToast: false },
     mutationFn: (slot: SlotAddress) => bridgeApi.releaseSlot(requireSettings(), slot),
-    onSuccess: put,
+    onSuccess: (result) => {
+      put(result);
+      // The external holder is reset at the printer too (up to about 10 s): a printer that still shows its filament,
+      // or could not be reached, is said here, so also when the sheet was closed meanwhile.
+      const reset = result.printer_reset?.status;
+      if (reset === 'not_confirmed') toast.error(t.slots.removedNotCleared);
+      else if (reset === 'not_sent') toast.error(t.slots.removedNotSent);
+    },
     onError,
     onSettled,
   });

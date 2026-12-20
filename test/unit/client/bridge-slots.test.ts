@@ -4,6 +4,7 @@ import {
   bridgeApi,
   isBridgeSlot,
   isBridgeSlotAssignResult,
+  isBridgeSlotReleaseResult,
   isBridgeSlotList,
   isBridgeSpoolList,
   SLOT_ASSIGN_TIMEOUT_MS,
@@ -36,6 +37,7 @@ import {
 } from '../../../src/client/lib/slots';
 import {
   BridgeSlotAssignResultSchema,
+  BridgeSlotReleaseResultSchema,
   BridgeSlotListSchema,
   BridgeSlotSchema,
   BridgeSpoolListSchema,
@@ -151,6 +153,21 @@ describe('slot contracts: guard and zod schema agree', () => {
       expect(isBridgeSlotAssignResult(result)).toBe(BridgeSlotAssignResultSchema.safeParse(result).success);
     }
 
+    const released: unknown[] = [
+      { ...EXTERNAL, printer_reset: { status: 'cleared', at: '2026-12-20T12:00:01Z' } },
+      { ...EXTERNAL, printer_reset: { status: 'not_confirmed', at: null } },
+      { ...EXTERNAL, printer_reset: { status: 'reset_later', at: null } },
+      { ...slot(), printer_reset: null },
+      slot(),
+      { ...EXTERNAL, printer_reset: { status: '', at: null } },
+      { ...EXTERNAL, printer_reset: { status: 'cleared' } },
+      { ...EXTERNAL, printer_reset: 'cleared' },
+      { printer_reset: null },
+    ];
+    for (const result of released) {
+      expect(isBridgeSlotReleaseResult(result)).toBe(BridgeSlotReleaseResultSchema.safeParse(result).success);
+    }
+
     const spoolLists: unknown[] = [
       { spools: [spool(), spool({ id: 8, filament_id: undefined })], synced_at: '2026-12-18T09:00:00Z' },
       { spools: [], synced_at: null },
@@ -170,7 +187,8 @@ describe('slot calls', () => {
       calls.push({ method: init?.method, url, body: (init?.body as string | undefined) ?? null });
       if (url.endsWith('/api/slots')) return json(200, { slots: [slot()] });
       if (init?.method === 'PUT') return json(200, { slot: ASSIGNED, k_profile: null });
-      if (init?.method === 'DELETE') return json(200, slot());
+      if (init?.method === 'DELETE')
+        return json(200, { ...EXTERNAL, printer_reset: { status: 'cleared', at: null } });
       if (url.includes('/api/spools?')) return json(200, { spools: [spool()], synced_at: null });
       return json(200, spool({ bambu_tray_uuid: UUID }));
     }) as typeof globalThis.fetch;
@@ -207,6 +225,8 @@ describe('slot calls', () => {
       },
     ]);
     expect(timeouts[1]).toBe(SLOT_ASSIGN_TIMEOUT_MS);
+    // The external holder's release waits for the printer to show it empty.
+    expect(timeouts[2]).toBe(SLOT_ASSIGN_TIMEOUT_MS);
   });
 
   it('keeps the bridge’s refusal as it words it, and tells an already linked spool apart', async () => {
