@@ -754,8 +754,8 @@ they need it. Read the section of the area you change; keep it current in the sa
   a printer out of sight or at work first), the released job is the one it starts after the confirmation, and the
   page's live snapshot still lets the plate be confirmed (`jobWaitingForPlate` in `client/lib/bridgeQueue.ts`), the
   plate sheet opens at once instead of the toast (`BridgePlateCard`'s `sheetRequest`) – unless a dialog is open
-  (cancel, delete, the run-out prompt, the upload sheet or the plate sheet itself, whose ticked box would be lost: then
-  the toast), and so also when the queue cannot be read or another released job starts first. It closes by itself once
+  (cancel, delete, the run-out prompt, the upload sheet, the plate scan's confirmation or the plate sheet itself, whose
+  ticked box would be lost: then the toast), and so also when the queue cannot be read or another released job starts first. It closes by itself once
   its job no longer waits (confirmed on the panel, held, started), and its confirmation is off while the plate may
   not be confirmed (`canConfirmPlate`). Titled “Check the plate”,
   with the camera, the teal line ““x” is released and starts once the plate is confirmed clear.”, the required check
