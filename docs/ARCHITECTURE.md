@@ -962,7 +962,10 @@ they need it. Read the section of the area you change; keep it current in the sa
   refuses to slice without one. **Safety:** the result is an ordinary job of the bridge's queue, on hold; the view
   never releases or starts it – "Release in the queue" leads to the queue's own release flow with its pre-flight
   and plate confirmation. Slicing again (another spool for a short one – only a warning –, other settings) deletes
-  the previous result's job first, but only while it still waits on hold (`isHeldJob`). Powering the printer on,
+  the previous result's job once the bridge has taken the new slicing (202; a refused start leaves it), and only
+  while it still waits on hold (`startSlicing` in `api/slicing.ts`, `isHeldJob`) – an interim until the bridge takes
+  `replaces_job_id` and replaces it inside the queue's transaction. The STL is loaded only once nothing blocks the
+  view and is aborted when the view is left; the route is keyed on request and file. Powering the printer on,
   the camera's plate check and its boot belong to AP-62. Push when a slicing is done: not yet (the bridge sends no
   notice for it).
 - **Intake for the bridge (`/api/bridge/*`; AP-27, AP-34, AP-47, AP-60):** the other direction of the bridge. The

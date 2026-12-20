@@ -15,8 +15,9 @@ import type {
 } from '../../shared/bridgeSlicing';
 import type { BridgeFilamentTarget } from '../../shared/bridge';
 import type { BridgeSettings } from '../lib/bridge';
-import { gunzipIfNeeded } from '../lib/blp';
-import { bridgeBlobRequest, bridgeRequest, type ReadOptions } from './bridge';
+import { BLP_MAX_BYTES, gunzipIfNeeded } from '../lib/blp';
+import { isHeldJob } from '../lib/slicing';
+import { bridgeApi, bridgeBytesRequest, bridgeRequest, type ReadOptions } from './bridge';
 
 /** The preview is about a megabyte for a large print, over the VPN: more time than a JSON call. */
 export const SLICING_PREVIEW_TIMEOUT_MS = 60_000;
@@ -186,13 +187,53 @@ export const slicingApi = {
       method: 'POST',
       guard: isSlicing,
     }),
-  /** The preview's bytes (BLP v1), unpacked; 404 when the slicing has none. */
+  /**
+   * The preview's bytes (BLP v1), unpacked; 404 when the slicing has none. Neither the body nor its unpacking may
+   * pass `BLP_MAX_BYTES` (`BlpError` `too_large`).
+   */
   preview: async (settings: BridgeSettings, id: string, options: ReadOptions = {}): Promise<Uint8Array> => {
-    const blob = await bridgeBlobRequest(settings, `/api/slicings/${encodeURIComponent(id)}/preview`, {
+    const bytes = await bridgeBytesRequest(settings, `/api/slicings/${encodeURIComponent(id)}/preview`, {
       timeoutMs: SLICING_PREVIEW_TIMEOUT_MS,
       ...options,
       accept: 'application/octet-stream',
+      maxBytes: BLP_MAX_BYTES,
     });
-    return gunzipIfNeeded(new Uint8Array(await blob.arrayBuffer()));
+    return gunzipIfNeeded(bytes, BLP_MAX_BYTES);
   },
 };
+
+/** The calls `startSlicing` makes; the tests hand in their own. */
+export interface StartSlicingCalls {
+  start: (settings: BridgeSettings, body: StartSlicingBody) => Promise<Slicing>;
+  job: (settings: BridgeSettings, id: number) => Promise<{ status: string; on_hold: boolean }>;
+  deleteJob: (settings: BridgeSettings, id: number) => Promise<void>;
+}
+
+const BRIDGE_CALLS: StartSlicingCalls = {
+  start: (settings, body) => slicingApi.start(settings, body),
+  job: (settings, id) => bridgeApi.job(settings, id),
+  deleteJob: (settings, id) => bridgeApi.deleteJob(settings, id),
+};
+
+/**
+ * Starts a slicing; `replaceJob` names the job of the result before it, so that slicing again (another spool, other
+ * settings) leaves one job in the queue, not two. That job is deleted only once the bridge has taken the new slicing
+ * (202): a refused start (409 busy or slot, 400 profile) leaves it as it was. And only while it still waits on hold –
+ * one released or printing since stays.
+ *
+ * Interim: once the bridge takes `replaces_job_id` on `POST /api/slicings` (it then deletes the old job inside the
+ * queue's transaction when the new result is imported), this sends that field and the deleting below goes.
+ */
+export async function startSlicing(
+  settings: BridgeSettings,
+  body: StartSlicingBody,
+  replaceJob: number | null | undefined,
+  calls: StartSlicingCalls = BRIDGE_CALLS,
+): Promise<Slicing> {
+  const slicing = await calls.start(settings, body);
+  if (replaceJob) {
+    const job = await calls.job(settings, replaceJob).catch(() => null);
+    if (job && isHeldJob(job)) await calls.deleteJob(settings, replaceJob).catch(() => undefined);
+  }
+  return slicing;
+}

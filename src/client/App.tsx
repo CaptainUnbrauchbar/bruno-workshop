@@ -6,7 +6,7 @@
 
 import { LoaderCircle, MapPinOff } from 'lucide-react';
 import { Suspense, lazy, type ReactNode } from 'react';
-import { createBrowserRouter, Link, type RouteObject } from 'react-router';
+import { createBrowserRouter, Link, useParams, type RouteObject } from 'react-router';
 import { useT } from './i18n';
 import { appName } from './lib/appConfig';
 import { INVENTORY_PATHS, TRANSFER_PATH } from './lib/inventory/routes';
@@ -35,6 +35,12 @@ const JobFormPage = lazy(() => import('./pages/JobFormPage').then((m) => ({ defa
 const MorePage = lazy(() => import('./pages/MorePage').then((m) => ({ default: m.MorePage })));
 const PrinterPage = lazy(() => import('./pages/PrinterPage').then((m) => ({ default: m.PrinterPage })));
 const SlicingPage = lazy(() => import('./pages/SlicingPage').then((m) => ({ default: m.SlicingPage })));
+
+/** A new request or file is a new slicing view: none of the set-up, the model or the slicing carries over. */
+function KeyedSlicingPage() {
+  const { id, fileId } = useParams();
+  return <SlicingPage key={`${id}/${fileId}`} />;
+}
 const UsersPage = lazy(() => import('./pages/UsersPage').then((m) => ({ default: m.UsersPage })));
 
 function Lazy({ children }: { children: ReactNode }) {
@@ -136,7 +142,7 @@ export const router = createBrowserRouter([
         path: '/admin/job/:id/slice/:fileId',
         element: (
           <Lazy>
-            <SlicingPage />
+            <KeyedSlicingPage />
           </Lazy>
         ),
       },

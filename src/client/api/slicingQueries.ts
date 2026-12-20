@@ -11,7 +11,7 @@ import { readBlp } from '../lib/blp';
 import { isActiveSlicing, isHeldJob } from '../lib/slicing';
 import { bridgeApi, BridgeError } from './bridge';
 import { bridgeKeys, subscribeLiveMessages, useDocumentVisible, usePrinterLiveState } from './bridgeQueries';
-import { slicingApi, slicingOfLiveMessage } from './slicing';
+import { slicingApi, slicingOfLiveMessage, startSlicing } from './slicing';
 
 export const slicingKeys = {
   profiles: (revision: number) => ['bridge', 'slicing', 'profiles', revision] as const,
@@ -134,23 +134,15 @@ export function useSlicingJobState(settings: BridgeSettings | null, revision: nu
 }
 
 /**
- * Starts a slicing. `replaceJob`: the job of the result before it (still on hold, never released) is deleted first,
- * so that slicing again – another spool, other settings – leaves one job in the queue, not two. The caller shows a
- * refusal itself (the bridge's message), so the app-wide toast stays off.
+ * Starts a slicing (`startSlicing`: the previous result's held job goes only once the bridge took the new one). The
+ * caller shows a refusal itself (the bridge's message), so the app-wide toast stays off.
  */
 export function useStartSlicing(settings: BridgeSettings | null, revision: number) {
   const queryClient = useQueryClient();
   return useMutation({
     meta: { errorToast: false },
-    mutationFn: async ({ body, replaceJob }: { body: StartSlicingBody; replaceJob?: number | null }) => {
-      const s = requireSettings(settings);
-      if (replaceJob) {
-        const job = await bridgeApi.job(s, replaceJob).catch(() => null);
-        // Only a job that still waits on hold: one released (or printing) since stays as it is.
-        if (job && isHeldJob(job)) await bridgeApi.deleteJob(s, replaceJob).catch(() => null);
-      }
-      return slicingApi.start(s, body);
-    },
+    mutationFn: ({ body, replaceJob }: { body: StartSlicingBody; replaceJob?: number | null }) =>
+      startSlicing(requireSettings(settings), body, replaceJob),
     onSuccess: (slicing) => {
       queryClient.setQueryData(slicingKeys.one(revision, slicing.id), slicing);
       queryClient.setQueryData<SlicingList>(slicingKeys.list(revision, slicing.request_id), (old) =>

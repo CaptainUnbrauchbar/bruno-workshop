@@ -165,16 +165,36 @@ export function SlicingPage() {
   const isStl = file !== null && previewExtension(file.filename) === 'stl';
   const requestUrl = `/admin/job/${requestId}`;
 
-  // --- The model ---
+  // --- What the page cannot do: it shows that instead of the view, and loads nothing for it ---
+  const blocker = (() => {
+    if (!settings) return { icon: Settings, title: s.errors.noBridge, hint: null, link: true };
+    if (!file) return { icon: ServerOff, title: s.errors.fileMissing, hint: null, link: false };
+    if (!isStl) return { icon: ServerOff, title: s.errors.notStl, hint: null, link: false };
+    if (health.data && !canSlice)
+      return { icon: ServerOff, title: s.errors.cannotSlice, hint: s.errors.cannotSliceHint, link: false };
+    if (profiles.data?.machine === null)
+      return { icon: ServerOff, title: s.profile.noMachine, hint: null, link: false };
+    if (profiles.data && file.size > profiles.data.max_model_bytes) {
+      return {
+        icon: ServerOff,
+        title: s.errors.tooLarge(formatBytes(profiles.data.max_model_bytes)),
+        hint: null,
+        link: false,
+      };
+    }
+    return null;
+  })();
+
+  // --- The model: loaded once nothing blocks (the bridge can slice, the model fits), aborted when left ---
   const [positions, setPositions] = useState<Float32Array | null>(null);
   const [modelError, setModelError] = useState(false);
-  const fileUrl = file && isStl ? file.url : null;
+  const fileUrl = !blocker && canSlice && profiles.data && file ? file.url : null;
   useEffect(() => {
     if (!fileUrl) return;
-    let cancelled = false;
+    const controller = new AbortController();
     setPositions(null);
     setModelError(false);
-    fetch(fileUrl, { credentials: 'same-origin' })
+    fetch(fileUrl, { credentials: 'same-origin', signal: controller.signal })
       .then((res) => {
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         return res.arrayBuffer();
@@ -182,12 +202,10 @@ export function SlicingPage() {
       .then((buffer) => {
         const triangles = parseStl(buffer);
         if (triangles.length === 0) throw new Error('no triangles');
-        if (!cancelled) setPositions(triangles);
+        if (!controller.signal.aborted) setPositions(triangles);
       })
-      .catch(() => !cancelled && setModelError(true));
-    return () => {
-      cancelled = true;
-    };
+      .catch(() => !controller.signal.aborted && setModelError(true));
+    return () => controller.abort();
   }, [fileUrl]);
 
   // --- Set up ---
@@ -370,7 +388,7 @@ export function SlicingPage() {
     setFaceMode(false);
   };
 
-  // --- What the page cannot do ---
+  // --- Leaving: back to the set-up from a result, else to the request ---
   const back = () => {
     if (phase === 'check' || phase === 'failed') setEditing(true);
     else void navigate(requestUrl);
@@ -382,24 +400,6 @@ export function SlicingPage() {
         <Busy text={t.common.loading} />
       </Centered>
     );
-  const blocker = (() => {
-    if (!settings) return { icon: Settings, title: s.errors.noBridge, hint: null, link: true };
-    if (!file) return { icon: ServerOff, title: s.errors.fileMissing, hint: null, link: false };
-    if (!isStl) return { icon: ServerOff, title: s.errors.notStl, hint: null, link: false };
-    if (health.data && !canSlice)
-      return { icon: ServerOff, title: s.errors.cannotSlice, hint: s.errors.cannotSliceHint, link: false };
-    if (profiles.data?.machine === null)
-      return { icon: ServerOff, title: s.profile.noMachine, hint: null, link: false };
-    if (profiles.data && file.size > profiles.data.max_model_bytes) {
-      return {
-        icon: ServerOff,
-        title: s.errors.tooLarge(formatBytes(profiles.data.max_model_bytes)),
-        hint: null,
-        link: false,
-      };
-    }
-    return null;
-  })();
   if (blocker) {
     return (
       <Centered>

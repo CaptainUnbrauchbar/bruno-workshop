@@ -7,11 +7,16 @@ import {
   type Slicing,
   type SlicingProfile,
 } from '../../../src/shared/bridgeSlicing';
+import { bridgeBytesRequest } from '../../../src/client/api/bridge';
+import { BLP_MAX_BYTES } from '../../../src/client/lib/blp';
 import {
   isSlicing,
   isSlicingList,
   isSlicingProfileList,
+  slicingApi,
   slicingOfLiveMessage,
+  startSlicing,
+  type StartSlicingCalls,
 } from '../../../src/client/api/slicing';
 import {
   defaultProfile,
@@ -396,5 +401,99 @@ describe('the guards agree with the schemas', () => {
     const broken = { ...list, profiles: [{ ...PROFILES[0], layer_height_mm: 0 }] };
     expect(SlicingProfileListSchema.safeParse(broken).success).toBe(false);
     expect(isSlicingProfileList(broken)).toBe(false);
+  });
+});
+
+describe('reading the preview', () => {
+  const SETTINGS = { url: 'https://bridge.example.net', token: 'b'.repeat(40) };
+  /** A body of `chunks` chunks of 1 MiB, made only as they are read. */
+  const endless = (chunks: number) => {
+    const chunk = new Uint8Array(1024 * 1024);
+    let sent = 0;
+    let cancelled = false;
+    const body = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        if (sent++ < chunks) controller.enqueue(chunk);
+        else controller.close();
+      },
+      cancel() {
+        cancelled = true;
+      },
+    });
+    return { body, cancelled: () => cancelled };
+  };
+
+  it('stops a body above the cap and cancels it', async () => {
+    const big = endless(Infinity);
+    const fetch = async () => new Response(big.body, { status: 200 });
+    await expect(
+      bridgeBytesRequest(SETTINGS, '/api/x', { fetch, maxBytes: 3 * 1024 * 1024 }),
+    ).rejects.toMatchObject({ reason: 'too_large' });
+    // The response passes the cancel on to its source a moment later.
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(big.cancelled()).toBe(true);
+  });
+
+  it('refuses a preview larger than BLP_MAX_BYTES, and unpacks a gzipped one', async () => {
+    const huge = endless(BLP_MAX_BYTES / (1024 * 1024) + 1);
+    await expect(
+      slicingApi.preview(SETTINGS, 's1', { fetch: async () => new Response(huge.body) }),
+    ).rejects.toMatchObject({ reason: 'too_large' });
+
+    const plain = new TextEncoder().encode('BLPV preview bytes');
+    const gz = new Uint8Array(
+      await new Response(new Blob([plain]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer(),
+    );
+    const bytes = await slicingApi.preview(SETTINGS, 's1', { fetch: async () => new Response(gz) });
+    expect(new TextDecoder().decode(bytes)).toBe('BLPV preview bytes');
+  });
+});
+
+describe('slicing again replaces the held job only after the start', () => {
+  const SETTINGS = { url: 'https://bridge.example.net', token: 'b'.repeat(40) };
+  const BODY = { request_id: 9, file_id: 1, profile_id: 'server:p', target: { kind: 'external' as const } };
+  const calls = (options: { refuse?: boolean; job?: { status: string; on_hold: boolean } | null } = {}) => {
+    const log: string[] = [];
+    const fake: StartSlicingCalls = {
+      start: async () => {
+        log.push('start');
+        if (options.refuse) throw new Error('409 busy');
+        return SLICING;
+      },
+      job: async (_s, id) => {
+        log.push(`job ${id}`);
+        if (options.job === null) throw new Error('404');
+        return options.job ?? { status: 'QUEUED', on_hold: true };
+      },
+      deleteJob: async (_s, id) => void log.push(`delete ${id}`),
+    };
+    return { fake, log };
+  };
+
+  it('starts first, then deletes the previous held job', async () => {
+    const { fake, log } = calls();
+    expect(await startSlicing(SETTINGS, BODY, 6, fake)).toBe(SLICING);
+    expect(log).toEqual(['start', 'job 6', 'delete 6']);
+  });
+
+  it('keeps the previous job when the bridge refuses the start', async () => {
+    const { fake, log } = calls({ refuse: true });
+    await expect(startSlicing(SETTINGS, BODY, 6, fake)).rejects.toThrow('409 busy');
+    expect(log).toEqual(['start']);
+  });
+
+  it('keeps a job that was released since, and copes with one that is gone', async () => {
+    const released = calls({ job: { status: 'QUEUED', on_hold: false } });
+    await startSlicing(SETTINGS, BODY, 6, released.fake);
+    expect(released.log).toEqual(['start', 'job 6']);
+    const gone = calls({ job: null });
+    await startSlicing(SETTINGS, BODY, 6, gone.fake);
+    expect(gone.log).toEqual(['start', 'job 6']);
+  });
+
+  it('touches no job on a first slicing', async () => {
+    const { fake, log } = calls();
+    await startSlicing(SETTINGS, BODY, null, fake);
+    expect(log).toEqual(['start']);
   });
 });

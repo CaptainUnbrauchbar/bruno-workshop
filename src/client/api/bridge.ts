@@ -62,6 +62,7 @@ import {
 } from '../../shared/printer';
 import type { Messages } from '../i18n';
 import { getLanguage } from '../i18n';
+import { readCapped } from '../lib/blp';
 import type { BridgeSettings } from '../lib/bridge';
 
 /** How long a call may take before it counts as unreachable. */
@@ -793,12 +794,40 @@ export async function bridgeRequest<T>(
   }
 }
 
-/** Fetches a binary asset (a job thumbnail PNG, a slicing's preview) from the bridge with the admin token. */
-export async function bridgeBlobRequest(
+type BinaryRequestOptions = Omit<BridgeRequestOptions<unknown>, 'guard' | 'method' | 'body'> & {
+  accept?: string;
+};
+
+/** Fetches a binary asset (e.g. a job thumbnail PNG) from the bridge with the admin token. */
+export function bridgeBlobRequest(
   settings: BridgeSettings,
   path: string,
-  options: Omit<BridgeRequestOptions<Blob>, 'guard' | 'method' | 'body'> & { accept?: string } = {},
+  options: BinaryRequestOptions = {},
 ): Promise<Blob> {
+  return bridgeBinaryRequest(settings, path, options, (res) => res.blob());
+}
+
+/**
+ * Fetches binary data of unknown size (a slicing's preview) with the admin token, at most `maxBytes` of the body as
+ * the browser hands it over – after its own `Content-Encoding` unpacking – read through a counting reader
+ * (`readCapped`): above it the body is cancelled and a `BlpError` (`too_large`) thrown.
+ */
+export function bridgeBytesRequest(
+  settings: BridgeSettings,
+  path: string,
+  options: BinaryRequestOptions & { maxBytes: number },
+): Promise<Uint8Array> {
+  return bridgeBinaryRequest(settings, path, options, (res) =>
+    res.body ? readCapped(res.body, options.maxBytes) : Promise.resolve(new Uint8Array(0)),
+  );
+}
+
+async function bridgeBinaryRequest<T>(
+  settings: BridgeSettings,
+  path: string,
+  options: BinaryRequestOptions,
+  read: (res: Response) => Promise<T>,
+): Promise<T> {
   const headers: Record<string, string> = {
     Accept: options.accept ?? 'image/png, */*',
     'Accept-Language': options.language ?? getLanguage(),
@@ -848,7 +877,8 @@ export async function bridgeBlobRequest(
       }
       throw new BridgeError(kind === 'http' ? 'invalid_response' : kind, `HTTP ${res.status}`, res.status);
     }
-    return await res.blob();
+    // Read inside the time limit: a body that trickles counts as a timeout as well.
+    return await read(res);
   } finally {
     clearTimeout(timer);
     options.signal?.removeEventListener('abort', abort);
