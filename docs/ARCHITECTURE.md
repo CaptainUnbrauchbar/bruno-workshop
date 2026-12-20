@@ -955,16 +955,19 @@ they need it. Read the section of the area you change; keep it current in the sa
   bridge keeps slicing when the view is left; opening it again resumes a slicing under way, the one in the address
   (`?slicing=`) or the newest result whose job is still in the queue (`slicingToResume`). There is no percentage:
   the state, the bytes fetched and the time since the state began. Profiles: the server's presets as facets (layer
-  height × speed × tree supports; the speed is read from the name or the inherited system preset), the owner's own
+  height × speed × tree supports, with the word of the layer height: the bridge's `speed`, `tree_supports` and
+  `quality`, read from the name or the inherited system preset only when a field is null or missing, as from an
+  older bridge), the owner's own
   below, a search once there are more than eight; the last one used is remembered on the device. Flat faces for
   "lay on a face" come from `lib/slicingFaces.ts` (triangles merged by normal and plane, the largest three offered,
   a tap on the model picks one). The plate type is the bridge's (`PUT /api/plate/type`, `PlatePicker.tsx`): it
   refuses to slice without one. **Safety:** the result is an ordinary job of the bridge's queue, on hold; the view
   never releases or starts it – "Release in the queue" leads to the queue's own release flow with its pre-flight
-  and plate confirmation. Slicing again (another spool for a short one – only a warning –, other settings) deletes
-  the previous result's job once the bridge has taken the new slicing (202; a refused start leaves it), and only
-  while it still waits on hold (`startSlicing` in `api/slicing.ts`, `isHeldJob`) – an interim until the bridge takes
-  `replaces_job_id` and replaces it inside the queue's transaction. The STL is loaded only once nothing blocks the
+  and plate confirmation. Slicing again (another spool for a short one – only a warning –, other settings) names
+  the previous result's job as `replaces_job_id` (`startSlicing` in `api/slicing.ts`): the bridge deletes it inside
+  the queue's transaction when the new result is imported, only while it still waits on hold; a refused start, a
+  failed or cancelled slicing never touch it, and a job released, started or ended meanwhile stays, with the warning
+  `replaced_job_kept` in the check step. The STL is loaded only once nothing blocks the
   view and is aborted when the view is left; the route is keyed on request and file. Powering the printer on,
   the camera's plate check and its boot belong to AP-62. Push when a slicing is done: not yet (the bridge sends no
   notice for it).

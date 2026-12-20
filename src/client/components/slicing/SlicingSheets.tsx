@@ -196,7 +196,10 @@ export function SlicingCheck({
           className="rounded-field bg-warn-soft p-3 text-warn"
         >
           <p className="text-[13px] font-medium">{warning.message}</p>
-          {warning.detail && <p className="figure mt-0.5 text-xs break-words">{warning.detail}</p>}
+          {/* `replaced_job_kept` says why in its message; its detail is a code (released, started, …). */}
+          {warning.detail && warning.code !== 'replaced_job_kept' && (
+            <p className="figure mt-0.5 text-xs break-words">{warning.detail}</p>
+          )}
         </div>
       ))}
       {mock && <p className="muted text-xs">{c.mock}</p>}

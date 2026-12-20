@@ -15,7 +15,7 @@ import {
   facetsFor,
   OWN_PROFILES_SHOWN,
   ownProfiles,
-  qualityWordOf,
+  qualityOf,
   searchProfiles,
   speedOf,
   type ProfileFacets,
@@ -29,7 +29,7 @@ export function profileTexts(profile: SlicingProfile, t: Messages): { title: str
   const mm = profile.layer_height_mm !== null ? p.millimetres(formatFixed(profile.layer_height_mm, 2)) : null;
   if (profile.source !== 'server')
     return { title: profile.name, facts: [mm ?? p.ownProfile, supports].join(' · ') };
-  const word = qualityWordOf(profile.name);
+  const word = qualityOf(profile);
   const title = [mm, word ? p.words[word] : null].filter(Boolean).join(' ') || profile.name;
   const speed = speedOf(profile);
   return { title, facts: [speed ? p.speeds[speed] : null, supports].filter(Boolean).join(' · ') };

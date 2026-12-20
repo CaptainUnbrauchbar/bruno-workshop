@@ -4,7 +4,12 @@
 
 import type { BridgeFilamentTarget, BridgeSlot } from '../../shared/bridge';
 import type { Slicing, SlicingProfile, SlicingRotation } from '../../shared/bridgeSlicing';
-import { ACTIVE_SLICING_STATUSES, type SlicingStatus } from '../../shared/slicing';
+import {
+  ACTIVE_SLICING_STATUSES,
+  SLICING_PROFILE_QUALITIES,
+  type SlicingProfileQuality,
+  type SlicingStatus,
+} from '../../shared/slicing';
 import { isExternalSlot, swatchColor } from './slots';
 
 // --- Profiles ---------------------------------------------------------------------------------------------------
@@ -12,7 +17,7 @@ import { isExternalSlot, swatchColor } from './slots';
 export type SpeedFacet = 'high_quality' | 'standard';
 export const SPEED_FACETS: readonly SpeedFacet[] = ['standard', 'high_quality'];
 /** The plain word of a layer height in the name of OrcaSlicer's presets: `0.20mm Standard`, `0.16mm Fine`. */
-export type QualityWord = 'extra_fine' | 'fine' | 'optimal' | 'standard' | 'draft' | 'extra_draft';
+export type QualityWord = SlicingProfileQuality;
 
 export interface ProfileFacets {
   layerMm: number | null;
@@ -20,9 +25,12 @@ export interface ProfileFacets {
   supports: boolean;
 }
 
-/** The speed of a profile: the server's presets say it in their name (`… - High Quality speed`), the owner's by the
- * system preset they inherit (`0.20mm High Quality @BBL P2S`); `null` when neither says. */
+/** The speed of a profile: the bridge's `speed` when it says one; else (an older bridge, or `null`) the name says it
+ * (`… - High Quality speed`), or the system preset it inherits (`0.20mm High Quality @BBL P2S`); `null` when none
+ * does. */
 export function speedOf(profile: SlicingProfile): SpeedFacet | null {
+  const given = SPEED_FACETS.find((speed) => speed === profile.speed);
+  if (given) return given;
   if (/-\s*high quality speed/i.test(profile.name)) return 'high_quality';
   if (/-\s*standard speed/i.test(profile.name)) return 'standard';
   const inherits = profile.inherits ?? '';
@@ -31,8 +39,11 @@ export function speedOf(profile: SlicingProfile): SpeedFacet | null {
   return null;
 }
 
+/** Whether a profile makes tree supports, the third facet: the bridge's `tree_supports`, else `supports`. */
+export const treeSupportsOf = (profile: SlicingProfile): boolean => profile.tree_supports ?? profile.supports;
+
 export function facetsOf(profile: SlicingProfile): ProfileFacets {
-  return { layerMm: profile.layer_height_mm, speed: speedOf(profile), supports: profile.supports };
+  return { layerMm: profile.layer_height_mm, speed: speedOf(profile), supports: treeSupportsOf(profile) };
 }
 
 const WORDS: Record<string, QualityWord> = {
@@ -43,6 +54,14 @@ const WORDS: Record<string, QualityWord> = {
   draft: 'draft',
   'extra draft': 'extra_draft',
 };
+
+/** The word of a profile's layer height: the bridge's `quality` when it says one, else read from the name. */
+export function qualityOf(profile: SlicingProfile): QualityWord | null {
+  const given = profile.quality;
+  const known = SLICING_PROFILE_QUALITIES.find((word) => word === given);
+  if (known) return known;
+  return qualityWordOf(profile.name);
+}
 
 /** The word after the layer height in a preset's name (`0.16mm Fine - …` → `fine`), or `null`. */
 export function qualityWordOf(name: string): QualityWord | null {
@@ -70,8 +89,7 @@ export function facetGrid(profiles: readonly SlicingProfile[]): FacetGrid {
   for (const profile of profiles.filter(isServer)) {
     const { layerMm, speed, supports } = facetsOf(profile);
     if (layerMm === null || speed === null) continue;
-    if (!layers.some((l) => sameMm(l.mm, layerMm)))
-      layers.push({ mm: layerMm, word: qualityWordOf(profile.name) });
+    if (!layers.some((l) => sameMm(l.mm, layerMm))) layers.push({ mm: layerMm, word: qualityOf(profile) });
     speeds.add(speed);
     if (supports) withSupports = true;
     else without = true;

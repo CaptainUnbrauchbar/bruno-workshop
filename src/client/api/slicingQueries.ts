@@ -134,8 +134,8 @@ export function useSlicingJobState(settings: BridgeSettings | null, revision: nu
 }
 
 /**
- * Starts a slicing (`startSlicing`: the previous result's held job goes only once the bridge took the new one). The
- * caller shows a refusal itself (the bridge's message), so the app-wide toast stays off.
+ * Starts a slicing (`startSlicing`: the bridge replaces the previous result's held job, `replaces_job_id`). The caller
+ * shows a refusal itself (the bridge's message), so the app-wide toast stays off.
  */
 export function useStartSlicing(settings: BridgeSettings | null, revision: number) {
   const queryClient = useQueryClient();

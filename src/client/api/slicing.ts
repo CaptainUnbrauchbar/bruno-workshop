@@ -16,8 +16,7 @@ import type {
 import type { BridgeFilamentTarget } from '../../shared/bridge';
 import type { BridgeSettings } from '../lib/bridge';
 import { BLP_MAX_BYTES, gunzipIfNeeded } from '../lib/blp';
-import { isHeldJob } from '../lib/slicing';
-import { bridgeApi, bridgeBytesRequest, bridgeRequest, type ReadOptions } from './bridge';
+import { bridgeBytesRequest, bridgeRequest, type ReadOptions } from './bridge';
 
 /** The preview is about a megabyte for a large print, over the VPN: more time than a JSON call. */
 export const SLICING_PREVIEW_TIMEOUT_MS = 60_000;
@@ -44,7 +43,12 @@ export function isSlicingProfile(value: unknown): value is SlicingProfile {
     (value.layer_height_mm === null || (isNumber(value.layer_height_mm) && value.layer_height_mm > 0)) &&
     typeof value.supports === 'boolean' &&
     isStringOrNull(value.support_type) &&
-    isStringOrNull(value.inherits)
+    isStringOrNull(value.inherits) &&
+    (value.speed === undefined || isStringOrNull(value.speed)) &&
+    (value.quality === undefined || isStringOrNull(value.quality)) &&
+    (value.tree_supports === undefined ||
+      value.tree_supports === null ||
+      typeof value.tree_supports === 'boolean')
   );
 }
 
@@ -134,6 +138,7 @@ export function isSlicing(value: unknown): value is Slicing {
     (v.filament === null || isFilament(v.filament)) &&
     isRotation(v.rotate) &&
     typeof v.orient === 'boolean' &&
+    (v.replaces_job_id === undefined || v.replaces_job_id === null || isId(v.replaces_job_id)) &&
     isStringOrNull(v.plate_type) &&
     isCountOrNull(v.fetched_bytes) &&
     isCountOrNull(v.total_bytes) &&
@@ -202,38 +207,18 @@ export const slicingApi = {
   },
 };
 
-/** The calls `startSlicing` makes; the tests hand in their own. */
-export interface StartSlicingCalls {
-  start: (settings: BridgeSettings, body: StartSlicingBody) => Promise<Slicing>;
-  job: (settings: BridgeSettings, id: number) => Promise<{ status: string; on_hold: boolean }>;
-  deleteJob: (settings: BridgeSettings, id: number) => Promise<void>;
-}
-
-const BRIDGE_CALLS: StartSlicingCalls = {
-  start: (settings, body) => slicingApi.start(settings, body),
-  job: (settings, id) => bridgeApi.job(settings, id),
-  deleteJob: (settings, id) => bridgeApi.deleteJob(settings, id),
-};
-
 /**
  * Starts a slicing; `replaceJob` names the job of the result before it, so that slicing again (another spool, other
- * settings) leaves one job in the queue, not two. That job is deleted only once the bridge has taken the new slicing
- * (202): a refused start (409 busy or slot, 400 profile) leaves it as it was. And only while it still waits on hold –
- * one released or printing since stays.
- *
- * Interim: once the bridge takes `replaces_job_id` on `POST /api/slicings` (it then deletes the old job inside the
- * queue's transaction when the new result is imported), this sends that field and the deleting below goes.
+ * settings) leaves one job in the queue, not two. The bridge does the replacing (`replaces_job_id`): it deletes that
+ * job inside the queue's transaction when the new result is imported, and only while it still waits on hold. A
+ * refused start, a failed or cancelled slicing never touch it; a job released, started or ended meanwhile stays, and
+ * the slicing says so (warning `replaced_job_kept`, shown in the check step).
  */
-export async function startSlicing(
+export function startSlicing(
   settings: BridgeSettings,
   body: StartSlicingBody,
   replaceJob: number | null | undefined,
-  calls: StartSlicingCalls = BRIDGE_CALLS,
+  start: (settings: BridgeSettings, body: StartSlicingBody) => Promise<Slicing> = slicingApi.start,
 ): Promise<Slicing> {
-  const slicing = await calls.start(settings, body);
-  if (replaceJob) {
-    const job = await calls.job(settings, replaceJob).catch(() => null);
-    if (job && isHeldJob(job)) await calls.deleteJob(settings, replaceJob).catch(() => undefined);
-  }
-  return slicing;
+  return start(settings, replaceJob ? { ...body, replaces_job_id: replaceJob } : body);
 }

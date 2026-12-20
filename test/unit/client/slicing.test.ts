@@ -4,8 +4,10 @@ import {
   SlicingListSchema,
   SlicingProfileListSchema,
   SlicingSchema,
+  StartSlicingBodySchema,
   type Slicing,
   type SlicingProfile,
+  type StartSlicingBody,
 } from '../../../src/shared/bridgeSlicing';
 import { bridgeBytesRequest } from '../../../src/client/api/bridge';
 import { BLP_MAX_BYTES } from '../../../src/client/lib/blp';
@@ -16,7 +18,6 @@ import {
   slicingApi,
   slicingOfLiveMessage,
   startSlicing,
-  type StartSlicingCalls,
 } from '../../../src/client/api/slicing';
 import {
   defaultProfile,
@@ -31,6 +32,7 @@ import {
   layOnFace,
   ownProfiles,
   printerReadiness,
+  qualityOf,
   qualityWordOf,
   quatOfRotation,
   rememberedProfileId,
@@ -43,6 +45,7 @@ import {
   speedOf,
   spoolRunsShort,
   stepState,
+  treeSupportsOf,
   turnModel,
   type ChoiceStore,
   type Quat,
@@ -125,6 +128,29 @@ describe('profile facets', () => {
     expect(speedOf(PROFILES[6]!)).toBe('standard');
     expect(speedOf(PROFILES[7]!)).toBe('high_quality');
     expect(speedOf(own('Plain', 0.2, null))).toBeNull();
+  });
+
+  it('takes the bridge’s facets when it gives them, and reads the name only when they are null or missing', () => {
+    const named = server('0.20mm Standard - Standard speed', 0.2, true);
+    // The fields win over the name.
+    const given: SlicingProfile = { ...named, speed: 'high_quality', quality: 'fine', tree_supports: false };
+    expect(speedOf(given)).toBe('high_quality');
+    expect(qualityOf(given)).toBe('fine');
+    expect(treeSupportsOf(given)).toBe(false);
+    // null, an unknown value from a newer bridge, or an older bridge without them: the name and `supports`.
+    for (const fallback of [
+      { ...named, speed: null, quality: null, tree_supports: null },
+      { ...named, speed: 'turbo', quality: 'superb' },
+      named,
+    ]) {
+      expect(speedOf(fallback)).toBe('standard');
+      expect(qualityOf(fallback)).toBe('standard');
+      expect(treeSupportsOf(fallback)).toBe(true);
+    }
+    // A preset whose name says nothing, described by the bridge, joins the grid.
+    const plain = { ...own('x', 0.28, null), source: 'server', speed: 'standard', quality: 'extra_draft' };
+    const grid = facetGrid([...PROFILES, plain]);
+    expect(grid.layers.at(-1)).toEqual({ mm: 0.28, word: 'extra_draft' });
   });
 
   it('reads the quality word after the layer height', () => {
@@ -388,6 +414,18 @@ describe('the guards agree with the schemas', () => {
     expect(slicingOfLiveMessage({ type: 'slicing', slicing: { id: 'x' } })).toBeNull();
   });
 
+  it('a profile with the bridge’s facets passes both, a wrong type neither', () => {
+    const profile = { ...PROFILES[0]!, speed: 'high_quality', quality: 'fine', tree_supports: null };
+    const list = { profiles: [profile], machine: null, max_model_bytes: 1, formats: ['stl'], mock: false };
+    expect(SlicingProfileListSchema.safeParse(list).success).toBe(true);
+    expect(isSlicingProfileList(list)).toBe(true);
+    for (const wrong of [{ speed: 1 }, { quality: true }, { tree_supports: 'yes' }]) {
+      const broken = { ...list, profiles: [{ ...profile, ...wrong }] };
+      expect(SlicingProfileListSchema.safeParse(broken).success).toBe(false);
+      expect(isSlicingProfileList(broken)).toBe(false);
+    }
+  });
+
   it('the profile list passes both', () => {
     const list = {
       profiles: PROFILES,
@@ -449,51 +487,50 @@ describe('reading the preview', () => {
   });
 });
 
-describe('slicing again replaces the held job only after the start', () => {
+describe('slicing again names the job to replace', () => {
   const SETTINGS = { url: 'https://bridge.example.net', token: 'b'.repeat(40) };
   const BODY = { request_id: 9, file_id: 1, profile_id: 'server:p', target: { kind: 'external' as const } };
-  const calls = (options: { refuse?: boolean; job?: { status: string; on_hold: boolean } | null } = {}) => {
-    const log: string[] = [];
-    const fake: StartSlicingCalls = {
-      start: async () => {
-        log.push('start');
-        if (options.refuse) throw new Error('409 busy');
-        return SLICING;
-      },
-      job: async (_s, id) => {
-        log.push(`job ${id}`);
-        if (options.job === null) throw new Error('404');
-        return options.job ?? { status: 'QUEUED', on_hold: true };
-      },
-      deleteJob: async (_s, id) => void log.push(`delete ${id}`),
+  const recorder = (refuse = false) => {
+    const sent: StartSlicingBody[] = [];
+    const start = async (_settings: unknown, body: StartSlicingBody) => {
+      sent.push(body);
+      if (refuse) throw new Error('409 busy');
+      return SLICING;
     };
-    return { fake, log };
+    return { start, sent };
   };
 
-  it('starts first, then deletes the previous held job', async () => {
-    const { fake, log } = calls();
-    expect(await startSlicing(SETTINGS, BODY, 6, fake)).toBe(SLICING);
-    expect(log).toEqual(['start', 'job 6', 'delete 6']);
+  it('sends replaces_job_id in the start and nothing else (the bridge deletes the old job)', async () => {
+    const { start, sent } = recorder();
+    expect(await startSlicing(SETTINGS, BODY, 6, start)).toBe(SLICING);
+    expect(sent).toEqual([{ ...BODY, replaces_job_id: 6 }]);
+    expect(StartSlicingBodySchema.safeParse(sent[0]).success).toBe(true);
   });
 
-  it('keeps the previous job when the bridge refuses the start', async () => {
-    const { fake, log } = calls({ refuse: true });
-    await expect(startSlicing(SETTINGS, BODY, 6, fake)).rejects.toThrow('409 busy');
-    expect(log).toEqual(['start']);
+  it('leaves the field out on a first slicing', async () => {
+    const { start, sent } = recorder();
+    await startSlicing(SETTINGS, BODY, null, start);
+    expect(sent).toEqual([BODY]);
+    expect('replaces_job_id' in sent[0]!).toBe(false);
   });
 
-  it('keeps a job that was released since, and copes with one that is gone', async () => {
-    const released = calls({ job: { status: 'QUEUED', on_hold: false } });
-    await startSlicing(SETTINGS, BODY, 6, released.fake);
-    expect(released.log).toEqual(['start', 'job 6']);
-    const gone = calls({ job: null });
-    await startSlicing(SETTINGS, BODY, 6, gone.fake);
-    expect(gone.log).toEqual(['start', 'job 6']);
+  it('a refused start is the only call: the old job stays the bridge’s', async () => {
+    const { start, sent } = recorder(true);
+    await expect(startSlicing(SETTINGS, BODY, 6, start)).rejects.toThrow('409 busy');
+    expect(sent).toHaveLength(1);
   });
 
-  it('touches no job on a first slicing', async () => {
-    const { fake, log } = calls();
-    await startSlicing(SETTINGS, BODY, null, fake);
-    expect(log).toEqual(['start']);
+  it('a kept job arrives as a warning the guard and the schema take', () => {
+    const kept: Slicing = {
+      ...SLICING,
+      replaces_job_id: 6,
+      warnings: [
+        { code: 'replaced_job_kept', message: 'The earlier job was released and stays.', detail: 'released' },
+      ],
+    };
+    expect(SlicingSchema.safeParse(kept).success).toBe(true);
+    expect(isSlicing(kept)).toBe(true);
+    expect(isSlicing({ ...kept, replaces_job_id: 0 })).toBe(false);
+    expect(SlicingSchema.safeParse({ ...kept, replaces_job_id: 0 }).success).toBe(false);
   });
 });

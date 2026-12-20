@@ -9,7 +9,9 @@ import {
   BLP_FORMAT,
   BLP_MAJOR,
   type SlicingErrorCode,
+  type SlicingProfileQuality,
   type SlicingProfileSource,
+  type SlicingProfileSpeed,
   type SlicingStatus,
   type SlicingWarningCode,
 } from './slicing';
@@ -35,6 +37,14 @@ export const SlicingProfileSchema = z.object({
   support_type: z.string().nullable(),
   /** The system preset it builds on, e.g. `0.20mm High Quality @BBL P2S`. */
   inherits: z.string().nullable(),
+  /**
+   * The facets the bridge reads from the preset (since bridge PR 173): the speed, the word of the layer height, and
+   * whether the supports are tree supports; `null` when the files do not say. Missing from an older bridge: the app
+   * then reads the name itself (client/lib/slicing.ts).
+   */
+  speed: openEnum<SlicingProfileSpeed>().nullable().optional(),
+  quality: openEnum<SlicingProfileQuality>().nullable().optional(),
+  tree_supports: z.boolean().nullable().optional(),
 });
 export type SlicingProfile = z.infer<typeof SlicingProfileSchema>;
 
@@ -65,6 +75,12 @@ export const StartSlicingBodySchema = z.object({
   rotate: SlicingRotationSchema.optional(),
   /** OrcaSlicer lays the model down itself; `rotate` is then ignored. */
   orient: z.boolean().optional(),
+  /**
+   * The job of an earlier result of this model to replace: the bridge deletes it inside the queue's transaction when
+   * the new result is imported, only while it still waits on hold; otherwise it stays and the slicing carries the
+   * warning `replaced_job_kept`. Any other id is ignored.
+   */
+  replaces_job_id: z.number().int().positive().nullable().optional(),
 });
 export type StartSlicingBody = z.infer<typeof StartSlicingBodySchema>;
 
@@ -122,6 +138,8 @@ export const SlicingSchema = z.object({
   filament: SlicingFilamentSchema.nullable(),
   rotate: SlicingRotationSchema,
   orient: z.boolean(),
+  /** The job this slicing replaces once its result is imported; `null` for none or an id that was ignored. */
+  replaces_job_id: z.number().int().positive().nullable().optional(),
   plate_type: z.string().nullable(),
   /** While `fetching`: how much of the model has arrived. */
   fetched_bytes: z.number().int().min(0).nullable(),

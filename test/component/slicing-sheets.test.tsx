@@ -92,6 +92,26 @@ describe('SlicingCheck', () => {
     expect(screen.queryByRole('link')).toBeNull();
   });
 
+  it('shows a kept job as one line, without its code', () => {
+    check({
+      slicing: {
+        ...DONE,
+        replaces_job_id: 5,
+        warnings: [
+          {
+            code: 'replaced_job_kept',
+            message: 'The earlier job was released meanwhile and stays.',
+            detail: 'released',
+          },
+          { code: 'slicer_warning', message: 'OrcaSlicer warns.', detail: 'Floating parts in hook.stl' },
+        ],
+      },
+    });
+    expect(screen.getByText('The earlier job was released meanwhile and stays.')).toBeTruthy();
+    expect(screen.queryByText('released')).toBeNull();
+    expect(screen.getByText('Floating parts in hook.stl')).toBeTruthy();
+  });
+
   it('only warns about a short spool and offers another', () => {
     const { onOtherSpool } = check({ short: { left: 40, needed: 90.1 } });
     expect(screen.getByText('Spool runs short')).toBeTruthy();
