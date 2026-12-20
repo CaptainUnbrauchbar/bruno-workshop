@@ -4,7 +4,7 @@
 // confirmation, and the card keeps the plate type select disabled meanwhile.
 
 import { LoaderCircle } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { BridgeJob, BridgePlateStatus, PrinterSnapshot } from '../../../shared/bridge';
 import { useT } from '../../i18n';
 import { canDetectPlate, detectedPlateHint } from '../../lib/plateDetection';
@@ -20,6 +20,8 @@ interface PlateDetectControlProps {
   busy: boolean;
   /** Runs the scan and reports its result or error itself. */
   onDetect: () => Promise<void>;
+  /** Tells whether the scan's confirmation is open (the queue then opens no plate sheet over it). */
+  onConfirmOpenChange?: (open: boolean) => void;
 }
 
 export function PlateDetectControl({
@@ -29,6 +31,7 @@ export function PlateDetectControl({
   pending,
   busy,
   onDetect,
+  onConfirmOpenChange,
 }: PlateDetectControlProps) {
   const t = useT();
   const q = t.bridgeQueue;
@@ -38,6 +41,12 @@ export function PlateDetectControl({
   // While a scan runs the printer moves and may not look idle: the button stays, busy.
   const showButton = availability.visible || pending;
   const reason = !pending && !availability.enabled ? availability.reason : null;
+  // Shown only while the control is: with neither hint nor button the dialog is gone as well.
+  const confirmShown = confirmOpen && (hint !== null || showButton);
+  useEffect(() => {
+    onConfirmOpenChange?.(confirmShown);
+  }, [confirmShown, onConfirmOpenChange]);
+  useEffect(() => () => onConfirmOpenChange?.(false), [onConfirmOpenChange]);
 
   if (!hint && !showButton) return null;
 

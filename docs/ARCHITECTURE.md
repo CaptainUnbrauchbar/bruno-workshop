@@ -189,7 +189,14 @@ they need it. Read the section of the area you change; keep it current in the sa
   file), and links a row to a request only when the database has that very request (the same `id` and
   `created_at` as in the file's `jobs`; requests come back through no import, so in a database set up anew the
   ids belong to others): otherwise events and bookings come back without the link and machine jobs are left out.
-  The page “Import & restore” does not call it yet (to-do `bridge-records-restore-in-app`). Old backups of the
+  The page “Import & restore” calls it with the same file right after the inventory import of an export or
+  backup of this app (`components/inventory/RecordsRestore.tsx`): the preview names the rows of `bridge` and, by
+  the same rule as the worker against `GET /api/admin/jobs`, how many keep their request
+  (`lib/bridgeRecordsPreview.ts`); after the inventory's result the answer's counts follow (added, already there,
+  without request); a call that failed for the connection or the server offers a retry, a refusal of the Worker
+  (4xx) names the problems and offers none, and while it runs the page takes no other file. Afterwards the jobs
+  and the inventory (open bookings, a spool's usage) are read anew. A file without `bridge` or with empty lists skips the call; a
+  damaged `bridge` is named in the preview and skipped. Old backups of the
   former inventory app lie untouched in the bucket `IMAGES` under `backups/`: the app does not list them, the
   import accepts them.
 - **History:** `job_events` (messages and status changes, optionally with a reason); `job_reads` holds how far
@@ -366,7 +373,7 @@ they need it. Read the section of the area you change; keep it current in the sa
     placeholder row. Photos are not touched; `image_key` must have the form the app itself hands out
     (`items/{id}/{uuid}.webp|jpg`), because deleting an item deletes that object. In the app: More › Administration ›
     Import & restore (`DataTransferPage` under `/more/data-transfer`), with the row counts from
-    `GET /api/admin/inventory/status`.
+    `GET /api/admin/inventory/status`; an export or backup of this app restores the printer's records right after (the bridge's records, above).
 - **Filament in the job form:** the spools are the filament items of the inventory with something left
   (`services/inventory/spools.ts`), sorted by material and colour. `GET /api/filaments` is the
   narrow endpoint friends may call: per spool ID, name, material, colour, manufacturer, rest in g, price per kg
@@ -747,8 +754,8 @@ they need it. Read the section of the area you change; keep it current in the sa
   a printer out of sight or at work first), the released job is the one it starts after the confirmation, and the
   page's live snapshot still lets the plate be confirmed (`jobWaitingForPlate` in `client/lib/bridgeQueue.ts`), the
   plate sheet opens at once instead of the toast (`BridgePlateCard`'s `sheetRequest`) – unless a dialog is open
-  (cancel, delete, the run-out prompt, the upload sheet or the plate sheet itself, whose ticked box would be lost: then
-  the toast), and so also when the queue cannot be read or another released job starts first. It closes by itself once
+  (cancel, delete, the run-out prompt, the upload sheet, the plate scan's confirmation or the plate sheet itself, whose
+  ticked box would be lost: then the toast), and so also when the queue cannot be read or another released job starts first. It closes by itself once
   its job no longer waits (confirmed on the panel, held, started), and its confirmation is off while the plate may
   not be confirmed (`canConfirmPlate`). Titled “Check the plate”,
   with the camera, the teal line ““x” is released and starts once the plate is confirmed clear.”, the required check

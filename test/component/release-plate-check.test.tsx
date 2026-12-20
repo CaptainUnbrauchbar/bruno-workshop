@@ -336,6 +336,34 @@ describe('the plate check after a release, where it must not open', () => {
     expect(toastTexts()).toEqual([RELEASED_TOAST]);
   });
 
+  it('does not open over the plate scan’s confirmation in the plate card', async () => {
+    const answer = deferred<BridgeJob>();
+    let released = false;
+    const clear = { ...OCCUPIED, state: 'clear' as const };
+    vi.spyOn(bridgeApi, 'queue').mockImplementation(async () =>
+      released ? overview(RELEASED) : overview(HELD, clear),
+    );
+    vi.spyOn(bridgeApi, 'camera').mockResolvedValue({ available: false });
+    vi.spyOn(bridgeApi, 'releaseJob').mockImplementation(() => answer.promise);
+    // The camera saw a plate: the scan's hint keeps the control (and its dialog) in place once the plate is taken.
+    view({ ...IDLE, detected_plate_id: 'ABC123', detected_plate_type: 'textured_plate' });
+    await settle();
+    fireEvent.click(screen.getByRole('button', { name: 'Release' }));
+    await settle();
+    fireEvent.click(within(plateCard()).getByRole('button', { name: 'Detect plate' }));
+    await settle();
+    expect(within(screen.getByRole('dialog')).getByText('Detect the plate?')).toBeTruthy();
+    // The release goes through and the plate is now what its start waits for: still no plate sheet over the scan's
+    // confirmation, the toast instead.
+    released = true;
+    await act(async () => answer.resolve(RELEASED));
+    await settle();
+    const dialogs = screen.getAllByRole('dialog');
+    expect(dialogs).toHaveLength(1);
+    expect(within(dialogs[0]!).getByText('Detect the plate?')).toBeTruthy();
+    expect(toastTexts()).toEqual([RELEASED_TOAST]);
+  });
+
   it('does not open the plate sheet again over itself: the ticked box stays', async () => {
     const answer = deferred<BridgeJob>();
     let released = false;
