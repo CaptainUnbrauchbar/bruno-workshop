@@ -116,14 +116,17 @@ export function slotsAvailable(error: unknown): boolean {
 
 // --- Slot values that are not the printer's now (`fresh`) ------------------------------------------------------
 
-/** The slot list as the app keeps it: the slots and, from a newer bridge, whether they are the printer's now. */
+/** The slot list as the app keeps it: the slots and, from a newer bridge, whether they are the printer's now and
+ * whether their spools are the app's or the bridge's copy. */
 export function slotListOf(list: BridgeSlotList): BridgeSlotList {
-  const { slots, fresh, stale_since, stale_reason } = list;
+  const { slots, fresh, stale_since, stale_reason, spools_stale, spools_synced_at } = list;
   return {
     slots,
     ...(fresh !== undefined && { fresh }),
     ...(stale_since !== undefined && { stale_since }),
     ...(stale_reason !== undefined && { stale_reason }),
+    ...(spools_stale !== undefined && { spools_stale }),
+    ...(spools_synced_at !== undefined && { spools_synced_at }),
   };
 }
 
@@ -162,6 +165,24 @@ export function staleSlotsMarker(
   if (full === null) return null;
   const since = freshness?.stale_since;
   return { short: t.slots.stale.marker(since ? formatClock(since) : null), full };
+}
+
+/**
+ * The marker of spools that are the bridge's copy because it cannot reach the app (`spools_stale`; as the touch
+ * panel's `amsHeadWord`): a short `spools as of 19:05` for the AMS card's head and the full line for its title. Only
+ * while a slot shows a spool (nothing else is from the copy) and the slot list is the printer's now – a stale slot
+ * list has its own marker, which wins. `null` otherwise, and from an older bridge (no `spools_stale`).
+ */
+export function staleSpoolsMarker(
+  freshness: BridgeSlotFreshness | undefined,
+  slots: readonly BridgeSlot[] | undefined,
+  t: Messages,
+): { short: string; full: string } | null {
+  if (freshness?.spools_stale !== true || freshness.fresh === false) return null;
+  if (!slots?.some((slot) => slot.assignment !== null)) return null;
+  const s = t.slots.spoolsStale;
+  const at = freshness.spools_synced_at ? formatClock(freshness.spools_synced_at) : null;
+  return { short: s.marker(at), full: s.line(at) };
 }
 
 /** A 503 of an assignment while the bridge waits for the slot values after a connect: a passing hint, no error. */
