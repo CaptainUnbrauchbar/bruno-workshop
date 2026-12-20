@@ -52,10 +52,23 @@ export function appNamesFor(config: InstanceConfig, lang: Language): AppNames {
   };
 }
 
-/** Texts for the manifest and index.html (build time, default language of the instance). */
+/**
+ * Texts for the manifest and index.html (build time). The manifest and `<noscript>` take the default language of
+ * the instance; the start watchdog (src/client/startWatchdog.ts) gets every language and picks the one last chosen
+ * on the device – it shows when the catalogs could not load.
+ */
 export const INSTALL_TEXTS: Record<
   Language,
-  { description: string; newJob: string; newJobShort: string; newJobDescription: string; noscript: string }
+  {
+    description: string;
+    newJob: string;
+    newJobShort: string;
+    newJobDescription: string;
+    noscript: string;
+    startFailedTitle: string;
+    startFailedText: string;
+    startFailedReload: string;
+  }
 > = {
   en: {
     description: 'Submit and track print jobs for 3D and paper printers',
@@ -63,6 +76,9 @@ export const INSTALL_TEXTS: Record<
     newJobShort: 'New',
     newJobDescription: 'Submit a print job',
     noscript: 'This app needs JavaScript.',
+    startFailedTitle: 'The app could not start',
+    startFailedText: 'Check the connection and reload. If it happens again, wait a few minutes.',
+    startFailedReload: 'Reload',
   },
   de: {
     description: 'Druckaufträge für 3D- und Papierdrucker einreichen und verfolgen',
@@ -70,5 +86,8 @@ export const INSTALL_TEXTS: Record<
     newJobShort: 'Neu',
     newJobDescription: 'Druckauftrag einreichen',
     noscript: 'Diese App braucht JavaScript.',
+    startFailedTitle: 'Die App konnte nicht starten',
+    startFailedText: 'Prüf die Verbindung und lade neu. Passiert es wieder, warte ein paar Minuten.',
+    startFailedReload: 'Neu laden',
   },
 };

@@ -1138,6 +1138,7 @@ const files = {
   loadingModel: 'Lade Modell …',
   loadingViewer: 'Lade 3D-Ansicht …',
   modelLoadFailed: 'Das Modell ließ sich nicht laden.',
+  viewerFailed: 'Die 3D-Vorschau ließ sich nicht laden. Prüf die Verbindung und öffne sie noch einmal.',
   modelUnreadable: 'Das Modell lässt sich nicht anzeigen. Herunterladen geht trotzdem.',
   noWebgl: 'Dein Browser kann keine 3D-Grafik (WebGL) anzeigen.',
   viewerLabel: '3D-Ansicht des Modells. Mit einem Finger drehen, mit zwei zoomen.',

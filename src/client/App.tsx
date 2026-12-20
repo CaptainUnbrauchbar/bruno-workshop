@@ -4,19 +4,14 @@
 // Pages for admins (the queue of all requests, the users, the inventory section) need no wrapper here: the
 // shell asks lib/access.ts for every address and shows a notice instead of the page to everybody else.
 
-import { LoaderCircle, MapPinOff, TriangleExclamationPoint } from 'lucide-react';
+import { LoaderCircle, MapPinOff } from 'lucide-react';
 import { Suspense, lazy, type ReactNode } from 'react';
-import {
-  createBrowserRouter,
-  isRouteErrorResponse,
-  Link,
-  useRouteError,
-  type RouteObject,
-} from 'react-router';
+import { createBrowserRouter, Link, type RouteObject } from 'react-router';
 import { useT } from './i18n';
 import { appName } from './lib/appConfig';
 import { INVENTORY_PATHS, TRANSFER_PATH } from './lib/inventory/routes';
 import { AppShell } from './components/AppShell';
+import { RouteErrorPage } from './components/RouteErrorPage';
 import { EmptyState } from './components/EmptyState';
 import { AdminQueuePage } from './pages/AdminQueuePage';
 import {
@@ -74,31 +69,6 @@ function NotFoundPage() {
         {t.app.notFoundText}
       </EmptyState>
     </>
-  );
-}
-
-function RouteErrorPage() {
-  const t = useT();
-  const error = useRouteError();
-  const message = isRouteErrorResponse(error)
-    ? `${error.status} ${error.statusText}`
-    : error instanceof Error
-      ? error.message
-      : t.common.unknownError;
-  return (
-    <div className="min-h-dvh lg:pl-64">
-      <EmptyState
-        icon={TriangleExclamationPoint}
-        title={t.app.errorTitle}
-        action={
-          <button type="button" className="btn btn-primary" onClick={() => window.location.assign('/')}>
-            {t.app.reload}
-          </button>
-        }
-      >
-        {message}
-      </EmptyState>
-    </div>
   );
 }
 

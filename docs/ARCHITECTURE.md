@@ -1103,6 +1103,48 @@ they need it. Read the section of the area you change; keep it current in the sa
   reads and deletes it). A healthy page answers and keeps the prompt (`UpdatePrompt`, `SKIP_WAITING`). Pages of
   versions before the repair never answer: with that release every open window is reloaded once; so is a page
   frozen in the background.
+- **Start watchdog (`src/client/startWatchdog.ts`, to-do `app-start-watchdog`):** the repair above heals a page
+  that cannot start only with the next release; the watchdog does it at once. It is a classic inline script in
+  `index.html`, before the entry module: `scripts/start-watchdog.ts` strips the types, removes `export`, minifies
+  it (Vite's `transformWithOxc` and `minify`) and calls `startWatchdog(window, texts)`; the plugin `app-config`
+  puts it at the marker `<!-- start-watchdog -->` in the build only (the dev server removes the marker: no service
+  worker there, and an error while editing belongs to Vite's overlay). Inline, because a separate file could be
+  the very thing a broken cache holds wrongly; the page has no Content-Security-Policy that would forbid it (if one
+  comes, it needs the script's hash). So the file imports nothing at runtime. The signal is the app's own:
+  `main.tsx` dispatches `app:started` on `window` after the first render (next to `markRendered()`), and
+  `app:start-failed` when `i18n.init()` rejects (a catalog chunk did not load). A failed start (`decideStart`, a
+  pure function) is: an `error` event at a `<script>` or `<link rel="modulepreload">` of this origin (seen in the
+  capture phase on `window`; HTML under a script's name fails the MIME check this way) or `app:start-failed` – at
+  once; an uncaught error of a script of this origin, when the app has still not started 4 s after `load`
+  (unhandled rejections do not count: they name no script, and an extension's looks the same); or, only for a page
+  a service worker controls (its code comes from the cache), 20 s of uninterrupted visibility without a start.
+  Without a service worker a slow network may take as long as it takes, and hidden time never counts, nor does a
+  sleep of the device (a timer that fires more than 2 s late starts the visible time anew). Then, once per 10
+  minutes per tab (`start-watchdog-repaired-at` in `sessionStorage`; a start does not remove it, it expires), it
+  unregisters the service worker, deletes every cache of the origin and reloads. A page that started can still
+  fail at a lazy chunk (a route's page served as HTML): the routes' error page (`components/RouteErrorPage.tsx`,
+  `lib/startRepair.ts`) calls `window.__repairApp()`, which the watchdog leaves on `window` – the same repair
+  under the same guard, so a page that starts and fails at its chunk again repairs at most once in 10 minutes.
+  A dropped request on a weak signal fails with the same message, and a repair would throw away the caches, the
+  only copy of the app on a bad connection; so the page repairs by itself only on proof of a broken cache, from
+  the chunk's URL in the message: Cache Storage holds something that is not JavaScript under it (a lookup slower
+  than 4 s is no proof). Nothing else is: a dropped request may recover a moment later, and the browser's HTTP
+  cache is not what a repair clears; without proof the page shows its button, which reloads the start page and so
+  fetches the chunk again. Safari names no URL: the button repairs. A give-up
+  message before a slow start does not block this repair later. The 3D preview has its own error boundary
+  (`ViewerBoundary` in `components/ModelPreview.tsx`): a viewer whose chunk did not load shows a line in the sheet
+  and the next preview tries a fresh import, instead of taking the route down. A push subscription goes with the worker: if it had one, the
+  watchdog copies `push-owner` (the id of the person it belongs to, kept by `lib/push.ts`) into `push-restore`, and
+  `syncPush` subscribes the device again on the next start of that person with the permission granted before
+  (never asking; the note goes only after a successful subscribe, a refusal stays quiet). After such a repair, offline (the caches would be the only copy of the app) or without
+  `sessionStorage` (no guard against a loop) it shows instead a plain message with a Reload button, in the
+  language last chosen on the device (`language` in `localStorage`, else `<html lang>`); its texts are
+  `startFailed…` in `INSTALL_TEXTS` (`src/shared/i18n/appNames.ts`), because the catalogs may be what failed, and
+  its colours are the design tokens written out, because the stylesheet may have failed too; its Reload button
+  takes the focus. A start after the message removes it. Tests: `test/unit/startWatchdog.test.ts` (the decision,
+  the runtime against a fake window, and the built inline script in a VM), `test/unit/client/startRepair.test.ts`,
+  `test/component/route-error-page.test.tsx` (the repair of a lazy chunk), `test/component/model-viewer-boundary.test.tsx`, `test/component/push-restore.test.tsx`
+  (push after a repair).
 
 ## Folder structure
 
@@ -1131,7 +1173,7 @@ db/seed.sql             Sample data for local use and the tests: 4 users, 8 jobs
 .dev.vars.example       Local variables – copy to .dev.vars
 scripts/                db-reset.mjs, create-user.ts, app-config.ts + load-app-config.ts (settings),
                         accent.ts (accent palette, build only), icons.ts, icon-files.ts (names of the
-                        icons with their revision)
+                        icons with their revision), start-watchdog.ts (the inline start watchdog, build only)
 docs/                   DEPLOY.md (Cloudflare, phone, updates, coming from two apps), API.md, AGENT.md
                         (instructions to hand to AI agents with an API token; keep it up to date when the
                         API changes), screenshots/ (README images, phone 390 × 844 at double resolution,
@@ -1161,10 +1203,11 @@ src/worker/             index.ts, env.ts, lib/ (auth, session, pin, errors, open
                         request and the bridge's reports about it,
                         inventory/: items, locations, categories, common, export,
                         import, spools, status, usage)
-src/client/             main.tsx, App.tsx (routes), index.css (Tailwind component classes), api/ (client,
+src/client/             main.tsx, App.tsx (routes), startWatchdog.ts (inlined into index.html), index.css
+                        (Tailwind component classes), api/ (client,
                         queries, bridge + bridgeQueries (the bridge, admins), inventory/: client, queries, useQuantityActions), i18n/ (store, index, en,
                         de), lib/ (DOM-free logic: jobs, jobForm, filament, model, access, pinRules,
-                        offlineAdmin, swAlive, viewport (the zoom lock of the installed app),
+                        offlineAdmin, swAlive, startRepair (the watchdog's repair of a lazy chunk), viewport (the zoom lock of the installed app),
                         requestProgress (the live progress of a request: states,
                         freshness, polling), bridge (settings of the bridge), printer (texts and polling of the
                         printer view), printerCamera (the camera's connection), slots (the spools in the AMS
