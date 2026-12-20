@@ -354,6 +354,32 @@ export function canConfirmPlate(
   return { enabled: true, reason: null };
 }
 
+/** The bridge's wait reasons that name the plate (`decide()` puts an active job and the printer before them). */
+const PLATE_WAIT_REASONS: ReadonlySet<string> = new Set(['plate_occupied', 'plate_unknown']);
+
+/**
+ * The released job whose start waits for the plate alone (to-do `release-plate-clearance-prompt`), or `null`: the
+ * bridge's own decision waits for the plate (`plate_occupied` or `plate_unknown`: `decide()` names an active job, a
+ * printer out of sight or at work before the plate), the job is the one it starts once the plate is confirmed clear
+ * (`jobStartingAfterClear`) and released, and the plate may be confirmed right now as the page sees it
+ * (`canConfirmPlate` with the live snapshot). Right after its release the plate sheet opens; while it waits its card
+ * and the plate card are marked. It only shows: the plate becomes clear through the person's check box and
+ * confirmation alone.
+ */
+export function jobWaitingForPlate(
+  plate: BridgePlateStatus,
+  decision: BridgeQueueDecision,
+  jobs: readonly BridgeJob[],
+  snapshot: PrinterSnapshot | undefined,
+  t: Messages,
+): BridgeJob | null {
+  if (decision.action !== 'wait' || !PLATE_WAIT_REASONS.has(decision.reason)) return null;
+  const { active } = partitionBridgeJobs(jobs);
+  if (!canConfirmPlate(plate, snapshot, active, t).enabled) return null;
+  const job = jobStartingAfterClear(decision, jobs);
+  return job !== null && !job.on_hold ? job : null;
+}
+
 // --- Job actions per state -------------------------------------------------------------------------------------
 
 export interface CancelAvailability extends ActionAvailability {

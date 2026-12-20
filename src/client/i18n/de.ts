@@ -622,6 +622,13 @@ const bridgeQueue = {
   plateConfirmOnly: 'Nur die Platte bestätigen',
   plateConfirmOnlyHint: 'Es startet kein Job.',
   plateConfirmStartSubmit: 'Bestätigen und starten',
+  plateCheckTitle: 'Platte prüfen',
+  plateCheckReleased: (name: string) =>
+    `„${name}“ ist freigegeben und startet, sobald die Platte als frei bestätigt ist.`,
+  plateCheckLater: 'Später',
+  plateWaiting: 'Wartet auf die Platte',
+  plateWaitingHint: 'Startet, sobald die Platte als frei bestätigt ist.',
+  plateWaitingCheck: 'Platte prüfen',
   plateConfirmStarted: (name: string) => `Platte bestätigt – „${name}“ startet jetzt.`,
   plateConfirmReleaseRefused: (name: string) =>
     `„${name}“ wurde nicht freigegeben. Die Platte ist nicht bestätigt.`,
