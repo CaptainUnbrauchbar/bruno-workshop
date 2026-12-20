@@ -181,7 +181,8 @@ export function temperaturePresets(
 }
 
 /** Why a slot cannot be loaded or unloaded now, besides the gate. */
-export type SlotFeedBlock = 'unloadFirst' | 'externalLoaded' | 'empty' | 'notReady' | 'noTemperatures';
+export type SlotFeedBlock =
+  'unloadFirst' | 'externalLoaded' | 'empty' | 'notReady' | 'amsReading' | 'noTemperatures';
 
 export interface SlotFeed {
   action: 'load' | 'unload';
@@ -205,13 +206,22 @@ export function slotFeed(
 ): SlotFeed | null {
   if (slot.external) return null;
   const temperature = slotChangeTemperature(slot);
+  const isThis = (unitId: number, tray: number) => unitId === slot.ams_id && tray === slot.tray_id;
+  // The bridge starts no change while the AMS reads a tag in any slot (`requireAmsStill`), load or unload.
+  const thisReading = snapshot.ams.some((unit) =>
+    unit.trays.some((tray) => tray.reading === true && isThis(unit.id, tray.slot)),
+  );
+  const otherReading = snapshot.ams.some((unit) =>
+    unit.trays.some((tray) => tray.reading === true && !isThis(unit.id, tray.slot)),
+  );
   if (slot.in_use) {
     // The bridge refuses an unload without the slot's nozzle range (it would not know the temperature).
-    const block: SlotFeedBlock | null = temperature === null ? 'noTemperatures' : null;
+    const block: SlotFeedBlock | null =
+      thisReading || otherReading ? 'amsReading' : temperature === null ? 'noTemperatures' : null;
     return { action: 'unload', enabled: state.feed && block === null, temperature, block };
   }
   const otherAms = snapshot.ams.some((unit) =>
-    unit.trays.some((tray) => tray.in_use && !(unit.id === slot.ams_id && tray.slot === slot.tray_id)),
+    unit.trays.some((tray) => tray.in_use && !isThis(unit.id, tray.slot)),
   );
   const block: SlotFeedBlock | null =
     snapshot.external_spool?.in_use === true
@@ -220,10 +230,12 @@ export function slotFeed(
         ? 'unloadFirst'
         : slot.present !== true
           ? 'empty'
-          : slot.state !== TRAY_READY
+          : slot.state !== TRAY_READY || thisReading
             ? 'notReady'
-            : temperature === null
-              ? 'noTemperatures'
-              : null;
+            : otherReading
+              ? 'amsReading'
+              : temperature === null
+                ? 'noTemperatures'
+                : null;
   return { action: 'load', enabled: state.feed && block === null, temperature, block };
 }

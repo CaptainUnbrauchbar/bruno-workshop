@@ -285,6 +285,31 @@ describe('loading and unloading a slot', () => {
     });
   });
 
+  it('starts no change while the AMS reads a tag, as the bridge refuses one (requireAmsStill)', () => {
+    const readingIn = (snapshot: PrinterSnapshot, tray: number): PrinterSnapshot => ({
+      ...snapshot,
+      ams: snapshot.ams.map((unit) => ({
+        ...unit,
+        trays: unit.trays.map((t) => (t.slot === tray ? { ...t, reading: true as const } : t)),
+      })),
+    });
+    // The slot itself reads its tag: not ready yet.
+    expect(slotFeed(readingIn(empty, 1), slot(1, { in_use: false }), state)).toMatchObject({
+      block: 'notReady',
+      enabled: false,
+    });
+    // Another slot reads: neither load nor unload.
+    expect(slotFeed(readingIn(empty, 2), slot(1, { in_use: false }), state)).toMatchObject({
+      block: 'amsReading',
+      enabled: false,
+    });
+    expect(slotFeed(readingIn(IDLE, 2), slot(0), state)).toMatchObject({
+      action: 'unload',
+      block: 'amsReading',
+      enabled: false,
+    });
+  });
+
   it('loads a ready slot into an empty extruder', () => {
     expect(slotFeed(empty, slot(1, { in_use: false }, 'PETG', [230, 260]), state)).toEqual({
       action: 'load',

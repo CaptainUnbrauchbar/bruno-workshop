@@ -1090,6 +1090,7 @@ const extendedControl = {
       externalLoaded: 'Die externe Spule ist geladen: Zieh sie zuerst am Drucker von Hand heraus.',
       empty: 'Das Fach ist leer.',
       notReady: 'Das AMS liest dieses Fach noch.',
+      amsReading: 'Das AMS liest gerade eine Spule. Warte, bis es fertig ist.',
       noTemperatures: 'Das Fach meldet keine Düsentemperaturen.',
     },
     confirmLoadTitle: (slot: string) => `${slot} laden?`,

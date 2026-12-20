@@ -668,7 +668,8 @@ they need it. Read the section of the area you change; keep it current in the sa
   then links to the plate clearance in the queue tab); switching off outside a print; the fan in any state, also during a
   print; loading and unloading outside a print and a filament change, a slot to load only when ready (state 11)
   with a reported temperature range and the extruder empty, the loaded slot to unload only with a reported range
-  (the bridge refuses it otherwise). A control that does not apply is disabled with a bracket state
+  (the bridge refuses it otherwise), and neither while the AMS reads a tag in any slot (a tray's `reading`: the
+  slot itself “not ready”, another one “the AMS is reading a spool”; the bridge's `requireAmsStill`). A control that does not apply is disabled with a bracket state
   and the reason, never hidden. `POST /api/printer/{temperature,fan,load,unload}` (`useBridgeExtendedControls`,
   same `['bridge', 'control', …]` key, so one command runs at a time across all controls); refusals the snapshot
   cannot foresee (a starting job, the AMS reading) arrive as the bridge's own message in a toast. The air duct switch

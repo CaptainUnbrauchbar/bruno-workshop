@@ -384,6 +384,19 @@ describe('loading and unloading from the slot sheet', () => {
     expect(bridge.unload).not.toHaveBeenCalled();
   });
 
+  it('unloads nothing while the AMS reads a spool in another slot', () => {
+    const reading: PrinterSnapshot = {
+      ...IDLE,
+      ams: IDLE.ams.map((unit) => ({
+        ...unit,
+        trays: unit.trays.map((tray) => (tray.slot === 1 ? { ...tray, reading: true as const } : tray)),
+      })),
+    };
+    feed(reading, SLOTS[0]!);
+    expect(button('Unload A1').disabled).toBe(true);
+    expect(screen.getByText('The AMS is reading a spool. Wait until it is done.')).toBeTruthy();
+  });
+
   it('says why a slot cannot be loaded, and locks loading during a print', () => {
     const { unmount } = feed(IDLE, { ...SLOTS[1]!, in_use: false });
     expect(button('Load A2').disabled).toBe(true);

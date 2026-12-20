@@ -1122,6 +1122,7 @@ const extendedControl = {
       externalLoaded: 'The external spool is loaded: pull it out by hand at the printer first.',
       empty: 'The slot is empty.',
       notReady: 'The AMS is still reading this slot.',
+      amsReading: 'The AMS is reading a spool. Wait until it is done.',
       noTemperatures: 'The slot reports no nozzle temperatures.',
     },
     confirmLoadTitle: (slot: string) => `Load ${slot}?`,
