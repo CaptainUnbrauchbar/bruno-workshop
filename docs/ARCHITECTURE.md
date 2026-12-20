@@ -1376,11 +1376,11 @@ GET    /api/admin/inventory/status                         row counts, ID counte
   the desktop the width is used: lists and sections go into columns (More in two or three columns, people,
   places and categories as card grids, Scan with the camera beside the number entry, Labels with the settings
   beside the preview); single forms keep a readable width. A button that creates something sits with its list:
-  at the top of it, or at the start of the search row (items), never alone in a corner of the head. The two
-  first tabs of the inventory match: on the phone “New item” and “New location” are an icon “+” (the name for
-  screen readers) at the left above the navigation, the items' in their bottom search panel, the locations'
-  floating in the same place and size; on the desktop a text button at the start. What a page fixes above the
-  navigation sets `--bottom-panel` (`useBottomPanelHeight` in `client/lib/bottomPanel.ts`), so toasts sit above it.
+  at the top of it, never alone in a corner of the head. The two first tabs of the inventory match: “+ New item”
+  and “+ New location” are a wide secondary button heading the list, on the phone and the desktop alike (an empty
+  list offers creating in its empty state instead); the items' bottom search panel on the phone keeps only the
+  search and the filters. What a page fixes above the navigation sets `--bottom-panel` (`useBottomPanelHeight` in
+  `client/lib/bottomPanel.ts`, today only the items' search panel), so toasts sit above it.
 - Sign-in: a dark panel in the colour of the navigation beside the form (above it on the phone) with layer lines,
   the logo, the app's name and its tagline; on the desktop a small queue of three tickets as decoration, built
   from figures and status words of the catalogs only (no invented jobs).
