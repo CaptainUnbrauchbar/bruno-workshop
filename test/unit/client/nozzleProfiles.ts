@@ -10,7 +10,8 @@ const LABELS: Record<string, string> = {
 
 export function orca(mm: number, variant: string, supports: boolean, nozzle = 0.4): SlicingProfile {
   const base = `${mm.toFixed(2)}mm ${LABELS[variant] ?? variant} @BBL P2S${nozzle === 0.4 ? '' : ` ${nozzle} nozzle`}`;
-  const name = supports ? `${base} - tree supports` : base;
+  // As the bridge names the server's copies: OrcaSlicer's name, tree supports, then " (server)".
+  const name = `${base}${supports ? ' - tree supports' : ''} (server)`;
   return {
     id: `server:${name}`,
     name,

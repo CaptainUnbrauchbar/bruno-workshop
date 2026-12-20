@@ -109,8 +109,6 @@ export const SLICING_ERROR_CODES = [
   'slicer_busy',
   'slicer_unavailable',
   'slicing_failed',
-  'nozzle_unknown',
-  'profile_wrong_nozzle',
   'result_invalid',
   'interrupted',
   'internal',

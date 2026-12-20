@@ -1,7 +1,6 @@
 // The process profile of a slicing (slicing view): the server's presets – OrcaSlicer's for the P2S and the printer's
 // nozzle – by their facets: layer height, variant (High Quality, Balanced Quality, Standard, as OrcaSlicer names them)
-// and tree supports, combinations the server does not have disabled, with OrcaSlicer's name of the result small below;
-// then the owner's own profiles from the desktop, and a search over all profiles once there are more own ones than the
+// and tree supports, combinations the server does not have disabled; then the owner's own profiles from the desktop, and a search over all profiles once there are more own ones than the
 // list shows. Controlled: the sheet on the phone keeps a draft until "Apply", the desktop's column applies at once.
 
 import { Search } from 'lucide-react';
@@ -59,7 +58,9 @@ export function profileTexts(profile: SlicingProfile, t: Messages): ProfileTexts
     };
   }
   const variant = variantOf(profile);
-  const title = mm && variant ? `${mm} ${variantLabel(variant, t)}` : profile.name;
+  // Never the server's file name (`0.20mm High Quality @BBL P2S - tree supports (server)`): the facets name it.
+  const title =
+    mm && variant ? `${mm} ${variantLabel(variant, t)}` : profile.name.replace(/\s*\(server\)$/, '');
   return { title, supports, base: null };
 }
 
@@ -205,11 +206,7 @@ export function ProfilePicker({ profiles, value, onChange }: ProfilePickerProps)
           </span>
         </button>
       )}
-      {grid.layers.length > 0 && (
-        <p className="figure muted text-xs break-words">
-          {isServerChoice && result ? `${p.gives} ${result.name}` : !result ? p.noMatch : null}
-        </p>
-      )}
+      {grid.layers.length > 0 && isServerChoice && !result && <p className="muted text-xs">{p.noMatch}</p>}
 
       {own.length > 0 && (
         <section className="space-y-2 border-t border-line pt-4">

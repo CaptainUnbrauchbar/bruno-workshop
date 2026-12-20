@@ -32,6 +32,8 @@ describe('ProfilePicker', () => {
       expect(screen.getByRole('button', { name })).toBeTruthy();
     expect(screen.queryByText('Fine')).toBeNull();
     expect(screen.queryByText('Draft')).toBeNull();
+    // Never the server's file name.
+    expect(screen.queryByText(/@BBL P2S|\(server\)/, { ignore: 'script, style, output' })).toBeNull();
     expect(pressed('0.20 mm')).toBe('true');
     expect(pressed('High Quality')).toBe('true');
     expect(screen.queryByRole('button', { name: 'Balanced Quality' })).toBeNull();
@@ -99,6 +101,16 @@ describe('profileTexts', () => {
     });
   });
 
+  it('never shows the server’s file name, also without facets', () => {
+    const bare: SlicingProfile = {
+      ...orca(0.2, 'high_quality', true),
+      layer_height_mm: null,
+      variant: null,
+      speed: null,
+    };
+    expect(profileTexts(bare, EN).title).toBe('0.20mm High Quality @BBL P2S - tree supports');
+  });
+
   it('words a variant a newer bridge names', () => {
     expect(variantLabel('ultra_fine', EN)).toBe('Ultra Fine');
     expect(variantLabel('standard', DE)).toBe('Standard');
@@ -117,7 +129,14 @@ describe('NozzleInfo', () => {
     useLanguage('de');
     renderApp(<NozzleInfo nozzle={{ diameter_mm: null, flow: null, known: false }} row />);
     expect(screen.getByText('unbekannt')).toBeTruthy();
-    expect(screen.getByText(/noch nicht gemeldet/)).toBeTruthy();
+    expect(screen.getByText(/noch nicht bekannt/)).toBeTruthy();
     expect(screen.queryByText('HF')).toBeNull();
+  });
+
+  it('treats a diameter without a known flow as unknown', () => {
+    renderApp(<NozzleInfo nozzle={{ diameter_mm: 0.4, flow: null, known: false }} row />);
+    expect(screen.getByText('unknown')).toBeTruthy();
+    expect(screen.queryByText('0.4 mm')).toBeNull();
+    expect(screen.getByText(/not known yet/)).toBeTruthy();
   });
 });

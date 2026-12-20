@@ -73,8 +73,9 @@ export const SlicingProfileListSchema = z.object({
   /** A stand-in slices (a bridge with mock hardware): the results are made up. */
   mock: z.boolean(),
   /**
-   * The printer's nozzle, for which the profiles are listed; `known` is `false` while the printer has never reported
-   * one (slicing is then refused, `nozzle_unknown`). Missing from an older bridge: the view shows no nozzle.
+   * The printer's nozzle, for which the profiles are listed. `known` only with both the diameter and the flow type;
+   * otherwise the list is empty and a start is refused (409, `slicing.nozzle_unknown` in `error.details[0].path`;
+   * a profile of another nozzle: `slicing.profile_wrong_nozzle`). Missing from an older bridge: no nozzle row.
    */
   nozzle: SlicingNozzleSchema.extend({ known: z.boolean() }).optional(),
 });

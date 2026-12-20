@@ -960,8 +960,13 @@ they need it. Read the section of the area you change; keep it current in the sa
   names in both languages) × tree supports; combinations the server does not have are disabled, and a layer height
   with one variant takes it (`settleFacets`). The bridge's `variant` and `tree_supports`; from a bridge before the
   nozzle's profiles its `speed`, then the name or the inherited system preset. The summary (dock and check step)
-  names the preset as OrcaSlicer does, "0.16 mm High Quality", tree supports on their own line; an own profile by its
-  name, with the preset it builds on small below. The owner's own profiles come below, a search once there are more
+  names the preset as OrcaSlicer does, built from layer height and variant ("0.16 mm High Quality", never the
+  server's file name with "@BBL P2S … (server)"), tree supports on their own line; an own profile by its name, with
+  the preset it builds on small below. A nozzle the bridge does not know fully (`known` false: no diameter, or no
+  flow) shows "unknown" with the hint to switch the printer on once; the list is then empty and Slice stays off. The
+  bridge refuses a slicing for an unknown nozzle or a profile of another nozzle with 409 `conflict`
+  (`slicing.nozzle_unknown`, `slicing.profile_wrong_nozzle` in `details[0].path`, the text in the message), shown
+  as any refused request. The owner's own profiles come below, a search once there are more
   than eight; the last one used is remembered on the device, and a profile no longer listed (another nozzle) falls
   back to the default (0.20 mm High Quality with tree supports, else the nozzle's middle layer height). Flat faces for
   "lay on a face" come from `lib/slicingFaces.ts` (triangles merged by normal and plane, the largest three offered,

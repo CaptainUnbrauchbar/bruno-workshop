@@ -2433,7 +2433,6 @@ const slicing = {
     supportsHint: 'for overhangs',
     withSupports: 'Tree supports',
     noSupports: 'No supports',
-    gives: 'Gives:',
     noMatch: 'The server has no profile for this combination.',
     own: 'Own profiles',
     ownSource: 'from the desktop',
@@ -2451,7 +2450,7 @@ const slicing = {
     highFlow: 'HF',
     highFlowName: 'high flow',
     unknown: 'unknown',
-    unknownHint: 'The printer has not reported its nozzle yet: switch it on.',
+    unknownHint: 'The nozzle is not known yet: switch the printer on once. Until then there are no profiles.',
   },
   plate: {
     title: 'Plate',

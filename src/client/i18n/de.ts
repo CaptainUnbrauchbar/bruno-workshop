@@ -2379,7 +2379,6 @@ const slicing = {
     supportsHint: 'für Überhänge',
     withSupports: 'Baumstützen',
     noSupports: 'Ohne Stützen',
-    gives: 'Ergibt:',
     noMatch: 'Für diese Kombination hat der Server kein Profil.',
     own: 'Eigene Profile',
     ownSource: 'vom Desktop',
@@ -2397,7 +2396,8 @@ const slicing = {
     highFlow: 'HF',
     highFlowName: 'High Flow',
     unknown: 'unbekannt',
-    unknownHint: 'Der Drucker hat seine Düse noch nicht gemeldet: schalte ihn ein.',
+    unknownHint:
+      'Die Düse ist noch nicht bekannt: schalte den Drucker einmal ein. Bis dahin gibt es keine Profile.',
   },
   plate: {
     title: 'Platte',
