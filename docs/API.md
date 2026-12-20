@@ -1057,7 +1057,10 @@ on: the notice tells them, so it rings once. Each push only with the recipient's
 
 ### `POST /api/bridge/bookings` – filament used, per spool
 
-Only the bridge deducts filament: after a print one booking per filament the print used.
+Only the bridge deducts filament: after a print one booking per filament the print used – and, when another spool
+was put into that filament's slot during the print (a run-out, a swap), one per spool, each with its own `id`, the
+part of its span of the print and the same `job_id`, `filament.index` and `slot`. A span the slot had no spool
+assigned for comes with `spool_id: null`. The bookings of a print always add up to what the print took.
 
 ```bash
 curl "${B[@]}" -H "$J" $BASE/api/bridge/bookings -d '{ "bookings": [ {
@@ -1075,11 +1078,11 @@ curl "${B[@]}" -H "$J" $BASE/api/bridge/bookings -d '{ "bookings": [ {
 | --- | --- |
 | `job_id` | The bridge's machine job |
 | `request_id` | The request, or `null`; the spool is booked either way, also for a request the app does not have |
-| `spool_id` | The filament item (`items.id`), or `null` when the slot had no spool assigned |
+| `spool_id` | The filament item (`items.id`) that was in the slot over the span booked, or `null` when the slot had no spool assigned then |
 | `grams` | More than 0, at most 10,000; rounded to 0.01 g |
 | `occurred_at` | When the print ended |
 | `cause` | `completed`, `failed` or `cancelled` |
-| `share`? | The printed share the grams were scaled with (0 to 1) |
+| `share`? | How far the print got (0 to 1; 1 for a completed print): the same for every booking of a print, whatever its span |
 | `filament`? | `index`, `material`?, `color_hex`?: which filament of the file; shown where there is no spool |
 | `slot`? | `ams_id`, `tray_id` |
 
