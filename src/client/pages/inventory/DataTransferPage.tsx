@@ -1,18 +1,27 @@
 // Import & restore (More › Administration, admins only): the row counts of the inventory and the import of a
 // file – one in the export format of the former inventory app (≤ 1.0.0), or an export or backup of this app
-// (restore). A lazy chunk.
+// (restore); an export or backup of this app also brings back the printer's records, right after its inventory
+// (components/inventory/RecordsRestore.tsx). A lazy chunk.
 
 import { CircleAlert, CircleCheck, FileJson, LoaderCircle } from 'lucide-react';
-import { useRef, useState, type ChangeEvent, type ReactNode } from 'react';
+import { useMemo, useRef, useState, type ChangeEvent, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import type { InventoryCounts, InventoryImportResult } from '../../../shared/inventory/schemas';
 import { ApiError, errorMessage } from '../../api/client';
+import { useRestoreBridgeRecords } from '../../api/queries';
 import { useImportInventory, useInventoryStatus } from '../../api/inventory/queries';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
+import {
+  RecordsOutcomeCard,
+  RecordsPreviewRows,
+  restoresRecords,
+  type RecordsOutcome,
+} from '../../components/inventory/RecordsRestore';
 import { PageHeader } from '../../components/PageHeader';
 import { ErrorState } from '../../components/QueryState';
 import { useT } from '../../i18n';
 import { appName } from '../../lib/appConfig';
+import { readRecords } from '../../lib/bridgeRecordsPreview';
 import { formatDateTime, formatNumber } from '../../lib/format';
 import { readImportFile, replacesData, type ImportPreview } from '../../lib/inventory/importPreview';
 import { INVENTORY_PATHS } from '../../lib/inventory/routes';
@@ -115,6 +124,7 @@ function ImportCard({ counts }: { counts: InventoryCounts }) {
   const online = useOnline();
   const texts = useCountTexts();
   const importer = useImportInventory();
+  const restorer = useRestoreBridgeRecords();
   const inputRef = useRef<HTMLInputElement>(null);
   const [reading, setReading] = useState(false);
   const [picked, setPicked] = useState<{ name: string; preview: ImportPreview } | null>(null);
@@ -122,6 +132,13 @@ function ImportCard({ counts }: { counts: InventoryCounts }) {
   const [confirm, setConfirm] = useState(false);
   const [result, setResult] = useState<InventoryImportResult | null>(null);
   const [failure, setFailure] = useState<unknown>(null);
+  // The printer's records of the imported file, restored right after its inventory (kept for a retry).
+  const [recordsFile, setRecordsFile] = useState<unknown>(null);
+  const [records, setRecords] = useState<RecordsOutcome | null>(null);
+  const pickedRecords = useMemo(
+    () => (picked?.preview.origin === 'this-app' ? readRecords(picked.preview.file) : null),
+    [picked],
+  );
 
   async function choose(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
@@ -132,6 +149,8 @@ function ImportCard({ counts }: { counts: InventoryCounts }) {
     setFileError(null);
     setResult(null);
     setFailure(null);
+    setRecords(null);
+    setRecordsFile(null);
     setReading(true);
     try {
       const read = readImportFile(await file.text());
@@ -144,16 +163,31 @@ function ImportCard({ counts }: { counts: InventoryCounts }) {
     }
   }
 
+  function restoreRecords(file: unknown) {
+    setRecords({ state: 'pending' });
+    restorer.mutate(file, {
+      onSuccess: (result) => setRecords({ state: 'done', result }),
+      onError: (error) => setRecords({ state: 'failed', error }),
+    });
+  }
+
   function run(replace: boolean) {
     if (!picked) return;
+    const { file } = picked.preview;
+    const withRecords = restoresRecords(pickedRecords);
     setFailure(null);
     importer.mutate(
-      { file: picked.preview.file, replace },
+      { file, replace },
       {
         onSuccess: (imported) => {
           setConfirm(false);
           setPicked(null);
           setResult(imported);
+          // The records come after the inventory: their bookings name its spools.
+          if (withRecords) {
+            setRecordsFile(file);
+            restoreRecords(file);
+          }
         },
         onError: (error) => {
           // The worker also asks when only categories were changed, which the counts here cannot tell.
@@ -205,7 +239,7 @@ function ImportCard({ counts }: { counts: InventoryCounts }) {
           <h3 className="font-semibold">{t.transfer.preview}</h3>
           <dl className="space-y-2 text-sm">
             <div className="flex gap-3">
-              <dt className="muted w-24 shrink-0">{t.transfer.file}</dt>
+              <dt className="muted w-32 shrink-0">{t.transfer.file}</dt>
               <dd className="min-w-0 flex-1">
                 <span className="flex items-center gap-1.5 font-medium">
                   <FileJson className="size-4 shrink-0" aria-hidden />
@@ -219,12 +253,15 @@ function ImportCard({ counts }: { counts: InventoryCounts }) {
               </dd>
             </div>
             <div className="flex gap-3">
-              <dt className="muted w-24 shrink-0">{t.transfer.inFile}</dt>
+              <dt className="muted w-32 shrink-0">{t.transfer.inFile}</dt>
               <dd className="min-w-0 flex-1 font-medium">{texts(picked.preview.counts).join(', ')}</dd>
             </div>
+            {pickedRecords && <RecordsPreviewRows read={pickedRecords} />}
           </dl>
           <ul className="list-disc space-y-1 pl-5 text-sm">
             <li>{willReplace ? t.transfer.willReplace(...current) : t.transfer.willFill}</li>
+            {restoresRecords(pickedRecords) && <li>{t.transfer.records.willAdd}</li>}
+            {pickedRecords?.state === 'malformed' && <li>{t.transfer.records.malformed}</li>}
           </ul>
           {!online && <p className="muted text-sm">{t.transfer.offline}</p>}
           <button
@@ -241,6 +278,14 @@ function ImportCard({ counts }: { counts: InventoryCounts }) {
 
       {failure !== null && <ImportFailure error={failure} />}
       {result && <ImportResult result={result} />}
+      {records && (
+        <RecordsOutcomeCard
+          outcome={records}
+          onRetry={() => {
+            if (recordsFile !== null) restoreRecords(recordsFile);
+          }}
+        />
+      )}
 
       <ConfirmDialog
         open={confirm}

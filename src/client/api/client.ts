@@ -2,6 +2,7 @@
 // (`Accept-Language`). Files are uploaded with XMLHttpRequest, because fetch reports no upload progress.
 
 import type { Machine } from '../../shared/bridgeChannel';
+import type { BridgeRecordsImportResult } from '../../shared/bridgeRecords';
 import type { ApiTokenKind } from '../../shared/bridgeRules';
 import type { FileKind } from '../../shared/jobs';
 import type {
@@ -193,6 +194,9 @@ export const api = {
     request<Job>(`/api/jobs/${jobId}/files/${fileId}`, { method: 'DELETE' }),
 
   allJobs: () => request<JobList>('/api/admin/jobs'),
+  /** What the printer bridge reported, from an export or backup: adds, never replaces, deducts nothing. */
+  restoreBridgeRecords: (file: unknown) =>
+    request<BridgeRecordsImportResult>('/api/admin/bridge-records/import', { method: 'POST', body: file }),
   adminUpdateJob: (id: number, body: AdminJobPatch) =>
     request<Job>(`/api/admin/jobs/${id}`, { method: 'PATCH', body }),
   moveJob: (id: number, direction: MoveDirection) =>

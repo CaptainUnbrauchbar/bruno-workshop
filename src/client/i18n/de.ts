@@ -2060,7 +2060,7 @@ const transfer = {
   items: 'Teile',
   import: 'Aus einer Datei importieren',
   importIntro:
-    'Nimmt den JSON-Export der früheren Inventar-App oder einen Export bzw. ein Backup dieser App. Nummern und Zeitangaben bleiben, wie sie in der Datei stehen, gedruckte QR-Etiketten gelten also weiter. Fotos stehen nicht in der Datei; sie bleiben, wo sie sind.',
+    'Nimmt den JSON-Export der früheren Inventar-App oder einen Export bzw. ein Backup dieser App. Nummern und Zeitangaben bleiben, wie sie in der Datei stehen, gedruckte QR-Etiketten gelten also weiter. Fotos stehen nicht in der Datei; sie bleiben, wo sie sind. Ein Export oder ein Backup dieser App bringt auch die Aufzeichnungen des Druckers zurück.',
   chooseFile: 'Datei wählen',
   chooseOther: 'Andere Datei wählen',
   reading: 'Lese Datei …',
@@ -2100,6 +2100,32 @@ const transfer = {
     `Neue Teile bekommen eine Nummer über ${items}, neue Orte über ${locations} – keine Nummer aus der Datei wird neu vergeben.`,
   toInventory: 'Inventar öffnen',
   offline: 'Offline – der Import braucht eine Verbindung.',
+  records: {
+    title: 'Aufzeichnungen des Druckers',
+    withRequest: 'Mit ihrem Auftrag',
+    checking: 'Prüfe die Aufträge dieser App …',
+    withoutRequest: (counts) =>
+      `Ihr Auftrag ist nicht in dieser App: ${counts}. Ereignisse und Buchungen kommen ohne ihn zurück; Drucke ohne ihren Auftrag bleiben weg.`,
+    eventCount: (n) => plural('de', n, 'Ereignis', 'Ereignisse'),
+    jobCount: (n) => plural('de', n, 'Druck', 'Drucke'),
+    bookingCount: (n) => plural('de', n, 'Buchung', 'Buchungen'),
+    none: 'keine',
+    willAdd:
+      'Danach kommen die Aufzeichnungen des Druckers dazu: nur, was diese App noch nicht hat. Davon wird nichts ersetzt oder gelöscht, und es wird kein Filament abgezogen – was die Buchungen verbraucht haben, steht im Inventar der Datei.',
+    malformed:
+      'Die Aufzeichnungen des Druckers in dieser Datei sind nicht lesbar: Das Inventar wird ohne sie importiert.',
+    restoring: 'Stelle die Aufzeichnungen des Druckers wieder her …',
+    done: 'Aufzeichnungen des Druckers wiederhergestellt',
+    imported: (counts) => `Hinzugefügt: ${counts}.`,
+    alreadyThere: (counts) => `Schon in dieser App, unverändert gelassen: ${counts}.`,
+    without: (counts) =>
+      `Ihr Auftrag ist nicht in dieser App: ${counts} – Ereignisse und Buchungen kamen ohne ihn zurück, Drucke blieben weg.`,
+    nothingNew: 'Alles aus der Datei war schon in dieser App.',
+    failed: 'Die Aufzeichnungen des Druckers konnten nicht wiederhergestellt werden',
+    failedHint:
+      'Das Inventar ist importiert; an den Aufzeichnungen wurde nichts geändert. Versuch es noch einmal.',
+    retry: 'Noch einmal versuchen',
+  },
 } satisfies UiMessages['transfer'];
 
 const usage = {

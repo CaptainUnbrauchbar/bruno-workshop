@@ -166,6 +166,16 @@ export function useAllJobs(enabled = true) {
   });
 }
 
+/** Restores the printer's records of a file; the request pages show them afterwards. */
+export function useRestoreBridgeRecords() {
+  const qc = useQueryClient();
+  return useMutation({
+    meta: { errorToast: false },
+    mutationFn: (file: unknown) => api.restoreBridgeRecords(file),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: queryKeys.jobs }),
+  });
+}
+
 function findInLists(qc: QueryClient, id: number): Job | undefined {
   for (const key of [queryKeys.myJobs, queryKeys.allJobs]) {
     const job = qc.getQueryData<JobList>(key)?.jobs.find((j) => j.id === id);
