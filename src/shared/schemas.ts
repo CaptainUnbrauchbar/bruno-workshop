@@ -615,8 +615,9 @@ export const PushEventSchema = z.enum(PUSH_EVENTS).meta({
   id: 'PushEvent',
   description:
     'A kind of push. `request_printing`, `request_done`, `request_other` (back in the queue, picked up, ' +
-    'rejected): the status of your own requests. Admins only: `print_finished` (clear the plate), `print_paused` ' +
-    '(by the printer: filament ran out, a filament change, an error), `hms_error`',
+    'rejected): the status of your own requests. Admins only: `print_finished` (clear the plate), `print_failed` ' +
+    '(the printer ended a print failed, with its error), `print_paused` (by the printer: filament ran out, a ' +
+    'filament change, an error), `hms_error`',
 });
 
 export const PushPreferenceSchema = z

@@ -270,6 +270,7 @@ const push = {
       request_done: 'Dein Auftrag ist fertig',
       request_other: 'Andere Änderungen an deinen Aufträgen',
       print_finished: 'Druck fertig',
+      print_failed: 'Druck fehlgeschlagen',
       print_paused: 'Vom Drucker pausiert',
       hms_error: 'Druckerfehler',
     },
@@ -278,6 +279,7 @@ const push = {
       request_done: null,
       request_other: 'Wieder in der Warteschlange, abgelehnt, abgeholt',
       print_finished: 'Platte freiräumen für den nächsten Druck',
+      print_failed: 'Filament leer, ein Fehler – mit dem Text des Druckers',
       print_paused: 'Filament leer, Filamentwechsel, ein Fehler',
       hms_error: 'Ein Fehler, den der Drucker meldet (HMS)',
     },
@@ -683,6 +685,12 @@ const bridgeQueue = {
     bridge_restarted: 'Durch Neustart der Bridge unterbrochen',
   },
   failureReasonUnknown: 'Ohne fertigen Druck beendet',
+  printError: {
+    details: 'Fehlerdetails',
+    box: 'Fehler vom Drucker',
+    hms: (code: string) => `HMS ${code}`,
+    noText: 'Kein Text zu diesem Code',
+  },
   holdReason: {
     upload_failed:
       'Wieder zurückgehalten: Die Datei ist nicht beim Drucker angekommen. Es wurde nichts gestartet.',

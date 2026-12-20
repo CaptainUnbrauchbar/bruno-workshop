@@ -342,6 +342,12 @@ export const en = {
     machine: {
       finishedTitle: 'Print finished – clear the plate',
       finishedNothing: 'The plate has to be cleared before the next print.',
+      failedTitle: {
+        filament_runout: 'Print failed: the filament ran out',
+        error: 'Print failed with an error',
+        unknown: 'Print failed',
+      },
+      failedCheck: 'Check the printer and the plate.',
       pausedTitle: {
         filament_runout: 'Print paused: the filament ran out',
         filament_change: 'Print paused for a filament change',

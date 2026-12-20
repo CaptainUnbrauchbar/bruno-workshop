@@ -41,8 +41,8 @@ export const JOB_EVENT_TYPES = [
 ] as const;
 export type JobEventType = (typeof JOB_EVENT_TYPES)[number];
 
-/** Events that change no request and exist to become push messages (AP-40). Stored, nothing sent yet. */
-export const NOTICE_TYPES = ['print_finished', 'print_paused', 'hms_error'] as const;
+/** Events that change no request and exist to become push messages to the admins (AP-40). */
+export const NOTICE_TYPES = ['print_finished', 'print_failed', 'print_paused', 'hms_error'] as const;
 export type NoticeType = (typeof NOTICE_TYPES)[number];
 
 export const BRIDGE_EVENT_TYPES = [...JOB_EVENT_TYPES, ...NOTICE_TYPES] as const;
@@ -75,6 +75,9 @@ export const PRINT_OUTCOMES = ['good', 'bad'] as const;
 export type PrintOutcome = (typeof PRINT_OUTCOMES)[number];
 
 export const PAUSE_CAUSES = ['filament_runout', 'filament_change', 'error', 'user', 'unknown'] as const;
+/** Why a print failed, as far as the printer named it (`reason` of `print_failed`; contract 1, section 4.3). */
+export const FAILURE_CAUSES = ['filament_runout', 'error', 'unknown'] as const;
+export type FailureCause = (typeof FAILURE_CAUSES)[number];
 
 /** What the app keeps about a machine job of a request. */
 export const MACHINE_JOB_STATES = ['printing', 'completed', 'failed', 'cancelled'] as const;

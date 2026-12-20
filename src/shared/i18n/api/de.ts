@@ -321,6 +321,12 @@ export const de = {
     machine: {
       finishedTitle: 'Druck fertig – Platte freiräumen',
       finishedNothing: 'Vor dem nächsten Druck muss die Platte frei sein.',
+      failedTitle: {
+        filament_runout: 'Druck fehlgeschlagen: Das Filament ist leer',
+        error: 'Druck fehlgeschlagen wegen eines Fehlers',
+        unknown: 'Druck fehlgeschlagen',
+      },
+      failedCheck: 'Schau nach Drucker und Platte.',
       pausedTitle: {
         filament_runout: 'Druck pausiert: Das Filament ist leer',
         filament_change: 'Druck pausiert für einen Filamentwechsel',

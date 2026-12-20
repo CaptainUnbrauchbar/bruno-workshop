@@ -158,7 +158,7 @@ anything, it is empty (`progress: null`, empty lists).
   "jobs": [
     { "job_id": 41, "filename": "bracket.gcode.3mf", "plate": 1, "state": "printing", "failure_reason": null,
       "outcome": null, "started_at": "2026-12-18T12:30:00Z", "ended_at": null, "print_seconds": null,
-      "energy_wh": null, "energy_cost_eur": null }
+      "energy_wh": null, "energy_cost_eur": null, "print_error": null }
   ],
   "usage": [
     { "id": "0193e3a2-7c1e-7b3a-9d5e-2f1d3b4c5a6f", "job_id": 40, "spool_id": 7, "spool_name": "PETG Black",
@@ -175,7 +175,12 @@ anything, it is empty (`progress: null`, empty lists).
   state is never stale.
 - `jobs`: the machine jobs (one plate of a sliced file each) the bridge reported for this job, oldest first:
   `state` `printing`, `completed`, `failed` or `cancelled`; `outcome` is what a person said when clearing the
-  plate (`good`, `bad`); `energy_wh` / `energy_cost_eur` once the smart plug measures them.
+  plate (`good`, `bad`); `energy_wh` / `energy_cost_eur` once the smart plug measures them. `print_error` is
+  the printer's own reason a `failed` job failed, from the bridge's notice `print_failed` about it:
+  `{ "code": 50364436, "message": { "en": "…", "de": "…" } }` – `code` the printer's error (shown as `0300-8014`)
+  or `null`, `message` the bridge's text in both languages or `null` (show the code alone then); `null` without such
+  a notice (none came, it came expired, or the bridge itself ended the job, such as `start_timeout`) and for every
+  job that did not fail.
 - `usage`: the filament the bridge booked, per spool and print. `status` `booked` (taken off the spool),
   `unassigned` (the slot had no spool: nothing deducted) or `spool_missing` (the spool was deleted). The sums are
   also in the job itself (`filament_used_g`, `filament_cost_eur`).
@@ -272,7 +277,7 @@ curl "${H[@]}" -X PATCH $BASE/api/push/preferences -d '{"request_printing":false
 **Switches per kind** (they apply on all your devices; `default` is what holds until you set one). Everybody:
 `request_printing` (your job is being printed), `request_done` (it is done), `request_other` (back in the queue,
 rejected, picked up). Admins also: `print_finished` (the printer finished a print – clear the plate),
-`print_paused` (paused by the printer: the filament ran out, a filament change, an error; not a pause a person
+`print_failed` (the printer ended a print failed – with its text and code), `print_paused` (paused by the printer: the filament ran out, a filament change, an error; not a pause a person
 made), `hms_error` (an error the printer reports). All are on by default. `PATCH` sets only the switches it names;
 an admin-only one is a 400 for everybody else, and so is an empty body or an unknown kind:
 
@@ -921,7 +926,7 @@ curl "${B[@]}" $BASE/api/bridge/hello
 #  "limits":{"events_per_call":5,"bookings_per_call":10,"body_bytes":65536,
 #            "progress_interval_seconds":30,"progress_stale_seconds":120},
 #  "event_types":["job_started","job_completed","job_failed","job_cancelled","job_outcome","job_removed",
-#                 "print_finished","print_paused","hms_error"]}
+#                 "print_finished","print_failed","print_paused","hms_error"]}
 ```
 
 `GET /api/bridge/hello` changes nothing: the bridge asks it before it sends anything else. `token` is `bridge`
@@ -1034,6 +1039,7 @@ nothing – by the app's clock: the offset from `X-Bridge-Time` is added to `exp
 | `type` | `data` |
 | --- | --- |
 | `print_finished` | `name`? (what was printed, when there is no job) |
+| `print_failed` | `reason`: `filament_runout` \| `error` \| `unknown`; `print_error`? (integer); `message`?: `{ "en", "de" }`; `name`? (what was printed, when there is no job). Its code and text also show with the failed machine job (`print_error` in `machine.jobs`) |
 | `print_paused` | `cause`: `filament_runout` \| `filament_change` \| `error` \| `user` \| `unknown`; `print_error`? (integer) |
 | `hms_error` | `code` (as the printer writes it), `message`?: `{ "en", "de" }` |
 

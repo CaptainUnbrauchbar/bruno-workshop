@@ -319,6 +319,20 @@ export const BridgePreflightResultSchema = z.object({
 });
 export type BridgePreflightResult = z.infer<typeof BridgePreflightResultSchema>;
 
+/**
+ * The printer's own reason a `FAILED` job failed (bridge `JobPrintError`): the last non-zero `print_error` of its
+ * print with the HMS entries active then. The texts come in the language of the request, English when the bridge's
+ * catalogue has no German; `message` is `null` without a text (the code stands alone then).
+ */
+export const BridgeJobPrintErrorSchema = z.object({
+  code: z.number().int().min(1),
+  /** The same code as 8 hex digits (`0300400C`); shown as `0300-400C`. */
+  hex: z.string().regex(/^[0-9A-F]{8}$/),
+  message: z.string().nullable(),
+  hms: z.array(z.object({ code: z.string().min(1), message: z.string().nullable() })),
+});
+export type BridgeJobPrintError = z.infer<typeof BridgeJobPrintErrorSchema>;
+
 export const BridgeJobSchema = z.object({
   id: z.number().int().min(1),
   request_id: z.number().int().min(1).nullable(),
@@ -360,6 +374,9 @@ export const BridgeJobSchema = z.object({
    * the nozzle has cooled down. Set with the release or `PUT /api/jobs/{id}/power-off-after` until the job ends.
    * Absent on older bridges: the app offers no switch. */
   power_off_after: z.boolean().optional(),
+  /** Why a `FAILED` job failed, as the printer named it; `null` for every other job and for a failure the printer
+   * gave no code for. Absent on older bridges. */
+  print_error: BridgeJobPrintErrorSchema.nullable().optional(),
 });
 export type BridgeJob = z.infer<typeof BridgeJobSchema>;
 

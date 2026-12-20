@@ -9,6 +9,7 @@ import { useBridgeReports } from '../api/requestQueries';
 import { useLanguage, useT, type Messages } from '../i18n';
 import { cn } from '../lib/cn';
 import { formatClock, formatEuro, formatMinutes, formatNumber } from '../lib/format';
+import { formatPrintErrorCode } from '../../shared/printer';
 import { energyText } from '../lib/plug';
 import { machineFailureText } from '../lib/requestProgress';
 import { Swatch } from './FilamentSelector';
@@ -37,6 +38,10 @@ function JobRow({ job }: { job: MachineJob }) {
   const t = useT();
   const lang = useLanguage();
   const m = t.machineRecords;
+  // The printer's own reason, from the bridge's notice about the failure: the text in the reader's language.
+  const printError = job.print_error;
+  const errorText = printError?.message?.[lang] || null;
+  const errorCode = typeof printError?.code === 'number' ? formatPrintErrorCode(printError.code) : null;
   const energy = energyText(job.energy_wh, job.energy_cost_eur, t, lang);
   const facts = [
     // A job that ended without a start never printed: the request did not move because of it.
@@ -68,6 +73,12 @@ function JobRow({ job }: { job: MachineJob }) {
         )}
         {facts.length > 0 && <span className="figure">{facts.join(' · ')}</span>}
       </p>
+      {(errorCode || errorText) && (
+        <p className="flex flex-wrap items-baseline gap-x-2 text-xs text-bad">
+          {errorCode && <span className="figure font-semibold">{errorCode}</span>}
+          {errorText && <span className="break-words">{errorText}</span>}
+        </p>
+      )}
     </li>
   );
 }

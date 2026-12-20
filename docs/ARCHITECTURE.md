@@ -203,7 +203,8 @@ they need it. Read the section of the area you change; keep it current in the sa
 - **A switch per kind of push (AP-40):** `src/shared/pushEvents.ts` lists the kinds, their audience and default:
   for every person the status of their own requests – `request_printing`, `request_done`, `request_other` (back
   in the queue, picked up, rejected), on by default as before –, for admins what the printer reports –
-  `print_finished`, `print_paused`, `hms_error`, on by default (the owner's defaults in the work package). A row of
+  `print_finished`, `print_failed`, `print_paused`, `hms_error`, on by default (the owner's defaults in the work
+  package; a failed print, like a finished one, needs a person at the printer). A row of
   `push_preferences` is a switch the person set (`GET/PATCH /api/push/preferences`, own ones only; an admin-only
   kind is a 400 for others); `withPushOn` narrows the recipients of every status push and notice push, so the
   switches apply on all devices. More › Notifications shows them below the device switch (`PushEventSettings`):
@@ -215,15 +216,17 @@ they need it. Read the section of the area you change; keep it current in the sa
   recorded for the first time (a repeat is `duplicate`, a notice past `expires_at` is `expired`: neither pushes).
   A notice goes to the admins with its switch on, never to the owner of the request as such – the owner learns
   the end of a print from the status push. One happening, one push per person: for an admin who owns the request
-  and has `print_finished` on, whichever of the twins (`MACHINE_TWIN`: `job_completed` and `print_finished` of the
-  same machine job) reached the app first sends the push. The status push is held back only when the notice is in
+  and has the notice's switch on, whichever of the twins (`MACHINE_TWIN`: `job_completed` and `print_finished`,
+  `job_failed` and `print_failed`, each of the same machine job) reached the app first sends the push. The status push is held back only when the notice is in
   the same call or was recorded before (`twinNoticeCame`); a notice recorded after the status push went out leaves
   that person out (`ownerToldBefore`). A notice that never comes or comes expired holds nothing back, so the end of
   one's own print never goes unheard. “First” is the inbox's own order (`rowid`; `received_at` has whole seconds),
   and both tests are strict, so two calls at the same moment give one push as well. Request titles in a notice are
   shortened to 60 characters, as in the status push. A pause a person made (`cause: user`) sends none. Text in the recipient's language: what
   happened in the title, the request (by its title in the app) and the file and plate in the body, for an HMS
-  error the bridge's text in that language and the code, for a pause by an error the printer's code (`0300-400C`);
+  error the bridge's text in that language and the code, for a pause by an error the printer's code (`0300-400C`),
+  for a failed print the title by its `reason`, the bridge's text in that language, the code and “Check the printer
+  and the plate.”;
   the link opens the printer view; tag `job-{request}`, else `print-{job}`, else `printer`, so a newer push about
   the same print replaces the older one; the push service keeps it no longer than until its `expires_at` (TTL).
 - **Inventory (admin section):** locations (a tree), categories (fields of the form, unit, chips) and items
@@ -688,6 +691,10 @@ they need it. Read the section of the area you change; keep it current in the sa
   with the admin token as a `Blob` (`bridgeBlobRequest` → object URL, revoked on unmount), shows plate/time/weight/nozzle/plate-type
   facts, filaments with colour swatch and resolved AMS/external slot (`A1`..`A4`, `B1`..`B4`, AMS HT `HT1`…, `Ext`, `unused`
   from `print_mapping`), pre-flight status plus detailed blockers/warnings when `preflight_result` is present,
+  for a `FAILED` job the printer's error it keeps (`print_error`, `printErrorView`; the panel's variant C, owner
+  2026-12-20): the code (`0300-8014`) beside the state word, the printer's text as the red line (else the bridge's
+  `failure_reason`), and behind “Error details” a red box with the code and its text and the HMS entries active then
+  (texts in the language of the request; a code without a text stands alone),
   and state-gated actions (release only when on hold and passed, hold, cancel, move up/down, requeue ended jobs,
   delete queued/ended jobs, plus `POST /api/jobs/{id}/preflight`, hidden when `preflight_result` is absent – an
   older bridge). The bridge's queue runner starts the next released job as soon as the plate is confirmed clear:
@@ -964,8 +971,10 @@ they need it. Read the section of the area you change; keep it current in the sa
     `notifyBridgeEvents` drops it): the backlog of an outbox after an outage is applied in full but rings no
     phone, and its history line says that it came late. The offset of the bridge's clock enters at one place, the
     route (`bridgeClockOffset` of `X-Bridge-Time`, “The two clocks” above); a notice after a late twin job event still
-    reaches its owner (`ownerToldBefore` counts only a status push that went out). Notices (`print_finished`, `print_paused`, `hms_error`)
-    are stored and become pushes to the admins (“Pushes of the printer” above).
+    reaches its owner (`ownerToldBefore` counts only a status push that went out). Notices (`print_finished`, `print_failed`, `print_paused`,
+    `hms_error`) are stored and become pushes to the admins (“Pushes of the printer” above). The request's detail
+    reads the stored `print_failed` of a failed machine job back as its `print_error` (`getMachine`, the newest
+    one per request and machine job), shown in “On the printer” on the request's page (`MachineRecords.tsx`).
   - **Bookings** (`POST /api/bridge/bookings`, up to 10): only the bridge deducts filament. One batch per booking:
     the booking row (its status decided in SQL: `booked`, `unassigned` without a spool, `spool_missing`), the
     deduction with the arithmetic of `adjustQuantity` (never below 0, four decimals) and the gross weight in the

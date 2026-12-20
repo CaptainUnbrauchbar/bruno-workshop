@@ -39,7 +39,7 @@ const jobOf = (requestId: number | null, plate = 1) => ({
 });
 
 describe('the switches per kind of push', () => {
-  it('a friend sees the three of their own requests, an admin all six; all on by default', async () => {
+  it('a friend sees the three of their own requests, an admin all seven; all on by default', async () => {
     const max = await preferences(await loginAs('max'));
     expect(max).toEqual([
       { event: 'request_printing', enabled: true, default: true },
@@ -52,6 +52,7 @@ describe('the switches per kind of push', () => {
       'request_done',
       'request_other',
       'print_finished',
+      'print_failed',
       'print_paused',
       'hms_error',
     ]);
@@ -184,6 +185,56 @@ describe('the notices of the printer', () => {
     await setSwitches(admin, { print_paused: false });
     await sendEvents(token, [notice('print_paused', { cause: 'filament_runout' }, jobOf(1))]);
     expect(calls).toHaveLength(1);
+  });
+
+  it('failed: to the admins in their language, with the printer’s text and code; the switch off silences it', async () => {
+    const calls = pushService();
+    const token = await bridgeToken();
+    const admin = await loginAs('admin');
+    await subscribe(admin, 'https://push.test/admin');
+    await subscribe(await loginAs('max'), 'https://push.test/max');
+    await call('/api/auth/me', { method: 'PATCH', cookie: admin, body: { language: 'de' } });
+    const failed = (data: unknown, job: unknown = jobOf(1)) => notice('print_failed', data, job);
+    await sendEvents(token, [
+      failed({
+        reason: 'error',
+        print_error: 50364436,
+        message: { en: 'The nozzle is clogged.', de: 'Die Düse ist verstopft.' },
+        name: null,
+      }),
+    ]);
+    // Only the admin: the owner hears of the failure from the status push of `job_failed`.
+    expect(calls.map((c) => c.url)).toEqual(['https://push.test/admin']);
+    expect(await decryptPush(calls[0]?.body ?? new Uint8Array())).toEqual({
+      title: 'Druck fehlgeschlagen wegen eines Fehlers',
+      body: '„Bike phone mount“ · bracket.gcode.3mf\nDie Düse ist verstopft.\n0300-8014 · Schau nach Drucker und Platte.',
+      url: '/admin/printer',
+      tag: 'job-1',
+      lang: 'de',
+    });
+
+    // In English, a print without a job and without a code: what was printed, and what to do.
+    await call('/api/auth/me', { method: 'PATCH', cookie: admin, body: { language: 'en' } });
+    await sendEvents(token, [
+      failed({ reason: 'filament_runout', print_error: null, message: null, name: 'Benchy' }, null),
+    ]);
+    expect(await decryptPush(calls[1]?.body ?? new Uint8Array())).toMatchObject({
+      title: 'Print failed: the filament ran out',
+      body: 'Benchy\nCheck the printer and the plate.',
+      tag: 'printer',
+    });
+    // A code without a text.
+    await sendEvents(token, [
+      failed({ reason: 'unknown', print_error: 50364436, message: null, name: null }),
+    ]);
+    expect(await decryptPush(calls[2]?.body ?? new Uint8Array())).toMatchObject({
+      title: 'Print failed',
+      body: '“Bike phone mount” · bracket.gcode.3mf\nError 0300-8014. Check the printer and the plate.',
+    });
+
+    await setSwitches(admin, { print_failed: false });
+    await sendEvents(token, [failed({ reason: 'unknown', print_error: null, message: null, name: null })]);
+    expect(calls).toHaveLength(3);
   });
 
   it('a repeat sends nothing, an expired notice sends nothing', async () => {
@@ -331,6 +382,26 @@ describe('one push per person and happening', () => {
     expect(
       await ownPrintEnds((token) => Promise.all([1, 2, 3, 4, 5].map(() => sendEvents(token, both)))),
     ).toEqual([FINISHED]);
+  });
+
+  it('the admin’s own print fails: the failed notice stands in for the status push, in either order', async () => {
+    const failedNotice = () =>
+      notice('print_failed', { reason: 'error', print_error: null, message: null, name: null }, jobOf(4));
+    const failedEvent = () => jobEvent('job_failed', 4, { open_jobs: 0, reason: 'print_failed' });
+    expect(await ownPrintEnds((token) => sendEvents(token, [failedEvent(), failedNotice()]))).toEqual([
+      'Print failed with an error',
+    ]);
+  });
+
+  it('the admin’s own print fails, the notice comes in a later call: once, the status push', async () => {
+    expect(
+      await ownPrintEnds(async (token) => {
+        await sendEvents(token, [jobEvent('job_failed', 4, { open_jobs: 0, reason: 'print_failed' })]);
+        await sendEvents(token, [
+          notice('print_failed', { reason: 'error', print_error: null, message: null, name: null }, jobOf(4)),
+        ]);
+      }),
+    ).toHaveLength(1);
   });
 
   it('with the notice switched off, the admin’s own print ends with the status push instead', async () => {

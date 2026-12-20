@@ -186,6 +186,7 @@ describe('what a bridge token reaches', () => {
         'job_outcome',
         'job_removed',
         'print_finished',
+        'print_failed',
         'print_paused',
         'hms_error',
       ],

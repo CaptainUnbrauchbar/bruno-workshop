@@ -1,5 +1,6 @@
 // The pushes of a call to POST /api/bridge/events (AP-40): the status pushes the intake found
-// (services/bridge/events.ts) and one push per new notice of the printer (print finished, paused, HMS error). Each
+// (services/bridge/events.ts) and one push per new notice of the printer (print finished, failed, paused, HMS
+// error). Each
 // kind has its switch per person (services/pushPreferences.ts); the contract is docs/BRIDGE_APP_CHANNEL.md in the
 // umbrella repo, sections 4.3 and 4.5. No Hono import.
 //
@@ -7,7 +8,8 @@
 // - the owner of a request: the status push, as before (their switches for started, finished, the rest);
 // - the admins: the notices, never the owner as such (a friend learns the end of a print from the status push);
 // - an admin who owns the request and has the notice's switch on: one push for the end of their own print, from
-//   whichever of the two twins (`MACHINE_TWIN`: `job_completed` and `print_finished`) reached the app first. The
+//   whichever of the two twins (`MACHINE_TWIN`: `job_completed` and `print_finished`, `job_failed` and
+//   `print_failed`) reached the app first. The
 //   status push is held back only when the notice is in the same call or came before; a notice that comes after
 //   the status push went out leaves that person out. A notice that never comes, or comes expired, holds nothing back.
 // A repeat of an event id sends nothing (the intake answers it as `duplicate`), and neither does a notice past its
@@ -96,6 +98,7 @@ function subjectText(notice: BridgeNotice, subject: NoticeSubject, m: ApiMessage
   if (subject.requestTitle) parts.push(m.push.machine.request(shorten(subject.requestTitle, 60)));
   if (notice.job) parts.push(m.push.machine.file(notice.job.filename, notice.job.plate));
   else if (notice.type === 'print_finished' && notice.data?.name) parts.push(notice.data.name);
+  else if (notice.type === 'print_failed' && notice.data.name) parts.push(notice.data.name);
   return parts.length > 0 ? parts.join(' · ') : null;
 }
 
@@ -133,6 +136,17 @@ export function noticeMessage(
   switch (notice.type) {
     case 'print_finished':
       return { ...base, title: t.finishedTitle, body: about ?? t.finishedNothing };
+    case 'print_failed': {
+      // The printer's text in the recipient's language on a line of its own, the code beside what to do; without a
+      // text "Error 0300-8014." before it.
+      const { reason, print_error: code, message } = notice.data;
+      const codeText = typeof code === 'number' && code > 0 ? printErrorCode(code) : null;
+      const text = message?.[lang]?.trim();
+      const lines = text
+        ? [about, text, [codeText, t.failedCheck].filter(Boolean).join(' · ')]
+        : [about, [codeText ? t.printError(codeText) : null, t.failedCheck].filter(Boolean).join(' ')];
+      return { ...base, title: t.failedTitle[reason], body: lines.filter(Boolean).join('\n') };
+    }
     case 'print_paused': {
       const { cause, print_error: code } = notice.data;
       const error = cause === 'error' && typeof code === 'number' ? t.printError(printErrorCode(code)) : null;

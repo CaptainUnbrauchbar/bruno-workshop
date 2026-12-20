@@ -280,6 +280,7 @@ const push = {
       request_done: 'Your job is done',
       request_other: 'Other changes to your jobs',
       print_finished: 'Print finished',
+      print_failed: 'Print failed',
       print_paused: 'Paused by the printer',
       hms_error: 'Printer error',
     },
@@ -288,6 +289,7 @@ const push = {
       request_done: null,
       request_other: 'Back in the queue, rejected, picked up',
       print_finished: 'Clear the plate for the next print',
+      print_failed: "The filament ran out, an error – with the printer's text",
       print_paused: 'The filament ran out, a filament change, an error',
       hms_error: 'An error the printer reports (HMS)',
     },
@@ -698,6 +700,13 @@ const bridgeQueue = {
     bridge_restarted: 'Interrupted by bridge restart',
   },
   failureReasonUnknown: 'Ended without a finished print',
+  /** A failed job's error as the printer named it (`print_error`): the code beside the state, the details box. */
+  printError: {
+    details: 'Error details',
+    box: 'Error from the printer',
+    hms: (code: string) => `HMS ${code}`,
+    noText: 'No text for this code',
+  },
   holdReason: {
     upload_failed: 'Back on hold: the file did not reach the printer. Nothing was started.',
     preflight_blocked:
