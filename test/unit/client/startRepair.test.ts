@@ -5,6 +5,7 @@ import {
   cacheIsBroken,
   chunkUrlOf,
   isChunkLoadError,
+  PROBE_TIMEOUT_MS,
   runStartRepair,
   type ChunkProbe,
 } from '../../../src/client/lib/startRepair';
@@ -12,19 +13,13 @@ import { REPAIR_HOOK } from '../../../src/client/startWatchdog';
 
 const ORIGIN = 'https://app.example.net';
 const URL_ = `${ORIGIN}/assets/PrinterPage-x1.js`;
-const answer = (type: string, ok = true) => ({ ok, headers: { get: () => type } });
+const answer = (type: string) => ({ headers: { get: () => type } });
 const JS = answer('text/javascript; charset=utf-8');
 const HTML = answer('text/html');
 
-function probe(
-  cached: ReturnType<typeof answer> | undefined,
-  server: ReturnType<typeof answer> | Error,
-): ChunkProbe {
-  return {
-    caches: { match: () => Promise.resolve(cached) },
-    fetch: vi.fn(() => (server instanceof Error ? Promise.reject(server) : Promise.resolve(server))),
-  };
-}
+const probe = (cached: ReturnType<typeof answer> | undefined): ChunkProbe => ({
+  caches: { match: () => Promise.resolve(cached) },
+});
 
 describe('a lazy chunk that did not load', () => {
   it('is told apart by the messages of the browsers and of Vite', () => {
@@ -58,25 +53,27 @@ describe('a lazy chunk that did not load', () => {
   });
 
   it('the cache holds something other than JavaScript under its name: broken', async () => {
-    expect(await cacheIsBroken(URL_, probe(HTML, new TypeError('Failed to fetch')))).toBe(true);
+    expect(await cacheIsBroken(URL_, probe(HTML))).toBe(true);
   });
 
-  it('a network error proves nothing: no repair, cached or not', async () => {
-    expect(await cacheIsBroken(URL_, probe(undefined, new TypeError('Failed to fetch')))).toBe(false);
-    expect(await cacheIsBroken(URL_, probe(JS, new TypeError('Failed to fetch')))).toBe(false);
+  it('nothing else is proof: JavaScript in the cache, nothing cached, no Cache Storage, a failing lookup', async () => {
+    expect(await cacheIsBroken(URL_, probe(JS))).toBe(false);
+    expect(await cacheIsBroken(URL_, probe(undefined))).toBe(false);
+    expect(await cacheIsBroken(URL_, {})).toBe(false);
+    expect(
+      await cacheIsBroken(URL_, { caches: { match: () => Promise.reject(new Error('SecurityError')) } }),
+    ).toBe(false);
   });
 
-  it('the server sends JavaScript now: what the page got was broken', async () => {
-    const check = probe(undefined, JS);
-    expect(await cacheIsBroken(URL_, check)).toBe(true);
-    expect(check.fetch).toHaveBeenCalledWith(URL_, { cache: 'no-store' });
-    // The server answers with an error or with HTML (a deploy without the chunk): no proof.
-    expect(await cacheIsBroken(URL_, probe(undefined, answer('text/javascript', false)))).toBe(false);
-    expect(await cacheIsBroken(URL_, probe(undefined, HTML))).toBe(false);
-  });
-
-  it('without Cache Storage it asks the server', async () => {
-    expect(await cacheIsBroken(URL_, { fetch: () => Promise.resolve(JS) })).toBe(true);
+  it('a lookup that hangs counts as no proof after PROBE_TIMEOUT_MS', async () => {
+    vi.useFakeTimers();
+    try {
+      const verdict = cacheIsBroken(URL_, { caches: { match: () => new Promise(() => undefined) } });
+      await vi.advanceTimersByTimeAsync(PROBE_TIMEOUT_MS);
+      expect(await verdict).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('asks the watchdog’s hook; without one (the dev server) nothing happens', () => {

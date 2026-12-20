@@ -1124,9 +1124,10 @@ they need it. Read the section of the area you change; keep it current in the sa
   under the same guard, so a page that starts and fails at its chunk again repairs at most once in 10 minutes.
   A dropped request on a weak signal fails with the same message, and a repair would throw away the caches, the
   only copy of the app on a bad connection; so the page repairs by itself only on proof of a broken cache, from
-  the chunk's URL in the message: Cache Storage holds something that is not JavaScript under it, or
-  `fetch(url, { cache: 'no-store' })` now gets JavaScript (the server is fine). A network error is no proof: only
-  the page with its button, which reloads the start page. Safari names no URL: the button repairs. A give-up
+  the chunk's URL in the message: Cache Storage holds something that is not JavaScript under it (a lookup slower
+  than 4 s is no proof). Nothing else is: a dropped request may recover a moment later, and the browser's HTTP
+  cache is not what a repair clears; without proof the page shows its button, which reloads the start page and so
+  fetches the chunk again. Safari names no URL: the button repairs. A give-up
   message before a slow start does not block this repair later. The 3D preview has its own error boundary
   (`ViewerBoundary` in `components/ModelPreview.tsx`): a viewer whose chunk did not load shows a line in the sheet
   and the next preview tries a fresh import, instead of taking the route down. A push subscription goes with the worker: if it had one, the

@@ -1,11 +1,12 @@
 // The routes' error page for a lazy page that did not load: it repairs by itself only on proof of a broken cache
-// (the cache holds HTML under the chunk's name, or the server sends JavaScript now); a dropped request (a network
-// error) shows the page and its button reloads; Safari names no URL, so only the button repairs. Any other error
-// keeps the plain reload to the start page.
+// (Cache Storage holds something that is not JavaScript under the chunk's name); anything else – a dropped request,
+// the server answering again – shows the page and its button reloads; Safari names no URL, so only the button
+// repairs. Any other error keeps the plain reload to the start page.
 import { fireEvent, render, screen } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RouteErrorPage } from '../../src/client/components/RouteErrorPage';
+import { PROBE_TIMEOUT_MS } from '../../src/client/lib/startRepair';
 import { REPAIR_HOOK } from '../../src/client/startWatchdog';
 import { settle } from './harness';
 
@@ -44,45 +45,58 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-/** Cache Storage with `cached` under every name, and a server that answers with `server` (or fails). */
-function network(cached: Response | undefined, server: Response | Error) {
-  vi.stubGlobal('caches', { match: () => Promise.resolve(cached) });
-  vi.stubGlobal(
-    'fetch',
-    vi.fn(() => (server instanceof Error ? Promise.reject(server) : Promise.resolve(server))),
-  );
+/** Cache Storage with `cached` under every name (a lookup that never ends for `'hang'`). */
+function cacheHolds(cached: Response | undefined | 'hang') {
+  vi.stubGlobal('caches', {
+    match: () => (cached === 'hang' ? new Promise(() => undefined) : Promise.resolve(cached)),
+  });
 }
 
 const button = () => screen.getByRole('button', { name: 'Reload app' });
 
 describe('the routes’ error page for a lazy page that did not load', () => {
   it('the cache holds HTML under the chunk’s name: repairs by itself, once', async () => {
-    network(answer('text/html'), new TypeError('Failed to fetch'));
+    cacheHolds(answer('text/html'));
     failWith(chunkError());
     await settle();
     expect(repair).toHaveBeenCalledOnce();
   });
 
-  it('the server sends JavaScript now: repairs by itself', async () => {
-    network(undefined, answer('text/javascript'));
-    failWith(chunkError());
-    await settle();
-    expect(repair).toHaveBeenCalledOnce();
+  it('JavaScript in the cache, or nothing cached (a dropped request): no repair, the button reloads', async () => {
+    // The server answering with JavaScript again proves nothing either (a dropped request that recovered).
+    const server = vi.fn(() => Promise.resolve(answer('text/javascript')));
+    vi.stubGlobal('fetch', server);
+    for (const cached of [answer('text/javascript'), undefined]) {
+      cacheHolds(cached);
+      const { unmount } = failWith(chunkError());
+      await settle();
+      expect(repair).not.toHaveBeenCalled();
+      fireEvent.click(button());
+      await settle();
+      expect(repair).not.toHaveBeenCalled();
+      expect(assign).toHaveBeenLastCalledWith('/');
+      unmount();
+    }
+    expect(server).not.toHaveBeenCalled();
   });
 
-  it('a network error (a weak signal): no repair, the button reloads the start page', async () => {
-    network(undefined, new TypeError('Failed to fetch'));
+  it('a lookup that hangs: the button reloads the start page within the timeout', async () => {
+    cacheHolds('hang');
     failWith(chunkError());
     await settle();
-    expect(repair).not.toHaveBeenCalled();
-    fireEvent.click(button());
-    await settle();
-    expect(repair).not.toHaveBeenCalled();
-    expect(assign).toHaveBeenCalledWith('/');
+    vi.useFakeTimers();
+    try {
+      fireEvent.click(button());
+      await vi.advanceTimersByTimeAsync(PROBE_TIMEOUT_MS);
+      expect(assign).toHaveBeenCalledWith('/');
+      expect(repair).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('Safari names no URL: no repair by itself, the button repairs', async () => {
-    network(undefined, new TypeError('Failed to fetch'));
+    cacheHolds(undefined);
     failWith(new TypeError('Importing a module script failed.'));
     await settle();
     expect(repair).not.toHaveBeenCalled();
@@ -94,7 +108,7 @@ describe('the routes’ error page for a lazy page that did not load', () => {
 
   it('within the guard the button reloads the start page', async () => {
     repair.mockReturnValue(false);
-    network(undefined, new TypeError('Failed to fetch'));
+    cacheHolds(undefined);
     failWith(new TypeError('Importing a module script failed.'));
     await settle();
     fireEvent.click(button());
@@ -104,7 +118,7 @@ describe('the routes’ error page for a lazy page that did not load', () => {
   });
 
   it('any other error never repairs: the button reloads the start page', async () => {
-    network(answer('text/html'), answer('text/javascript'));
+    cacheHolds(answer('text/html'));
     failWith(new Error('Cannot read properties of undefined'));
     await settle();
     expect(screen.getByText('Cannot read properties of undefined')).toBeTruthy();

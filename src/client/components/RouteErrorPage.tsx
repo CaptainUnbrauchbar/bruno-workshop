@@ -16,11 +16,8 @@ import {
 } from '../lib/startRepair';
 import { EmptyState } from './EmptyState';
 
-/** The browser's Cache Storage and fetch, as lib/startRepair.ts asks for them. */
-const probe = (): ChunkProbe => ({
-  caches: typeof caches === 'undefined' ? undefined : caches,
-  fetch: (url, init) => fetch(url, init),
-});
+/** The browser's Cache Storage, as lib/startRepair.ts asks for it. */
+const probe = (): ChunkProbe => ({ caches: typeof caches === 'undefined' ? undefined : caches });
 
 export function RouteErrorPage() {
   const t = useT();

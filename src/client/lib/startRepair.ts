@@ -5,9 +5,10 @@
 // A failed dynamic import says the same for a broken cache and for a dropped request on a weak signal ("Failed to
 // fetch dynamically imported module: <url>"), and a repair throws the caches away – the only copy of the app on a
 // bad connection. So the error page repairs by itself only when the chunk's URL proves the cache broken
-// (`cacheIsBroken`): the cache holds something that is not JavaScript under the chunk's name, or the server now
-// sends JavaScript for it (the server is fine, what the page got was not). A network error proves nothing: no
-// repair. Safari names no URL: no repair by itself, only by the button. DOM-free: window, caches and fetch come in.
+// (`cacheIsBroken`): Cache Storage holds something that is not JavaScript under the chunk's name. Nothing else is
+// proof: a dropped request may recover a moment later, and the browser's HTTP cache is not what a repair clears;
+// without proof the plain reload fetches the chunk again. Safari names no URL: no repair by itself, only by the
+// button. DOM-free: window and Cache Storage come in.
 
 import { REPAIR_HOOK } from '../startWatchdog';
 
@@ -29,35 +30,37 @@ export function chunkUrlOf(error: unknown, origin: string): string | null {
 
 /** The parts of a response this needs. */
 interface Answer {
-  ok: boolean;
   headers: { get(name: string): string | null };
 }
 
 export interface ChunkProbe {
   caches?: { match(url: string): Promise<Answer | undefined> };
-  fetch(url: string, init: { cache: 'no-store' }): Promise<Answer>;
 }
+
+/** How long the Cache Storage lookup may take; after that it counts as no proof (the button reloads). */
+export const PROBE_TIMEOUT_MS = 4_000;
 
 const isJavaScript = (answer: Answer): boolean =>
   /javascript|ecmascript/i.test(answer.headers.get('content-type') ?? '');
 
 /**
- * Whether the chunk at `url` failed because of a broken cache: the cache holds a response under its name that is
- * not JavaScript, or the server sends JavaScript for it now. A network error, or anything else, is no proof.
+ * Whether the chunk at `url` failed because of a broken cache: Cache Storage holds a response under its name that is
+ * not JavaScript. No such response, no Cache Storage, an error or a lookup slower than PROBE_TIMEOUT_MS: no proof.
  */
 export async function cacheIsBroken(url: string, probe: ChunkProbe): Promise<boolean> {
+  const lookup = probe.caches?.match(url);
+  if (!lookup) return false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<undefined>((resolve) => {
+    timer = setTimeout(() => resolve(undefined), PROBE_TIMEOUT_MS);
+  });
   try {
-    const cached = await probe.caches?.match(url);
-    if (cached && !isJavaScript(cached)) return true;
+    const cached = await Promise.race([lookup, timeout]);
+    return cached !== undefined && !isJavaScript(cached);
   } catch {
-    // Cache Storage unavailable: ask the server.
-  }
-  try {
-    const answer = await probe.fetch(url, { cache: 'no-store' });
-    return answer.ok && isJavaScript(answer);
-  } catch {
-    // No connection (or a dropped request): no proof of a broken cache, and the caches may be all there is.
     return false;
+  } finally {
+    clearTimeout(timer);
   }
 }
 
