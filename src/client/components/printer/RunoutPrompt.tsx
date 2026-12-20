@@ -1,6 +1,6 @@
 // The run-out prompt of a release (to-do `release-runout-prompt`): the app's confirm dialog with one line per spool
 // the job is expected to empty – the spool in its colour, the slot, the filament, what is left and what the queue
-// needs – and that the spool can be swapped during the print; a spool that only falls short of the bridge's reserve
+// needs – and that the spool can be swapped during the print; a spool that keeps only the bridge's reserve or less
 // is worded as tight. Texts and order: `client/lib/runoutPrompt.ts`.
 
 import type { BridgeRunoutForecast, PrinterSnapshot } from '../../../shared/bridge';

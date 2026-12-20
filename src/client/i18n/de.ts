@@ -749,7 +749,7 @@ const bridgeQueue = {
       queue
         ? `${slot} · ${filament}: noch etwa ${left}, die Warteschlange braucht etwa ${needed}`
         : `${slot} · ${filament}: noch etwa ${left}, der Auftrag braucht etwa ${needed}`,
-    tight: 'knapp, unter 20 g Reserve',
+    tight: 'knapp, höchstens 20 g Reserve',
     estimated: 'Schätzung des AMS',
     note: 'Der Auftrag kann trotzdem starten: Die Spule lässt sich während des Drucks wechseln.',
     confirmRelease: 'Trotzdem freigeben',

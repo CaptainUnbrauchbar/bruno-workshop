@@ -320,17 +320,17 @@ describe('the lines of the prompt', () => {
     );
   });
 
-  it('says tight, not short, for a spool that holds with less than the reserve of 20 g', () => {
+  it('says tight, not short, for a spool that holds with the reserve of 20 g or less', () => {
     const tight: BridgeRunoutForecast = { ...A3, remaining_grams: 400, estimated: false, tight: true };
     expect(runoutLines([tight], SNAPSHOT, EN, 'en')[0]?.text).toBe(
-      'A3 · PLA Matte: about 400 g left, the queue needs about 390 g – tight, under 20 g to spare',
+      'A3 · PLA Matte: about 400 g left, the queue needs about 390 g – tight, 20 g or less to spare',
     );
     expect(runoutLines([tight], SNAPSHOT, DE, 'de')[0]?.text).toBe(
-      'A3 · PLA Matte: noch etwa 400 g, die Warteschlange braucht etwa 390 g – knapp, unter 20 g Reserve',
+      'A3 · PLA Matte: noch etwa 400 g, die Warteschlange braucht etwa 390 g – knapp, höchstens 20 g Reserve',
     );
     // The estimate mark stays last.
     expect(runoutLines([{ ...tight, estimated: true }], SNAPSHOT, EN, 'en')[0]?.text).toBe(
-      'A3 · PLA Matte: about 400 g left, the queue needs about 390 g – tight, under 20 g to spare (AMS estimate)',
+      'A3 · PLA Matte: about 400 g left, the queue needs about 390 g – tight, 20 g or less to spare (AMS estimate)',
     );
     // The title follows only when every spool named is tight.
     expect(runoutTitle([tight], EN)).toBe('A spool will likely get tight');

@@ -4,7 +4,7 @@
 // the person once more and, when they confirm, sends the same release with `acknowledge_runout: true`; Cancel leaves
 // the job on hold. The forecast never blocks: an empty spool is swapped during the print. A bridge from before the
 // prompt refuses the unknown field (400); `bridgeApi.releaseJob` then releases again without it, as before.
-// The bridge keeps a reserve of 20 g (owner, 2026-12-19): a spool that holds with less than that to spare comes with
+// The bridge keeps a reserve of 20 g (owner, 2026-12-19): a spool that holds with that or less to spare comes with
 // `tight: true` and is worded as tight, not as running out.
 
 import type {
