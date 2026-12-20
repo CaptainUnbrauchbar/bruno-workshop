@@ -301,11 +301,9 @@ export function SlotSheet({
       { ams_id: slot.ams_id, tray_id: slot.tray_id },
       {
         onSuccess: (result) => {
-          // The external holder is reset at the printer too; a printer that still shows its filament is said.
+          // A printer that still shows the external holder's filament is said by the mutation itself.
           const reset = result.printer_reset?.status;
-          if (reset === 'not_confirmed') toast.error(s.removedNotCleared);
-          else if (reset === 'not_sent') toast.error(s.removedNotSent);
-          else toast.success(s.removed(label));
+          if (reset !== 'not_confirmed' && reset !== 'not_sent') toast.success(s.removed(label));
           setView('overview');
         },
         onError: (error) => setRemoveError(error),
