@@ -216,8 +216,11 @@ they need it. Read the section of the area you change; keep it current in the sa
   recorded for the first time (a repeat is `duplicate`, a notice past `expires_at` is `expired`: neither pushes).
   A notice goes to the admins with its switch on, never to the owner of the request as such – the owner learns
   the end of a print from the status push. One happening, one push per person: for an admin who owns the request
-  and has the notice's switch on, whichever of the twins (`MACHINE_TWIN`: `job_completed` and `print_finished`,
-  `job_failed` and `print_failed`, each of the same machine job) reached the app first sends the push. The status push is held back only when the notice is in
+  and has `print_finished` on, whichever of the twins (`MACHINE_TWIN`: `job_completed` and `print_finished` of the
+  same machine job) reached the app first sends the push. A failed print is no pair on purpose (owner 2026-12-20):
+  the contract sends a queue job's `print_failed` after its `job_failed`, so as a twin the notice – the push with
+  the printer's text, its code and what to do – would never reach an admin who owns the request; such an admin
+  gets both, the status push and the notice. The status push is held back only when the notice is in
   the same call or was recorded before (`twinNoticeCame`); a notice recorded after the status push went out leaves
   that person out (`ownerToldBefore`). A notice that never comes or comes expired holds nothing back, so the end of
   one's own print never goes unheard. “First” is the inbox's own order (`rowid`; `received_at` has whole seconds),
@@ -974,7 +977,9 @@ they need it. Read the section of the area you change; keep it current in the sa
     reaches its owner (`ownerToldBefore` counts only a status push that went out). Notices (`print_finished`, `print_failed`, `print_paused`,
     `hms_error`) are stored and become pushes to the admins (“Pushes of the printer” above). The request's detail
     reads the stored `print_failed` of a failed machine job back as its `print_error` (`getMachine`, the newest
-    one per request and machine job), shown in “On the printer” on the request's page (`MachineRecords.tsx`).
+    one per request and machine job), shown in “On the printer” on the request's page (`MachineRecords.tsx`). The
+    field is in the requester's API answer as well (`machine` is read by the owner and admins), while the UI shows
+    it to admins only; a view for the requester is the owner's decision.
   - **Bookings** (`POST /api/bridge/bookings`, up to 10): only the bridge deducts filament. One batch per booking:
     the booking row (its status decided in SQL: `booked`, `unassigned` without a spool, `spool_missing`), the
     deduction with the arithmetic of `adjustQuantity` (never below 0, four decimals) and the gross weight in the

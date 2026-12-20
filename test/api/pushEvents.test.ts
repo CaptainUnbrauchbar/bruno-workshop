@@ -384,24 +384,24 @@ describe('one push per person and happening', () => {
     ).toEqual([FINISHED]);
   });
 
-  it('the admin’s own print fails: the failed notice stands in for the status push, in either order', async () => {
-    const failedNotice = () =>
-      notice('print_failed', { reason: 'error', print_error: null, message: null, name: null }, jobOf(4));
-    const failedEvent = () => jobEvent('job_failed', 4, { open_jobs: 0, reason: 'print_failed' });
-    expect(await ownPrintEnds((token) => sendEvents(token, [failedEvent(), failedNotice()]))).toEqual([
-      'Print failed with an error',
-    ]);
+  // A failure is no twin (owner 2026-12-20): the notice with the printer's text must reach the admin who owns it.
+  const FAILED_NOTICE = 'Print failed with an error';
+  const BACK_IN_QUEUE = 'Waiting: Calibration cube';
+  const failedNotice = () =>
+    notice('print_failed', { reason: 'error', print_error: null, message: null, name: null }, jobOf(4));
+  const failedEvent = () => jobEvent('job_failed', 4, { open_jobs: 0, reason: 'print_failed' });
+
+  it('the admin’s own print fails, the notice in a later call as the contract sends it: both pushes', async () => {
+    const titles = await ownPrintEnds(async (token) => {
+      await sendEvents(token, [failedEvent()]);
+      await sendEvents(token, [failedNotice()]);
+    });
+    expect(titles.sort()).toEqual([FAILED_NOTICE, BACK_IN_QUEUE]);
   });
 
-  it('the admin’s own print fails, the notice comes in a later call: once, the status push', async () => {
-    expect(
-      await ownPrintEnds(async (token) => {
-        await sendEvents(token, [jobEvent('job_failed', 4, { open_jobs: 0, reason: 'print_failed' })]);
-        await sendEvents(token, [
-          notice('print_failed', { reason: 'error', print_error: null, message: null, name: null }, jobOf(4)),
-        ]);
-      }),
-    ).toHaveLength(1);
+  it('the admin’s own print fails, both in one call: both pushes as well', async () => {
+    const titles = await ownPrintEnds((token) => sendEvents(token, [failedEvent(), failedNotice()]));
+    expect(titles.sort()).toEqual([FAILED_NOTICE, BACK_IN_QUEUE]);
   });
 
   it('with the notice switched off, the admin’s own print ends with the status push instead', async () => {

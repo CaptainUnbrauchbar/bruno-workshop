@@ -103,9 +103,10 @@ describe('the switches', () => {
       print_paused: 'print_paused',
       hms_error: 'hms_error',
     });
-    expect(MACHINE_TWIN).toEqual({ job_completed: 'print_finished', job_failed: 'print_failed' });
+    // A failure is no pair: its notice comes after the job event and must reach an admin who owns the request.
+    expect(MACHINE_TWIN).toEqual({ job_completed: 'print_finished' });
     expect(twinJobEvent('print_finished')).toBe('job_completed');
-    expect(twinJobEvent('print_failed')).toBe('job_failed');
+    expect(twinJobEvent('print_failed')).toBeUndefined();
     expect(twinJobEvent('hms_error')).toBeUndefined();
   });
 });

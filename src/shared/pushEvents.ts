@@ -87,10 +87,13 @@ export const NOTICE_PUSH_EVENT: Record<NoticeType, PushEvent> = {
  * notice's switch on hears it once: whichever of the two reached the app first sends the push, the other one leaves
  * them out (services/machinePush.ts). More pairs come with the notices of the contract's later events (a print
  * started).
+ *
+ * A failure is no pair on purpose (owner 2026-12-20): the contract sends a queue job's `print_failed` after its
+ * `job_failed`, so as a twin it would never reach an admin who owns the request, and it is the push with the
+ * printer's text, its code and what to do. Such an admin gets both: the status push and the notice.
  */
 export const MACHINE_TWIN: Partial<Record<JobEventType, NoticeType>> = {
   job_completed: 'print_finished',
-  job_failed: 'print_failed',
 };
 
 /**

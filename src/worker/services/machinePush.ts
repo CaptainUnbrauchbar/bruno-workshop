@@ -8,10 +8,10 @@
 // - the owner of a request: the status push, as before (their switches for started, finished, the rest);
 // - the admins: the notices, never the owner as such (a friend learns the end of a print from the status push);
 // - an admin who owns the request and has the notice's switch on: one push for the end of their own print, from
-//   whichever of the two twins (`MACHINE_TWIN`: `job_completed` and `print_finished`, `job_failed` and
-//   `print_failed`) reached the app first. The
+//   whichever of the two twins (`MACHINE_TWIN`: `job_completed` and `print_finished`) reached the app first. The
 //   status push is held back only when the notice is in the same call or came before; a notice that comes after
 //   the status push went out leaves that person out. A notice that never comes, or comes expired, holds nothing back.
+//   A failed print has no twin: an admin who owns the request gets the status push and `print_failed` both.
 // A repeat of an event id sends nothing (the intake answers it as `duplicate`), and neither does a notice past its
 // `expires_at` (the intake answers `expired`; the push service drops it once that moment has passed).
 
