@@ -86,8 +86,11 @@ interface BridgePlateCardProps {
   ) => Promise<ConfirmAndStartResult>;
   /** Opens the sheet once per request (`n`); only asks, never confirms anything. */
   sheetRequest?: PlateSheetRequest | null;
-  /** Tells whether the confirmation sheet is open (a release then does not open it over itself). */
-  onSheetOpenChange?: (open: boolean) => void;
+  /**
+   * Tells whether a dialog of the card is open â€“ the confirmation sheet or the plate scan's confirmation: a release
+   * then opens no plate sheet over it.
+   */
+  onDialogOpenChange?: (open: boolean) => void;
 }
 
 export function BridgePlateCard({
@@ -107,7 +110,7 @@ export function BridgePlateCard({
   plugConfigured,
   onConfirmAndStart,
   sheetRequest = null,
-  onSheetOpenChange,
+  onDialogOpenChange,
 }: BridgePlateCardProps) {
   const t = useT();
   const q = t.bridgeQueue;
@@ -129,9 +132,10 @@ export function BridgePlateCard({
   // The last request of the queue the card answered: one that was there before the card is never answered.
   const [answeredRequest, setAnsweredRequest] = useState<number | null>(sheetRequest?.n ?? null);
 
+  const [detectConfirmOpen, setDetectConfirmOpen] = useState(false);
   useEffect(() => {
-    onSheetOpenChange?.(sheetOpen);
-  }, [sheetOpen, onSheetOpenChange]);
+    onDialogOpenChange?.(sheetOpen || detectConfirmOpen);
+  }, [sheetOpen, detectConfirmOpen, onDialogOpenChange]);
 
   // The notice of a failed attempt sits at the top of the sheet, which may be scrolled down to the job choice.
   useEffect(() => {
@@ -285,6 +289,7 @@ export function BridgePlateCard({
             pending={detectPending}
             busy={plateTypePending}
             onDetect={onDetectPlate}
+            onConfirmOpenChange={setDetectConfirmOpen}
           />
         </div>
 
@@ -319,7 +324,7 @@ export function BridgePlateCard({
         </div>
       </div>
 
-      {/* Deliberate confirmation BottomSheet — prevents accidental single-tap clearance */}
+      {/* Deliberate confirmation BottomSheet â€” prevents accidental single-tap clearance */}
       <BottomSheet
         open={sheetOpen}
         onClose={() => !pending && setSheetOpen(false)}
@@ -412,7 +417,7 @@ export function BridgePlateCard({
           {lastJob && (
             <fieldset className="flex flex-col gap-2 border-0 p-0">
               <legend className="lbl">
-                {q.plateConfirmOutcomeLabel} ·{' '}
+                {q.plateConfirmOutcomeLabel} Â·{' '}
                 <span className="font-mono text-ink-2">{lastJob.filename}</span>
               </legend>
               <div className="seg grid grid-cols-3 gap-0.5 p-[3px]">

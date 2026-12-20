@@ -2116,7 +2116,7 @@ const transfer = {
   items: 'Items',
   import: 'Import from a file',
   importIntro:
-    'Takes the JSON export of the former inventory app, or an export or backup of this app. Numbers and dates stay as they are in the file, so printed QR labels keep working. Photos are not in the file; they stay where they are.',
+    'Takes the JSON export of the former inventory app, or an export or backup of this app. Numbers and dates stay as they are in the file, so printed QR labels keep working. Photos are not in the file; they stay where they are. An export or backup of this app also brings back the printer’s records.',
   chooseFile: 'Choose file',
   chooseOther: 'Choose another file',
   reading: 'Reading file …',
@@ -2158,6 +2158,36 @@ const transfer = {
     `New items get a number above ${items}, new locations above ${locations} – no number of the file is handed out again.`,
   toInventory: 'Open the inventory',
   offline: 'Offline – the import needs a connection.',
+  /**
+   * The printer bridge's records (its events, machine jobs and filament bookings) in an export or backup of this
+   * app: restored with the same file right after its inventory.
+   */
+  records: {
+    title: 'Printer records',
+    withRequest: 'With their job',
+    checking: 'Checking the jobs of this app …',
+    withoutRequest: (counts: string) =>
+      `Their job is not in this app: ${counts}. Events and bookings come back without it; prints without their job are left out.`,
+    eventCount: (n: number) => plural('en', n, 'event', 'events'),
+    jobCount: (n: number) => plural('en', n, 'print', 'prints'),
+    bookingCount: (n: number) => plural('en', n, 'booking', 'bookings'),
+    none: 'none',
+    willAdd:
+      'Then the printer’s records are added: only what this app does not have yet. Nothing of them is replaced or deleted, and no filament is deducted – what the bookings took is in the inventory of the file.',
+    malformed: 'The printer’s records in this file cannot be read: the inventory is imported without them.',
+    restoring: 'Restoring the printer’s records …',
+    done: 'Printer records restored',
+    imported: (counts: string) => `Added: ${counts}.`,
+    alreadyThere: (counts: string) => `Already in this app, left as they were: ${counts}.`,
+    without: (counts: string) =>
+      `Their job is not in this app: ${counts} – events and bookings came back without it, prints were left out.`,
+    nothingNew: 'Everything in the file was already in this app.',
+    failed: 'The printer’s records could not be restored',
+    failedHint: 'The inventory is imported; none of the records were changed. Try again.',
+    refused:
+      'The printer’s records of this file cannot be restored. The inventory is imported; none of the records were changed.',
+    retry: 'Try again',
+  },
 };
 
 // --- End of the sections ---
