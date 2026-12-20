@@ -221,7 +221,7 @@ function ImportCard({ counts }: { counts: InventoryCounts }) {
         <button
           type="button"
           className={picked ? 'btn btn-secondary w-full' : 'btn btn-primary w-full'}
-          disabled={reading || importer.isPending}
+          disabled={reading || importer.isPending || restorer.isPending}
           onClick={() => inputRef.current?.click()}
         >
           {reading && <LoaderCircle className="size-5 animate-spin" aria-hidden />}
@@ -267,7 +267,7 @@ function ImportCard({ counts }: { counts: InventoryCounts }) {
           <button
             type="button"
             className="btn btn-primary w-full"
-            disabled={!online || importer.isPending}
+            disabled={!online || importer.isPending || restorer.isPending}
             onClick={() => (willReplace ? setConfirm(true) : run(false))}
           >
             {importer.isPending && <LoaderCircle className="size-5 animate-spin" aria-hidden />}

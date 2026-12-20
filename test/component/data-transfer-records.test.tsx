@@ -120,7 +120,7 @@ describe('restoring the printer’s records with the import', () => {
   });
 
   it('a failed restore keeps the inventory’s result and can be tried again', async () => {
-    const { restore } = mockApi();
+    const { importFile, restore } = mockApi();
     restore.mockRejectedValueOnce(new ApiError('Server error', 500, 'internal', []));
     renderApp(<DataTransferPage />);
     await settle();
@@ -133,6 +133,53 @@ describe('restoring the printer’s records with the import', () => {
     await screen.findByText('Printer records restored');
     expect(restore).toHaveBeenCalledTimes(2);
     expect(restore.mock.calls[1]?.[0]).toEqual(BACKUP);
+    // The retry sends only the records again, never the inventory.
+    expect(importFile).toHaveBeenCalledTimes(1);
+  });
+
+  it('without a connection it can be tried again too', async () => {
+    const { restore } = mockApi();
+    restore.mockRejectedValueOnce(new ApiError('No connection', 0, 'network', []));
+    renderApp(<DataTransferPage />);
+    await settle();
+    await choose(BACKUP);
+    await start();
+    await screen.findByText('The printer’s records could not be restored');
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
+  });
+
+  it('a refusal of the Worker (4xx) names the problems and offers no retry', async () => {
+    const { restore } = mockApi();
+    restore.mockRejectedValueOnce(
+      new ApiError('Invalid input', 400, 'validation', [
+        { path: 'bridge.events.0.result', message: 'Invalid option' },
+      ]),
+    );
+    renderApp(<DataTransferPage />);
+    await settle();
+    await choose(BACKUP);
+    await start();
+    await screen.findByText('The printer’s records could not be restored');
+    expect(screen.getByText('Invalid option')).toBeTruthy();
+    expect(screen.getByText(/^The printer’s records of this file cannot be restored\./)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+    expect(restore).toHaveBeenCalledOnce();
+  });
+
+  it('locks the page while the records are restored', async () => {
+    const { restore } = mockApi();
+    let finish: (result: BridgeRecordsImportResult) => void = () => undefined;
+    restore.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)));
+    renderApp(<DataTransferPage />);
+    await settle();
+    await choose(BACKUP);
+    await start();
+    await screen.findByText('Restoring the printer’s records …');
+    const chooser = screen.getByRole('button', { name: 'Choose file' }) as HTMLButtonElement;
+    expect(chooser.disabled).toBe(true);
+    finish(RESTORED);
+    await screen.findByText('Printer records restored');
+    expect(chooser.disabled).toBe(false);
   });
 
   it('a file without records, or with empty ones, imports the inventory only', async () => {

@@ -2137,6 +2137,8 @@ const transfer = {
     failed: 'Die Aufzeichnungen des Druckers konnten nicht wiederhergestellt werden',
     failedHint:
       'Das Inventar ist importiert; an den Aufzeichnungen wurde nichts geändert. Versuch es noch einmal.',
+    refused:
+      'Die Aufzeichnungen des Druckers aus dieser Datei lassen sich nicht wiederherstellen. Das Inventar ist importiert; an den Aufzeichnungen wurde nichts geändert.',
     retry: 'Noch einmal versuchen',
   },
 } satisfies UiMessages['transfer'];

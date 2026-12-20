@@ -193,7 +193,9 @@ they need it. Read the section of the area you change; keep it current in the sa
   backup of this app (`components/inventory/RecordsRestore.tsx`): the preview names the rows of `bridge` and, by
   the same rule as the worker against `GET /api/admin/jobs`, how many keep their request
   (`lib/bridgeRecordsPreview.ts`); after the inventory's result the answer's counts follow (added, already there,
-  without request), a failed call offers a retry. A file without `bridge` or with empty lists skips the call; a
+  without request); a call that failed for the connection or the server offers a retry, a refusal of the Worker
+  (4xx) names the problems and offers none, and while it runs the page takes no other file. Afterwards the jobs
+  and the inventory (open bookings, a spool's usage) are read anew. A file without `bridge` or with empty lists skips the call; a
   damaged `bridge` is named in the preview and skipped. Old backups of the
   former inventory app lie untouched in the bucket `IMAGES` under `backups/`: the app does not list them, the
   import accepts them.

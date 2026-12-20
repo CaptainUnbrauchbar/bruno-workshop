@@ -2149,7 +2149,6 @@ const transfer = {
     `New items get a number above ${items}, new locations above ${locations} – no number of the file is handed out again.`,
   toInventory: 'Open the inventory',
   offline: 'Offline – the import needs a connection.',
-  /** The restore of what the printer bridge reported (its events, machine jobs and filament bookings). */
   /**
    * The printer bridge's records (its events, machine jobs and filament bookings) in an export or backup of this
    * app: restored with the same file right after its inventory.
@@ -2176,6 +2175,8 @@ const transfer = {
     nothingNew: 'Everything in the file was already in this app.',
     failed: 'The printer’s records could not be restored',
     failedHint: 'The inventory is imported; none of the records were changed. Try again.',
+    refused:
+      'The printer’s records of this file cannot be restored. The inventory is imported; none of the records were changed.',
     retry: 'Try again',
   },
 };
