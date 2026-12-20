@@ -22,7 +22,14 @@ import type {
   BridgeSlotList,
   PrinterSnapshot,
 } from '../../shared/bridge';
-import type { BridgeJobMove, BridgePrintOutcome, PlateType, SpeedLevel } from '../../shared/printer';
+import type {
+  AirductMode,
+  BridgeJobMove,
+  BridgePrintOutcome,
+  Heater,
+  PlateType,
+  SpeedLevel,
+} from '../../shared/printer';
 import { useT } from '../i18n';
 import {
   bridgeActionErrorMessage,
@@ -36,6 +43,7 @@ import { freshPlugForNav, plugPollInterval, printerPoweredOff } from '../lib/plu
 import { otherJobReleased } from '../lib/powerOffAfter';
 import { startPrinterLive, type LiveState } from '../lib/printerLive';
 import { printerPollInterval, PRINTER_POLL_MS, statusFromPrinter, type PollPolicy } from '../lib/printer';
+import type { ExtendedCommand } from '../lib/extendedControl';
 import type { PrinterCommand } from '../lib/printerControls';
 import { isSlotsAwaitedError, replaceSlot, slotsPollInterval } from '../lib/slots';
 import { toast } from '../lib/toast';
@@ -501,7 +509,7 @@ export function useBridgePrinterActions(settings: BridgeSettings | null, revisio
 // --- Printer controls: pause, resume, stop, speed, light (`app-printer-controls`) -------------------------------
 
 const CONTROL_KEY = ['bridge', 'control'] as const;
-const controlKey = (command: PrinterCommand) => [...CONTROL_KEY, command] as const;
+const controlKey = (command: PrinterCommand | ExtendedCommand) => [...CONTROL_KEY, command] as const;
 
 /**
  * The commands of the printer view. The bridge answers once a report of the printer shows the change; the mutation
@@ -574,6 +582,62 @@ export function useBridgePrinterControls(settings: BridgeSettings | null, revisi
     busy: commands + ignoring + detecting > 0,
     bridgeAnswers: !snapshotFailed,
   };
+}
+
+// --- The extended control: temperatures, part cooling fan, loading and unloading a slot (AP-42) -----------------
+
+/**
+ * The commands of the extended control (admin token). They share the printer controls' key, so the bridge gets one
+ * command at a time and every control of the view waits while one is on its way (`useBridgePrinterControls().busy`).
+ * Printer and slots are fetched again afterwards; a load or unload has only begun when the bridge answers, the
+ * snapshot shows the change running and its end. The caller shows the bridge's message on a refusal.
+ */
+export function useBridgeExtendedControls(settings: BridgeSettings | null, revision: number) {
+  const queryClient = useQueryClient();
+  const onSettled = () =>
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: bridgeKeys.printer(revision) }),
+      queryClient.invalidateQueries({ queryKey: bridgeKeys.slots(revision) }),
+    ]);
+  const requireSettings = () => {
+    if (!settings) throw new Error('bridge not configured');
+    return settings;
+  };
+  const meta = { errorToast: false };
+
+  const temperature = useMutation({
+    mutationKey: controlKey('temperature'),
+    meta,
+    mutationFn: ({ heater, target }: { heater: Heater; target: number }) =>
+      bridgeApi.setTemperature(requireSettings(), heater, target),
+    onSettled,
+  });
+  const fan = useMutation({
+    mutationKey: controlKey('fan'),
+    meta,
+    mutationFn: (percent: number) => bridgeApi.setFan(requireSettings(), percent),
+    onSettled,
+  });
+  const airduct = useMutation({
+    mutationKey: controlKey('airduct'),
+    meta,
+    mutationFn: (mode: AirductMode) => bridgeApi.setAirduct(requireSettings(), mode),
+    onSettled,
+  });
+  const load = useMutation({
+    mutationKey: controlKey('load'),
+    meta,
+    mutationFn: (slot: SlotAddress) => bridgeApi.loadFilament(requireSettings(), slot),
+    onSettled,
+  });
+  const unload = useMutation({
+    mutationKey: controlKey('unload'),
+    meta,
+    mutationFn: () => bridgeApi.unloadFilament(requireSettings()),
+    onSettled,
+  });
+
+  return { temperature, fan, airduct, load, unload };
 }
 
 // --- The spools in the AMS slots (AP-33) -------------------------------------------------------------------------

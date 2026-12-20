@@ -16,7 +16,6 @@ import type {
   BridgeSlot,
   BridgeSlotFreshness,
   PrinterSnapshot,
-  Temperature,
 } from '../../../shared/bridge';
 import { describeBridgeError, type SlotAddress } from '../../api/bridge';
 import { useBridgeActiveJob, useBridgePrinterActions } from '../../api/bridgeQueries';
@@ -38,7 +37,6 @@ import {
   PLATE_LIGHT,
   remainingText,
   STATE_LIGHT,
-  temperatureText,
   unitName,
   type Tone,
 } from '../../lib/printer';
@@ -53,6 +51,7 @@ import { MachineLight } from './MachineLight';
 import { PlugCard, PrinterOffPanel } from './PlugCard';
 import { PrinterCamera } from './PrinterCamera';
 import { PrinterControls } from './PrinterControls';
+import { PrinterTemperatures } from './PrinterTemperatures';
 import { JobPowerOffAfterSwitch, PowerOffAfterNote, PowerOffAfterToggle } from './PowerOffAfterSwitch';
 import { SlotSheet } from './SlotSheet';
 
@@ -86,26 +85,6 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
     <div className="flex min-w-0 flex-col gap-1">
       <dt className="lbl">{label}</dt>
       <dd className="figure m-0 text-base font-medium sm:whitespace-nowrap lg:text-lg">{children}</dd>
-    </div>
-  );
-}
-
-function TemperatureTile({ label, temp }: { label: string; temp: Temperature | null }) {
-  const t = useT();
-  const lang = useLanguage();
-  const text = temperatureText(temp, t, lang);
-  return (
-    <div className="flex min-w-0 flex-col gap-1 rounded-field bg-sunk px-3 py-2.5 inset-ring inset-ring-line lg:px-3.5 lg:py-3">
-      <span className="lbl">{label}</span>
-      <span className="figure text-lg leading-tight font-semibold lg:text-xl">
-        {text.known ? text.main : <Unknown className="font-sans text-sm" />}{' '}
-        {/* On the phone the target goes below the value: three tiles share 360 px. */}
-        {text.sub && (
-          <span className="muted block text-xs font-normal whitespace-nowrap sm:inline sm:text-[13px]">
-            {text.sub}
-          </span>
-        )}
-      </span>
     </div>
   );
 }
@@ -228,11 +207,18 @@ function JobCard({
   revision,
   poweredOff,
   plugConfigured,
-}: { snapshot: PrinterSnapshot; poweredOff: boolean; plugConfigured: boolean } & BridgeAccess) {
+  slots,
+}: {
+  snapshot: PrinterSnapshot;
+  poweredOff: boolean;
+  plugConfigured: boolean;
+  /** The spools in the slots, for the temperature presets. */
+  slots?: readonly BridgeSlot[];
+} & BridgeAccess) {
   const t = useT();
   const lang = useLanguage();
   if (poweredOff) return <PoweredOffJobCard snapshot={snapshot} />;
-  const { job, state, temperatures } = snapshot;
+  const { job, state } = snapshot;
   const warning = describePrintWarning(snapshot, t);
   const working = isWorking(state);
   const progress = job?.progress_percent ?? null;
@@ -346,11 +332,7 @@ function JobCard({
         </div>
 
         <div className="flex min-w-0 flex-col gap-5 lg:gap-4">
-          <div className="grid grid-cols-3 gap-2 lg:gap-3">
-            <TemperatureTile label={t.printer.nozzle} temp={temperatures.nozzle} />
-            <TemperatureTile label={t.printer.bed} temp={temperatures.bed} />
-            <TemperatureTile label={t.printer.chamber} temp={temperatures.chamber} />
-          </div>
+          <PrinterTemperatures snapshot={snapshot} settings={settings} revision={revision} slots={slots} />
 
           <div className="flex flex-col gap-3 border-t border-line pt-4">
             <PrinterControls snapshot={snapshot} settings={settings} revision={revision} />
@@ -520,6 +502,7 @@ export function PrinterView({
           revision={revision}
           poweredOff={poweredOff}
           plugConfigured={plugConfigured}
+          slots={slotControl?.slots}
         />
       </div>
       {units.length === 0 ? (

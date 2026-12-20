@@ -1072,6 +1072,87 @@ const printerControls = {
   },
 };
 
+/** Temperatures, part cooling fan, loading and unloading a slot in the printer view (AP-42, extended control). */
+const extendedControl = {
+  heater: { nozzle: 'Nozzle', bed: 'Bed' },
+  fan: 'Fan',
+  fanTitle: 'Part cooling fan',
+  fanOff: 'Off',
+  airduct: 'Air duct',
+  airductMode: { cooling: 'Cooling', heating: 'Heating' },
+  /** The tile's button name: what a tap opens. */
+  openHeater: (heater: string) => `Set ${heater} temperature`,
+  openFan: 'Set part cooling fan',
+  target: (value: string) => `target ${value} °C`,
+  off: 'off',
+  offAt: (time: string) => `off at ${time}`,
+  now: (value: string) => `now ${value} °C`,
+  autoOff: 'Switches itself off after 30 min.',
+  presets: 'Presets',
+  decrease: 'Lower by 5 °C',
+  increase: 'Raise by 5 °C',
+  targetLabel: 'Target temperature',
+  heatTo: (value: string) => `Heat to ${value} °C`,
+  switchOff: 'Switch off',
+  confirmHeatTitle: (heater: string) => `Heat the ${heater.toLowerCase()}?`,
+  confirmHeatText: (heater: string, value: string, time: string) =>
+    `${heater} to ${value} °C. It switches itself off at ${time} (30 min) unless a print starts.`,
+  confirmHeat: 'Heat',
+  states: {
+    ready: 'ready',
+    locked: 'locked',
+    offline: 'offline',
+    changing: 'changing',
+    waiting: 'waiting',
+    plate: 'plate not cleared',
+  },
+  reasons: {
+    bridge: 'The bridge does not answer.',
+    offline: 'The printer is not reachable right now.',
+    printing: 'The print sets the temperatures. Only the fan can be set.',
+    printingFeed: 'No slot is loaded or unloaded during a print.',
+    changing: 'A filament change is running.',
+    busy: 'Another command waits for the printer.',
+    plate: 'Heating only once the plate is cleared. Switching off always works.',
+  },
+  toPlate: 'To plate clearance',
+  feed: {
+    title: 'Filament',
+    load: (slot: string) => `Load ${slot}`,
+    unload: (slot: string) => `Unload ${slot}`,
+    loadNote: (temp: string) => `Heats the nozzle to ${temp} °C · about 2–3 min`,
+    unloadNote: (temp: string) => `Heats the nozzle to ${temp} °C · about 1 min`,
+    blocks: {
+      unloadFirst: 'Unload first: other filament is loaded.',
+      externalLoaded: 'The external spool is loaded: pull it out by hand at the printer first.',
+      empty: 'The slot is empty.',
+      notReady: 'The AMS is still reading this slot.',
+      amsReading: 'The AMS is reading a spool. Wait until it is done.',
+      noTemperatures: 'The slot reports no nozzle temperatures.',
+    },
+    confirmLoadTitle: (slot: string) => `Load ${slot}?`,
+    confirmLoadText: (name: string, temp: string) =>
+      `Heats the nozzle to ${temp} °C, feeds ${name} into it and purges the rest. About 2–3 min.`,
+    confirmUnloadTitle: (slot: string) => `Unload ${slot}?`,
+    confirmUnloadText: (name: string, temp: string) =>
+      `Heats the nozzle to ${temp} °C and pulls ${name} back into the AMS. About 1 min.`,
+    filamentOf: (slot: string) => `the filament of ${slot}`,
+  },
+  toasts: {
+    heating: (heater: string, value: string) => `${heater} heats to ${value} °C.`,
+    heatingUntil: (heater: string, value: string, time: string) =>
+      `${heater} heats to ${value} °C, off at ${time}.`,
+    otherTarget: (heater: 'nozzle' | 'bed', value: string) =>
+      `The printer set the ${heater === 'nozzle' ? 'nozzle' : 'bed'} to ${value} °C.`,
+    off: (heater: string) => `${heater} off.`,
+    fan: (percent: string) => `Fan at ${percent} %.`,
+    fanOff: 'Fan off.',
+    airduct: (mode: string) => `Air duct: ${mode}.`,
+    load: (slot: string) => `Loading ${slot} has begun.`,
+    unload: (slot: string) => `Unloading ${slot} has begun.`,
+  },
+};
+
 const maintenance = {
   title: 'Storage & backups',
   files: 'Files',
@@ -2306,6 +2387,7 @@ export const en = {
   slots,
   plug,
   printerControls,
+  extendedControl,
   maintenance,
   users,
   queue,

@@ -1041,6 +1041,85 @@ const printerControls = {
   },
 } satisfies UiMessages['printerControls'];
 
+const extendedControl = {
+  heater: { nozzle: 'Düse', bed: 'Bett' },
+  fan: 'Lüfter',
+  fanTitle: 'Bauteillüfter',
+  fanOff: 'Aus',
+  airduct: 'Luftkanal',
+  airductMode: { cooling: 'Kühlen', heating: 'Heizen' },
+  openHeater: (heater: string) => `Temperatur ${heater} einstellen`,
+  openFan: 'Bauteillüfter einstellen',
+  target: (value: string) => `Ziel ${value} °C`,
+  off: 'aus',
+  offAt: (time: string) => `aus um ${time}`,
+  now: (value: string) => `jetzt ${value} °C`,
+  autoOff: 'Schaltet sich nach 30 min von selbst aus.',
+  presets: 'Vorgaben',
+  decrease: 'Um 5 °C senken',
+  increase: 'Um 5 °C erhöhen',
+  targetLabel: 'Zieltemperatur',
+  heatTo: (value: string) => `Auf ${value} °C heizen`,
+  switchOff: 'Ausschalten',
+  confirmHeatTitle: (heater: string) => `${heater} heizen?`,
+  confirmHeatText: (heater: string, value: string, time: string) =>
+    `${heater} auf ${value} °C. Schaltet sich um ${time} von selbst aus (30 min), außer ein Druck beginnt.`,
+  confirmHeat: 'Heizen',
+  states: {
+    ready: 'bereit',
+    locked: 'gesperrt',
+    offline: 'offline',
+    changing: 'wechselt',
+    waiting: 'wartet',
+    plate: 'platte nicht frei',
+  },
+  reasons: {
+    bridge: 'Die Bridge antwortet nicht.',
+    offline: 'Der Drucker ist gerade nicht erreichbar.',
+    printing: 'Der Druck gibt die Temperaturen vor. Nur der Lüfter lässt sich stellen.',
+    printingFeed: 'Während eines Drucks wird kein Fach geladen oder entladen.',
+    changing: 'Ein Filamentwechsel läuft.',
+    busy: 'Ein anderer Befehl wartet auf den Drucker.',
+    plate: 'Heizen erst nach der Plattenfreigabe. Ausschalten geht immer.',
+  },
+  toPlate: 'Zur Plattenfreigabe',
+  feed: {
+    title: 'Filament',
+    load: (slot: string) => `${slot} laden`,
+    unload: (slot: string) => `${slot} entladen`,
+    loadNote: (temp: string) => `Heizt die Düse auf ${temp} °C · etwa 2–3 min`,
+    unloadNote: (temp: string) => `Heizt die Düse auf ${temp} °C · etwa 1 min`,
+    blocks: {
+      unloadFirst: 'Erst entladen: Anderes Filament ist geladen.',
+      externalLoaded: 'Die externe Spule ist geladen: Zieh sie zuerst am Drucker von Hand heraus.',
+      empty: 'Das Fach ist leer.',
+      notReady: 'Das AMS liest dieses Fach noch.',
+      amsReading: 'Das AMS liest gerade eine Spule. Warte, bis es fertig ist.',
+      noTemperatures: 'Das Fach meldet keine Düsentemperaturen.',
+    },
+    confirmLoadTitle: (slot: string) => `${slot} laden?`,
+    confirmLoadText: (name: string, temp: string) =>
+      `Heizt die Düse auf ${temp} °C, fördert ${name} hinein und spült den Rest aus. Etwa 2–3 min.`,
+    confirmUnloadTitle: (slot: string) => `${slot} entladen?`,
+    confirmUnloadText: (name: string, temp: string) =>
+      `Heizt die Düse auf ${temp} °C und zieht ${name} zurück ins AMS. Etwa 1 min.`,
+    filamentOf: (slot: string) => `das Filament aus ${slot}`,
+  },
+  toasts: {
+    heating: (heater: string, value: string) => `${heater} heizt auf ${value} °C.`,
+    heatingUntil: (heater: string, value: string, time: string) =>
+      `${heater} heizt auf ${value} °C, aus um ${time}.`,
+    otherTarget: (heater: 'nozzle' | 'bed', value: string) =>
+      `Der Drucker hat ${heater === 'nozzle' ? 'die Düse' : 'das Bett'} auf ${value} °C gesetzt.`,
+    off: (heater: string) => `${heater} aus.`,
+    fan: (percent: string) => `Lüfter auf ${percent} %.`,
+    fanOff: 'Lüfter aus.',
+    airduct: (mode: string) => `Luftkanal: ${mode}.`,
+    load: (slot: string) => `${slot} wird geladen.`,
+    unload: (slot: string) => `${slot} wird entladen.`,
+  },
+} satisfies UiMessages['extendedControl'];
+
 const maintenance = {
   title: 'Speicher & Backups',
   files: 'Dateien',
@@ -2255,6 +2334,7 @@ export const de = {
   slots,
   plug,
   printerControls,
+  extendedControl,
   maintenance,
   users,
   queue,

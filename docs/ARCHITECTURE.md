@@ -652,7 +652,30 @@ they need it. Read the section of the area you change; keep it current in the sa
   another print; otherwise, and for a print of no queue job, the printer's own name (`printName`); the queue is
   fetched only while the sheet is open; a stop also ends a job of the queue as `CANCELLED` on the bridge, so the queue tab's cancel of the active
   job stays as it is. Resume after a plate warning lets the printer check the plate again; “Ignore issue” stays in the
-  warning notice. **Smart plug (AP-44):** the printer's plug is a Voltcraft SEM6000 that an MQTT bridge on the server
+  warning notice. **Extended control (AP-42, `extended-control-ui`, admin only):** the temperature tiles of the job card
+  (`components/printer/PrinterTemperatures.tsx`) are buttons: nozzle and bed open a temperature sheet (a stepper in
+  steps of 5 °C up to 300 / 110 °C, one preset per material of the spools in the AMS – the nozzle the middle of the
+  slot's reported range, the bed from a table per material –, “Switch off” and “Heat to X °C”); a fourth tile, only
+  when the snapshot carries `fans`, opens the part cooling fan (0–100 % in six steps, sent at once, no question). The
+  slot sheet gets a filament section (`SlotFeedSection.tsx`): “Load A2” into an empty extruder, “Unload A1” for the
+  loaded slot, each after a confirmation that names the temperature and the time. Heating always asks first and names
+  the time the bridge switches the heater off (30 min, the bridge's heat hold); the tile shows that time from the
+  snapshot's `heat_off_at` (an older bridge sends none, and the tile shows no time; none either while a print runs, which
+  took the heaters). The rules live in
+  `client/lib/extendedControl.ts` (DOM-free, `extendedControlState`): the printer in sight and the bridge answering
+  as for the controls; heating only outside a print, outside a filament change (the snapshot's `filament_changing`, `ams_status` high
+  byte 1: the P2S names no stage for a change outside a print; the stage only on an older bridge without the field) and with the plate `clear` (a notice
+  then links to the plate clearance in the queue tab); switching off outside a print; the fan in any state, also during a
+  print; loading and unloading outside a print and a filament change, a slot to load only when ready (state 11)
+  with a reported temperature range and the extruder empty, the loaded slot to unload only with a reported range
+  (the bridge refuses it otherwise), and neither while the AMS reads a tag in any slot (a tray's `reading`: the
+  slot itself “not ready”, another one “the AMS is reading a spool”; the bridge's `requireAmsStill`). A control that does not apply is disabled with a bracket state
+  and the reason, never hidden. `POST /api/printer/{temperature,fan,load,unload}` (`useBridgeExtendedControls`,
+  same `['bridge', 'control', …]` key, so one command runs at a time across all controls); refusals the snapshot
+  cannot foresee (a starting job, the AMS reading) arrive as the bridge's own message in a toast. The air duct switch
+  (`/api/printer/airduct`) is built but off behind `AIRDUCT_CONTROL` until its mode names are confirmed at the
+  printer; raw G-code stays out of the app; the touch panel gets none of these controls.
+  **Smart plug (AP-44):** the printer's plug is a Voltcraft SEM6000 that an MQTT bridge on the server
   owns (Home Assistant uses it too, and the plug takes one Bluetooth connection at a time); the bruno bridge reads it
   and switches it over MQTT, the app only talks to the bridge: `GET /api/plug` and `POST /api/plug/switch`
   (`{ state: "on" | "off" }`, time limit 15 s: the bridge waits up to 5 s for the plug to follow and answers 200,
@@ -1261,8 +1284,8 @@ test/unit/inventory/    Unit tests of src/shared/inventory/, fixtures.ts (starte
 test/unit/client/inventory/  DOM-free logic of the inventory; setup.ts loads the German catalog, because its
                         test data is German
 test/component/         Component tests of the printer view (happy-dom, @testing-library/react; own tsconfig with the
-                        DOM): printer controls, plug card, camera view, upload sheet, AMS card. harness.tsx: providers,
-                        fixtures; the bridge's calls are replaced (`vi.spyOn(bridgeApi, …)`), found by role and text
+                        DOM): printer controls, extended control, plug card, camera view, upload sheet, AMS card.
+                        harness.tsx: providers, fixtures; the bridge's calls are replaced (`vi.spyOn(bridgeApi, …)`), found by role and text
 test/api/               API tests; setup.ts resets the database to the seed before every test. inventory/:
                         the inventory API (helpers.ts signs in as the seed admin), access, import, schema,
                         spools. bridge/: the intake for the bridge (helpers.ts calls as the bridge does):

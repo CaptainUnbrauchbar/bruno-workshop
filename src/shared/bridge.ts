@@ -41,6 +41,9 @@ import {
   PRINTER_SOURCES,
   PRINTER_STATES,
   SPEED_LEVELS,
+  AIRDUCT_MODES,
+  HEATERS,
+  type AirductMode,
   type SpeedLevel,
 } from './printer';
 
@@ -256,6 +259,11 @@ export const PrinterSnapshotSchema = z.object({
   detected_plate_type: z.string().nullable().optional(),
   /** The speed level the printer reports (`spd_lvl`); `null` while unknown. */
   speed_level: z.enum(SPEED_LEVELS).nullable().optional(),
+  /** When the bridge switches each heater it set back off (its 30-minute hold); `null` while it holds none. Absent
+   * on bridges before it (no auto-off time is shown then). */
+  heat_off_at: z.object({ nozzle: isoTime.nullable(), bed: isoTime.nullable() }).optional(),
+  /** The AMS loads, unloads or purges filament (`ams_status` high byte 1); absent on an older bridge. */
+  filament_changing: z.boolean().optional(),
   /** The chamber light is on; `null` while unknown. */
   chamber_light: z.boolean().nullable().optional(),
   /** What the printer is doing within a print, finer than `state`; kept while paused. `null` while unknown. */
@@ -526,6 +534,62 @@ export const LightControlResultSchema = z.object({
   confirmed_at: isoTime,
 });
 export type LightControlResult = z.infer<typeof LightControlResultSchema>;
+
+// --- The extended control (AP-42, admin token only) ---------------------------------------------------------------
+
+/** `POST /api/printer/temperature`: a heater's target in whole °C, 0 switches it off. */
+export const SetTemperatureRequestSchema = z.object({
+  heater: z.enum(HEATERS),
+  target: z.number().int().min(0),
+});
+export type SetTemperatureRequest = z.infer<typeof SetTemperatureRequestSchema>;
+export const TemperatureControlResultSchema = z.object({
+  heater: z.enum(HEATERS),
+  target: z.number().int(),
+  /** The target the printer reported; another one than asked for when the printer set its own. */
+  reported_target: z.number().int(),
+  confirmed_at: isoTime,
+  /** When the bridge switches the heater back off; `null` for 0. */
+  off_at: isoTime.nullable(),
+});
+export type TemperatureControlResult = z.infer<typeof TemperatureControlResultSchema>;
+
+/** `POST /api/printer/fan`: the part cooling fan in steps of 10 %. */
+export const SetFanRequestSchema = z.object({
+  fan: z.literal('part'),
+  percent: z.number().int().min(0).max(100),
+});
+export type SetFanRequest = z.infer<typeof SetFanRequestSchema>;
+export const FanControlResultSchema = z.object({
+  fan: z.literal('part'),
+  percent: z.number().int(),
+  reported_percent: z.number().int(),
+  confirmed_at: isoTime,
+});
+export type FanControlResult = z.infer<typeof FanControlResultSchema>;
+
+/** `POST /api/printer/airduct` (not offered yet: the mode names are unconfirmed on the P2S). */
+export const SetAirductRequestSchema = z.object({ mode: z.enum(AIRDUCT_MODES) });
+export type SetAirductRequest = z.infer<typeof SetAirductRequestSchema>;
+export const AirductControlResultSchema = z.object({
+  mode: openEnum<AirductMode>(),
+  mode_id: z.number().int(),
+  confirmed_at: isoTime,
+});
+export type AirductControlResult = z.infer<typeof AirductControlResultSchema>;
+
+/** `POST /api/printer/load` with an AMS slot; `POST /api/printer/unload` without a body. */
+export const LoadFilamentRequestSchema = z.object({ ams_id: z.number().int(), tray_id: z.number().int() });
+export type LoadFilamentRequest = z.infer<typeof LoadFilamentRequestSchema>;
+/** 202: the change has begun, not finished (1–3 minutes); the slot's `in_use` shows the end. */
+export const FilamentChangeResultSchema = z.object({
+  status: z.literal('started'),
+  action: z.enum(['load', 'unload']),
+  ams_id: z.number().int(),
+  tray_id: z.number().int(),
+  started_at: isoTime,
+});
+export type FilamentChangeResult = z.infer<typeof FilamentChangeResultSchema>;
 
 /** `POST /api/plate/detect`: the camera scan of the plate. Never changes `plate.state`. */
 export const DetectPlateResultSchema = z.object({
