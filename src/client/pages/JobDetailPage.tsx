@@ -7,6 +7,7 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { CLOSED_STATUSES, canDeleteJob, canEditJob, filePurgeDate } from '../../shared/jobs';
 import type { Job } from '../../shared/schemas';
 import { ApiError } from '../api/client';
+import { useBridgeHealth, useBridgeSettings } from '../api/bridgeQueries';
 import { useAllJobs, useCurrentUser, useDeleteJob, useJob, useMyJobs } from '../api/queries';
 import { useRequestProgress } from '../api/requestQueries';
 import { ActivityThread } from '../components/ActivityThread';
@@ -14,7 +15,7 @@ import { AdminJobPanel } from '../components/AdminJobPanel';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { EmptyState } from '../components/EmptyState';
 import { Swatch } from '../components/FilamentSelector';
-import { FileList } from '../components/FileList';
+import { FileList, printableStl } from '../components/FileList';
 import { MachineRecords } from '../components/MachineRecords';
 import { RequestProgressCard } from '../components/RequestProgressCard';
 import { ApiLabel, DueLabel, PrinterLabel, StatusLight, TicketStub } from '../components/JobBadges';
@@ -132,6 +133,9 @@ export function JobDetailPage() {
   const remove = useDeleteJob();
   const online = useOnline();
   const [confirmDelete, setConfirmDelete] = useState(false);
+  // "Print now" on the only STL of a 3D request (AP-61): for an admin whose bridge on this device can slice.
+  const bridge = useBridgeSettings();
+  const bridgeHealth = useBridgeHealth(bridge.settings, bridge.revision);
   // Back to the list the detail was opened from (the admin filters stay in the URL).
   const listUrl = location.pathname.startsWith('/admin') ? `/admin${location.search}` : '/';
   const queues = all?.queues ?? mine?.queues;
@@ -182,6 +186,8 @@ export function JobDetailPage() {
   const deleteLabel = withdraw ? t.detail.withdraw : t.common.delete;
   const archived = CLOSED_STATUSES.includes(job.status);
   const purgeDate = filePurgeDate(job);
+  const stl =
+    isAdmin && job.printer === '3d' && bridgeHealth.data?.slicing === true ? printableStl(job.files) : null;
 
   return (
     <article className="pb-8">
@@ -269,7 +275,11 @@ export function JobDetailPage() {
 
         <Section title={t.detail.files(job.files.length)}>
           {job.files.length > 0 ? (
-            <FileList files={job.files} color={job.color_hex} />
+            <FileList
+              files={job.files}
+              color={job.color_hex}
+              printNow={stl ? { fileId: stl.id, to: `/admin/job/${job.id}/slice/${stl.id}` } : null}
+            />
           ) : (
             <p className="muted card p-4 text-sm">{t.detail.noFiles}</p>
           )}

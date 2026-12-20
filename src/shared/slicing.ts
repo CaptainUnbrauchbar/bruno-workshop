@@ -53,3 +53,66 @@ export const BLP_FEATURES = [
   'ironing',
 ] as const;
 export type BlpFeature = (typeof BLP_FEATURES)[number];
+
+// --- Slicings ------------------------------------------------------------------------------------------------------
+
+/** Where a process profile comes from: the server's own presets, or the owner's mirrored from the desktop. */
+export const SLICING_PROFILE_SOURCES = ['server', 'desktop'] as const;
+export type SlicingProfileSource = (typeof SLICING_PROFILE_SOURCES)[number];
+
+/** The speed a profile prints at, as OrcaSlicer's presets for the P2S name their two lines. */
+export const SLICING_PROFILE_SPEEDS = ['standard', 'high_quality'] as const;
+export type SlicingProfileSpeed = (typeof SLICING_PROFILE_SPEEDS)[number];
+
+/** The word OrcaSlicer's presets give a layer height (`0.16mm Fine`, `0.24mm Draft`). */
+export const SLICING_PROFILE_QUALITIES = [
+  'extra_fine',
+  'fine',
+  'optimal',
+  'standard',
+  'draft',
+  'extra_draft',
+] as const;
+export type SlicingProfileQuality = (typeof SLICING_PROFILE_QUALITIES)[number];
+
+/** `fetching` → `slicing` → `importing` → `done`; from the first two also `cancelled`; from any of the three `failed`. */
+export const SLICING_STATUSES = ['fetching', 'slicing', 'importing', 'done', 'failed', 'cancelled'] as const;
+export type SlicingStatus = (typeof SLICING_STATUSES)[number];
+export const ACTIVE_SLICING_STATUSES: readonly SlicingStatus[] = ['fetching', 'slicing', 'importing'];
+
+/** Why a slicing failed; the bridge may add codes (its `message` says it in the reader's language). */
+export const SLICING_ERROR_CODES = [
+  'app_unreachable',
+  'model_not_found',
+  'model_not_stl',
+  'model_too_large',
+  'model_invalid',
+  'profile_missing',
+  'job_refused',
+  'preset_invalid',
+  'settings_refused',
+  'filament_plate_mismatch',
+  'does_not_fit',
+  'too_complex',
+  'timeout',
+  'slicer_busy',
+  'slicer_unavailable',
+  'slicing_failed',
+  'result_invalid',
+  'interrupted',
+  'internal',
+] as const;
+export type SlicingErrorCode = (typeof SLICING_ERROR_CODES)[number];
+
+/** What a finished slicing has to say without having failed; the bridge may add codes. */
+export const SLICING_WARNING_CODES = [
+  'filament_preset_fallback',
+  'slicer_warning',
+  'no_preview',
+  'replaced_job_kept',
+] as const;
+export type SlicingWarningCode = (typeof SLICING_WARNING_CODES)[number];
+
+/** Why the job a slicing was to replace stays: the `detail` of the warning `replaced_job_kept`. */
+export const SLICING_REPLACED_KEPT_REASONS = ['released', 'started', 'ended', 'other_request'] as const;
+export type SlicingReplacedKeptReason = (typeof SLICING_REPLACED_KEPT_REASONS)[number];

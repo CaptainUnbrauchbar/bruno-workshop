@@ -1,12 +1,12 @@
-// Routes (React Router in library mode with createBrowserRouter). The job form, “More”, the printer view and the
-// user management come as chunks of their own (the service worker still keeps them available offline).
+// Routes (React Router in library mode with createBrowserRouter). The job form, “More”, the printer view, the
+// slicing view and the user management come as chunks of their own (the service worker still keeps them available offline).
 //
 // Pages for admins (the queue of all requests, the users, the inventory section) need no wrapper here: the
 // shell asks lib/access.ts for every address and shows a notice instead of the page to everybody else.
 
 import { LoaderCircle, MapPinOff } from 'lucide-react';
 import { Suspense, lazy, type ReactNode } from 'react';
-import { createBrowserRouter, Link, type RouteObject } from 'react-router';
+import { createBrowserRouter, Link, useParams, type RouteObject } from 'react-router';
 import { useT } from './i18n';
 import { appName } from './lib/appConfig';
 import { INVENTORY_PATHS, TRANSFER_PATH } from './lib/inventory/routes';
@@ -34,6 +34,13 @@ import { MyJobsPage } from './pages/MyJobsPage';
 const JobFormPage = lazy(() => import('./pages/JobFormPage').then((m) => ({ default: m.JobFormPage })));
 const MorePage = lazy(() => import('./pages/MorePage').then((m) => ({ default: m.MorePage })));
 const PrinterPage = lazy(() => import('./pages/PrinterPage').then((m) => ({ default: m.PrinterPage })));
+const SlicingPage = lazy(() => import('./pages/SlicingPage').then((m) => ({ default: m.SlicingPage })));
+
+/** A new request or file is a new slicing view: none of the set-up, the model or the slicing carries over. */
+function KeyedSlicingPage() {
+  const { id, fileId } = useParams();
+  return <SlicingPage key={`${id}/${fileId}`} />;
+}
 const UsersPage = lazy(() => import('./pages/UsersPage').then((m) => ({ default: m.UsersPage })));
 
 function Lazy({ children }: { children: ReactNode }) {
@@ -129,6 +136,15 @@ export const router = createBrowserRouter([
         path: '/admin',
         element: <AdminQueuePage />,
         children: [{ path: 'job/:id', element: <JobDetailPage /> }],
+      },
+      {
+        // The slicing view (AP-61): full screen over the shell, its own chunk with three.js.
+        path: '/admin/job/:id/slice/:fileId',
+        element: (
+          <Lazy>
+            <KeyedSlicingPage />
+          </Lazy>
+        ),
       },
       {
         path: '/admin/printer',

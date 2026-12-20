@@ -150,6 +150,19 @@ function subscribeLive(listener: () => void) {
   };
 }
 
+// Messages of the live connection that the printer view does not read itself (`slicing`): a view subscribes while it
+// is open and checks them itself, so that their code stays in its own chunk.
+type LiveMessageListener = (type: string, message: Record<string, unknown>) => void;
+const liveMessageListeners = new Set<LiveMessageListener>();
+
+/** Hears every other message of the live connection while it is open (`useBridgePrinterLive` opens it). */
+export function subscribeLiveMessages(listener: LiveMessageListener): () => void {
+  liveMessageListeners.add(listener);
+  return () => {
+    liveMessageListeners.delete(listener);
+  };
+}
+
 /** The state of the live connection: `live` while it delivers, everything else means polling. */
 export function usePrinterLiveState(): LiveState {
   return useSyncExternalStore(
@@ -176,6 +189,7 @@ export function useBridgePrinterLive(settings: BridgeSettings | null, revision: 
       onSnapshot: (snapshot) => queryClient.setQueryData(bridgeKeys.printer(revision), snapshot),
       onSlots: (list) => queryClient.setQueryData<BridgeSlotList>(bridgeKeys.slots(revision), list),
       onPlug: (plug) => queryClient.setQueryData<BridgePlugStatus>(bridgeKeys.plug(revision), plug),
+      onOther: (type, message) => liveMessageListeners.forEach((listener) => listener(type, message)),
       onState: (state) => {
         setLiveState(state);
         // The socket was the data path: ask once now instead of waiting for the next poll. After a refused token

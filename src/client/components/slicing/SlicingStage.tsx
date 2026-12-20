@@ -1,0 +1,296 @@
+// The model in the set-up step of the slicing view (AP-61), loaded only through React.lazy with three.js: the STL on
+// the plate as the bridge will place it – turned as chosen, set down on the bed and centred – filling the view behind
+// the page's header and sheet. A ring shows the axis the turn tools turn about; in face mode a tap picks a flat face
+// (lib/slicingFaces.ts), which is drawn in the accent's colour.
+
+import { useEffect, useRef, useState } from 'react';
+import {
+  BufferGeometry,
+  Color,
+  DirectionalLight,
+  Float32BufferAttribute,
+  Group,
+  HemisphereLight,
+  LineBasicMaterial,
+  LineLoop,
+  Mesh,
+  MeshStandardMaterial,
+  Raycaster,
+  Vector2,
+  Vector3,
+} from 'three';
+import { useT } from '../../i18n';
+import {
+  addBed,
+  BED_SIZE_MM,
+  createView3d,
+  isDarkTheme,
+  type View3d,
+  type ViewInsets,
+} from '../../lib/bed3d';
+import type { Axis, Quat } from '../../lib/slicing';
+import type { FaceIndex } from '../../lib/slicingFaces';
+
+export interface SlicingStageProps {
+  /** The model's triangles, 9 numbers each, in mm (its own frame, Z up). */
+  positions: Float32Array;
+  /** The spool's colour (#RRGGBB); otherwise the app's amber. */
+  color: string | null;
+  turn: Quat;
+  /** The axis of the turn tools (a ring about it); `null`: none. */
+  axis: Axis | null;
+  faceMode: boolean;
+  faces: FaceIndex | null;
+  selectedFace: number | null;
+  onPickTriangle: (triangle: number) => void;
+  /** The model is being sliced: drawn darker. */
+  dim: boolean;
+  insets: ViewInsets;
+}
+
+const DEFAULT_COLOR = '#f59e0b';
+const FACE_COLOR = '#3FA58F';
+const RING_COLOR = '#26A69A';
+/** A tap moves less than this, in pixels; more is a turn of the camera. */
+const TAP_SLOP = 6;
+
+interface Scene3d {
+  view: View3d;
+  model: Group;
+  material: MeshStandardMaterial;
+  mesh: Mesh;
+  ring: LineLoop;
+  ringMaterial: LineBasicMaterial;
+  face: Mesh;
+  faceMaterial: MeshStandardMaterial;
+  /** The radius of the model's bounding sphere (the same however it is turned). */
+  radius: number;
+  dispose: () => void;
+}
+
+export default function SlicingStage(props: SlicingStageProps) {
+  const t = useT();
+  const containerRef = useRef<HTMLDivElement>(null);
+  const sceneRef = useRef<Scene3d | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const propsRef = useRef(props);
+  propsRef.current = props;
+  const [ready, setReady] = useState(0);
+
+  // The scene, once per model.
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+    let view: View3d;
+    try {
+      view = createView3d(container, propsRef.current.insets);
+    } catch {
+      setError(t.slicing.preview.noWebgl);
+      return;
+    }
+    const dark = isDarkTheme();
+    const removeBed = addBed(view.scene, dark);
+    view.scene.add(new HemisphereLight(0xffffff, dark ? 0x1c1c20 : 0xd6d6d9, 1.5));
+    const light = new DirectionalLight(0xffffff, 1.7);
+    light.position.set(1, 2, 3);
+    view.camera.add(light);
+    view.scene.add(view.camera);
+
+    // Bed (x, y, z) → scene (x, z, −y): the group turns the bed's frame into three's, Y up.
+    const bed = new Group();
+    bed.rotation.x = -Math.PI / 2;
+    view.scene.add(bed);
+    const model = new Group();
+    bed.add(model);
+
+    const geometry = new BufferGeometry();
+    geometry.setAttribute('position', new Float32BufferAttribute(propsRef.current.positions, 3));
+    // Not indexed: the normals come out flat per triangle, whatever the file says.
+    geometry.computeVertexNormals();
+    geometry.computeBoundingSphere();
+    const material = new MeshStandardMaterial({ roughness: 0.6, metalness: 0.05 });
+    const mesh = new Mesh(geometry, material);
+    model.add(mesh);
+
+    const faceMaterial = new MeshStandardMaterial({
+      color: new Color(FACE_COLOR),
+      roughness: 0.7,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+    });
+    const face = new Mesh(new BufferGeometry(), faceMaterial);
+    face.visible = false;
+    model.add(face);
+
+    const radius = Math.max(geometry.boundingSphere?.radius ?? 20, 2);
+    const ringMaterial = new LineBasicMaterial({ color: new Color(RING_COLOR) });
+    const circle: number[] = [];
+    for (let i = 0; i < 96; i++) {
+      const a = (i / 96) * Math.PI * 2;
+      circle.push(Math.cos(a), Math.sin(a), 0);
+    }
+    const ringGeometry = new BufferGeometry();
+    ringGeometry.setAttribute('position', new Float32BufferAttribute(circle, 3));
+    const ring = new LineLoop(ringGeometry, ringMaterial);
+    ring.visible = false;
+    bed.add(ring);
+
+    view.frame(new Vector3(BED_SIZE_MM / 2, radius, -BED_SIZE_MM / 2), radius);
+
+    // A tap (not a drag) in face mode picks the triangle under the finger.
+    const raycaster = new Raycaster();
+    let down: { x: number; y: number } | null = null;
+    const canvas = view.renderer.domElement;
+    const onDown = (event: PointerEvent) => {
+      down = { x: event.clientX, y: event.clientY };
+    };
+    const onUp = (event: PointerEvent) => {
+      const start = down;
+      down = null;
+      if (!start || !propsRef.current.faceMode) return;
+      if (Math.hypot(event.clientX - start.x, event.clientY - start.y) > TAP_SLOP) return;
+      const rect = canvas.getBoundingClientRect();
+      const pointer = new Vector2(
+        ((event.clientX - rect.left) / rect.width) * 2 - 1,
+        -((event.clientY - rect.top) / rect.height) * 2 + 1,
+      );
+      raycaster.setFromCamera(pointer, view.camera);
+      const hit = raycaster.intersectObject(mesh, false)[0];
+      if (hit && hit.faceIndex !== undefined && hit.faceIndex !== null) {
+        propsRef.current.onPickTriangle(hit.faceIndex);
+      }
+    };
+    canvas.addEventListener('pointerdown', onDown);
+    canvas.addEventListener('pointerup', onUp);
+
+    sceneRef.current = {
+      view,
+      model,
+      material,
+      mesh,
+      ring,
+      ringMaterial,
+      face,
+      faceMaterial,
+      radius,
+      dispose: () => {
+        canvas.removeEventListener('pointerdown', onDown);
+        canvas.removeEventListener('pointerup', onUp);
+        geometry.dispose();
+        material.dispose();
+        face.geometry.dispose();
+        faceMaterial.dispose();
+        ringGeometry.dispose();
+        ringMaterial.dispose();
+        removeBed();
+        view.dispose();
+      },
+    };
+    setReady((n) => n + 1);
+    return () => {
+      sceneRef.current?.dispose();
+      sceneRef.current = null;
+    };
+    // Only a new model builds a new scene; the texts only matter for an error.
+  }, [props.positions]);
+
+  // The turn: set down on the bed and centred, as the bridge does.
+  useEffect(() => {
+    const scene = sceneRef.current;
+    if (!scene) return;
+    const { model, ring, radius, view } = scene;
+    model.quaternion.set(props.turn[0], props.turn[1], props.turn[2], props.turn[3]);
+    model.position.set(0, 0, 0);
+    model.updateMatrix();
+    const positions = props.positions;
+    const v = new Vector3();
+    let minX = Infinity;
+    let minY = Infinity;
+    let minZ = Infinity;
+    let maxX = -Infinity;
+    let maxY = -Infinity;
+    let maxZ = -Infinity;
+    for (let i = 0; i < positions.length; i += 3) {
+      v.set(positions[i]!, positions[i + 1]!, positions[i + 2]!).applyQuaternion(model.quaternion);
+      if (v.x < minX) minX = v.x;
+      if (v.x > maxX) maxX = v.x;
+      if (v.y < minY) minY = v.y;
+      if (v.y > maxY) maxY = v.y;
+      if (v.z < minZ) minZ = v.z;
+      if (v.z > maxZ) maxZ = v.z;
+    }
+    if (!Number.isFinite(minX)) return;
+    const half = BED_SIZE_MM / 2;
+    model.position.set(half - (minX + maxX) / 2, half - (minY + maxY) / 2, -minZ);
+    const height = maxZ - minZ;
+    ring.position.set(half, half, height / 2);
+    ring.scale.setScalar(radius * 1.08);
+    view.invalidate();
+  }, [props.turn, props.positions, ready]);
+
+  // The ring about the axis of the turn tools.
+  useEffect(() => {
+    const scene = sceneRef.current;
+    if (!scene) return;
+    const { ring, view } = scene;
+    ring.visible = props.axis !== null && !props.faceMode && !props.dim;
+    // The circle lies in the XY plane: turned so that its normal is the axis.
+    ring.rotation.set(props.axis === 'y' ? Math.PI / 2 : 0, props.axis === 'x' ? Math.PI / 2 : 0, 0);
+    view.invalidate();
+  }, [props.axis, props.faceMode, props.dim, ready]);
+
+  // The colour, darker while the model is sliced.
+  useEffect(() => {
+    const scene = sceneRef.current;
+    if (!scene) return;
+    const color = new Color(props.color ?? DEFAULT_COLOR);
+    if (props.dim) color.multiplyScalar(0.5);
+    scene.material.color = color;
+    scene.view.invalidate();
+  }, [props.color, props.dim, ready]);
+
+  // The picked face.
+  useEffect(() => {
+    const scene = sceneRef.current;
+    if (!scene) return;
+    const { face, view } = scene;
+    const picked = props.selectedFace !== null ? props.faces?.faces[props.selectedFace] : undefined;
+    face.geometry.dispose();
+    if (!props.faceMode || !picked) {
+      face.geometry = new BufferGeometry();
+      face.visible = false;
+    } else {
+      const out = new Float32Array(picked.triangles.length * 9);
+      picked.triangles.forEach((tri, i) => {
+        out.set(props.positions.subarray(tri * 9, tri * 9 + 9), i * 9);
+      });
+      const geometry = new BufferGeometry();
+      geometry.setAttribute('position', new Float32BufferAttribute(out, 3));
+      geometry.computeVertexNormals();
+      face.geometry = geometry;
+      face.visible = true;
+    }
+    view.invalidate();
+  }, [props.selectedFace, props.faces, props.faceMode, props.positions, ready]);
+
+  useEffect(() => {
+    sceneRef.current?.view.setInsets(props.insets);
+  }, [props.insets]);
+
+  return (
+    <div className="absolute inset-0">
+      <div
+        ref={containerRef}
+        className={props.faceMode ? 'absolute inset-0 cursor-crosshair' : 'absolute inset-0'}
+        role="img"
+        aria-label={t.slicing.stage.label}
+      />
+      {error && (
+        <p className="muted absolute inset-x-6 text-center text-sm" style={{ top: props.insets.top + 40 }}>
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}

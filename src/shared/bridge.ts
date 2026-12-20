@@ -63,6 +63,8 @@ export const BridgeHealthSchema = z.object({
   status: z.literal('ok'),
   version: z.string(),
   mock_hardware: z.boolean(),
+  /** This bridge can slice (AP-60); absent on older bridges. */
+  slicing: z.boolean().optional(),
 });
 export type BridgeHealth = z.infer<typeof BridgeHealthSchema>;
 

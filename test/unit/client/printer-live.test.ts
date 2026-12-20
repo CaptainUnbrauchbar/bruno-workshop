@@ -184,6 +184,27 @@ describe('startPrinterLive', () => {
     t.live.stop();
   });
 
+  it('hands every other type to onOther, but not heartbeats, snapshots or data without a type', async () => {
+    const other: [string, Record<string, unknown>][] = [];
+    const live = startPrinterLive({
+      url: URL_BASE,
+      fetchTicket: async () => 'ticket',
+      onSnapshot: () => {},
+      onOther: (type, message) => other.push([type, message]),
+      onState: () => {},
+      WebSocket: FakeSocket,
+    });
+    await settle();
+    const socket = FakeSocket.all[FakeSocket.all.length - 1]!;
+    socket.send({ type: 'slicing', slicing: { id: 'a' } });
+    socket.send({ type: 'heartbeat' });
+    socket.send(snapshotMessage());
+    socket.send({ no: 'type' });
+    socket.send({ type: 7 });
+    expect(other).toEqual([['slicing', { type: 'slicing', slicing: { id: 'a' } }]]);
+    live.stop();
+  });
+
   it('keeps the connection with heartbeats and reconnects after 60 s of silence', async () => {
     const t = setup();
     await settle();
