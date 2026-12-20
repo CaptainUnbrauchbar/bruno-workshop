@@ -12,6 +12,7 @@ import {
 import { startPrinterLive, type LiveSocket } from '../../../src/client/lib/printerLive';
 import {
   assignProgress,
+  holderShowsFilament,
   isAlreadyLinked,
   kProfileOutcome,
   linkChoices,
@@ -251,6 +252,20 @@ describe('slot calls', () => {
 });
 
 describe('what a slot may do', () => {
+  it('offers to clear the external holder whenever it reports a material, with or without a spool', () => {
+    expect(holderShowsFilament(EXTERNAL)).toBe(true);
+    expect(holderShowsFilament({ ...EXTERNAL, assignment: ASSIGNED.assignment })).toBe(true);
+    expect(holderShowsFilament({ ...EXTERNAL, reported: { ...EXTERNAL.reported!, tray_type: null } })).toBe(
+      false,
+    );
+    expect(holderShowsFilament({ ...EXTERNAL, reported: { ...EXTERNAL.reported!, tray_type: ' ' } })).toBe(
+      false,
+    );
+    expect(holderShowsFilament({ ...EXTERNAL, reported: null })).toBe(false);
+    // An AMS slot reports its spool by itself: never "Clear holder".
+    expect(holderShowsFilament(slot())).toBe(false);
+  });
+
   it('blocks like the bridge: not reported, feeding, empty, reading', () => {
     expect(slotAssignBlock(slot())).toBeNull();
     expect(slotAssignBlock(slot({ reported: null }))).toBe('not_reported');

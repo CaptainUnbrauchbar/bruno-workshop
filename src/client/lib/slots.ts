@@ -29,6 +29,16 @@ export const slotKey = (slot: SlotAddress): string => `${slot.ams_id}/${slot.tra
 export const isExternalSlot = (slot: SlotAddress): boolean =>
   slot.ams_id === EXTERNAL_SLOT.ams_id && slot.tray_id === EXTERNAL_SLOT.tray_id;
 
+/**
+ * The external holder reports a material. It has no sensor, so the printer keeps the material until it is reset:
+ * the slot sheet offers "Clear holder" (the same `DELETE` as removing its spool), with or without an assignment.
+ */
+export function holderShowsFilament(slot: BridgeSlot): boolean {
+  if (!slot.external && !isExternalSlot(slot)) return false;
+  const material = slot.reported?.tray_type;
+  return typeof material === 'string' && material.trim() !== '';
+}
+
 export function findSlot(
   slots: readonly BridgeSlot[] | undefined,
   address: SlotAddress,

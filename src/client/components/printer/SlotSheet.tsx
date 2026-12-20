@@ -37,6 +37,7 @@ import {
   slotAssignBlock,
   slotLabel,
   slotMode,
+  holderShowsFilament,
   slotSpoolView,
   snapshotTray,
   spoolChoices,
@@ -294,6 +295,8 @@ export function SlotSheet({
     );
   };
 
+  // No assignment, but the external holder reports a filament: "Clear holder" resets only the printer's setting.
+  const holderOnly = slot !== undefined && !slot.assignment && holderShowsFilament(slot);
   const remove = () => {
     if (!slot) return;
     setRemoveError(null);
@@ -303,7 +306,9 @@ export function SlotSheet({
         onSuccess: (result) => {
           // A printer that still shows the external holder's filament is said by the mutation itself.
           const reset = result.printer_reset?.status;
-          if (reset !== 'not_confirmed' && reset !== 'not_sent') toast.success(s.removed(label));
+          if (reset !== 'not_confirmed' && reset !== 'not_sent') {
+            toast.success(holderOnly ? s.cleared : s.removed(label));
+          }
           setView('overview');
         },
         onError: (error) => setRemoveError(error),
@@ -368,10 +373,16 @@ export function SlotSheet({
     );
     footer = (
       <>
-        {assignment && (
+        {assignment ? (
           <button type="button" className="btn btn-danger-line flex-1" onClick={() => setView('remove')}>
-            {s.actions.remove}
+            {holderShowsFilament(slot) ? s.actions.clearHolder : s.actions.remove}
           </button>
+        ) : (
+          holderOnly && (
+            <button type="button" className="btn btn-secondary flex-1" onClick={() => setView('remove')}>
+              {s.actions.clearHolder}
+            </button>
+          )
         )}
         <button
           type="button"
@@ -582,9 +593,9 @@ export function SlotSheet({
     const name = slot.spool?.name ?? s.missingSpool(String(slot.assignment?.spool_id ?? ''));
     body = (
       <div className="flex flex-col gap-3">
-        <p className="font-medium">{s.removeTitle(label)}</p>
+        <p className="font-medium">{holderOnly ? s.clearTitle : s.removeTitle(label)}</p>
         <p className="text-sm text-ink-2">
-          {slot.external ? s.removeTextExternal(name) : s.removeText(name, label)}
+          {holderOnly ? s.clearText : slot.external ? s.removeTextExternal(name) : s.removeText(name, label)}
         </p>
       </div>
     );
@@ -595,11 +606,15 @@ export function SlotSheet({
         </button>
         <button
           type="button"
-          className="btn btn-danger flex-1"
+          className={cn('btn flex-1', holderOnly ? 'btn-primary' : 'btn-danger')}
           disabled={actions.release.isPending}
           onClick={remove}
         >
-          {actions.release.isPending ? t.common.pleaseWait : s.actions.remove}
+          {actions.release.isPending
+            ? t.common.pleaseWait
+            : holderOnly
+              ? s.actions.confirmClear
+              : s.actions.remove}
         </button>
       </>
     );
