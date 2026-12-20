@@ -897,6 +897,13 @@ const slots = {
   removeText: (spool: string, slot: string) =>
     `The bridge forgets that ${spool} is in ${slot}. Nothing is sent to the printer.`,
   removed: (slot: string) => `Spool removed from ${slot}.`,
+  /** The external holder has no sensor: removing its spool also resets it at the printer. */
+  removeTextExternal: (spool: string) =>
+    `The bridge forgets ${spool} on the external holder and resets the holder at the printer to empty: no material, no colour.`,
+  removedNotCleared:
+    'Spool removed from the external holder, but the printer still shows its filament. Reset it at the printer.',
+  removedNotSent:
+    'Spool removed from the external holder. The printer could not be reached, so it still shows its filament.',
   unavailable: (error: string) => `Spools of the slots: ${error}`,
   /** The slot values are the last ones known, not the printer's now (`fresh` false), by `stale_reason`. */
   stale: {

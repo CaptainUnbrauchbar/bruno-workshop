@@ -23,6 +23,7 @@ import type {
   BridgeRunoutForecast,
   BridgeSlot,
   BridgeSlotAssignResult,
+  BridgeSlotReleaseResult,
   BridgeSlotList,
   BridgeSpool,
   BridgeSpoolList,
@@ -592,6 +593,16 @@ const isBridgeSlotAssignResultShape = shape({
 
 export function isBridgeSlotAssignResult(value: unknown): value is BridgeSlotAssignResult {
   return isBridgeSlotAssignResultShape(value);
+}
+
+const isBridgeSlotReleaseResultShape = (value: unknown) =>
+  isBridgeSlotShape(value) &&
+  optional(nullable(shape({ status: isOpenEnum, at: nullable(isTime) })))(
+    (value as Record<string, unknown>).printer_reset,
+  );
+
+export function isBridgeSlotReleaseResult(value: unknown): value is BridgeSlotReleaseResult {
+  return isBridgeSlotReleaseResultShape(value);
 }
 
 /**
@@ -1239,12 +1250,16 @@ export const bridgeApi = {
       body: { spool_id: spoolId },
       guard: isBridgeSlotAssignResult,
     }),
-  /** Forgets the spool of a slot (`DELETE /api/slots/{ams_id}/{tray_id}`); nothing goes to the printer. */
+  /**
+   * Forgets the spool of a slot (`DELETE /api/slots/{ams_id}/{tray_id}`). Nothing goes to the printer for an AMS slot;
+   * the external holder is also reset to empty at the printer, which takes up to about 10 s (`printer_reset`).
+   */
   releaseSlot: (settings: BridgeSettings, slot: SlotAddress, options: ReadOptions = {}) =>
-    bridgeRequest<BridgeSlot>(settings, slotPath(slot), {
+    bridgeRequest<BridgeSlotReleaseResult>(settings, slotPath(slot), {
+      timeoutMs: SLOT_ASSIGN_TIMEOUT_MS,
       ...options,
       method: 'DELETE',
-      guard: isBridgeSlot,
+      guard: isBridgeSlotReleaseResult,
     }),
   /**
    * Asks the bridge to read the app's spools into its copy now (`POST /api/app-access/refresh`; tokens admin and

@@ -880,6 +880,12 @@ const slots = {
   removeText: (spool: string, slot: string) =>
     `Die Bridge vergisst, dass ${spool} in ${slot} steckt. An den Drucker geht nichts.`,
   removed: (slot: string) => `Spule aus ${slot} entfernt.`,
+  removeTextExternal: (spool: string) =>
+    `Die Bridge vergisst ${spool} am externen Halter und setzt den Halter am Drucker auf leer zurück: kein Material, keine Farbe.`,
+  removedNotCleared:
+    'Spule vom externen Halter entfernt, aber der Drucker zeigt noch ihr Filament. Setz es am Drucker zurück.',
+  removedNotSent:
+    'Spule vom externen Halter entfernt. Der Drucker war nicht erreichbar und zeigt daher noch ihr Filament.',
   unavailable: (error: string) => `Spulen der Slots: ${error}`,
   stale: {
     awaiting: 'Warte auf den Stand des AMS vom Drucker',

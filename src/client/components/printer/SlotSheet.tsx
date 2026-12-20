@@ -1,7 +1,8 @@
 // The sheet of one slot (AP-33, admins): what the printer reports, the assigned spool with a link to the inventory,
 // the hints (not read yet, unknown Bambu spool), and the actions – assign a spool from the bridge's copy (the bridge
 // writes the slot, the printer confirms it, the bridge selects the K profile), link a spool to an unknown original
-// Bambu spool (the bridge then assigns it by itself), remove the assignment. Whether a slot may take a spool is
+// Bambu spool (the bridge then assigns it by itself), remove the assignment (the external holder, which has no
+// sensor, is reset to empty at the printer too). Whether a slot may take a spool is
 // checked here first (lib/slots.ts, the bridge's own rules); the bridge decides, and its refusal shows as it words it.
 
 import { LoaderCircle, Search } from 'lucide-react';
@@ -299,8 +300,12 @@ export function SlotSheet({
     actions.release.mutate(
       { ams_id: slot.ams_id, tray_id: slot.tray_id },
       {
-        onSuccess: () => {
-          toast.success(s.removed(label));
+        onSuccess: (result) => {
+          // The external holder is reset at the printer too; a printer that still shows its filament is said.
+          const reset = result.printer_reset?.status;
+          if (reset === 'not_confirmed') toast.error(s.removedNotCleared);
+          else if (reset === 'not_sent') toast.error(s.removedNotSent);
+          else toast.success(s.removed(label));
           setView('overview');
         },
         onError: (error) => setRemoveError(error),
@@ -580,7 +585,9 @@ export function SlotSheet({
     body = (
       <div className="flex flex-col gap-3">
         <p className="font-medium">{s.removeTitle(label)}</p>
-        <p className="text-sm text-ink-2">{s.removeText(name, label)}</p>
+        <p className="text-sm text-ink-2">
+          {slot.external ? s.removeTextExternal(name) : s.removeText(name, label)}
+        </p>
       </div>
     );
     footer = (
