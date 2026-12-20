@@ -255,12 +255,15 @@ describe('what a slot may do', () => {
   it('offers to clear the external holder whenever it reports a material, with or without a spool', () => {
     expect(holderShowsFilament(EXTERNAL)).toBe(true);
     expect(holderShowsFilament({ ...EXTERNAL, assignment: ASSIGNED.assignment })).toBe(true);
-    expect(holderShowsFilament({ ...EXTERNAL, reported: { ...EXTERNAL.reported!, tray_type: null } })).toBe(
-      false,
-    );
-    expect(holderShowsFilament({ ...EXTERNAL, reported: { ...EXTERNAL.reported!, tray_type: ' ' } })).toBe(
-      false,
-    );
+    const reported = (tray_type: string | null, tray_info_idx: string | null) => ({
+      ...EXTERNAL,
+      reported: { ...EXTERNAL.reported!, tray_type, tray_info_idx },
+    });
+    expect(holderShowsFilament(reported(null, null))).toBe(false);
+    expect(holderShowsFilament(reported(' ', ''))).toBe(false);
+    // A filament ID alone counts, as the bridge's own rule for an empty holder.
+    expect(holderShowsFilament(reported(null, 'GFL99'))).toBe(true);
+    expect(holderShowsFilament(reported('PLA', null))).toBe(true);
     expect(holderShowsFilament({ ...EXTERNAL, reported: null })).toBe(false);
     // An AMS slot reports its spool by itself: never "Clear holder".
     expect(holderShowsFilament(slot())).toBe(false);
