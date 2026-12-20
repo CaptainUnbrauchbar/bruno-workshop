@@ -147,7 +147,8 @@ export function isBridgeRunoutForecast(value: unknown): value is BridgeRunoutFor
     isGrams(v.remaining_grams) &&
     isGrams(v.needed_grams) &&
     isGrams(v.ahead_grams) &&
-    typeof v.estimated === 'boolean'
+    typeof v.estimated === 'boolean' &&
+    (v.tight === undefined || v.tight === true)
   );
 }
 

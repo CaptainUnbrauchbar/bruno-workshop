@@ -759,11 +759,15 @@ const bridgeQueue = {
   /** The run-out prompt of a release (to-do `release-runout-prompt`), worded as on the touch panel. */
   runout: {
     title: 'A spool will likely run out',
+    /** When every spool named holds, with the bridge's reserve of 20 g or less to spare. */
+    titleTight: 'A spool will likely get tight',
     /** One spool: `queue` when jobs before this one take from the same slot too. */
     line: (slot: string, filament: string, left: string, needed: string, queue: boolean) =>
       queue
         ? `${slot} · ${filament}: about ${left} left, the queue needs about ${needed}`
         : `${slot} · ${filament}: about ${left} left, the job needs about ${needed}`,
+    /** Added to the line of a spool that is only tight. */
+    tight: 'tight, 20 g or less to spare',
     estimated: 'AMS estimate',
     note: 'The job can still start: the spool can be swapped during the print.',
     confirmRelease: 'Release anyway',
