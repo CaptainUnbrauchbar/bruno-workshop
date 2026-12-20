@@ -1,6 +1,13 @@
 // The start watchdog's repair (startWatchdog.ts, REPAIR_HOOK) for a page that started but could not load a lazy
 // chunk: a route's page (the job form, the printer view, the inventory) that a broken cache serves as HTML lands on
-// the route's error page, and reloading would only load the same broken cache again. DOM-free: the window comes in.
+// the route's error page, and reloading would only load the same broken cache again.
+//
+// A failed dynamic import says the same for a broken cache and for a dropped request on a weak signal ("Failed to
+// fetch dynamically imported module: <url>"), and a repair throws the caches away – the only copy of the app on a
+// bad connection. So the error page repairs by itself only when the chunk's URL proves the cache broken
+// (`cacheIsBroken`): the cache holds something that is not JavaScript under the chunk's name, or the server now
+// sends JavaScript for it (the server is fine, what the page got was not). A network error proves nothing: no
+// repair. Safari names no URL: no repair by itself, only by the button. DOM-free: window, caches and fetch come in.
 
 import { REPAIR_HOOK } from '../startWatchdog';
 
@@ -11,6 +18,47 @@ const CHUNK_LOAD_ERROR =
 /** Whether an error of a route is a lazy chunk that did not load. */
 export function isChunkLoadError(error: unknown): boolean {
   return error instanceof Error && (error.name === 'ChunkLoadError' || CHUNK_LOAD_ERROR.test(error.message));
+}
+
+/** The chunk's address in the error (Chrome and Firefox name it, Safari does not), if it is one of `origin`. */
+export function chunkUrlOf(error: unknown, origin: string): string | null {
+  if (!(error instanceof Error)) return null;
+  const url = /https?:\/\/[^\s'"]+/.exec(error.message)?.[0];
+  return url !== undefined && url.startsWith(`${origin}/`) ? url : null;
+}
+
+/** The parts of a response this needs. */
+interface Answer {
+  ok: boolean;
+  headers: { get(name: string): string | null };
+}
+
+export interface ChunkProbe {
+  caches?: { match(url: string): Promise<Answer | undefined> };
+  fetch(url: string, init: { cache: 'no-store' }): Promise<Answer>;
+}
+
+const isJavaScript = (answer: Answer): boolean =>
+  /javascript|ecmascript/i.test(answer.headers.get('content-type') ?? '');
+
+/**
+ * Whether the chunk at `url` failed because of a broken cache: the cache holds a response under its name that is
+ * not JavaScript, or the server sends JavaScript for it now. A network error, or anything else, is no proof.
+ */
+export async function cacheIsBroken(url: string, probe: ChunkProbe): Promise<boolean> {
+  try {
+    const cached = await probe.caches?.match(url);
+    if (cached && !isJavaScript(cached)) return true;
+  } catch {
+    // Cache Storage unavailable: ask the server.
+  }
+  try {
+    const answer = await probe.fetch(url, { cache: 'no-store' });
+    return answer.ok && isJavaScript(answer);
+  } catch {
+    // No connection (or a dropped request): no proof of a broken cache, and the caches may be all there is.
+    return false;
+  }
 }
 
 /**

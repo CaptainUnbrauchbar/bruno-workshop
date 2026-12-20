@@ -1114,8 +1114,15 @@ they need it. Read the section of the area you change; keep it current in the sa
   unregisters the service worker, deletes every cache of the origin and reloads. A page that started can still
   fail at a lazy chunk (a route's page served as HTML): the routes' error page (`components/RouteErrorPage.tsx`,
   `lib/startRepair.ts`) calls `window.__repairApp()`, which the watchdog leaves on `window` – the same repair
-  under the same guard, so a page that starts and fails at its chunk again repairs at most once in 10 minutes;
-  within the guard its button reloads as before. A push subscription goes with the worker: if it had one, the
+  under the same guard, so a page that starts and fails at its chunk again repairs at most once in 10 minutes.
+  A dropped request on a weak signal fails with the same message, and a repair would throw away the caches, the
+  only copy of the app on a bad connection; so the page repairs by itself only on proof of a broken cache, from
+  the chunk's URL in the message: Cache Storage holds something that is not JavaScript under it, or
+  `fetch(url, { cache: 'no-store' })` now gets JavaScript (the server is fine). A network error is no proof: only
+  the page with its button, which reloads the start page. Safari names no URL: the button repairs. A give-up
+  message before a slow start does not block this repair later. The 3D preview has its own error boundary
+  (`ViewerBoundary` in `components/ModelPreview.tsx`): a viewer whose chunk did not load shows a line in the sheet
+  and the next preview tries a fresh import, instead of taking the route down. A push subscription goes with the worker: if it had one, the
   watchdog copies `push-owner` (the id of the person it belongs to, kept by `lib/push.ts`) into `push-restore`, and
   `syncPush` subscribes the device again on the next start of that person with the permission granted before
   (never asking; the note goes only after a successful subscribe, a refusal stays quiet). After such a repair, offline (the caches would be the only copy of the app) or without
@@ -1125,7 +1132,7 @@ they need it. Read the section of the area you change; keep it current in the sa
   its colours are the design tokens written out, because the stylesheet may have failed too; its Reload button
   takes the focus. A start after the message removes it. Tests: `test/unit/startWatchdog.test.ts` (the decision,
   the runtime against a fake window, and the built inline script in a VM), `test/unit/client/startRepair.test.ts`,
-  `test/component/route-error-page.test.tsx` (the repair of a lazy chunk), `test/component/push-restore.test.tsx`
+  `test/component/route-error-page.test.tsx` (the repair of a lazy chunk), `test/component/model-viewer-boundary.test.tsx`, `test/component/push-restore.test.tsx`
   (push after a repair).
 
 ## Folder structure

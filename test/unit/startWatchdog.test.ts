@@ -529,6 +529,19 @@ describe('start watchdog: in a page', () => {
     expect(offline.window[REPAIR_HOOK]?.()).toBe(false);
   });
 
+  it('a give-up before a slow start does not block the repair of a lazy chunk later', async () => {
+    const page = fakeBrowser({ online: false });
+    startWatchdog(page.window, TEXTS);
+    page.scriptFailed();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(page.message()).toBeDefined();
+    page.win.dispatch(STARTED_EVENT);
+    page.navigator.onLine = true;
+    expect(page.window[REPAIR_HOOK]?.()).toBe(true);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(page.reload).toHaveBeenCalledOnce();
+  });
+
   it('errors of other origins and failed images change nothing', async () => {
     const page = fakeBrowser({ controlled: false });
     startWatchdog(page.window, TEXTS);

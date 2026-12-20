@@ -347,6 +347,8 @@ export function startWatchdog(win: WatchdogWindow, texts: Readonly<Record<string
 
   const standDown = () => {
     started = true;
+    // A give-up before a slow start does not block the repair of a lazy chunk later (REPAIR_HOOK, under the guard).
+    acting = false;
     message?.remove();
     message = null;
     // The guard stays until it expires (see above).
