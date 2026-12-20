@@ -38,6 +38,7 @@ import { BottomSheet } from '../components/BottomSheet';
 import { EmptyState } from '../components/EmptyState';
 import { ViewerBoundary } from '../components/ModelPreview';
 import { profileTexts, ProfilePicker } from '../components/slicing/ProfilePicker';
+import { NozzleInfo } from '../components/slicing/NozzleInfo';
 import { PlatePicker } from '../components/slicing/PlatePicker';
 import { SlicingHeader } from '../components/slicing/SlicingHeader';
 import { SlicingCheck, SlicingFailed, SlicingProgress } from '../components/slicing/SlicingSheets';
@@ -222,8 +223,11 @@ export function SlicingPage() {
   const [profileDraft, setProfileDraft] = useState<string | null>(null);
 
   const profileList = profiles.data?.profiles;
+  // The default when none is chosen, and also when the chosen one is not listed: the bridge lists the profiles of the
+  // printer's nozzle, so one of an earlier slicing with another nozzle is gone.
   useEffect(() => {
-    if (profileId === null && profileList && profileList.length > 0) {
+    if (!profileList || profileList.length === 0) return;
+    if (profileId === null || !profileList.some((p) => p.id === profileId)) {
       setProfileId(defaultProfile(profileList, rememberedProfileId())?.id ?? null);
     }
   }, [profileList, profileId]);
@@ -445,11 +449,11 @@ export function SlicingPage() {
       : slotLabel({ ams_id: slicing.target.unit, tray_id: slicing.target.slot }, t)
     : null;
   const resultProfile = slicing ? profileList?.find((p) => p.id === slicing.profile.id) : undefined;
-  const resultProfileLine = resultProfile
-    ? Object.values(profileTexts(resultProfile, t)).filter(Boolean).join(' · ')
-    : (slicing?.profile.name ?? '');
+  const resultProfileTexts = resultProfile ? profileTexts(resultProfile, t) : null;
 
   const profileView = profile ? profileTexts(profile, t) : null;
+  // The printer's nozzle, for which the bridge lists the profiles; an older bridge does not say.
+  const nozzle = profiles.data?.nozzle ?? null;
   const spoolTitle = spool
     ? [spool.external ? s.spool.external : slotLabel(spool.slot, t), spool.name].filter(Boolean).join(' · ')
     : s.spool.none;
@@ -509,13 +513,17 @@ export function SlicingPage() {
           <span className="block truncate text-[17px] font-semibold">
             {profileView?.title ?? s.profile.none}
           </span>
-          {profileView && <span className="muted block truncate text-xs">{profileView.facts}</span>}
-          {profile && <span className="figure muted block truncate text-[11px]">{profile.name}</span>}
+          {profileView && <span className="muted block truncate text-xs">{profileView.supports}</span>}
+          {/* OrcaSlicer's name only for an own profile: a server preset's title says the same. */}
+          {profileView?.base && (
+            <span className="figure muted block truncate text-[11px]">{profileView.base}</span>
+          )}
         </span>
         <span aria-hidden className="muted text-lg">
           ›
         </span>
       </button>
+      {nozzle && <NozzleInfo nozzle={nozzle} row />}
       {printer.data && (
         <PlatePicker value={plateType} pending={setPlateType.isPending} onChange={changePlate} row />
       )}
@@ -542,6 +550,11 @@ export function SlicingPage() {
             <Busy text={t.common.loading} />
           )}
         </section>
+        {nozzle && (
+          <section className="border-t border-line pt-5">
+            <NozzleInfo nozzle={nozzle} />
+          </section>
+        )}
         {printer.data && (
           <section className="border-t border-line pt-5">
             <PlatePicker value={plateType} pending={setPlateType.isPending} onChange={changePlate} />
@@ -576,7 +589,8 @@ export function SlicingPage() {
             slicing={slicing}
             spool={resultSpool}
             spoolLabel={resultSpoolLabel}
-            profileLine={resultProfileLine}
+            profileTitle={resultProfileTexts?.title ?? slicing.profile.name}
+            profileSupports={resultProfileTexts?.supports ?? null}
             short={short}
             mock={profiles.data?.mock === true}
             jobState={jobState.data}

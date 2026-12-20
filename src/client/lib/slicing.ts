@@ -1,4 +1,4 @@
-// The logic of the slicing view (AP-61), DOM-free: the profiles by their facets (layer height × speed × tree
+// The logic of the slicing view (AP-61), DOM-free: the profiles by their facets (layer height × variant × tree
 // supports) and the owner's own ones, the spools to slice for, the turn of the model as the bridge takes it, and the
 // state of a slicing. The view is pages/SlicingPage.tsx.
 
@@ -6,100 +6,121 @@ import type { BridgeFilamentTarget, BridgeSlot } from '../../shared/bridge';
 import type { Slicing, SlicingProfile, SlicingRotation } from '../../shared/bridgeSlicing';
 import {
   ACTIVE_SLICING_STATUSES,
-  SLICING_PROFILE_QUALITIES,
-  type SlicingProfileQuality,
+  SLICING_PROFILE_VARIANTS,
+  type SlicingProfileVariant,
   type SlicingStatus,
 } from '../../shared/slicing';
 import { isExternalSlot, swatchColor } from './slots';
 
 // --- Profiles ---------------------------------------------------------------------------------------------------
+//
+// The server mirrors OrcaSlicer's presets for the P2S and the printer's nozzle (`0.20mm High Quality @BBL P2S`,
+// `0.12mm Balanced Quality @BBL P2S`), each with and without tree supports. The sheet offers them by three facets:
+// the layer height, the variant beside it and tree supports; combinations OrcaSlicer does not have are disabled.
 
-export type SpeedFacet = 'high_quality' | 'standard';
-export const SPEED_FACETS: readonly SpeedFacet[] = ['standard', 'high_quality'];
-/** The plain word of a layer height in the name of OrcaSlicer's presets: `0.20mm Standard`, `0.16mm Fine`. */
-export type QualityWord = SlicingProfileQuality;
+/** A variant: `high_quality`, `balanced_quality`, `standard`, or another a newer bridge names. */
+export type Variant = string;
 
 export interface ProfileFacets {
   layerMm: number | null;
-  speed: SpeedFacet | null;
+  variant: Variant | null;
   supports: boolean;
 }
 
-/** The speed of a profile: the bridge's `speed` when it says one; else (an older bridge, or `null`) the name says it
- * (`… - High Quality speed`), or the system preset it inherits (`0.20mm High Quality @BBL P2S`); `null` when none
- * does. */
-export function speedOf(profile: SlicingProfile): SpeedFacet | null {
-  const given = SPEED_FACETS.find((speed) => speed === profile.speed);
-  if (given) return given;
-  if (/-\s*high quality speed/i.test(profile.name)) return 'high_quality';
-  if (/-\s*standard speed/i.test(profile.name)) return 'standard';
-  const inherits = profile.inherits ?? '';
-  if (/high quality @/i.test(inherits)) return 'high_quality';
-  if (/standard @/i.test(inherits)) return 'standard';
-  return null;
+const VARIANT_WORDS: Record<string, SlicingProfileVariant> = {
+  'high quality': 'high_quality',
+  'balanced quality': 'balanced_quality',
+  standard: 'standard',
+};
+const variantOfWords = (words: string | undefined) =>
+  words ? (VARIANT_WORDS[words.trim().toLowerCase()] ?? null) : null;
+
+/**
+ * The variant of a profile: the bridge's `variant`; else (a bridge before the nozzle's profiles) its `speed`, then
+ * the name (`… - High Quality speed`, `0.12mm Balanced Quality @BBL P2S`), then the system preset it inherits;
+ * `null` when none says.
+ */
+export function variantOf(profile: SlicingProfile): Variant | null {
+  if (typeof profile.variant === 'string' && profile.variant !== '') return profile.variant;
+  if (profile.speed === 'high_quality' || profile.speed === 'standard') return profile.speed;
+  const named = /-\s*(high quality|standard|balanced quality)\s+speed/i.exec(profile.name)?.[1];
+  const preset = /\d\s*mm\s+(high quality|balanced quality|standard)\s*@/i;
+  return (
+    variantOfWords(named) ??
+    variantOfWords(preset.exec(profile.name)?.[1]) ??
+    variantOfWords(preset.exec(profile.inherits ?? '')?.[1])
+  );
 }
 
 /** Whether a profile makes tree supports, the third facet: the bridge's `tree_supports`, else `supports`. */
 export const treeSupportsOf = (profile: SlicingProfile): boolean => profile.tree_supports ?? profile.supports;
 
 export function facetsOf(profile: SlicingProfile): ProfileFacets {
-  return { layerMm: profile.layer_height_mm, speed: speedOf(profile), supports: treeSupportsOf(profile) };
-}
-
-const WORDS: Record<string, QualityWord> = {
-  'extra fine': 'extra_fine',
-  fine: 'fine',
-  optimal: 'optimal',
-  standard: 'standard',
-  draft: 'draft',
-  'extra draft': 'extra_draft',
-};
-
-/** The word of a profile's layer height: the bridge's `quality` when it says one, else read from the name. */
-export function qualityOf(profile: SlicingProfile): QualityWord | null {
-  const given = profile.quality;
-  const known = SLICING_PROFILE_QUALITIES.find((word) => word === given);
-  if (known) return known;
-  return qualityWordOf(profile.name);
-}
-
-/** The word after the layer height in a preset's name (`0.16mm Fine - …` → `fine`), or `null`. */
-export function qualityWordOf(name: string): QualityWord | null {
-  const match = /^\s*\d+(?:\.\d+)?\s*mm\s+([a-z ]+?)(?:\s*[-@,(]|$)/i.exec(name);
-  return match ? (WORDS[match[1]!.trim().toLowerCase()] ?? null) : null;
+  return { layerMm: profile.layer_height_mm, variant: variantOf(profile), supports: treeSupportsOf(profile) };
 }
 
 const sameMm = (a: number | null, b: number | null) => a !== null && b !== null && Math.abs(a - b) < 0.001;
 const isServer = (profile: SlicingProfile) => profile.source === 'server';
 
+/** The variants in the sheet's order: OrcaSlicer's three first, then any other a newer bridge names. */
+function byVariantOrder(a: Variant, b: Variant): number {
+  const order = (v: Variant) => {
+    const index = (SLICING_PROFILE_VARIANTS as readonly string[]).indexOf(v);
+    return index < 0 ? SLICING_PROFILE_VARIANTS.length : index;
+  };
+  return order(a) - order(b) || a.localeCompare(b);
+}
+
+/** The server's presets with all three facets: the ones the sheet offers. */
+function facetted(profiles: readonly SlicingProfile[]): { profile: SlicingProfile; facets: ProfileFacets }[] {
+  return profiles
+    .filter(isServer)
+    .map((profile) => ({ profile, facets: facetsOf(profile) }))
+    .filter(({ facets }) => facets.layerMm !== null && facets.variant !== null);
+}
+
 export interface FacetGrid {
-  /** The layer heights the server's presets offer, finest first, with their word. */
-  layers: { mm: number; word: QualityWord | null }[];
-  speeds: SpeedFacet[];
-  /** Some preset of the server generates supports and some does not: the toggle is offered. */
+  /** The layer heights the server's presets offer, finest first. */
+  layers: number[];
+  /** Every variant of any layer height, in the sheet's order. */
+  variants: Variant[];
+  /** Some preset of the server makes tree supports and some does not: the switch is offered. */
   supportsToggle: boolean;
 }
 
-/** The facets of the server's presets: the three rows of the profile sheet. */
+/** The facets of the server's presets (for the printer's nozzle): the three rows of the profile sheet. */
 export function facetGrid(profiles: readonly SlicingProfile[]): FacetGrid {
-  const layers: FacetGrid['layers'] = [];
-  const speeds = new Set<SpeedFacet>();
-  let withSupports = false;
-  let without = false;
-  for (const profile of profiles.filter(isServer)) {
-    const { layerMm, speed, supports } = facetsOf(profile);
-    if (layerMm === null || speed === null) continue;
-    if (!layers.some((l) => sameMm(l.mm, layerMm))) layers.push({ mm: layerMm, word: qualityOf(profile) });
-    speeds.add(speed);
-    if (supports) withSupports = true;
-    else without = true;
+  const layers: number[] = [];
+  const variants = new Set<Variant>();
+  const supports = new Set<boolean>();
+  for (const { facets } of facetted(profiles)) {
+    if (!layers.some((mm) => sameMm(mm, facets.layerMm))) layers.push(facets.layerMm!);
+    variants.add(facets.variant!);
+    supports.add(facets.supports);
   }
-  layers.sort((a, b) => a.mm - b.mm);
-  return {
-    layers,
-    speeds: SPEED_FACETS.filter((speed) => speeds.has(speed)),
-    supportsToggle: withSupports && without,
-  };
+  layers.sort((a, b) => a - b);
+  return { layers, variants: [...variants].sort(byVariantOrder), supportsToggle: supports.size > 1 };
+}
+
+/** The variants the server has at a layer height, in the sheet's order: the others are disabled. */
+export function variantsAt(profiles: readonly SlicingProfile[], layerMm: number | null): Variant[] {
+  const found = new Set<Variant>();
+  for (const { facets } of facetted(profiles))
+    if (sameMm(facets.layerMm, layerMm)) found.add(facets.variant!);
+  return [...found].sort(byVariantOrder);
+}
+
+/** Whether the server has a preset with and one without tree supports at this layer height and variant. */
+export function supportsChoiceAt(
+  profiles: readonly SlicingProfile[],
+  layerMm: number | null,
+  variant: Variant | null,
+) {
+  const found = new Set<boolean>();
+  for (const { facets } of facetted(profiles)) {
+    if (sameMm(facets.layerMm, layerMm) && facets.variant === variant) found.add(facets.supports);
+  }
+  return found.size > 1;
 }
 
 /** The server's preset of these facets; `null` when it has none. */
@@ -108,34 +129,49 @@ export function facetProfile(
   facets: ProfileFacets,
 ): SlicingProfile | null {
   return (
-    profiles.find((profile) => {
-      if (!isServer(profile)) return false;
-      const own = facetsOf(profile);
-      return (
-        sameMm(own.layerMm, facets.layerMm) && own.speed === facets.speed && own.supports === facets.supports
-      );
-    }) ?? null
+    facetted(profiles).find(
+      ({ facets: own }) =>
+        sameMm(own.layerMm, facets.layerMm) &&
+        own.variant === facets.variant &&
+        own.supports === facets.supports,
+    )?.profile ?? null
   );
 }
 
-/** The facets to show for a server preset; for any other the closest server facets (the sheet's starting point). */
+/**
+ * The nearest facets the server has: the layer height as wished (else the nearest), the variant as wished when that
+ * layer height has it – else its only one, or the first in the sheet's order –, and tree supports as wished when that
+ * preset exists either way. A tap on a layer height picks its variant by this.
+ */
+export function settleFacets(profiles: readonly SlicingProfile[], wished: ProfileFacets): ProfileFacets {
+  const { layers } = facetGrid(profiles);
+  if (layers.length === 0) return wished;
+  const target = wished.layerMm ?? layers[Math.floor((layers.length - 1) / 2)]!;
+  const layerMm = layers.reduce((best, mm) => (Math.abs(mm - target) < Math.abs(best - target) ? mm : best));
+  const variants = variantsAt(profiles, layerMm);
+  const variant =
+    wished.variant !== null && variants.includes(wished.variant) ? wished.variant : variants[0]!;
+  const supports = facetProfile(profiles, { layerMm, variant, supports: wished.supports })
+    ? wished.supports
+    : !wished.supports;
+  return { layerMm, variant, supports };
+}
+
+/**
+ * The facets to show for a server preset; for any other the starting point of the sheet: 0.20 mm where the nozzle has
+ * it (else its middle layer height), High Quality where that has it, tree supports.
+ */
 export function facetsFor(
   profiles: readonly SlicingProfile[],
   profile: SlicingProfile | null,
 ): ProfileFacets {
-  const grid = facetGrid(profiles);
-  const fallback: ProfileFacets = {
-    layerMm: grid.layers.find((l) => sameMm(l.mm, 0.2))?.mm ?? grid.layers[0]?.mm ?? null,
-    speed: grid.speeds.includes('high_quality') ? 'high_quality' : (grid.speeds[0] ?? null),
-    supports: true,
-  };
-  if (!profile) return fallback;
-  const own = facetsOf(profile);
-  return {
-    layerMm: grid.layers.some((l) => sameMm(l.mm, own.layerMm)) ? own.layerMm : fallback.layerMm,
-    speed: own.speed !== null && grid.speeds.includes(own.speed) ? own.speed : fallback.speed,
-    supports: own.supports,
-  };
+  if (profile && isServer(profile)) {
+    const own = facetsOf(profile);
+    if (facetProfile(profiles, own)) return own;
+  }
+  const { layers } = facetGrid(profiles);
+  const layerMm = layers.find((mm) => sameMm(mm, 0.2)) ?? layers[Math.floor((layers.length - 1) / 2)] ?? null;
+  return settleFacets(profiles, { layerMm, variant: 'high_quality', supports: true });
 }
 
 /** The owner's own profiles (mirrored from the desktop), in the bridge's order. */

@@ -59,7 +59,8 @@ function check(props: Partial<Parameters<typeof SlicingCheck>[0]> = {}) {
       slicing={DONE}
       spool={SPOOL}
       spoolLabel="A1"
-      profileLine="0.20 mm Standard"
+      profileTitle="0.20 mm High Quality"
+      profileSupports="Tree supports"
       short={null}
       mock={false}
       jobState="on_hold"
@@ -74,6 +75,8 @@ describe('SlicingCheck', () => {
   it('leads to the queue while the result waits on hold, and starts nothing itself', () => {
     check();
     expect(screen.getByText('52 min')).toBeTruthy();
+    expect(screen.getByText('0.20 mm High Quality')).toBeTruthy();
+    expect(screen.getByText('Tree supports · 480 layers')).toBeTruthy();
     const link = screen.getByRole('link', { name: 'Release in the queue' });
     expect(link.getAttribute('href')).toBe('/admin/printer?tab=queue');
     expect(screen.queryByRole('button', { name: /start|print/i })).toBeNull();

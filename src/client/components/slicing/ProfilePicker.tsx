@@ -1,7 +1,8 @@
-// The process profile of a slicing (slicing view): the server's presets by their facets – layer height, speed, tree
-// supports – with OrcaSlicer's name of the result small below, then the owner's own profiles from the desktop, and a
-// search over all profiles once there are more own ones than the list shows. Controlled: the sheet on the phone keeps
-// a draft until "Apply", the desktop's column applies at once.
+// The process profile of a slicing (slicing view): the server's presets – OrcaSlicer's for the P2S and the printer's
+// nozzle – by their facets: layer height, variant (High Quality, Balanced Quality, Standard, as OrcaSlicer names them)
+// and tree supports, combinations the server does not have disabled, with OrcaSlicer's name of the result small below;
+// then the owner's own profiles from the desktop, and a search over all profiles once there are more own ones than the
+// list shows. Controlled: the sheet on the phone keeps a draft until "Apply", the desktop's column applies at once.
 
 import { Search } from 'lucide-react';
 import { useId, useState } from 'react';
@@ -15,24 +16,51 @@ import {
   facetsFor,
   OWN_PROFILES_SHOWN,
   ownProfiles,
-  qualityOf,
   searchProfiles,
-  speedOf,
+  settleFacets,
+  supportsChoiceAt,
+  treeSupportsOf,
+  variantOf,
+  variantsAt,
   type ProfileFacets,
+  type Variant,
 } from '../../lib/slicing';
 
-/** A profile in plain words: "0.20 mm Standard" and "High Quality · tree supports" for a server preset; the owner's
- * own name and "own profile · tree supports" for one of his. */
-export function profileTexts(profile: SlicingProfile, t: Messages): { title: string; facts: string } {
+/** A variant by OrcaSlicer's name ("High Quality"); one a newer bridge names, in words ("ultra_fine" → "Ultra Fine"). */
+export function variantLabel(variant: Variant, t: Messages): string {
+  const known = t.slicing.profile.variants;
+  if (variant in known) return known[variant as keyof typeof known];
+  return variant
+    .split(/[_\s]+/)
+    .filter(Boolean)
+    .map((word) => word[0]!.toUpperCase() + word.slice(1))
+    .join(' ');
+}
+
+export interface ProfileTexts {
+  /** "0.16 mm High Quality" for a server preset, as OrcaSlicer names it; the owner's own name for his. */
+  title: string;
+  /** Its own line: "Tree supports" or "No supports"; for an own profile with its layer height first. */
+  supports: string;
+  /** OrcaSlicer's preset an own profile builds on (its `inherits`), small below; `null` for a server preset. */
+  base: string | null;
+}
+
+/** A profile in the words of the summary (the dock and the check step). */
+export function profileTexts(profile: SlicingProfile, t: Messages): ProfileTexts {
   const p = t.slicing.profile;
-  const supports = profile.supports ? p.withSupports : p.noSupports;
+  const supports = treeSupportsOf(profile) ? p.withSupports : p.noSupports;
   const mm = profile.layer_height_mm !== null ? p.millimetres(formatFixed(profile.layer_height_mm, 2)) : null;
-  if (profile.source !== 'server')
-    return { title: profile.name, facts: [mm ?? p.ownProfile, supports].join(' · ') };
-  const word = qualityOf(profile);
-  const title = [mm, word ? p.words[word] : null].filter(Boolean).join(' ') || profile.name;
-  const speed = speedOf(profile);
-  return { title, facts: [speed ? p.speeds[speed] : null, supports].filter(Boolean).join(' · ') };
+  if (profile.source !== 'server') {
+    return {
+      title: profile.name,
+      supports: [mm ?? p.ownProfile, supports].join(' · '),
+      base: profile.inherits,
+    };
+  }
+  const variant = variantOf(profile);
+  const title = mm && variant ? `${mm} ${variantLabel(variant, t)}` : profile.name;
+  return { title, supports, base: null };
 }
 
 interface ProfilePickerProps {
@@ -51,16 +79,19 @@ export function ProfilePicker({ profiles, value, onChange }: ProfilePickerProps)
   const isServerChoice = current?.source === 'server';
   const result = facetProfile(profiles, facets);
   const own = ownProfiles(profiles);
+  const variantsHere = variantsAt(profiles, facets.layerMm);
+  const supportsChoice = supportsChoiceAt(profiles, facets.layerMm, facets.variant);
   const [showAll, setShowAll] = useState(false);
   const [query, setQuery] = useState('');
 
+  /** The nearest preset the server has: a layer height with one variant takes it, a missing one the first. */
   const pick = (next: ProfileFacets) => {
-    const profile = facetProfile(profiles, next);
+    const profile = facetProfile(profiles, settleFacets(profiles, next));
     if (profile) onChange(profile.id);
   };
 
   const radioRow = (profile: SlicingProfile) => {
-    const { title, facts } = profileTexts(profile, t);
+    const { title, supports } = profileTexts(profile, t);
     const checked = profile.id === value;
     return (
       <li key={profile.id}>
@@ -82,7 +113,7 @@ export function ProfilePicker({ profiles, value, onChange }: ProfilePickerProps)
           </span>
           <span className="min-w-0 flex-1">
             <span className="block truncate font-medium">{title}</span>
-            <span className="muted block truncate text-xs">{facts}</span>
+            <span className="muted block truncate text-xs">{supports}</span>
           </span>
         </button>
       </li>
@@ -100,47 +131,53 @@ export function ProfilePicker({ profiles, value, onChange }: ProfilePickerProps)
             className="grid gap-2"
             style={{ gridTemplateColumns: `repeat(${grid.layers.length}, minmax(0, 1fr))` }}
           >
-            {grid.layers.map((layer) => {
-              const active = isServerChoice && facets.layerMm === layer.mm;
+            {grid.layers.map((mm) => {
+              const active = isServerChoice && facets.layerMm === mm;
               return (
                 <button
-                  key={layer.mm}
+                  key={mm}
                   type="button"
                   aria-pressed={active}
-                  onClick={() => pick({ ...facets, layerMm: layer.mm })}
+                  onClick={() => pick({ ...facets, layerMm: mm })}
                   className={cn(
-                    'flex min-h-14 flex-col items-center justify-center rounded-field border px-2 py-1.5',
+                    'flex min-h-12 items-center justify-center rounded-field border px-2 py-1.5',
                     active
                       ? 'border-[1.5px] border-mark bg-accent-soft text-accent-ink'
                       : 'border-line hover:bg-raised',
                   )}
                 >
-                  <span className="figure text-[15px]">{p.millimetres(formatFixed(layer.mm, 2))}</span>
-                  {layer.word && <span className="text-xs font-medium">{p.words[layer.word]}</span>}
+                  <span className="figure text-[15px]">{p.millimetres(formatFixed(mm, 2))}</span>
                 </button>
               );
             })}
           </div>
         </div>
       )}
-      {grid.speeds.length > 0 && (
+      {grid.variants.length > 0 && (
         <div>
-          <h3 className="label">{p.speed}</h3>
+          <h3 className="label">{p.variant}</h3>
           <div
             className="seg grid p-1"
-            style={{ gridTemplateColumns: `repeat(${grid.speeds.length}, minmax(0, 1fr))` }}
+            style={{ gridTemplateColumns: `repeat(${grid.variants.length}, minmax(0, 1fr))` }}
           >
-            {grid.speeds.map((speed) => {
-              const active = isServerChoice && facets.speed === speed;
+            {grid.variants.map((variant) => {
+              const active = isServerChoice && facets.variant === variant;
+              // OrcaSlicer has this variant at another layer height only.
+              const missing = !variantsHere.includes(variant);
               return (
                 <button
-                  key={speed}
+                  key={variant}
                   type="button"
                   aria-pressed={active}
-                  onClick={() => pick({ ...facets, speed })}
-                  className={cn('seg-item min-h-10 text-sm', active && 'seg-item-active')}
+                  disabled={missing}
+                  onClick={() => pick({ ...facets, variant })}
+                  className={cn(
+                    'seg-item min-h-10 px-1 text-sm leading-tight',
+                    active && 'seg-item-active',
+                    missing && 'cursor-not-allowed opacity-40',
+                  )}
                 >
-                  {p.speeds[speed]}
+                  {variantLabel(variant, t)}
                 </button>
               );
             })}
@@ -152,8 +189,12 @@ export function ProfilePicker({ profiles, value, onChange }: ProfilePickerProps)
           type="button"
           role="switch"
           aria-checked={facets.supports}
+          disabled={!supportsChoice}
           onClick={() => pick({ ...facets, supports: !facets.supports })}
-          className="flex min-h-11 w-full items-center gap-3 text-left"
+          className={cn(
+            'flex min-h-11 w-full items-center gap-3 text-left',
+            !supportsChoice && 'cursor-not-allowed opacity-40',
+          )}
         >
           <span className="min-w-0 flex-1">
             <span className="block font-medium">{p.supports}</span>

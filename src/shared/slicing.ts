@@ -64,6 +64,17 @@ export type SlicingProfileSource = (typeof SLICING_PROFILE_SOURCES)[number];
 export const SLICING_PROFILE_SPEEDS = ['standard', 'high_quality'] as const;
 export type SlicingProfileSpeed = (typeof SLICING_PROFILE_SPEEDS)[number];
 
+/**
+ * The variant of OrcaSlicer's P2S presets beside the layer height (`0.20mm High Quality @BBL P2S`,
+ * `0.12mm Balanced Quality @BBL P2S`), in the order the profile sheet offers them; the bridge may add others.
+ */
+export const SLICING_PROFILE_VARIANTS = ['high_quality', 'balanced_quality', 'standard'] as const;
+export type SlicingProfileVariant = (typeof SLICING_PROFILE_VARIANTS)[number];
+
+/** The kind of the printer's nozzle: a standard or a high-flow one. */
+export const NOZZLE_FLOWS = ['standard', 'high_flow'] as const;
+export type NozzleFlow = (typeof NOZZLE_FLOWS)[number];
+
 /** The word OrcaSlicer's presets give a layer height (`0.16mm Fine`, `0.24mm Draft`). */
 export const SLICING_PROFILE_QUALITIES = [
   'extra_fine',
@@ -98,6 +109,8 @@ export const SLICING_ERROR_CODES = [
   'slicer_busy',
   'slicer_unavailable',
   'slicing_failed',
+  'nozzle_unknown',
+  'profile_wrong_nozzle',
   'result_invalid',
   'interrupted',
   'internal',

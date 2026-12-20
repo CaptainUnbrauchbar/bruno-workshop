@@ -48,7 +48,8 @@ export function isSlicingProfile(value: unknown): value is SlicingProfile {
     (value.quality === undefined || isStringOrNull(value.quality)) &&
     (value.tree_supports === undefined ||
       value.tree_supports === null ||
-      typeof value.tree_supports === 'boolean')
+      typeof value.tree_supports === 'boolean') &&
+    (value.variant === undefined || isStringOrNull(value.variant))
   );
 }
 
@@ -61,7 +62,16 @@ export function isSlicingProfileList(value: unknown): value is SlicingProfileLis
     Number.isInteger(value.max_model_bytes) &&
     Array.isArray(value.formats) &&
     value.formats.every(isString) &&
-    typeof value.mock === 'boolean'
+    typeof value.mock === 'boolean' &&
+    (value.nozzle === undefined || (isNozzle(value.nozzle) && typeof value.nozzle.known === 'boolean'))
+  );
+}
+
+function isNozzle(value: unknown): value is Record<string, unknown> {
+  return (
+    isRecord(value) &&
+    (value.diameter_mm === null || (isNumber(value.diameter_mm) && value.diameter_mm > 0)) &&
+    isStringOrNull(value.flow)
   );
 }
 
@@ -138,6 +148,7 @@ export function isSlicing(value: unknown): value is Slicing {
     (v.filament === null || isFilament(v.filament)) &&
     isRotation(v.rotate) &&
     typeof v.orient === 'boolean' &&
+    (v.nozzle === undefined || isNozzle(v.nozzle)) &&
     (v.replaces_job_id === undefined || v.replaces_job_id === null || isId(v.replaces_job_id)) &&
     isStringOrNull(v.plate_type) &&
     isCountOrNull(v.fetched_bytes) &&
