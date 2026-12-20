@@ -390,6 +390,13 @@ const isPreflightResult = shape({
   filaments: optional(arrayOf(isFilamentMapping)),
 });
 
+const isJobPrintError = shape({
+  code: isInt(1),
+  hex: (value) => typeof value === 'string' && /^[0-9A-F]{8}$/.test(value),
+  message: nullable(isString),
+  hms: arrayOf(shape({ code: isNonEmptyString, message: nullable(isString) })),
+});
+
 const isBridgeJobShape = shape({
   id: isInt(1),
   request_id: nullable(isInt(1)),
@@ -422,6 +429,7 @@ const isBridgeJobShape = shape({
   has_file: optional(isBoolean),
   preflight_fingerprint: optional(isString),
   power_off_after: optional(isBoolean),
+  print_error: optional(nullable(isJobPrintError)),
 });
 
 export function isBridgeJob(value: unknown): value is BridgeJob {

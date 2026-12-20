@@ -1246,6 +1246,16 @@ describe('what the app does not act on', () => {
         },
         'events.1.data.cause',
       ],
+      [
+        {
+          id: uuid(),
+          type: 'print_failed',
+          occurred_at: '2026-12-18T14:03:00Z',
+          expires_at: '2999-01-01T00:00:00Z',
+          data: { reason: 'cat', print_error: null, message: null, name: null },
+        },
+        'events.1.data.reason',
+      ],
     ];
     for (const [event, path] of cases) {
       const res = await send([fine, event]);
@@ -1338,6 +1348,71 @@ describe('what the app does not act on', () => {
     });
 
     expect((await sendEvents(token, [hms]))[0]).toEqual({ id: hms.id, result: 'recorded', duplicate: true });
+  });
+
+  it('a failed print: the notice is recorded, and the failed machine job carries the printer’s error', async () => {
+    const token = await bridgeToken();
+    const job = { id: 41, request_id: PRINTING, filename: 'a.gcode.3mf', plate: 1 };
+    const failed = {
+      id: uuid(),
+      type: 'print_failed',
+      occurred_at: '2026-12-18T14:04:00Z',
+      expires_at: '2999-01-01T00:00:00Z',
+      job,
+      data: {
+        reason: 'error',
+        print_error: 50364436,
+        message: { en: 'The nozzle is clogged.', de: 'Die Düse ist verstopft.' },
+        name: null,
+      },
+    };
+    const results = await sendEvents(token, [
+      jobEvent('job_started', PRINTING),
+      jobEvent('job_failed', PRINTING, { open_jobs: 0, reason: 'print_failed' }),
+      failed,
+    ]);
+    expect(results[2]).toEqual({ id: failed.id, result: 'recorded', duplicate: false });
+    // The notice changes no request: the job event moved it back into the queue.
+    const detail = await request(PRINTING);
+    expect(detail.status).toBe('queued');
+    expect(detail.machine.jobs[0]).toMatchObject({
+      state: 'failed',
+      failure_reason: 'print_failed',
+      print_error: {
+        code: 50364436,
+        message: { en: 'The nozzle is clogged.', de: 'Die Düse ist verstopft.' },
+      },
+    });
+
+    // Another plate's job without a notice has none; a notice with neither code nor text gives none either.
+    await sendEvents(token, [
+      jobEvent('job_started', PRINTING, undefined, 42),
+      jobEvent('job_failed', PRINTING, { open_jobs: 0, reason: 'start_timeout' }, 42),
+      {
+        ...failed,
+        id: uuid(),
+        job: { ...job, id: 43 },
+        data: { reason: 'unknown', print_error: null, message: null, name: null },
+      },
+    ]);
+    const jobs = (await request(PRINTING)).machine.jobs;
+    expect(jobs.find((j) => j.job_id === 42)?.print_error).toBeNull();
+    expect(jobs.find((j) => j.job_id === 41)?.print_error?.code).toBe(50364436);
+  });
+
+  it('a failed print without a job is recorded with what was printed', async () => {
+    const token = await bridgeToken();
+    const failed = {
+      id: uuid(),
+      type: 'print_failed',
+      occurred_at: '2026-12-18T14:04:00Z',
+      expires_at: '2999-01-01T00:00:00Z',
+      job: null,
+      data: { reason: 'filament_runout', print_error: null, message: null, name: 'Benchy' },
+    };
+    expect(await sendEvents(token, [failed])).toEqual([
+      { id: failed.id, result: 'recorded', duplicate: false },
+    ]);
   });
 
   it('a notice past its time is expired: answered as done with, not stored', async () => {

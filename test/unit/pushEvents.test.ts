@@ -58,7 +58,7 @@ const hms = (message: { en: string; de: string } | null): BridgeNotice =>
   }) as BridgeNotice;
 
 describe('the switches', () => {
-  it('a friend has the three of their own requests, an admin all six', () => {
+  it('a friend has the three of their own requests, an admin all of them', () => {
     expect(pushEventsFor('user')).toEqual(['request_printing', 'request_done', 'request_other']);
     expect(pushEventsFor('admin')).toEqual([...PUSH_EVENTS]);
   });
@@ -99,11 +99,14 @@ describe('the switches', () => {
   it('every notice type of the contract has its switch; the end of a print stands in for the status push', () => {
     expect(NOTICE_PUSH_EVENT).toEqual({
       print_finished: 'print_finished',
+      print_failed: 'print_failed',
       print_paused: 'print_paused',
       hms_error: 'hms_error',
     });
+    // A failure is no pair: its notice comes after the job event and must reach an admin who owns the request.
     expect(MACHINE_TWIN).toEqual({ job_completed: 'print_finished' });
     expect(twinJobEvent('print_finished')).toBe('job_completed');
+    expect(twinJobEvent('print_failed')).toBeUndefined();
     expect(twinJobEvent('hms_error')).toBeUndefined();
   });
 });
