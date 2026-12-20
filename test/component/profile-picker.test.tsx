@@ -7,7 +7,13 @@ import { useState } from 'react';
 import { describe, expect, it } from 'vitest';
 import type { SlicingProfile } from '../../src/shared/bridgeSlicing';
 import { NozzleInfo } from '../../src/client/components/slicing/NozzleInfo';
-import { ProfilePicker, profileTexts, variantLabel } from '../../src/client/components/slicing/ProfilePicker';
+import {
+  plainPresetName,
+  ProfilePicker,
+  profileTexts,
+  profileTextsOfName,
+  variantLabel,
+} from '../../src/client/components/slicing/ProfilePicker';
 import { DE, EN } from '../unit/client/messages';
 import { NOZZLE_PROFILES, orca } from '../unit/client/nozzleProfiles';
 import { renderApp, useLanguage } from './harness';
@@ -108,7 +114,42 @@ describe('profileTexts', () => {
       variant: null,
       speed: null,
     };
-    expect(profileTexts(bare, EN).title).toBe('0.20mm High Quality @BBL P2S - tree supports');
+    expect(profileTexts(bare, EN).title).toBe('0.20mm High Quality');
+    expect(plainPresetName('0.30mm Standard @BBL P2S 0.6 nozzle - tree supports (server)')).toBe(
+      '0.30mm Standard',
+    );
+    expect(plainPresetName('My own (server)')).toBe('My own');
+  });
+
+  it('says "Supports" for an own profile with normal supports', () => {
+    const mine: SlicingProfile = {
+      ...orca(0.2, 'standard', true),
+      id: 'desktop:Hooks',
+      name: 'Hooks',
+      source: 'desktop',
+      variant: undefined,
+      support_type: 'normal(auto)',
+      tree_supports: false,
+    };
+    expect(profileTexts(mine, EN).supports).toBe('0.20 mm · Supports');
+    useLanguage('de');
+    expect(profileTexts(mine, DE).supports).toBe('0,20 mm · Stützen');
+  });
+
+  it('names a slicing’s profile the list no longer has from its name, never the file name', () => {
+    const gone = { id: 'server:x', name: '0.30mm Standard @BBL P2S 0.6 nozzle - tree supports (server)' };
+    expect(profileTextsOfName(gone, EN)).toEqual({ title: '0.30 mm Standard', supports: 'Tree supports' });
+    expect(
+      profileTextsOfName(
+        { id: 'server:y', name: '0.12mm Balanced Quality @BBL P2S 0.2 nozzle (server)' },
+        EN,
+      ),
+    ).toEqual({ title: '0.12 mm Balanced Quality', supports: 'No supports' });
+    expect(profileTextsOfName({ id: 'server:z', name: 'Odd @BBL P2S (server)' }, EN).title).toBe('Odd');
+    expect(profileTextsOfName({ id: 'desktop:Hooks', name: 'Hooks' }, EN)).toEqual({
+      title: 'Hooks',
+      supports: null,
+    });
   });
 
   it('words a variant a newer bridge names', () => {
@@ -133,10 +174,19 @@ describe('NozzleInfo', () => {
     expect(screen.queryByText('HF')).toBeNull();
   });
 
-  it('treats a diameter without a known flow as unknown', () => {
+  it('shows a diameter of a kind it cannot read, and that its kind is unknown', () => {
     renderApp(<NozzleInfo nozzle={{ diameter_mm: 0.4, flow: null, known: false }} row />);
-    expect(screen.getByText('unknown')).toBeTruthy();
-    expect(screen.queryByText('0.4 mm')).toBeNull();
-    expect(screen.getByText(/not known yet/)).toBeTruthy();
+    expect(screen.getByText('0.4 mm')).toBeTruthy();
+    expect(screen.getByText('kind unknown')).toBeTruthy();
+    expect(screen.getByText(/standard or high flow/)).toBeTruthy();
+    expect(screen.queryByText(/not known yet/)).toBeNull();
+    expect(screen.queryByText('HF')).toBeNull();
+  });
+
+  it('says so in German too', () => {
+    useLanguage('de');
+    renderApp(<NozzleInfo nozzle={{ diameter_mm: 0.6, flow: null, known: false }} row />);
+    expect(screen.getByText('0,6 mm')).toBeTruthy();
+    expect(screen.getByText('Art unbekannt')).toBeTruthy();
   });
 });

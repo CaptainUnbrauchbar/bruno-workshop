@@ -2378,6 +2378,7 @@ const slicing = {
     supports: 'Baumstützen',
     supportsHint: 'für Überhänge',
     withSupports: 'Baumstützen',
+    normalSupports: 'Stützen',
     noSupports: 'Ohne Stützen',
     noMatch: 'Für diese Kombination hat der Server kein Profil.',
     own: 'Eigene Profile',
@@ -2398,6 +2399,9 @@ const slicing = {
     unknown: 'unbekannt',
     unknownHint:
       'Die Düse ist noch nicht bekannt: schalte den Drucker einmal ein. Bis dahin gibt es keine Profile.',
+    kindUnknown: 'Art unbekannt',
+    kindUnknownHint:
+      'Der Drucker meldet diese Düse, aber ihre Art (Standard oder High Flow) lässt sich nicht lesen. Dafür kann nichts geslict werden.',
   },
   plate: {
     title: 'Platte',

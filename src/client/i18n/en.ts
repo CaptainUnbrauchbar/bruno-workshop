@@ -2432,6 +2432,7 @@ const slicing = {
     supports: 'Tree supports',
     supportsHint: 'for overhangs',
     withSupports: 'Tree supports',
+    normalSupports: 'Supports',
     noSupports: 'No supports',
     noMatch: 'The server has no profile for this combination.',
     own: 'Own profiles',
@@ -2451,6 +2452,9 @@ const slicing = {
     highFlowName: 'high flow',
     unknown: 'unknown',
     unknownHint: 'The nozzle is not known yet: switch the printer on once. Until then there are no profiles.',
+    kindUnknown: 'kind unknown',
+    kindUnknownHint:
+      'The printer reports this nozzle, but its kind (standard or high flow) cannot be read. Nothing can be sliced for it.',
   },
   plate: {
     title: 'Plate',

@@ -962,8 +962,7 @@ they need it. Read the section of the area you change; keep it current in the sa
   nozzle's profiles its `speed`, then the name or the inherited system preset. The summary (dock and check step)
   names the preset as OrcaSlicer does, built from layer height and variant ("0.16 mm High Quality", never the
   server's file name with "@BBL P2S … (server)"), tree supports on their own line; an own profile by its name, with
-  the preset it builds on small below. A nozzle the bridge does not know fully (`known` false: no diameter, or no
-  flow) shows "unknown" with the hint to switch the printer on once; the list is then empty and Slice stays off. The
+  the preset it builds on small below. A nozzle the bridge does not know fully (`known` false) shows "unknown" with the hint to switch the printer on once, or, when only its kind (standard or high flow) cannot be read, its diameter with "kind unknown"; the list is then empty and Slice stays off, and the bridge's `machine: null` that comes with it does not block the page. A result whose profile the list no longer has is named from the profile's name the same way, never by the file name. An own profile with normal supports says "Supports". The
   bridge refuses a slicing for an unknown nozzle or a profile of another nozzle with 409 `conflict`
   (`slicing.nozzle_unknown`, `slicing.profile_wrong_nozzle` in `details[0].path`, the text in the message), shown
   as any refused request. The owner's own profiles come below, a search once there are more

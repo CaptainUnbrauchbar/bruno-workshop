@@ -37,7 +37,7 @@ import {
 import { BottomSheet } from '../components/BottomSheet';
 import { EmptyState } from '../components/EmptyState';
 import { ViewerBoundary } from '../components/ModelPreview';
-import { profileTexts, ProfilePicker } from '../components/slicing/ProfilePicker';
+import { profileTexts, profileTextsOfName, ProfilePicker } from '../components/slicing/ProfilePicker';
 import { NozzleInfo } from '../components/slicing/NozzleInfo';
 import { PlatePicker } from '../components/slicing/PlatePicker';
 import { SlicingHeader } from '../components/slicing/SlicingHeader';
@@ -173,7 +173,8 @@ export function SlicingPage() {
     if (!isStl) return { icon: ServerOff, title: s.errors.notStl, hint: null, link: false };
     if (health.data && !canSlice)
       return { icon: ServerOff, title: s.errors.cannotSlice, hint: s.errors.cannotSliceHint, link: false };
-    if (profiles.data?.machine === null)
+    // Without a known nozzle the bridge has no printer preset either: the set-up says so in the nozzle's row.
+    if (profiles.data?.machine === null && profiles.data.nozzle?.known !== false)
       return { icon: ServerOff, title: s.profile.noMachine, hint: null, link: false };
     if (profiles.data && file.size > profiles.data.max_model_bytes) {
       return {
@@ -449,7 +450,11 @@ export function SlicingPage() {
       : slotLabel({ ams_id: slicing.target.unit, tray_id: slicing.target.slot }, t)
     : null;
   const resultProfile = slicing ? profileList?.find((p) => p.id === slicing.profile.id) : undefined;
-  const resultProfileTexts = resultProfile ? profileTexts(resultProfile, t) : null;
+  const resultProfileTexts = resultProfile
+    ? profileTexts(resultProfile, t)
+    : slicing
+      ? profileTextsOfName(slicing.profile, t)
+      : null;
 
   const profileView = profile ? profileTexts(profile, t) : null;
   // The printer's nozzle, for which the bridge lists the profiles; an older bridge does not say.
@@ -589,7 +594,7 @@ export function SlicingPage() {
             slicing={slicing}
             spool={resultSpool}
             spoolLabel={resultSpoolLabel}
-            profileTitle={resultProfileTexts?.title ?? slicing.profile.name}
+            profileTitle={resultProfileTexts?.title ?? ''}
             profileSupports={resultProfileTexts?.supports ?? null}
             short={short}
             mock={profiles.data?.mock === true}

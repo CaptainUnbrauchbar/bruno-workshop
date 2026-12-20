@@ -43,13 +43,15 @@ const variantOfWords = (words: string | undefined) =>
 export function variantOf(profile: SlicingProfile): Variant | null {
   if (typeof profile.variant === 'string' && profile.variant !== '') return profile.variant;
   if (profile.speed === 'high_quality' || profile.speed === 'standard') return profile.speed;
-  const named = /-\s*(high quality|standard|balanced quality)\s+speed/i.exec(profile.name)?.[1];
-  const preset = /\d\s*mm\s+(high quality|balanced quality|standard)\s*@/i;
-  return (
-    variantOfWords(named) ??
-    variantOfWords(preset.exec(profile.name)?.[1]) ??
-    variantOfWords(preset.exec(profile.inherits ?? '')?.[1])
-  );
+  return variantOfName(profile.name) ?? variantOfWords(PRESET_VARIANT.exec(profile.inherits ?? '')?.[1]);
+}
+
+const PRESET_VARIANT = /\d\s*mm\s+(high quality|balanced quality|standard)\s*@/i;
+
+/** The variant a profile's name says (`… - High Quality speed`, `0.12mm Balanced Quality @BBL P2S …`), else `null`. */
+export function variantOfName(name: string): SlicingProfileVariant | null {
+  const named = /-\s*(high quality|standard|balanced quality)\s+speed/i.exec(name)?.[1];
+  return variantOfWords(named) ?? variantOfWords(PRESET_VARIANT.exec(name)?.[1]);
 }
 
 /** Whether a profile makes tree supports, the third facet: the bridge's `tree_supports`, else `supports`. */

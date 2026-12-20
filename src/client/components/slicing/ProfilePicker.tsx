@@ -20,6 +20,7 @@ import {
   supportsChoiceAt,
   treeSupportsOf,
   variantOf,
+  variantOfName,
   variantsAt,
   type ProfileFacets,
   type Variant,
@@ -39,7 +40,7 @@ export function variantLabel(variant: Variant, t: Messages): string {
 export interface ProfileTexts {
   /** "0.16 mm High Quality" for a server preset, as OrcaSlicer names it; the owner's own name for his. */
   title: string;
-  /** Its own line: "Tree supports" or "No supports"; for an own profile with its layer height first. */
+  /** Its own line: "Tree supports", "Supports" or "No supports"; for an own profile with its layer height first. */
   supports: string;
   /** OrcaSlicer's preset an own profile builds on (its `inherits`), small below; `null` for a server preset. */
   base: string | null;
@@ -48,7 +49,12 @@ export interface ProfileTexts {
 /** A profile in the words of the summary (the dock and the check step). */
 export function profileTexts(profile: SlicingProfile, t: Messages): ProfileTexts {
   const p = t.slicing.profile;
-  const supports = treeSupportsOf(profile) ? p.withSupports : p.noSupports;
+  // Tree supports are the facet; an own profile may make normal ones.
+  const supports = treeSupportsOf(profile)
+    ? p.withSupports
+    : profile.supports
+      ? p.normalSupports
+      : p.noSupports;
   const mm = profile.layer_height_mm !== null ? p.millimetres(formatFixed(profile.layer_height_mm, 2)) : null;
   if (profile.source !== 'server') {
     return {
@@ -59,9 +65,33 @@ export function profileTexts(profile: SlicingProfile, t: Messages): ProfileTexts
   }
   const variant = variantOf(profile);
   // Never the server's file name (`0.20mm High Quality @BBL P2S - tree supports (server)`): the facets name it.
-  const title =
-    mm && variant ? `${mm} ${variantLabel(variant, t)}` : profile.name.replace(/\s*\(server\)$/, '');
+  const title = mm && variant ? `${mm} ${variantLabel(variant, t)}` : plainPresetName(profile.name);
   return { title, supports, base: null };
+}
+
+/** A server preset's name without the server's additions: `0.20mm Standard @BBL P2S - tree supports (server)` → `0.20mm Standard`. */
+export function plainPresetName(name: string): string {
+  const plain = name.replace(/\s*\(server\)\s*$/i, '');
+  return plain.replace(/\s*@BBL\b.*$/i, '') || plain;
+}
+
+/**
+ * A slicing's profile (`{id, name}`) when the list no longer has it (another nozzle, a profile removed): a server
+ * preset read from its name in the words of the summary, never its file name; an own profile by its name.
+ */
+export function profileTextsOfName(
+  ref: { id: string; name: string },
+  t: Messages,
+): { title: string; supports: string | null } {
+  if (!ref.id.startsWith('server:')) return { title: ref.name, supports: null };
+  const p = t.slicing.profile;
+  const mm = /^(\d+(?:\.\d+)?)\s*mm\b/i.exec(ref.name)?.[1];
+  const variant = variantOfName(ref.name);
+  const title =
+    mm && variant
+      ? `${p.millimetres(formatFixed(Number(mm), 2))} ${variantLabel(variant, t)}`
+      : plainPresetName(ref.name);
+  return { title, supports: /tree supports/i.test(ref.name) ? p.withSupports : p.noSupports };
 }
 
 interface ProfilePickerProps {
