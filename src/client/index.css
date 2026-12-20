@@ -563,6 +563,11 @@
   .layer-bar-bad > i {
     @apply bg-bad;
   }
+  /* Preparing and finishing are activity, not progress (as on the touch panel): the bar stands full and still with a
+     hatching in the mark colour, no motion. */
+  .layer-bar-activity > i {
+    background: repeating-linear-gradient(-45deg, var(--mark) 0 6px, var(--accent-soft) 6px 12px);
+  }
 }
 
 /* Filament spool: a ring in the filament's colour (--c) around a hub. */

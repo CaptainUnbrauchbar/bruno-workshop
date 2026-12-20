@@ -454,9 +454,13 @@ const printer = {
   noAms: 'Kein AMS gemeldet.',
   humidity: (value: string) => `Feuchte ${value}`,
   humidityUnknown: 'Feuchte unbekannt',
+  drying: 'Trocknet',
+  dryingLeft: (duration: string) => `noch ${duration}`,
   active: 'aktiv',
   slotEmpty: 'Leer',
   slotUnknown: 'Unbekannt',
+  slotReadingWord: 'Liest',
+  slotReading: 'AMS liest die Spule',
   noSpool: 'keine Spule',
   filamentUnknown: 'Unbekanntes Filament',
   color: (hex: string) => `Farbe ${hex}`,
@@ -500,6 +504,14 @@ const printer = {
     unknown: 'Unbekannte Phase',
   },
   stageUnknown: (code: string) => `Unbekannte Phase (${code})`,
+  phase: {
+    preparing: 'Bereitet vor',
+    printing: 'Druckt',
+    changing_filament: 'Wechselt Filament',
+    finishing: 'Fast fertig',
+    paused: 'Pausiert',
+  },
+  layersDone: 'Schichten fertig',
   fans: {
     partCooling: 'Bauteillüfter',
     chamber: 'Kammerlüfter',
@@ -752,10 +764,12 @@ const bridgeQueue = {
   confirmDeleteSubmit: 'Job löschen',
   runout: {
     title: 'Eine Spule geht wahrscheinlich aus',
+    titleTight: 'Eine Spule wird wahrscheinlich knapp',
     line: (slot: string, filament: string, left: string, needed: string, queue: boolean) =>
       queue
         ? `${slot} · ${filament}: noch etwa ${left}, die Warteschlange braucht etwa ${needed}`
         : `${slot} · ${filament}: noch etwa ${left}, der Auftrag braucht etwa ${needed}`,
+    tight: 'knapp, höchstens 20 g Reserve',
     estimated: 'Schätzung des AMS',
     note: 'Der Auftrag kann trotzdem starten: Die Spule lässt sich während des Drucks wechseln.',
     confirmRelease: 'Trotzdem freigeben',
@@ -913,6 +927,13 @@ const slots = {
         ? `${reason} – die Slots mit Stand ${time}. Zuordnen geht erst wieder, wenn sie aktuell sind.`
         : `${reason}. Zuordnen geht erst wieder, wenn die Slots aktuell sind.`,
     marker: (time: string | null) => (time ? `Stand ${time}` : 'nicht aktuell'),
+  },
+  spoolsStale: {
+    marker: (time: string | null) => (time ? `Spulen Stand ${time}` : 'Spulen nicht abgeglichen'),
+    line: (time: string | null) =>
+      time
+        ? `Die Bridge erreicht die App nicht: die Spulen in den Slots sind aus ihrer Kopie mit Stand ${time}.`
+        : 'Die Bridge erreicht die App nicht: die Spulen in den Slots sind aus ihrer Kopie.',
   },
 } satisfies UiMessages['slots'];
 
@@ -1144,6 +1165,7 @@ const files = {
   loadingModel: 'Lade Modell …',
   loadingViewer: 'Lade 3D-Ansicht …',
   modelLoadFailed: 'Das Modell ließ sich nicht laden.',
+  viewerFailed: 'Die 3D-Vorschau ließ sich nicht laden. Prüf die Verbindung und öffne sie noch einmal.',
   modelUnreadable: 'Das Modell lässt sich nicht anzeigen. Herunterladen geht trotzdem.',
   noWebgl: 'Dein Browser kann keine 3D-Grafik (WebGL) anzeigen.',
   viewerLabel: '3D-Ansicht des Modells. Mit einem Finger drehen, mit zwei zoomen.',

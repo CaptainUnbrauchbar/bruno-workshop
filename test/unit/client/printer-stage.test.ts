@@ -1,8 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { isPrinterSnapshot } from '../../../src/client/api/bridge';
-import { fanRows, firmwareNote, printerStateText } from '../../../src/client/lib/printer';
-import { PrinterSnapshotSchema, type PrinterSnapshot } from '../../../src/shared/bridge';
-import { PRINTER_STAGES } from '../../../src/shared/printer';
+import {
+  dryingView,
+  fanRows,
+  filamentView,
+  firmwareNote,
+  navPrinter,
+  phaseView,
+  unitClimate,
+} from '../../../src/client/lib/printer';
+import { PrinterSnapshotSchema, type AmsUnit, type PrinterSnapshot } from '../../../src/shared/bridge';
+import { PRINTER_PHASES, PRINTER_STAGES } from '../../../src/shared/printer';
 import { DE, EN } from './messages';
 
 const PRINTING: PrinterSnapshot = {
@@ -62,6 +70,26 @@ describe('the contract of stage, fans and the firmware check', () => {
       at({ firmware: { printer: '1', check: { status: 'beta', tested: '1', tested_on: '2026-12-16' } } }),
     ],
     [
+      'a stage with its phase (a newer bridge)',
+      at({
+        stage: {
+          code: 66,
+          name: 'purifying_chamber_air',
+          label: 'Purifying the chamber air',
+          phase: 'finishing',
+          phase_label: 'Almost done',
+        },
+      }),
+    ],
+    [
+      'a phase a newer bridge added',
+      at({ stage: { code: 2, name: 'auto_bed_leveling', label: 'x', phase: 'cooling', phase_label: 'x' } }),
+    ],
+    ['an empty phase', { ...PRINTING, stage: { code: 2, name: 'auto_bed_leveling', label: 'x', phase: '' } }],
+    ['the text of print_error', at({ print_error: 50348044, print_error_message: 'Print stopped.' })],
+    ['no text for print_error', at({ print_error: 50348044, print_error_message: null })],
+    ['a number as the text of print_error', { ...PRINTING, print_error_message: 7 }],
+    [
       'a firmware check without its date',
       { ...PRINTING, firmware: { printer: '1', check: { status: 'tested', tested: '1' } } },
     ],
@@ -71,55 +99,128 @@ describe('the contract of stage, fans and the firmware check', () => {
   });
 });
 
-describe('the state on the job card: the stage the printer is in', () => {
-  it('names the stage while it prepares or prints, in this app’s words', () => {
-    expect(printerStateText(at({ state: 'preparing' }), EN, 'en')).toBe('Levelling the bed');
-    expect(printerStateText(at({ state: 'preparing' }), DE, 'de')).toBe('Bettnivellierung');
-    expect(printerStateText(at({ stage: { code: 7, name: 'heating_hotend', label: 'x' } }), EN, 'en')).toBe(
+describe('the state on the job card: the phase, and the stage beside it', () => {
+  const stage = (name: string, phase?: string, code = 2) => ({ code, name, label: 'x', phase });
+
+  it('names the phase in the brackets and the stage beside it, in this app’s words', () => {
+    expect(
+      phaseView(at({ state: 'preparing', stage: stage('auto_bed_leveling', 'preparing') }), EN, 'en'),
+    ).toEqual({ phase: 'preparing', word: 'Preparing', detail: 'Levelling the bed', figures: false });
+    expect(phaseView(at({ state: 'preparing' }), DE, 'de')).toMatchObject({
+      word: 'Bereitet vor',
+      detail: 'Bettnivellierung',
+    });
+    expect(phaseView(at({ stage: stage('heating_hotend', 'preparing', 7) }), EN, 'en').detail).toBe(
       'Heating the nozzle',
     );
   });
 
-  it('has words for every stage the bridge names, in both languages', () => {
+  it('says "almost done" after the last layer, while the state still says printing (owner’s variant C)', () => {
+    const finishing = at({ stage: stage('purifying_chamber_air', 'finishing', 66) });
+    expect(phaseView(finishing, EN, 'en')).toEqual({
+      phase: 'finishing',
+      word: 'Almost done',
+      detail: 'Purifying the chamber air',
+      figures: false,
+    });
+    expect(phaseView(finishing, DE, 'de')).toMatchObject({
+      word: 'Fast fertig',
+      detail: 'Kammerluft wird gereinigt',
+    });
+  });
+
+  it('has words for every phase it names and every stage the bridge names, in both languages', () => {
     for (const name of PRINTER_STAGES) {
       expect(EN.printer.stage[name]).toBeTruthy();
       expect(DE.printer.stage[name]).toBeTruthy();
     }
+    for (const phase of PRINTER_PHASES) {
+      if (phase === 'idle' || phase === 'unknown') continue;
+      expect(EN.printer.phase[phase]).toBeTruthy();
+      expect(DE.printer.phase[phase]).toBeTruthy();
+    }
+  });
+
+  it('shows figures only while they mean something: not while it prepares or finishes', () => {
+    expect(phaseView(at({ stage: stage('printing', 'printing', 0) }), EN, 'en')).toEqual({
+      phase: 'printing',
+      word: 'Printing',
+      detail: null,
+      figures: true,
+    });
+    expect(phaseView(at({ stage: stage('changing_filament', 'changing_filament', 4) }), EN, 'en')).toEqual({
+      phase: 'changing_filament',
+      word: 'Changing filament',
+      // "Changing filament · Changing filament" says it twice.
+      detail: null,
+      figures: true,
+    });
+    expect(
+      phaseView(at({ stage: stage('changing_filament', 'changing_filament', 4) }), DE, 'de'),
+    ).toMatchObject({ word: 'Wechselt Filament', detail: 'Filamentwechsel' });
   });
 
   it('says "Unknown stage (n)" for an unknown one, and the bridge’s label for a name it added', () => {
-    expect(printerStateText(at({ stage: { code: 99, name: 'unknown', label: 'x' } }), EN, 'en')).toBe(
+    expect(phaseView(at({ stage: { code: 99, name: 'unknown', label: 'x' } }), EN, 'en').detail).toBe(
       'Unknown stage (99)',
     );
-    expect(printerStateText(at({ stage: { code: 99, name: 'unknown', label: 'x' } }), DE, 'de')).toBe(
+    expect(phaseView(at({ stage: { code: 99, name: 'unknown', label: 'x' } }), DE, 'de').detail).toBe(
       'Unbekannte Phase (99)',
     );
     expect(
-      printerStateText(at({ stage: { code: 21, name: 'drying_filament', label: 'Trocknet' } }), DE, 'de'),
+      phaseView(at({ stage: { code: 21, name: 'drying_filament', label: 'Trocknet' } }), DE, 'de').detail,
     ).toBe('Trocknet');
-    expect(printerStateText(at({ stage: { code: 21, name: 'drying_filament', label: ' ' } }), EN, 'en')).toBe(
+    expect(phaseView(at({ stage: { code: 21, name: 'drying_filament', label: ' ' } }), EN, 'en').detail).toBe(
       'Unknown stage (21)',
     );
   });
 
-  it('keeps the state when the stage says no more, while paused or done, and without a stage', () => {
-    expect(printerStateText(at({ stage: { code: 0, name: 'printing', label: 'x' } }), EN, 'en')).toBe(
-      'Printing',
+  it('paused is paused whatever stage it keeps; without a phase, or one it does not know, the state', () => {
+    expect(
+      phaseView(at({ state: 'paused', stage: stage('changing_filament', 'finishing', 4) }), EN, 'en'),
+    ).toEqual({ phase: 'paused', word: 'Paused', detail: 'Changing filament', figures: true });
+    expect(phaseView(at({ state: 'printing', stage: stage('printing', 'paused', 0) }), EN, 'en').phase).toBe(
+      'printing',
     );
+    expect(phaseView(at({ stage: stage('auto_bed_leveling', 'cooling') }), EN, 'en')).toMatchObject({
+      phase: 'printing',
+      word: 'Printing',
+    });
+    expect(phaseView(at({ state: 'preparing', stage: stage('none', 'idle', -1) }), EN, 'en')).toMatchObject({
+      phase: 'preparing',
+      detail: null,
+      figures: false,
+    });
+    expect(phaseView(at({ stage: undefined }), EN, 'en')).toMatchObject({ word: 'Printing', detail: null });
+    expect(phaseView(at({ stage: null }), EN, 'en')).toMatchObject({ word: 'Printing', detail: null });
+  });
+
+  it('no phase while the printer works on no print: the state alone', () => {
+    const done = at({ state: 'finished', stage: stage('purifying_chamber_air', 'finishing', 66) });
+    expect(phaseView(done, EN, 'en')).toEqual({ phase: null, word: 'Finished', detail: null, figures: true });
+    expect(phaseView(at({ state: 'idle', stage: stage('none', 'idle', -1) }), DE, 'de').word).toBe('Bereit');
+  });
+
+  it('the navigation shows the phase, and no percentage while it finishes', () => {
+    const finishing = at({
+      job: {
+        name: 'bracket',
+        plate: 1,
+        progress_percent: 64,
+        layer_current: 120,
+        layer_total: 120,
+        remaining_minutes: 0,
+        started_at: null,
+      },
+      stage: stage('purifying_chamber_air', 'finishing', 66),
+    });
+    expect(navPrinter('connected', finishing, EN, 'en')).toMatchObject({
+      progress: null,
+      label: 'Printer: Almost done',
+    });
     expect(
-      printerStateText(at({ state: 'preparing', stage: { code: -1, name: 'none', label: 'x' } }), EN, 'en'),
-    ).toBe('Preparing');
-    // Paused keeps the stage it paused in: the card says "Paused".
-    expect(printerStateText(at({ state: 'paused' }), EN, 'en')).toBe('Paused');
-    expect(
-      printerStateText(
-        at({ state: 'finished', stage: { code: 13, name: 'purifying_chamber_air', label: 'x' } }),
-        EN,
-        'en',
-      ),
-    ).toBe('Finished');
-    expect(printerStateText(at({ stage: undefined }), EN, 'en')).toBe('Printing');
-    expect(printerStateText(at({ stage: null }), EN, 'en')).toBe('Printing');
+      navPrinter('connected', { ...finishing, stage: stage('printing', 'printing', 0) }, EN, 'en'),
+    ).toMatchObject({ progress: '64%', label: 'Printer: Printing, 64%' });
   });
 });
 
@@ -144,5 +245,106 @@ describe('fans and the firmware note in the details', () => {
       expect(firmwareNote({ status, tested: '01.03.00.00', tested_on: '2026-12-16' }, EN, 'en')).toBeNull();
     }
     expect(firmwareNote(undefined, EN, 'en')).toBeNull();
+  });
+});
+
+const DRYING = {
+  active: true,
+  filament: 'PETG',
+  temperature_c: 65,
+  duration_hours: 12,
+  remaining_minutes: 685,
+  reason_codes: [6],
+};
+const UNIT: AmsUnit = {
+  id: 0,
+  humidity_percent: 18,
+  temperature: 59.2,
+  firmware: null,
+  drying: DRYING,
+  trays: [
+    {
+      slot: 0,
+      present: true,
+      material: 'PLA',
+      name: 'PLA Basic',
+      color_hex: '#FFFFFF',
+      remain_percent: 80,
+      bambu_spool: true,
+      in_use: false,
+      reading: true,
+    },
+  ],
+};
+
+describe('the AMS: drying and a slot being read (AP-46)', () => {
+  const samples: [string, unknown][] = [
+    ['a drying unit and a slot being read', at({ ams: [UNIT] })],
+    [
+      'an idle unit',
+      at({
+        ams: [
+          {
+            ...UNIT,
+            drying: {
+              ...DRYING,
+              active: false,
+              filament: null,
+              temperature_c: null,
+              duration_hours: null,
+              remaining_minutes: 0,
+              reason_codes: [],
+            },
+          },
+        ],
+      }),
+    ],
+    ['a unit that says nothing about drying', at({ ams: [{ ...UNIT, drying: null }] })],
+    [
+      'an older bridge: no drying, no reading',
+      at({ ams: [{ ...UNIT, drying: undefined, trays: [{ ...UNIT.trays[0]!, reading: undefined }] }] }),
+    ],
+    ['reading false', { ...PRINTING, ams: [{ ...UNIT, trays: [{ ...UNIT.trays[0]!, reading: false }] }] }],
+    [
+      'minutes as a fraction',
+      { ...PRINTING, ams: [{ ...UNIT, drying: { ...DRYING, remaining_minutes: 1.5 } }] },
+    ],
+    ['no reason codes', { ...PRINTING, ams: [{ ...UNIT, drying: { ...DRYING, reason_codes: undefined } }] }],
+  ];
+  it.each(samples)('the snapshot guard agrees with the zod schema: %s', (_name, sample) => {
+    expect(isPrinterSnapshot(sample)).toBe(PrinterSnapshotSchema.safeParse(sample).success);
+  });
+
+  it('says the run: the filament, the set temperature and the time left, in both languages', () => {
+    expect(dryingView(UNIT, EN, 'en')).toEqual({ setting: 'PETG 65 °C', left: '11 h 25 min left' });
+    expect(dryingView(UNIT, DE, 'de')).toEqual({ setting: 'PETG 65 °C', left: 'noch 11 h 25 min' });
+    expect(
+      dryingView(
+        { ...UNIT, drying: { ...DRYING, filament: ' ', temperature_c: null, remaining_minutes: null } },
+        EN,
+        'en',
+      ),
+    ).toEqual({ setting: null, left: null });
+  });
+
+  it('says nothing of a unit that does not dry, and keeps its temperature in the head then', () => {
+    expect(dryingView({ ...UNIT, drying: { ...DRYING, active: false } }, EN, 'en')).toBeNull();
+    expect(dryingView({ ...UNIT, drying: null }, EN, 'en')).toBeNull();
+    expect(dryingView({ ...UNIT, drying: undefined }, EN, 'en')).toBeNull();
+    expect(unitClimate({ ...UNIT, drying: null }, EN, 'en')).toBe('Humidity 18% · 59 °C');
+    // While it dries the head says the run's temperature instead of the unit's.
+    expect(unitClimate(UNIT, EN, 'en')).toBe('Humidity 18%');
+  });
+
+  it('a slot being read says so, and nothing of the filament it reported before', () => {
+    expect(filamentView(UNIT.trays[0]!, EN, 'en')).toMatchObject({
+      kind: 'reading',
+      title: 'AMS reads the spool',
+      material: null,
+      color: null,
+      remain: null,
+    });
+    expect(filamentView(UNIT.trays[0]!, DE, 'de').title).toBe('AMS liest die Spule');
+    expect(filamentView({ ...UNIT.trays[0]!, reading: undefined }, EN, 'en').kind).toBe('filament');
   });
 });

@@ -148,9 +148,19 @@ export function noticeMessage(
       return { ...base, title: t.failedTitle[reason], body: lines.filter(Boolean).join('\n') };
     }
     case 'print_paused': {
-      const { cause, print_error: code } = notice.data;
-      const error = cause === 'error' && typeof code === 'number' ? t.printError(printErrorCode(code)) : null;
-      const lines = [about, [error, t.pausedWaiting].filter(Boolean).join(' ')];
+      const { cause, print_error: code, message } = notice.data;
+      const codeText = typeof code === 'number' && code > 0 ? printErrorCode(code) : null;
+      // The bridge's own text of the error in the recipient's language on a line of its own, the code beside the
+      // wait as a detail; without a text "Error 0300-400C." as before.
+      const text = message?.[lang]?.trim();
+      const lines = text
+        ? [about, text, [codeText, t.pausedWaiting].filter(Boolean).join(' · ')]
+        : [
+            about,
+            [cause === 'error' && codeText ? t.printError(codeText) : null, t.pausedWaiting]
+              .filter(Boolean)
+              .join(' '),
+          ];
       const title = t.pausedTitle[cause === 'user' ? 'unknown' : cause];
       return { ...base, title, body: lines.filter(Boolean).join('\n') };
     }

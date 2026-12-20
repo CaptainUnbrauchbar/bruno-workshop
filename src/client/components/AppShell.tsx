@@ -248,7 +248,7 @@ function SignedInShell({ user }: { user: SessionUser }) {
   const items = useNavItems(user);
   // Assign an existing push subscription of this device to the signed-in person (never asks for permission).
   useEffect(() => {
-    void syncPush().catch(() => undefined);
+    void syncPush(user.id).catch(() => undefined);
   }, [user.id]);
   // Admins get the screens of the inventory in the background, a moment after the start: they then open at once
   // and, once the service worker has seen them, offline too.

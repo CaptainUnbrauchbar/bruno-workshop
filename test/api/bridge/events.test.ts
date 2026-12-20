@@ -1315,7 +1315,11 @@ describe('what the app does not act on', () => {
       id: uuid(),
       type: 'print_paused',
       job: { id: 41, request_id: PRINTING, filename: 'a.gcode.3mf', plate: 1 },
-      data: { cause: 'filament_runout', print_error: 50348044 },
+      data: {
+        cause: 'filament_runout',
+        print_error: 50348044,
+        message: { en: 'The print was stopped.', de: 'Der Druck wurde angehalten.' },
+      },
     };
     const hms = {
       ...base,
@@ -1339,7 +1343,9 @@ describe('what the app does not act on', () => {
       "SELECT type, request_id, job_id, result, payload FROM bridge_events WHERE type = 'print_paused'",
     ).first<{ type: string; request_id: number; job_id: number; result: string; payload: string }>();
     expect(stored).toMatchObject({ request_id: PRINTING, job_id: 41, result: 'recorded' });
-    expect(JSON.parse(stored?.payload ?? '{}')).toMatchObject({ data: { cause: 'filament_runout' } });
+    expect(JSON.parse(stored?.payload ?? '{}')).toMatchObject({
+      data: { cause: 'filament_runout', message: { de: 'Der Druck wurde angehalten.' } },
+    });
 
     expect((await sendEvents(token, [hms]))[0]).toEqual({ id: hms.id, result: 'recorded', duplicate: true });
   });

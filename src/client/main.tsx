@@ -14,6 +14,7 @@ import type { AuthStatus } from '../shared/schemas';
 import { ApiError, errorMessage, setUnauthorizedHandler } from './api/client';
 import { queryKeys } from './api/queries';
 import { router } from './App';
+import { STARTED_EVENT, START_FAILED_EVENT } from './startWatchdog';
 import { lockZoomWhenInstalled } from './lib/installedZoom';
 import { forgetAuthStatus } from './lib/offlineAdmin';
 import { answerAlivePings } from './lib/swAlive';
@@ -71,14 +72,23 @@ const markRendered =
 const root = document.getElementById('root');
 if (!root) throw new Error('#root is missing in index.html');
 
-// Load the catalog of the language last active (or the default language) before the first render.
-void i18n.init().then(() => {
-  createRoot(root).render(
-    <StrictMode>
-      <QueryClientProvider client={queryClient}>
-        <Root />
-      </QueryClientProvider>
-    </StrictMode>,
-  );
-  markRendered();
-});
+// Load the catalog of the language last active (or the default language) before the first render. The start
+// watchdog in index.html (startWatchdog.ts) waits for one of the two events: started, or failed (a catalog chunk did
+// not load) – then it repairs the page.
+void i18n.init().then(
+  () => {
+    createRoot(root).render(
+      <StrictMode>
+        <QueryClientProvider client={queryClient}>
+          <Root />
+        </QueryClientProvider>
+      </StrictMode>,
+    );
+    markRendered();
+    window.dispatchEvent(new Event(STARTED_EVENT));
+  },
+  (error: unknown) => {
+    console.error('The app could not start', error);
+    window.dispatchEvent(new Event(START_FAILED_EVENT));
+  },
+);

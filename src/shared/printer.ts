@@ -46,6 +46,23 @@ export const PRINTER_STAGES = [
 ] as const;
 export type PrinterStageName = (typeof PRINTER_STAGES)[number];
 
+/**
+ * The coarse phase of a print (`stage.phase`, the bridge's `PRINTER_PHASES`): `preparing` everything before the first
+ * layer, `printing` the layers, `changing_filament`, `paused`, `finishing` after the last layer while the state still
+ * says it prints (the air purification: the printer still reports 64 % then), `idle` and `unknown` say no more than
+ * the state. A newer bridge may add phases.
+ */
+export const PRINTER_PHASES = [
+  'idle',
+  'preparing',
+  'printing',
+  'changing_filament',
+  'paused',
+  'finishing',
+  'unknown',
+] as const;
+export type PrinterPhase = (typeof PRINTER_PHASES)[number];
+
 /** Whether the printer runs the firmware the bridge was tested with (`firmware.check.status`). */
 export const FIRMWARE_STATUSES = ['tested', 'older', 'newer', 'unknown'] as const;
 export type FirmwareStatus = (typeof FIRMWARE_STATUSES)[number];

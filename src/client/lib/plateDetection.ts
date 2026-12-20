@@ -29,10 +29,12 @@ export interface PrintWarning {
 
 /**
  * The warning a paused print stands still for, or `null` when the printer is not paused or reports no code (also an
- * older bridge without `print_error`). The plate mismatch names the plate the camera saw when it knows it.
+ * older bridge without `print_error`). The plate mismatch names the plate the camera saw when it knows it; any other
+ * code says what the bridge says it means (`print_error_message`, in the language the app asked for), the generic
+ * line only when the bridge has no text for it. The code stands beside the text as a detail.
  */
 export function describePrintWarning(
-  snapshot: Pick<PrinterSnapshot, 'state' | 'print_error' | 'detected_plate_type'>,
+  snapshot: Pick<PrinterSnapshot, 'state' | 'print_error' | 'print_error_message' | 'detected_plate_type'>,
   t: Messages,
 ): PrintWarning | null {
   const code = snapshot.print_error;
@@ -46,7 +48,8 @@ export function describePrintWarning(
   if (code === PRINT_ERROR_PLATE_MARKER_MISSING) {
     return { codeText, kind: 'plate_marker_missing', text: w.plateMarkerMissing, ignorable: true };
   }
-  return { codeText, kind: 'other', text: w.other, ignorable: false };
+  const message = snapshot.print_error_message?.trim();
+  return { codeText, kind: 'other', text: message || w.other, ignorable: false };
 }
 
 // --- Camera scan of the plate ----------------------------------------------------------------------------------
