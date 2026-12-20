@@ -166,9 +166,9 @@ export function InventoryPage() {
         </div>
 
         <div className="grid grid-cols-1 gap-3 px-3 pt-1 pb-40 sm:grid-cols-2 lg:grid-cols-[repeat(auto-fill,minmax(20rem,1fr))] lg:px-6 lg:pb-8">
-          {/* Creating heads the list, a wide button on the phone and the desktop alike (the locations tab has the
-              same); an empty inventory offers it in its empty state instead. */}
-          {canEdit && total > 0 && (
+          {/* Creating heads the list, a wide button on the phone and the desktop alike, in the same states as on
+              the locations tab: only above entries (an empty inventory offers it in its empty state instead). */}
+          {canEdit && !isPending && !isError && total > 0 && (
             <Link to={INVENTORY_PATHS.itemNew} className="btn btn-secondary col-span-full w-full">
               <Plus className="size-5" aria-hidden />
               {t.nav.newItem}

@@ -22,10 +22,10 @@ export function LocationsPage() {
     <div>
       <title>{`${t.locationsPage.tab} · ${appName()}`}</title>
       <InventoryHeader subtitle={locations ? t.locationsPage.count(locations.length) : undefined} />
-      {/* Creating heads the list, a wide button on the phone and the desktop alike, as on the items tab; no
-          locations yet: the empty state offers it instead. */}
-      <div className="space-y-3 px-3 pb-6 lg:px-6">
-        {!(locations && locations.length === 0) && (
+      {/* Creating heads the list, a wide button on the phone and the desktop alike, in the same states and at the
+          same offset (pt-1) as on the items tab: only above entries (no locations yet: the empty state offers it). */}
+      <div className="space-y-3 px-3 pt-1 pb-6 lg:px-6">
+        {!isPending && !isError && locations.length > 0 && (
           <button type="button" className="btn btn-secondary w-full" onClick={() => setCreating(true)}>
             <Plus className="size-5" aria-hidden />
             {t.locationsPage.new}
