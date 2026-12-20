@@ -746,6 +746,21 @@ they need it. Read the section of the area you change; keep it current in the sa
   `RELEASE_CANCELLED`, step `cancelled`). The forecast never blocks, and a refusal of the confirmed release is handled
   as any other. A bridge from before the prompt refuses the unknown field (its release body is strict: 400
   `validation_error`), and `bridgeApi.releaseJob` sends the release again without it: released as before, no prompt.
+  **The plate check after a release** (to-do `release-plate-clearance-prompt`, owner 2026-12-20): once the card's
+  release went through (after the run-out prompt, when the bridge asked one), the app reads the queue again; when the
+  bridge's fresh decision waits for the plate (`plate_occupied` or `plate_unknown`: `decide()` names an active job and
+  a printer out of sight or at work first), the released job is the one it starts after the confirmation, and the
+  page's live snapshot still lets the plate be confirmed (`jobWaitingForPlate` in `client/lib/bridgeQueue.ts`), the
+  plate sheet opens at once instead of the toast (`BridgePlateCard`'s `sheetRequest`) – unless a dialog is open
+  (cancel, delete, the run-out prompt, the upload sheet or the plate sheet itself, whose ticked box would be lost: then
+  the toast), and so also when the queue cannot be read or another released job starts first. It closes by itself once
+  its job no longer waits (confirmed on the panel, held, started), and its confirmation is off while the plate may
+  not be confirmed (`canConfirmPlate`). Titled “Check the plate”,
+  with the camera, the teal line ““x” is released and starts once the plate is confirmed clear.”, the required check
+  box, “Confirm plate clear” and “Later” in Cancel's place. It only asks: the plate becomes clear by the person's
+  check box and confirmation alone. While a released job waits for the plate this way – after “Later”, or released
+  on the panel or another device – its card shows a teal “Waits for the plate” bar with “Check plate” (opens the
+  plate sheet as the card's own button does), and the plate card has the teal border.
   A job without the field (an older bridge): a release without a body, as before; the switch “power off after the
   print” goes into the same body (`power_off_after`, see the smart plug). The chips draw “file colour →
   slot colour” when the result keeps what the mapped slot held (`preflight_result.filaments`: `target_color_hex`, and
