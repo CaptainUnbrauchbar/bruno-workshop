@@ -183,6 +183,44 @@ describe('a booking', () => {
     expect(job.spool_id).toBe(PETG);
   });
 
+  it('one filament of one print from two spools (a spool swapped in mid-print): each booking on its own spool', async () => {
+    // The bridge books per segment: the same job, the same filament of the file and the same slot, another spool –
+    // and a span of the print the slot had no spool assigned for. The share is the print's, not the span's.
+    const token = await bridgeToken();
+    const same = { request_id: REQUEST, share: 1, filament: { index: 1, material: 'PETG' } };
+    const slot = { ams_id: 0, tray_id: 2 };
+    const sent = [
+      booking({ ...same, slot, spool_id: PETG, grams: 14.51 }),
+      booking({ ...same, slot, spool_id: PLA, grams: 6.55 }),
+      booking({ ...same, slot, spool_id: null, grams: 2.34 }),
+    ];
+    const results = await sendBookings(token, sent);
+    expect(results.map((r) => [r.result, r.duplicate, r.spool?.remaining_g])).toEqual([
+      ['booked', false, 915.49],
+      ['booked', false, 158.45],
+      ['unassigned', false, undefined],
+    ]);
+    expect(await spool(PETG)).toEqual({ quantity: 915.49, bruttogewicht_g: 1165.49 });
+    expect(await spool(PLA)).toEqual({ quantity: 158.45, bruttogewicht_g: 388.45 });
+    expect(await count('bridge_bookings')).toBe(3);
+
+    const job = await request(REQUEST);
+    // The request sums all three: what the print took, whichever spool it came from.
+    expect(job).toMatchObject({ filament_used_g: 23.4, filament_deducted: true });
+    expect(job.machine.usage.map((u) => [u.job_id, u.spool_id, u.grams, u.status])).toEqual([
+      [41, PETG, 14.51, 'booked'],
+      [41, PLA, 6.55, 'booked'],
+      [41, null, 2.34, 'unassigned'],
+    ]);
+    expect(job.machine.totals).toMatchObject({ grams: 23.4 });
+
+    // A repeat of the whole print books nothing again.
+    const again = await sendBookings(token, sent);
+    expect(again.map((r) => r.duplicate)).toEqual([true, true, true]);
+    expect(await spool(PETG)).toEqual({ quantity: 915.49, bruttogewicht_g: 1165.49 });
+    expect(await spool(PLA)).toEqual({ quantity: 158.45, bruttogewicht_g: 388.45 });
+  });
+
   it('after a cancelled print the bridge sends the printed share; the app books what it is told', async () => {
     const token = await bridgeToken();
     const sent = booking({

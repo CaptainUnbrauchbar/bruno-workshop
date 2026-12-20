@@ -8,6 +8,7 @@ import {
   ArrowRight,
   ChevronDown,
   ChevronUp,
+  Hourglass,
   LoaderCircle,
   RefreshCw,
   XCircle,
@@ -58,6 +59,11 @@ interface BridgeJobCardProps {
   onDelete: (job: BridgeJob) => void;
   onMove: (id: number, to: 'up' | 'down') => void;
   onCheckPreflight: (id: number) => void;
+  /**
+   * The job is released and its start waits for the plate alone (to-do `release-plate-clearance-prompt`): the card
+   * says so in teal and offers the plate check (the plate sheet).
+   */
+  onCheckPlate?: () => void;
 }
 
 export function BridgeJobCard({
@@ -76,6 +82,7 @@ export function BridgeJobCard({
   onDelete,
   onMove,
   onCheckPreflight,
+  onCheckPlate,
 }: BridgeJobCardProps) {
   const t = useT();
   const lang = useLanguage();
@@ -281,6 +288,23 @@ export function BridgeJobCard({
           othersReleased={othersReleased}
           className="sm:max-w-md"
         />
+      )}
+
+      {/* Released, the start waits for the plate: the plate check where the finger already is. */}
+      {onCheckPlate && (
+        <div
+          role="status"
+          className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-field border border-accent/40 bg-accent-soft px-3.5 py-2.5 text-sm text-ink"
+        >
+          <Hourglass className="size-4 shrink-0 text-accent-ink" aria-hidden />
+          <span className="flex min-w-0 flex-1 flex-col">
+            <span className="font-medium">{q.plateWaiting}</span>
+            <span className="muted text-xs">{q.plateWaitingHint}</span>
+          </span>
+          <button type="button" className="btn btn-tonal min-h-11" onClick={onCheckPlate}>
+            {q.plateWaitingCheck}
+          </button>
+        </div>
       )}
 
       {/* Actions (≥ 44 px touch targets) */}
