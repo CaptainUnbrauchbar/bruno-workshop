@@ -212,7 +212,9 @@ app.openapi(
     summary: 'Filament used, per spool',
     description:
       `Only the bridge deducts filament: one booking per spool and print (at most ` +
-      `${BRIDGE_LIMITS.bookings_per_call} a call). Each is stored and taken off the spool in one transaction, ` +
+      `${BRIDGE_LIMITS.bookings_per_call} a call) – per filament of the file, and one more for every further ` +
+      'spool that was in its slot during the print (a spool swapped in after a run-out), each with its own `id`. ' +
+      'Each is stored and taken off the spool in one transaction, ' +
       'never below 0, the gross weight of the spool follows; the sums go into the request (`filament_used_g`, ' +
       '`filament_cost_eur`, `filament_deducted`). A booking without a spool (`spool_id: null`) and one for a ' +
       'spool that no longer exists are stored without a deduction. A repeat with the same `id` books nothing. ' +
