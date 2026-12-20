@@ -200,6 +200,12 @@ export const TypedBridgeEventSchema = z.discriminatedUnion('type', [
     data: z.object({
       cause: z.enum(PAUSE_CAUSES),
       print_error: z.number().int().nullable().optional(),
+      /** What `print_error` means, else the HMS error that explains the pause, in both languages; `null` when the
+       * bridge has no text (the code stands alone then). Absent on older bridges. */
+      message: z
+        .object({ en: z.string().max(500), de: z.string().max(500) })
+        .nullable()
+        .optional(),
     }),
   }),
   z.object({
