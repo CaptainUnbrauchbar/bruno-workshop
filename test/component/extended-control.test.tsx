@@ -48,6 +48,18 @@ const IDLE: PrinterSnapshot = {
   ],
 };
 
+/**
+ * A filament change outside a print as the P2S reports it (recording `filament-change`): the state of the last
+ * print, no stage (`stg_cur` -1), the nozzle at the change temperature; only the bridge's `filament_changing` says it.
+ */
+const CHANGING: PrinterSnapshot = {
+  ...IDLE,
+  state: 'failed',
+  stage: { code: -1, name: 'none', label: 'None' },
+  temperatures: { ...IDLE.temperatures, nozzle: { current: 105, target: 255 } },
+  filament_changing: true,
+};
+
 const HEATING: PrinterSnapshot = {
   ...IDLE,
   temperatures: { ...IDLE.temperatures, nozzle: { current: 168, target: 220 } },
@@ -162,6 +174,11 @@ describe('the temperature tiles', () => {
     expect(button('Set Nozzle temperature').textContent).not.toContain('off at');
   });
 
+  it('shows no auto-off time during a print, which took the heaters', () => {
+    temperatures({ ...PRINTING, fans: IDLE.fans, heat_off_at: HEATING.heat_off_at });
+    expect(button('Set Nozzle temperature').textContent).not.toContain('off at');
+  });
+
   it('keeps three tiles without a fan on a bridge that does not report the fans', () => {
     const { fans: _gone, ...older } = IDLE;
     temperatures(older);
@@ -247,7 +264,7 @@ describe('the state table: disabled with the reason, never hidden', () => {
     fireEvent.click(button('Set Nozzle temperature'));
     expect(button(/^Heat to/).disabled).toBe(true);
     expect(button('Switch off').disabled).toBe(false);
-    expect(screen.getByText('plate occupied')).toBeTruthy();
+    expect(screen.getByText('plate not cleared')).toBeTruthy();
     expect(
       screen.getByText('Heating only once the plate is cleared. Switching off always works.'),
     ).toBeTruthy();
@@ -285,11 +302,17 @@ describe('the state table: disabled with the reason, never hidden', () => {
     expect(screen.getByText('The printer is not reachable right now.')).toBeTruthy();
   });
 
-  it('waits while a filament change runs', () => {
-    temperatures({ ...IDLE, stage: { code: 4, name: 'changing_filament', label: 'Changing filament' } });
+  it('waits while a filament change runs, as the P2S reports one outside a print', () => {
+    const { unmount } = temperatures(CHANGING);
     fireEvent.click(button('Set Bed temperature'));
     expect(button(/^Heat to/).disabled).toBe(true);
     expect(screen.getByText('changing')).toBeTruthy();
+    expect(screen.getByText('A filament change is running.')).toBeTruthy();
+    unmount();
+    renderApp(
+      <SlotFeedSection slot={SLOTS[0]!} snapshot={CHANGING} settings={SETTINGS} revision={REVISION} />,
+    );
+    expect(button('Unload A1').disabled).toBe(true);
     expect(screen.getByText('A filament change is running.')).toBeTruthy();
   });
 
@@ -335,6 +358,30 @@ describe('loading and unloading from the slot sheet', () => {
     );
     await settle();
     expect(bridge.load).toHaveBeenCalledWith(SETTINGS, { ams_id: 0, tray_id: 1 });
+  });
+
+  it('shows the bridge’s own words when it refuses a load or an unload', async () => {
+    const bridge = bridgeTakesCommands();
+    bridge.unload.mockRejectedValue(
+      new BridgeError('http', 'The AMS is still reading a spool.', 409, 'conflict'),
+    );
+    feed(IDLE, SLOTS[0]!);
+    fireEvent.click(button('Unload A1'));
+    fireEvent.click(
+      within(screen.getByRole('dialog', { name: 'Unload A1?' })).getByRole('button', { name: 'Unload A1' }),
+    );
+    await settle();
+    expect(toasts()).toEqual([['error', 'The AMS is still reading a spool.']]);
+  });
+
+  it('unloads nothing when the slot reports no nozzle temperatures', () => {
+    const bridge = bridgeTakesCommands();
+    feed(IDLE, { ...SLOTS[0]!, reported: null });
+    expect(button('Unload A1').disabled).toBe(true);
+    expect(screen.getByText('The slot reports no nozzle temperatures.')).toBeTruthy();
+    fireEvent.click(button('Unload A1'));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(bridge.unload).not.toHaveBeenCalled();
   });
 
   it('says why a slot cannot be loaded, and locks loading during a print', () => {

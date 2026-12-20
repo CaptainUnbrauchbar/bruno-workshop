@@ -635,12 +635,15 @@ they need it. Read the section of the area you change; keep it current in the sa
   slot sheet gets a filament section (`SlotFeedSection.tsx`): “Load A2” into an empty extruder, “Unload A1” for the
   loaded slot, each after a confirmation that names the temperature and the time. Heating always asks first and names
   the time the bridge switches the heater off (30 min, the bridge's heat hold); the tile shows that time from the
-  snapshot's `heat_off_at` (an older bridge sends none, and the tile shows no time). The rules live in
+  snapshot's `heat_off_at` (an older bridge sends none, and the tile shows no time; none either while a print runs, which
+  took the heaters). The rules live in
   `client/lib/extendedControl.ts` (DOM-free, `extendedControlState`): the printer in sight and the bridge answering
-  as for the controls; heating only outside a print, outside a filament change and with the plate `clear` (a notice
+  as for the controls; heating only outside a print, outside a filament change (the snapshot's `filament_changing`, `ams_status` high
+  byte 1: the P2S names no stage for a change outside a print; the stage only on an older bridge without the field) and with the plate `clear` (a notice
   then links to the plate clearance in the queue tab); switching off outside a print; the fan in any state, also during a
-  print; loading and unloading outside a print and a filament change, a slot only when ready (state 11) with a
-  reported temperature range and the extruder empty. A control that does not apply is disabled with a bracket state
+  print; loading and unloading outside a print and a filament change, a slot to load only when ready (state 11)
+  with a reported temperature range and the extruder empty, the loaded slot to unload only with a reported range
+  (the bridge refuses it otherwise). A control that does not apply is disabled with a bracket state
   and the reason, never hidden. `POST /api/printer/{temperature,fan,load,unload}` (`useBridgeExtendedControls`,
   same `['bridge', 'control', …]` key, so one command runs at a time across all controls); refusals the snapshot
   cannot foresee (a starting job, the AMS reading) arrive as the bridge's own message in a toast. The air duct switch

@@ -1038,7 +1038,7 @@ const extendedControl = {
     offline: 'offline',
     changing: 'wechselt',
     waiting: 'wartet',
-    plate: 'platte belegt',
+    plate: 'platte nicht frei',
   },
   reasons: {
     bridge: 'Die Bridge antwortet nicht.',
@@ -1075,7 +1075,8 @@ const extendedControl = {
     heating: (heater: string, value: string) => `${heater} heizt auf ${value} °C.`,
     heatingUntil: (heater: string, value: string, time: string) =>
       `${heater} heizt auf ${value} °C, aus um ${time}.`,
-    otherTarget: (heater: string, value: string) => `Der Drucker hat ${heater} auf ${value} °C gesetzt.`,
+    otherTarget: (heater: 'nozzle' | 'bed', value: string) =>
+      `Der Drucker hat ${heater === 'nozzle' ? 'die Düse' : 'das Bett'} auf ${value} °C gesetzt.`,
     off: (heater: string) => `${heater} aus.`,
     fan: (percent: string) => `Lüfter auf ${percent} %.`,
     fanOff: 'Lüfter aus.',

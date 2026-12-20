@@ -137,9 +137,14 @@ describe('which command the view offers', () => {
   });
 
   it('heats and feeds nothing while a filament change runs, but switches off and sets the fan', () => {
+    // As the P2S reports a change outside a print (recording filament-change): the state of the last print, no
+    // stage (stg_cur -1), ams_status high byte 1 – the bridge's filament_changing.
     const changing: PrinterSnapshot = {
       ...IDLE,
-      stage: { code: 4, name: 'changing_filament', label: 'Changing filament' },
+      state: 'failed',
+      stage: { code: -1, name: 'none', label: 'None' },
+      temperatures: { ...IDLE.temperatures, nozzle: { current: 105, target: 255 } },
+      filament_changing: true,
     };
     expect(extendedControlState(changing, ready)).toMatchObject({
       gate: 'changing',
@@ -148,6 +153,13 @@ describe('which command the view offers', () => {
       switchOff: true,
       fan: true,
     });
+    expect(extendedControlState({ ...changing, filament_changing: false }, ready).gate).toBeNull();
+  });
+
+  it('reads the stage for a change on a bridge without filament_changing', () => {
+    const { filament_changing: _gone, ...older } = IDLE;
+    const changing = { ...older, stage: { code: 4, name: 'changing_filament', label: 'Changing filament' } };
+    expect(extendedControlState(changing, ready).gate).toBe('changing');
   });
 
   it('waits while another command is on its way: one at a time', () => {
@@ -192,6 +204,8 @@ describe('the auto-off time of the heat hold', () => {
     expect(heatOffAt(off, 'nozzle')).toBeNull();
     const { heat_off_at: _gone, ...older } = heated;
     expect(heatOffAt(older, 'nozzle')).toBeNull();
+    // A print took the heater: no time, even from an older bridge that still sends one.
+    expect(heatOffAt({ ...heated, state: 'printing' }, 'nozzle')).toBeNull();
   });
 
   it('is part of the snapshot contract, optional', () => {
@@ -259,6 +273,15 @@ describe('loading and unloading a slot', () => {
       enabled: true,
       temperature: 210,
       block: null,
+    });
+  });
+
+  it('unloads nothing without the slot’s nozzle range: the bridge refuses it', () => {
+    expect(slotFeed(IDLE, slot(0, { reported: null }), state)).toEqual({
+      action: 'unload',
+      enabled: false,
+      temperature: null,
+      block: 'noTemperatures',
     });
   });
 

@@ -231,6 +231,8 @@ export const PrinterSnapshotSchema = z.object({
   /** When the bridge switches each heater it set back off (its 30-minute hold); `null` while it holds none. Absent
    * on bridges before it (no auto-off time is shown then). */
   heat_off_at: z.object({ nozzle: isoTime.nullable(), bed: isoTime.nullable() }).optional(),
+  /** The AMS loads, unloads or purges filament (`ams_status` high byte 1); absent on an older bridge. */
+  filament_changing: z.boolean().optional(),
   /** The chamber light is on; `null` while unknown. */
   chamber_light: z.boolean().nullable().optional(),
   /** What the printer is doing within a print, finer than `state`; kept while paused. `null` while unknown. */

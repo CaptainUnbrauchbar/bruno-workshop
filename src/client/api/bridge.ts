@@ -291,6 +291,7 @@ const isPrinterSnapshotShape = shape({
   speed_level: optional(nullable(oneOf(SPEED_LEVELS))),
   chamber_light: optional(nullable(isBoolean)),
   heat_off_at: optional(shape({ nozzle: nullable(isTime), bed: nullable(isTime) })),
+  filament_changing: optional(isBoolean),
   stage: optional(
     nullable(shape({ code: isInt(Number.MIN_SAFE_INTEGER), name: isNonEmptyText, label: isString })),
   ),

@@ -51,9 +51,13 @@ export interface ExtendedControlState {
   feed: boolean;
 }
 
-/** A filament change runs (a load or unload of the bridge, or one at the printer's screen). */
+/**
+ * A filament change runs (a load or unload of the bridge, or one at the printer's screen): the bridge's
+ * `filament_changing` (`ams_status` high byte 1, as its own guards read it; the P2S reports no stage for a change
+ * outside a print), the stage on an older bridge without the field.
+ */
 export function filamentChanging(snapshot: PrinterSnapshot): boolean {
-  return snapshot.stage?.name === 'changing_filament';
+  return snapshot.filament_changing ?? snapshot.stage?.name === 'changing_filament';
 }
 
 /** What the extended control offers for this snapshot. */
@@ -90,12 +94,12 @@ export function heating(snapshot: PrinterSnapshot, heater: Heater): boolean {
 }
 
 /**
- * When the bridge switches the heater back off (its 30-minute hold), while the heater is on and the time is still
- * ahead by the bridge's clock; `null` otherwise and on a bridge that does not send it.
+ * When the bridge switches the heater back off (its 30-minute hold), while the heater is on, no print has taken it
+ * and the time is still ahead by the bridge's clock; `null` otherwise and on a bridge that does not send it.
  */
 export function heatOffAt(snapshot: PrinterSnapshot, heater: Heater): string | null {
   const at = snapshot.heat_off_at?.[heater] ?? null;
-  if (at === null || !heating(snapshot, heater)) return null;
+  if (at === null || !heating(snapshot, heater) || isWorking(snapshot.state)) return null;
   const due = Date.parse(at);
   const now = Date.parse(snapshot.generated_at);
   return Number.isNaN(due) || Number.isNaN(now) || due <= now ? null : at;
@@ -201,7 +205,11 @@ export function slotFeed(
 ): SlotFeed | null {
   if (slot.external) return null;
   const temperature = slotChangeTemperature(slot);
-  if (slot.in_use) return { action: 'unload', enabled: state.feed, temperature, block: null };
+  if (slot.in_use) {
+    // The bridge refuses an unload without the slot's nozzle range (it would not know the temperature).
+    const block: SlotFeedBlock | null = temperature === null ? 'noTemperatures' : null;
+    return { action: 'unload', enabled: state.feed && block === null, temperature, block };
+  }
   const otherAms = snapshot.ams.some((unit) =>
     unit.trays.some((tray) => tray.in_use && !(unit.id === slot.ams_id && tray.slot === slot.tray_id)),
   );

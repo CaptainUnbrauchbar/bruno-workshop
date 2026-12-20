@@ -183,7 +183,7 @@ export function PrinterTemperatures({ snapshot, settings, revision, slots }: Pri
     try {
       const result = await commands.temperature.mutateAsync({ heater, target });
       if (result.reported_target !== target) {
-        toast.success(e.toasts.otherTarget(name, degrees(result.reported_target, lang)));
+        toast.success(e.toasts.otherTarget(heater, degrees(result.reported_target, lang)));
       } else if (target === 0) {
         toast.success(e.toasts.off(name));
       } else if (result.off_at) {
