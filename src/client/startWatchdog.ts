@@ -10,18 +10,26 @@
 //   <link rel="modulepreload"> of this origin, e.g. HTML kept under a script's name in a cache, see
 //   public/sw-repair.js), or the app reports that its start failed (main.tsx: i18n.init() rejected, i.e. a catalog
 //   chunk did not load);
-// - soft: an uncaught error from a script of this origin or an unhandled rejection before the app mounted, and the
-//   app still has not mounted SETTLE_MS after the page's `load` event (by then the entry module has run);
+// - soft: an uncaught error from a script of this origin before the app mounted, and the app still has not mounted
+//   SETTLE_MS after the page's `load` event (by then the entry module has run). Unhandled rejections do not count:
+//   they name no script, an extension's would look the same, and the one that matters (i18n.init()) is reported
+//   by the app itself;
 // - time: a service worker controls the page (the code comes from its cache, a healthy start takes a second or
 //   two) and the app has not mounted after START_TIMEOUT_MS of uninterrupted visibility. A page without a service
 //   worker loads from the network, where a slow start is normal: no time limit there. Hidden time does not count
-//   (a page frozen in the background).
+//   (a page frozen in the background), nor does a sleep of the device: a timer that fires more than LATE_MS late
+//   starts the visible time anew instead of checking.
 // The app's own signal wins: main.tsx dispatches STARTED_EVENT after the first render and the watchdog stands down
 // for good (also removing its message, should a slow start have shown it).
+// A page that started can still fail to load a lazy chunk (a page of a route, served as HTML by a broken cache): the
+// route's error page calls REPAIR_HOOK (`window.__repairApp()`, src/client/lib/startRepair.ts), the same repair under
+// the same guard.
 //
-// What it does: once per GUARD_MS in this tab (a timestamp in sessionStorage, removed when the app starts) it
+// What it does: once per GUARD_MS in this tab (a timestamp in sessionStorage; a start does not remove it, else a
+// page that starts but fails at a lazy chunk would repair, start, fail and repair again without end) it
 // unregisters the service worker, deletes every cache of this origin and reloads. A push subscription goes with the
-// worker; PUSH_RESTORE_KEY tells the app to subscribe the device again once it runs. If it did that just before, if
+// worker; PUSH_RESTORE_KEY tells the app to subscribe the device again once it runs, for the person it belonged to
+// (PUSH_OWNER_KEY, kept by src/client/lib/push.ts). If it did that just before, if
 // sessionStorage cannot be used, or if the device is offline (deleting the caches would delete the only copy of the
 // app), it shows a short message with a Reload button instead. Its texts come from INSTALL_TEXTS
 // (src/shared/i18n/appNames.ts), in the language last chosen on the device: the catalogs may be what failed.
@@ -38,6 +46,10 @@ export const SETTLE_MS = 4_000;
 export const GUARD_KEY = 'start-watchdog-repaired-at';
 /** No second repair within this time: a reload loop is impossible. */
 export const GUARD_MS = 10 * 60_000;
+/** A timer that fires more than this late: the page was frozen or the device slept; that was no visible time. */
+export const LATE_MS = 2_000;
+/** On `window` after the watchdog is installed: the repair for a page whose lazy chunk did not load. */
+export const REPAIR_HOOK = '__repairApp';
 /** localStorage: the language last chosen on the device (STORAGE_KEY of src/client/i18n/store.ts). */
 export const LANGUAGE_KEY = 'language';
 /**
@@ -45,6 +57,8 @@ export const LANGUAGE_KEY = 'language';
  * drops it); the app subscribes the device again on its next start (src/client/lib/push.ts, syncPush).
  */
 export const PUSH_RESTORE_KEY = 'push-restore';
+/** localStorage: the id of the person whose push subscription this device holds (src/client/lib/push.ts). */
+export const PUSH_OWNER_KEY = 'push-owner';
 /** id of the message element. */
 export const MESSAGE_ID = 'start-watchdog';
 
@@ -59,7 +73,7 @@ export interface StartState {
   started: boolean;
   /** Hard failure: a module did not load, or the app reported a failed start. */
   failed: boolean;
-  /** Soft failure: an uncaught error of this origin or an unhandled rejection before the start. */
+  /** Soft failure: an uncaught error of a script of this origin before the start. */
   errored: boolean;
   /** Time since the `load` event; null before it. */
   sinceLoadMs: number | null;
@@ -153,6 +167,7 @@ export interface WatchdogElement {
   append(...children: WatchdogElement[]): void;
   remove(): void;
   addEventListener(type: 'click', listener: () => void): void;
+  focus(): void;
 }
 
 export interface WatchdogStorage {
@@ -187,6 +202,8 @@ export interface WatchdogWindow extends WatchdogEventTarget {
   readonly sessionStorage: WatchdogStorage;
   readonly localStorage: WatchdogStorage;
   document: WatchdogDocument;
+  /** Set by the watchdog: REPAIR_HOOK. `true` when it repairs (and reloads), `false` when the guard forbids it. */
+  __repairApp?: () => boolean;
 }
 
 // Colours of the design tokens (src/client/index.css), written out: the app's stylesheet may be what failed.
@@ -258,9 +275,12 @@ export function startWatchdog(win: WatchdogWindow, texts: Readonly<Record<string
     box.append(title, text, button);
     (doc.body ?? doc.documentElement).append(box);
     message = box;
+    // The one thing to do here: a keyboard or screen reader lands on it.
+    button.focus();
   };
 
-  const repair = async () => {
+  /** `always`: reload even though the app started (the repair of a lazy chunk, REPAIR_HOOK). */
+  const repair = async (always = false) => {
     try {
       win.sessionStorage.setItem(GUARD_KEY, String(Date.now()));
     } catch {
@@ -277,7 +297,9 @@ export function startWatchdog(win: WatchdogWindow, texts: Readonly<Record<string
       );
       if (subscribed.some((subscription) => subscription)) {
         try {
-          win.localStorage.setItem(PUSH_RESTORE_KEY, '1');
+          // For the person the subscription belonged to; unknown: no note, the device's push stays off.
+          const owner = win.localStorage.getItem(PUSH_OWNER_KEY);
+          if (owner) win.localStorage.setItem(PUSH_RESTORE_KEY, owner);
         } catch {
           // Storage blocked: the device's push stays off until it is switched on again.
         }
@@ -293,7 +315,7 @@ export function startWatchdog(win: WatchdogWindow, texts: Readonly<Record<string
     } catch {
       // Cache Storage unavailable: nothing kept that could be broken.
     }
-    if (!started) win.location.reload();
+    if (always || !started) win.location.reload();
   };
 
   const check = () => {
@@ -327,20 +349,43 @@ export function startWatchdog(win: WatchdogWindow, texts: Readonly<Record<string
     started = true;
     message?.remove();
     message = null;
-    try {
-      win.sessionStorage.removeItem(GUARD_KEY);
-    } catch {
-      // Nothing stored.
-    }
+    // The guard stays until it expires (see above).
     for (const [target, type, listener, capture] of registered.splice(0)) {
       target.removeEventListener(type, listener, capture);
     }
   };
 
+  /**
+   * A check after `ms`. A timer that fires more than LATE_MS late did not see visible time (a frozen page, a device
+   * asleep): the visible time starts anew and the time limit is checked again after START_TIMEOUT_MS.
+   */
+  const checkAfter = (ms: number) => {
+    const due = Date.now() + ms;
+    setTimeout(() => {
+      if (started || acting) return;
+      if (Date.now() - due > LATE_MS) {
+        if (visibleSince !== null) visibleSince = Date.now();
+        checkAfter(START_TIMEOUT_MS);
+        return;
+      }
+      check();
+    }, ms);
+  };
+
   /** A soft failure counts SETTLE_MS after `load`; before `load` the load listener schedules the check. */
   const softFailure = () => {
     errored = true;
-    if (loadedAt !== null) setTimeout(check, Math.max(0, loadedAt + SETTLE_MS - Date.now()));
+    if (loadedAt !== null) checkAfter(Math.max(0, loadedAt + SETTLE_MS - Date.now()));
+  };
+
+  win.__repairApp = () => {
+    if (acting || win.navigator.onLine === false || repairedRecently()) return false;
+    acting = true;
+    console.warn(
+      'Start watchdog: a part of the app did not load – removing the service worker and caches, reloading',
+    );
+    void repair(true);
+    return true;
   };
 
   listen(
@@ -358,10 +403,9 @@ export function startWatchdog(win: WatchdogWindow, texts: Readonly<Record<string
     // Errors of elements (a script that did not load) do not bubble; the capture phase sees them on `window`.
     true,
   );
-  listen(win, 'unhandledrejection', softFailure);
   listen(win, 'load', () => {
     loadedAt = Date.now();
-    setTimeout(check, SETTLE_MS);
+    checkAfter(SETTLE_MS);
   });
   listen(win, STARTED_EVENT, standDown);
   listen(win, START_FAILED_EVENT, () => {
@@ -371,10 +415,10 @@ export function startWatchdog(win: WatchdogWindow, texts: Readonly<Record<string
   listen(doc, 'visibilitychange', () => {
     if (doc.visibilityState === 'visible') {
       visibleSince = Date.now();
-      setTimeout(check, START_TIMEOUT_MS);
+      checkAfter(START_TIMEOUT_MS);
     } else {
       visibleSince = null;
     }
   });
-  if (visibleSince !== null) setTimeout(check, START_TIMEOUT_MS);
+  if (visibleSince !== null) checkAfter(START_TIMEOUT_MS);
 }

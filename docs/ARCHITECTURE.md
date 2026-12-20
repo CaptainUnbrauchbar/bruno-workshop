@@ -1105,20 +1105,28 @@ they need it. Read the section of the area you change; keep it current in the sa
   `app:start-failed` when `i18n.init()` rejects (a catalog chunk did not load). A failed start (`decideStart`, a
   pure function) is: an `error` event at a `<script>` or `<link rel="modulepreload">` of this origin (seen in the
   capture phase on `window`; HTML under a script's name fails the MIME check this way) or `app:start-failed` – at
-  once; an uncaught error of a script of this origin or an unhandled rejection, when the app has still not started
-  4 s after `load`; or, only for a page a service worker controls (its code comes from the cache), 20 s of
-  uninterrupted visibility without a start. Without a service worker a slow network may take as long as it takes,
-  and hidden time never counts. Then, once per 10 minutes per tab (`start-watchdog-repaired-at` in
-  `sessionStorage`, removed when the app starts), it unregisters the service worker, deletes every cache of the
-  origin and reloads. A push subscription goes with the worker: if it had one, the watchdog sets `push-restore` in
-  `localStorage`, and `syncPush` (`lib/push.ts`) subscribes the device again on the next start with the permission
-  granted before (once, never asking; the settings show push off if that fails). After such a repair, offline (the caches would be the only copy of the app) or without
+  once; an uncaught error of a script of this origin, when the app has still not started 4 s after `load`
+  (unhandled rejections do not count: they name no script, and an extension's looks the same); or, only for a page
+  a service worker controls (its code comes from the cache), 20 s of uninterrupted visibility without a start.
+  Without a service worker a slow network may take as long as it takes, and hidden time never counts, nor does a
+  sleep of the device (a timer that fires more than 2 s late starts the visible time anew). Then, once per 10
+  minutes per tab (`start-watchdog-repaired-at` in `sessionStorage`; a start does not remove it, it expires), it
+  unregisters the service worker, deletes every cache of the origin and reloads. A page that started can still
+  fail at a lazy chunk (a route's page served as HTML): the routes' error page (`components/RouteErrorPage.tsx`,
+  `lib/startRepair.ts`) calls `window.__repairApp()`, which the watchdog leaves on `window` – the same repair
+  under the same guard, so a page that starts and fails at its chunk again repairs at most once in 10 minutes;
+  within the guard its button reloads as before. A push subscription goes with the worker: if it had one, the
+  watchdog copies `push-owner` (the id of the person it belongs to, kept by `lib/push.ts`) into `push-restore`, and
+  `syncPush` subscribes the device again on the next start of that person with the permission granted before
+  (never asking; the note goes only after a successful subscribe, a refusal stays quiet). After such a repair, offline (the caches would be the only copy of the app) or without
   `sessionStorage` (no guard against a loop) it shows instead a plain message with a Reload button, in the
   language last chosen on the device (`language` in `localStorage`, else `<html lang>`); its texts are
   `startFailed…` in `INSTALL_TEXTS` (`src/shared/i18n/appNames.ts`), because the catalogs may be what failed, and
-  its colours are the design tokens written out, because the stylesheet may have failed too. A start after the
-  message removes it. Tests: `test/unit/startWatchdog.test.ts` (the decision, the runtime against a fake window,
-  and the built inline script in a VM), `test/component/push-restore.test.tsx` (push after a repair).
+  its colours are the design tokens written out, because the stylesheet may have failed too; its Reload button
+  takes the focus. A start after the message removes it. Tests: `test/unit/startWatchdog.test.ts` (the decision,
+  the runtime against a fake window, and the built inline script in a VM), `test/unit/client/startRepair.test.ts`,
+  `test/component/route-error-page.test.tsx` (the repair of a lazy chunk), `test/component/push-restore.test.tsx`
+  (push after a repair).
 
 ## Folder structure
 
@@ -1181,7 +1189,7 @@ src/client/             main.tsx, App.tsx (routes), startWatchdog.ts (inlined in
                         (Tailwind component classes), api/ (client,
                         queries, bridge + bridgeQueries (the bridge, admins), inventory/: client, queries, useQuantityActions), i18n/ (store, index, en,
                         de), lib/ (DOM-free logic: jobs, jobForm, filament, model, access, pinRules,
-                        offlineAdmin, swAlive, viewport (the zoom lock of the installed app),
+                        offlineAdmin, swAlive, startRepair (the watchdog's repair of a lazy chunk), viewport (the zoom lock of the installed app),
                         requestProgress (the live progress of a request: states,
                         freshness, polling), bridge (settings of the bridge), printer (texts and polling of the
                         printer view), printerCamera (the camera's connection), slots (the spools in the AMS

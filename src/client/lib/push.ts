@@ -3,7 +3,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../api/client';
-import { PUSH_RESTORE_KEY } from '../startWatchdog';
+import { PUSH_OWNER_KEY, PUSH_RESTORE_KEY } from '../startWatchdog';
 
 export type PushState =
   | 'unsupported' // browser cannot do Web Push
@@ -54,8 +54,28 @@ function subscriptionBody(sub: PushSubscription) {
   return { endpoint: sub.endpoint, keys: { p256dh: json.keys?.p256dh ?? '', auth: json.keys?.auth ?? '' } };
 }
 
-/** Asks for permission (must come from a click) and registers the device. */
-export async function enablePush(): Promise<PushState> {
+// localStorage, never throwing (storage blocked: then a repair of the start watchdog leaves push off).
+function stored(key: string): string | null {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+function store(key: string, value: string | null): void {
+  try {
+    if (value === null) localStorage.removeItem(key);
+    else localStorage.setItem(key, value);
+  } catch {
+    // See above.
+  }
+}
+
+/**
+ * Asks for permission (must come from a click) and registers the device for `ownerId`, the signed-in person (noted
+ * for the start watchdog: after its repair only that person's subscription is made again).
+ */
+export async function enablePush(ownerId: number | null = null): Promise<PushState> {
   const reg = await registration();
   if (!reg) return 'no-worker';
   const permission = await Notification.requestPermission();
@@ -68,6 +88,7 @@ export async function enablePush(): Promise<PushState> {
   }
   sub ??= await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
   await api.pushSubscribe(subscriptionBody(sub));
+  store(PUSH_OWNER_KEY, ownerId === null ? null : String(ownerId));
   return 'on';
 }
 
@@ -77,39 +98,41 @@ export async function disablePush(): Promise<PushState> {
     await api.pushUnsubscribe(sub.endpoint).catch(() => undefined);
     await sub.unsubscribe();
   }
+  store(PUSH_OWNER_KEY, null);
+  store(PUSH_RESTORE_KEY, null);
   return 'off';
 }
 
 /**
- * On app start: report an existing subscription again (it always belongs to the signed-in person, and the server
- * may have removed it after an error). After a repair of the start watchdog, which took the subscription with the
- * service worker, subscribe again with the permission granted before. Never asks for permission.
+ * On app start for the signed-in person `userId`: report an existing subscription again (it always belongs to the
+ * signed-in person, and the server may have removed it after an error). After a repair of the start watchdog, which
+ * took the subscription with the service worker, subscribe again with the permission granted before – only for the
+ * person it belonged to (the note holds their id). Never asks for permission; a refusal stays quiet and the note
+ * stays for the next start.
  */
-export async function syncPush(): Promise<void> {
-  const restore = takePushRestore();
+export async function syncPush(userId: number): Promise<void> {
   if (!('Notification' in window) || Notification.permission !== 'granted') return;
   const sub = await (await registration())?.pushManager.getSubscription();
-  if (sub) await api.pushSubscribe(subscriptionBody(sub));
-  else if (restore) await resubscribe();
-}
-
-/**
- * Whether the start watchdog (startWatchdog.ts) unregistered a service worker that had a push subscription; read
- * once: one attempt to subscribe again, after that the switch in the settings shows that push is off.
- */
-function takePushRestore(): boolean {
-  try {
-    const set = localStorage.getItem(PUSH_RESTORE_KEY) !== null;
-    localStorage.removeItem(PUSH_RESTORE_KEY);
-    return set;
-  } catch {
-    return false;
+  if (sub) {
+    await api.pushSubscribe(subscriptionBody(sub));
+    store(PUSH_OWNER_KEY, String(userId));
+    store(PUSH_RESTORE_KEY, null);
+    return;
   }
+  if (stored(PUSH_RESTORE_KEY) !== String(userId)) return;
+  try {
+    await resubscribe();
+  } catch {
+    // Refused (a browser that wants a tap first) or no connection: the switch in the settings shows push off.
+    return;
+  }
+  store(PUSH_OWNER_KEY, String(userId));
+  store(PUSH_RESTORE_KEY, null);
 }
 
 /** Subscribes the device again with the permission it has, once the app's service worker is active. */
 async function resubscribe(): Promise<void> {
-  if (!('serviceWorker' in navigator)) return;
+  if (!('serviceWorker' in navigator)) throw new Error('no service worker');
   const reg = await navigator.serviceWorker.ready;
   const key = urlBase64ToUint8Array(await api.pushKey());
   const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
@@ -120,9 +143,11 @@ async function resubscribe(): Promise<void> {
 export async function forgetPushDevice(): Promise<void> {
   const sub = await (await registration())?.pushManager.getSubscription();
   if (sub) await api.pushUnsubscribe(sub.endpoint).catch(() => undefined);
+  store(PUSH_OWNER_KEY, null);
 }
 
-export function usePush() {
+/** `ownerId`: the signed-in person, for whom switching on registers the device. */
+export function usePush(ownerId: number | null = null) {
   const [state, setState] = useState<PushState | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -146,7 +171,7 @@ export function usePush() {
   return {
     state,
     busy,
-    enable: () => run(enablePush),
+    enable: () => run(() => enablePush(ownerId)),
     disable: () => run(disablePush),
   };
 }

@@ -14,7 +14,9 @@ import {
   GUARD_MS,
   LANGUAGE_KEY,
   MESSAGE_ID,
+  PUSH_OWNER_KEY,
   PUSH_RESTORE_KEY,
+  REPAIR_HOOK,
   SETTLE_MS,
   STARTED_EVENT,
   START_FAILED_EVENT,
@@ -195,6 +197,10 @@ class FakeElement implements WatchdogElement {
   click() {
     for (const listener of this.clicks) listener();
   }
+  focused = false;
+  focus() {
+    this.focused = true;
+  }
   find(id: string): FakeElement | undefined {
     for (const child of this.children) {
       if (child.attributes.get('id') === id) return child;
@@ -257,6 +263,7 @@ class FakeWindow extends FakeTarget implements WatchdogWindow {
     delete: (name: string) => Promise.resolve(this.cacheNames.delete(name)),
   };
   readonly document: FakeDocument;
+  __repairApp?: () => boolean;
   constructor(private readonly options: FakeOptions) {
     super();
     if (options.language) this.local.setItem(LANGUAGE_KEY, options.language);
@@ -343,11 +350,20 @@ describe('start watchdog: in a page', () => {
 
   it('a repair notes a push subscription that goes with the worker, so the app subscribes again', async () => {
     const page = fakeBrowser({ pushSubscribed: true });
+    page.local.setItem(PUSH_OWNER_KEY, '7');
     startWatchdog(page.window, TEXTS);
     page.scriptFailed();
     await vi.advanceTimersByTimeAsync(0);
-    expect(page.local.getItem(PUSH_RESTORE_KEY)).toBe('1');
+    // The note names the person the subscription belonged to: only they get it back.
+    expect(page.local.getItem(PUSH_RESTORE_KEY)).toBe('7');
     expect(page.unregister).toHaveBeenCalledOnce();
+
+    // Whose it was is unknown: no note, the device's push stays off.
+    const unknown = fakeBrowser({ pushSubscribed: true });
+    startWatchdog(unknown.window, TEXTS);
+    unknown.scriptFailed();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(unknown.local.getItem(PUSH_RESTORE_KEY)).toBeNull();
 
     const without = fakeBrowser();
     startWatchdog(without.window, TEXTS);
@@ -372,6 +388,8 @@ describe('start watchdog: in a page', () => {
       TEXTS.de?.text,
       TEXTS.de?.reload,
     ]);
+    // The keyboard and screen readers land on the one thing to do.
+    expect(message?.children[2]?.focused).toBe(true);
     message?.children[2]?.click();
     expect(page.reload).toHaveBeenCalledOnce();
   });
@@ -449,11 +467,66 @@ describe('start watchdog: in a page', () => {
     startWatchdog(broken.window, TEXTS);
     broken.win.dispatch('load');
     await vi.advanceTimersByTimeAsync(1000);
-    broken.win.dispatch('unhandledrejection');
+    broken.win.dispatch('error', own);
     await vi.advanceTimersByTimeAsync(SETTLE_MS - 1000 - 1);
     expect(broken.reload).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(1);
     expect(broken.reload).toHaveBeenCalledOnce();
+  });
+
+  it('an unhandled rejection never counts: it names no script, an extension’s looks the same', async () => {
+    const page = fakeBrowser({ controlled: false });
+    startWatchdog(page.window, TEXTS);
+    page.win.dispatch('load');
+    page.win.dispatch('unhandledrejection', { target: page.window });
+    await vi.advanceTimersByTimeAsync(10 * START_TIMEOUT_MS);
+    expect(page.reload).not.toHaveBeenCalled();
+    expect(page.message()).toBeUndefined();
+  });
+
+  it('a timer that fires late (a device asleep, a frozen page) starts the visible time anew', async () => {
+    const page = fakeBrowser();
+    startWatchdog(page.window, TEXTS);
+    await vi.advanceTimersByTimeAsync(5000);
+    // The device sleeps for a minute: the clock moves on, the timers do not.
+    vi.setSystemTime(Date.now() + 60_000);
+    await vi.advanceTimersByTimeAsync(START_TIMEOUT_MS - 5000);
+    expect(page.reload).not.toHaveBeenCalled();
+    // From the late timer on, the page counts again: START_TIMEOUT_MS of visible time later it repairs.
+    await vi.advanceTimersByTimeAsync(START_TIMEOUT_MS - 1);
+    expect(page.reload).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(page.reload).toHaveBeenCalledOnce();
+  });
+
+  it('a lazy chunk that did not load after the start: the hook repairs once, under the same guard', async () => {
+    const page = fakeBrowser();
+    startWatchdog(page.window, TEXTS);
+    page.win.dispatch(STARTED_EVENT);
+    expect(page.window[REPAIR_HOOK]?.()).toBe(true);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(page.unregister).toHaveBeenCalledOnce();
+    expect([...page.cacheNames]).toEqual([]);
+    expect(page.reload).toHaveBeenCalledOnce();
+    expect(page.session.getItem(GUARD_KEY)).toBe(String(Date.now()));
+    // A second call of the same page does nothing.
+    expect(page.window[REPAIR_HOOK]?.()).toBe(false);
+
+    // After the reload the page starts again (the guard stays) and the chunk fails again: no second repair, no loop.
+    const again = fakeBrowser();
+    again.session.setItem(GUARD_KEY, page.session.getItem(GUARD_KEY) ?? '');
+    startWatchdog(again.window, TEXTS);
+    again.win.dispatch(STARTED_EVENT);
+    expect(again.session.getItem(GUARD_KEY)).not.toBeNull();
+    expect(again.window[REPAIR_HOOK]?.()).toBe(false);
+    expect(again.reload).not.toHaveBeenCalled();
+
+    // Ten minutes later it may repair again; offline never.
+    vi.setSystemTime(Date.now() + GUARD_MS);
+    expect(again.window[REPAIR_HOOK]?.()).toBe(true);
+    const offline = fakeBrowser({ online: false });
+    startWatchdog(offline.window, TEXTS);
+    expect(offline.window[REPAIR_HOOK]?.()).toBe(false);
   });
 
   it('errors of other origins and failed images change nothing', async () => {
@@ -467,7 +540,7 @@ describe('start watchdog: in a page', () => {
     expect(page.message()).toBeUndefined();
   });
 
-  it('a start after the message (slow, not broken) removes it and clears the guard', async () => {
+  it('a start after the message (slow, not broken) removes it; the guard stays until it expires', async () => {
     const page = fakeBrowser({ online: false });
     page.session.setItem(GUARD_KEY, String(Date.now()));
     startWatchdog(page.window, TEXTS);
@@ -475,7 +548,7 @@ describe('start watchdog: in a page', () => {
     expect(page.message()).toBeDefined();
     page.win.dispatch(STARTED_EVENT);
     expect(page.message()).toBeUndefined();
-    expect(page.session.getItem(GUARD_KEY)).toBeNull();
+    expect(page.session.getItem(GUARD_KEY)).not.toBeNull();
   });
 });
 
