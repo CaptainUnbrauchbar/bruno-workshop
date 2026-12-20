@@ -22,6 +22,7 @@ const PARAMS: Record<string, string> = {
   id: '1',
   request_id: '1',
   fileId: '1',
+  file_id: '1',
   eventId: '1',
   name: 'a.stl',
   key: 'items/1/00000000-0000-0000-0000-000000000000.webp',
@@ -580,6 +581,8 @@ describe('who else reaches /api/bridge/', () => {
     const all = (await operations()).filter(isBridgeRoute);
     expect(all.map(label).sort()).toEqual([
       'GET /api/bridge/hello',
+      'GET /api/bridge/requests/{request_id}/files',
+      'GET /api/bridge/requests/{request_id}/files/{file_id}',
       'POST /api/bridge/bookings',
       'POST /api/bridge/events',
       'PUT /api/bridge/requests/{request_id}/progress',
