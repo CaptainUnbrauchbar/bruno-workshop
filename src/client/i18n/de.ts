@@ -2313,6 +2313,24 @@ const usage = {
 
 // --- End of the sections ---
 
+const slicing = {
+  preview: {
+    groups: { walls: 'Wände', infill: 'Füllung', supports: 'Stützen' },
+    groupsLabel: 'In der Vorschau zeigen',
+    layerLabel: 'Schicht',
+    layer: (layer: string, count: string, z: string) => `Schicht ${layer}/${count} · Z ${z} mm`,
+    allLayers: (count: string) => `Schicht alle · ${count}`,
+    previous: 'Vorige Schicht',
+    next: 'Nächste Schicht',
+    reduced: 'Vereinfachte Vorschau: der Druck ist groß.',
+    empty: 'Die Vorschau hat keine Schichten.',
+    unreadable: 'Die Vorschau ist nicht lesbar.',
+    newerVersion: 'Die Vorschau hat ein neueres Format, als diese App liest.',
+    noWebgl: 'Dieser Browser kann kein 3D zeichnen (WebGL fehlt).',
+    label: 'Schichtvorschau des geslicten Drucks',
+  },
+};
+
 export const de = {
   common,
   nav,
@@ -2372,4 +2390,5 @@ export const de = {
   weigh,
   transfer,
   usage,
+  slicing,
 } satisfies UiMessages;

@@ -918,6 +918,25 @@ they need it. Read the section of the area you change; keep it current in the sa
   status from it once asked and from the health check (every 60 s) before; in the rail a light with the progress
   while a print runs, on the tab a dot while something runs or something is wrong (bridge unreachable, token
   refused, printer unreachable, paused, failed). The page header shows the status light, a link to the settings.
+- **Layer preview (admins, AP-61):** the check step of the slicing view shows the bridge's preview of a sliced
+  print (`GET /api/slicings/{id}/preview`, a file in the format BLP v1, described in `src/shared/slicing.ts` and the
+  bridge's OpenAPI document; the bridge's writer `src/services/slicing/preview.ts` is the reference). The app's own
+  reader `client/lib/blp.ts` (DOM-free, tested in `blp.test.ts` against a small writer of the tests' own) checks the
+  file – the magic, major version 1 (another is refused), the JSON header by a guard that agrees with
+  `SlicingPreviewHeaderSchema` (`src/shared/bridgeSlicing.ts`; keys of a newer minor pass), and that the layers'
+  blocks fit – walks a layer's paths (LEB128 varints, zigzag, each path relative to the one before it in the layer)
+  and packs every segment into one `Int16Array` (x, y, z in steps, the feature id plus 32 × a shade from a fixed light)
+  with the draw range per layer; a feature id from a newer bridge counts as `other`. A gzipped file (magic `1f 8b`)
+  is unpacked with `DecompressionStream`; the browser itself unpacks a `Content-Encoding: gzip` answer.
+  `components/slicing/LayerPreview.tsx` (lazy with three.js, `lib/bed3d.ts` + `lib/blpScene.ts`) draws it: one
+  `LineSegments` with a small `RawShaderMaterial` (the colours per feature as uniforms, values after OrcaSlicer's
+  preview legend with the supports in the app's teal), the slider is the draw range – the layers above the current
+  one are not drawn, the ones below are dimmed, the current one is drawn again as flat ribbons at its real line width;
+  at the top the whole print shows undimmed. `LayerPreviewControls.tsx` (no three.js; tested in
+  `layer-preview-controls.test.tsx`) holds a chip per group the print has (walls with skirt, brim, prime tower and
+  `other`; infill with the surfaces, bridges, gap fill and ironing; supports), the upright slider at the right edge
+  and the readout `Layer 240/480 · Z 48.00 mm` with a step back and forth. The scene draws only when something
+  changed, and frames the print in the part of the screen the page's header and sheet leave free.
 - **Intake for the bridge (`/api/bridge/*`; AP-27, AP-34, AP-47, AP-60):** the other direction of the bridge. The
   bridge starts plain HTTPS calls to the Worker and reports what happens on the machine; the requests follow.
   The contract both sides are built against is `docs/BRIDGE_APP_CHANNEL.md` in the umbrella repo (contract 1);
@@ -1243,7 +1262,9 @@ public/                 icon.svg, PWA icons (`npm run pwa-assets`), push-sw.js (
 src/shared/             schemas.ts, jobs.ts, permissions.ts, filaments.ts, format.ts, bridge.ts (what the
                         client reads of the bridge's API), printer.ts (fixed values of the printer snapshot,
                         without zod), bridgeChannel.ts (what the bridge sends to /api/bridge/* and the
-                        `machine` part of a job), bridgeRules.ts (its fixed values and what a machine job
+                        `machine` part of a job), bridgeSlicing.ts (what the client reads of the bridge's
+                        slicing, AP-60/61), slicing.ts (its fixed values and the layer preview's format BLP v1,
+                        without zod), bridgeRules.ts (its fixed values and what a machine job
                         does to its request, without zod), bridgeRecords.ts (the bridge's records in the
                         export and their import), requestProgress.ts (what the page of a request reads
                         besides the request), pushEvents.ts (the kinds of push, their switches and
@@ -1273,13 +1294,16 @@ src/client/             main.tsx, App.tsx (routes), startWatchdog.ts (inlined in
                         printer view), printerCamera (the camera's connection), slots (the spools in the AMS
                         slots), plug (the smart plug), powerOffAfter (a job's off after the print),
                         bridgeMemory (what the device saw last of the bridge: camera, plug),
+                        blp (the reader of the layer preview, BLP v1: checks, walks and packs it),
+                        bed3d + blpScene (lazy, three.js: the plate, the camera and the layer preview's objects),
                         hold (hold to act), inventory/: search, itemForm,
                         categoryForm, categoryName, attributes, locations, scan, labels, labelContent,
                         routes, importPreview, photo, slotBadges + useSpoolSlots (the slot of a spool),
                         usage (the texts of a booking, the spools to offer),
                         useInventoryAccess; plus format,
                         three (lazy), push, image, theme, installedZoom, toast, online, cn), components/
-                        (inventory/ for the section, printer/ for the printer view and its camera), pages/
+                        (inventory/ for the section, printer/ for the printer view and its camera, slicing/
+                        for the slicing view: LayerPreview (lazy) and its controls), pages/
                         (inventory/), vendor/
                         (third-party files, unchanged, each with a NOTICE: go2rtc/video-rtc.js)
 test/unit/              Unit tests for src/shared/ (also i18n-core), pin/session, scripts/accent.ts +

@@ -425,6 +425,32 @@
   .color-slider:focus-visible::-moz-range-thumb {
     @apply outline-2 outline-offset-2 outline-focus;
   }
+
+  /* Layer slider of the slicing view's preview: upright (the top is the last layer), 44 px wide to hit, a 4 px track
+     and a ring in the mark colour as the handle. */
+  .layer-slider {
+    @apply w-11 cursor-pointer appearance-none bg-transparent focus-visible:outline-none;
+    writing-mode: vertical-lr;
+    direction: rtl;
+  }
+  .layer-slider::-webkit-slider-runnable-track {
+    @apply w-1 rounded-full bg-line-strong;
+  }
+  .layer-slider::-moz-range-track {
+    @apply w-1 rounded-full bg-line-strong;
+  }
+  .layer-slider::-webkit-slider-thumb {
+    @apply -ml-3 size-7 appearance-none rounded-full border-[3px] border-mark bg-ground;
+  }
+  .layer-slider::-moz-range-thumb {
+    @apply size-7 rounded-full border-[3px] border-mark bg-ground;
+  }
+  .layer-slider:focus-visible::-webkit-slider-thumb {
+    @apply outline-2 outline-offset-2 outline-focus;
+  }
+  .layer-slider:focus-visible::-moz-range-thumb {
+    @apply outline-2 outline-offset-2 outline-focus;
+  }
 }
 
 @utility pb-safe {

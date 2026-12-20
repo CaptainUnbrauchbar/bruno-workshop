@@ -2366,6 +2366,25 @@ const usage = {
   notDeducted: 'assigned without deducting: the spool was weighed after the print',
 };
 
+// The slicing view (AP-61): an STL of a request sliced on the server, checked with a layer preview.
+const slicing = {
+  preview: {
+    groups: { walls: 'Walls', infill: 'Infill', supports: 'Supports' },
+    groupsLabel: 'Show in the preview',
+    layerLabel: 'Layer',
+    layer: (layer: string, count: string, z: string) => `Layer ${layer}/${count} · Z ${z} mm`,
+    allLayers: (count: string) => `Layer all · ${count}`,
+    previous: 'Previous layer',
+    next: 'Next layer',
+    reduced: 'Simplified preview: the print is large.',
+    empty: 'The preview has no layers.',
+    unreadable: 'The preview cannot be read.',
+    newerVersion: 'The preview is in a newer format than this app reads.',
+    noWebgl: 'This browser cannot draw 3D (WebGL is missing).',
+    label: 'Layer preview of the sliced print',
+  },
+};
+
 export const en = {
   common,
   nav,
@@ -2425,6 +2444,7 @@ export const en = {
   weigh,
   transfer,
   usage,
+  slicing,
 };
 
 export type UiMessages = typeof en;
