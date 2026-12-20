@@ -265,7 +265,21 @@ const isPrinterSnapshotShape = shape({
       humidity_percent: nullable(isRange(0, 100)),
       temperature: nullable(isNumber),
       firmware: nullable(isString),
-      trays: arrayOf(shape({ slot: isInt(0), ...filamentChecks })),
+      drying: optional(
+        nullable(
+          shape({
+            active: isBoolean,
+            filament: nullable(isString),
+            temperature_c: nullable(isNumber),
+            duration_hours: nullable(isNumber),
+            remaining_minutes: nullable(isInt(0)),
+            reason_codes: arrayOf(isInt(Number.MIN_SAFE_INTEGER)),
+          }),
+        ),
+      ),
+      trays: arrayOf(
+        shape({ slot: isInt(0), ...filamentChecks, reading: optional((value) => value === true) }),
+      ),
     }),
   ),
   external_spool: nullable(shape(filamentChecks)),
@@ -277,12 +291,21 @@ const isPrinterSnapshotShape = shape({
   usb_stick: nullable(isBoolean),
   door_open: nullable(isBoolean),
   print_error: optional(nullable(isInt(0))),
+  print_error_message: optional(nullable(isString)),
   detected_plate_id: optional(nullable(isString)),
   detected_plate_type: optional(nullable(isString)),
   speed_level: optional(nullable(oneOf(SPEED_LEVELS))),
   chamber_light: optional(nullable(isBoolean)),
   stage: optional(
-    nullable(shape({ code: isInt(Number.MIN_SAFE_INTEGER), name: isNonEmptyText, label: isString })),
+    nullable(
+      shape({
+        code: isInt(Number.MIN_SAFE_INTEGER),
+        name: isNonEmptyText,
+        label: isString,
+        phase: optional(isNonEmptyText),
+        phase_label: optional(isString),
+      }),
+    ),
   ),
   fans: optional(
     nullable(
@@ -516,6 +539,8 @@ const isBridgeSlotListShape = shape({
   fresh: optional(isBoolean),
   stale_since: optional(nullable(isTime)),
   stale_reason: optional(nullable(isOpenEnum)),
+  spools_stale: optional(isBoolean),
+  spools_synced_at: optional(nullable(isTime)),
 });
 
 export function isBridgeSlotList(value: unknown): value is BridgeSlotList {

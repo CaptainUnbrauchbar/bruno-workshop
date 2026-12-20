@@ -452,9 +452,13 @@ const printer = {
   noAms: 'Kein AMS gemeldet.',
   humidity: (value: string) => `Feuchte ${value}`,
   humidityUnknown: 'Feuchte unbekannt',
+  drying: 'Trocknet',
+  dryingLeft: (duration: string) => `noch ${duration}`,
   active: 'aktiv',
   slotEmpty: 'Leer',
   slotUnknown: 'Unbekannt',
+  slotReadingWord: 'Liest',
+  slotReading: 'AMS liest die Spule',
   noSpool: 'keine Spule',
   filamentUnknown: 'Unbekanntes Filament',
   color: (hex: string) => `Farbe ${hex}`,
@@ -498,6 +502,14 @@ const printer = {
     unknown: 'Unbekannte Phase',
   },
   stageUnknown: (code: string) => `Unbekannte Phase (${code})`,
+  phase: {
+    preparing: 'Bereitet vor',
+    printing: 'Druckt',
+    changing_filament: 'Wechselt Filament',
+    finishing: 'Fast fertig',
+    paused: 'Pausiert',
+  },
+  layersDone: 'Schichten fertig',
   fans: {
     partCooling: 'Bauteillüfter',
     chamber: 'Kammerlüfter',
@@ -907,6 +919,13 @@ const slots = {
         ? `${reason} – die Slots mit Stand ${time}. Zuordnen geht erst wieder, wenn sie aktuell sind.`
         : `${reason}. Zuordnen geht erst wieder, wenn die Slots aktuell sind.`,
     marker: (time: string | null) => (time ? `Stand ${time}` : 'nicht aktuell'),
+  },
+  spoolsStale: {
+    marker: (time: string | null) => (time ? `Spulen Stand ${time}` : 'Spulen nicht abgeglichen'),
+    line: (time: string | null) =>
+      time
+        ? `Die Bridge erreicht die App nicht: die Spulen in den Slots sind aus ihrer Kopie mit Stand ${time}.`
+        : 'Die Bridge erreicht die App nicht: die Spulen in den Slots sind aus ihrer Kopie.',
   },
 } satisfies UiMessages['slots'];
 

@@ -462,9 +462,15 @@ const printer = {
   noAms: 'No AMS reported.',
   humidity: (value: string) => `Humidity ${value}`,
   humidityUnknown: 'Humidity unknown',
+  /** A drying AMS unit (AP-46): the state beside its title, and the time left of the run. */
+  drying: 'Drying',
+  dryingLeft: (duration: string) => `${duration} left`,
   active: 'active',
   slotEmpty: 'Empty',
   slotUnknown: 'Unknown',
+  /** The AMS reads the spool in a slot (its tag, after an insert): the state beside the slot, and the tile's title. */
+  slotReadingWord: 'Reading',
+  slotReading: 'AMS reads the spool',
   noSpool: 'no spool',
   filamentUnknown: 'Unknown filament',
   color: (hex: string) => `Colour ${hex}`,
@@ -510,6 +516,16 @@ const printer = {
     unknown: 'Unknown stage',
   } satisfies Record<PrinterStageName, string>,
   stageUnknown: (code: string) => `Unknown stage (${code})`,
+  /** The phase of a print (`stage.phase`) in the state's brackets; the stage stands beside it. */
+  phase: {
+    preparing: 'Preparing',
+    printing: 'Printing',
+    changing_filament: 'Changing filament',
+    finishing: 'Almost done',
+    paused: 'Paused',
+  },
+  /** In place of the percentage while the printer finishes (the air purification after the last layer). */
+  layersDone: 'Layers done',
   fans: {
     partCooling: 'Part cooling fan',
     chamber: 'Chamber fan',
@@ -928,6 +944,14 @@ const slots = {
         ? `${reason} – the slots as of ${time}. Assigning waits until they are current.`
         : `${reason}. Assigning waits until the slots are current.`,
     marker: (time: string | null) => (time ? `as of ${time}` : 'not current'),
+  },
+  /** The spools are the bridge's copy: it cannot reach the app (`spools_stale`). */
+  spoolsStale: {
+    marker: (time: string | null) => (time ? `spools as of ${time}` : 'spools not synced'),
+    line: (time: string | null) =>
+      time
+        ? `The bridge cannot reach the app: the spools in the slots are from its copy as of ${time}.`
+        : 'The bridge cannot reach the app: the spools in the slots are from its copy.',
   },
 };
 

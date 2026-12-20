@@ -230,7 +230,10 @@ they need it. Read the section of the area you change; keep it current in the sa
   and both tests are strict, so two calls at the same moment give one push as well. Request titles in a notice are
   shortened to 60 characters, as in the status push. A pause a person made (`cause: user`) sends none. Text in the recipient's language: what
   happened in the title, the request (by its title in the app) and the file and plate in the body, for an HMS
-  error the bridge's text in that language and the code, for a pause by an error the printer's code (`0300-400C`);
+  error the bridge's text in that language and the code, for a pause the bridge's text of the error in that language
+  (`message` of the notice: the text of `print_error`, else of the HMS error that explains the pause) on a line of
+  its own with the code beside “The printer waits for you.”, and without a text for a pause by an error the printer's
+  code alone (`Error 0300-400C.`);
   the link opens the printer view; tag `job-{request}`, else `print-{job}`, else `printer`, so a newer push about
   the same print replaces the older one; the push service keeps it no longer than until its `expires_at` (TTL).
 - **Inventory (admin section):** locations (a tree), categories (fields of the form, unit, chips) and items
@@ -520,7 +523,10 @@ they need it. Read the section of the area you change; keep it current in the sa
   right under it). The tabs "Status" and "Print queue" are a large segmented control (48 px, the whole width on the
   phone). Slot values that are not the printer's now get a short marker in the AMS card's head (`Stand 19:05`,
   `staleSlotsMarker`; the full line is its title and stands in the slot sheet), so nothing moves when it comes or
-  goes; the job card's state line stays one line whatever the stage (`JobStateLine.tsx`; both tested in
+  goes; spools that are the bridge's copy because it cannot reach the app (`spools_stale` of the slot list and the
+  live `slots` message, as of `spools_synced_at`) get their own marker in the same place (`spools as of 09:05`,
+  `staleSpoolsMarker`), only while a slot shows a spool and never beside the marker of a stale slot list, which
+  wins; the job card's state line stays one line whatever the stage (`JobStateLine.tsx`; both tested in
   `printer-view-layout.test.ts`). **Camera (AP-15, `camera-in-app-printer-view`):**
   `components/printer/PrinterCamera.tsx` plays the printer's camera through the bridge's camera relay, 1080p as the
   camera sends it (no transcoding; the phone layout's 720p stream follows `camera-phone-stream-720p`). The player is
@@ -557,21 +563,35 @@ they need it. Read the section of the area you change; keep it current in the sa
   the bridge (`bruno-bridge`, `src/shared/printer.ts`) by hand; its fixed values (states, sources, plate
   states, colour pattern, `PRINTER_SNAPSHOT_VERSION`, the plate warning codes) are in the zod-free
   `src/shared/printer.ts`, which the client's guard imports. Fields the bridge added after `schema_version` 1
-  (`print_error`, `detected_plate_id`, `detected_plate_type`, `speed_level`, `chamber_light`) are optional and
+  (`print_error`, `print_error_message`, `detected_plate_id`, `detected_plate_type`, `speed_level`,
+  `chamber_light`, `stage.phase`, `ams[].drying`, `ams[].trays[].reading`) are optional and
   nullable: an older bridge leaves them out. Every unknown value is `null` and shows as “unknown”, never as 0 (`client/lib/printer.ts`,
   DOM-free, makes the texts); unknown fields are ignored; a snapshot with another `schema_version` is not read at
   all (`parsePrinterSnapshot` → `unsupported_version`, the page says the bridge speaks a newer version and offers
   a reload). **What the printer is doing, fans, firmware** (bridge `stage`, `fans`, `firmware.check`, optional
-  like the fields above): while the printer prepares or prints, the job card's state names the stage it is in
-  (`printerStateText`): this app's own words for the 14 names of `PRINTER_STAGES` (“Levelling the bed”, “Heating
-  the nozzle” …, the house way: every UI text from the catalogs), “Unknown stage (n)” for `unknown`, and the
-  bridge's `label` (asked in the app's language) only for a name a newer bridge added; `none` and `printing`, a
-  paused print (its stage is the one it paused in) and a snapshot without `stage` keep the state as before. The
+  like the fields above): while the printer works on a print the job card's state is its phase (`stage.phase`,
+  `phaseView`; the owner's variant C of 2026-12-19, as the touch panel): `[preparing]`, `[printing]`, `[changing
+  filament]`, `[almost done]` (the air purification after the last layer, while the state still says printing),
+  `[paused]` (whatever stage it keeps), with the stage beside it outside the brackets (`stageText`): this app's own
+  words for the 14 names of `PRINTER_STAGES` (“Levelling the bed”, “Purifying the chamber air” …, the house way:
+  every UI text from the catalogs), “Unknown stage (n)” for `unknown`, and the bridge's `label` (asked in the app's
+  language) only for a name a newer bridge added; `none` and `printing` add nothing. While it prepares or finishes
+  the printer's figures mean nothing (it still says 64 % while it purifies the air): the percentage and the time
+  left give way (“Layers done” in place of the percentage while it finishes), the bar stands full and still with a
+  hatching (`layer-bar-activity`), and the navigation shows the phase without a percentage. A snapshot without
+  `phase`, an `idle` or `unknown` phase or one a newer bridge added falls back on the state. **AMS** (AP-46, read
+  only): a drying unit (`drying.active`, `dryingView`) gets the mark border of a running card, `[drying]` beside
+  its title and the run under the head (`PETG 65 °C · 11 h 25 min left`) instead of the unit's temperature; the
+  reason codes are never shown. A slot whose spool the AMS reads (`reading: true`) says `[reading]` and “AMS reads the
+  spool” instead of the filament it reported before (an app addition: the panel shows it only in the slot details).
+  The
   details list the part cooling, chamber and heat break fans in percent (`fanRows`; none without `fans`), and under
   the printer's firmware a quiet line when it is `newer` or `older` than the one the bridge was tested with
   (`firmwareNote`; nothing for `tested`, `unknown` or another status). `airduct_mode` is not read: its names are
   not confirmed yet. **Plate warnings & plate scan (`plate-detection-pwa`):** a print paused with a `print_error` shows a warn
-  notice on the job card with the code as the printer writes it (`0500-8051`, `formatPrintErrorCode`). The two plate
+  notice on the job card with the code as the printer writes it (`0500-8051`, `formatPrintErrorCode`) beside the
+  text: for any code but the plate warnings the bridge's own text (`print_error_message`, in the language the app
+  asked for), the generic “Paused with a printer warning” only when the bridge has none. The two plate
   warnings – `0500-8051` the plate does not match the sliced one (naming the plate the camera saw,
   `detected_plate_type`), `0500-8062` the plate marker not detected – get “Ignore issue”: behind a confirmation that
   the printer then goes on with the plate on the bed (unlike at the panel, the admin may be away from the printer),
