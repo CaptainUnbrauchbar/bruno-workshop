@@ -1,7 +1,14 @@
 // Formatting of numbers, dates and text for UI, Worker and search. Date and time are the same in all languages
 // (DD-MM-YYYY, 24 h); numbers, weekdays and relative times follow the language (core: ./i18n/core.ts).
 
-import { dayMonthYear, formatDateTime, formatNumber, weekdayDayMonthYear, type Language } from './i18n/core';
+import {
+  dayMonthYear,
+  formatDateTime,
+  formatNumber,
+  LOCALES,
+  weekdayDayMonthYear,
+  type Language,
+} from './i18n/core';
 
 export { formatDateTime, formatNumber, formatRelative, plural } from './i18n/core';
 
@@ -10,6 +17,23 @@ export function formatBytes(bytes: number, lang: Language): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
   return `${formatNumber(Math.round((bytes / (1024 * 1024)) * 10) / 10, lang)} MB`;
+}
+
+const fixedFormats = new Map<string, Intl.NumberFormat>();
+
+/** A number with exactly `digits` decimals: 48 → "48.00" (en) or "48,00" (de), e.g. a layer's height. */
+export function formatFixed(value: number, digits: number, lang: Language): string {
+  const key = `${lang}:${digits}`;
+  let format = fixedFormats.get(key);
+  if (!format) {
+    format = new Intl.NumberFormat(LOCALES[lang], {
+      minimumFractionDigits: digits,
+      maximumFractionDigits: digits,
+      useGrouping: false,
+    });
+    fixedFormats.set(key, format);
+  }
+  return format.format(value);
 }
 
 /** Calendar date "2026-12-20" → Date at 00:00 local time (not UTC, otherwise the day shifts). */

@@ -12,6 +12,9 @@ export { daysUntil, formatDate, formatDateTime, linkHost } from '../../shared/fo
 
 export const formatBytes = (bytes: number) => shared.formatBytes(bytes, getLanguage());
 export const formatNumber = (value: number) => shared.formatNumber(value, getLanguage());
+/** Exactly `digits` decimals: "48.00" or "48,00". */
+export const formatFixed = (value: number, digits: number) =>
+  shared.formatFixed(value, digits, getLanguage());
 export const formatShortDate = (value: string) => shared.formatShortDate(value, getLanguage());
 export const formatRelative = (iso: string) => shared.formatRelative(iso, getLanguage());
 /** "15:03" today, otherwise date and time. */
