@@ -104,24 +104,68 @@ const isKnownStage = (name: string): name is PrinterStageName =>
 const PLAIN_STAGES: ReadonlySet<string> = new Set<PrinterStageName>(['none', 'printing']);
 
 /**
- * The words for the printer's state on the job card: while it prepares or prints, the stage it is in when that says
- * more ("Levelling the bed", "Heating the nozzle", "Changing filament" …) – in this app's words for the names it
- * knows, "Unknown stage (n)" for an `unknown` one, the bridge's own label (in the language the app asked for) for
- * a name a newer bridge added. Otherwise, and without a stage (an older bridge), the state as before; a paused
- * print keeps "Paused" (its stage is the one it paused in).
+ * The stage in words beside the phase ("Levelling the bed", "Purifying the chamber air" …): this app's words for the
+ * names it knows, "Unknown stage (n)" for an `unknown` one, the bridge's own label (in the language the app asked for)
+ * for a name a newer bridge added; `null` without a stage (an older bridge) and for one that says no more than the
+ * state (`none`, `printing`).
  */
-export function printerStateText(
-  snapshot: Pick<PrinterSnapshot, 'state' | 'stage'>,
-  t: Messages,
-  lang: Language,
-): string {
-  const plain = t.printer.state[snapshot.state];
-  const stage = snapshot.stage;
-  if (!stage || (snapshot.state !== 'preparing' && snapshot.state !== 'printing')) return plain;
-  if (PLAIN_STAGES.has(stage.name)) return plain;
+export function stageText(stage: PrinterSnapshot['stage'], t: Messages, lang: Language): string | null {
+  if (!stage || PLAIN_STAGES.has(stage.name)) return null;
   const unknown = t.printer.stageUnknown(formatNumber(stage.code, lang));
   if (!isKnownStage(stage.name)) return stage.label.trim() || unknown;
   return stage.name === 'unknown' ? unknown : t.printer.stage[stage.name];
+}
+
+/** The phases the job card names: the bridge's `PRINTER_PHASES` without `idle` and `unknown` (the state says those). */
+export const SHOWN_PHASES = ['preparing', 'printing', 'changing_filament', 'finishing', 'paused'] as const;
+export type ShownPhase = (typeof SHOWN_PHASES)[number];
+
+const isShownPhase = (phase: string | undefined): phase is ShownPhase =>
+  (SHOWN_PHASES as readonly (string | undefined)[]).includes(phase);
+
+export interface PhaseView {
+  /** What the printer does within the print; `null` while it works on none (idle, finished, failed, unknown). */
+  phase: ShownPhase | null;
+  /** The word in the state's brackets: the phase while it works ("Almost done"), the state otherwise. */
+  word: string;
+  /** The stage beside it (`stageText`); `null` when it says no more than the word. */
+  detail: string | null;
+  /** The progress and the time left mean something: not while it prepares, and not while it finishes – the printer
+   * still says 64 % while it purifies the chamber air after the last layer. */
+  figures: boolean;
+}
+
+/**
+ * The state of the job card from the printer's phase (`stage.phase`; owner's variant C of 2026-12-19, as the touch
+ * panel's `phaseView`): `[preparing]`, `[printing]`, `[changing filament]`, `[almost done]` (the air purification
+ * after the last layer), `[paused]`, each with the stage beside it. Paused is paused whatever stage it keeps; a bridge
+ * without `phase`, an `idle`, `unknown` or a phase a newer bridge added fall back on the state.
+ */
+export function phaseView(
+  snapshot: Pick<PrinterSnapshot, 'state' | 'stage'>,
+  t: Messages,
+  lang: Language,
+): PhaseView {
+  const { state, stage } = snapshot;
+  if (!isWorking(state)) return { phase: null, word: t.printer.state[state], detail: null, figures: true };
+  const reported = stage?.phase;
+  const phase: ShownPhase =
+    state === 'paused'
+      ? 'paused'
+      : isShownPhase(reported) && reported !== 'paused'
+        ? reported
+        : state === 'preparing'
+          ? 'preparing'
+          : 'printing';
+  const word = t.printer.phase[phase];
+  const detail = stageText(stage, t, lang);
+  return {
+    phase,
+    word,
+    // "Changing filament · Changing filament" says it twice.
+    detail: detail !== null && detail.toLowerCase() !== word.toLowerCase() ? detail : null,
+    figures: phase !== 'preparing' && phase !== 'finishing',
+  };
 }
 
 // --- Fans and firmware -----------------------------------------------------------------------------------------
@@ -237,18 +281,48 @@ export function unitName(unit: AmsUnit, unitCount: number, t: Messages): string 
   return unitCount > 1 ? t.printer.amsUnit(unitLetter(unit.id)) : t.printer.ams;
 }
 
-/** "Humidity 18% · 24 °C", with unknown values named. */
+/** "Humidity 18% · 24 °C", with unknown values named; while the unit dries the humidity alone (`dryingView` says the
+ * run's temperature). */
 export function unitClimate(unit: AmsUnit, t: Messages, lang: Language): string {
   const humidity =
     unit.humidity_percent === null
       ? t.printer.humidityUnknown
       : t.printer.humidity(t.printer.percent(formatNumber(Math.round(unit.humidity_percent), lang)));
-  if (unit.temperature === null) return humidity;
+  if (unit.temperature === null || unit.drying?.active === true) return humidity;
   return `${humidity} · ${formatNumber(Math.round(unit.temperature), lang)} ${t.printer.degrees}`;
 }
 
+export interface DryingView {
+  /** The filament and the set temperature: "PETG 65 °C"; `null` when the unit names neither. */
+  setting: string | null;
+  /** "11 h 25 min left"; `null` when the minutes are not known. */
+  left: string | null;
+}
+
+/**
+ * The drying run of an AMS unit (AP-46, `drying` of the unit), or `null` while it does not dry (also an older bridge).
+ * The reason codes are never shown, and the humidity level is no limit (bruno-bridge docs/ARCHITECTURE.md, "AMS
+ * drying and humidity"); as the touch panel's `dryingView`.
+ */
+export function dryingView(unit: AmsUnit, t: Messages, lang: Language): DryingView | null {
+  const drying = unit.drying;
+  if (!drying?.active) return null;
+  const parts: string[] = [];
+  const filament = drying.filament?.trim();
+  if (filament) parts.push(filament);
+  if (drying.temperature_c !== null) {
+    parts.push(`${formatNumber(Math.round(drying.temperature_c), lang)} ${t.printer.degrees}`);
+  }
+  const minutes = drying.remaining_minutes;
+  return {
+    setting: parts.length > 0 ? parts.join(' ') : null,
+    left: minutes !== null && minutes > 0 ? t.printer.dryingLeft(formatMinutes(minutes, lang)) : null,
+  };
+}
+
 export interface FilamentView {
-  kind: 'filament' | 'empty' | 'unknown';
+  /** `reading`: the AMS reads the spool's tag (after an insert); until it ends the filament fields say nothing. */
+  kind: 'filament' | 'empty' | 'unknown' | 'reading';
   /** Name of the filament, or what the position holds. */
   title: string;
   /** Material, when the name does not say it already. */
@@ -275,6 +349,18 @@ export function filamentView(spool: AmsTray | ExternalSpool, t: Messages, lang: 
       material: null,
       color: null,
       colorText: p.noSpool,
+      remain: null,
+      low: false,
+      active,
+    };
+  }
+  if ('reading' in spool && spool.reading === true) {
+    return {
+      kind: 'reading',
+      title: p.slotReading,
+      material: null,
+      color: null,
+      colorText: p.colorUnknown,
       remain: null,
       low: false,
       active,
@@ -377,8 +463,11 @@ export function navPrinter(
   }
   const light =
     snapshot.state === 'idle' ? { tone: 'ok' as const, live: false } : STATE_LIGHT[snapshot.state];
-  const progress = isWorking(snapshot.state) ? percentText(snapshot.job?.progress_percent, t, lang) : null;
-  const state = t.printer.state[snapshot.state];
+  // While it prepares or finishes the printer's percentage means nothing (`phaseView`): the phase instead.
+  const phase = phaseView(snapshot, t, lang);
+  const progress =
+    isWorking(snapshot.state) && phase.figures ? percentText(snapshot.job?.progress_percent, t, lang) : null;
+  const state = phase.word;
   return {
     light,
     progress,

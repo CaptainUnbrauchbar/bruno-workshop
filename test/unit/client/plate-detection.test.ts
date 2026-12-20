@@ -99,6 +99,25 @@ describe('describePrintWarning', () => {
     });
   });
 
+  it('says what the bridge says another code means, the code beside it; the generic line only without a text', () => {
+    const stopped = { ...paused(50_348_044), print_error_message: 'Der Druck wurde angehalten.' };
+    expect(describePrintWarning(stopped, DE)).toEqual({
+      codeText: '0300-400C',
+      kind: 'other',
+      text: 'Der Druck wurde angehalten.',
+      ignorable: false,
+    });
+    expect(describePrintWarning({ ...stopped, print_error_message: null }, EN)?.text).toBe(
+      EN.printer.warning.other,
+    );
+    expect(describePrintWarning({ ...stopped, print_error_message: '  ' }, EN)?.text).toBe(
+      EN.printer.warning.other,
+    );
+    // The plate warnings keep this app's words: they name the plate the camera saw and offer the ignore.
+    const mismatch = { ...paused(PRINT_ERROR_PLATE_MISMATCH), print_error_message: 'Plate mismatch.' };
+    expect(describePrintWarning(mismatch, EN)?.text).not.toBe('Plate mismatch.');
+  });
+
   it('says nothing unless the printer is paused with a code', () => {
     for (const code of [null, undefined, 0]) {
       expect(describePrintWarning(paused(code), EN)).toBeNull();

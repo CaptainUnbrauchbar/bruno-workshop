@@ -6,7 +6,7 @@ import { useState } from 'react';
 import type { Role } from '../../shared/jobs';
 import { PUSH_EVENT_INFO, pushEventsFor, type PushAudience, type PushEvent } from '../../shared/pushEvents';
 import { api, errorMessage } from '../api/client';
-import { usePushPreferences, useSetPushPreference } from '../api/queries';
+import { useCurrentUser, usePushPreferences, useSetPushPreference } from '../api/queries';
 import { useT } from '../i18n';
 import { cn } from '../lib/cn';
 import { usePush } from '../lib/push';
@@ -14,7 +14,7 @@ import { toast } from '../lib/toast';
 
 export function PushSettings({ isAdmin }: { isAdmin: boolean }) {
   const t = useT();
-  const { state, busy, enable, disable } = usePush();
+  const { state, busy, enable, disable } = usePush(useCurrentUser()?.id ?? null);
   const [testing, setTesting] = useState(false);
 
   async function test() {
@@ -157,7 +157,7 @@ const DISMISS_KEY = 'pq-push-banner-dismissed';
 /** One-time hint on “My jobs” while notifications are off but possible. */
 export function PushBanner() {
   const t = useT();
-  const { state, busy, enable } = usePush();
+  const { state, busy, enable } = usePush(useCurrentUser()?.id ?? null);
   const [dismissed, setDismissed] = useState(() => localStorage.getItem(DISMISS_KEY) === '1');
   if (dismissed || (state !== 'off' && state !== 'ios-install')) return null;
 

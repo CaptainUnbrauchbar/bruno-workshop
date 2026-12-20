@@ -1034,7 +1034,7 @@ nothing – by the app's clock: the offset from `X-Bridge-Time` is added to `exp
 | `type` | `data` |
 | --- | --- |
 | `print_finished` | `name`? (what was printed, when there is no job) |
-| `print_paused` | `cause`: `filament_runout` \| `filament_change` \| `error` \| `user` \| `unknown`; `print_error`? (integer) |
+| `print_paused` | `cause`: `filament_runout` \| `filament_change` \| `error` \| `user` \| `unknown`; `print_error`? (integer); `message`?: `{ "en", "de" }` (the text of `print_error`, else of the HMS error behind the pause; the push shows it with the code) |
 | `hms_error` | `code` (as the printer writes it), `message`?: `{ "en", "de" }` |
 
 **Results** – one per event, each of them final:

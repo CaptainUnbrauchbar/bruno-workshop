@@ -215,6 +215,26 @@ describe('the text of a notice', () => {
     expect(noticeWanted(paused({ cause: 'unknown' }))).toBe(true);
   });
 
+  it('paused: the bridge’s own text in the recipient’s language, the code beside the wait', () => {
+    const message = { en: 'The print was stopped.', de: 'Der Druck wurde angehalten.' };
+    const error = paused({ cause: 'error', print_error: 50348044, message });
+    expect(noticeMessage(error, titled, de, 'de').body).toBe(
+      '„Bike phone mount“ · bracket.gcode.3mf\nDer Druck wurde angehalten.\n0300-400C · Der Drucker wartet auf dich.',
+    );
+    expect(noticeMessage(error, titled, en, 'en').body).toContain(
+      'The print was stopped.\n0300-400C · The printer waits for you.',
+    );
+    // A text without a code (an HMS error explains the pause), and no text: as before.
+    const runout = paused({ cause: 'filament_runout', print_error: null, message });
+    expect(noticeMessage(runout, titled, en, 'en').body).toContain(
+      'The print was stopped.\nThe printer waits for you.',
+    );
+    const bare = paused({ cause: 'error', print_error: 50348044, message: null });
+    expect(noticeMessage(bare, titled, en, 'en').body).toContain(
+      'Error 0300-400C. The printer waits for you.',
+    );
+  });
+
   it('HMS error: the bridge’s text in the recipient’s language, and the code', () => {
     const message = { en: 'AMS slot 1 filament has run out.', de: 'Das Filament in Slot 1 ist leer.' };
     expect(noticeMessage(hms(message), { requestTitle: null }, de, 'de')).toMatchObject({

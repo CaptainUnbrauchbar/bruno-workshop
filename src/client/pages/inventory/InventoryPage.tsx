@@ -149,23 +149,12 @@ export function InventoryPage() {
               detail && 'hidden lg:block',
             )}
           >
-            {/* Creating sits with the search, where the list is worked on, at its start like the create buttons
-                of the other pages; on the phone as an icon. */}
-            <div className="flex gap-2">
-              {canEdit && (
-                <Link to={INVENTORY_PATHS.itemNew} className="btn btn-secondary shrink-0 max-lg:px-0">
-                  <Plus className="size-5 lg:hidden" aria-hidden />
-                  <span className="max-lg:sr-only">{t.nav.newItem}</span>
-                </Link>
-              )}
-              <SearchBar
-                value={q}
-                onChange={(value) => update({ q: value })}
-                placeholder={t.inventory.searchPlaceholder}
-                label={t.inventory.searchLabel}
-                className="min-w-0 flex-1"
-              />
-            </div>
+            <SearchBar
+              value={q}
+              onChange={(value) => update({ q: value })}
+              placeholder={t.inventory.searchPlaceholder}
+              label={t.inventory.searchLabel}
+            />
             <FilterChips
               query={query}
               lowCount={lowCount}
@@ -177,6 +166,14 @@ export function InventoryPage() {
         </div>
 
         <div className="grid grid-cols-1 gap-3 px-3 pt-1 pb-40 sm:grid-cols-2 lg:grid-cols-[repeat(auto-fill,minmax(20rem,1fr))] lg:px-6 lg:pb-8">
+          {/* Creating heads the list, a wide button on the phone and the desktop alike, in the same states as on
+              the locations tab: only above entries (an empty inventory offers it in its empty state instead). */}
+          {canEdit && !isPending && !isError && total > 0 && (
+            <Link to={INVENTORY_PATHS.itemNew} className="btn btn-secondary col-span-full w-full">
+              <Plus className="size-5" aria-hidden />
+              {t.nav.newItem}
+            </Link>
+          )}
           {content}
         </div>
       </section>

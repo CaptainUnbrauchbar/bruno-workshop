@@ -189,7 +189,14 @@ they need it. Read the section of the area you change; keep it current in the sa
   file), and links a row to a request only when the database has that very request (the same `id` and
   `created_at` as in the file's `jobs`; requests come back through no import, so in a database set up anew the
   ids belong to others): otherwise events and bookings come back without the link and machine jobs are left out.
-  The page “Import & restore” does not call it yet (to-do `bridge-records-restore-in-app`). Old backups of the
+  The page “Import & restore” calls it with the same file right after the inventory import of an export or
+  backup of this app (`components/inventory/RecordsRestore.tsx`): the preview names the rows of `bridge` and, by
+  the same rule as the worker against `GET /api/admin/jobs`, how many keep their request
+  (`lib/bridgeRecordsPreview.ts`); after the inventory's result the answer's counts follow (added, already there,
+  without request); a call that failed for the connection or the server offers a retry, a refusal of the Worker
+  (4xx) names the problems and offers none, and while it runs the page takes no other file. Afterwards the jobs
+  and the inventory (open bookings, a spool's usage) are read anew. A file without `bridge` or with empty lists skips the call; a
+  damaged `bridge` is named in the preview and skipped. Old backups of the
   former inventory app lie untouched in the bucket `IMAGES` under `backups/`: the app does not list them, the
   import accepts them.
 - **History:** `job_events` (messages and status changes, optionally with a reason); `job_reads` holds how far
@@ -223,7 +230,10 @@ they need it. Read the section of the area you change; keep it current in the sa
   and both tests are strict, so two calls at the same moment give one push as well. Request titles in a notice are
   shortened to 60 characters, as in the status push. A pause a person made (`cause: user`) sends none. Text in the recipient's language: what
   happened in the title, the request (by its title in the app) and the file and plate in the body, for an HMS
-  error the bridge's text in that language and the code, for a pause by an error the printer's code (`0300-400C`);
+  error the bridge's text in that language and the code, for a pause the bridge's text of the error in that language
+  (`message` of the notice: the text of `print_error`, else of the HMS error that explains the pause) on a line of
+  its own with the code beside “The printer waits for you.”, and without a text for a pause by an error the printer's
+  code alone (`Error 0300-400C.`);
   the link opens the printer view; tag `job-{request}`, else `print-{job}`, else `printer`, so a newer push about
   the same print replaces the older one; the push service keeps it no longer than until its `expires_at` (TTL).
 - **Inventory (admin section):** locations (a tree), categories (fields of the form, unit, chips) and items
@@ -366,7 +376,7 @@ they need it. Read the section of the area you change; keep it current in the sa
     placeholder row. Photos are not touched; `image_key` must have the form the app itself hands out
     (`items/{id}/{uuid}.webp|jpg`), because deleting an item deletes that object. In the app: More › Administration ›
     Import & restore (`DataTransferPage` under `/more/data-transfer`), with the row counts from
-    `GET /api/admin/inventory/status`.
+    `GET /api/admin/inventory/status`; an export or backup of this app restores the printer's records right after (the bridge's records, above).
 - **Filament in the job form:** the spools are the filament items of the inventory with something left
   (`services/inventory/spools.ts`), sorted by material and colour. `GET /api/filaments` is the
   narrow endpoint friends may call: per spool ID, name, material, colour, manufacturer, rest in g, price per kg
@@ -513,7 +523,10 @@ they need it. Read the section of the area you change; keep it current in the sa
   right under it). The tabs "Status" and "Print queue" are a large segmented control (48 px, the whole width on the
   phone). Slot values that are not the printer's now get a short marker in the AMS card's head (`Stand 19:05`,
   `staleSlotsMarker`; the full line is its title and stands in the slot sheet), so nothing moves when it comes or
-  goes; the job card's state line stays one line whatever the stage (`JobStateLine.tsx`; both tested in
+  goes; spools that are the bridge's copy because it cannot reach the app (`spools_stale` of the slot list and the
+  live `slots` message, as of `spools_synced_at`) get their own marker in the same place (`spools as of 09:05`,
+  `staleSpoolsMarker`), only while a slot shows a spool and never beside the marker of a stale slot list, which
+  wins; the job card's state line stays one line whatever the stage (`JobStateLine.tsx`; both tested in
   `printer-view-layout.test.ts`). **Camera (AP-15, `camera-in-app-printer-view`):**
   `components/printer/PrinterCamera.tsx` plays the printer's camera through the bridge's camera relay, 1080p as the
   camera sends it (no transcoding; the phone layout's 720p stream follows `camera-phone-stream-720p`). The player is
@@ -550,21 +563,35 @@ they need it. Read the section of the area you change; keep it current in the sa
   the bridge (`bruno-bridge`, `src/shared/printer.ts`) by hand; its fixed values (states, sources, plate
   states, colour pattern, `PRINTER_SNAPSHOT_VERSION`, the plate warning codes) are in the zod-free
   `src/shared/printer.ts`, which the client's guard imports. Fields the bridge added after `schema_version` 1
-  (`print_error`, `detected_plate_id`, `detected_plate_type`, `speed_level`, `chamber_light`) are optional and
+  (`print_error`, `print_error_message`, `detected_plate_id`, `detected_plate_type`, `speed_level`,
+  `chamber_light`, `stage.phase`, `ams[].drying`, `ams[].trays[].reading`) are optional and
   nullable: an older bridge leaves them out. Every unknown value is `null` and shows as “unknown”, never as 0 (`client/lib/printer.ts`,
   DOM-free, makes the texts); unknown fields are ignored; a snapshot with another `schema_version` is not read at
   all (`parsePrinterSnapshot` → `unsupported_version`, the page says the bridge speaks a newer version and offers
   a reload). **What the printer is doing, fans, firmware** (bridge `stage`, `fans`, `firmware.check`, optional
-  like the fields above): while the printer prepares or prints, the job card's state names the stage it is in
-  (`printerStateText`): this app's own words for the 14 names of `PRINTER_STAGES` (“Levelling the bed”, “Heating
-  the nozzle” …, the house way: every UI text from the catalogs), “Unknown stage (n)” for `unknown`, and the
-  bridge's `label` (asked in the app's language) only for a name a newer bridge added; `none` and `printing`, a
-  paused print (its stage is the one it paused in) and a snapshot without `stage` keep the state as before. The
+  like the fields above): while the printer works on a print the job card's state is its phase (`stage.phase`,
+  `phaseView`; the owner's variant C of 2026-12-19, as the touch panel): `[preparing]`, `[printing]`, `[changing
+  filament]`, `[almost done]` (the air purification after the last layer, while the state still says printing),
+  `[paused]` (whatever stage it keeps), with the stage beside it outside the brackets (`stageText`): this app's own
+  words for the 14 names of `PRINTER_STAGES` (“Levelling the bed”, “Purifying the chamber air” …, the house way:
+  every UI text from the catalogs), “Unknown stage (n)” for `unknown`, and the bridge's `label` (asked in the app's
+  language) only for a name a newer bridge added; `none` and `printing` add nothing. While it prepares or finishes
+  the printer's figures mean nothing (it still says 64 % while it purifies the air): the percentage and the time
+  left give way (“Layers done” in place of the percentage while it finishes), the bar stands full and still with a
+  hatching (`layer-bar-activity`), and the navigation shows the phase without a percentage. A snapshot without
+  `phase`, an `idle` or `unknown` phase or one a newer bridge added falls back on the state. **AMS** (AP-46, read
+  only): a drying unit (`drying.active`, `dryingView`) gets the mark border of a running card, `[drying]` beside
+  its title and the run under the head (`PETG 65 °C · 11 h 25 min left`) instead of the unit's temperature; the
+  reason codes are never shown. A slot whose spool the AMS reads (`reading: true`) says `[reading]` and “AMS reads the
+  spool” instead of the filament it reported before (an app addition: the panel shows it only in the slot details).
+  The
   details list the part cooling, chamber and heat break fans in percent (`fanRows`; none without `fans`), and under
   the printer's firmware a quiet line when it is `newer` or `older` than the one the bridge was tested with
   (`firmwareNote`; nothing for `tested`, `unknown` or another status). `airduct_mode` is not read: its names are
   not confirmed yet. **Plate warnings & plate scan (`plate-detection-pwa`):** a print paused with a `print_error` shows a warn
-  notice on the job card with the code as the printer writes it (`0500-8051`, `formatPrintErrorCode`). The two plate
+  notice on the job card with the code as the printer writes it (`0500-8051`, `formatPrintErrorCode`) beside the
+  text: for any code but the plate warnings the bridge's own text (`print_error_message`, in the language the app
+  asked for), the generic “Paused with a printer warning” only when the bridge has none. The two plate
   warnings – `0500-8051` the plate does not match the sliced one (naming the plate the camera saw,
   `detected_plate_type`), `0500-8062` the plate marker not detected – get “Ignore issue”: behind a confirmation that
   the printer then goes on with the plate on the bed (unlike at the panel, the admin may be away from the printer),
@@ -735,7 +762,10 @@ they need it. Read the section of the area you change; keep it current in the sa
   filament from the printer snapshot the page already holds (the slot's name, else its material), what is left and
   what the queue needs (“A3 · PLA Matte: about 350 g left, the queue needs about 390 g”, the job's own wording with
   nothing ahead, “(AMS estimate)” for a Bambu spool's estimate, grams by `jobWeightText`), and that the spool can be
-  swapped during the print, worded as on the touch panel. “Release anyway” (“Start anyway” in the plate sheet, where
+  swapped during the print, worded as on the touch panel. The bridge keeps a reserve of 20 g (owner, 2026-12-19): a
+  spool that holds with 20 g or less to spare comes with `tight: true`, its line ends “– tight, 20 g or less to
+  spare” (“– knapp, höchstens 20 g Reserve”), and when every spool named is only tight the title says “A spool will
+  likely get tight” (`runoutTitle`); a bridge from before the reserve never sends the mark. “Release anyway” (“Start anyway” in the plate sheet, where
   the prompt opens over the sheet) sends the same release with `acknowledge_runout: true` (`releaseWithRunoutPrompt`);
   Cancel leaves the job on hold (in the plate sheet nothing is confirmed and the sheet stays as it was:
   `RELEASE_CANCELLED`, step `cancelled`). The forecast never blocks, and a refusal of the confirmed release is handled
@@ -747,8 +777,8 @@ they need it. Read the section of the area you change; keep it current in the sa
   a printer out of sight or at work first), the released job is the one it starts after the confirmation, and the
   page's live snapshot still lets the plate be confirmed (`jobWaitingForPlate` in `client/lib/bridgeQueue.ts`), the
   plate sheet opens at once instead of the toast (`BridgePlateCard`'s `sheetRequest`) – unless a dialog is open
-  (cancel, delete, the run-out prompt, the upload sheet or the plate sheet itself, whose ticked box would be lost: then
-  the toast), and so also when the queue cannot be read or another released job starts first. It closes by itself once
+  (cancel, delete, the run-out prompt, the upload sheet, the plate scan's confirmation or the plate sheet itself, whose
+  ticked box would be lost: then the toast), and so also when the queue cannot be read or another released job starts first. It closes by itself once
   its job no longer waits (confirmed on the panel, held, started), and its confirmation is off while the plate may
   not be confirmed (`canConfirmPlate`). Titled “Check the plate”,
   with the camera, the teal line ““x” is released and starts once the plate is confirmed clear.”, the required check
@@ -1093,6 +1123,48 @@ they need it. Read the section of the area you change; keep it current in the sa
   reads and deletes it). A healthy page answers and keeps the prompt (`UpdatePrompt`, `SKIP_WAITING`). Pages of
   versions before the repair never answer: with that release every open window is reloaded once; so is a page
   frozen in the background.
+- **Start watchdog (`src/client/startWatchdog.ts`, to-do `app-start-watchdog`):** the repair above heals a page
+  that cannot start only with the next release; the watchdog does it at once. It is a classic inline script in
+  `index.html`, before the entry module: `scripts/start-watchdog.ts` strips the types, removes `export`, minifies
+  it (Vite's `transformWithOxc` and `minify`) and calls `startWatchdog(window, texts)`; the plugin `app-config`
+  puts it at the marker `<!-- start-watchdog -->` in the build only (the dev server removes the marker: no service
+  worker there, and an error while editing belongs to Vite's overlay). Inline, because a separate file could be
+  the very thing a broken cache holds wrongly; the page has no Content-Security-Policy that would forbid it (if one
+  comes, it needs the script's hash). So the file imports nothing at runtime. The signal is the app's own:
+  `main.tsx` dispatches `app:started` on `window` after the first render (next to `markRendered()`), and
+  `app:start-failed` when `i18n.init()` rejects (a catalog chunk did not load). A failed start (`decideStart`, a
+  pure function) is: an `error` event at a `<script>` or `<link rel="modulepreload">` of this origin (seen in the
+  capture phase on `window`; HTML under a script's name fails the MIME check this way) or `app:start-failed` – at
+  once; an uncaught error of a script of this origin, when the app has still not started 4 s after `load`
+  (unhandled rejections do not count: they name no script, and an extension's looks the same); or, only for a page
+  a service worker controls (its code comes from the cache), 20 s of uninterrupted visibility without a start.
+  Without a service worker a slow network may take as long as it takes, and hidden time never counts, nor does a
+  sleep of the device (a timer that fires more than 2 s late starts the visible time anew). Then, once per 10
+  minutes per tab (`start-watchdog-repaired-at` in `sessionStorage`; a start does not remove it, it expires), it
+  unregisters the service worker, deletes every cache of the origin and reloads. A page that started can still
+  fail at a lazy chunk (a route's page served as HTML): the routes' error page (`components/RouteErrorPage.tsx`,
+  `lib/startRepair.ts`) calls `window.__repairApp()`, which the watchdog leaves on `window` – the same repair
+  under the same guard, so a page that starts and fails at its chunk again repairs at most once in 10 minutes.
+  A dropped request on a weak signal fails with the same message, and a repair would throw away the caches, the
+  only copy of the app on a bad connection; so the page repairs by itself only on proof of a broken cache, from
+  the chunk's URL in the message: Cache Storage holds something that is not JavaScript under it (a lookup slower
+  than 4 s is no proof). Nothing else is: a dropped request may recover a moment later, and the browser's HTTP
+  cache is not what a repair clears; without proof the page shows its button, which reloads the start page and so
+  fetches the chunk again. Safari names no URL: the button repairs. A give-up
+  message before a slow start does not block this repair later. The 3D preview has its own error boundary
+  (`ViewerBoundary` in `components/ModelPreview.tsx`): a viewer whose chunk did not load shows a line in the sheet
+  and the next preview tries a fresh import, instead of taking the route down. A push subscription goes with the worker: if it had one, the
+  watchdog copies `push-owner` (the id of the person it belongs to, kept by `lib/push.ts`) into `push-restore`, and
+  `syncPush` subscribes the device again on the next start of that person with the permission granted before
+  (never asking; the note goes only after a successful subscribe, a refusal stays quiet). After such a repair, offline (the caches would be the only copy of the app) or without
+  `sessionStorage` (no guard against a loop) it shows instead a plain message with a Reload button, in the
+  language last chosen on the device (`language` in `localStorage`, else `<html lang>`); its texts are
+  `startFailed…` in `INSTALL_TEXTS` (`src/shared/i18n/appNames.ts`), because the catalogs may be what failed, and
+  its colours are the design tokens written out, because the stylesheet may have failed too; its Reload button
+  takes the focus. A start after the message removes it. Tests: `test/unit/startWatchdog.test.ts` (the decision,
+  the runtime against a fake window, and the built inline script in a VM), `test/unit/client/startRepair.test.ts`,
+  `test/component/route-error-page.test.tsx` (the repair of a lazy chunk), `test/component/model-viewer-boundary.test.tsx`, `test/component/push-restore.test.tsx`
+  (push after a repair).
 
 ## Folder structure
 
@@ -1121,7 +1193,7 @@ db/seed.sql             Sample data for local use and the tests: 4 users, 8 jobs
 .dev.vars.example       Local variables – copy to .dev.vars
 scripts/                db-reset.mjs, create-user.ts, app-config.ts + load-app-config.ts (settings),
                         accent.ts (accent palette, build only), icons.ts, icon-files.ts (names of the
-                        icons with their revision)
+                        icons with their revision), start-watchdog.ts (the inline start watchdog, build only)
 docs/                   DEPLOY.md (Cloudflare, phone, updates, coming from two apps), API.md, AGENT.md
                         (instructions to hand to AI agents with an API token; keep it up to date when the
                         API changes), screenshots/ (README images, phone 390 × 844 at double resolution,
@@ -1151,10 +1223,11 @@ src/worker/             index.ts, env.ts, lib/ (auth, session, pin, errors, open
                         request and the bridge's reports about it,
                         inventory/: items, locations, categories, common, export,
                         import, spools, status, usage)
-src/client/             main.tsx, App.tsx (routes), index.css (Tailwind component classes), api/ (client,
+src/client/             main.tsx, App.tsx (routes), startWatchdog.ts (inlined into index.html), index.css
+                        (Tailwind component classes), api/ (client,
                         queries, bridge + bridgeQueries (the bridge, admins), inventory/: client, queries, useQuantityActions), i18n/ (store, index, en,
                         de), lib/ (DOM-free logic: jobs, jobForm, filament, model, access, pinRules,
-                        offlineAdmin, swAlive, viewport (the zoom lock of the installed app),
+                        offlineAdmin, swAlive, startRepair (the watchdog's repair of a lazy chunk), viewport (the zoom lock of the installed app),
                         requestProgress (the live progress of a request: states,
                         freshness, polling), bridge (settings of the bridge), printer (texts and polling of the
                         printer view), printerCamera (the camera's connection), slots (the spools in the AMS
@@ -1391,11 +1464,11 @@ GET    /api/admin/inventory/status                         row counts, ID counte
   the desktop the width is used: lists and sections go into columns (More in two or three columns, people,
   places and categories as card grids, Scan with the camera beside the number entry, Labels with the settings
   beside the preview); single forms keep a readable width. A button that creates something sits with its list:
-  at the top of it, or at the start of the search row (items), never alone in a corner of the head. The two
-  first tabs of the inventory match: on the phone “New item” and “New location” are an icon “+” (the name for
-  screen readers) at the left above the navigation, the items' in their bottom search panel, the locations'
-  floating in the same place and size; on the desktop a text button at the start. What a page fixes above the
-  navigation sets `--bottom-panel` (`useBottomPanelHeight` in `client/lib/bottomPanel.ts`), so toasts sit above it.
+  at the top of it, never alone in a corner of the head. The two first tabs of the inventory match: “+ New item”
+  and “+ New location” are a wide secondary button heading the list, on the phone and the desktop alike (an empty
+  list offers creating in its empty state instead); the items' bottom search panel on the phone keeps only the
+  search and the filters. What a page fixes above the navigation sets `--bottom-panel` (`useBottomPanelHeight` in
+  `client/lib/bottomPanel.ts`, today only the items' search panel), so toasts sit above it.
 - Sign-in: a dark panel in the colour of the navigation beside the form (above it on the phone) with layer lines,
   the logo, the app's name and its tagline; on the desktop a small queue of three tickets as decoration, built
   from figures and status words of the catalogs only (no invented jobs).

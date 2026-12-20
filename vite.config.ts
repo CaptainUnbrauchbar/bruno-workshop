@@ -7,6 +7,7 @@ import { accentCss } from './scripts/accent.ts';
 import { escapeHtml, instanceConfig } from './scripts/app-config.ts';
 import { APPLE_TOUCH_ICON, MANIFEST_ICONS, checkIconFiles, iconFile } from './scripts/icon-files.ts';
 import { loadAppConfig } from './scripts/load-app-config.ts';
+import { START_WATCHDOG_MARKER, buildStartWatchdog } from './scripts/start-watchdog.ts';
 import { INSTALL_TEXTS, appNamesFor } from './src/shared/i18n/appNames.ts';
 
 // app.config.ts together with app.config.local.json or APP_CONFIG_JSON (see README, “Configure”).
@@ -21,6 +22,16 @@ checkIconFiles(new URL('./public/', import.meta.url));
 
 // Background of the app (--ground of the light mode in index.css).
 const BACKGROUND = '#f1f1f1';
+
+// The start watchdog (src/client/startWatchdog.ts) as an inline script at its marker in index.html, in the build
+// only: the dev server has no service worker, and an error while editing should show Vite's overlay, not a reload.
+async function withStartWatchdog(html: string, build: boolean): Promise<string> {
+  if (!html.includes(START_WATCHDOG_MARKER)) {
+    throw new Error(`index.html: ${START_WATCHDOG_MARKER} is missing`);
+  }
+  const script = build ? `<script>${await buildStartWatchdog()}</script>` : '';
+  return html.replace(START_WATCHDOG_MARKER, script);
+}
 
 // The inventory section is for admins (and, read-only, people with an inventory permission, who load its everyday
 // chunk when they open it); everybody else should not download it. Its pages are lazy chunks; but
@@ -78,10 +89,10 @@ export default defineConfig({
       // From app.config.ts: language, the app name as the page title, description, the accent colour as CSS
       // variables and as `data-accent` on <html> (index.css turns them into the Tailwind colour `accent` and sets
       // the exact tones of the default accent). Plus the Apple touch icon, whose
-      // file name carries the icon revision (scripts/icon-files.ts).
+      // file name carries the icon revision (scripts/icon-files.ts), and the start watchdog (build only).
       name: 'app-config',
-      transformIndexHtml: (html) => ({
-        html: html
+      transformIndexHtml: async (html, ctx) => ({
+        html: (await withStartWatchdog(html, !ctx.server))
           .replace(
             /<html lang="[^"]*">/,
             `<html lang="${instance.language}" data-accent="${appConfig.accentColor}">`,

@@ -105,7 +105,9 @@ npm run deploy
 Open apps then show “New version available – Reload”. A window that does not answer the new service worker
 within 5 seconds (a page that failed to start, or one frozen in the background) is reloaded by it instead
 (`public/sw-repair.js`, docs/ARCHITECTURE.md). The release that brings this reloads every open window once: older
-pages never answer.
+pages never answer. A page that cannot start does not wait for a release either: the start watchdog in
+`index.html` unregisters the service worker, clears the caches and reloads once; if that does not help it shows
+“The app could not start” with a Reload button (docs/ARCHITECTURE.md, “Start watchdog”).
 
 A file under `/assets/` that the deployed version does not have answers `404` (not the SPA fallback): the Worker
 runs first for `/assets/*` (`run_worker_first` and the binding `ASSETS` in `wrangler.jsonc`).

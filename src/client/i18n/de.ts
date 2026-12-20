@@ -452,9 +452,13 @@ const printer = {
   noAms: 'Kein AMS gemeldet.',
   humidity: (value: string) => `Feuchte ${value}`,
   humidityUnknown: 'Feuchte unbekannt',
+  drying: 'Trocknet',
+  dryingLeft: (duration: string) => `noch ${duration}`,
   active: 'aktiv',
   slotEmpty: 'Leer',
   slotUnknown: 'Unbekannt',
+  slotReadingWord: 'Liest',
+  slotReading: 'AMS liest die Spule',
   noSpool: 'keine Spule',
   filamentUnknown: 'Unbekanntes Filament',
   color: (hex: string) => `Farbe ${hex}`,
@@ -498,6 +502,14 @@ const printer = {
     unknown: 'Unbekannte Phase',
   },
   stageUnknown: (code: string) => `Unbekannte Phase (${code})`,
+  phase: {
+    preparing: 'Bereitet vor',
+    printing: 'Druckt',
+    changing_filament: 'Wechselt Filament',
+    finishing: 'Fast fertig',
+    paused: 'Pausiert',
+  },
+  layersDone: 'Schichten fertig',
   fans: {
     partCooling: 'Bauteillüfter',
     chamber: 'Kammerlüfter',
@@ -744,10 +756,12 @@ const bridgeQueue = {
   confirmDeleteSubmit: 'Job löschen',
   runout: {
     title: 'Eine Spule geht wahrscheinlich aus',
+    titleTight: 'Eine Spule wird wahrscheinlich knapp',
     line: (slot: string, filament: string, left: string, needed: string, queue: boolean) =>
       queue
         ? `${slot} · ${filament}: noch etwa ${left}, die Warteschlange braucht etwa ${needed}`
         : `${slot} · ${filament}: noch etwa ${left}, der Auftrag braucht etwa ${needed}`,
+    tight: 'knapp, höchstens 20 g Reserve',
     estimated: 'Schätzung des AMS',
     note: 'Der Auftrag kann trotzdem starten: Die Spule lässt sich während des Drucks wechseln.',
     confirmRelease: 'Trotzdem freigeben',
@@ -909,6 +923,13 @@ const slots = {
         ? `${reason} – die Slots mit Stand ${time}. Zuordnen geht erst wieder, wenn sie aktuell sind.`
         : `${reason}. Zuordnen geht erst wieder, wenn die Slots aktuell sind.`,
     marker: (time: string | null) => (time ? `Stand ${time}` : 'nicht aktuell'),
+  },
+  spoolsStale: {
+    marker: (time: string | null) => (time ? `Spulen Stand ${time}` : 'Spulen nicht abgeglichen'),
+    line: (time: string | null) =>
+      time
+        ? `Die Bridge erreicht die App nicht: die Spulen in den Slots sind aus ihrer Kopie mit Stand ${time}.`
+        : 'Die Bridge erreicht die App nicht: die Spulen in den Slots sind aus ihrer Kopie.',
   },
 } satisfies UiMessages['slots'];
 
@@ -1140,6 +1161,7 @@ const files = {
   loadingModel: 'Lade Modell …',
   loadingViewer: 'Lade 3D-Ansicht …',
   modelLoadFailed: 'Das Modell ließ sich nicht laden.',
+  viewerFailed: 'Die 3D-Vorschau ließ sich nicht laden. Prüf die Verbindung und öffne sie noch einmal.',
   modelUnreadable: 'Das Modell lässt sich nicht anzeigen. Herunterladen geht trotzdem.',
   noWebgl: 'Dein Browser kann keine 3D-Grafik (WebGL) anzeigen.',
   viewerLabel: '3D-Ansicht des Modells. Mit einem Finger drehen, mit zwei zoomen.',
@@ -2077,7 +2099,7 @@ const transfer = {
   items: 'Teile',
   import: 'Aus einer Datei importieren',
   importIntro:
-    'Nimmt den JSON-Export der früheren Inventar-App oder einen Export bzw. ein Backup dieser App. Nummern und Zeitangaben bleiben, wie sie in der Datei stehen, gedruckte QR-Etiketten gelten also weiter. Fotos stehen nicht in der Datei; sie bleiben, wo sie sind.',
+    'Nimmt den JSON-Export der früheren Inventar-App oder einen Export bzw. ein Backup dieser App. Nummern und Zeitangaben bleiben, wie sie in der Datei stehen, gedruckte QR-Etiketten gelten also weiter. Fotos stehen nicht in der Datei; sie bleiben, wo sie sind. Ein Export oder ein Backup dieser App bringt auch die Aufzeichnungen des Druckers zurück.',
   chooseFile: 'Datei wählen',
   chooseOther: 'Andere Datei wählen',
   reading: 'Lese Datei …',
@@ -2117,6 +2139,34 @@ const transfer = {
     `Neue Teile bekommen eine Nummer über ${items}, neue Orte über ${locations} – keine Nummer aus der Datei wird neu vergeben.`,
   toInventory: 'Inventar öffnen',
   offline: 'Offline – der Import braucht eine Verbindung.',
+  records: {
+    title: 'Aufzeichnungen des Druckers',
+    withRequest: 'Mit ihrem Auftrag',
+    checking: 'Prüfe die Aufträge dieser App …',
+    withoutRequest: (counts) =>
+      `Ihr Auftrag ist nicht in dieser App: ${counts}. Ereignisse und Buchungen kommen ohne ihn zurück; Drucke ohne ihren Auftrag bleiben weg.`,
+    eventCount: (n) => plural('de', n, 'Ereignis', 'Ereignisse'),
+    jobCount: (n) => plural('de', n, 'Druck', 'Drucke'),
+    bookingCount: (n) => plural('de', n, 'Buchung', 'Buchungen'),
+    none: 'keine',
+    willAdd:
+      'Danach kommen die Aufzeichnungen des Druckers dazu: nur, was diese App noch nicht hat. Davon wird nichts ersetzt oder gelöscht, und es wird kein Filament abgezogen – was die Buchungen verbraucht haben, steht im Inventar der Datei.',
+    malformed:
+      'Die Aufzeichnungen des Druckers in dieser Datei sind nicht lesbar: Das Inventar wird ohne sie importiert.',
+    restoring: 'Stelle die Aufzeichnungen des Druckers wieder her …',
+    done: 'Aufzeichnungen des Druckers wiederhergestellt',
+    imported: (counts) => `Hinzugefügt: ${counts}.`,
+    alreadyThere: (counts) => `Schon in dieser App, unverändert gelassen: ${counts}.`,
+    without: (counts) =>
+      `Ihr Auftrag ist nicht in dieser App: ${counts} – Ereignisse und Buchungen kamen ohne ihn zurück, Drucke blieben weg.`,
+    nothingNew: 'Alles aus der Datei war schon in dieser App.',
+    failed: 'Die Aufzeichnungen des Druckers konnten nicht wiederhergestellt werden',
+    failedHint:
+      'Das Inventar ist importiert; an den Aufzeichnungen wurde nichts geändert. Versuch es noch einmal.',
+    refused:
+      'Die Aufzeichnungen des Druckers aus dieser Datei lassen sich nicht wiederherstellen. Das Inventar ist importiert; an den Aufzeichnungen wurde nichts geändert.',
+    retry: 'Noch einmal versuchen',
+  },
 } satisfies UiMessages['transfer'];
 
 const usage = {

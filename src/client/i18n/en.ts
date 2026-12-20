@@ -462,9 +462,15 @@ const printer = {
   noAms: 'No AMS reported.',
   humidity: (value: string) => `Humidity ${value}`,
   humidityUnknown: 'Humidity unknown',
+  /** A drying AMS unit (AP-46): the state beside its title, and the time left of the run. */
+  drying: 'Drying',
+  dryingLeft: (duration: string) => `${duration} left`,
   active: 'active',
   slotEmpty: 'Empty',
   slotUnknown: 'Unknown',
+  /** The AMS reads the spool in a slot (its tag, after an insert): the state beside the slot, and the tile's title. */
+  slotReadingWord: 'Reading',
+  slotReading: 'AMS reads the spool',
   noSpool: 'no spool',
   filamentUnknown: 'Unknown filament',
   color: (hex: string) => `Colour ${hex}`,
@@ -510,6 +516,16 @@ const printer = {
     unknown: 'Unknown stage',
   } satisfies Record<PrinterStageName, string>,
   stageUnknown: (code: string) => `Unknown stage (${code})`,
+  /** The phase of a print (`stage.phase`) in the state's brackets; the stage stands beside it. */
+  phase: {
+    preparing: 'Preparing',
+    printing: 'Printing',
+    changing_filament: 'Changing filament',
+    finishing: 'Almost done',
+    paused: 'Paused',
+  },
+  /** In place of the percentage while the printer finishes (the air purification after the last layer). */
+  layersDone: 'Layers done',
   fans: {
     partCooling: 'Part cooling fan',
     chamber: 'Chamber fan',
@@ -759,11 +775,15 @@ const bridgeQueue = {
   /** The run-out prompt of a release (to-do `release-runout-prompt`), worded as on the touch panel. */
   runout: {
     title: 'A spool will likely run out',
+    /** When every spool named holds, with the bridge's reserve of 20 g or less to spare. */
+    titleTight: 'A spool will likely get tight',
     /** One spool: `queue` when jobs before this one take from the same slot too. */
     line: (slot: string, filament: string, left: string, needed: string, queue: boolean) =>
       queue
         ? `${slot} · ${filament}: about ${left} left, the queue needs about ${needed}`
         : `${slot} · ${filament}: about ${left} left, the job needs about ${needed}`,
+    /** Added to the line of a spool that is only tight. */
+    tight: 'tight, 20 g or less to spare',
     estimated: 'AMS estimate',
     note: 'The job can still start: the spool can be swapped during the print.',
     confirmRelease: 'Release anyway',
@@ -929,6 +949,14 @@ const slots = {
         ? `${reason} – the slots as of ${time}. Assigning waits until they are current.`
         : `${reason}. Assigning waits until the slots are current.`,
     marker: (time: string | null) => (time ? `as of ${time}` : 'not current'),
+  },
+  /** The spools are the bridge's copy: it cannot reach the app (`spools_stale`). */
+  spoolsStale: {
+    marker: (time: string | null) => (time ? `spools as of ${time}` : 'spools not synced'),
+    line: (time: string | null) =>
+      time
+        ? `The bridge cannot reach the app: the spools in the slots are from its copy as of ${time}.`
+        : 'The bridge cannot reach the app: the spools in the slots are from its copy.',
   },
 };
 
@@ -1162,6 +1190,7 @@ const files = {
   loadingModel: 'Loading model …',
   loadingViewer: 'Loading 3D view …',
   modelLoadFailed: 'The model could not be loaded.',
+  viewerFailed: 'The 3D preview could not be loaded. Check the connection and open it again.',
   modelUnreadable: 'The model cannot be displayed. Downloading still works.',
   noWebgl: 'Your browser cannot display 3D graphics (WebGL).',
   viewerLabel: '3D view of the model. Rotate with one finger, zoom with two.',
@@ -2112,7 +2141,7 @@ const transfer = {
   items: 'Items',
   import: 'Import from a file',
   importIntro:
-    'Takes the JSON export of the former inventory app, or an export or backup of this app. Numbers and dates stay as they are in the file, so printed QR labels keep working. Photos are not in the file; they stay where they are.',
+    'Takes the JSON export of the former inventory app, or an export or backup of this app. Numbers and dates stay as they are in the file, so printed QR labels keep working. Photos are not in the file; they stay where they are. An export or backup of this app also brings back the printer’s records.',
   chooseFile: 'Choose file',
   chooseOther: 'Choose another file',
   reading: 'Reading file …',
@@ -2154,6 +2183,36 @@ const transfer = {
     `New items get a number above ${items}, new locations above ${locations} – no number of the file is handed out again.`,
   toInventory: 'Open the inventory',
   offline: 'Offline – the import needs a connection.',
+  /**
+   * The printer bridge's records (its events, machine jobs and filament bookings) in an export or backup of this
+   * app: restored with the same file right after its inventory.
+   */
+  records: {
+    title: 'Printer records',
+    withRequest: 'With their job',
+    checking: 'Checking the jobs of this app …',
+    withoutRequest: (counts: string) =>
+      `Their job is not in this app: ${counts}. Events and bookings come back without it; prints without their job are left out.`,
+    eventCount: (n: number) => plural('en', n, 'event', 'events'),
+    jobCount: (n: number) => plural('en', n, 'print', 'prints'),
+    bookingCount: (n: number) => plural('en', n, 'booking', 'bookings'),
+    none: 'none',
+    willAdd:
+      'Then the printer’s records are added: only what this app does not have yet. Nothing of them is replaced or deleted, and no filament is deducted – what the bookings took is in the inventory of the file.',
+    malformed: 'The printer’s records in this file cannot be read: the inventory is imported without them.',
+    restoring: 'Restoring the printer’s records …',
+    done: 'Printer records restored',
+    imported: (counts: string) => `Added: ${counts}.`,
+    alreadyThere: (counts: string) => `Already in this app, left as they were: ${counts}.`,
+    without: (counts: string) =>
+      `Their job is not in this app: ${counts} – events and bookings came back without it, prints were left out.`,
+    nothingNew: 'Everything in the file was already in this app.',
+    failed: 'The printer’s records could not be restored',
+    failedHint: 'The inventory is imported; none of the records were changed. Try again.',
+    refused:
+      'The printer’s records of this file cannot be restored. The inventory is imported; none of the records were changed.',
+    retry: 'Try again',
+  },
 };
 
 // --- End of the sections ---
