@@ -927,7 +927,10 @@ they need it. Read the section of the area you change; keep it current in the sa
   blocks fit – walks a layer's paths (LEB128 varints, zigzag, each path relative to the one before it in the layer)
   and packs every segment into one `Int16Array` (x, y, z in steps, the feature id plus 32 × a shade from a fixed light)
   with the draw range per layer; a feature id from a newer bridge counts as `other`. A gzipped file (magic `1f 8b`)
-  is unpacked with `DecompressionStream`; the browser itself unpacks a `Content-Encoding: gzip` answer.
+  is unpacked with `DecompressionStream`; the browser itself unpacks a `Content-Encoding: gzip` answer. Hostile
+  input is bounded: a layer's point and path counts must fit its block (a point takes at least 2 bytes, a path 7, a
+  path has at least 2 points), so they cannot ask for a huge buffer, and the body and its unpacking are read through
+  a counting reader (`readCapped`) that stops above 64 MiB (`BLP_MAX_BYTES`).
   `components/slicing/LayerPreview.tsx` (lazy with three.js, `lib/bed3d.ts` + `lib/blpScene.ts`) draws it: one
   `LineSegments` with a small `RawShaderMaterial` (the colours per feature as uniforms, values after OrcaSlicer's
   preview legend with the supports in the app's teal), the slider is the draw range – the layers above the current
