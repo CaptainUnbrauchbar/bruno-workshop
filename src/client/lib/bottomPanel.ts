@@ -1,5 +1,5 @@
-// What a page fixes above the bottom navigation on the phone (the inventory's search panel, the floating "+" of the
-// locations): `--bottom-panel` carries its height, so toasts (components/Toaster.tsx) sit above it.
+// What a page fixes above the bottom navigation on the phone (the inventory's search panel): `--bottom-panel` carries
+// its height, so toasts (components/Toaster.tsx) sit above it.
 
 import { useEffect, type RefObject } from 'react';
 

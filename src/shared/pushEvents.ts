@@ -19,6 +19,7 @@ export const PUSH_EVENTS = [
   'request_done',
   'request_other',
   'print_finished',
+  'print_failed',
   'print_paused',
   'hms_error',
 ] as const;
@@ -37,13 +38,15 @@ interface PushEventInfo {
  * The defaults. The status pushes stay on, as they were before the switches came: nobody gets fewer or more of
  * them after the update. The printer's events are on for admins: they did not exist before, they are what an admin
  * has to act on at the machine, and the owner set these defaults in the work package (issue #27 of the umbrella
- * repo); the later ones he wants off by default (print started, first layer, …) come with their events.
+ * repo); the later ones he wants off by default (print started, first layer, …) come with their events. A failed
+ * print is on: like a finished one, the plate and the printer need a person before the next print.
  */
 export const PUSH_EVENT_INFO: Record<PushEvent, PushEventInfo> = {
   request_printing: { audience: 'owner', enabled: true },
   request_done: { audience: 'owner', enabled: true },
   request_other: { audience: 'owner', enabled: true },
   print_finished: { audience: 'admin', enabled: true },
+  print_failed: { audience: 'admin', enabled: true },
   print_paused: { audience: 'admin', enabled: true },
   hms_error: { audience: 'admin', enabled: true },
 };
@@ -73,6 +76,7 @@ export function statusPushEvent(status: JobStatus): PushEvent {
 /** The switch of a notice of the bridge. A new notice type gets its switch here and its text in the catalogs. */
 export const NOTICE_PUSH_EVENT: Record<NoticeType, PushEvent> = {
   print_finished: 'print_finished',
+  print_failed: 'print_failed',
   print_paused: 'print_paused',
   hms_error: 'hms_error',
 };
@@ -81,8 +85,12 @@ export const NOTICE_PUSH_EVENT: Record<NoticeType, PushEvent> = {
  * The notice that tells the same moment as a job event. The bridge sends both (the job event changes the request,
  * the notice is for the admins), in either order and not always both. An admin who owns the request and has that
  * notice's switch on hears it once: whichever of the two reached the app first sends the push, the other one leaves
- * them out (services/machinePush.ts). More pairs come with the notices of the contract's later events (a failed
- * print, a print started).
+ * them out (services/machinePush.ts). More pairs come with the notices of the contract's later events (a print
+ * started).
+ *
+ * A failure is no pair on purpose (owner 2026-12-20): the contract sends a queue job's `print_failed` after its
+ * `job_failed`, so as a twin it would never reach an admin who owns the request, and it is the push with the
+ * printer's text, its code and what to do. Such an admin gets both: the status push and the notice.
  */
 export const MACHINE_TWIN: Partial<Record<JobEventType, NoticeType>> = {
   job_completed: 'print_finished',

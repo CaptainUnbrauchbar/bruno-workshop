@@ -32,6 +32,7 @@ import {
   type BridgePrintOutcome,
   type BridgeWaitReason,
   type FirmwareStatus,
+  type PrinterPhase,
   type PrinterStageName,
   type PrinterState,
   PLATE_STATES,
@@ -113,11 +114,32 @@ export const AmsTraySchema = z.object({
   /** Slot of the unit, counted from 0. */
   slot: z.number().int().min(0),
   ...filamentFields,
+  /** The AMS reads the spool in this slot (its tag, after an insert): until it ends the filament fields say nothing
+   * about it. Present only while it reads; added after schema_version 1. */
+  reading: z.literal(true).optional(),
 });
 export type AmsTray = z.infer<typeof AmsTraySchema>;
 
 export const ExternalSpoolSchema = z.object(filamentFields);
 export type ExternalSpool = z.infer<typeof ExternalSpoolSchema>;
+
+/**
+ * What an AMS unit reports about drying (AP-46; the AMS 2 Pro dries its filament, also while the printer prints). Read
+ * `filament`, `temperature_c` and `duration_hours` as the current run only while `active`; each `null` while
+ * unknown. `reason_codes` are not decoded: carried, never shown.
+ */
+export const AmsDryingSchema = z.object({
+  /** The unit dries: its countdown is above 0. */
+  active: z.boolean(),
+  /** The filament the run was started for, e.g. "PETG". */
+  filament: z.string().nullable(),
+  temperature_c: z.number().nullable(),
+  duration_hours: z.number().nullable(),
+  /** Minutes left of the run; 0 when not drying. */
+  remaining_minutes: z.number().int().min(0).nullable(),
+  reason_codes: z.array(z.number().int()),
+});
+export type AmsDrying = z.infer<typeof AmsDryingSchema>;
 
 export const AmsUnitSchema = z.object({
   /** The first AMS is 0. */
@@ -125,6 +147,9 @@ export const AmsUnitSchema = z.object({
   humidity_percent: z.number().min(0).max(100).nullable(),
   temperature: z.number().nullable(),
   firmware: z.string().nullable(),
+  /** Whether the unit dries its filament, and the run; `null` when it reports nothing about drying. Added after
+   * schema_version 1. */
+  drying: AmsDryingSchema.nullable().optional(),
   trays: z.array(AmsTraySchema),
 });
 export type AmsUnit = z.infer<typeof AmsUnitSchema>;
@@ -153,12 +178,15 @@ export type PrinterConnection = z.infer<typeof PrinterConnectionSchema>;
 /**
  * What the printer is doing within a print (`stg_cur`): `code` the printer's number, `name` one of
  * `PRINTER_STAGES` or a name a newer bridge added (any non-empty string), `label` the bridge's words for it in the
- * language of the request ("Unknown stage (99)" for an `unknown` one).
+ * language of the request ("Unknown stage (99)" for an `unknown` one). `phase` (one of `PRINTER_PHASES` or a phase a
+ * newer bridge added) and its words `phase_label` came later: absent on older bridges.
  */
 export const PrinterStageSchema = z.object({
   code: z.number().int(),
   name: z.string().min(1) as unknown as z.ZodType<PrinterStageName | (string & {})>,
   label: z.string(),
+  phase: (z.string().min(1) as unknown as z.ZodType<PrinterPhase | (string & {})>).optional(),
+  phase_label: z.string().optional(),
 });
 export type PrinterStage = z.infer<typeof PrinterStageSchema>;
 
@@ -220,6 +248,9 @@ export const PrinterSnapshotSchema = z.object({
   /** The active non-zero Bambu `print_error` code (the plate warnings: `PRINT_ERROR_*` in ./printer.ts); `null`
    * when there is none. */
   print_error: z.number().int().min(0).nullable().optional(),
+  /** What `print_error` means, in the language of the request; `null` without one or when the bridge has no text for
+   * it (the code stands alone then). */
+  print_error_message: z.string().nullable().optional(),
   /** The plate marker the camera read last (`"P0101"`, `"00000"` unread); refreshed only by a print start or a plate
    * scan. */
   detected_plate_id: z.string().nullable().optional(),
@@ -327,6 +358,20 @@ export const BridgePreflightResultSchema = z.object({
 });
 export type BridgePreflightResult = z.infer<typeof BridgePreflightResultSchema>;
 
+/**
+ * The printer's own reason a `FAILED` job failed (bridge `JobPrintError`): the last non-zero `print_error` of its
+ * print with the HMS entries active then. The texts come in the language of the request, English when the bridge's
+ * catalogue has no German; `message` is `null` without a text (the code stands alone then).
+ */
+export const BridgeJobPrintErrorSchema = z.object({
+  code: z.number().int().min(1),
+  /** The same code as 8 hex digits (`0300400C`); shown as `0300-400C`. */
+  hex: z.string().regex(/^[0-9A-F]{8}$/),
+  message: z.string().nullable(),
+  hms: z.array(z.object({ code: z.string().min(1), message: z.string().nullable() })),
+});
+export type BridgeJobPrintError = z.infer<typeof BridgeJobPrintErrorSchema>;
+
 export const BridgeJobSchema = z.object({
   id: z.number().int().min(1),
   request_id: z.number().int().min(1).nullable(),
@@ -368,6 +413,9 @@ export const BridgeJobSchema = z.object({
    * the nozzle has cooled down. Set with the release or `PUT /api/jobs/{id}/power-off-after` until the job ends.
    * Absent on older bridges: the app offers no switch. */
   power_off_after: z.boolean().optional(),
+  /** Why a `FAILED` job failed, as the printer named it; `null` for every other job and for a failure the printer
+   * gave no code for. Absent on older bridges. */
+  print_error: BridgeJobPrintErrorSchema.nullable().optional(),
 });
 export type BridgeJob = z.infer<typeof BridgeJobSchema>;
 
@@ -397,9 +445,10 @@ export const BridgeFilamentTargetSchema = z.discriminatedUnion('kind', [
 export type BridgeFilamentTarget = z.infer<typeof BridgeFilamentTargetSchema>;
 
 /**
- * A spool a job is expected to empty (bridge `RunoutForecast`, to-do `release-runout-prompt`): what is known to be
- * left on it, what the job takes from its slot, and what the jobs before it take from the same slot. Never a
- * blocker: the person may release anyway, as the spool is swapped during the print.
+ * A spool a job is expected to empty, or to leave with the reserve or less (`tight`; bridge `RunoutForecast`,
+ * to-do `release-runout-prompt`): what is known to be left on it, what the job takes from its slot, and what the
+ * jobs before it take from the same slot. Never a blocker: the person may release anyway, as the spool is swapped
+ * during the print.
  */
 export const BridgeRunoutForecastSchema = z.object({
   target: BridgeFilamentTargetSchema,
@@ -408,6 +457,11 @@ export const BridgeRunoutForecastSchema = z.object({
   needed_grams: z.number().min(0),
   ahead_grams: z.number().min(0),
   estimated: z.boolean(),
+  /**
+   * The spool is expected to hold, with the bridge's reserve of 20 g or less to spare: tight, not short. Left out
+   * when it is expected to run out, and by a bridge from before the reserve.
+   */
+  tight: z.literal(true).optional(),
 });
 export type BridgeRunoutForecast = z.infer<typeof BridgeRunoutForecastSchema>;
 
@@ -645,16 +699,25 @@ export type BridgeSlot = z.infer<typeof BridgeSlotSchema>;
  * last ones known, not the printer's now (assigning answers 503 until they are), as of `stale_since` (`null` when
  * there was no such report since the bridge started), for `stale_reason` (`no_report`, `printer_unreachable`,
  * `printer_silent`, `awaiting_slots`; the bridge may add reasons). All three absent on older bridges: as before.
+ * `spools_stale` `true`: the spools come from the bridge's copy because it cannot reach the app (its last refresh
+ * failed, none succeeded yet, or the access is off), as of `spools_synced_at` (`null`: never); both absent on older
+ * bridges.
  */
 export const BridgeSlotListSchema = z.object({
   slots: z.array(BridgeSlotSchema),
   fresh: z.boolean().optional(),
   stale_since: isoTime.nullable().optional(),
   stale_reason: openEnum<BridgeSlotStaleReason>().nullable().optional(),
+  spools_stale: z.boolean().optional(),
+  spools_synced_at: isoTime.nullable().optional(),
 });
 export type BridgeSlotList = z.infer<typeof BridgeSlotListSchema>;
-/** Whether the slot list is the printer's now (the fields of `BridgeSlotList` besides `slots`). */
-export type BridgeSlotFreshness = Pick<BridgeSlotList, 'fresh' | 'stale_since' | 'stale_reason'>;
+/** Whether the slot list is the printer's now and its spools the app's (the fields of `BridgeSlotList` besides
+ * `slots`). */
+export type BridgeSlotFreshness = Pick<
+  BridgeSlotList,
+  'fresh' | 'stale_since' | 'stale_reason' | 'spools_stale' | 'spools_synced_at'
+>;
 
 export const BridgeKProfileResultSchema = z.object({
   status: openEnum<BridgeKProfileStatus>(),

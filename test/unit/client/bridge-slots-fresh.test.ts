@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { BridgeError, isBridgeSlotList } from '../../../src/client/api/bridge';
-import { isSlotsAwaitedError, slotListOf, staleSlotsText } from '../../../src/client/lib/slots';
+import {
+  isSlotsAwaitedError,
+  slotListOf,
+  staleSlotsText,
+  staleSpoolsMarker,
+} from '../../../src/client/lib/slots';
 import { BridgeSlotListSchema, type BridgeSlotList } from '../../../src/shared/bridge';
 import { formatClock } from '../../../src/shared/format';
 import { DE, EN } from './messages';
@@ -39,6 +44,11 @@ describe('slot values that are not the printer’s now (fresh, stale_since, stal
     ['fresh as text', { ...LIST, fresh: 'no' }],
     ['an empty reason', stale('')],
     ['an empty time', { ...stale('printer_silent'), stale_since: '' }],
+    ['spools from the copy', { ...LIST, fresh: true, spools_stale: true, spools_synced_at: AS_OF }],
+    ['spools never synced', { ...LIST, spools_stale: true, spools_synced_at: null }],
+    ['spools current', { ...LIST, spools_stale: false, spools_synced_at: AS_OF }],
+    ['spools stale as text', { ...LIST, spools_stale: 'yes' }],
+    ['an empty sync time', { ...LIST, spools_stale: true, spools_synced_at: '' }],
   ];
   it.each(samples)('the slot list guard agrees with the zod schema: %s', (_name, sample) => {
     expect(isBridgeSlotList(sample)).toBe(BridgeSlotListSchema.safeParse(sample).success);
@@ -71,6 +81,34 @@ describe('slot values that are not the printer’s now (fresh, stale_since, stal
     const message = { type: 'slots', event: null, ...stale('awaiting_slots') };
     expect(slotListOf(message)).toEqual(stale('awaiting_slots'));
     expect(slotListOf({ ...LIST })).toEqual(LIST);
+  });
+
+  it('keeps whether the spools are the bridge’s copy, from the list and a live message', () => {
+    const copy = { ...LIST, spools_stale: true, spools_synced_at: AS_OF };
+    const message = { type: 'slots', event: null, ...copy };
+    expect(slotListOf(message)).toEqual(copy);
+  });
+
+  it('marks spools from the bridge’s copy while a slot shows one, and only while the slots are current', () => {
+    const assigned = LIST.slots.map((slot) => ({
+      ...slot,
+      assignment: { spool_id: 4, source: 'manual', assigned_at: AS_OF, cali_idx: null },
+    }));
+    const copy = { spools_stale: true, spools_synced_at: AS_OF };
+    const time = formatClock(AS_OF);
+    expect(staleSpoolsMarker(copy, assigned, EN)).toEqual({
+      short: `spools as of ${time}`,
+      full: `The bridge cannot reach the app: the spools in the slots are from its copy as of ${time}.`,
+    });
+    expect(staleSpoolsMarker({ ...copy, fresh: true }, assigned, DE)?.short).toBe(`Spulen Stand ${time}`);
+    expect(staleSpoolsMarker({ ...copy, spools_synced_at: null }, assigned, EN)?.short).toBe(
+      'spools not synced',
+    );
+    // No spool shown, current spools, an older bridge, or a stale slot list (its own marker wins): none.
+    expect(staleSpoolsMarker(copy, LIST.slots, EN)).toBeNull();
+    expect(staleSpoolsMarker({ ...copy, spools_stale: false }, assigned, EN)).toBeNull();
+    expect(staleSpoolsMarker({}, assigned, EN)).toBeNull();
+    expect(staleSpoolsMarker({ ...copy, fresh: false }, assigned, EN)).toBeNull();
   });
 
   it('takes the 503 of awaited slots for a passing hint, and nothing else', () => {

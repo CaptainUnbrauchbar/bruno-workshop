@@ -2,16 +2,21 @@
 // colour also as text, remaining amount, the active slot), the external spool at the foot of the last card, and for
 // each slot the spool of the app assigned to it (AP-33), which opens the slot sheet. Slot values that are not the
 // printer's now are greyed, with a short marker in the head (`Stand 19:05`); the full line is the marker's title and
-// stands in the slot sheet, so nothing in the card moves when the marker comes or goes (owner, 2026-12-19).
+// stands in the slot sheet, so nothing in the card moves when the marker comes or goes (owner, 2026-12-19). Spools
+// that are the bridge's copy (it cannot reach the app) get a marker of their own in the same place. As on the touch
+// panel: a drying unit (AP-46) gets the mark border of a running card, `[drying]` beside its title and the run under
+// the head (`PETG 65 °C · 11 h 25 min left`) instead of the unit's temperature; a slot whose spool the AMS reads says
+// `[reading]`, and nothing of its filament until the read ends.
 
-import { History, Pencil } from 'lucide-react';
+import { CloudOff, History, Pencil } from 'lucide-react';
 import type { AmsTray, AmsUnit, BridgeSlot, ExternalSpool } from '../../../shared/bridge';
 import { EXTERNAL_SLOT } from '../../../shared/printer';
 import type { SlotAddress } from '../../api/bridge';
 import { useLanguage, useT } from '../../i18n';
 import { cn } from '../../lib/cn';
-import { filamentView, slotName, unitClimate, unitName } from '../../lib/printer';
+import { dryingView, filamentView, slotName, unitClimate, unitName } from '../../lib/printer';
 import { findSlot, slotLabel } from '../../lib/slots';
+import { MachineLight } from './MachineLight';
 import { SlotSpoolLine } from './SlotSpoolLine';
 import { SpoolSwatch } from './SpoolSwatch';
 
@@ -60,12 +65,25 @@ function TrayTile({ unitId, tray, link }: { unitId: number; tray: AmsTray; link:
           className="size-10 lg:size-11"
         />
         <span className="flex min-w-0 flex-col gap-0.5">
-          <span className={cn('lbl font-mono', view.active && 'text-accent-ink')}>
-            {view.active
-              ? `${slotName(unitId, tray.slot)} · ${t.printer.active}`
-              : slotName(unitId, tray.slot)}
+          <span className="flex min-w-0 items-baseline gap-2">
+            <span className={cn('lbl font-mono', view.active && 'text-accent-ink')}>
+              {view.active
+                ? `${slotName(unitId, tray.slot)} · ${t.printer.active}`
+                : slotName(unitId, tray.slot)}
+            </span>
+            {view.kind === 'reading' && (
+              <MachineLight light={{ tone: 'accent', live: true }}>{t.printer.slotReadingWord}</MachineLight>
+            )}
           </span>
-          <span className="truncate font-semibold">{view.title}</span>
+          <span
+            className={cn(
+              'font-semibold',
+              // The read is a sentence, not a name: it wraps on the phone's two columns instead of being cut.
+              view.kind === 'reading' ? 'text-sm leading-snug font-medium text-ink-2' : 'truncate',
+            )}
+          >
+            {view.title}
+          </span>
           {facts && <span className="figure muted truncate text-xs">{facts}</span>}
           {view.remain && (
             <span
@@ -152,6 +170,7 @@ export function AmsCard({
   link,
   slotsError,
   stale,
+  spoolsStale,
 }: {
   unit: AmsUnit | null;
   unitCount: number;
@@ -162,31 +181,52 @@ export function AmsCard({
   slotsError?: string | null;
   /** The slot values are not the printer's now: the marker in the head (shown on the first card). */
   stale?: StaleMarker | null;
+  /** The spools are the bridge's copy (it cannot reach the app): the marker in the head; never with `stale`. */
+  spoolsStale?: StaleMarker | null;
 }) {
   const t = useT();
   const lang = useLanguage();
   const headingId = `printer-ams-${unit?.id ?? 'none'}`;
+  const drying = unit ? dryingView(unit, t, lang) : null;
+  const dryingLine = drying ? [drying.setting, drying.left].filter(Boolean).join(' · ') : '';
+  const marker = stale ?? spoolsStale ?? null;
+  const MarkerIcon = stale ? History : CloudOff;
   return (
-    <section className="card flex flex-col gap-4 p-4 lg:p-5" aria-labelledby={headingId}>
-      {/* One line: the title left; the marker and the climate right, the climate cut before the line would wrap. */}
-      <div className="flex min-w-0 items-baseline justify-between gap-3">
-        <h2 id={headingId} className="shrink-0 text-[15px] font-semibold">
-          {unit ? unitName(unit, unitCount, t) : t.printer.ams}
-        </h2>
-        <span className="flex min-w-0 items-baseline gap-3">
-          {stale && (
-            <span
-              role="status"
-              title={stale.full}
-              className="lbl figure flex shrink-0 items-center gap-1.5 self-center text-warn"
-            >
-              <History className="size-3.5 shrink-0" aria-hidden />
-              <span aria-hidden>{stale.short}</span>
-              <span className="sr-only">{stale.full}</span>
-            </span>
-          )}
-          {unit && <span className="lbl figure truncate">{unitClimate(unit, t, lang)}</span>}
-        </span>
+    <section
+      className={cn(
+        'card flex flex-col gap-4 p-4 lg:p-5',
+        // A drying unit is live: the mark border of a running card.
+        drying && 'inset-ring-[1.5px] inset-ring-mark',
+      )}
+      aria-labelledby={headingId}
+    >
+      {/* One line: the title (and `[drying]`) left; the marker and the climate right, the climate cut before the
+          line would wrap. */}
+      <div className="flex min-w-0 flex-col gap-1.5">
+        <div className="flex min-w-0 items-baseline justify-between gap-3">
+          <span className="flex shrink-0 items-baseline gap-2.5">
+            <h2 id={headingId} className="text-[15px] font-semibold">
+              {unit ? unitName(unit, unitCount, t) : t.printer.ams}
+            </h2>
+            {drying && <MachineLight light={{ tone: 'accent', live: true }}>{t.printer.drying}</MachineLight>}
+          </span>
+          <span className="flex min-w-0 items-baseline gap-3">
+            {marker && (
+              <span
+                role="status"
+                title={marker.full}
+                className="lbl figure flex shrink-0 items-center gap-1.5 self-center text-warn"
+              >
+                <MarkerIcon className="size-3.5 shrink-0" aria-hidden />
+                <span aria-hidden>{marker.short}</span>
+                <span className="sr-only">{marker.full}</span>
+              </span>
+            )}
+            {unit && <span className="lbl figure truncate">{unitClimate(unit, t, lang)}</span>}
+          </span>
+        </div>
+        {/* The drying run under the head: the filament, the set temperature and the time left. */}
+        {dryingLine && <p className="figure m-0 truncate text-[13px] text-accent-ink">{dryingLine}</p>}
       </div>
       {unit ? (
         // Four slots in a row from 1280 px (the card spans the page there), two by two below.

@@ -1,5 +1,6 @@
 // The pushes of a call to POST /api/bridge/events (AP-40): the status pushes the intake found
-// (services/bridge/events.ts) and one push per new notice of the printer (print finished, paused, HMS error). Each
+// (services/bridge/events.ts) and one push per new notice of the printer (print finished, failed, paused, HMS
+// error). Each
 // kind has its switch per person (services/pushPreferences.ts); the contract is docs/BRIDGE_APP_CHANNEL.md in the
 // umbrella repo, sections 4.3 and 4.5. No Hono import.
 //
@@ -10,6 +11,7 @@
 //   whichever of the two twins (`MACHINE_TWIN`: `job_completed` and `print_finished`) reached the app first. The
 //   status push is held back only when the notice is in the same call or came before; a notice that comes after
 //   the status push went out leaves that person out. A notice that never comes, or comes expired, holds nothing back.
+//   A failed print has no twin: an admin who owns the request gets the status push and `print_failed` both.
 // A repeat of an event id sends nothing (the intake answers it as `duplicate`), and neither does a notice past its
 // `expires_at` (the intake answers `expired`; the push service drops it once that moment has passed).
 
@@ -96,6 +98,7 @@ function subjectText(notice: BridgeNotice, subject: NoticeSubject, m: ApiMessage
   if (subject.requestTitle) parts.push(m.push.machine.request(shorten(subject.requestTitle, 60)));
   if (notice.job) parts.push(m.push.machine.file(notice.job.filename, notice.job.plate));
   else if (notice.type === 'print_finished' && notice.data?.name) parts.push(notice.data.name);
+  else if (notice.type === 'print_failed' && notice.data.name) parts.push(notice.data.name);
   return parts.length > 0 ? parts.join(' · ') : null;
 }
 
@@ -133,10 +136,31 @@ export function noticeMessage(
   switch (notice.type) {
     case 'print_finished':
       return { ...base, title: t.finishedTitle, body: about ?? t.finishedNothing };
+    case 'print_failed': {
+      // The printer's text in the recipient's language on a line of its own, the code beside what to do; without a
+      // text "Error 0300-8014." before it.
+      const { reason, print_error: code, message } = notice.data;
+      const codeText = typeof code === 'number' && code > 0 ? printErrorCode(code) : null;
+      const text = message?.[lang]?.trim();
+      const lines = text
+        ? [about, text, [codeText, t.failedCheck].filter(Boolean).join(' · ')]
+        : [about, [codeText ? t.printError(codeText) : null, t.failedCheck].filter(Boolean).join(' ')];
+      return { ...base, title: t.failedTitle[reason], body: lines.filter(Boolean).join('\n') };
+    }
     case 'print_paused': {
-      const { cause, print_error: code } = notice.data;
-      const error = cause === 'error' && typeof code === 'number' ? t.printError(printErrorCode(code)) : null;
-      const lines = [about, [error, t.pausedWaiting].filter(Boolean).join(' ')];
+      const { cause, print_error: code, message } = notice.data;
+      const codeText = typeof code === 'number' && code > 0 ? printErrorCode(code) : null;
+      // The bridge's own text of the error in the recipient's language on a line of its own, the code beside the
+      // wait as a detail; without a text "Error 0300-400C." as before.
+      const text = message?.[lang]?.trim();
+      const lines = text
+        ? [about, text, [codeText, t.pausedWaiting].filter(Boolean).join(' · ')]
+        : [
+            about,
+            [cause === 'error' && codeText ? t.printError(codeText) : null, t.pausedWaiting]
+              .filter(Boolean)
+              .join(' '),
+          ];
       const title = t.pausedTitle[cause === 'user' ? 'unknown' : cause];
       return { ...base, title, body: lines.filter(Boolean).join('\n') };
     }

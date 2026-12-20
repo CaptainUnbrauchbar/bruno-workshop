@@ -1,5 +1,6 @@
 // The printer as the bridge's snapshot shows it (admins; design “Konsole”, screens “Admin: printer”): the job with
-// its state or the stage the printer is in, progress, layers and time left, the temperatures, the printer's controls
+// its state or the phase the printer is in and its stage (`[almost done] Purifying the chamber air`; while it prepares
+// or finishes a hatched bar instead of figures that mean nothing then), progress, layers and time left, the temperatures, the printer's controls
 // (PrinterControls.tsx; a print paused with a plate warning may be let go on, “Ignore issue”), the camera, the AMS
 // slots as spools, the external spool, the plate, the firmware and the fans. A value the bridge does not know shows
 // as unknown, never as 0. Each slot carries the spool of the app assigned to it (AP-33) and opens the slot sheet
@@ -32,8 +33,8 @@ import {
   isRunning,
   isWorking,
   layerText,
+  phaseView,
   PLATE_LIGHT,
-  printerStateText,
   remainingText,
   STATE_LIGHT,
   unitName,
@@ -41,7 +42,7 @@ import {
 } from '../../lib/printer';
 import { lastKnownText, printerPoweredOff } from '../../lib/plug';
 import { powerOffAfterOffered } from '../../lib/powerOffAfter';
-import { slotsAvailable, staleSlotsMarker } from '../../lib/slots';
+import { slotsAvailable, staleSlotsMarker, staleSpoolsMarker } from '../../lib/slots';
 import { toast } from '../../lib/toast';
 import { ConfirmDialog } from '../ConfirmDialog';
 import { AmsCard, type SlotLink } from './AmsCard';
@@ -225,11 +226,14 @@ function JobCard({
   const finish = finishTime(snapshot);
   const layers = layerText(job, t, lang);
   const since = working && job?.started_at ? t.printer.since(formatClock(job.started_at)) : null;
-  const stateText = printerStateText(snapshot, t, lang);
+  // While it prepares or finishes the printer's figures mean nothing (64 % during the air purification): the bar
+  // stands full and still, hatched – activity, not progress – and the percentage and the time left give way.
+  const phase = phaseView(snapshot, t, lang);
+  const activity = working && !phase.figures;
 
   return (
     <section className="card flex flex-col gap-5 p-4 lg:p-6" aria-labelledby="printer-job">
-      <JobStateLine light={STATE_LIGHT[state]} text={stateText} since={since} />
+      <JobStateLine light={STATE_LIGHT[state]} text={phase.word} detail={phase.detail} since={since} />
 
       {warning && <PrintWarningNotice warning={warning} settings={settings} revision={revision} />}
 
@@ -251,29 +255,42 @@ function JobCard({
                 )}
               </div>
               <div className="flex flex-wrap items-end gap-x-10 gap-y-4">
-                <span
-                  className={cn(
-                    'figure text-[56px] leading-[0.9] font-semibold lg:text-[64px]',
-                    isRunning(state) ? 'text-accent-ink' : 'text-ink',
-                  )}
-                  role="img"
-                  aria-label={`${t.printer.progress}: ${
-                    progress === null ? t.printer.unknown : t.printer.percent(formatNumber(progress))
-                  }`}
-                >
-                  {progress === null ? t.printer.dash : formatNumber(progress)}
-                  <span className="text-[0.5em]">%</span>
-                </span>
+                {phase.phase === 'finishing' ? (
+                  // After the last layer: in place of the percentage, which still says 64 %.
+                  <span className="text-[28px] leading-none font-semibold text-accent-ink lg:text-[32px]">
+                    {t.printer.layersDone}
+                  </span>
+                ) : (
+                  <span
+                    className={cn(
+                      'figure text-[56px] leading-[0.9] font-semibold lg:text-[64px]',
+                      activity ? 'text-muted' : isRunning(state) ? 'text-accent-ink' : 'text-ink',
+                    )}
+                    role="img"
+                    aria-label={`${t.printer.progress}: ${
+                      progress === null || activity
+                        ? t.printer.unknown
+                        : t.printer.percent(formatNumber(progress))
+                    }`}
+                  >
+                    {progress === null || activity ? t.printer.dash : formatNumber(progress)}
+                    <span className="text-[0.5em]">%</span>
+                  </span>
+                )}
                 <dl className="m-0 grid w-full grid-cols-3 gap-x-4 gap-y-1 sm:w-auto sm:auto-cols-max sm:grid-flow-col sm:grid-cols-none sm:gap-x-9">
                   {working ? (
                     <>
                       <Fact label={t.printer.remaining}>
-                        {remaining ?? <Unknown className="font-sans" />}
+                        {activity ? (
+                          <span className="muted">{t.printer.dash}</span>
+                        ) : (
+                          (remaining ?? <Unknown className="font-sans" />)
+                        )}
                       </Fact>
                       <Fact label={t.printer.finishAt}>
-                        {finish ? (
+                        {finish && !activity ? (
                           t.printer.approx(finish)
-                        ) : state === 'paused' ? (
+                        ) : state === 'paused' || activity ? (
                           <span className="muted">{t.printer.dash}</span>
                         ) : (
                           <Unknown className="font-sans" />
@@ -289,13 +306,17 @@ function JobCard({
                 </dl>
               </div>
               <div
-                className={cn('layer-bar h-2', BAR_TONE[STATE_LIGHT[state].tone])}
-                style={{ '--p': `${progress ?? 0}%` } as CSSProperties}
+                className={cn(
+                  'layer-bar h-2',
+                  activity ? 'layer-bar-activity' : BAR_TONE[STATE_LIGHT[state].tone],
+                )}
+                style={{ '--p': `${activity ? 100 : (progress ?? 0)}%` } as CSSProperties}
                 role="progressbar"
                 aria-label={t.printer.progress}
                 aria-valuemin={0}
                 aria-valuemax={100}
-                aria-valuenow={progress ?? undefined}
+                aria-valuenow={activity ? undefined : (progress ?? undefined)}
+                aria-valuetext={activity ? phase.word : undefined}
               >
                 <i />
               </div>
@@ -454,6 +475,10 @@ export function PrinterView({
   const available = slotControl !== undefined && slotsAvailable(slotControl.error);
   // The slot values are the last ones known, not the printer's now: greyed, with a marker since when.
   const stale = available ? staleSlotsMarker(slotControl.freshness, t) : null;
+  // The spools are the bridge's copy (it cannot reach the app): a marker of its own in the same place, never with
+  // the one above (that wins), and the slots are not greyed – what the printer reports is current.
+  const spoolsStale =
+    available && !stale ? staleSpoolsMarker(slotControl.freshness, slotControl.slots, t) : null;
   const link: SlotLink | null =
     available && slotControl.slots
       ? { slots: slotControl.slots, onOpen: setOpenSlot, stale: stale !== null }
@@ -488,6 +513,7 @@ export function PrinterView({
           link={link}
           slotsError={slotsError}
           stale={stale}
+          spoolsStale={spoolsStale}
         />
       ) : (
         units.map((unit, index) => (
@@ -499,6 +525,7 @@ export function PrinterView({
             link={link}
             slotsError={index === units.length - 1 ? slotsError : null}
             stale={index === 0 ? stale : null}
+            spoolsStale={index === 0 ? spoolsStale : null}
           />
         ))
       )}

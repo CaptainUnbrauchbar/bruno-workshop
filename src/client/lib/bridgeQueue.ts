@@ -223,6 +223,31 @@ export function failureReasonText(reason: string | null, t: Messages): string | 
     : t.bridgeQueue.failureReasonUnknown;
 }
 
+/** A failed job's printer error as the card shows it (to-do `job-print-error-display`, the panel's variant C). */
+export interface PrintErrorView {
+  /** The code as the printer's screen writes it: `0300-8014`. */
+  code: string;
+  /** The printer's text in the language of the request; `null` without one (the code stands alone). */
+  message: string | null;
+  /** The HMS entries active when the code was last seen, each with its text or `null`. */
+  hms: { code: string; message: string | null }[];
+}
+
+/**
+ * The printer's error a `FAILED` job keeps (`print_error`), or `null`: for any other job, without one, and on a
+ * bridge from before it. Blank texts count as none.
+ */
+export function printErrorView(job: Pick<BridgeJob, 'status' | 'print_error'>): PrintErrorView | null {
+  const error = job.print_error;
+  if (job.status !== 'FAILED' || !error) return null;
+  const text = (value: string | null) => (value && value.trim() ? value.trim() : null);
+  return {
+    code: `${error.hex.slice(0, 4)}-${error.hex.slice(4)}`,
+    message: text(error.message),
+    hms: error.hms.map((entry) => ({ code: entry.code, message: text(entry.message) })),
+  };
+}
+
 /** Why the bridge put a job back on hold, in plain words; `null` when it did not (also on older bridges). */
 export function holdReasonText(reason: string | null | undefined, t: Messages): string | null {
   if (reason === null || reason === undefined) return null;

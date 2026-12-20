@@ -11,6 +11,7 @@ import {
   BOOKING_STATUSES,
   BRIDGE_LIMITS,
   EVENT_RESULTS,
+  FAILURE_CAUSES,
   MACHINE_JOB_STATES,
   PAUSE_CAUSES,
   PRINT_OUTCOMES,
@@ -91,7 +92,7 @@ export const BridgeEventSchema = z
       .meta({
         description:
           'Job events: `job_started`, `job_completed`, `job_failed`, `job_cancelled`, `job_outcome`, `job_removed`. ' +
-          'Notices: `print_finished`, `print_paused`, `hms_error`',
+          'Notices: `print_finished`, `print_failed`, `print_paused`, `hms_error`',
         example: 'job_completed',
       }),
     occurred_at: ChannelTimestampSchema,
@@ -141,6 +142,11 @@ const EnergySchema = z.object({
   eur_per_kwh: z.number().min(0).nullable().optional(),
 });
 const secondsField = CountSchema.nullable().optional();
+/** The text of the bridge's catalogue for a printer code, in both languages; `null` or absent without one. */
+const NoticeMessageSchema = z
+  .object({ en: z.string().max(500), de: z.string().max(500) })
+  .nullable()
+  .optional();
 const endFields = {
   open_jobs: CountSchema,
   print_seconds: secondsField,
@@ -196,10 +202,23 @@ export const TypedBridgeEventSchema = z.discriminatedUnion('type', [
   }),
   z.object({
     ...noticeBase,
+    type: z.literal('print_failed'),
+    data: z.object({
+      reason: z.enum(FAILURE_CAUSES),
+      print_error: z.number().int().nullable().optional(),
+      message: NoticeMessageSchema,
+      name: z.string().max(255).nullable().optional(),
+    }),
+  }),
+  z.object({
+    ...noticeBase,
     type: z.literal('print_paused'),
     data: z.object({
       cause: z.enum(PAUSE_CAUSES),
       print_error: z.number().int().nullable().optional(),
+      /** What `print_error` means, else the HMS error that explains the pause, in both languages; `null` when the
+       * bridge has no text (the code stands alone then). Absent on older bridges. */
+      message: NoticeMessageSchema,
     }),
   }),
   z.object({
@@ -207,10 +226,7 @@ export const TypedBridgeEventSchema = z.discriminatedUnion('type', [
     type: z.literal('hms_error'),
     data: z.object({
       code: z.string().min(1).max(40),
-      message: z
-        .object({ en: z.string().max(500), de: z.string().max(500) })
-        .nullable()
-        .optional(),
+      message: NoticeMessageSchema,
     }),
   }),
 ]);
@@ -433,6 +449,25 @@ export const MachineProgressSchema = z
   .meta({ id: 'MachineProgress' });
 export type MachineProgress = z.infer<typeof MachineProgressSchema>;
 
+export const MachinePrintErrorSchema = z
+  .object({
+    code: z.number().int().nullable().meta({
+      description:
+        "The printer's `print_error` (e.g. `50364436`, shown as `0300-8014`); null when it named none",
+      example: 50364436,
+    }),
+    message: z
+      .object({ en: z.string(), de: z.string() })
+      .nullable()
+      .meta({
+        description:
+          "The text of the bridge's catalogue for the code, or for the HMS entry that stopped the print, in both " +
+          'languages; null without one (show the code alone)',
+      }),
+  })
+  .meta({ id: 'MachinePrintError' });
+export type MachinePrintError = z.infer<typeof MachinePrintErrorSchema>;
+
 export const MachineJobSchema = z
   .object({
     job_id: PositiveIdSchema,
@@ -448,6 +483,12 @@ export const MachineJobSchema = z
     print_seconds: z.number().int().nullable(),
     energy_wh: z.number().nullable(),
     energy_cost_eur: z.number().nullable(),
+    print_error: MachinePrintErrorSchema.nullable().meta({
+      description:
+        "The printer's own reason a failed job failed, from the bridge's notice `print_failed` about it; null " +
+        'without such a notice (none came, it came expired, or the failure was the bridge’s, such as ' +
+        '`start_timeout`), and for every job that did not fail',
+    }),
   })
   .meta({ id: 'MachineJob', description: 'What the bridge reported about one of its jobs for this request' });
 export type MachineJob = z.infer<typeof MachineJobSchema>;

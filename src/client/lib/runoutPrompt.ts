@@ -4,6 +4,8 @@
 // the person once more and, when they confirm, sends the same release with `acknowledge_runout: true`; Cancel leaves
 // the job on hold. The forecast never blocks: an empty spool is swapped during the print. A bridge from before the
 // prompt refuses the unknown field (400); `bridgeApi.releaseJob` then releases again without it, as before.
+// The bridge keeps a reserve of 20 g (owner, 2026-12-19): a spool that holds with that or less to spare comes with
+// `tight: true` and is worded as tight, not as running out.
 
 import type {
   AmsTray,
@@ -47,6 +49,14 @@ export async function releaseWithRunoutPrompt<T>(
   }
 }
 
+/** The title of the prompt: a run-out, or – when every spool named is only tight – that a spool gets tight. */
+export function runoutTitle(runout: readonly BridgeRunoutForecast[], t: Messages): string {
+  const texts = t.bridgeQueue.runout;
+  return runout.length > 0 && runout.every((forecast) => forecast.tight === true)
+    ? texts.titleTight
+    : texts.title;
+}
+
 /** One spool of the prompt: its text and the colour of the spool in the slot (`null` when not reported). */
 export interface RunoutLine {
   key: string;
@@ -70,8 +80,8 @@ function slotFilament(
 /**
  * The lines of the prompt, one per spool, worded as on the touch panel: the slot (`A3`, `HT1`, `External`), the
  * filament there (the name the slot reports, else its material), what is left and what the queue up to this job
- * takes from it – the queue's wording when jobs before it take from it too, else the job's own –, a Bambu spool's
- * own estimate marked; grams with the language's decimal comma.
+ * takes from it – the queue's wording when jobs before it take from it too, else the job's own –, that it is only
+ * tight where it is, a Bambu spool's own estimate marked; grams with the language's decimal comma.
  */
 export function runoutLines(
   runout: readonly BridgeRunoutForecast[],
@@ -89,7 +99,8 @@ export function runoutLines(
     const filament = tray?.name?.trim() || tray?.material?.trim() || t.printer.unknown;
     const left = jobWeightText(forecast.remaining_grams, lang) ?? '';
     const needed = jobWeightText(forecast.needed_grams + forecast.ahead_grams, lang) ?? '';
-    const line = texts.line(slot, filament, left, needed, forecast.ahead_grams > 0);
+    const words = texts.line(slot, filament, left, needed, forecast.ahead_grams > 0);
+    const line = forecast.tight === true ? `${words} – ${texts.tight}` : words;
     const hex = tray?.color_hex?.toUpperCase() ?? null;
     return {
       key: `${address.ams_id}/${address.tray_id}`,

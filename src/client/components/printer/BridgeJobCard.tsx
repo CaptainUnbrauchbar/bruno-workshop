@@ -13,7 +13,7 @@ import {
   RefreshCw,
   XCircle,
 } from 'lucide-react';
-import { useId, type CSSProperties } from 'react';
+import { useId, useState, type CSSProperties } from 'react';
 import type { BridgeJob } from '../../../shared/bridge';
 import { useLanguage, useT } from '../../i18n';
 import type { BridgeSettings } from '../../lib/bridge';
@@ -30,6 +30,7 @@ import {
   outcomeView,
   plateTypeLabel,
   preflightView,
+  printErrorView,
 } from '../../lib/bridgeQueue';
 import { cn } from '../../lib/cn';
 import { formatNumber } from '../../lib/format';
@@ -93,7 +94,12 @@ export function BridgeJobCard({
   const status = jobStatusView(job.status, t);
   const preflight = preflightView(job.preflight, t);
   const holdReason = job.status === 'QUEUED' && job.on_hold ? holdReasonText(job.hold_reason, t) : null;
-  const failure = failureReasonText(job.failure_reason, t);
+  // A failed job: the printer's code beside the state word, its text (else the bridge's reason) as the red line, and
+  // the details (code, text, HMS entries) in a red box behind "Error details" – the panel's variant C.
+  const printError = printErrorView(job);
+  const failure = printError?.message ?? failureReasonText(job.failure_reason, t);
+  const [errorOpen, setErrorOpen] = useState(false);
+  const errorBoxId = useId();
   const outcome = outcomeView(job.outcome, t);
   const mapping = preflightResult?.print_mapping ?? null;
 
@@ -156,6 +162,7 @@ export function BridgeJobCard({
         <div className="flex min-w-0 flex-1 flex-col gap-1.5">
           <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
             <MachineLight light={status.light}>{status.label}</MachineLight>
+            {printError && <span className="figure text-xs font-semibold text-bad">{printError.code}</span>}
             {job.status === 'QUEUED' && (
               <span className={cn('badge', job.on_hold ? 'badge-queued' : 'bg-accent-soft text-accent-ink')}>
                 {job.on_hold ? q.holdBadge : q.releasedBadge}
@@ -261,6 +268,56 @@ export function BridgeJobCard({
           {failure && <span className="font-medium text-bad">{failure}</span>}
           {outcome && (
             <span className={cn('font-medium', outcome.good ? 'text-ok' : 'text-bad')}>{outcome.text}</span>
+          )}
+        </div>
+      )}
+
+      {/* The printer's error in detail: the code with its text, then the HMS entries active at the failure. */}
+      {printError && (
+        <div className="flex flex-col items-start gap-1.5">
+          <button
+            type="button"
+            className="btn btn-ghost min-h-11 px-2 text-xs"
+            aria-expanded={errorOpen}
+            aria-controls={errorBoxId}
+            onClick={() => setErrorOpen((open) => !open)}
+          >
+            {errorOpen ? (
+              <ChevronUp className="size-4" aria-hidden />
+            ) : (
+              <ChevronDown className="size-4" aria-hidden />
+            )}
+            {q.printError.details}
+          </button>
+          {errorOpen && (
+            <ul
+              id={errorBoxId}
+              aria-label={q.printError.box}
+              className="m-0 flex w-full list-none flex-col gap-1.5 rounded-field border border-bad/40 bg-bad-soft px-3 py-2 text-xs text-ink sm:max-w-xl"
+            >
+              {[
+                { code: printError.code, message: printError.message, main: true },
+                ...printError.hms.map((entry) => ({
+                  code: q.printError.hms(entry.code),
+                  message: entry.message,
+                  main: false,
+                })),
+              ].map((entry, idx) => (
+                <li
+                  key={`${entry.code}-${idx}`}
+                  className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5"
+                >
+                  <span
+                    className={cn('figure shrink-0 text-bad', entry.main ? 'font-semibold' : 'font-medium')}
+                  >
+                    {entry.code}
+                  </span>
+                  <span className={cn('min-w-0 break-words', !entry.message && 'muted')}>
+                    {entry.message ?? q.printError.noText}
+                  </span>
+                </li>
+              ))}
+            </ul>
           )}
         </div>
       )}

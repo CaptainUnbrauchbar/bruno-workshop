@@ -1,14 +1,23 @@
 // 3D preview in the bottom sheet. Loads three.js only when it opens (a chunk of its own) and the model from the
-// URL (uploaded) or directly from the file (not uploaded yet).
+// URL (uploaded) or directly from the file (not uploaded yet). A viewer that fails (its chunk did not load on a weak
+// signal, or it threw) shows a line in the sheet instead of taking the whole page down to the routes' error page.
 
 import { Box, LoaderCircle } from 'lucide-react';
-import { Suspense, lazy, useEffect, useState } from 'react';
+import { Component, Suspense, lazy, useEffect, useState, type ReactNode } from 'react';
 import { useT } from '../i18n';
 import { formatSize, formatVolume } from '../lib/format';
 import { previewExtension, type MeshStats } from '../lib/model';
 import { BottomSheet } from './BottomSheet';
 
-const ModelViewer = lazy(() => import('./ModelViewer'));
+// React keeps a lazy component's failed import for good: after a failure the next preview gets a fresh one.
+const lazyViewer = () =>
+  lazy(() =>
+    import('./ModelViewer').catch((error: unknown) => {
+      viewer = lazyViewer();
+      throw error;
+    }),
+  );
+let viewer = lazyViewer();
 
 export type ModelSource = { url: string } | { blob: Blob };
 
@@ -21,6 +30,23 @@ interface ModelPreviewSheetProps {
   /** Values known already (from the upload), otherwise the viewer computes them itself. */
   stats?: Pick<MeshStats, 'volumeCm3' | 'sizeMm'> | null;
   footer?: React.ReactNode;
+}
+
+/** Catches what the viewer throws, its chunk that did not load included; a new key (another model) tries again. */
+export class ViewerBoundary extends Component<
+  { fallback: ReactNode; children: ReactNode },
+  { failed: boolean }
+> {
+  override state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  override componentDidCatch(error: unknown) {
+    console.warn('3D preview failed', error);
+  }
+  override render() {
+    return this.state.failed ? this.props.fallback : this.props.children;
+  }
 }
 
 function Loading({ text }: { text: string }) {
@@ -69,6 +95,7 @@ export function ModelPreviewSheet({
   }, [open, source, t]);
 
   const shown = stats ?? computed;
+  const ModelViewer = viewer;
 
   return (
     <BottomSheet
@@ -96,9 +123,14 @@ export function ModelPreviewSheet({
       ) : !buffer ? (
         <Loading text={t.files.loadingModel} />
       ) : (
-        <Suspense fallback={<Loading text={t.files.loadingViewer} />}>
-          <ModelViewer buffer={buffer} ext={ext} color={color} onStats={setComputed} />
-        </Suspense>
+        <ViewerBoundary
+          key={`${name}:${String(open)}`}
+          fallback={<p className="py-6 text-sm text-bad">{t.files.viewerFailed}</p>}
+        >
+          <Suspense fallback={<Loading text={t.files.loadingViewer} />}>
+            <ModelViewer buffer={buffer} ext={ext} color={color} onStats={setComputed} />
+          </Suspense>
+        </ViewerBoundary>
       )}
     </BottomSheet>
   );
