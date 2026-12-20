@@ -270,14 +270,24 @@ export const BridgeBookingSchema = z
       description: 'The request of the job, or null. The spool is booked either way',
     }),
     spool_id: PositiveIdSchema.nullable().meta({
-      description: 'The filament item of the inventory; null when the slot had no spool assigned',
+      description:
+        'The filament item of the inventory that was in the slot over the span booked; null when the slot had no ' +
+        'spool assigned then',
     }),
     grams: z.number().positive().max(10_000).meta({ description: 'Rounded to 0.01 g' }),
     occurred_at: ChannelTimestampSchema.meta({ description: 'When the print ended' }),
     cause: z.enum(BOOKING_CAUSES).meta({ description: 'How the print ended' }),
-    share: z.number().min(0).max(1).nullable().optional().meta({
-      description: 'The printed share the grams were scaled with; 1 for a completed print',
-    }),
+    share: z
+      .number()
+      .min(0)
+      .max(1)
+      .nullable()
+      .optional()
+      .meta({
+        description:
+          'How far the print got: 1 for a completed print. The grams of a print without a spool change are the ' +
+          "file's grams scaled with it; with a change each booking takes the part of its own span",
+      }),
     filament: z
       .object({
         index: z.number().int().min(1),

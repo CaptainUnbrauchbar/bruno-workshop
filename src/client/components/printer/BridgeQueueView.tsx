@@ -16,6 +16,7 @@ import {
   cancelDialogTexts,
   cancelToast,
   endedJobsCount,
+  jobWaitingForPlate,
   partitionBridgeJobs,
   plateTypeLabel,
   queuePollStopped,
@@ -43,7 +44,7 @@ import { toast } from '../../lib/toast';
 import { ConfirmDialog } from '../ConfirmDialog';
 import { EmptyState } from '../EmptyState';
 import { BridgeJobCard } from './BridgeJobCard';
-import { BridgePlateCard } from './BridgePlateCard';
+import { BridgePlateCard, type PlateSheetRequest } from './BridgePlateCard';
 import { BridgeUploadSheet } from './BridgeUploadSheet';
 import { RunoutPrompt, type RunoutPromptState } from './RunoutPrompt';
 
@@ -80,6 +81,21 @@ export function BridgeQueueView({
   /** The run-out prompt while it is open (to-do `release-runout-prompt`); its answer resolves the waiting release. */
   const [runoutPrompt, setRunoutPrompt] = useState<RunoutPromptState | null>(null);
   const runoutAnswer = useRef<((confirmed: boolean) => void) | null>(null);
+  /** Opens the plate sheet (to-do `release-plate-clearance-prompt`): after a release, or from a card's "Check plate". */
+  const [plateSheetRequest, setPlateSheetRequest] = useState<PlateSheetRequest | null>(null);
+  const requestPlateSheet = (releasedJobId: number | null) =>
+    setPlateSheetRequest((prev) => ({ releasedJobId, n: (prev?.n ?? 0) + 1 }));
+  /** Whether the plate sheet is open (the card says so): a release then never opens it over itself. */
+  const plateSheetOpen = useRef(false);
+  /**
+   * What the page shows now, read after a release's awaits (the closure holds what it was at the tap): the live
+   * snapshot, and whether a dialog is open – cancel, delete, the run-out prompt, the upload sheet, the plate sheet.
+   */
+  const current = useRef({ snapshot, dialogOpen: false });
+  current.current = {
+    snapshot,
+    dialogOpen: cancelTarget !== null || deleteTarget !== null || runoutPrompt !== null || uploadOpen,
+  };
 
   // Asks the person once more when the bridge expects the release to empty a spool: resolves `true` for "Release
   // anyway" (the release goes again, acknowledged), `false` for Cancel (the job stays on hold).
@@ -182,7 +198,10 @@ export function BridgeQueueView({
   // A release sends the value of the job object the card was drawn from. When the bridge's fresh pre-flight no longer
   // stands for it, the card shows the job as it is now at once (the mutation puts it into the queue) with the
   // bridge's words as its note, and releasing again sends the new value. A job expected to empty a spool asks first
-  // (the run-out prompt): "Release anyway" sends the same release acknowledged, Cancel leaves it on hold.
+  // (the run-out prompt): "Release anyway" sends the same release acknowledged, Cancel leaves it on hold. Released
+  // while the plate is what its start waits for – the bridge's fresh decision after the release, and the page's live
+  // snapshot – the plate sheet opens at once as the plate check, unless another dialog is open (then the toast);
+  // "Later" leaves the job released, and its card says that it waits.
   const handleRelease = async (job: BridgeJob) => {
     setReleaseNotes((notes) => withoutNote(notes, job.id));
     markBusy(job.id, true);
@@ -196,7 +215,16 @@ export function BridgeQueueView({
           }),
         askRunout('release'),
       );
-      if (released.released) toast.success(q.toasts.released);
+      if (released.released) {
+        const result = await queue.refetch();
+        const fresh = result.isError ? undefined : result.data;
+        const now = current.current;
+        const waiting = fresh
+          ? jobWaitingForPlate(fresh.plate, fresh.decision, fresh.jobs, now.snapshot, t)
+          : null;
+        if (waiting?.id === job.id && !now.dialogOpen && !plateSheetOpen.current) requestPlateSheet(job.id);
+        else toast.success(q.toasts.released);
+      }
     } catch (err) {
       const refusal = releaseRefusal(err);
       if (refusal.kind === 'changed') {
@@ -305,6 +333,7 @@ export function BridgeQueueView({
   const endedCount = endedJobsCount(ended.length, queue.data.ended_total);
   const cancelTexts = cancelTarget ? cancelDialogTexts(cancelTarget, t) : null;
   const updatedClock = queue.dataUpdatedAt ? formatClock(new Date(queue.dataUpdatedAt).toISOString()) : null;
+  const waitingForPlate = jobWaitingForPlate(plate, decision, jobs, snapshot, t);
 
   return (
     <div className="flex flex-col gap-4 lg:gap-6">
@@ -349,6 +378,10 @@ export function BridgeQueueView({
         revision={revision}
         plugConfigured={plugConfigured}
         onConfirmAndStart={handleConfirmAndStart}
+        sheetRequest={plateSheetRequest}
+        onSheetOpenChange={(open) => {
+          plateSheetOpen.current = open;
+        }}
       />
 
       {activeJob && (
@@ -400,6 +433,7 @@ export function BridgeQueueView({
                 othersReleased={otherJobReleased(jobs, job)}
                 busy={busyIds.has(job.id)}
                 note={releaseNotes.get(job.id) ?? null}
+                onCheckPlate={waitingForPlate?.id === job.id ? () => requestPlateSheet(null) : undefined}
                 onRelease={(job) => void handleRelease(job)}
                 onHold={handleHold}
                 onCancel={setCancelTarget}

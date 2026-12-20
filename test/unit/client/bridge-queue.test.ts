@@ -18,6 +18,7 @@ import {
   isPlateType,
   jobActions,
   jobStartingAfterClear,
+  jobWaitingForPlate,
   jobStatusView,
   outcomeView,
   preflightView,
@@ -520,6 +521,37 @@ describe('jobStartingAfterClear', () => {
     expect(jobStartingAfterClear({ action: 'wait', reason: 'queue_empty' }, [])).toBeNull();
     // A decision naming a job that is no longer queued falls back to the queue itself.
     expect(jobStartingAfterClear({ action: 'start', job_id: 9 }, held)).toBeNull();
+  });
+});
+
+describe('jobWaitingForPlate', () => {
+  const occupied: BridgePlateStatus = { ...PLATE, state: 'occupied' };
+  const wait = { action: 'wait', reason: 'plate_occupied' } as const;
+  const released = makeJob({ id: 2, on_hold: false, preflight: 'passed' });
+
+  it('names the released job that starts once the plate is confirmed, while the plate may be confirmed', () => {
+    expect(jobWaitingForPlate(occupied, wait, [released], IDLE_SNAPSHOT, EN)?.id).toBe(2);
+    expect(
+      jobWaitingForPlate(PLATE, { action: 'wait', reason: 'plate_unknown' }, [released], IDLE_SNAPSHOT, EN)
+        ?.id,
+    ).toBe(2);
+    // Before the printer's snapshot arrived the bridge decides; the plate is still what it waits for.
+    expect(jobWaitingForPlate(occupied, wait, [released], undefined, EN)?.id).toBe(2);
+  });
+
+  it('is null when nothing released waits for the plate alone', () => {
+    // The plate clear, a job only on hold, or none passed.
+    expect(jobWaitingForPlate({ ...PLATE, state: 'clear' }, wait, [released], IDLE_SNAPSHOT, EN)).toBeNull();
+    expect(jobWaitingForPlate(occupied, wait, [makeJob({ on_hold: true })], IDLE_SNAPSHOT, EN)).toBeNull();
+    expect(jobWaitingForPlate(occupied, wait, [], IDLE_SNAPSHOT, EN)).toBeNull();
+    // Something else first: a job active, the printer working or out of sight.
+    const active = makeJob({ id: 9, status: 'PRINTING', queue_position: null });
+    expect(jobWaitingForPlate(occupied, wait, [released, active], IDLE_SNAPSHOT, EN)).toBeNull();
+    expect(
+      jobWaitingForPlate(occupied, wait, [released], { ...IDLE_SNAPSHOT, state: 'printing' }, EN),
+    ).toBeNull();
+    const away = { ...IDLE_SNAPSHOT, connection: { ...IDLE_SNAPSHOT.connection, reachable: false } };
+    expect(jobWaitingForPlate(occupied, wait, [released], away, EN)).toBeNull();
   });
 });
 

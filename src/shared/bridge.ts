@@ -608,6 +608,31 @@ export const BridgeSlotAssignResultSchema = z.object({
 });
 export type BridgeSlotAssignResult = z.infer<typeof BridgeSlotAssignResultSchema>;
 
+/**
+ * How the release of the external holder reset its filament setting at the printer (`printer_reset.status`):
+ * `cleared` (the printer shows it empty), `already_empty` (nothing sent), `not_confirmed` (sent, but the printer still
+ * shows its filament), `not_sent` (the printer could not be reached). The assignment is gone in every case.
+ */
+export const BRIDGE_EXTERNAL_RESET_STATUSES = [
+  'cleared',
+  'already_empty',
+  'not_confirmed',
+  'not_sent',
+] as const;
+export type BridgeExternalResetStatus = (typeof BRIDGE_EXTERNAL_RESET_STATUSES)[number];
+
+/**
+ * `DELETE /api/slots/{ams_id}/{tray_id}`: the slot afterwards. `printer_reset` only for the external holder (`null`
+ * for an AMS slot); absent on older bridges, which never reset it.
+ */
+export const BridgeSlotReleaseResultSchema = BridgeSlotSchema.extend({
+  printer_reset: z
+    .object({ status: openEnum<BridgeExternalResetStatus>(), at: isoTime.nullable() })
+    .nullable()
+    .optional(),
+});
+export type BridgeSlotReleaseResult = z.infer<typeof BridgeSlotReleaseResultSchema>;
+
 // --- The printer's smart plug (`GET /api/plug`, `POST /api/plug/switch`, the live `plug` message; AP-44) ---
 //
 // A Voltcraft SEM6000 that an MQTT bridge on the server owns (Home Assistant uses the plug too, and it takes one
