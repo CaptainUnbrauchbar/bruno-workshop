@@ -86,6 +86,8 @@ interface BridgePlateCardProps {
   ) => Promise<ConfirmAndStartResult>;
   /** Opens the sheet once per request (`n`); only asks, never confirms anything. */
   sheetRequest?: PlateSheetRequest | null;
+  /** Tells whether the confirmation sheet is open (a release then does not open it over itself). */
+  onSheetOpenChange?: (open: boolean) => void;
 }
 
 export function BridgePlateCard({
@@ -105,6 +107,7 @@ export function BridgePlateCard({
   plugConfigured,
   onConfirmAndStart,
   sheetRequest = null,
+  onSheetOpenChange,
 }: BridgePlateCardProps) {
   const t = useT();
   const q = t.bridgeQueue;
@@ -125,6 +128,10 @@ export function BridgePlateCard({
   const [releasedJobId, setReleasedJobId] = useState<number | null>(null);
   // The last request of the queue the card answered: one that was there before the card is never answered.
   const [answeredRequest, setAnsweredRequest] = useState<number | null>(sheetRequest?.n ?? null);
+
+  useEffect(() => {
+    onSheetOpenChange?.(sheetOpen);
+  }, [sheetOpen, onSheetOpenChange]);
 
   // The notice of a failed attempt sits at the top of the sheet, which may be scrolled down to the job choice.
   useEffect(() => {
@@ -167,10 +174,16 @@ export function BridgePlateCard({
     setAnsweredRequest(sheetRequest.n);
     if (!pending) openConfirmSheet(sheetRequest.releasedJobId);
   }
-  // The plate check names the released job while it is still the one that starts after the confirmation.
-  const releasedJob = releasedJobId !== null && startsNext?.id === releasedJobId ? startsNext : null;
   // A released job waits for the plate alone: the card is marked teal.
-  const waiting = jobWaitingForPlate(plate, decision, jobs, snapshot, t) !== null;
+  const waitingJob = jobWaitingForPlate(plate, decision, jobs, snapshot, t);
+  const waiting = waitingJob !== null;
+  // The plate check after a release closes once its job no longer waits for the plate (confirmed on the panel, held,
+  // started, the printer gone); not during the sheet's own confirmation.
+  if (sheetOpen && releasedJobId !== null && !pending && waitingJob?.id !== releasedJobId) {
+    setSheetOpen(false);
+    setReleasedJobId(null);
+  }
+  const releasedJob = releasedJobId !== null && waitingJob?.id === releasedJobId ? waitingJob : null;
 
   const handleConfirm = async () => {
     if (!checkedEmpty || pending) return;
@@ -324,7 +337,7 @@ export function BridgePlateCard({
             <button
               type="button"
               className="btn btn-primary flex-1"
-              disabled={!checkedEmpty || pending}
+              disabled={!checkedEmpty || pending || !confirmState.enabled}
               onClick={() => void handleConfirm()}
             >
               {pending ? t.common.pleaseWait : pickedJob ? q.plateConfirmStartSubmit : q.plateConfirmSubmit}

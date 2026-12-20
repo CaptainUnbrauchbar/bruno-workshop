@@ -2,7 +2,7 @@
 // the plate is what its start waits for opens the plate sheet at once (the run-out prompt of the bridge first, when it
 // asks one); "Later" leaves the job released, and its card and the plate card then say that it waits. Nothing here
 // ever confirms the plate: that stays the person's checkbox and confirmation. The bridge's calls are replaced.
-import { fireEvent, screen, within } from '@testing-library/react';
+import { act, fireEvent, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { BridgeError, bridgeApi } from '../../src/client/api/bridge';
 import { BridgeQueueView } from '../../src/client/components/printer/BridgeQueueView';
@@ -13,7 +13,7 @@ import type {
   BridgeRunoutForecast,
   PrinterSnapshot,
 } from '../../src/shared/bridge';
-import { IDLE, JOB, renderApp, REVISION, SETTINGS, settle, useLanguage } from './harness';
+import { IDLE, JOB, OFFLINE, renderApp, REVISION, SETTINGS, settle, useLanguage } from './harness';
 
 const OCCUPIED: BridgeQueueOverview['plate'] = {
   state: 'occupied',
@@ -207,5 +207,181 @@ describe('the plate check after a release', () => {
     await settle();
     expect(screen.getByText('Wartet auf die Platte')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Platte prüfen' })).toBeTruthy();
+  });
+});
+
+/** A promise to resolve by hand: a release still under way while the page changes. */
+function deferred<T>() {
+  let resolve: (value: T) => void = () => undefined;
+  const promise = new Promise<T>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}
+
+const toastTexts = () => getToasts().map((toast) => toast.message);
+const RELEASED_TOAST = 'Job released. The bridge starts it once the plate is clear.';
+
+describe('the plate check after a release, where it must not open', () => {
+  it('judges by the bridge’s fresh answer: the printer out of sight during the run-out prompt', async () => {
+    let released = false;
+    const offline: BridgeQueueOverview = {
+      ...overview(RELEASED),
+      decision: { action: 'wait', reason: 'printer_offline' },
+    };
+    vi.spyOn(bridgeApi, 'queue').mockImplementation(async () => (released ? offline : overview(HELD)));
+    vi.spyOn(bridgeApi, 'camera').mockResolvedValue({ available: false });
+    vi.spyOn(bridgeApi, 'releaseJob').mockImplementation(async (_settings, _id, _fingerprint, options) => {
+      if (options?.acknowledgeRunout !== true) {
+        throw new BridgeError('http', 'A spool will probably run out.', 409, 'conflict', [], null, [A3]);
+      }
+      released = true;
+      return RELEASED;
+    });
+    const { rerenderApp } = view();
+    await settle();
+    fireEvent.click(screen.getByRole('button', { name: 'Release' }));
+    await settle();
+    // While the prompt is open the printer drops out of sight.
+    rerenderApp(
+      <BridgeQueueView
+        settings={SETTINGS}
+        revision={REVISION}
+        snapshot={OFFLINE}
+        active
+        plugConfigured={false}
+      />,
+    );
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Release anyway' }));
+    await settle();
+    expect(released).toBe(true);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(toastTexts()).toEqual([RELEASED_TOAST]);
+  });
+
+  it('shows the toast when another released job ahead starts first', async () => {
+    const ahead: BridgeJob = {
+      ...JOB,
+      id: 3,
+      filename: 'first.gcode.3mf',
+      on_hold: false,
+      queue_position: 1,
+    };
+    const mine = (job: BridgeJob): BridgeJob => ({ ...job, queue_position: 2 });
+    const before = { ...overview(HELD), jobs: [ahead, mine(HELD)] };
+    const after = { ...overview(RELEASED), jobs: [ahead, mine(RELEASED)] };
+    vi.spyOn(bridgeApi, 'queue').mockImplementation(async () => (released ? after : before));
+    vi.spyOn(bridgeApi, 'camera').mockResolvedValue({ available: false });
+    let released = false;
+    vi.spyOn(bridgeApi, 'releaseJob').mockImplementation(async () => {
+      released = true;
+      return mine(RELEASED);
+    });
+    view();
+    await settle();
+    fireEvent.click(screen.getByRole('button', { name: 'Release' }));
+    await settle();
+    expect(released).toBe(true);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(toastTexts()).toEqual([RELEASED_TOAST]);
+    // The mark goes to the job that waits: the one ahead.
+    const marked = screen.getByRole('article', { name: 'first.gcode.3mf' });
+    expect(within(marked).getByRole('button', { name: 'Check plate' })).toBeTruthy();
+  });
+
+  it('shows the toast when the queue cannot be read after the release', async () => {
+    let released = false;
+    vi.spyOn(bridgeApi, 'queue').mockImplementation(async () => {
+      if (released) throw new BridgeError('network', 'Bridge unreachable.');
+      return overview(HELD);
+    });
+    vi.spyOn(bridgeApi, 'camera').mockResolvedValue({ available: false });
+    vi.spyOn(bridgeApi, 'releaseJob').mockImplementation(async () => {
+      released = true;
+      return RELEASED;
+    });
+    view();
+    await settle();
+    fireEvent.click(screen.getByRole('button', { name: 'Release' }));
+    await settle();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(toastTexts()).toEqual([RELEASED_TOAST]);
+  });
+
+  it('does not open over the delete dialog opened while the release was under way', async () => {
+    const answer = deferred<BridgeJob>();
+    let released = false;
+    const other: BridgeJob = { ...JOB, id: 8, filename: 'other.gcode.3mf', queue_position: 2 };
+    vi.spyOn(bridgeApi, 'queue').mockImplementation(async () => ({
+      ...overview(released ? RELEASED : HELD),
+      jobs: [released ? RELEASED : HELD, other],
+    }));
+    vi.spyOn(bridgeApi, 'camera').mockResolvedValue({ available: false });
+    vi.spyOn(bridgeApi, 'releaseJob').mockImplementation(() => answer.promise);
+    view();
+    await settle();
+    const mine = screen.getByRole('article', { name: 'bracket.gcode.3mf' });
+    fireEvent.click(within(mine).getByRole('button', { name: 'Release' }));
+    await settle();
+    const second = screen.getByRole('article', { name: 'other.gcode.3mf' });
+    fireEvent.click(within(second).getByRole('button', { name: 'Delete' }));
+    await settle();
+    expect(within(screen.getByRole('dialog')).getByText('Delete job?')).toBeTruthy();
+    released = true;
+    await act(async () => answer.resolve(RELEASED));
+    await settle();
+    const dialogs = screen.getAllByRole('dialog');
+    expect(dialogs).toHaveLength(1);
+    expect(within(dialogs[0]!).getByText('Delete job?')).toBeTruthy();
+    expect(toastTexts()).toEqual([RELEASED_TOAST]);
+  });
+
+  it('does not open the plate sheet again over itself: the ticked box stays', async () => {
+    const answer = deferred<BridgeJob>();
+    let released = false;
+    vi.spyOn(bridgeApi, 'queue').mockImplementation(async () => overview(released ? RELEASED : HELD));
+    vi.spyOn(bridgeApi, 'camera').mockResolvedValue({ available: false });
+    vi.spyOn(bridgeApi, 'releaseJob').mockImplementation(() => answer.promise);
+    view();
+    await settle();
+    fireEvent.click(screen.getByRole('button', { name: 'Release' }));
+    await settle();
+    fireEvent.click(within(plateCard()).getByRole('button', { name: 'Plate is clear' }));
+    await settle();
+    const box = within(sheet()).getByRole('checkbox') as HTMLInputElement;
+    fireEvent.click(box);
+    expect(box.checked).toBe(true);
+    released = true;
+    await act(async () => answer.resolve(RELEASED));
+    await settle();
+    expect(within(sheet()).getByText('Confirm build plate is clear')).toBeTruthy();
+    expect((within(sheet()).getByRole('checkbox') as HTMLInputElement).checked).toBe(true);
+    expect(toastTexts()).toEqual([RELEASED_TOAST]);
+  });
+
+  it('closes the plate check once its job no longer waits: held elsewhere', async () => {
+    let state: 'held' | 'released' | 'held-again' = 'held';
+    vi.spyOn(bridgeApi, 'queue').mockImplementation(async () =>
+      overview(state === 'released' ? RELEASED : HELD),
+    );
+    vi.spyOn(bridgeApi, 'camera').mockResolvedValue({ available: false });
+    vi.spyOn(bridgeApi, 'releaseJob').mockImplementation(async () => {
+      state = 'released';
+      return RELEASED;
+    });
+    const confirm = vi.spyOn(bridgeApi, 'confirmPlate');
+    const { queryClient } = view();
+    await settle();
+    fireEvent.click(screen.getByRole('button', { name: 'Release' }));
+    await settle();
+    expect(within(sheet()).getByText('Check the plate')).toBeTruthy();
+    // Put back on hold on the panel: the next read of the queue closes the sheet.
+    state = 'held-again';
+    await act(async () => {
+      await queryClient.invalidateQueries();
+    });
+    await settle();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(confirm).not.toHaveBeenCalled();
   });
 });
