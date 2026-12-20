@@ -7,5 +7,12 @@
     "jsx": "react-jsx",
     "allowImportingTsExtensions": true
   },
-  "include": ["./**/*.ts", "./**/*.tsx", "../unit/client/messages.ts", "../../src/client", "../../src/shared"]
+  "include": [
+    "./**/*.ts",
+    "./**/*.tsx",
+    "../unit/client/messages.ts",
+    "../unit/client/nozzleProfiles.ts",
+    "../../src/client",
+    "../../src/shared"
+  ]
 }

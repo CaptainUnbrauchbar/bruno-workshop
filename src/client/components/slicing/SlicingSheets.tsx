@@ -122,7 +122,9 @@ interface CheckProps {
   /** The spool it was sliced for, as the slots show it now. */
   spool: SpoolOption | null;
   spoolLabel: string | null;
-  profileLine: string;
+  /** The profile as the summary names it ("0.16 mm High Quality"), and its supports on their own line. */
+  profileTitle: string;
+  profileSupports: string | null;
   short: { left: number; needed: number } | null;
   mock: boolean;
   /** Where the result's job stands; `undefined` while not known yet. */
@@ -134,7 +136,8 @@ export function SlicingCheck({
   slicing,
   spool,
   spoolLabel,
-  profileLine,
+  profileTitle,
+  profileSupports,
   short,
   mock,
   jobState,
@@ -145,7 +148,7 @@ export function SlicingCheck({
   const result = slicing.result;
   const minutes = result?.print_time_seconds != null ? result.print_time_seconds / 60 : null;
   const grams = result?.filament_grams ?? null;
-  const facts = [profileLine, result?.layer_count != null ? c.layers(result.layer_count) : null]
+  const facts = [profileSupports, result?.layer_count != null ? c.layers(result.layer_count) : null]
     .filter(Boolean)
     .join(' · ');
   const warnings = slicing.warnings.filter((w) => w.code !== 'no_preview');
@@ -165,7 +168,10 @@ export function SlicingCheck({
         </span>
       </div>
       <div className="flex items-start justify-between gap-3">
-        <p className="muted min-w-0 text-[13px]">{facts}</p>
+        <p className="min-w-0 text-[13px]">
+          <span className="block font-medium">{profileTitle}</span>
+          <span className="muted block">{facts}</span>
+        </p>
         {!short && spool && (
           <button type="button" className="btn btn-ghost btn-sm -mt-1 -mr-2 shrink-0" onClick={onOtherSpool}>
             {c.otherSpool}

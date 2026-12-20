@@ -2371,22 +2371,15 @@ const slicing = {
   profile: {
     title: 'Profil',
     layerHeight: 'Schichthöhe',
-    speed: 'Tempo',
-    speeds: { standard: 'Standard', high_quality: 'High Quality' },
-    words: {
-      extra_fine: 'Extrafein',
-      fine: 'Fein',
-      optimal: 'Optimal',
-      standard: 'Standard',
-      draft: 'Entwurf',
-      extra_draft: 'Grobentwurf',
-    },
+    variant: 'Variante',
+    /** OrcaSlicer's names of its presets' variants, the same in every language. */
+    variants: { high_quality: 'High Quality', balanced_quality: 'Balanced Quality', standard: 'Standard' },
     millimetres: (mm: string) => `${mm} mm`,
     supports: 'Baumstützen',
     supportsHint: 'für Überhänge',
     withSupports: 'Baumstützen',
-    noSupports: 'ohne Stützen',
-    gives: 'Ergibt:',
+    normalSupports: 'Stützen',
+    noSupports: 'Ohne Stützen',
     noMatch: 'Für diese Kombination hat der Server kein Profil.',
     own: 'Eigene Profile',
     ownSource: 'vom Desktop',
@@ -2397,6 +2390,18 @@ const slicing = {
     apply: 'Übernehmen',
     noMachine: 'Der Server hat kein Druckerprofil: nichts lässt sich slicen.',
     none: 'Keine Profile',
+  },
+  nozzle: {
+    title: 'Düse',
+    size: (mm: string) => `${mm} mm`,
+    highFlow: 'HF',
+    highFlowName: 'High Flow',
+    unknown: 'unbekannt',
+    unknownHint:
+      'Die Düse ist noch nicht bekannt: schalte den Drucker einmal ein. Bis dahin gibt es keine Profile.',
+    kindUnknown: 'Art unbekannt',
+    kindUnknownHint:
+      'Der Drucker meldet diese Düse, aber ihre Art (Standard oder High Flow) lässt sich nicht lesen. Dafür kann nichts geslict werden.',
   },
   plate: {
     title: 'Platte',

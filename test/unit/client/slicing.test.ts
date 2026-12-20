@@ -32,8 +32,6 @@ import {
   layOnFace,
   ownProfiles,
   printerReadiness,
-  qualityOf,
-  qualityWordOf,
   quatOfRotation,
   rememberedProfileId,
   rememberProfile,
@@ -42,17 +40,21 @@ import {
   searchProfiles,
   secondsSince,
   slicingToResume,
-  speedOf,
+  settleFacets,
   spoolRunsShort,
   stepState,
+  supportsChoiceAt,
   treeSupportsOf,
   turnModel,
+  variantOf,
+  variantsAt,
   type ChoiceStore,
   type Quat,
   type SpoolOption,
   type Vec3,
 } from '../../../src/client/lib/slicing';
 import { faceCandidates, faceExtent, flatFaces, liesDown } from '../../../src/client/lib/slicingFaces';
+import { NOZZLE_PROFILES, orca, profileList } from './nozzleProfiles';
 
 const server = (name: string, layer: number, supports: boolean): SlicingProfile => ({
   id: `server:${name}`,
@@ -121,68 +123,109 @@ const SLICING: Slicing = {
   },
 };
 
-describe('profile facets', () => {
-  it('reads the speed from the name, else from the inherited system preset', () => {
-    expect(speedOf(PROFILES[0]!)).toBe('high_quality');
-    expect(speedOf(PROFILES[1]!)).toBe('standard');
-    expect(speedOf(PROFILES[6]!)).toBe('standard');
-    expect(speedOf(PROFILES[7]!)).toBe('high_quality');
-    expect(speedOf(own('Plain', 0.2, null))).toBeNull();
+describe('profile facets per nozzle', () => {
+  const N04 = NOZZLE_PROFILES['0.4'];
+  const id = (mm: number, variant: string, supports: boolean, nozzle = 0.4) =>
+    orca(mm, variant, supports, nozzle).id;
+
+  it('builds the grid of layer height × variant × tree supports, for each nozzle', () => {
+    expect(facetGrid(N04)).toEqual({
+      layers: [0.16, 0.2, 0.24],
+      variants: ['high_quality', 'standard'],
+      supportsToggle: true,
+    });
+    expect(facetGrid(NOZZLE_PROFILES['0.2'])).toEqual({
+      layers: [0.08, 0.1, 0.12],
+      variants: ['high_quality', 'balanced_quality', 'standard'],
+      supportsToggle: true,
+    });
+    expect(facetGrid(NOZZLE_PROFILES['0.6']).layers).toEqual([0.18, 0.24, 0.3]);
+    expect(facetGrid(NOZZLE_PROFILES['0.6']).variants).toEqual(['balanced_quality', 'standard']);
+    expect(facetGrid(NOZZLE_PROFILES['0.8']).layers).toEqual([0.24, 0.32, 0.4]);
+    expect(facetGrid([...N04, own('Mine', 0.2, '0.20mm Standard @BBL P2S')]).layers).toEqual([
+      0.16, 0.2, 0.24,
+    ]);
   });
 
-  it('takes the bridge’s facets when it gives them, and reads the name only when they are null or missing', () => {
-    const named = server('0.20mm Standard - Standard speed', 0.2, true);
-    // The fields win over the name.
-    const given: SlicingProfile = { ...named, speed: 'high_quality', quality: 'fine', tree_supports: false };
-    expect(speedOf(given)).toBe('high_quality');
-    expect(qualityOf(given)).toBe('fine');
-    expect(treeSupportsOf(given)).toBe(false);
-    // null, an unknown value from a newer bridge, or an older bridge without them: the name and `supports`.
-    for (const fallback of [
-      { ...named, speed: null, quality: null, tree_supports: null },
-      { ...named, speed: 'turbo', quality: 'superb' },
-      named,
-    ]) {
-      expect(speedOf(fallback)).toBe('standard');
-      expect(qualityOf(fallback)).toBe('standard');
-      expect(treeSupportsOf(fallback)).toBe(true);
-    }
-    // A preset whose name says nothing, described by the bridge, joins the grid.
-    const plain = { ...own('x', 0.28, null), source: 'server', speed: 'standard', quality: 'extra_draft' };
-    const grid = facetGrid([...PROFILES, plain]);
-    expect(grid.layers.at(-1)).toEqual({ mm: 0.28, word: 'extra_draft' });
+  it('knows which combinations exist: the others are disabled', () => {
+    expect(variantsAt(N04, 0.24)).toEqual(['standard']);
+    expect(variantsAt(N04, 0.16)).toEqual(['high_quality', 'standard']);
+    expect(variantsAt(NOZZLE_PROFILES['0.2'], 0.12)).toEqual(['balanced_quality']);
+    expect(supportsChoiceAt(N04, 0.2, 'high_quality')).toBe(true);
+    const oneSided = [orca(0.3, 'standard', false, 0.6), ...NOZZLE_PROFILES['0.6'].slice(0, 4)];
+    expect(supportsChoiceAt(oneSided, 0.3, 'standard')).toBe(false);
+    expect(facetProfile(N04, { layerMm: 0.24, variant: 'high_quality', supports: true })).toBeNull();
   });
 
-  it('reads the quality word after the layer height', () => {
-    expect(qualityWordOf('0.16mm Fine - High Quality speed')).toBe('fine');
-    expect(qualityWordOf('0.08mm Extra Fine @BBL P2S')).toBe('extra_fine');
-    expect(qualityWordOf('0.28mm Extra Draft - Standard speed')).toBe('extra_draft');
-    expect(qualityWordOf('My own profile')).toBeNull();
-  });
-
-  it('builds the grid from the server presets only', () => {
-    const grid = facetGrid(PROFILES);
-    expect(grid.layers.map((l) => l.mm)).toEqual([0.16, 0.2, 0.24]);
-    expect(grid.layers.map((l) => l.word)).toEqual(['fine', 'standard', 'draft']);
-    expect(grid.speeds).toEqual(['standard', 'high_quality']);
-    expect(grid.supportsToggle).toBe(true);
-  });
-
-  it('finds the server preset of a set of facets, or none', () => {
-    expect(facetProfile(PROFILES, { layerMm: 0.2, speed: 'high_quality', supports: true })?.name).toBe(
-      '0.20mm Standard - High Quality speed - tree supports',
+  it('picks the variant itself when a layer height has only one, and keeps what exists', () => {
+    // 0.20 High Quality → 0.24: only Standard there.
+    expect(settleFacets(N04, { layerMm: 0.24, variant: 'high_quality', supports: true })).toEqual({
+      layerMm: 0.24,
+      variant: 'standard',
+      supports: true,
+    });
+    // Back to 0.16 keeps Standard, which 0.16 has too.
+    expect(settleFacets(N04, { layerMm: 0.16, variant: 'standard', supports: false })).toEqual({
+      layerMm: 0.16,
+      variant: 'standard',
+      supports: false,
+    });
+    expect(
+      settleFacets(NOZZLE_PROFILES['0.2'], { layerMm: 0.12, variant: 'high_quality', supports: true }),
+    ).toEqual({ layerMm: 0.12, variant: 'balanced_quality', supports: true });
+    // Tree supports as wished only where that preset exists.
+    const oneSided = [orca(0.3, 'standard', false, 0.6)];
+    expect(settleFacets(oneSided, { layerMm: 0.3, variant: 'standard', supports: true }).supports).toBe(
+      false,
     );
-    expect(facetProfile(PROFILES, { layerMm: 0.16, speed: 'high_quality', supports: true })).toBeNull();
   });
 
-  it('starts at 0.20 mm, High Quality, tree supports, or at what was used last', () => {
-    expect(facetsFor(PROFILES, null)).toEqual({ layerMm: 0.2, speed: 'high_quality', supports: true });
-    expect(defaultProfile(PROFILES, null)?.name).toBe('0.20mm Standard - High Quality speed - tree supports');
-    expect(defaultProfile(PROFILES, 'desktop:Vase')?.name).toBe('Vase');
-    expect(defaultProfile(PROFILES, 'server:gone')?.name).toBe(
-      '0.20mm Standard - High Quality speed - tree supports',
+  it('starts at 0.20 mm High Quality with tree supports, else the nozzle’s middle layer height', () => {
+    expect(defaultProfile(N04, null)?.id).toBe(id(0.2, 'high_quality', true));
+    expect(defaultProfile(NOZZLE_PROFILES['0.6'], null)?.id).toBe(id(0.24, 'balanced_quality', true, 0.6));
+    expect(defaultProfile(NOZZLE_PROFILES['0.2'], null)?.id).toBe(id(0.1, 'standard', true, 0.2));
+    expect(defaultProfile(NOZZLE_PROFILES['0.8'], null)?.id).toBe(id(0.32, 'balanced_quality', true, 0.8));
+    // A profile remembered from another nozzle is not in the list: the default.
+    expect(defaultProfile(NOZZLE_PROFILES['0.6'], id(0.2, 'high_quality', true))?.id).toBe(
+      id(0.24, 'balanced_quality', true, 0.6),
     );
     expect(defaultProfile([], null)).toBeNull();
+    // An own profile chosen: the sheet's facets start where the default would.
+    expect(facetsFor(N04, own('Mine', 0.28, null))).toEqual({
+      layerMm: 0.2,
+      variant: 'high_quality',
+      supports: true,
+    });
+    expect(facetsFor(N04, orca(0.16, 'standard', false))).toEqual({
+      layerMm: 0.16,
+      variant: 'standard',
+      supports: false,
+    });
+  });
+
+  it('takes the bridge’s variant, else (an older bridge) its speed, the name or the inherited preset', () => {
+    expect(variantOf(orca(0.12, 'balanced_quality', false, 0.2))).toBe('balanced_quality');
+    // `variant` wins over `speed` and the name.
+    expect(variantOf({ ...PROFILES[0]!, variant: 'standard' })).toBe('standard');
+    // A variant a newer bridge names stays a variant of its own.
+    expect(variantOf({ ...PROFILES[0]!, variant: 'ultra_fine' })).toBe('ultra_fine');
+    // Older bridge: no `variant`.
+    expect(variantOf(PROFILES[0]!)).toBe('high_quality');
+    expect(variantOf(PROFILES[1]!)).toBe('standard');
+    expect(variantOf({ ...PROFILES[1]!, variant: null, speed: 'high_quality' })).toBe('high_quality');
+    expect(variantOf(server('0.12mm Balanced Quality @BBL P2S', 0.12, false))).toBe('balanced_quality');
+    expect(variantOf(own('Desk hooks strong', 0.2, '0.20mm Standard @BBL P2S'))).toBe('standard');
+    expect(variantOf(own('Vase', 0.24, '0.24mm High Quality @BBL P2S'))).toBe('high_quality');
+    expect(variantOf(own('Plain', 0.2, null))).toBeNull();
+    // An older bridge's list still makes a grid.
+    expect(facetGrid(PROFILES).variants).toEqual(['high_quality', 'standard']);
+    expect(defaultProfile(PROFILES, null)?.name).toBe('0.20mm Standard - High Quality speed - tree supports');
+  });
+
+  it('reads tree supports from the bridge, else from supports', () => {
+    expect(treeSupportsOf({ ...PROFILES[3]!, tree_supports: false })).toBe(false);
+    expect(treeSupportsOf({ ...PROFILES[3]!, tree_supports: null })).toBe(true);
+    expect(treeSupportsOf(PROFILES[3]!)).toBe(true);
   });
 
   it('lists own profiles and searches by every word', () => {
@@ -424,6 +467,31 @@ describe('the guards agree with the schemas', () => {
       expect(SlicingProfileListSchema.safeParse(broken).success).toBe(false);
       expect(isSlicingProfileList(broken)).toBe(false);
     }
+  });
+
+  it('a list with the nozzle passes both, an older one without it too, a broken nozzle neither', () => {
+    const lists = [
+      profileList(NOZZLE_PROFILES['0.6'], { diameter_mm: 0.6, flow: 'standard', known: true }),
+      profileList(NOZZLE_PROFILES['0.8'], { diameter_mm: 0.8, flow: 'high_flow', known: true }),
+      profileList([], { diameter_mm: null, flow: null, known: false }),
+      profileList(PROFILES),
+    ];
+    for (const list of lists) {
+      expect(SlicingProfileListSchema.safeParse(list).success).toBe(true);
+      expect(isSlicingProfileList(list)).toBe(true);
+    }
+    for (const nozzle of [
+      { diameter_mm: 0, flow: null, known: true },
+      { diameter_mm: 0.4, flow: null },
+    ]) {
+      const broken = { ...profileList([]), nozzle };
+      expect(SlicingProfileListSchema.safeParse(broken).success).toBe(false);
+      expect(isSlicingProfileList(broken)).toBe(false);
+    }
+    const sliced = { ...SLICING, nozzle: { diameter_mm: 0.4, flow: 'standard' } };
+    expect(SlicingSchema.safeParse(sliced).success).toBe(true);
+    expect(isSlicing(sliced)).toBe(true);
+    expect(isSlicing({ ...SLICING, nozzle: { diameter_mm: '0.4', flow: null } })).toBe(false);
   });
 
   it('the profile list passes both', () => {

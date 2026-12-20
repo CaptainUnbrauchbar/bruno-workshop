@@ -12,6 +12,8 @@ import {
   type SlicingProfileQuality,
   type SlicingProfileSource,
   type SlicingProfileSpeed,
+  type SlicingProfileVariant,
+  type NozzleFlow,
   type SlicingStatus,
   type SlicingWarningCode,
 } from './slicing';
@@ -45,7 +47,20 @@ export const SlicingProfileSchema = z.object({
   speed: openEnum<SlicingProfileSpeed>().nullable().optional(),
   quality: openEnum<SlicingProfileQuality>().nullable().optional(),
   tree_supports: z.boolean().nullable().optional(),
+  /**
+   * The variant beside the layer height, as OrcaSlicer names its presets (`high_quality`, `standard`,
+   * `balanced_quality`, or another from a newer bridge); `null` when the files do not say. Missing from a bridge
+   * before the nozzle's profiles: the app then takes `speed`.
+   */
+  variant: openEnum<SlicingProfileVariant>().nullable().optional(),
 });
+
+/** The nozzle a slicing is for: its diameter and whether it is a high-flow one; `null` when unknown. */
+export const SlicingNozzleSchema = z.object({
+  diameter_mm: z.number().positive().nullable(),
+  flow: openEnum<NozzleFlow>().nullable(),
+});
+export type SlicingNozzle = z.infer<typeof SlicingNozzleSchema>;
 export type SlicingProfile = z.infer<typeof SlicingProfileSchema>;
 
 export const SlicingProfileListSchema = z.object({
@@ -57,6 +72,12 @@ export const SlicingProfileListSchema = z.object({
   formats: z.array(z.string()),
   /** A stand-in slices (a bridge with mock hardware): the results are made up. */
   mock: z.boolean(),
+  /**
+   * The printer's nozzle, for which the profiles are listed. `known` only with both the diameter and the flow type;
+   * otherwise the list is empty and a start is refused (409, `slicing.nozzle_unknown` in `error.details[0].path`;
+   * a profile of another nozzle: `slicing.profile_wrong_nozzle`). Missing from an older bridge: no nozzle row.
+   */
+  nozzle: SlicingNozzleSchema.extend({ known: z.boolean() }).optional(),
 });
 export type SlicingProfileList = z.infer<typeof SlicingProfileListSchema>;
 
@@ -138,6 +159,8 @@ export const SlicingSchema = z.object({
   filament: SlicingFilamentSchema.nullable(),
   rotate: SlicingRotationSchema,
   orient: z.boolean(),
+  /** The nozzle it is sliced for; missing from an older bridge. */
+  nozzle: SlicingNozzleSchema.optional(),
   /** The job this slicing replaces once its result is imported; `null` for none or an id that was ignored. */
   replaces_job_id: z.number().int().positive().nullable().optional(),
   plate_type: z.string().nullable(),
