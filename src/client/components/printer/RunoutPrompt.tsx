@@ -1,10 +1,11 @@
 // The run-out prompt of a release (to-do `release-runout-prompt`): the app's confirm dialog with one line per spool
 // the job is expected to empty – the spool in its colour, the slot, the filament, what is left and what the queue
-// needs – and that the spool can be swapped during the print. Texts and order: `client/lib/runoutPrompt.ts`.
+// needs – and that the spool can be swapped during the print; a spool that only falls short of the bridge's reserve
+// is worded as tight. Texts and order: `client/lib/runoutPrompt.ts`.
 
 import type { BridgeRunoutForecast, PrinterSnapshot } from '../../../shared/bridge';
 import { useLanguage, useT } from '../../i18n';
-import { runoutLines } from '../../lib/runoutPrompt';
+import { runoutLines, runoutTitle } from '../../lib/runoutPrompt';
 import { ConfirmDialog } from '../ConfirmDialog';
 import { SpoolSwatch } from './SpoolSwatch';
 
@@ -31,7 +32,7 @@ export function RunoutPrompt({
   return (
     <ConfirmDialog
       open={prompt !== null}
-      title={texts.title}
+      title={prompt ? runoutTitle(prompt.runout, t) : texts.title}
       message={
         <div className="flex flex-col gap-3">
           <ul className="m-0 flex list-none flex-col gap-2 p-0">

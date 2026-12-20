@@ -735,7 +735,10 @@ they need it. Read the section of the area you change; keep it current in the sa
   filament from the printer snapshot the page already holds (the slot's name, else its material), what is left and
   what the queue needs (“A3 · PLA Matte: about 350 g left, the queue needs about 390 g”, the job's own wording with
   nothing ahead, “(AMS estimate)” for a Bambu spool's estimate, grams by `jobWeightText`), and that the spool can be
-  swapped during the print, worded as on the touch panel. “Release anyway” (“Start anyway” in the plate sheet, where
+  swapped during the print, worded as on the touch panel. The bridge keeps a reserve of 20 g (owner, 2026-12-19): a
+  spool that holds with less than that to spare comes with `tight: true`, its line ends “– tight, under 20 g to
+  spare” (“– knapp, unter 20 g Reserve”), and when every spool named is only tight the title says “A spool will
+  likely get tight” (`runoutTitle`); a bridge from before the reserve never sends the mark. “Release anyway” (“Start anyway” in the plate sheet, where
   the prompt opens over the sheet) sends the same release with `acknowledge_runout: true` (`releaseWithRunoutPrompt`);
   Cancel leaves the job on hold (in the plate sheet nothing is confirmed and the sheet stays as it was:
   `RELEASE_CANCELLED`, step `cancelled`). The forecast never blocks, and a refusal of the confirmed release is handled

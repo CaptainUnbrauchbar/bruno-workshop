@@ -1,8 +1,18 @@
 import { describe, expect, it, vi } from 'vitest';
-import { BridgeError, bridgeApi, releaseRequestBody } from '../../../src/client/api/bridge';
+import {
+  BridgeError,
+  bridgeApi,
+  isBridgeRunoutForecast,
+  releaseRequestBody,
+} from '../../../src/client/api/bridge';
 import { releaseRefusal } from '../../../src/client/lib/bridgeQueue';
 import { confirmPlateAndStart, RELEASE_CANCELLED } from '../../../src/client/lib/plateConfirmStart';
-import { releaseWithRunoutPrompt, runoutLines, runoutRefusal } from '../../../src/client/lib/runoutPrompt';
+import {
+  releaseWithRunoutPrompt,
+  runoutLines,
+  runoutRefusal,
+  runoutTitle,
+} from '../../../src/client/lib/runoutPrompt';
 import {
   BridgeReleaseConflictSchema,
   BridgeReleaseRequestSchema,
@@ -308,6 +318,31 @@ describe('the lines of the prompt', () => {
     expect(runoutLines([EXTERNAL], SNAPSHOT, DE, 'de')[0]?.text).toBe(
       'Extern · unbekannt: noch etwa 4,5 g, der Auftrag braucht etwa 8,3 g',
     );
+  });
+
+  it('says tight, not short, for a spool that holds with less than the reserve of 20 g', () => {
+    const tight: BridgeRunoutForecast = { ...A3, remaining_grams: 400, estimated: false, tight: true };
+    expect(runoutLines([tight], SNAPSHOT, EN, 'en')[0]?.text).toBe(
+      'A3 · PLA Matte: about 400 g left, the queue needs about 390 g – tight, under 20 g to spare',
+    );
+    expect(runoutLines([tight], SNAPSHOT, DE, 'de')[0]?.text).toBe(
+      'A3 · PLA Matte: noch etwa 400 g, die Warteschlange braucht etwa 390 g – knapp, unter 20 g Reserve',
+    );
+    // The estimate mark stays last.
+    expect(runoutLines([{ ...tight, estimated: true }], SNAPSHOT, EN, 'en')[0]?.text).toBe(
+      'A3 · PLA Matte: about 400 g left, the queue needs about 390 g – tight, under 20 g to spare (AMS estimate)',
+    );
+    // The title follows only when every spool named is tight.
+    expect(runoutTitle([tight], EN)).toBe('A spool will likely get tight');
+    expect(runoutTitle([tight], DE)).toBe('Eine Spule wird wahrscheinlich knapp');
+    expect(runoutTitle([tight, EXTERNAL], DE)).toBe('Eine Spule geht wahrscheinlich aus');
+    expect(runoutTitle([A3], EN)).toBe('A spool will likely run out');
+    expect(runoutTitle([], EN)).toBe('A spool will likely run out');
+    // The bridge's answer with the mark passes the schema and the client's guard.
+    const body = { error: { code: 'conflict', message: 'x' }, runout: [tight] };
+    expect(BridgeReleaseConflictSchema.parse(body).runout).toEqual([tight]);
+    expect(isBridgeRunoutForecast(tight)).toBe(true);
+    expect(isBridgeRunoutForecast({ ...tight, tight: 'yes' })).toBe(false);
   });
 
   it('falls back to the material, names an AMS HT, and copes without a snapshot', () => {

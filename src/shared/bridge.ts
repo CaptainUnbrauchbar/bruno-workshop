@@ -389,9 +389,10 @@ export const BridgeFilamentTargetSchema = z.discriminatedUnion('kind', [
 export type BridgeFilamentTarget = z.infer<typeof BridgeFilamentTargetSchema>;
 
 /**
- * A spool a job is expected to empty (bridge `RunoutForecast`, to-do `release-runout-prompt`): what is known to be
- * left on it, what the job takes from its slot, and what the jobs before it take from the same slot. Never a
- * blocker: the person may release anyway, as the spool is swapped during the print.
+ * A spool a job is expected to empty, or to leave with less than the reserve (`tight`; bridge `RunoutForecast`,
+ * to-do `release-runout-prompt`): what is known to be left on it, what the job takes from its slot, and what the
+ * jobs before it take from the same slot. Never a blocker: the person may release anyway, as the spool is swapped
+ * during the print.
  */
 export const BridgeRunoutForecastSchema = z.object({
   target: BridgeFilamentTargetSchema,
@@ -400,6 +401,11 @@ export const BridgeRunoutForecastSchema = z.object({
   needed_grams: z.number().min(0),
   ahead_grams: z.number().min(0),
   estimated: z.boolean(),
+  /**
+   * The spool is expected to hold, with less than the bridge's reserve of 20 g to spare: tight, not short. Left out
+   * when it is expected to run out, and by a bridge from before the reserve.
+   */
+  tight: z.literal(true).optional(),
 });
 export type BridgeRunoutForecast = z.infer<typeof BridgeRunoutForecastSchema>;
 
