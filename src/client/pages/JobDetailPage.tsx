@@ -11,13 +11,13 @@ import { useBridgeHealth, useBridgeSettings } from '../api/bridgeQueries';
 import { useAllJobs, useCurrentUser, useDeleteJob, useJob, useMyJobs } from '../api/queries';
 import { useRequestProgress } from '../api/requestQueries';
 import { ActivityThread } from '../components/ActivityThread';
+import { RequestCamera } from '../components/camera/RequestCamera';
 import { AdminJobPanel } from '../components/AdminJobPanel';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { EmptyState } from '../components/EmptyState';
 import { Swatch } from '../components/FilamentSelector';
 import { FileList } from '../components/FileList';
 import { MachineRecords } from '../components/MachineRecords';
-import { RequestProgressCard } from '../components/RequestProgressCard';
 import { ApiLabel, DueLabel, PrinterLabel, StatusLight, TicketStub } from '../components/JobBadges';
 import { BackButton } from '../components/PageHeader';
 import { ErrorState } from '../components/QueryState';
@@ -223,7 +223,9 @@ export function JobDetailPage() {
           </div>
         </div>
 
-        {progress && <RequestProgressCard view={progress} reserve={job.status === 'printing'} />}
+        {/* The live camera for the owner with camera.own while the request prints and shortly after: above the card,
+            which then shows the colour of the filament too. */}
+        <RequestCamera job={job} user={user} progress={progress} />
 
         {isAdmin && (
           <AdminJobPanel

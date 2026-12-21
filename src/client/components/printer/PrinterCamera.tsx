@@ -5,17 +5,15 @@
 // fans it out, the bridge lets 4 viewers in). The connection logic is lib/printerCamera.ts; the
 // player, loaded only when the bridge has a camera, is ./cameraPlayer.ts.
 //
-// The frame (docs/DESIGN.md, “Camera frame”): 16:9 on a dark ground in both modes, the state at the top left on an
-// opaque dark chip – `[live]` in light red – and full screen at the bottom right (the browser's, or on the iPhone the
-// frame's own: ./useCameraFullscreen.ts); only in full screen the picture zooms (./useCameraZoom.ts). In the printer
-// view it is on top:
+// The frame (docs/DESIGN.md, “Camera frame”: the chip, full screen, zoom in full screen) is ./CameraFrame.tsx, which
+// the friends' Realtime camera (../camera/RealtimeCamera.tsx) shares. In the printer view it is on top:
 // a card centred at most 960 px wide on the desktop, the full width on the phone; without a camera a compact box in
 // its place (the printer-off state uses the same place). In
 // the plate confirmation it is the frame alone: the sheet shows it only when the bridge has said before the sheet
 // opened that it has a camera (`usePrinterCameraAvailable`), so that nothing under the finger moves afterwards.
 
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { LoaderCircle, Maximize, Minimize } from 'lucide-react';
+import { LoaderCircle } from 'lucide-react';
 import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
 import { bridgeApi, BRIDGE_READ_RETRY_DELAY_MS, retryBridgeRead } from '../../api/bridge';
 import { bridgeKeys, useDocumentVisible } from '../../api/bridgeQueries';
@@ -33,8 +31,7 @@ import {
   type CameraState,
   type PrinterCamera as CameraControl,
 } from '../../lib/printerCamera';
-import { useCameraFullscreen } from './useCameraFullscreen';
-import { useCameraZoom } from './useCameraZoom';
+import { CameraFrame } from './CameraFrame';
 
 const INITIAL: CameraState = { phase: 'checking', retryAt: null };
 
@@ -133,13 +130,8 @@ export function PrinterCamera({ settings, revision, variant = 'view' }: PrinterC
   const quality = useCameraQuality();
   const [state, setState] = useState<CameraState>(INITIAL);
   const hostRef = useRef<HTMLDivElement>(null);
-  const frameRef = useRef<HTMLDivElement>(null);
   const controlRef = useRef<CameraControl | null>(null);
   const queryClient = useQueryClient();
-  const fullscreen = useCameraFullscreen(frameRef);
-  // Pinch, pan and double tap only in full screen (the owner's decision of 2026-12-21).
-  const zoomed = useCameraZoom(frameRef, hostRef, fullscreen.full);
-  const ownFull = fullscreen.full && fullscreen.mode === 'own';
   // The view starts from what is known about the camera: a bridge known (or last seen) without one gets the compact
   // box at once, instead of a 16:9 frame that collapses once the bridge answers. The sheet mounts only with a camera.
   const expected = usePrinterCameraExpected(variant === 'view' ? settings : null, revision);
@@ -200,37 +192,17 @@ export function PrinterCamera({ settings, revision, variant = 'view' }: PrinterC
   const waiting = phase === 'checking' || phase === 'connecting';
   const message = isMessagePhase(phase) ? phase : null;
   const frame = (
-    <div
-      ref={frameRef}
-      role="group"
-      aria-label={c.label}
-      className={cn(
-        'camera-frame w-full overflow-hidden [&:fullscreen]:rounded-none',
-        // The frame's own full screen (the iPhone): fixed over the page and the tab bar, on its dark ground.
-        ownFull ? 'fixed inset-0 z-60 rounded-none' : 'relative aspect-video',
-        !ownFull && (variant === 'view' ? 'rounded-none lg:rounded-card' : 'rounded-card'),
-        fullscreen.full && 'camera-full touch-none select-none',
-        zoomed && 'cursor-grab',
-      )}
-    >
-      <div ref={hostRef} className="camera-zoom absolute inset-0" />
-      <span className="camera-chip">
-        <span className={cn('led', live && 'led-live camera-live')}>{c.state[phase]}</span>
-      </span>
-      {waiting && (
-        <div className="absolute inset-0 flex items-center justify-center" role="status">
-          <LoaderCircle className="camera-muted size-6 animate-spin" aria-hidden />
-          <span className="sr-only">{c.state[phase]}</span>
-        </div>
-      )}
-      {message && (
-        <div
-          role="status"
-          className="absolute inset-0 flex flex-col items-center justify-center gap-1 px-6 pt-6 text-center"
-        >
-          <p className="camera-ink m-0 text-sm font-medium">{c.title[message]}</p>
-          <p className="camera-muted m-0 max-w-sm text-xs">{c.hint[message]}</p>
-          {canRetryCamera(message) && (
+    <CameraFrame
+      hostRef={hostRef}
+      chip={c.state[phase]}
+      live={live}
+      waiting={waiting}
+      shape={variant === 'view' ? 'edge' : 'card'}
+      message={
+        message && {
+          title: c.title[message],
+          hint: c.hint[message],
+          action: canRetryCamera(message) && (
             <button
               type="button"
               className="btn btn-secondary btn-sm mt-2"
@@ -240,25 +212,10 @@ export function PrinterCamera({ settings, revision, variant = 'view' }: PrinterC
               {bridgeAway && printer.fetching && <LoaderCircle className="size-4 animate-spin" aria-hidden />}
               {c.retry}
             </button>
-          )}
-        </div>
-      )}
-      {/* Also without a picture while in full screen: the frame's own full screen has no other way out on a phone. */}
-      {(live || fullscreen.full) && (
-        <button
-          type="button"
-          className="camera-button absolute right-2 bottom-2"
-          aria-label={fullscreen.full ? c.exitFullscreen : c.fullscreen}
-          onClick={fullscreen.toggle}
-        >
-          {fullscreen.full ? (
-            <Minimize className="size-[18px]" aria-hidden />
-          ) : (
-            <Maximize className="size-[18px]" aria-hidden />
-          )}
-        </button>
-      )}
-    </div>
+          ),
+        }
+      }
+    />
   );
 
   if (variant === 'sheet') return frame;

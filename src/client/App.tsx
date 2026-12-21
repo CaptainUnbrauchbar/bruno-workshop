@@ -1,13 +1,14 @@
 // Routes (React Router in library mode with createBrowserRouter). The job form, “More”, the printer view, the
 // slicing view and the user management come as chunks of their own (the service worker still keeps them available offline).
 //
-// Pages for admins (the queue of all requests, the users, the inventory section) need no wrapper here: the
-// shell asks lib/access.ts for every address and shows a notice instead of the page to everybody else.
+// Pages for admins (the queue of all requests, the users, the inventory section) and the Camera tab need no wrapper
+// here: the shell asks lib/access.ts for every address and shows a notice instead of the page to everybody else.
 
 import { LoaderCircle, MapPinOff } from 'lucide-react';
 import { Suspense, lazy, type ReactNode } from 'react';
 import { createBrowserRouter, Link, useParams, type RouteObject } from 'react-router';
 import { useT } from './i18n';
+import { CAMERA_PATH } from './lib/access';
 import { appName } from './lib/appConfig';
 import { INVENTORY_PATHS, TRANSFER_PATH } from './lib/inventory/routes';
 import { AppShell } from './components/AppShell';
@@ -33,6 +34,7 @@ import { MyJobsPage } from './pages/MyJobsPage';
 
 const JobFormPage = lazy(() => import('./pages/JobFormPage').then((m) => ({ default: m.JobFormPage })));
 const MorePage = lazy(() => import('./pages/MorePage').then((m) => ({ default: m.MorePage })));
+const CameraPage = lazy(() => import('./pages/CameraPage').then((m) => ({ default: m.CameraPage })));
 const PrinterPage = lazy(() => import('./pages/PrinterPage').then((m) => ({ default: m.PrinterPage })));
 const SlicingPage = lazy(() => import('./pages/SlicingPage').then((m) => ({ default: m.SlicingPage })));
 
@@ -159,6 +161,15 @@ export const router = createBrowserRouter([
         element: (
           <Lazy>
             <UsersPage />
+          </Lazy>
+        ),
+      },
+      {
+        // The Camera tab (camera.always; lib/access.ts keeps everybody else out).
+        path: CAMERA_PATH,
+        element: (
+          <Lazy>
+            <CameraPage />
           </Lazy>
         ),
       },

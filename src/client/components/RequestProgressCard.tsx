@@ -7,6 +7,7 @@ import { useT } from '../i18n';
 import { cn } from '../lib/cn';
 import { formatClock, formatMinutes, formatNumber } from '../lib/format';
 import { barTone, isRunningPhase, type BarTone, type ProgressView } from '../lib/requestProgress';
+import { Swatch } from './FilamentSelector';
 
 const LIGHT: Record<BarTone, string> = {
   run: 'led-printing',
@@ -23,11 +24,20 @@ const BAR: Record<BarTone, string> = {
   quiet: 'layer-bar-quiet',
 };
 
-function Fact({ label, children }: { label: string; children: ReactNode }) {
+/** A figure stays on one line (“1 h 20 min”); `wrap`: on the phone it may break between its words (“approx.” above
+ * the time), so that three figures fit side by side at 360 px. */
+function Fact({ label, wrap = false, children }: { label: string; wrap?: boolean; children: ReactNode }) {
   return (
     <div className="flex min-w-0 flex-col gap-1">
       <dt className="lbl">{label}</dt>
-      <dd className="figure m-0 text-base font-medium sm:whitespace-nowrap">{children}</dd>
+      <dd
+        className={cn(
+          'figure m-0 text-base font-medium',
+          wrap ? 'sm:whitespace-nowrap' : 'whitespace-nowrap',
+        )}
+      >
+        {children}
+      </dd>
     </div>
   );
 }
@@ -50,11 +60,26 @@ function useReservedHeight<T extends HTMLElement>(active: boolean) {
   return { ref, style: active && minHeight > 0 ? { minHeight } : undefined };
 }
 
-/** `reserve`: the request prints – the card keeps the height of its tallest state until it stops. */
-export function RequestProgressCard({ view, reserve = false }: { view: ProgressView; reserve?: boolean }) {
+interface RequestProgressCardProps {
+  view: ProgressView;
+  /** The request prints: the card keeps the height of its tallest state until it stops. */
+  reserve?: boolean;
+  /** The colour of the filament printing now (from the camera's status), shown as a spool beside the state. */
+  filamentHex?: string | null;
+  /** The section's title; `Print` by default (the camera page calls it the printer). */
+  title?: string;
+}
+
+export function RequestProgressCard({
+  view,
+  reserve = false,
+  filamentHex = null,
+  title,
+}: RequestProgressCardProps) {
   const t = useT();
   const reserved = useReservedHeight<HTMLDivElement>(reserve);
   const p = t.requestProgress;
+  const heading = title ?? p.title;
   const tone = barTone(view.phase);
   const running = isRunningPhase(view.phase);
   const reported = formatClock(view.reportedAt);
@@ -73,14 +98,23 @@ export function RequestProgressCard({ view, reserve = false }: { view: ProgressV
   const fill = view.percent ?? (view.phase === 'finished' ? 100 : 0);
 
   return (
-    <section className="space-y-2" aria-label={p.title}>
-      <h2 className="section-title">{p.title}</h2>
+    <section className="space-y-2" aria-label={heading}>
+      <h2 className="section-title">{heading}</h2>
       <div ref={reserved.ref} style={reserved.style} className="card flex flex-col gap-3 p-4">
         <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
           <span className={cn('led', LIGHT[tone], view.phase === 'printing' && 'led-live')} role="status">
             {p.state[view.phase]}
           </span>
-          {facts.length > 0 && <span className="figure muted text-xs">{facts.join(' · ')}</span>}
+          <span className="flex items-center gap-3">
+            {filamentHex && (
+              <span className="muted inline-flex items-center gap-1.5 text-xs" title={filamentHex}>
+                <Swatch hex={filamentHex} className="size-4" />
+                {p.filament}
+                <span className="sr-only">{filamentHex}</span>
+              </span>
+            )}
+            {facts.length > 0 && <span className="figure muted text-xs">{facts.join(' · ')}</span>}
+          </span>
         </div>
 
         {view.percent !== null && (
@@ -96,7 +130,8 @@ export function RequestProgressCard({ view, reserve = false }: { view: ProgressV
               {formatNumber(view.percent)}
               <span className="text-[0.5em]">%</span>
             </span>
-            <dl className="m-0 grid w-full grid-cols-3 gap-x-4 gap-y-1 sm:w-auto sm:gap-x-8">
+            {/* On the phone the columns take their figures' width and share the rest between them. */}
+            <dl className="m-0 grid w-full grid-cols-[auto_auto_auto] justify-between gap-x-3 gap-y-1 sm:w-auto sm:justify-start sm:gap-x-8">
               <Fact label={p.remaining}>
                 {view.phase === 'paused'
                   ? dash
@@ -104,7 +139,7 @@ export function RequestProgressCard({ view, reserve = false }: { view: ProgressV
                     ? unknown
                     : formatMinutes(view.remainingMinutes)}
               </Fact>
-              <Fact label={p.finishAt}>
+              <Fact label={p.finishAt} wrap>
                 {view.phase === 'paused'
                   ? dash
                   : view.expectedEndAt === null
