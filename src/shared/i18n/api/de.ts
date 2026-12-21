@@ -153,6 +153,13 @@ export const de = {
       `Der Body ist größer als ${formatBytes(maxBytes, 'de')}. Schick weniger Ereignisse oder Buchungen pro Aufruf.`,
     pushEventAdminOnly: (events: string) => `Diese Benachrichtigungen gibt es nur für Admins: ${events}.`,
 
+    // Kamera für Zuschauer (Cloudflare Realtime)
+    cameraUnavailable: 'Die Kamera ist für das Zuschauen über die App nicht eingerichtet.',
+    cameraFailed: 'Der Kameradienst hat nicht geantwortet. Versuch es gleich noch einmal.',
+    cameraNotAllowed: 'Du darfst die Kamera hier nicht sehen.',
+    cameraViewerNotFound: 'Diese Kameraverbindung ist beendet. Verbinde dich neu.',
+    cameraTooManyViewers: 'Zu viele Kameraverbindungen sind offen. Schließ zuerst eine.',
+
     photoNotFound: 'Foto wurde nicht gefunden.',
     inventoryUnavailable: 'Inventar nicht verfügbar.',
   },

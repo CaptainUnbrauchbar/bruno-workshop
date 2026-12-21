@@ -6,7 +6,7 @@
 import { API_MESSAGES, type ApiMessages, type Msg } from '../../shared/i18n/api';
 import type { ErrorCode, ErrorResponse } from '../../shared/schemas';
 
-export type ErrorStatus = 400 | 401 | 403 | 404 | 409 | 411 | 413 | 415 | 429 | 500;
+export type ErrorStatus = 400 | 401 | 403 | 404 | 409 | 411 | 413 | 415 | 429 | 500 | 502 | 503;
 
 export type ErrorDetail = { path: string; message: Msg };
 
@@ -61,6 +61,8 @@ export const unauthorized = (text: Msg = (m) => m.errors.loginRequired) =>
   new AppError('unauthorized', 401, text);
 export const forbidden = (text: Msg) => new AppError('forbidden', 403, text);
 export const rateLimited = (text: Msg) => new AppError('rate_limited', 429, text);
+/** A service the app depends on is not set up (503) or failed (502). */
+export const unavailable = (text: Msg, status: 502 | 503 = 503) => new AppError('unavailable', status, text);
 export const lengthRequired = (text: Msg) => new AppError('validation_error', 411, text);
 export const payloadTooLarge = (text: Msg) => new AppError('validation_error', 413, text);
 export const unsupportedMediaType = (text: Msg) => new AppError('validation_error', 415, text);

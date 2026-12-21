@@ -356,4 +356,13 @@ app.openapi(
   },
 );
 
+// The bridge's control channel (camera contract 1, docs/CAMERA_CHANNEL.md in the umbrella repo): a WebSocket the
+// bridge opens and the BridgeHub object accepts. General: its first area is the camera (routes/camera.ts). No OpenAPI
+// route, as it has no JSON answer; listed in docs/API.md.
+app.get('/api/bridge/channel', async (c) => {
+  if (c.req.header('Upgrade')?.toLowerCase() !== 'websocket')
+    return c.json({ error: { code: 'validation_error', message: 'Expected a WebSocket upgrade.' } }, 426);
+  return c.env.BRIDGE_HUB.get(c.env.BRIDGE_HUB.idFromName('printer')).fetch(c.req.raw);
+});
+
 export default app;

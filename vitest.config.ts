@@ -50,6 +50,9 @@ export default defineConfig({
               bindings: {
                 // Independent of a local .dev.vars: labels use the address of the app unless a test sets it.
                 PUBLIC_BASE_URL: '',
+                // The camera's Realtime app (test/api/camera.test.ts stubs every call to it).
+                REALTIME_SFU_APP_ID: 'test-app',
+                REALTIME_SFU_APP_SECRET: 'test-secret',
                 TEST_MIGRATIONS: await readD1Migrations(fromRoot('./migrations')),
                 TEST_SEED: await readD1Migrations(fromRoot('./db')),
                 // The reference for the schema test (test/api/inventory/schema.test.ts): the nine migrations of
