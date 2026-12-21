@@ -23,13 +23,10 @@ function fileDetails(file: JobFile): string {
   return parts.join(' · ');
 }
 
-/** The STL a request can be printed from directly (the slicing view, AP-61): its only STL, or `null` with none or
- * several (then the admin slices on the desktop as before). */
-export function printableStl(files: readonly JobFile[]): JobFile | null {
-  const stls = files.filter(
-    (f) => !f.deleted_at && f.kind === 'model' && previewExtension(f.filename) === 'stl',
-  );
-  return stls.length === 1 ? stls[0]! : null;
+/** Whether a request can be printed from this file directly (the slicing view, AP-61): every STL that is not
+ * deleted; a request with several STLs has "Print now" on each, as one slicing takes one STL. */
+export function isPrintableStl(file: JobFile): boolean {
+  return !file.deleted_at && file.kind === 'model' && previewExtension(file.filename) === 'stl';
 }
 
 export function FileList({
@@ -39,8 +36,9 @@ export function FileList({
 }: {
   files: JobFile[];
   color?: string | null;
-  /** The address of the slicing view for the file that has "Print now" (admins, a bridge that slices). */
-  printNow?: { fileId: number; to: string } | null;
+  /** The address of the slicing view for a file with "Print now" (admins, a bridge that slices): every printable
+   * STL (`isPrintableStl`) gets the button. */
+  printNow?: ((file: JobFile) => string) | null;
 }) {
   const t = useT();
   const [viewing, setViewing] = useState<JobFile | null>(null);
@@ -90,8 +88,8 @@ export function FileList({
                 </span>
                 <Download className="muted size-5 shrink-0" aria-label={t.files.download} />
               </a>
-              {printNow?.fileId === file.id && (
-                <Link to={printNow.to} className="btn btn-tonal btn-sm mr-1 shrink-0">
+              {printNow && isPrintableStl(file) && (
+                <Link to={printNow(file)} className="btn btn-tonal btn-sm mr-1 shrink-0">
                   {t.slicing.printNow}
                   <span className="sr-only"> ({file.filename})</span>
                 </Link>

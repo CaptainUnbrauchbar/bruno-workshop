@@ -941,8 +941,8 @@ they need it. Read the section of the area you change; keep it current in the sa
   and the readout `Layer 240/480 · Z 48.00 mm` with a step back and forth. The scene draws only when something
   changed, and frames the print in the part of the screen the page's header and sheet leave free.
 - **Slicing view (admins, AP-61; `pages/SlicingPage.tsx`, lazy, route `/admin/job/:id/slice/:fileId`):** "Print
-  now" sits on the file row of a 3D request with exactly one STL (`printableStl` in `components/FileList.tsx`), only
-  for an admin whose bridge says `slicing: true` in `GET /api/health`. The view is full screen: set up (the model on
+  now" sits on the row of each STL of a 3D request (`isPrintableStl` in `components/FileList.tsx`; one slicing
+  takes one STL), only for an admin whose bridge says `slicing: true` in `GET /api/health`. The view is full screen: set up (the model on
   the plate in `components/slicing/SlicingStage.tsx`, three.js; the turn tools – axis, step, ±, lay on a face, auto –
   in `TurnTools.tsx`; spool, profile and plate in a dock with bottom sheets on the phone and a column of 440 px from
   1024 px) and check (the layer preview above, time, grams, warnings). The browser talks to the bridge directly with
