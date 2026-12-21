@@ -1259,8 +1259,8 @@ they need it. Read the section of the area you change; keep it current in the sa
     bridge which feeds to publish (`camera.start` with `1080p`/`720p`, `camera.stop`), with 60 s of linger per
     feed, and once more after every `hello`. One alarm, at the next lease expiry or linger end, expires leases
     (closing their tracks at the SFU) and stops feeds; nothing runs while nobody watches. Everything lives in its
-    storage, so it can leave memory between calls. Messages of unknown types are ignored, so the channel can carry
-    other commands later (planned: slicing requests in phase 3).
+    storage, so it can leave memory between calls. Messages of unknown types are ignored; the area `slicing` is the
+    second (“Slicing for users” below).
   - **Realtime calls** (`services/camera/realtime.ts`): `sessions/new` with `tracks/new` for the publisher's
     offer and for a viewer's track (remote, by the quality's name), `renegotiate` with the viewer's answer,
     `tracks/close` with `force`. Ids and the secret are never logged; a failure is a 502 `unavailable`.
@@ -1278,6 +1278,37 @@ they need it. Read the section of the area you change; keep it current in the sa
     growing pause, a new subscription on a new publication or 8 s without media; `denied` is final),
     `api/camera.ts` (typed calls) and `api/cameraQueries.ts` (`useCameraStatus`, every 15 s while visible). The
     pages that show it are the camera UI's own.
+- **Slicing for users (`slicing.own`; `docs/SLICING_CHANNEL.md` in the umbrella repo, migration 0016):** a person
+  slices their own waiting 3D request in the app; the bridge slices on the server and the result waits ON HOLD in
+  its queue for an admin to print. Nothing of it releases or starts a print. Parts:
+  - **The channel's area `slicing`** (`BridgeHub`): the bridge names `slicing` in `hello.features` (stored; without
+    it the catalog counts as offline), sends `slicing.catalog` (the server's presets for the printer's nozzle, the
+    plate type, whether a slicing can start; kept in the object's storage) and `slicing.state` per app slicing
+    (written into D1 by `applyState`). At every `hello` the hub sends `slicing.sync` with the open ids; the bridge
+    answers `unknown` for one it lost: still `requested`/`waiting` → the hub sends its `slicing.start` again,
+    further on → failed `bridge_lost`. RPC `slicingState()` and `sendSlicing(msg)` for the routes.
+  - **Data and rules** (`services/userSlicing.ts`, `src/shared/userSlicing.ts`): `request_slicings` (below). One
+    under way per person (a partial unique index) and 20 a day for non-admins; one open longer than 30 minutes ends
+    as `timeout` when slicings are read. A new result of the same request and file supersedes the one before (and
+    the bridge replaces its job: `replaces_job_id`). The cost is grams × the spool's price per kg, else the
+    material's typical price (an estimate). `discard` (routes/slicing.ts) marks results `discarded`, sends
+    `slicing.discard` (the bridge deletes the job while it still waits on hold) and deletes the previews: on
+    `POST …/discard`, deleting the request or its file, rejecting it, or moving it to the paper printer; another
+    filament on the request marks its current results `outdated` (`spool_changed`).
+  - **The end** comes as the event `slicing_ended` (`services/bridge/events.ts`: its own check, recorded or
+    ignored `slicing_not_found`, in the inbox like a notice), after the bridge uploaded the preview (`PUT
+    /api/bridge/slicings/{id}/preview`, gzipped BLP, R2 `slicings/<id>.blp.gz`). An admin's own slicing in the
+    slicing view sends it too. Pushes (`services/slicingPush.ts`): `slicing_ended` to the person (to the admins for
+    an admin's slicing) and `request_sliced` to the admins, both on by default.
+  - **Routes** (`routes/slicing.ts`, session only): `GET /api/slicing/catalog`, `GET`/`POST
+    /api/slicing/requests/{id}`, `GET /api/slicing/{id}`, `POST …/cancel`, `POST …/discard`, `GET …/preview`
+    (`application/gzip`, unpacked in the client).
+  - **Client:** `pages/UserSlicingPage.tsx` at `/job/:id/slice/:fileId` (the admin's stage, turn tools, profile
+    picker, nozzle and layer preview; `components/slicing/FilamentPicker.tsx` with the workshop's spools or a
+    material; `UserSlicingSheets.tsx` for the wait in the line and the check with the cost; shared helpers in
+    `components/slicing/view.tsx`), `api/userSlicing.ts` (every 2 s while one is under way),
+    `components/RequestSlicingCard.tsx` (the owner's card on the request page; the admin's “Sliced by the requester
+    – ready to print” with the way to the queue), “Slice” on the STL in `FileList`.
 - **PWA and offline:** `vite-plugin-pwa` (`generateSW`, `registerType: 'prompt'`, active in the build only;
   `UpdatePrompt` shows new versions). The app shell is precached. `GET /api/jobs|admin/jobs` NetworkFirst
   (cache `api-data`); photos of jobs and spool photos CacheFirst (`api-images`, only `.webp/.jpg`, no STL).
@@ -1509,6 +1540,11 @@ test/fixtures/          inventory-migrations/: the nine migrations of the former
   `bridge_progress(request_id PK → jobs CASCADE, job_id, state, percent, layer, total_layers, remaining_minutes,
   expected_end_at, captured_at, received_at)`. The first three are in the export and the backup, the progress is
   not (“Retention and backups”).
+- Slicing for users (migration 0016): `request_slicings(id PK = UUID, request_id → jobs CASCADE, file_id, user_id,
+  status 'requested'|'waiting'|'fetching'|'slicing'|'importing'|'done'|'failed'|'cancelled'|'discarded',
+  status_since, created_at, ended_at, position, fetched_bytes, total_bytes, params_json, result_json, error_json,
+  warnings_json, bridge_slicing_id, job_id, cost_eur, preview_key, superseded, outdated)`; a partial unique index
+  allows one open per person. Not in the export or the backup (the bridge's jobs are the bridge's).
 - Inventory: `locations(id, name, parent_id → locations RESTRICT, notes, created_at)` – a tree, shelf › box ›
   compartment; `categories(id, name UNIQUE NOCASE, item_type, unit, estimate, fields JSON, summary JSON,
   created_at, updated_at, slicer_preset)` (`slicer_preset` since migration 0011, filament categories only); `items(id, item_type 'part'|'filament', name, category, location_id → locations
@@ -1586,6 +1622,12 @@ The camera for viewers (session only; admins, camera.always, camera.own for an o
 POST   /api/camera/viewers { scope, quality, viewer_id? }   a lease, and the SFU's offer (or `waiting`)
 PUT    /api/camera/viewers/:viewer_id/answer { sdp }        POST …/:viewer_id/heartbeat   DELETE …/:viewer_id
 GET    /api/camera/status                                   state, figures, own_request_id, live
+
+Slicing for users (session only; slicing.own, the owner's waiting 3D request; admins):
+GET    /api/slicing/catalog                                 the server's presets, nozzle, plate, left_today
+GET/POST /api/slicing/requests/:id { file_id, profile_id, filament, rotate?, orient? }   list / start (202)
+GET    /api/slicing/:slicing_id     POST …/cancel   POST …/discard   GET …/preview (gzipped BLP)
+PUT    /api/bridge/slicings/:slicing_id/preview             the bridge's upload before `slicing_ended`
 
 Inventory, reading (admins and people with inventory.part / inventory.filament, only those kinds):
 GET    /api/inventory/items?q=&type=&category=&location_id=&low=1&limit=&offset=    GET /api/inventory/items/:id

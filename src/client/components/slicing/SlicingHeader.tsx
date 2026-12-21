@@ -18,6 +18,8 @@ interface SlicingHeaderProps {
   printer: PrinterReadiness | null;
   /** "AMS current" or "AMS as of 14:02"; `null`: nothing to say. */
   ams: string | null;
+  /** The view's title; "Print now" unless given (a person slicing their own request: "Slice"). */
+  title?: string;
 }
 
 const PRINTER_LED: Record<PrinterReadiness, string> = {
@@ -28,7 +30,7 @@ const PRINTER_LED: Record<PrinterReadiness, string> = {
 };
 
 export const SlicingHeader = forwardRef<HTMLElement, SlicingHeaderProps>(function SlicingHeader(
-  { step, backLabel, onBack, facts, filename, printer, ams },
+  { step, backLabel, onBack, facts, filename, printer, ams, title },
   ref,
 ) {
   const t = useT();
@@ -83,7 +85,7 @@ export const SlicingHeader = forwardRef<HTMLElement, SlicingHeaderProps>(functio
         </ol>
       </div>
       <h1 className="mt-2 text-[1.375rem] leading-tight font-semibold tracking-[-0.01em] lg:text-2xl">
-        {s.title}
+        {title ?? s.title}
       </h1>
       <p className="muted mt-1 truncate text-[13px]">
         {[...facts, ''].join(' · ')}

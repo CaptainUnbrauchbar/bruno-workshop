@@ -10,7 +10,7 @@
 // Powering the printer on, the camera's plate check and waiting for the printer to boot belong to AP-62.
 
 import { LoaderCircle, ServerOff, Settings } from 'lucide-react';
-import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import type { StartSlicingBody } from '../../shared/bridgeSlicing';
 import type { PlateType } from '../../shared/printer';
@@ -75,67 +75,18 @@ import {
 import { faceCandidates, faceExtent, flatFaces, type FaceIndex } from '../lib/slicingFaces';
 import { slotLabel, traySignature, withInventoryWeights } from '../lib/slots';
 import { toast } from '../lib/toast';
+import {
+  Busy,
+  Centered,
+  DESKTOP,
+  faceSizeText,
+  useHeight,
+  useMedia,
+  useNow,
+} from '../components/slicing/view';
 
 const SlicingStage = lazy(() => import('../components/slicing/SlicingStage'));
 const LayerPreview = lazy(() => import('../components/slicing/LayerPreview'));
-
-const DESKTOP = '(min-width: 1024px)';
-
-function useMedia(query: string): boolean {
-  const [matches, setMatches] = useState(() => window.matchMedia(query).matches);
-  useEffect(() => {
-    const media = window.matchMedia(query);
-    const update = () => setMatches(media.matches);
-    media.addEventListener('change', update);
-    update();
-    return () => media.removeEventListener('change', update);
-  }, [query]);
-  return matches;
-}
-
-/** The height of an element, kept up to date. */
-function useHeight<T extends HTMLElement>(): [(node: T | null) => void, number] {
-  const [height, setHeight] = useState(0);
-  const observer = useRef<ResizeObserver | null>(null);
-  const ref = useCallback((node: T | null) => {
-    observer.current?.disconnect();
-    observer.current = null;
-    if (!node) {
-      setHeight(0);
-      return;
-    }
-    const update = () => setHeight(node.offsetHeight);
-    observer.current = new ResizeObserver(update);
-    observer.current.observe(node);
-    update();
-  }, []);
-  return [ref, height];
-}
-
-/** The clock for "time since the state began": a tick a second while something runs. */
-function useNow(running: boolean): number {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    if (!running) return;
-    setNow(Date.now());
-    const timer = window.setInterval(() => setNow(Date.now()), 1000);
-    return () => window.clearInterval(timer);
-  }, [running]);
-  return now;
-}
-
-function Centered({ children }: { children: ReactNode }) {
-  return <div className="fixed inset-0 z-40 overflow-y-auto bg-ground px-4 pt-16">{children}</div>;
-}
-
-function Busy({ text }: { text: string }) {
-  return (
-    <div className="muted flex items-center justify-center gap-2 py-6 text-sm" role="status">
-      <LoaderCircle className="size-5 animate-spin" aria-hidden />
-      {text}
-    </div>
-  );
-}
 
 export function SlicingPage() {
   const t = useT();
@@ -781,9 +732,4 @@ export function SlicingPage() {
       </BottomSheet>
     </div>
   );
-}
-
-/** "30 × 75 mm". */
-function faceSizeText(w: number, h: number): string {
-  return `${formatNumber(Math.round(w * 10) / 10)} × ${formatNumber(Math.round(h * 10) / 10)} mm`;
 }

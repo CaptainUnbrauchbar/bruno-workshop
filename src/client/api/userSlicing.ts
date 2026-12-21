@@ -22,11 +22,14 @@ export const userSlicingApi = {
     request<UserSlicing>(`/api/slicing/requests/${requestId}`, { method: 'POST', body }),
   cancel: (id: string) => request<UserSlicing>(`/api/slicing/${id}/cancel`, { method: 'POST' }),
   discard: (id: string) => request<UserSlicing>(`/api/slicing/${id}/discard`, { method: 'POST' }),
-  /** The layer preview; the browser undoes the gzip (`Content-Encoding`). */
+  /** The layer preview, unpacked here (the app sends it gzipped as `application/gzip`). */
   preview: async (id: string, signal?: AbortSignal): Promise<Uint8Array> => {
     const res = await fetch(`/api/slicing/${id}/preview`, { credentials: 'same-origin', signal });
     if (!res.ok) throw new ApiError(`HTTP ${res.status}`, res.status, 'preview');
-    return new Uint8Array(await res.arrayBuffer());
+    if (!res.body) throw new ApiError('HTTP 200 without a body', 200, 'preview');
+    return new Uint8Array(
+      await new Response(res.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(),
+    );
   },
 };
 

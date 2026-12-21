@@ -347,11 +347,12 @@ app.openapi(
     tags,
     summary: 'The layer preview of a slicing',
     description:
-      'The file in the format "bruno layer preview" (BLP v1), sent with `Content-Encoding: gzip`. ' +
+      'The file in the format "bruno layer preview" (BLP v1), gzipped as the bridge uploaded it ' +
+      '(`application/gzip`; the client unpacks it, so that no proxy and no runtime has to keep an encoding). ' +
       '`Cache-Control: private, max-age=31536000, immutable`: a preview never changes.',
     request: { params: SlicingParamSchema },
     responses: {
-      200: { description: 'The preview', content: { 'application/octet-stream': { schema: z.string() } } },
+      200: { description: 'The preview, gzipped', content: { 'application/gzip': { schema: z.string() } } },
       404: errorResponses[404],
     },
   }),
@@ -362,11 +363,8 @@ app.openapi(
     if (!object) throw notFound((m) => m.errors.slicingNoPreview);
     return new Response(object.body, {
       status: 200,
-      // Stored gzipped: passed on as it is, never compressed again.
-      encodeBody: 'manual',
       headers: {
-        'Content-Type': 'application/octet-stream',
-        'Content-Encoding': 'gzip',
+        'Content-Type': 'application/gzip',
         'Content-Length': String(object.size),
         'Cache-Control': 'private, max-age=31536000, immutable',
         'X-Content-Type-Options': 'nosniff',

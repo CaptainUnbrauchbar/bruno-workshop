@@ -198,7 +198,8 @@ describe('a slicing from start to end', () => {
 
     const got = await call(`/api/slicing/${slicing.id}/preview`, { cookie: lea });
     expect(got.status).toBe(200);
-    expect(got.headers.get('Content-Encoding')).toBe('gzip');
+    expect(got.headers.get('Content-Type')).toBe('application/gzip');
+    expect(new Uint8Array(await got.arrayBuffer())).toEqual(preview);
 
     // Max sees nothing of it; the admin does.
     expect((await call(`/api/slicing/${slicing.id}`, { cookie: await loginAs('max') })).status).toBe(404);

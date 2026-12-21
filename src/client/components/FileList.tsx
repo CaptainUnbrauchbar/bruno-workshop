@@ -33,12 +33,15 @@ export function FileList({
   files,
   color,
   printNow,
+  actionLabel,
 }: {
   files: JobFile[];
   color?: string | null;
   /** The address of the slicing view for a file with "Print now" (admins, a bridge that slices): every printable
    * STL (`isPrintableStl`) gets the button. */
   printNow?: ((file: JobFile) => string) | null;
+  /** The button's word instead of "Print now" (a person slicing their own request: "Slice"). */
+  actionLabel?: string;
 }) {
   const t = useT();
   const [viewing, setViewing] = useState<JobFile | null>(null);
@@ -90,7 +93,7 @@ export function FileList({
               </a>
               {printNow && isPrintableStl(file) && (
                 <Link to={printNow(file)} className="btn btn-tonal btn-sm mr-1 shrink-0">
-                  {t.slicing.printNow}
+                  {actionLabel ?? t.slicing.printNow}
                   <span className="sr-only"> ({file.filename})</span>
                 </Link>
               )}

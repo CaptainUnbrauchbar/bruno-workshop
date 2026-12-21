@@ -2588,6 +2588,80 @@ const slicing = {
   },
 };
 
+/** Slicing for users: a person slices their own 3D request through the app; the admin prints it. */
+const userSlicing = {
+  slice: 'Slice',
+  sliceOf: (file: string) => `Slice ${file}`,
+  title: 'Slice',
+  filament: {
+    title: 'Filament',
+    spools: 'Spools in the workshop',
+    material: 'Any spool of a material',
+    left: (grams: string) => `${grams} g left`,
+    none: 'No filament chosen',
+    noSpools: 'No spools in the workshop: choose a material.',
+  },
+  unavailable: {
+    offline: 'The printer’s computer is not connected right now. Try again later.',
+    nozzle_unknown: 'The printer has not said which nozzle it has. Try again later.',
+    no_machine_preset: 'The server has no profile for the printer’s nozzle.',
+    plate_unknown: 'The admin has not set the plate yet. Try again later.',
+    other: 'Nothing can be sliced right now. Try again later.',
+  },
+  leftToday: (n: number) => (n === 1 ? '1 slicing left today' : `${n} slicings left today`),
+  noneLeft: 'No slicings left today. Try again tomorrow.',
+  tooLarge: (size: string) => `The model is larger than the ${size} the server takes.`,
+  progress: {
+    requested: 'Sent to the printer’s computer',
+    waiting: (ahead: number) =>
+      ahead === 0
+        ? 'Yours is next'
+        : ahead === 1
+          ? 'One slicing ahead of yours'
+          : `${ahead} slicings ahead of yours`,
+    keepsRunning: 'Keeps running when you leave: you get a notification when it is done.',
+  },
+  check: {
+    cost: 'Filament',
+    estimate: 'estimate',
+    ready: 'Done: an admin prints it. You do not need to do anything.',
+    printing: 'The admin has taken it over.',
+    sliceAgain: 'Slice again',
+    discard: 'Discard',
+    discarded: 'Result discarded.',
+    outdated: {
+      spool_changed: 'The filament of the request changed since: slice again.',
+      file_deleted: 'The file is gone.',
+      request_changed: 'The request changed since: slice again.',
+    },
+  },
+  card: {
+    title: 'Slicing',
+    none: 'You can slice your model yourself: the admin then only has to print it.',
+    open: 'Open',
+    status: {
+      requested: 'sent',
+      waiting: 'waiting',
+      fetching: 'fetching',
+      slicing: 'slicing',
+      importing: 'queueing',
+      done: 'sliced',
+      failed: 'failed',
+      cancelled: 'cancelled',
+      discarded: 'discarded',
+    },
+    stats: (time: string, grams: string) => `${time} · ${grams} g`,
+  },
+  admin: {
+    title: 'Sliced by the requester',
+    ready: 'ready to print',
+    print: 'Print',
+    hint: 'On hold in the queue; releasing it and confirming the plate happen there.',
+    outdated: 'outdated',
+    discard: 'Discard',
+  },
+};
+
 export const en = {
   common,
   nav,
@@ -2649,6 +2723,7 @@ export const en = {
   transfer,
   usage,
   slicing,
+  userSlicing,
 };
 
 export type UiMessages = typeof en;
