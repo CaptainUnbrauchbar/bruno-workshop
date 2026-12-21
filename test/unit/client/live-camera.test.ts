@@ -149,22 +149,22 @@ describe('what the camera page says about the print', () => {
       layer: { current: 76, total: 120 },
       remainingMinutes: 80,
       expectedEndAt: '2026-12-21T16:20:00Z',
-      reportedAt: '2026-12-21T14:59:50Z',
+      reportedAt: '2026-12-21T14:59:52Z',
       plate: null,
       platesDone: 0,
     });
   });
 
-  it('“as of” is when the printer read the values; when it says none, when the app got them, else the answer', () => {
+  it('“as of” is when the app got the values (its own clock, not the bridge’s), else the time of the answer', () => {
     expect(cameraStatusView({ ...STATUS, captured_at: null }, NOW)?.reportedAt).toBe('2026-12-21T14:59:52Z');
-    expect(cameraStatusView({ ...STATUS, captured_at: null, updated_at: null }, NOW)?.reportedAt).toBe(
+    expect(cameraStatusView({ ...STATUS, updated_at: null }, NOW)?.reportedAt).toBe(
       '2026-12-21T15:00:00.000Z',
     );
   });
 
   it('old values (stale): no figures, no state of the print, no colour – only when the printer last reported', () => {
     const stale = { ...STATUS, stale: true, own_request_id: 7 };
-    expect(cameraPrint(stale)).toEqual({ kind: 'stale', reportedAt: '2026-12-21T14:59:50Z' });
+    expect(cameraPrint(stale)).toEqual({ kind: 'stale', reportedAt: '2026-12-21T14:59:52Z' });
     expect(cameraStatusView(stale, NOW)).toBeNull();
     expect(filamentOfRequest(stale, 7)).toBeNull();
     // Offline says offline, also when stale.

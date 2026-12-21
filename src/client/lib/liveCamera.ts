@@ -89,9 +89,9 @@ export function cameraPrint(status: CameraStatus): CameraPrint {
     : { kind: 'own', requestId: status.own_request_id };
 }
 
-/** When the printer reported the values: the bridge's `captured_at`, else when the app received them. */
+/** When the app received the values (`updated_at`, its own clock: the bridge's may be off, as on the request page). */
 function reportedAt(status: CameraStatus): string | null {
-  return status.captured_at ?? status.updated_at;
+  return status.updated_at;
 }
 
 /**

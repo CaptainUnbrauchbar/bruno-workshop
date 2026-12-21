@@ -979,9 +979,9 @@ they need it. Read the section of the area you change; keep it current in the sa
   - The Camera tab (`/camera`, `pages/CameraPage.tsx`, a lazy chunk) for `camera.always`, not for admins (an admin
     who opens the address goes to the printer view): the live picture of the printer and below it the printer's
     status from `GET /api/camera/status` (every 15 s) – idle or offline in one line; `stale` as “no signal” with
-    the last report and no figure; otherwise the progress card's figures (“as of” the bridge's `captured_at`, else
-    the app's `updated_at`) with the filament's colour. Whose print runs it never says; when it is the viewer's own request it says so and
-    links to it. With the inventory and the camera five tabs share the phone's bar, and “My jobs” takes its short
+    the last report and no figure; otherwise the progress card's figures (“as of” and the last report are the
+    app's `updated_at`, else the time of the answer: the bridge's clock is no fact here) with the filament's
+    colour. Whose print runs it never says; when it is the viewer's own request it says so and links to it. With the inventory and the camera five tabs share the phone's bar, and “My jobs” takes its short
     label as the admins' does.
 - **Layer preview (admins, AP-61):** the check step of the slicing view shows the bridge's preview of a sliced
   print (`GET /api/slicings/{id}/preview`, a file in the format BLP v1, described in `src/shared/slicing.ts` and the
