@@ -148,13 +148,6 @@ describe('the phases of the connection', () => {
     expect(screen.getByRole('button', { name: 'Full screen' })).toBeTruthy();
   });
 
-  it('has no full screen where the browser has none', async () => {
-    camera();
-    await settle();
-    act(() => hooks().playing());
-    expect(screen.queryByRole('button', { name: /full screen/i })).toBeNull();
-  });
-
   it.each([
     ['the camera does not answer', CAMERA_CLOSE.away, 'unreachable', 'The camera does not answer'],
     ['the relay is full', CAMERA_CLOSE.tryAgainLater, 'full', 'Too many viewers'],
@@ -390,6 +383,109 @@ describe('the retry', () => {
     await advance(20_001);
     expect(chip().textContent).toBe('unreachable');
     expect(screen.getByText('Printer on, LAN-only liveview on? Tries again by itself.')).toBeTruthy();
+  });
+});
+
+describe('full screen and zoom', () => {
+  /** The picture's layer, which the zoom scales (the player's host). */
+  const layer = () => frame().firstElementChild as HTMLElement;
+  const wheel = () => fireEvent.wheel(frame(), { deltaY: -200, clientX: 10, clientY: 10 });
+  const live = async () => {
+    await settle();
+    act(() => hooks().playing());
+  };
+
+  // happy-dom's history does not go back: the fake drops the entry and says so, as a browser does.
+  let back: MockInstance<() => void>;
+  beforeEach(() => {
+    window.history.replaceState(null, '');
+    back = vi.spyOn(window.history, 'back').mockImplementation(() => {
+      window.history.replaceState(null, '');
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
+    return () => back.mockRestore();
+  });
+
+  it('does not zoom outside full screen: the wheel, a pinch and a double tap leave the picture alone', async () => {
+    Object.defineProperty(document, 'fullscreenEnabled', { value: true, configurable: true });
+    camera();
+    await live();
+    wheel();
+    fireEvent.dblClick(frame(), { clientX: 10, clientY: 10 });
+    fireEvent.pointerDown(frame(), { pointerId: 1, pointerType: 'touch', clientX: 10, clientY: 10 });
+    fireEvent.pointerDown(frame(), { pointerId: 2, pointerType: 'touch', clientX: 20, clientY: 20 });
+    fireEvent.pointerMove(frame(), { pointerId: 2, pointerType: 'touch', clientX: 80, clientY: 80 });
+    expect(layer().style.transform).toBe('');
+    expect(frame().className).not.toContain('touch-none');
+  });
+
+  it('takes the screen itself where the browser has no full screen (the iPhone), and zooms there', async () => {
+    camera();
+    await live();
+    fireEvent.click(screen.getByRole('button', { name: 'Full screen' }));
+    expect(frame().className).toContain('fixed');
+    expect(frame().className).toContain('touch-none');
+    expect(document.documentElement.style.overflow).toBe('hidden');
+    wheel();
+    expect(layer().style.transform).toMatch(/scale\(/);
+    fireEvent.keyDown(document, { key: '0' });
+    expect(layer().style.transform).toBe('');
+    fireEvent.keyDown(document, { key: '+' });
+    expect(layer().style.transform).toMatch(/scale\(1\.25\)/);
+  });
+
+  it('leaves its own full screen with the button, Escape or back, and drops the zoom', async () => {
+    camera();
+    await live();
+    const enter = () => fireEvent.click(screen.getByRole('button', { name: 'Full screen' }));
+    enter();
+    wheel();
+    fireEvent.click(screen.getByRole('button', { name: 'Exit full screen' }));
+    expect(frame().className).not.toContain('fixed');
+    expect(layer().style.transform).toBe('');
+    expect(document.documentElement.style.overflow).toBe('');
+    enter();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(frame().className).not.toContain('fixed');
+    enter();
+    act(() => window.history.back());
+    expect(frame().className).not.toContain('fixed');
+    // Each way took its history entry back, none more.
+    expect(back).toHaveBeenCalledTimes(3);
+  });
+
+  it('keeps full screen and a valid zoom through a quality switch, and drops the zoom on leaving', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    const advance = (ms: number) =>
+      act(async () => {
+        await vi.advanceTimersByTimeAsync(ms);
+      });
+    camera();
+    await advance(0);
+    act(() => hooks().playing());
+    fireEvent.click(screen.getByRole('button', { name: 'Full screen' }));
+    wheel();
+    const zoomedIn = layer().style.transform;
+    expect(zoomedIn).toMatch(/scale\(/);
+    // The window crosses the breakpoint: the camera starts again with 720p in the same host.
+    setDesktop(false);
+    await advance(CAMERA_QUALITY_SETTLE_MS);
+    expect(player.open.mock.calls.at(-1)?.[0]).toContain('&quality=720p');
+    expect(frame().className).toContain('fixed');
+    expect(screen.getByRole('button', { name: 'Exit full screen' })).toBeTruthy();
+    expect(layer().style.transform).toBe(zoomedIn);
+    act(() => hooks().playing());
+    fireEvent.click(screen.getByRole('button', { name: 'Exit full screen' }));
+    expect(frame().className).not.toContain('fixed');
+    expect(layer().style.transform).toBe('');
+  });
+
+  it('keeps the button to leave full screen when the picture drops', async () => {
+    camera();
+    await live();
+    fireEvent.click(screen.getByRole('button', { name: 'Full screen' }));
+    act(() => hooks().closed(1006, true));
+    expect(screen.getByRole('button', { name: 'Exit full screen' })).toBeTruthy();
   });
 });
 
