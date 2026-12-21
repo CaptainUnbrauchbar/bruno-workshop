@@ -637,7 +637,7 @@ const liveCamera = {
     error: 'interrupted',
   },
   errorTitle: 'No picture right now',
-  errorHint: 'Try again in a moment.',
+  errorHint: 'Tries again by itself.',
   page: {
     title: 'Camera',
     printer: 'Printer',

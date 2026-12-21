@@ -3,13 +3,12 @@
 // layout (720p on the phone, 1080p on the desktop: ../printer/useCameraQuality.ts). It plays only while the page is
 // visible and closes the connection when the page is hidden or the component goes. The Worker decides who may watch
 // what: `denied` hides the camera (or shows `fallback`), connecting and waiting show the frame's spinner, an error a
-// line with “Try now”.
+// line – the player tries again by itself after a growing pause, “Try now” starts it again at once.
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useDocumentVisible } from '../../api/bridgeQueries';
 import { useT } from '../../i18n';
-import type { RealtimeCameraState, RealtimeScope } from '../../lib/cameraPending';
-import { startRealtimeCamera } from '../../lib/cameraPendingPlayer';
+import { startRealtimeCamera, type RealtimeCameraState, type RealtimeScope } from '../../lib/realtimeCamera';
 import { CameraFrame } from '../printer/CameraFrame';
 import { useCameraQuality } from '../printer/useCameraQuality';
 

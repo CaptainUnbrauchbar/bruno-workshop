@@ -3,7 +3,6 @@
 // whose it is, unless it is the viewer's own.
 import { describe, expect, it } from 'vitest';
 import { canOpen, CAMERA_PATH, isCameraPath } from '../../../src/client/lib/access';
-import type { CameraStatus } from '../../../src/client/lib/cameraPending';
 import {
   CAMERA_AFTER_END_MS,
   cameraPrint,
@@ -14,6 +13,7 @@ import {
   requestCameraWindow,
 } from '../../../src/client/lib/liveCamera';
 import type { Permission } from '../../../src/shared/permissions';
+import type { CameraStatus } from '../../../src/shared/realtimeCamera';
 
 const person = (...permissions: Permission[]) => ({ id: 3, role: 'user' as const, permissions });
 const ADMIN = { id: 1, role: 'admin' as const, permissions: [] as Permission[] };
@@ -121,6 +121,9 @@ const STATUS: CameraStatus = {
   filament_hex: '#D9822B',
   own_request_id: null,
   live: true,
+  captured_at: '2026-12-21T14:59:50Z',
+  updated_at: '2026-12-21T14:59:52Z',
+  stale: false,
 };
 
 describe('what the camera page says about the print', () => {
@@ -146,10 +149,26 @@ describe('what the camera page says about the print', () => {
       layer: { current: 76, total: 120 },
       remainingMinutes: 80,
       expectedEndAt: '2026-12-21T16:20:00Z',
-      reportedAt: '2026-12-21T15:00:00.000Z',
+      reportedAt: '2026-12-21T14:59:50Z',
       plate: null,
       platesDone: 0,
     });
+  });
+
+  it('“as of” is when the printer read the values; when it says none, when the app got them, else the answer', () => {
+    expect(cameraStatusView({ ...STATUS, captured_at: null }, NOW)?.reportedAt).toBe('2026-12-21T14:59:52Z');
+    expect(cameraStatusView({ ...STATUS, captured_at: null, updated_at: null }, NOW)?.reportedAt).toBe(
+      '2026-12-21T15:00:00.000Z',
+    );
+  });
+
+  it('old values (stale): no figures, no state of the print, no colour – only when the printer last reported', () => {
+    const stale = { ...STATUS, stale: true, own_request_id: 7 };
+    expect(cameraPrint(stale)).toEqual({ kind: 'stale', reportedAt: '2026-12-21T14:59:50Z' });
+    expect(cameraStatusView(stale, NOW)).toBeNull();
+    expect(filamentOfRequest(stale, 7)).toBeNull();
+    // Offline says offline, also when stale.
+    expect(cameraPrint({ ...stale, state: 'offline' })).toEqual({ kind: 'offline' });
   });
 
   it('a paused print has no end; a preparing one no figure', () => {

@@ -7,16 +7,11 @@
 import { useEffect, useState } from 'react';
 import type { JobWithMachine } from '../../api/client';
 import type { SessionUser } from '../../../shared/schemas';
-import {
-  CAMERA_STATUS_POLL_MS,
-  canWatchRequest,
-  filamentOfRequest,
-  requestCameraWindow,
-} from '../../lib/liveCamera';
+import { useCameraStatus } from '../../api/cameraQueries';
+import { canWatchRequest, filamentOfRequest, requestCameraWindow } from '../../lib/liveCamera';
 import type { ProgressView } from '../../lib/requestProgress';
 import { RequestProgressCard } from '../RequestProgressCard';
 import { RealtimeCamera } from './RealtimeCamera';
-import { useCameraStatus } from './useCameraStatus';
 
 /** Renders again at `until` (ms), when the camera's window closes by time alone. */
 function useRenderAt(until: number | null): void {
@@ -39,7 +34,7 @@ export function RequestCamera({ job, user, progress }: RequestCameraProps) {
   const cameraWindow = requestCameraWindow(job, progress?.phase ?? null, Date.now());
   useRenderAt(cameraWindow.until);
   const open = watcher && cameraWindow.open;
-  const status = useCameraStatus(open, CAMERA_STATUS_POLL_MS.request);
+  const status = useCameraStatus(open);
 
   return (
     <>

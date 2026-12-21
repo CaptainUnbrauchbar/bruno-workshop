@@ -5,17 +5,18 @@
 // request it says so and links to it.
 
 import { Link, Navigate } from 'react-router';
+import { useCameraStatus } from '../api/cameraQueries';
 import { useCurrentUser } from '../api/queries';
 import { RealtimeCamera } from '../components/camera/RealtimeCamera';
-import { useCameraStatus } from '../components/camera/useCameraStatus';
 import { PageHeader } from '../components/PageHeader';
 import { ErrorState } from '../components/QueryState';
 import { RequestProgressCard } from '../components/RequestProgressCard';
 import { useT } from '../i18n';
 import { appName } from '../lib/appConfig';
 import { cn } from '../lib/cn';
-import { CAMERA_STATUS_POLL_MS, cameraPrint, cameraStatusView, hasCameraTab } from '../lib/liveCamera';
-import type { CameraStatus } from '../lib/cameraPending';
+import { formatClock } from '../lib/format';
+import { cameraPrint, cameraStatusView, hasCameraTab } from '../lib/liveCamera';
+import type { CameraStatus } from '../../shared/realtimeCamera';
 
 const PRINTER_SCOPE = { kind: 'printer' } as const;
 
@@ -24,15 +25,23 @@ function PrinterStatus({ status, fetchedAt }: { status: CameraStatus; fetchedAt:
   const l = t.liveCamera.page;
   const print = cameraPrint(status);
 
-  if (print.kind === 'idle' || print.kind === 'offline') {
+  if (print.kind === 'idle' || print.kind === 'offline' || print.kind === 'stale') {
+    // Old values (`stale`) show no figure and no state of the print: only when the printer last reported.
+    const line =
+      print.kind !== 'stale'
+        ? l[print.kind]
+        : print.reportedAt === null
+          ? l.offline
+          : t.requestProgress.hint.stale(formatClock(print.reportedAt));
+    const word = print.kind === 'stale' ? t.requestProgress.state.stale : l.state[print.kind];
     return (
       <section className="space-y-2" aria-label={l.printer}>
         <h2 className="section-title">{l.printer}</h2>
         <div className="card flex flex-col gap-1.5 p-4">
           <span className={cn('led', 'led-picked_up')} role="status">
-            {l.state[print.kind]}
+            {word}
           </span>
-          <p className="muted m-0 text-sm">{l[print.kind]}</p>
+          <p className="muted m-0 text-sm">{line}</p>
         </div>
       </section>
     );
@@ -59,7 +68,7 @@ export function CameraPage() {
   const l = t.liveCamera.page;
   const user = useCurrentUser();
   const allowed = user !== null && hasCameraTab(user);
-  const status = useCameraStatus(allowed, CAMERA_STATUS_POLL_MS.page);
+  const status = useCameraStatus(allowed);
   // Admins may open every address, but they watch in the printer view.
   if (user?.role === 'admin') return <Navigate to="/admin/printer" replace />;
 

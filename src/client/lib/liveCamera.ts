@@ -5,14 +5,11 @@
 
 import { canSeeCameraAlways, canSeeOwnCamera, type PermissionHolder } from '../../shared/permissions';
 import type { Job } from '../../shared/schemas';
-import type { CameraStatus } from './cameraPending';
+import type { CameraStatus } from '../../shared/realtimeCamera';
 import type { ProgressPhase, ProgressView } from './requestProgress';
 
 /** After its print ended, the request's page keeps the camera this long: to see the part on the plate. */
 export const CAMERA_AFTER_END_MS = 10 * 60_000;
-
-/** How often an open page asks `GET /api/camera/status`: the camera page often, the request page for the colour. */
-export const CAMERA_STATUS_POLL_MS = { page: 10_000, request: 30_000 } as const;
 
 const RUNNING: readonly ProgressPhase[] = ['preparing', 'printing', 'paused'];
 
@@ -64,34 +61,46 @@ export function hasCameraTab(user: PermissionHolder): boolean {
   return user.role !== 'admin' && canSeeCameraAlways(user);
 }
 
-/** The colour of the filament printing now, when the print is the request's (the status names only own requests). */
+/**
+ * The colour of the filament printing now, when the print is the request's (the status names only own requests)
+ * and the status is current.
+ */
 export function filamentOfRequest(status: CameraStatus | undefined, requestId: number): string | null {
-  return status !== undefined && status.own_request_id === requestId ? status.filament_hex : null;
+  if (status === undefined || status.stale || status.own_request_id !== requestId) return null;
+  return status.filament_hex;
 }
 
 /** What the camera page says about the print besides its figures. */
 export type CameraPrint =
   | { kind: 'offline' }
   | { kind: 'idle' }
+  /** The values are old: no figures and no state, only when the printer last reported (null: unknown). */
+  | { kind: 'stale'; reportedAt: string | null }
   /** Someone else's request prints: that it does, nothing more. */
   | { kind: 'other' }
   | { kind: 'own'; requestId: number };
 
 export function cameraPrint(status: CameraStatus): CameraPrint {
   if (status.state === 'offline') return { kind: 'offline' };
+  if (status.stale) return { kind: 'stale', reportedAt: reportedAt(status) };
   if (status.state === 'idle') return { kind: 'idle' };
   return status.own_request_id === null
     ? { kind: 'other' }
     : { kind: 'own', requestId: status.own_request_id };
 }
 
+/** When the printer reported the values: the bridge's `captured_at`, else when the app received them. */
+function reportedAt(status: CameraStatus): string | null {
+  return status.captured_at ?? status.updated_at;
+}
+
 /**
- * The figures of a running print as the progress card shows them, or null while the printer is idle or offline.
- * `fetchedAt` stands for when the values were reported (the status carries no time of its own). A paused print has
- * no end.
+ * The figures of a running print as the progress card shows them, or null while the printer is idle or offline or
+ * the values are old (`stale`). “As of” is when the printer reported them (`fetchedAt` only when the status names
+ * no time). A paused print has no end.
  */
 export function cameraStatusView(status: CameraStatus, fetchedAt: number): ProgressView | null {
-  if (status.state === 'offline' || status.state === 'idle') return null;
+  if (status.state === 'offline' || status.state === 'idle' || status.stale) return null;
   const paused = status.state === 'paused';
   return {
     phase: status.state,
@@ -99,7 +108,7 @@ export function cameraStatusView(status: CameraStatus, fetchedAt: number): Progr
     layer: status.layer === null ? null : { current: status.layer, total: status.total_layers },
     remainingMinutes: paused ? null : status.remaining_minutes,
     expectedEndAt: paused ? null : status.expected_end_at,
-    reportedAt: new Date(fetchedAt).toISOString(),
+    reportedAt: reportedAt(status) ?? new Date(fetchedAt).toISOString(),
     plate: null,
     platesDone: 0,
   };

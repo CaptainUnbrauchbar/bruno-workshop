@@ -608,25 +608,7 @@ they need it. Read the section of the area you change; keep it current in the sa
   `connect-src` (its `https:` and `wss:` address) and `media-src blob:` for MSE; WebRTC needs no directive.
   **The frame is shared:** `components/printer/CameraFrame.tsx` holds the chip, the spinner, the line with its
   button, full screen and the zoom in full screen; `PrinterCamera.tsx` puts go2rtc's player into its picture layer,
-  the friends' camera (below) a `<video>` of the Realtime player.
-- **Camera for friends** (camera-for-friends; permissions `camera.own` and `camera.always`): people who are not
-  admins watch through the app, not the VPN – the Realtime player (`client/lib/realtimeCamera.ts`) in the shared
-  frame (`components/camera/RealtimeCamera.tsx`, quality by layout as above; it runs only while the page is visible;
-  `connecting`/`waiting` show the spinner, `error` a line with “Try now”, `denied` hides it). The rules are DOM-free
-  in `client/lib/liveCamera.ts` (tested in `live-camera.test.ts`, the components in `friends-camera.test.tsx`):
-  - On the page of an own request (`components/camera/RequestCamera.tsx`, above the progress card) for its owner
-    with `camera.own` (or `camera.always`; not admins, who have the printer view) while it prepares, prints or
-    pauses, while it is `printing` at all, and until 10 min after its last print ended (`requestCameraWindow`:
-    the latest `machine.jobs[].ended_at` or `finished_at`; the page renders again when that window closes). It is
-    the client's guess; the Worker decides and `denied` hides the camera. The progress card then shows the colour
-    of the filament that prints (`GET /api/camera/status`, `filament_hex` when `own_request_id` is the request,
-    every 30 s).
-  - The Camera tab (`/camera`, `pages/CameraPage.tsx`, a lazy chunk) for `camera.always`, not for admins (an admin
-    who opens the address goes to the printer view): the live picture of the printer and below it the printer's
-    status from `GET /api/camera/status` every 10 s – idle or offline in one line, or the progress card's figures
-    with the filament's colour. Whose print runs it never says; when it is the viewer's own request it says so and
-    links to it. With the inventory and the camera five tabs share the phone's bar, and “My jobs” takes its short
-    label as the admins' does.
+  the friends' camera (“Camera for friends” below) a `<video>` of the Realtime player.
   **Contract:** `PrinterSnapshotSchema` in `src/shared/bridge.ts` mirrors `PrinterSnapshot` of
   the bridge (`bruno-bridge`, `src/shared/printer.ts`) by hand; its fixed values (states, sources, plate
   states, colour pattern, `PRINTER_SNAPSHOT_VERSION`, the plate warning codes) are in the zod-free
@@ -981,6 +963,26 @@ they need it. Read the section of the area you change; keep it current in the sa
   status from it once asked and from the health check (every 60 s) before; in the rail a light with the progress
   while a print runs, on the tab a dot while something runs or something is wrong (bridge unreachable, token
   refused, printer unreachable, paused, failed). The page header shows the status light, a link to the settings.
+- **Camera for friends** (camera-for-friends; permissions `camera.own` and `camera.always`): people who are not
+  admins watch through the app, not the VPN – the Realtime player (`client/lib/realtimeCamera.ts`) in the shared
+  frame (`components/camera/RealtimeCamera.tsx`, quality by layout as above; it runs only while the page is visible;
+  `connecting`/`waiting` show the spinner, `error` a line – the player tries again by itself, “Try now” at once –,
+  `denied` hides it). The rules are DOM-free
+  in `client/lib/liveCamera.ts` (tested in `live-camera.test.ts`, the components in `friends-camera.test.tsx`):
+  - On the page of an own request (`components/camera/RequestCamera.tsx`, above the progress card) for its owner
+    with `camera.own` (or `camera.always`; not admins, who have the printer view) while it prepares, prints or
+    pauses, while it is `printing` at all, and until 10 min after its last print ended (`requestCameraWindow`:
+    the latest `machine.jobs[].ended_at` or `finished_at`; the page renders again when that window closes). It is
+    the client's guess; the Worker decides and `denied` hides the camera. The progress card then shows the colour
+    of the filament that prints (`GET /api/camera/status` through `useCameraStatus`, every 15 s; `filament_hex`
+    when `own_request_id` is the request and the status is not `stale`).
+  - The Camera tab (`/camera`, `pages/CameraPage.tsx`, a lazy chunk) for `camera.always`, not for admins (an admin
+    who opens the address goes to the printer view): the live picture of the printer and below it the printer's
+    status from `GET /api/camera/status` (every 15 s) – idle or offline in one line; `stale` as “no signal” with
+    the last report and no figure; otherwise the progress card's figures (“as of” the bridge's `captured_at`, else
+    the app's `updated_at`) with the filament's colour. Whose print runs it never says; when it is the viewer's own request it says so and
+    links to it. With the inventory and the camera five tabs share the phone's bar, and “My jobs” takes its short
+    label as the admins' does.
 - **Layer preview (admins, AP-61):** the check step of the slicing view shows the bridge's preview of a sliced
   print (`GET /api/slicings/{id}/preview`, a file in the format BLP v1, described in `src/shared/slicing.ts` and the
   bridge's OpenAPI document; the bridge's writer `src/services/slicing/preview.ts` is the reference). The app's own

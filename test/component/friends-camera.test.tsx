@@ -7,15 +7,17 @@ import { createMemoryRouter, RouterProvider } from 'react-router';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { render } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { cameraApi } from '../../src/client/api/camera';
 import { api, type JobWithMachine } from '../../src/client/api/client';
 import { queryKeys } from '../../src/client/api/queries';
 import { AppShell } from '../../src/client/components/AppShell';
 import { RealtimeCamera } from '../../src/client/components/camera/RealtimeCamera';
 import { RequestCamera } from '../../src/client/components/camera/RequestCamera';
-import type { CameraStatus, RealtimeCameraOptions } from '../../src/client/lib/cameraPending';
+import type { RealtimeCameraOptions } from '../../src/client/lib/realtimeCamera';
 import type { ProgressView } from '../../src/client/lib/requestProgress';
 import { CameraPage } from '../../src/client/pages/CameraPage';
 import type { Permission } from '../../src/shared/permissions';
+import type { CameraStatus } from '../../src/shared/realtimeCamera';
 import type { SessionUser } from '../../src/shared/schemas';
 import { newQueryClient, renderApp, settle } from './harness';
 
@@ -25,17 +27,14 @@ const player = vi.hoisted(() => ({
   status: null as CameraStatus | null,
 }));
 
-vi.mock('../../src/client/lib/cameraPendingPlayer', () => ({
+vi.mock('../../src/client/lib/realtimeCamera', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
   startRealtimeCamera: (video: HTMLVideoElement, options: RealtimeCameraOptions) => {
     player.starts.push({ video, options });
     options.onState('connecting');
     return () => {
       player.stops += 1;
     };
-  },
-  fetchCameraStatus: async () => {
-    if (!player.status) throw new Error('no status');
-    return player.status;
   },
 }));
 
@@ -57,6 +56,10 @@ beforeEach(() => {
   }));
   Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true });
   Object.defineProperty(document, 'fullscreenEnabled', { value: false, configurable: true });
+  vi.spyOn(cameraApi, 'status').mockImplementation(async () => {
+    if (!player.status) throw new Error('no status');
+    return player.status;
+  });
   return () => vi.unstubAllGlobals();
 });
 
@@ -168,6 +171,9 @@ const STATUS: CameraStatus = {
   filament_hex: '#D9822B',
   own_request_id: 7,
   live: true,
+  captured_at: '2026-12-21T14:59:50Z',
+  updated_at: '2026-12-21T14:59:52Z',
+  stale: false,
 };
 
 describe('the camera on the page of an own request', () => {
@@ -271,6 +277,17 @@ describe('the Camera page', () => {
     const card = screen.getByRole('region', { name: 'Printer' });
     expect(within(card).getByText('idle')).toBeTruthy();
     expect(within(card).getByText('No print running.')).toBeTruthy();
+  });
+
+  it('old values: “no signal” and the last report, no figures and no word of a running print', async () => {
+    player.status = { ...STATUS, stale: true };
+    page(user('user', 'camera.always'));
+    await settle();
+    const card = screen.getByRole('region', { name: 'Printer' });
+    expect(within(card).getByText('no signal')).toBeTruthy();
+    expect(within(card).getByText(/^No current values from the printer\. Last report /)).toBeTruthy();
+    expect(screen.queryByText('76 / 120')).toBeNull();
+    expect(screen.queryByText('Your request is printing.')).toBeNull();
   });
 
   it('denied: a line in the camera’s place, the status stays', async () => {

@@ -609,7 +609,7 @@ const liveCamera = {
     error: 'unterbrochen',
   },
   errorTitle: 'Gerade kein Bild',
-  errorHint: 'Versuch es gleich noch einmal.',
+  errorHint: 'Versucht es von selbst wieder.',
   page: {
     title: 'Kamera',
     printer: 'Drucker',
