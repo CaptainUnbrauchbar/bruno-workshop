@@ -3,9 +3,9 @@
 // Worker decides who may watch (the player then says `denied`); these rules only keep the app from asking when
 // there is nothing to see. The permissions are `camera.own` and `camera.always` (src/shared/permissions.ts).
 
-import type { PermissionHolder } from '../../shared/permissions';
+import { canSeeCameraAlways, canSeeOwnCamera, type PermissionHolder } from '../../shared/permissions';
 import type { Job } from '../../shared/schemas';
-import { canSeeCameraAlways, canSeeOwnCamera, type CameraStatus } from './cameraPending';
+import type { CameraStatus } from './cameraPending';
 import type { ProgressPhase, ProgressView } from './requestProgress';
 
 /** After its print ended, the request's page keeps the camera this long: to see the part on the plate. */

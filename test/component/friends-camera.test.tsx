@@ -71,11 +71,11 @@ const report = (state: Parameters<RealtimeCameraOptions['onState']>[0]) =>
 const frame = () => screen.queryByRole('group', { name: 'Live picture of the printer' });
 const chip = () => frame()?.querySelector('.camera-chip .led')?.textContent;
 
-const user = (role: 'user' | 'admin', ...codes: string[]): SessionUser => ({
+const user = (role: 'user' | 'admin', ...permissions: Permission[]): SessionUser => ({
   id: role === 'admin' ? 1 : 3,
   name: role === 'admin' ? 'Admin' : 'Max',
   role,
-  permissions: codes as unknown as Permission[],
+  permissions,
 });
 
 describe('the Realtime camera in the shared frame', () => {
@@ -309,8 +309,8 @@ describe('the Camera tab', () => {
       .getAllByRole('link')
       .map((link) => link.textContent);
 
-  it('camera.always: the tab on the phone and in the rail; five tabs with the inventory', async () => {
-    shell(user('user', 'camera.always', 'inventory.part'));
+  it('camera.always: the tab on the phone and in the rail; five tabs with “New” and the inventory', async () => {
+    shell(user('user', 'jobs.3d', 'camera.always', 'inventory.part'));
     await settle();
     expect(phoneTabs()).toEqual(['Mine', '+New', 'Inventory', 'Camera', 'More']);
     const rail = within(screen.getAllByRole('navigation', { name: 'Main navigation' })[0]!);

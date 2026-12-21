@@ -24,11 +24,20 @@ const BAR: Record<BarTone, string> = {
   quiet: 'layer-bar-quiet',
 };
 
-function Fact({ label, children }: { label: string; children: ReactNode }) {
+/** A figure stays on one line (“1 h 20 min”); `wrap`: on the phone it may break between its words (“approx.” above
+ * the time), so that three figures fit side by side at 360 px. */
+function Fact({ label, wrap = false, children }: { label: string; wrap?: boolean; children: ReactNode }) {
   return (
     <div className="flex min-w-0 flex-col gap-1">
       <dt className="lbl">{label}</dt>
-      <dd className="figure m-0 text-base font-medium sm:whitespace-nowrap">{children}</dd>
+      <dd
+        className={cn(
+          'figure m-0 text-base font-medium',
+          wrap ? 'sm:whitespace-nowrap' : 'whitespace-nowrap',
+        )}
+      >
+        {children}
+      </dd>
     </div>
   );
 }
@@ -121,7 +130,8 @@ export function RequestProgressCard({
               {formatNumber(view.percent)}
               <span className="text-[0.5em]">%</span>
             </span>
-            <dl className="m-0 grid w-full grid-cols-3 gap-x-4 gap-y-1 sm:w-auto sm:gap-x-8">
+            {/* On the phone the columns take their figures' width and share the rest between them. */}
+            <dl className="m-0 grid w-full grid-cols-[auto_auto_auto] justify-between gap-x-3 gap-y-1 sm:w-auto sm:justify-start sm:gap-x-8">
               <Fact label={p.remaining}>
                 {view.phase === 'paused'
                   ? dash
@@ -129,7 +139,7 @@ export function RequestProgressCard({
                     ? unknown
                     : formatMinutes(view.remainingMinutes)}
               </Fact>
-              <Fact label={p.finishAt}>
+              <Fact label={p.finishAt} wrap>
                 {view.phase === 'paused'
                   ? dash
                   : view.expectedEndAt === null

@@ -4,6 +4,7 @@
 import { Inbox, PackageCheck, Plus } from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
 import { Link, Outlet, useMatch } from 'react-router';
+import { canRequestAny } from '../../shared/permissions';
 import { useCurrentUser, useMyJobs } from '../api/queries';
 import { EmptyState } from '../components/EmptyState';
 import { JobCard } from '../components/JobCard';
@@ -37,9 +38,12 @@ export function MyJobsPage() {
         icon={Inbox}
         title={t.myJobs.emptyTitle}
         action={
-          <Link to="/job/new" className="btn btn-primary">
-            {t.myJobs.emptyAction}
-          </Link>
+          user &&
+          canRequestAny(user) && (
+            <Link to="/job/new" className="btn btn-primary">
+              {t.myJobs.emptyAction}
+            </Link>
+          )
         }
       >
         {t.myJobs.emptyText}

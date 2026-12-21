@@ -122,7 +122,7 @@ const jobs = {
         ? p.own
           ? 'du bist als Nächstes dran'
           : 'als Nächstes dran'
-        : `${p.ahead} ${p.own ? 'vor dir' : 'davor'}`;
+        : `${p.ahead} ${p.ahead === 1 ? 'Auftrag' : 'Aufträge'} ${p.own ? 'vor dir' : 'davor'}`;
     const printing = p.printing > 0 ? `, ${p.printing} im Druck` : '';
     const api = p.viaApi ? ' · über die API, Aufträge aus der App haben Vorrang' : '';
     return `${p.position} · ${p.printer} · ${ahead}${printing}${api}`;
@@ -1176,7 +1176,7 @@ const users = {
   loading: 'Lade Nutzer …',
   empty: 'Noch keine Nutzer',
   intro:
-    'Leg für jede Person einen Zugang mit Name und PIN an und gib ihn weiter. Jede Person sieht nur ihre eigenen Aufträge; Admins sehen alles. Berechtigungen öffnen einzelnen Personen das Inventar (nur lesen) oder API-Tokens.',
+    'Leg für jede Person einen Zugang mit Name und PIN an und gib ihn weiter. Jede Person sieht nur ihre eigenen Aufträge; Admins sehen alles. Berechtigungen legen fest, was jemand anfragen und sehen darf: die Kamera, das Inventar (nur lesen), API-Tokens.',
   you: '(du)',
   deactivated: 'Deaktiviert',
   summary: (open: number, total: number) => `${open} offen · ${total} gesamt`,
@@ -1218,19 +1218,39 @@ const users = {
   adminRoleHint: 'Sieht und verwaltet alle Aufträge und Nutzer.',
   userRoleHint: 'Sieht nur die eigenen Aufträge und was die Berechtigungen unten erlauben.',
   permissions: 'Berechtigungen',
+  permissionGroups: {
+    requests: 'Aufträge',
+    camera: 'Kamera',
+    slicing: 'Slicen',
+    inventory: 'Inventar',
+    other: 'Sonstiges',
+  },
   permissionLabels: {
+    'jobs.3d': '3D-Druck anfragen',
+    'jobs.paper': 'Papierdruck anfragen',
+    'queue.position': 'Platz in der Warteschlange',
+    'camera.own': 'Kamera bei eigenen Aufträgen',
+    'camera.always': 'Kamera jederzeit',
+    'slicing.own': 'Eigene Aufträge slicen',
     'inventory.part': 'Inventar: Bauteile',
     'inventory.filament': 'Inventar: Filamente',
     'inventory.tool': 'Inventar: Werkzeuge',
     api_tokens: 'API-Tokens',
   },
   permissionHints: {
+    'jobs.3d': 'Darf 3D-Drucke anfragen.',
+    'jobs.paper': 'Darf Papierdrucke anfragen.',
+    'queue.position': 'Sieht bei eigenen wartenden Aufträgen, wie viele davor sind.',
+    'camera.own': 'Sieht die Kamera beim eigenen Auftrag, während er druckt, und 10 Minuten danach.',
+    'camera.always': 'Bekommt einen Tab „Kamera“ mit dem Livebild, jederzeit.',
+    'slicing.own': 'Darf eigene 3D-Aufträge in der App slicen.',
     'inventory.part': 'Sieht die Bauteile im Inventar (nur lesen).',
     'inventory.filament': 'Sieht die Filamentspulen im Inventar (nur lesen).',
     'inventory.tool': 'Sieht die Werkzeuge im Inventar (nur lesen).',
-    api_tokens: 'Darf eigene Tokens für Skripte und KI-Agenten anlegen.',
+    api_tokens: 'Darf eigene Tokens für Skripte und KI-Agenten anlegen. Tokens zeigen nie die Kamera.',
   },
   adminHasAllPermissions: 'Admins haben alle Berechtigungen.',
+  permissionImplied: 'Gehört zu „Kamera jederzeit“.',
   tokensWillBeDeleted: 'Beim Speichern werden die API-Tokens dieser Person gelöscht.',
   permissionBadgeInventory: 'Inventar',
   permissionBadgeTokens: 'API',
@@ -1630,6 +1650,8 @@ const form = {
   printer: 'Drucker',
   printerHints: { '3d': 'Teile, Halter, Ersatzteile', paper: 'Dokumente, Fotos, Tickets' },
   printerSwitch: 'Beim Wechsel des Druckers kommt der Auftrag ans Ende der anderen Warteschlange.',
+  noPrinterTitle: 'Keine Druckanfragen',
+  noPrinterText: 'Dein Konto darf keine Drucke anfragen. Der Admin kann es erlauben.',
   what: 'Auftrag',
   title: 'Titel',
   titlePlaceholder3d: 'z. B. Halterung für Fahrradlicht',

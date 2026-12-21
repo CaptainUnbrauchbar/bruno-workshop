@@ -3,8 +3,7 @@
 // this is about a clear message instead of empty lists – and about friends not loading the admin screens.
 // DOM-free.
 
-import { canReadInventory, type PermissionHolder } from '../../shared/permissions';
-import { canSeeCameraAlways } from './cameraPending';
+import { canReadInventory, canSeeCameraAlways, type PermissionHolder } from '../../shared/permissions';
 import { INVENTORY_SEGMENTS, TRANSFER_PATH } from './inventory/routes';
 
 /** The Camera tab's page, for people allowed to watch the camera at any time (`camera.always`). */

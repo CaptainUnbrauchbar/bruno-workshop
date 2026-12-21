@@ -15,12 +15,7 @@ import {
 } from '../../../src/client/lib/liveCamera';
 import type { Permission } from '../../../src/shared/permissions';
 
-// Until the permission codes are on main the tests name them as the shim reads them.
-const person = (...codes: string[]) => ({
-  id: 3,
-  role: 'user' as const,
-  permissions: codes as unknown as Permission[],
-});
+const person = (...permissions: Permission[]) => ({ id: 3, role: 'user' as const, permissions });
 const ADMIN = { id: 1, role: 'admin' as const, permissions: [] as Permission[] };
 const NOBODY = person();
 const OWN = person('camera.own');

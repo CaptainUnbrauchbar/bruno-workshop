@@ -132,7 +132,11 @@ const jobs = {
     viaApi: boolean;
   }) => {
     const ahead =
-      p.ahead === 0 ? (p.own ? 'you are next' : 'next') : `${p.ahead} ahead${p.own ? ' of you' : ''}`;
+      p.ahead === 0
+        ? p.own
+          ? 'you are next'
+          : 'next'
+        : `${p.ahead} ${p.ahead === 1 ? 'job' : 'jobs'} ahead${p.own ? ' of you' : ''}`;
     const printing = p.printing > 0 ? `, ${p.printing} printing` : '';
     const api = p.viaApi ? ' · via the API, jobs from the app go first' : '';
     return `${p.position} · ${p.printer} · ${ahead}${printing}${api}`;
@@ -1211,7 +1215,7 @@ const users = {
   loading: 'Loading users …',
   empty: 'No users yet',
   intro:
-    'Create an account with name and PIN for each person and pass it on. Everyone sees only their own jobs; admins see everything. Permissions open the inventory (read-only) or API tokens to single people.',
+    'Create an account with name and PIN for each person and pass it on. Everyone sees only their own jobs; admins see everything. Permissions decide what each person may request and see: the camera, the inventory (read-only), API tokens.',
   you: '(you)',
   deactivated: 'Deactivated',
   summary: (open: number, total: number) => `${open} open · ${total} total`,
@@ -1253,19 +1257,39 @@ const users = {
   adminRoleHint: 'Sees and manages all jobs and users.',
   userRoleHint: 'Sees only their own jobs, plus what the permissions below allow.',
   permissions: 'Permissions',
+  permissionGroups: {
+    requests: 'Requests',
+    camera: 'Camera',
+    slicing: 'Slicing',
+    inventory: 'Inventory',
+    other: 'Other',
+  },
   permissionLabels: {
+    'jobs.3d': '3D print requests',
+    'jobs.paper': 'Paper print requests',
+    'queue.position': 'Place in the queue',
+    'camera.own': 'Camera on own requests',
+    'camera.always': 'Camera any time',
+    'slicing.own': 'Slice own requests',
     'inventory.part': 'Inventory: parts',
     'inventory.filament': 'Inventory: filaments',
     'inventory.tool': 'Inventory: tools',
     api_tokens: 'API tokens',
   },
   permissionHints: {
+    'jobs.3d': 'May request 3D prints.',
+    'jobs.paper': 'May request paper prints.',
+    'queue.position': 'Sees on their own waiting requests how many are ahead.',
+    'camera.own': 'Sees the camera on their own request while it prints and for 10 minutes after.',
+    'camera.always': 'Gets a Camera tab with the live picture at any time.',
+    'slicing.own': 'May slice their own 3D requests in the app.',
     'inventory.part': 'Sees the parts in the inventory (read-only).',
     'inventory.filament': 'Sees the filament spools in the inventory (read-only).',
     'inventory.tool': 'Sees the tools in the inventory (read-only).',
-    api_tokens: 'May create personal tokens for scripts and AI agents.',
+    api_tokens: 'May create personal tokens for scripts and AI agents. Tokens never show the camera.',
   },
   adminHasAllPermissions: 'Admins have every permission.',
+  permissionImplied: 'Comes with “Camera any time”.',
   tokensWillBeDeleted: 'Saving deletes the API tokens of this person.',
   permissionBadgeInventory: 'Inventory',
   permissionBadgeTokens: 'API',
@@ -1679,6 +1703,8 @@ const form = {
   printer: 'Printer',
   printerHints: { '3d': 'Parts, mounts, spare parts', paper: 'Documents, photos, tickets' },
   printerSwitch: 'When switching the printer, the job moves to the end of the other queue.',
+  noPrinterTitle: 'No print requests',
+  noPrinterText: 'Your account may not request prints. The admin can allow it.',
   what: 'Job',
   title: 'Title',
   titlePlaceholder3d: 'e.g. mount for a bike light',
