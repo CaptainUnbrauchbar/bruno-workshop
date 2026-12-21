@@ -73,6 +73,9 @@ export const BRIDGE_IGNORE_TIMEOUT_MS = 20_000;
 export const BRIDGE_CONTROL_TIMEOUT_MS = 20_000;
 /** `POST /api/plate/detect` waits for the scan (up to 90 s, then 5 s to settle): that plus room for the network. */
 export const BRIDGE_DETECT_TIMEOUT_MS = 120_000;
+/** How often a read of the bridge is tried again after a network error, and the pause before each try. */
+export const BRIDGE_READ_RETRIES = 2;
+export const BRIDGE_READ_RETRY_DELAY_MS = 400;
 
 export type BridgeErrorKind =
   /** No answer at all: offline, wrong address, not in the network of the bridge, CORS (origin not in
@@ -91,6 +94,17 @@ export type BridgeErrorKind =
   /** The bridge speaks a newer version of a contract than this app reads (`code`: which one, `message`: the
    * version the bridge sent). */
   | 'unsupported_version';
+
+/**
+ * The `retry` of a query that reads the bridge: again after a network error only, at most
+ * `BRIDGE_READ_RETRIES` times. A browser can drop a call before it reaches the bridge (Firefox, now and then,
+ * right after quick reloads of the page), and without a retry the view showed "unreachable" until its next poll.
+ * A time-out, an answer of the bridge (a refused token, an error, an unreadable answer) and a cancelled query are
+ * not retried: they would only come again, or nobody waits for them.
+ */
+export function retryBridgeRead(failureCount: number, error: Error): boolean {
+  return error instanceof BridgeError && error.kind === 'network' && failureCount < BRIDGE_READ_RETRIES;
+}
 
 export class BridgeError extends Error {
   readonly kind: BridgeErrorKind;

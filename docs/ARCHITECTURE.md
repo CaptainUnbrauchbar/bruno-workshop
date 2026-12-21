@@ -503,7 +503,10 @@ they need it. Read the section of the area you change; keep it current in the sa
   `kind`: `network` (no answer: offline, not in the VPN, CORS because the app's origin is not in the bridge's
   `APP_ORIGINS`, an invalid certificate – the browser does not tell them apart), `timeout`, `unauthorized` (401),
   `forbidden` (403), `http` (another error of the bridge, its message kept) or `invalid_response` (something else
-  answered), `unsupported_version` (a contract of a newer version than the app reads). `describeBridgeError`
+  answered), `unsupported_version` (a contract of a newer version than the app reads). The queries that read the
+  bridge (health, printer, queue, slots, spools, plug, camera, slicing) try a `network` error again twice after
+  400 ms (`retryBridgeRead`): Firefox drops a call now and then right after quick reloads of the page, and the
+  view showed "unreachable" until its next poll; a time-out or an answer of the bridge is not retried. `describeBridgeError`
   makes the bilingual texts with hints (VPN, `APP_ORIGINS` with the app's origin, certificate, token, updating
   the app). The shapes the client reads are zod schemas in `src/shared/bridge.ts` (error body,
   `GET /api/health`, the printer snapshot, the machine queue / plate contracts, the results of the printer

@@ -14,7 +14,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { LoaderCircle, Maximize, Minimize } from 'lucide-react';
 import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore, type RefObject } from 'react';
-import { bridgeApi } from '../../api/bridge';
+import { bridgeApi, BRIDGE_READ_RETRY_DELAY_MS, retryBridgeRead } from '../../api/bridge';
 import { bridgeKeys, useDocumentVisible } from '../../api/bridgeQueries';
 import { useT } from '../../i18n';
 import type { BridgeSettings } from '../../lib/bridge';
@@ -56,7 +56,8 @@ export function usePrinterCameraAvailable(
     },
     enabled: settings !== null,
     staleTime: 5 * 60_000,
-    retry: false,
+    retry: retryBridgeRead,
+    retryDelay: BRIDGE_READ_RETRY_DELAY_MS,
     networkMode: 'always',
   });
   const available = query.data?.available;

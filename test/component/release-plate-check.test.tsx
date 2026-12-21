@@ -2,7 +2,7 @@
 // the plate is what its start waits for opens the plate sheet at once (the run-out prompt of the bridge first, when it
 // asks one); "Later" leaves the job released, and its card and the plate card then say that it waits. Nothing here
 // ever confirms the plate: that stays the person's checkbox and confirmation. The bridge's calls are replaced.
-import { act, fireEvent, screen, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { BridgeError, bridgeApi } from '../../src/client/api/bridge';
 import { BridgeQueueView } from '../../src/client/components/printer/BridgeQueueView';
@@ -303,9 +303,9 @@ describe('the plate check after a release, where it must not open', () => {
     view();
     await settle();
     fireEvent.click(screen.getByRole('button', { name: 'Release' }));
-    await settle();
+    // The read after the release is tried again after a network error (`retryBridgeRead`) before it gives up.
+    await waitFor(() => expect(toastTexts()).toEqual([RELEASED_TOAST]), { timeout: 3000 });
     expect(screen.queryByRole('dialog')).toBeNull();
-    expect(toastTexts()).toEqual([RELEASED_TOAST]);
   });
 
   it('does not open over the delete dialog opened while the release was under way', async () => {
