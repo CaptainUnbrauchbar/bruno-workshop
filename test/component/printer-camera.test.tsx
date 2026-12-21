@@ -9,7 +9,12 @@ import { bridgeKeys } from '../../src/client/api/bridgeQueries';
 import { getT } from '../../src/client/i18n';
 import { PrinterCamera } from '../../src/client/components/printer/PrinterCamera';
 import type { CameraPlayerHooks } from '../../src/client/lib/printerCamera';
-import { CAMERA_CLOSE, CAMERA_RETRY_GAP_MS } from '../../src/client/lib/printerCamera';
+import {
+  CAMERA_CLOSE,
+  CAMERA_DESKTOP_MEDIA,
+  CAMERA_QUALITY_SETTLE_MS,
+  CAMERA_RETRY_GAP_MS,
+} from '../../src/client/lib/printerCamera';
 import type { PrinterSnapshot } from '../../src/shared/bridge';
 import {
   CATALOGS,
@@ -50,6 +55,26 @@ const hooks = () => {
   return player.hooks;
 };
 
+/** The layout's media query: the desktop unless a test narrows the window. */
+const layout = vi.hoisted(() => ({ desktop: true, listeners: new Set<() => void>() }));
+function stubLayout() {
+  layout.desktop = true;
+  layout.listeners.clear();
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    get matches() {
+      return query === CAMERA_DESKTOP_MEDIA && layout.desktop;
+    },
+    media: query,
+    addEventListener: (_type: string, listener: () => void) => layout.listeners.add(listener),
+    removeEventListener: (_type: string, listener: () => void) => layout.listeners.delete(listener),
+  }));
+}
+/** The window crosses the breakpoint (a tablet rotated, a window resized). */
+function setDesktop(desktop: boolean) {
+  layout.desktop = desktop;
+  act(() => layout.listeners.forEach((listener) => listener()));
+}
+
 let ticket: MockInstance<typeof bridgeApi.cameraTicket>;
 let status: MockInstance<typeof bridgeApi.camera>;
 
@@ -60,6 +85,7 @@ beforeEach(() => {
   player.open.mockReset();
   player.close.mockReset();
   vi.stubGlobal('RTCPeerConnection', class {});
+  stubLayout();
   setVisible(true);
   Object.defineProperty(document, 'fullscreenEnabled', { value: false, configurable: true });
   status = vi.spyOn(bridgeApi, 'camera').mockResolvedValue({ available: true });
@@ -251,6 +277,58 @@ describe('the bridge does not answer', () => {
   });
 });
 
+describe('the quality for the layout', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+  });
+
+  const advance = (ms: number) =>
+    act(async () => {
+      await vi.advanceTimersByTimeAsync(ms);
+    });
+  const opened = () => player.open.mock.calls.map(([url]) => url);
+
+  it('asks for 720p in the phone layout', async () => {
+    layout.desktop = false;
+    camera();
+    await advance(0);
+    expect(opened()).toEqual(['wss://bridge.example.net/api/camera/live?ticket=ticket-1&quality=720p']);
+  });
+
+  it('keeps the camera’s 1080p on the desktop, in the plate confirmation’s sheet as well', async () => {
+    camera('sheet');
+    await advance(0);
+    expect(opened()).toEqual(['wss://bridge.example.net/api/camera/live?ticket=ticket-1']);
+  });
+
+  it('reconnects once with the other quality when the layout changes while it plays and stays', async () => {
+    camera();
+    await advance(0);
+    act(() => hooks().playing());
+    setDesktop(false);
+    await advance(CAMERA_QUALITY_SETTLE_MS - 100);
+    expect(player.open).toHaveBeenCalledTimes(1);
+    expect(chip().textContent).toBe('live');
+    await advance(100);
+    expect(player.close).toHaveBeenCalled();
+    expect(opened()).toHaveLength(2);
+    expect(opened()[1]).toContain('&quality=720p');
+    expect(chip().textContent).toBe('connecting');
+  });
+
+  it('does not reconnect for a resize that crosses the breakpoint and comes back', async () => {
+    camera();
+    await advance(0);
+    act(() => hooks().playing());
+    setDesktop(false);
+    await advance(500);
+    setDesktop(true);
+    await advance(CAMERA_QUALITY_SETTLE_MS * 2);
+    expect(player.open).toHaveBeenCalledTimes(1);
+    expect(chip().textContent).toBe('live');
+  });
+});
+
 describe('the retry', () => {
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
@@ -374,6 +452,32 @@ describe('full screen and zoom', () => {
     expect(frame().className).not.toContain('fixed');
     // Each way took its history entry back, none more.
     expect(back).toHaveBeenCalledTimes(3);
+  });
+
+  it('keeps full screen and a valid zoom through a quality switch, and drops the zoom on leaving', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    const advance = (ms: number) =>
+      act(async () => {
+        await vi.advanceTimersByTimeAsync(ms);
+      });
+    camera();
+    await advance(0);
+    act(() => hooks().playing());
+    fireEvent.click(screen.getByRole('button', { name: 'Full screen' }));
+    wheel();
+    const zoomedIn = layer().style.transform;
+    expect(zoomedIn).toMatch(/scale\(/);
+    // The window crosses the breakpoint: the camera starts again with 720p in the same host.
+    setDesktop(false);
+    await advance(CAMERA_QUALITY_SETTLE_MS);
+    expect(player.open.mock.calls.at(-1)?.[0]).toContain('&quality=720p');
+    expect(frame().className).toContain('fixed');
+    expect(screen.getByRole('button', { name: 'Exit full screen' })).toBeTruthy();
+    expect(layer().style.transform).toBe(zoomedIn);
+    act(() => hooks().playing());
+    fireEvent.click(screen.getByRole('button', { name: 'Exit full screen' }));
+    expect(frame().className).not.toContain('fixed');
+    expect(layer().style.transform).toBe('');
   });
 
   it('keeps the button to leave full screen when the picture drops', async () => {

@@ -503,7 +503,10 @@ they need it. Read the section of the area you change; keep it current in the sa
   `kind`: `network` (no answer: offline, not in the VPN, CORS because the app's origin is not in the bridge's
   `APP_ORIGINS`, an invalid certificate – the browser does not tell them apart), `timeout`, `unauthorized` (401),
   `forbidden` (403), `http` (another error of the bridge, its message kept) or `invalid_response` (something else
-  answered), `unsupported_version` (a contract of a newer version than the app reads). `describeBridgeError`
+  answered), `unsupported_version` (a contract of a newer version than the app reads). The queries that read the
+  bridge (health, printer, queue, slots, spools, plug, camera, slicing) try a `network` error again twice after
+  400 ms (`retryBridgeRead`): Firefox drops a call now and then right after quick reloads of the page, and the
+  view showed "unreachable" until its next poll; a time-out or an answer of the bridge is not retried. `describeBridgeError`
   makes the bilingual texts with hints (VPN, `APP_ORIGINS` with the app's origin, certificate, token, updating
   the app). The shapes the client reads are zod schemas in `src/shared/bridge.ts` (error body,
   `GET /api/health`, the printer snapshot, the machine queue / plate contracts, the results of the printer
@@ -533,8 +536,13 @@ they need it. Read the section of the area you change; keep it current in the sa
   `staleSpoolsMarker`), only while a slot shows a spool and never beside the marker of a stale slot list, which
   wins; the job card's state line stays one line whatever the stage (`JobStateLine.tsx`; both tested in
   `printer-view-layout.test.ts`). **Camera (AP-15, `camera-in-app-printer-view`):**
-  `components/printer/PrinterCamera.tsx` plays the printer's camera through the bridge's camera relay, 1080p as the
-  camera sends it (no transcoding; the phone layout's 720p stream follows `camera-phone-stream-720p`). The player is
+  `components/printer/PrinterCamera.tsx` plays the printer's camera through the bridge's camera relay: 1080p as the
+  camera sends it in the desktop layout, in the phone layout (below Tailwind's `lg`, 1024 px, where the tab bar
+  replaces the rail; `CAMERA_DESKTOP_MEDIA`) the 720p stream that the home server re-encodes on its graphics while
+  someone watches (`&quality=720p` on the relay's URL; 1080p, the bridge's default, stays out of the URL, and a bridge
+  from before the quality ignores the parameter); the plate confirmation's sheet follows the same rule. A layout
+  that changes while it plays (a tablet rotated, a window resized across the breakpoint) reconnects with the other
+  quality once it stayed for 1.5 s (`CAMERA_QUALITY_SETTLE_MS`, `useCameraQuality.ts`). The player is
   go2rtc's own `video-rtc.js`, the same unchanged file of go2rtc 1.10.0 as the bridge's device page (MIT; go2rtc has
   no npm package of its own – the npm `video-rtc` is someone else's), in `src/client/vendor/go2rtc/` with its
   licence in `NOTICE`, types in `video-rtc.d.ts`, out of Prettier; the build keeps legal comments
@@ -544,8 +552,8 @@ they need it. Read the section of the area you change; keep it current in the sa
   only when the bridge has a camera. The logic is `client/lib/printerCamera.ts` (DOM-free, calls, player and timers
   injected, tested in `printer-camera.test.ts`): `GET /api/camera` (`{ available }`; 404 from a bridge before the
   camera counts as none), then for every connection a new single-use ticket (`POST /api/camera/live/ticket`) and
-  `wss://<bridge>/api/camera/live?ticket=…` – the token only ever in the `Authorization` header. States on the
-  frame's chip: `checking`/`connecting`, `live`, and without a picture a line, a hint and “Try now”: `away` (close
+  `wss://<bridge>/api/camera/live?ticket=…[&quality=720p]` – the token only ever in the `Authorization` header.
+  States on the frame's chip: `checking`/`connecting`, `live`, and without a picture a line, a hint and “Try now”: `away` (close
   1014, or no picture within 20 s), `busy` (1013), `unreachable` (the bridge does not answer), `failed` (anything
   else); `refused` (401 or 403: the bridge refuses the camera for this sign-in) waits for “Try now”; final until the
   view opens again: `off` (no camera), `unsupported` (neither WebRTC nor MSE). A handshake the bridge refuses closes
