@@ -24,6 +24,7 @@ import { contentDisposition, deleteObjects, storeUpload } from '../services/file
 import {
   assertCanEdit,
   deleteFile,
+  forViewer,
   getJob,
   getVisibleFile,
   getVisibleJob,
@@ -161,7 +162,7 @@ app.openapi(
     assertCanEdit(user, await getVisibleJob(c.env.DB, user, id));
     const key = await deleteFile(c.env.DB, id, fileId);
     await deleteObjects(c.env.FILES, [key]);
-    return c.json(await getJob(c.env.DB, user.id, id), 200);
+    return c.json(forViewer(user, await getJob(c.env.DB, user.id, id)), 200);
   },
 );
 

@@ -52,9 +52,14 @@ curl "${H[@]}" $BASE/api/auth/me
 #  "language":null,"default_language":"en"}
 ```
 
-`user.permissions` lists what an admin granted the person beyond the role: `inventory.part`,
-`inventory.filament` and `inventory.tool` (read the items of that kind, see “Reading the inventory”), `api_tokens` (create API
-tokens). Admins have every permission; for them the list does not matter.
+`user.permissions` lists what an admin granted the person beyond the role: `jobs.3d` and `jobs.paper` (request
+prints on that printer; without it `POST /api/jobs`, and moving a waiting job there with `PATCH`, answer 403
+`forbidden`), `queue.position` (`queue_position` on one's own jobs; without it the field is `null`),
+`camera.own` (the camera on one's own job while it prints and 10 minutes after), `camera.always` (the camera any
+time; implies `camera.own`), `slicing.own` (slice one's own 3D jobs), `inventory.part`, `inventory.filament` and
+`inventory.tool` (read the items of that kind, see “Reading the inventory”), `api_tokens` (create API tokens;
+tokens never reach the camera). Admins have every permission; for them the list does not matter. Operating the
+printer is for admins only.
 
 `GET /api/auth/me` can be called without sign-in; then `authenticated` is `false`.
 
@@ -346,9 +351,9 @@ curl "${H[@]}" $BASE/api/admin/users
 curl "${H[@]}" -H "$J" -d '{"name":"Jana","pin":"482913"}' $BASE/api/admin/users
 curl "${H[@]}" -X PATCH -H "$J" -d '{"active":false}' $BASE/api/admin/users/5
 
-# Permissions: set when creating, or replaced as a whole with PATCH ([] = none). Without api_tokens the
-# person's API tokens are deleted.
-curl "${H[@]}" -H "$J" -d '{"name":"Jana","pin":"482913","permissions":["inventory.filament"]}' $BASE/api/admin/users
+# Permissions: set when creating (left out: jobs.3d, jobs.paper, queue.position, camera.own), or replaced as a
+# whole with PATCH ([] = none). Without api_tokens the person's API tokens are deleted.
+curl "${H[@]}" -H "$J" -d '{"name":"Jana","pin":"482913","permissions":["jobs.3d","inventory.filament"]}' $BASE/api/admin/users
 curl "${H[@]}" -X PATCH -H "$J" -d '{"permissions":["inventory.part","inventory.filament"]}' $BASE/api/admin/users/5
 
 # Storage

@@ -1,11 +1,14 @@
 // Submit or edit a job. Order when saving: create/update the job → remove the marked files → upload the new
 // files one after another (with progress). If a file fails, the job stays saved and the message names the
 // file.
+// Only the printers the person may request are offered (`jobs.3d` / `jobs.paper`; editing keeps the job's own
+// printer); without either a notice stands instead of the form.
 
-import { FileQuestion, LoaderCircle, Minus, Plus, X } from 'lucide-react';
+import { Ban, FileQuestion, LoaderCircle, Minus, Plus, X } from 'lucide-react';
 import { useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
-import { COLOR_MODES, MAX_LINKS, MAX_QUANTITY, PRINTERS, canEditJob, type Printer } from '../../shared/jobs';
+import { COLOR_MODES, MAX_LINKS, MAX_QUANTITY, canEditJob, type Printer } from '../../shared/jobs';
+import { canRequestAny, canSeeQueuePosition, requestablePrinters } from '../../shared/permissions';
 import type { Job } from '../../shared/schemas';
 import { ApiError, api, errorMessage, uploadFile } from '../api/client';
 import { useCreateJob, useCurrentUser, useJob, useMyJobs, useRefreshJob, useUpdateJob } from '../api/queries';
@@ -62,7 +65,12 @@ function JobForm({ mode, job }: { mode: 'create' | 'edit'; job?: Job }) {
   const navigate = useNavigate();
   const location = useLocation();
   const online = useOnline();
-  const initialPrinter: Printer = params.get('printer') === 'paper' ? 'paper' : '3d';
+  const user = useCurrentUser();
+  const allowed = user ? requestablePrinters(user) : [];
+  // Editing keeps the job's own printer on offer, even if the person may no longer request it.
+  const printers: Printer[] = job && !allowed.includes(job.printer) ? [job.printer, ...allowed] : allowed;
+  const wanted: Printer = params.get('printer') === 'paper' ? 'paper' : '3d';
+  const initialPrinter: Printer = allowed.includes(wanted) ? wanted : (allowed[0] ?? wanted);
   const [values, setValues] = useState<JobFormValues>(() =>
     job ? formFromJob(job) : emptyForm(initialPrinter),
   );
@@ -184,14 +192,22 @@ function JobForm({ mode, job }: { mode: 'create' | 'edit'; job?: Job }) {
   const quantity = Math.max(1, Number(values.quantity) || 1);
   const cost = useCostView(values, volumeCm3, quantity);
   // A new request: how many wait before it (app requests line up before those from the API).
-  const waiting = mode === 'create' ? (myJobs?.queues[values.printer].waiting ?? null) : null;
+  // Only for people who see their place in the queue (`queue.position`).
+  const waiting =
+    mode === 'create' && user && canSeeQueuePosition(user)
+      ? (myJobs?.queues[values.printer].waiting ?? null)
+      : null;
   const showSummary = waiting !== null || (is3d && (cost.estimate !== null || cost.price !== null));
 
   return (
     <form ref={formRef} onSubmit={(e) => void submit(e)} noValidate className="space-y-6 px-4 pb-6 lg:px-6">
       <Section title={t.form.printer}>
-        <div role="radiogroup" aria-label={t.form.printer} className="grid grid-cols-2 gap-3">
-          {PRINTERS.map((printer) => {
+        <div
+          role="radiogroup"
+          aria-label={t.form.printer}
+          className={cn('grid gap-3', printers.length > 1 ? 'grid-cols-2' : 'grid-cols-1')}
+        >
+          {printers.map((printer) => {
             const Icon = PRINTER_ICONS[printer];
             const active = values.printer === printer;
             return (
@@ -502,7 +518,17 @@ export function JobFormPage({ mode }: { mode: 'create' | 'edit' }) {
   const title = mode === 'create' ? t.form.newTitle : t.form.editTitle;
 
   let content: ReactNode;
-  if (mode === 'create') content = <JobForm mode="create" />;
+  if (mode === 'create')
+    content =
+      user && !canRequestAny(user) ? (
+        <div className="px-4 lg:px-6">
+          <EmptyState icon={Ban} title={t.form.noPrinterTitle}>
+            {t.form.noPrinterText}
+          </EmptyState>
+        </div>
+      ) : (
+        <JobForm mode="create" />
+      );
   else if (isPending)
     content = <div className="card mx-3 h-64 animate-pulse lg:mx-6" aria-label={t.common.loading} />;
   else if (isError && !job) content = <ErrorState error={error} onRetry={() => void refetch()} />;

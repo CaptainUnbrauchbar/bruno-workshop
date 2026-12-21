@@ -108,6 +108,8 @@ export const en = {
     jobNotFound: (id: number) => `Job #${id} was not found.`,
     jobNotEditable:
       'The job is no longer waiting and can no longer be changed. Message the admin if something should change.',
+    requestNotAllowed: (printer: string) =>
+      `Your account may not request this kind of print (${printer}). An admin can allow it under Users.`,
     jobPrinting: 'The job is being printed right now and can no longer be withdrawn.',
     jobArchived:
       'The job has already been handled and stays in the archive. Only waiting jobs can be withdrawn.',

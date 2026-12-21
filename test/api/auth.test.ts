@@ -56,7 +56,12 @@ describe('sign-in and session', () => {
     expect(res.status).toBe(200);
     expect(await json<AuthStatus>(res)).toEqual({
       authenticated: true,
-      user: { id: 2, name: 'Max', role: 'user', permissions: ['api_tokens'] },
+      user: {
+        id: 2,
+        name: 'Max',
+        role: 'user',
+        permissions: ['jobs.3d', 'jobs.paper', 'queue.position', 'camera.own', 'api_tokens'],
+      },
       setup_required: false,
       language: null,
       default_language: 'en',
@@ -68,7 +73,12 @@ describe('sign-in and session', () => {
     expect(header).toMatch(/Max-Age=15552000/);
 
     const me = await json<AuthStatus>(await call('/api/auth/me', { cookie: sessionCookie(res) }));
-    expect(me.user).toEqual({ id: 2, name: 'Max', role: 'user', permissions: ['api_tokens'] });
+    expect(me.user).toEqual({
+      id: 2,
+      name: 'Max',
+      role: 'user',
+      permissions: ['jobs.3d', 'jobs.paper', 'queue.position', 'camera.own', 'api_tokens'],
+    });
     const row = await env.DB.prepare('SELECT last_login_at FROM users WHERE id = 2').first<{
       last_login_at: string;
     }>();

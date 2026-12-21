@@ -104,6 +104,8 @@ export const de = {
     jobNotFound: (id: number) => `Auftrag #${id} wurde nicht gefunden.`,
     jobNotEditable:
       'Der Auftrag wartet nicht mehr und lässt sich deshalb nicht mehr ändern. Schreib dem Admin, wenn sich etwas ändern soll.',
+    requestNotAllowed: (printer: string) =>
+      `Dein Konto darf diese Art von Druck nicht anfragen (${printer}). Ein Admin kann das unter Nutzer erlauben.`,
     jobPrinting: 'Der Auftrag wird gerade gedruckt und lässt sich nicht mehr zurückziehen.',
     jobArchived:
       'Der Auftrag ist schon bearbeitet und bleibt im Archiv. Nur wartende Aufträge lassen sich zurückziehen.',
