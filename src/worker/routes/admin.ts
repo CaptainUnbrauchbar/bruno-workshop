@@ -1,6 +1,7 @@
 // Admin: all jobs (status, message, consumption, order), user management, storage and backups.
 // `requireAdmin` applies to /api/admin/* (src/worker/index.ts).
 
+import { discardRequest } from './slicing';
 import { createRoute, z } from '@hono/zod-openapi';
 import { BridgeRecordsImportResultSchema, BridgeRecordsImportSchema } from '../../shared/bridgeRecords';
 import { ADMIN_PIN_MIN } from '../../shared/jobs';
@@ -130,6 +131,8 @@ app.openapi(
       filament,
     });
     const comment = patch.comment?.trim() || null;
+    // Slicing for users: a rejected request needs no result any more.
+    if (statusChanged && job.status === 'rejected') await discardRequest(c, job.id);
     if (statusChanged) inBackground(c, notifyStatus(pushContext(c), job, actor, comment));
     else if (comment) inBackground(c, notifyComment(pushContext(c), job, actor, comment));
     return c.json(job, 200);

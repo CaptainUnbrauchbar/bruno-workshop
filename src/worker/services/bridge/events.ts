@@ -31,8 +31,14 @@ import { isLanguage } from '../../../shared/i18n/core';
 import { DEFAULT_LANGUAGE } from '../../../shared/i18n/instance';
 import { JOB_STATUSES, type JobStatus, type Printer } from '../../../shared/jobs';
 import { lateBy } from '../../../shared/pushEvents';
+import {
+  SLICING_ENDED_EVENT,
+  SlicingEndedEventSchema,
+  type SlicingEndedEvent,
+} from '../../../shared/userSlicing';
 import { validationError, type ErrorDetail } from '../../lib/errors';
 import { nowIso } from '../common';
+import { applyEnded, type EndedSlicing } from '../userSlicing';
 import { channelTime, noticeTimeLeftMs, type StatusPush } from './common';
 
 export interface EventsOutcome {
@@ -40,6 +46,8 @@ export interface EventsOutcome {
   results: BridgeEventResult[];
   /** One per request whose status differs from the one before the call: the status push to send. */
   pushes: StatusPush[];
+  /** The slicings through the app and the admins' that ended now (`slicing_ended`), for their pushes. */
+  slicings: EndedSlicing[];
   /** What the app failed on, after the events of `results`; `null` when it took them all. */
   failure: unknown;
 }
@@ -605,6 +613,58 @@ async function recordNotice(db: D1Database, event: BridgeNotice, now: Date): Pro
 }
 
 /**
+ * `slicing_ended`: a slicing through the app gets its result (services/userSlicing.ts); an admin's is only kept in
+ * the inbox, for its push. The inbox row is written after the slicing's own change: a failure in between leaves no
+ * row, and the bridge's repeat finds the slicing ended and changes nothing again.
+ */
+async function recordSlicingEnded(
+  db: D1Database,
+  event: SlicingEndedEvent,
+  now: Date,
+): Promise<{ stored: StoredEvent; ended: EndedSlicing | null }> {
+  const { data } = event;
+  let ended: EndedSlicing | null = null;
+  let reason: 'slicing_not_found' | null = null;
+  if (data.origin === 'app') {
+    const outcome = await applyEnded(db, data, now);
+    if (outcome.result === 'ignored') reason = outcome.reason;
+    else if (outcome.fresh) ended = { origin: 'app', data, row: outcome.row };
+  } else {
+    ended = { origin: 'admin', data, row: null };
+  }
+  const result = reason ? 'ignored' : 'recorded';
+  await db
+    .prepare(
+      `INSERT INTO bridge_events (id, type, request_id, job_id, occurred_at, received_at, result, reason,
+                                  status_before, status_after, payload)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?)`,
+    )
+    .bind(
+      event.id,
+      event.type,
+      data.request_id,
+      data.job_id,
+      channelTime(event.occurred_at),
+      nowIso(now),
+      result,
+      reason,
+      JSON.stringify(event),
+    )
+    .run();
+  return {
+    stored: {
+      id: event.id,
+      result,
+      reason,
+      request_id: data.request_id,
+      status_before: null,
+      status_after: null,
+    },
+    ended,
+  };
+}
+
+/**
  * The answers to a call in which every event is a repeat, or `null` when the inbox does not have them all. For a
  * call that no longer fits (the route asks before it refuses): an id the app has acted on is answered with its
  * first result, whatever came with it this time.
@@ -622,7 +682,9 @@ export async function repeatedEvents(db: D1Database, ids: string[]): Promise<Bri
 export type IdentifiedEvent = BridgeEvent & { id: string };
 
 type Checked =
-  { id: string; kind: 'repeat' | 'unsupported' } | { id: string; kind: 'event'; event: TypedBridgeEvent };
+  | { id: string; kind: 'repeat' | 'unsupported' }
+  | { id: string; kind: 'event'; event: TypedBridgeEvent }
+  | { id: string; kind: 'slicing'; event: SlicingEndedEvent };
 
 /**
  * Every new event of a type this app knows must fit that type; otherwise the call is refused as a whole, before
@@ -634,6 +696,18 @@ function checkEvents(events: IdentifiedEvent[], stored: Map<string, StoredEvent>
   const checked = events.map((raw, index): Checked => {
     const id = raw.id.toLowerCase();
     if (stored.has(id)) return { id, kind: 'repeat' };
+    if (raw.type === SLICING_ENDED_EVENT) {
+      const slicing = SlicingEndedEventSchema.safeParse({ ...raw, id });
+      if (slicing.success) return { id, kind: 'slicing', event: slicing.data };
+      for (const issue of slicing.error.issues) {
+        const { message } = issue;
+        details.push({
+          path: ['events', index, ...issue.path].map(String).join('.'),
+          message: () => message,
+        });
+      }
+      return { id, kind: 'unsupported' };
+    }
     if (!isBridgeEventType(raw.type)) return { id, kind: 'unsupported' };
     const parsed = TypedBridgeEventSchema.safeParse({ ...raw, id });
     if (parsed.success) return { id, kind: 'event', event: parsed.data };
@@ -675,6 +749,7 @@ export async function receiveEvents(
   );
   const checked = checkEvents(events, stored);
   const results: BridgeEventResult[] = [];
+  const slicings: EndedSlicing[] = [];
   const changes = new Map<number, StatusPush & { before: JobStatus }>();
   const answer = (id: string, result: EventResult) => results.push({ id, result, duplicate: false });
   let failure: unknown = null;
@@ -684,6 +759,33 @@ export async function receiveEvents(
     const known = stored.get(id);
     if (known) {
       results.push(repeatOf(known));
+      continue;
+    }
+    if (entry.kind === 'slicing') {
+      if (noticeTimeLeftMs(entry.event.expires_at, now, clockOffsetMs) <= 0) {
+        answer(id, 'expired');
+        continue;
+      }
+      try {
+        const taken = await recordSlicingEnded(db, entry.event, now);
+        stored.set(id, taken.stored);
+        results.push({
+          id,
+          result: taken.stored.result,
+          duplicate: false,
+          ...(taken.stored.reason ? { reason: taken.stored.reason } : {}),
+        });
+        if (taken.ended) slicings.push(taken.ended);
+      } catch (error) {
+        const other = (await findStored(db, [id])).get(id);
+        if (other) {
+          stored.set(id, other);
+          results.push(repeatOf(other));
+          continue;
+        }
+        failure = error;
+        break;
+      }
       continue;
     }
     if (entry.kind !== 'event') {
@@ -732,5 +834,5 @@ export async function receiveEvents(
   const pushes = [...changes.values()]
     .filter((change) => change.request.status !== change.before)
     .map(({ request, body, late }) => ({ request, body, late }));
-  return { results, pushes, failure };
+  return { results, pushes, slicings, failure };
 }

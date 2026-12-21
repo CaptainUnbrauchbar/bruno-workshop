@@ -276,6 +276,8 @@ const push = {
       print_failed: 'Druck fehlgeschlagen',
       print_paused: 'Vom Drucker pausiert',
       hms_error: 'Druckerfehler',
+      slicing_ended: 'Dein Slicen ist fertig',
+      request_sliced: 'Ein Auftrag wurde gesliced',
     },
     detail: {
       request_printing: null,
@@ -285,6 +287,8 @@ const push = {
       print_failed: 'Filament leer, ein Fehler – mit dem Text des Druckers',
       print_paused: 'Filament leer, Filamentwechsel, ein Fehler',
       hms_error: 'Ein Fehler, den der Drucker meldet (HMS)',
+      slicing_ended: 'Fertig oder fehlgeschlagen, auch beim Slicen in der Slicing-Ansicht',
+      request_sliced: 'Vom Auftraggeber gesliced – bereit zum Drucken',
     },
     loadFailed: 'Die Schalter konnten nicht geladen werden.',
   },
@@ -2524,6 +2528,81 @@ const slicing = {
   },
 };
 
+/** Slicen für Nutzer: man slicet den eigenen 3D-Auftrag in der App; der Admin druckt ihn. */
+const userSlicing = {
+  slice: 'Slicen',
+  sliceOf: (file: string) => `${file} slicen`,
+  title: 'Slicen',
+  filament: {
+    title: 'Filament',
+    spools: 'Spulen in der Werkstatt',
+    material: 'Irgendeine Spule eines Materials',
+    left: (grams: string) => `noch ${grams} g`,
+    none: 'Kein Filament gewählt',
+    noSpools: 'Keine Spulen in der Werkstatt: wähl ein Material.',
+  },
+  unavailable: {
+    offline: 'Der Rechner am Drucker ist gerade nicht verbunden. Versuch es später noch einmal.',
+    nozzle_unknown: 'Der Drucker hat noch nicht gesagt, welche Düse er hat. Versuch es später noch einmal.',
+    no_machine_preset: 'Der Server hat kein Profil für die Düse des Druckers.',
+    plate_unknown: 'Der Admin hat die Druckplatte noch nicht eingestellt. Versuch es später noch einmal.',
+    other: 'Gerade kann nichts gesliced werden. Versuch es später noch einmal.',
+  },
+  leftToday: (n: number) => (n === 1 ? 'Heute noch 1-mal slicen' : `Heute noch ${n}-mal slicen`),
+  noneLeft: 'Für heute ist Schluss mit Slicen. Versuch es morgen wieder.',
+  tooLarge: (size: string) => `Das Modell ist größer als die ${size}, die der Server annimmt.`,
+  progress: {
+    requested: 'An den Rechner am Drucker geschickt',
+    waiting: (ahead: number) =>
+      ahead === 0
+        ? 'Deins ist als Nächstes dran'
+        : ahead === 1
+          ? 'Einer ist vor dir dran'
+          : `${ahead} sind vor dir dran`,
+    keepsRunning:
+      'Läuft weiter, wenn du die Seite verlässt: Du bekommst eine Benachrichtigung, wenn es fertig ist.',
+  },
+  check: {
+    cost: 'Filament',
+    estimate: 'geschätzt',
+    ready: 'Fertig: Ein Admin druckt es. Du musst nichts mehr tun.',
+    printing: 'Der Admin hat es übernommen.',
+    sliceAgain: 'Neu slicen',
+    discard: 'Verwerfen',
+    discarded: 'Ergebnis verworfen.',
+    outdated: {
+      spool_changed: 'Das Filament des Auftrags hat sich seitdem geändert: Slice neu.',
+      file_deleted: 'Die Datei ist weg.',
+      request_changed: 'Der Auftrag hat sich seitdem geändert: Slice neu.',
+    },
+  },
+  card: {
+    title: 'Slicen',
+    none: 'Du kannst dein Modell selbst slicen: Der Admin muss es dann nur noch drucken.',
+    open: 'Öffnen',
+    status: {
+      requested: 'geschickt',
+      waiting: 'wartet',
+      fetching: 'lädt',
+      slicing: 'slicet',
+      importing: 'reiht ein',
+      done: 'gesliced',
+      failed: 'fehlgeschlagen',
+      cancelled: 'abgebrochen',
+      discarded: 'verworfen',
+    },
+    stats: (time: string, grams: string) => `${time} · ${grams} g`,
+  },
+  admin: {
+    title: 'Vom Auftraggeber gesliced',
+    ready: 'bereit zum Drucken',
+    print: 'Drucken',
+    hint: 'Wartet angehalten in der Warteschlange; Freigeben und die Druckplatte bestätigen passieren dort.',
+    outdated: 'veraltet',
+    discard: 'Verwerfen',
+  },
+} satisfies UiMessages['userSlicing'];
+
 export const de = {
   common,
   nav,
@@ -2585,4 +2664,5 @@ export const de = {
   transfer,
   usage,
   slicing,
+  userSlicing,
 } satisfies UiMessages;

@@ -13,13 +13,18 @@ import { formatBytes, formatMinutes, formatNumber } from '../../lib/format';
 import { formatElapsed, PROGRESS_STEPS, secondsSince, stepState, type SpoolOption } from '../../lib/slicing';
 
 interface ProgressProps {
-  slicing: Slicing;
+  /** The admin's slicing, or one through the app (slicing for users: the same fields). */
+  slicing: Pick<Slicing, 'status' | 'status_since' | 'fetched_bytes' | 'total_bytes'>;
   now: number;
   onCancel: () => void;
   cancelling: boolean;
+  /** Whether it can be cancelled; by default while it fetches or slices. */
+  cancellable?: boolean;
+  /** Shown in place of "keeps running on the server". */
+  note?: string;
 }
 
-export function SlicingProgress({ slicing, now, onCancel, cancelling }: ProgressProps) {
+export function SlicingProgress({ slicing, now, onCancel, cancelling, cancellable, note }: ProgressProps) {
   const t = useT();
   const p = t.slicing.progress;
   const elapsed = formatElapsed(secondsSince(slicing.status_since, now));
@@ -34,7 +39,7 @@ export function SlicingProgress({ slicing, now, onCancel, cancelling }: Progress
       : state === 'running'
         ? p.states[step as keyof typeof p.states]
         : p.states.waiting;
-  const canCancel = slicing.status === 'fetching' || slicing.status === 'slicing';
+  const canCancel = cancellable ?? (slicing.status === 'fetching' || slicing.status === 'slicing');
   return (
     <div className="space-y-4">
       <div className="flex items-center gap-3">
@@ -82,7 +87,7 @@ export function SlicingProgress({ slicing, now, onCancel, cancelling }: Progress
           );
         })}
       </ol>
-      <p className="muted text-[13px]">{canCancel ? p.keepsRunning : p.noCancel}</p>
+      <p className="muted text-[13px]">{canCancel ? (note ?? p.keepsRunning) : p.noCancel}</p>
       <button
         type="button"
         className="btn btn-secondary w-full"
@@ -95,7 +100,13 @@ export function SlicingProgress({ slicing, now, onCancel, cancelling }: Progress
   );
 }
 
-export function SlicingFailed({ slicing, onBack }: { slicing: Slicing; onBack: () => void }) {
+export function SlicingFailed({
+  slicing,
+  onBack,
+}: {
+  slicing: { error: { message: string; detail: string | null } | null };
+  onBack: () => void;
+}) {
   const t = useT();
   const f = t.slicing.failed;
   return (

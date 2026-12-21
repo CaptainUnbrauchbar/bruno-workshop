@@ -37,12 +37,21 @@ const MorePage = lazy(() => import('./pages/MorePage').then((m) => ({ default: m
 const CameraPage = lazy(() => import('./pages/CameraPage').then((m) => ({ default: m.CameraPage })));
 const PrinterPage = lazy(() => import('./pages/PrinterPage').then((m) => ({ default: m.PrinterPage })));
 const SlicingPage = lazy(() => import('./pages/SlicingPage').then((m) => ({ default: m.SlicingPage })));
+const UserSlicingPage = lazy(() =>
+  import('./pages/UserSlicingPage').then((m) => ({ default: m.UserSlicingPage })),
+);
 
 /** A new request or file is a new slicing view: none of the set-up, the model or the slicing carries over. */
 function KeyedSlicingPage() {
   const { id, fileId } = useParams();
   return <SlicingPage key={`${id}/${fileId}`} />;
 }
+
+function KeyedUserSlicingPage() {
+  const { id, fileId } = useParams();
+  return <UserSlicingPage key={`${id}/${fileId}`} />;
+}
+
 const UsersPage = lazy(() => import('./pages/UsersPage').then((m) => ({ default: m.UsersPage })));
 
 function Lazy({ children }: { children: ReactNode }) {
@@ -123,6 +132,15 @@ export const router = createBrowserRouter([
         element: (
           <Lazy>
             <JobFormPage mode="create" />
+          </Lazy>
+        ),
+      },
+      {
+        // Slicing one's own request (slicing for users): full screen like the admin's slicing view.
+        path: '/job/:id/slice/:fileId',
+        element: (
+          <Lazy>
+            <KeyedUserSlicingPage />
           </Lazy>
         ),
       },

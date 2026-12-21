@@ -39,12 +39,13 @@ const jobOf = (requestId: number | null, plate = 1) => ({
 });
 
 describe('the switches per kind of push', () => {
-  it('a friend sees the three of their own requests, an admin all seven; all on by default', async () => {
+  it('a friend sees the four of their own, an admin all nine; all on by default', async () => {
     const max = await preferences(await loginAs('max'));
     expect(max).toEqual([
       { event: 'request_printing', enabled: true, default: true },
       { event: 'request_done', enabled: true, default: true },
       { event: 'request_other', enabled: true, default: true },
+      { event: 'slicing_ended', enabled: true, default: true },
     ]);
     const admin = await preferences(await loginAs('admin'));
     expect(admin.map((p) => p.event)).toEqual([
@@ -55,6 +56,8 @@ describe('the switches per kind of push', () => {
       'print_failed',
       'print_paused',
       'hms_error',
+      'slicing_ended',
+      'request_sliced',
     ]);
     expect(admin.every((p) => p.enabled && p.default)).toBe(true);
   });
@@ -67,12 +70,14 @@ describe('the switches per kind of push', () => {
       request_printing: false,
       request_done: true,
       request_other: true,
+      slicing_ended: true,
     });
     await setSwitches(max, { request_done: false, request_printing: true });
     expect(switchesOf(await preferences(max))).toEqual({
       request_printing: true,
       request_done: false,
       request_other: true,
+      slicing_ended: true,
     });
     // Lea's switches are her own.
     expect(switchesOf(await preferences(await loginAs('lea'))).request_done).toBe(true);

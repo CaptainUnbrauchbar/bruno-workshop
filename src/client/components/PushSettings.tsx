@@ -94,14 +94,15 @@ export function PushSettings({ isAdmin }: { isAdmin: boolean }) {
  * from the role at once; a switch waits for the stored value before it can be used, so it never shows a default
  * that is not the person's.
  */
-export function PushEventSettings({ role }: { role: Role }) {
+export function PushEventSettings({ role, slices = true }: { role: Role; slices?: boolean }) {
   const t = useT();
   const e = t.push.events;
   const { data, isError } = usePushPreferences();
   const set = useSetPushPreference();
   const stored = new Map(data?.map((entry) => [entry.event, entry.enabled]));
   const groups: PushAudience[] = role === 'admin' ? ['owner', 'admin'] : ['owner'];
-  const events = pushEventsFor(role);
+  // The end of a slicing only for a person who may slice (`slicing.own`; admins always).
+  const events = pushEventsFor(role).filter((event) => slices || event !== 'slicing_ended');
 
   const row = (event: PushEvent) => {
     const on = stored.get(event);

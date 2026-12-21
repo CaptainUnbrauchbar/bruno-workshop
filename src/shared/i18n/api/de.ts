@@ -160,6 +160,27 @@ export const de = {
     cameraViewerNotFound: 'Diese Kameraverbindung ist beendet. Verbinde dich neu.',
     cameraTooManyViewers: 'Zu viele Kameraverbindungen sind offen. Schließ zuerst eine.',
 
+    // Slicen für Nutzer
+    slicingNotAllowed: 'Du darfst diesen Auftrag nicht slicen.',
+    slicingOffline:
+      'Der Rechner am Drucker ist gerade nicht verbunden, deshalb kann nichts gesliced werden. Versuch es später noch einmal.',
+    slicingNotAvailable:
+      'Gerade kann nichts gesliced werden. Versuch es später noch einmal oder frag den Admin.',
+    slicingNotWaiting: 'Nur ein Auftrag, der noch wartet, kann gesliced werden.',
+    slicingNotStl: 'Nur eine STL-Datei des Auftrags kann gesliced werden.',
+    slicingProfileUnknown: 'Dieses Profil kann nicht gewählt werden. Wähl das Profil noch einmal.',
+    slicingSpoolUnknown: 'Diese Spule ist nicht im Inventar, oder auf ihr ist kein Filament mehr.',
+    slicingBusy: 'Du slicest gerade schon etwas. Warte, bis es fertig ist.',
+    slicingDailyLimit: (limit: number) =>
+      `Du hast heute schon ${limit}-mal gesliced. Versuch es morgen wieder.`,
+    slicingNotFound: 'Dieser Slicing-Vorgang wurde nicht gefunden.',
+    slicingNotCancellable: 'Dieser Slicing-Vorgang ist schon beendet.',
+    slicingNoPreview: 'Dieser Slicing-Vorgang hat keine Vorschau.',
+    slicingPreviewTooLarge: 'Die Vorschau ist zu groß.',
+    slicingTimeout: 'Der Rechner am Drucker hat sich nicht rechtzeitig gemeldet. Slice noch einmal.',
+    slicingLost:
+      'Der Rechner am Drucker hat diesen Vorgang verloren (er wurde neu gestartet). Slice noch einmal.',
+
     photoNotFound: 'Foto wurde nicht gefunden.',
     inventoryUnavailable: 'Inventar nicht verfügbar.',
   },
@@ -347,6 +368,11 @@ export const de = {
       hmsTitle: 'Druckerfehler',
       hmsNoText: 'Was er bedeutet, zeigt die Druckeransicht.',
       request: (title: string) => `„${title}“`,
+      slicedTitle: 'Vom Auftraggeber gesliced – bereit zum Drucken',
+      slicedBody: (name: string, title: string) => `${name}: „${title}“`,
+      slicingDoneTitle: 'Slicen fertig',
+      slicingFailedTitle: 'Slicen fehlgeschlagen',
+      slicingCancelledTitle: 'Slicen abgebrochen',
       file: (name: string, plate: number) => (plate > 1 ? `${name}, Platte ${plate}` : name),
     },
   },

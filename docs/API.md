@@ -326,6 +326,43 @@ The printer bridge holds its control channel (`GET /api/bridge/channel`, a WebSo
 area is the camera) and announces its publication (`PUT /api/bridge/camera/publication` with its WebRTC offer, `DELETE
 /api/bridge/camera/publication?publication_id=…`).
 
+## Slicing for users
+
+Signed in to the app only (never an API token): the owner of a waiting 3D request with `slicing.own`, and admins.
+The printer bridge slices on the server through its control channel (`docs/SLICING_CHANNEL.md` of the umbrella
+repo); the result becomes a job ON HOLD in the bridge's queue that an admin releases. Nothing here prints.
+
+```bash
+curl -b cookies.txt $BASE/api/slicing/catalog
+# {"connected":true,"available":true,"reason":null,"nozzle":{"diameter_mm":0.4,"flow":"standard"},
+#  "plate_type":"textured_pei","max_model_bytes":104857600,"mock":false,
+#  "profiles":[{"id":"server:0.20mm Standard @BBL P2S","name":"0.20mm Standard @BBL P2S","layer_height_mm":0.2,
+#               "variant":"standard","tree_supports":null,"supports":false}],"left_today":20}
+# reason: offline | nozzle_unknown | no_machine_preset | plate_unknown
+
+# Slice an STL of the request: a spool of the inventory with filament left, or a material
+curl -b cookies.txt -H "$J" -d '{"file_id":11,"profile_id":"server:0.20mm Standard @BBL P2S",
+  "filament":{"kind":"spool","spool_id":7},"orient":true}' $BASE/api/slicing/requests/17      # 202
+# {"id":"…","status":"requested",…}   – 409 one is under way, 429 the day's 20 are used up, 503 no bridge
+
+curl -b cookies.txt $BASE/api/slicing/$SLICING        # every 2 s while it runs
+# status requested → waiting (position: 1 = next) → fetching → slicing → importing → done | failed | cancelled
+# done: result {print_time_seconds, filament_grams, layer_count, preview}, cost_eur (an estimate), job_id,
+#       current (the latest of the file), outdated (spool_changed | file_deleted | request_changed)
+curl -b cookies.txt $BASE/api/slicing/requests/17     # the slicings of the request, newest first
+curl -b cookies.txt -X POST $BASE/api/slicing/$SLICING/cancel     # 202, while under way
+curl -b cookies.txt -X POST $BASE/api/slicing/$SLICING/discard    # the job on hold is deleted at the bridge
+curl -b cookies.txt $BASE/api/slicing/$SLICING/preview -o preview.blp.gz   # application/gzip (BLP v1)
+```
+
+One slicing under way per person and 20 a day (admins: no limit); one that has not ended after 30 minutes fails as
+`timeout`. Deleting the request or its file, rejecting it or moving it to the paper printer discards its results;
+another filament marks them `outdated`. Pushes: `slicing_ended` (the person's own slicing ended) and, for admins,
+`request_sliced` (a requester's result is ready to print).
+
+The bridge uploads a result's preview with `PUT /api/bridge/slicings/{slicing_id}/preview` (gzipped, at most
+8 MiB) before it reports the end as the event `slicing_ended`.
+
 ---
 
 ## Admin: jobs, users, storage

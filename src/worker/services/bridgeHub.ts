@@ -29,8 +29,15 @@ import {
   CHANNEL_MESSAGE_MAX_BYTES,
   type HeldStatus,
 } from '../../shared/realtimeCamera';
+import { API_MESSAGES } from '../../shared/i18n/api';
+import {
+  SLICING_FEATURE,
+  SlicingBridgeMessageSchema,
+  type SlicingAppMessage,
+} from '../../shared/userSlicing';
 import type { Bindings } from '../env';
 import { createRealtimeClient, realtimeConfig } from './camera/realtime';
+import { applyState, failSlicing, openSlicingIds, startMessage } from './userSlicing';
 
 const BRIDGE_TAG = 'bridge';
 /** Close code for a bridge connection that a newer one replaced. */
@@ -87,7 +94,28 @@ const K = {
   publication: 'publication',
   leases: 'leases',
   demand: 'demand',
+  features: 'features',
+  slicingCatalog: 'slicingCatalog',
 } as const;
+
+/** The bridge's latest `slicing.catalog`, with the app's clock at its arrival. */
+export type HeldCatalog = {
+  available: boolean;
+  reason: string | null;
+  nozzle: { diameter_mm: number; flow: string } | null;
+  plate_type: string | null;
+  max_model_bytes: number;
+  mock: boolean;
+  profiles: {
+    id: string;
+    name: string;
+    layer_height_mm: number | null;
+    variant: string | null;
+    tree_supports: boolean | null;
+    supports: boolean;
+  }[];
+  received_at: number;
+};
 
 export class BridgeHub extends DurableObject<Bindings> {
   constructor(ctx: DurableObjectState, env: Bindings) {
@@ -113,8 +141,8 @@ export class BridgeHub extends DurableObject<Bindings> {
       }
     }
     this.ctx.acceptWebSocket(server, [BRIDGE_TAG]);
-    // Until the new bridge says how its publisher stands, nothing counts as published.
-    await this.ctx.storage.delete(K.camera);
+    // Until the new bridge says how its publisher stands, nothing counts as published, and it speaks no area.
+    await this.ctx.storage.delete([K.camera, K.features, K.slicingCatalog]);
     return new Response(null, { status: 101, webSocket: client });
   }
 
@@ -126,6 +154,8 @@ export class BridgeHub extends DurableObject<Bindings> {
     } catch {
       return;
     }
+    const type = (raw as { type?: unknown } | null)?.type;
+    if (typeof type === 'string' && type.startsWith('slicing.')) return this.slicingMessage(ws, raw);
     const parsed = BridgeChannelMessageSchema.safeParse(raw);
     // Unknown types (a newer bridge) and malformed known ones are ignored.
     if (!parsed.success) return;
@@ -133,9 +163,14 @@ export class BridgeHub extends DurableObject<Bindings> {
     const now = Date.now();
     switch (msg.type) {
       case 'hello': {
+        await this.ctx.storage.put(K.features, msg.features);
         // Tell the new connection the whole wish at once.
         const demand = await this.demand();
         this.send(ws, demandMessage(demand.sent));
+        // Slicing for users: the bridge says what became of the slicings the app holds open.
+        if (msg.features.includes(SLICING_FEATURE)) {
+          this.send(ws, { type: 'slicing.sync', open: await openSlicingIds(this.env.DB) });
+        }
         return;
       }
       case 'printer.status':
@@ -172,7 +207,60 @@ export class BridgeHub extends DurableObject<Bindings> {
     return this.ctx.getWebSockets(BRIDGE_TAG).some((ws) => ws !== except && ws.readyState === WebSocket.OPEN);
   }
 
-  private send(ws: WebSocket, msg: AppChannelMessage): void {
+  // ------------------------------------------------------------------------------------------------------------
+  // Slicing for users (docs/SLICING_CHANNEL.md): the catalog is kept here, the states go into D1.
+
+  private async slicingMessage(ws: WebSocket, raw: unknown): Promise<void> {
+    const parsed = SlicingBridgeMessageSchema.safeParse(raw);
+    if (!parsed.success) return;
+    const msg = parsed.data;
+    if (msg.type === 'slicing.catalog') {
+      const { type: _type, ...catalog } = msg;
+      await this.ctx.storage.put<HeldCatalog>(K.slicingCatalog, { ...catalog, received_at: Date.now() });
+      return;
+    }
+    const outcome = await applyState(this.env.DB, msg);
+    if (outcome?.action === 'resend') this.send(ws, startMessage(outcome.row));
+    if (outcome?.action === 'lost') {
+      await failSlicing(
+        this.env.DB,
+        outcome.row.id,
+        'bridge_lost',
+        { en: API_MESSAGES.en.errors.slicingLost, de: API_MESSAGES.de.errors.slicingLost },
+        new Date(),
+      );
+    }
+  }
+
+  /** Whether a bridge that slices for the app is connected, and its latest catalog. */
+  async slicingState(): Promise<{ connected: boolean; catalog: HeldCatalog | null }> {
+    const [features, catalog] = await Promise.all([
+      this.ctx.storage.get<string[]>(K.features),
+      this.ctx.storage.get<HeldCatalog>(K.slicingCatalog),
+    ]);
+    const connected = this.connected() && (features ?? []).includes(SLICING_FEATURE);
+    return { connected, catalog: connected ? (catalog ?? null) : null };
+  }
+
+  /** Sends a slicing message to the bridge; `false` when none that slices is connected. */
+  async sendSlicing(msg: SlicingAppMessage): Promise<boolean> {
+    const { connected } = await this.slicingState();
+    if (!connected) return false;
+    this.broadcastAny(msg);
+    return true;
+  }
+
+  private broadcastAny(msg: SlicingAppMessage): void {
+    for (const ws of this.ctx.getWebSockets(BRIDGE_TAG)) {
+      try {
+        ws.send(JSON.stringify(msg));
+      } catch {
+        // A closing socket: the next connection syncs after its hello.
+      }
+    }
+  }
+
+  private send(ws: WebSocket, msg: AppChannelMessage | SlicingAppMessage): void {
     try {
       ws.send(JSON.stringify(msg));
     } catch {

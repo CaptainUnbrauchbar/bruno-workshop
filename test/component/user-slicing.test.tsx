@@ -1,0 +1,206 @@
+// Slicing for users in the client: the request's cards (the owner's slicings, the admin's "sliced by the requester –
+// ready to print"), the sheets of the person's slicing page (waiting in the server's line, the check with the cost),
+// the filament picker and the defaults of the page. The API calls are replaced.
+import { fireEvent, screen } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { userSlicingApi } from '../../src/client/api/userSlicing';
+import { FilamentPicker } from '../../src/client/components/slicing/FilamentPicker';
+import { UserSlicingCheck, UserSlicingProgress } from '../../src/client/components/slicing/UserSlicingSheets';
+import {
+  AdminSlicedCard,
+  latestPerFile,
+  OwnerSlicingCard,
+} from '../../src/client/components/RequestSlicingCard';
+import { catalogProfiles, defaultChoice, slicingToShow } from '../../src/client/pages/UserSlicingPage';
+import type { Spool } from '../../src/shared/schemas';
+import type { SlicingCatalog, UserSlicing } from '../../src/shared/userSlicing';
+import { renderApp, settle, useLanguage } from './harness';
+
+const DONE: UserSlicing = {
+  id: '6f1c0b1e-8a43-4b1f-9a0e-2d3c4b5a6f70',
+  request_id: 2,
+  file_id: 11,
+  filename: 'clip.stl',
+  user_id: 3,
+  status: 'done',
+  status_since: '2026-12-21T14:05:00Z',
+  created_at: '2026-12-21T14:03:00Z',
+  ended_at: '2026-12-21T14:05:00Z',
+  position: null,
+  fetched_bytes: 1200,
+  total_bytes: 1200,
+  profile: { id: 'server:0.20mm Standard @BBL P2S', name: '0.20mm Standard @BBL P2S' },
+  filament: { spool_id: 7, material: 'PETG', color_hex: '#1A1A1A', preset: 'Generic PETG' },
+  rotate: { x: 0, y: 0, z: 0 },
+  orient: false,
+  nozzle: { diameter_mm: 0.4, flow: 'standard' },
+  plate_type: 'textured_pei',
+  result: {
+    print_time_seconds: 4500,
+    filament_grams: 23.4,
+    support_grams: 0,
+    filament_meters: 7.8,
+    layer_count: 120,
+    preview: true,
+  },
+  cost_eur: 0.51,
+  error: null,
+  warnings: [],
+  job_id: 41,
+  current: true,
+  outdated: null,
+};
+
+const SPOOLS: Spool[] = [
+  {
+    id: 7,
+    name: 'PETG Black',
+    material: 'PETG',
+    color_name: 'Black',
+    color_hex: '#1A1A1A',
+    manufacturer: 'eSUN',
+    remaining_g: 930,
+    price_per_kg: null,
+    image_url: null,
+  },
+];
+
+beforeEach(() => {
+  vi.restoreAllMocks();
+});
+
+describe('the pure parts', () => {
+  it('shows per file the newest slicing under way or the current result', () => {
+    const older = { ...DONE, id: 'a', current: false, status: 'done' as const };
+    const failed = { ...DONE, id: 'b', file_id: 12, status: 'failed' as const, current: false, result: null };
+    expect(latestPerFile([DONE, older, failed]).map((s) => s.id)).toEqual([DONE.id, 'b']);
+    expect(slicingToShow([older, DONE], 11)?.id).toBe(DONE.id);
+    expect(slicingToShow([DONE], 99)).toBeNull();
+  });
+
+  it('starts from the request’s spool, else a spool of its material, else the material', () => {
+    expect(defaultChoice(SPOOLS, { spool_id: 7, material: 'PLA', color_hex: null })).toEqual({
+      kind: 'spool',
+      spool_id: 7,
+    });
+    expect(defaultChoice(SPOOLS, { spool_id: null, material: 'petg', color_hex: null })).toEqual({
+      kind: 'spool',
+      spool_id: 7,
+    });
+    expect(defaultChoice([], { spool_id: null, material: 'PLA', color_hex: '#FFFFFF' })).toEqual({
+      kind: 'material',
+      material: 'PLA',
+      color_hex: '#FFFFFF',
+    });
+    expect(defaultChoice([], { spool_id: null, material: null, color_hex: null })).toBeNull();
+  });
+
+  it('takes the catalog’s presets as the server’s profiles', () => {
+    const catalog = {
+      profiles: [
+        {
+          id: 'server:x',
+          name: 'x',
+          layer_height_mm: 0.2,
+          variant: 'standard',
+          tree_supports: null,
+          supports: false,
+        },
+      ],
+    } as SlicingCatalog;
+    expect(catalogProfiles(catalog)?.[0]).toMatchObject({ id: 'server:x', source: 'server', inherits: null });
+  });
+});
+
+describe('the sheets', () => {
+  it('says how many are ahead while it waits, and cancels', () => {
+    const onCancel = vi.fn();
+    renderApp(
+      <UserSlicingProgress
+        slicing={{ ...DONE, status: 'waiting', position: 3, result: null }}
+        now={Date.parse('2026-12-21T14:05:42Z')}
+        onCancel={onCancel}
+        cancelling={false}
+      />,
+    );
+    expect(screen.getByRole('status').textContent).toContain('2 slicings ahead of yours');
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(onCancel).toHaveBeenCalled();
+  });
+
+  it('shows time, grams and the cost, says an admin prints it, and offers again and discard', () => {
+    useLanguage('de');
+    const onAgain = vi.fn();
+    const onDiscard = vi.fn();
+    renderApp(
+      <UserSlicingCheck
+        slicing={{ ...DONE, outdated: 'spool_changed' }}
+        filamentLabel="PETG Black"
+        profileTitle="0,20 mm Standard"
+        profileSupports={null}
+        mock={false}
+        waiting
+        onAgain={onAgain}
+        onDiscard={onDiscard}
+        discarding={false}
+      />,
+    );
+    expect(screen.getByText('1 h 15 min')).toBeTruthy();
+    expect(screen.getByText(/0,51/)).toBeTruthy();
+    expect(screen.getByText(/Ein Admin druckt es/)).toBeTruthy();
+    expect(screen.getByText(/Filament des Auftrags hat sich seitdem geändert/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Neu slicen' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Verwerfen' }));
+    expect(onAgain).toHaveBeenCalled();
+    expect(onDiscard).toHaveBeenCalled();
+  });
+
+  it('picks a spool or a material', () => {
+    const onChange = vi.fn();
+    renderApp(<FilamentPicker spools={SPOOLS} value={null} onChange={onChange} />);
+    fireEvent.click(screen.getByRole('radio', { name: /PETG Black/ }));
+    fireEvent.click(screen.getByRole('radio', { name: 'PLA' }));
+    expect(onChange.mock.calls).toEqual([
+      [{ kind: 'spool', spool_id: 7 }],
+      [{ kind: 'material', material: 'PLA', color_hex: null }],
+    ]);
+  });
+});
+
+describe('the request’s cards', () => {
+  it('the owner sees the hint while nothing is sliced, then the result with its figures', async () => {
+    const list = vi.spyOn(userSlicingApi, 'list').mockResolvedValue({ slicings: [] });
+    const { unmount } = renderApp(
+      <OwnerSlicingCard requestId={2} sliceable={[{ id: 11, filename: 'clip.stl' }]} />,
+    );
+    await settle();
+    expect(screen.getByText(/You can slice your model yourself/)).toBeTruthy();
+    unmount();
+    list.mockResolvedValue({ slicings: [DONE] });
+    renderApp(<OwnerSlicingCard requestId={2} sliceable={[]} />);
+    await settle();
+    const link = screen.getByRole('link', { name: /clip\.stl/ });
+    expect(link.getAttribute('href')).toBe('/job/2/slice/11');
+    expect(link.textContent).toContain('1 h 15 min · 23.4 g');
+  });
+
+  it('the admin sees the requester’s result ready to print, with the way to the queue, and discards it', async () => {
+    vi.spyOn(userSlicingApi, 'list').mockResolvedValue({ slicings: [DONE] });
+    const discard = vi.spyOn(userSlicingApi, 'discard').mockResolvedValue({ ...DONE, status: 'discarded' });
+    renderApp(<AdminSlicedCard requestId={2} ownerId={3} />);
+    await settle();
+    expect(screen.getByText('Sliced by the requester')).toBeTruthy();
+    expect(screen.getByText('ready to print')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Print' }).getAttribute('href')).toBe('/admin/printer?tab=queue');
+    fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
+    await settle();
+    expect(discard).toHaveBeenCalledWith(DONE.id);
+  });
+
+  it('the admin sees nothing of a result someone else sliced', async () => {
+    vi.spyOn(userSlicingApi, 'list').mockResolvedValue({ slicings: [{ ...DONE, user_id: 1 }] });
+    const { container } = renderApp(<AdminSlicedCard requestId={2} ownerId={3} />);
+    await settle();
+    expect(container.textContent).toBe('');
+  });
+});

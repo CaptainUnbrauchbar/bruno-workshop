@@ -5,6 +5,7 @@ import { Archive, ExternalLink, FileQuestion, Link2, User, X } from 'lucide-reac
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { CLOSED_STATUSES, canDeleteJob, canEditJob, filePurgeDate } from '../../shared/jobs';
+import { canSliceOwn } from '../../shared/permissions';
 import type { Job } from '../../shared/schemas';
 import { ApiError } from '../api/client';
 import { useBridgeHealth, useBridgeSettings } from '../api/bridgeQueries';
@@ -16,7 +17,8 @@ import { AdminJobPanel } from '../components/AdminJobPanel';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { EmptyState } from '../components/EmptyState';
 import { Swatch } from '../components/FilamentSelector';
-import { FileList } from '../components/FileList';
+import { FileList, isPrintableStl } from '../components/FileList';
+import { AdminSlicedCard, OwnerSlicingCard } from '../components/RequestSlicingCard';
 import { MachineRecords } from '../components/MachineRecords';
 import { ApiLabel, DueLabel, PrinterLabel, StatusLight, TicketStub } from '../components/JobBadges';
 import { BackButton } from '../components/PageHeader';
@@ -187,6 +189,9 @@ export function JobDetailPage() {
   const archived = CLOSED_STATUSES.includes(job.status);
   const purgeDate = filePurgeDate(job);
   const sliceable = isAdmin && job.printer === '3d' && bridgeHealth.data?.slicing === true;
+  // Slicing for users: the owner with slicing.own slices their own waiting 3D request in the app.
+  const slicesOwn = isOwner && !isAdmin && canSliceOwn(user) && job.printer === '3d';
+  const ownSliceable = slicesOwn && job.status === 'queued' ? job.files.filter(isPrintableStl) : [];
 
   return (
     <article className="pb-8">
@@ -226,6 +231,9 @@ export function JobDetailPage() {
         {/* The live camera for the owner with camera.own while the request prints and shortly after: above the card,
             which then shows the colour of the filament too. */}
         <RequestCamera job={job} user={user} progress={progress} />
+
+        {slicesOwn && <OwnerSlicingCard requestId={job.id} sliceable={ownSliceable} />}
+        {isAdmin && job.printer === '3d' && <AdminSlicedCard requestId={job.id} ownerId={job.user_id} />}
 
         {isAdmin && (
           <AdminJobPanel
@@ -279,7 +287,14 @@ export function JobDetailPage() {
             <FileList
               files={job.files}
               color={job.color_hex}
-              printNow={sliceable ? (file) => `/admin/job/${job.id}/slice/${file.id}` : null}
+              printNow={
+                sliceable
+                  ? (file) => `/admin/job/${job.id}/slice/${file.id}`
+                  : ownSliceable.length > 0
+                    ? (file) => `/job/${job.id}/slice/${file.id}`
+                    : null
+              }
+              actionLabel={sliceable ? undefined : t.userSlicing.slice}
             />
           ) : (
             <p className="muted card p-4 text-sm">{t.detail.noFiles}</p>

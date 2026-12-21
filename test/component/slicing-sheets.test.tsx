@@ -128,20 +128,14 @@ describe('SlicingProgress', () => {
   it('shows the state and the time since it began, and cannot cancel while importing', () => {
     const onCancel = vi.fn();
     const now = Date.parse('2026-12-20T17:37:43Z');
-    renderApp(
-      <SlicingProgress
-        slicing={{
-          ...DONE,
-          status: 'importing',
-          status_since: '2026-12-20T17:37:01Z',
-          job_id: null,
-          result: null,
-        }}
-        now={now}
-        onCancel={onCancel}
-        cancelling={false}
-      />,
-    );
+    const importing: Slicing = {
+      ...DONE,
+      status: 'importing',
+      status_since: '2026-12-20T17:37:01Z',
+      job_id: null,
+      result: null,
+    };
+    renderApp(<SlicingProgress slicing={importing} now={now} onCancel={onCancel} cancelling={false} />);
     expect(screen.getAllByText('0:42').length).toBeGreaterThan(0);
     expect((screen.getByRole('button', { name: 'Cancel' }) as HTMLButtonElement).disabled).toBe(true);
   });

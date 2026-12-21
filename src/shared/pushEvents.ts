@@ -22,6 +22,8 @@ export const PUSH_EVENTS = [
   'print_failed',
   'print_paused',
   'hms_error',
+  'slicing_ended',
+  'request_sliced',
 ] as const;
 export type PushEvent = (typeof PUSH_EVENTS)[number];
 
@@ -49,6 +51,11 @@ export const PUSH_EVENT_INFO: Record<PushEvent, PushEventInfo> = {
   print_failed: { audience: 'admin', enabled: true },
   print_paused: { audience: 'admin', enabled: true },
   hms_error: { audience: 'admin', enabled: true },
+  // Slicing (to-do `slicing-for-users`, `slicing-done-push`): the end of a slicing one started – through the app for
+  // a person, in the slicing view for the admins – and, for admins, a requester's result ready to print. Both on: a
+  // slicing runs while the person has left the page, and the admin's print is what the person waits for.
+  slicing_ended: { audience: 'owner', enabled: true },
+  request_sliced: { audience: 'admin', enabled: true },
 };
 
 export function isPushEvent(value: string): value is PushEvent {

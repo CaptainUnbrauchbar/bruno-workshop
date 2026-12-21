@@ -10,7 +10,7 @@
 // Powering the printer on, the camera's plate check and waiting for the printer to boot belong to AP-62.
 
 import { LoaderCircle, ServerOff, Settings } from 'lucide-react';
-import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import type { StartSlicingBody } from '../../shared/bridgeSlicing';
 import type { PlateType } from '../../shared/printer';
@@ -75,67 +75,18 @@ import {
 import { faceCandidates, faceExtent, flatFaces, type FaceIndex } from '../lib/slicingFaces';
 import { slotLabel, traySignature, withInventoryWeights } from '../lib/slots';
 import { toast } from '../lib/toast';
+import {
+  Busy,
+  Centered,
+  DESKTOP,
+  faceSizeText,
+  useHeight,
+  useMedia,
+  useNow,
+} from '../components/slicing/view';
 
 const SlicingStage = lazy(() => import('../components/slicing/SlicingStage'));
 const LayerPreview = lazy(() => import('../components/slicing/LayerPreview'));
-
-const DESKTOP = '(min-width: 1024px)';
-
-function useMedia(query: string): boolean {
-  const [matches, setMatches] = useState(() => window.matchMedia(query).matches);
-  useEffect(() => {
-    const media = window.matchMedia(query);
-    const update = () => setMatches(media.matches);
-    media.addEventListener('change', update);
-    update();
-    return () => media.removeEventListener('change', update);
-  }, [query]);
-  return matches;
-}
-
-/** The height of an element, kept up to date. */
-function useHeight<T extends HTMLElement>(): [(node: T | null) => void, number] {
-  const [height, setHeight] = useState(0);
-  const observer = useRef<ResizeObserver | null>(null);
-  const ref = useCallback((node: T | null) => {
-    observer.current?.disconnect();
-    observer.current = null;
-    if (!node) {
-      setHeight(0);
-      return;
-    }
-    const update = () => setHeight(node.offsetHeight);
-    observer.current = new ResizeObserver(update);
-    observer.current.observe(node);
-    update();
-  }, []);
-  return [ref, height];
-}
-
-/** The clock for "time since the state began": a tick a second while something runs. */
-function useNow(running: boolean): number {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    if (!running) return;
-    setNow(Date.now());
-    const timer = window.setInterval(() => setNow(Date.now()), 1000);
-    return () => window.clearInterval(timer);
-  }, [running]);
-  return now;
-}
-
-function Centered({ children }: { children: ReactNode }) {
-  return <div className="fixed inset-0 z-40 overflow-y-auto bg-ground px-4 pt-16">{children}</div>;
-}
-
-function Busy({ text }: { text: string }) {
-  return (
-    <div className="muted flex items-center justify-center gap-2 py-6 text-sm" role="status">
-      <LoaderCircle className="size-5 animate-spin" aria-hidden />
-      {text}
-    </div>
-  );
-}
 
 export function SlicingPage() {
   const t = useT();
@@ -279,7 +230,7 @@ export function SlicingPage() {
     setTurn(quatOfRotation(slicing.rotate));
     setOrient(slicing.orient);
     setProfileId(slicing.profile.id);
-    setSpoolKey(targetKey(slicing.target));
+    if (slicing.target) setSpoolKey(targetKey(slicing.target));
   }, [slicing]);
 
   const phase: 'setup' | 'progress' | 'failed' | 'check' =
@@ -443,12 +394,16 @@ export function SlicingPage() {
     slots.data?.fresh === false && slots.data.stale_since
       ? `${s.spool.asOf(formatClock(slots.data.stale_since))} · ${s.spool.current}`
       : null;
-  const resultSpool = slicing ? (options.find((o) => o.key === targetKey(slicing.target)) ?? null) : null;
-  const resultSpoolLabel = slicing
-    ? slicing.target.kind === 'external'
-      ? s.spool.external
-      : slotLabel({ ams_id: slicing.target.unit, tray_id: slicing.target.slot }, t)
-    : null;
+  const resultTarget = slicing?.target ?? null;
+  const resultSpool = resultTarget ? (options.find((o) => o.key === targetKey(resultTarget)) ?? null) : null;
+  // A slicing through the app has no slot: the pre-flight of the release picks one by material and colour.
+  const resultSpoolLabel = !slicing
+    ? null
+    : !resultTarget
+      ? (slicing.filament?.material ?? s.spool.external)
+      : resultTarget.kind === 'external'
+        ? s.spool.external
+        : slotLabel({ ams_id: resultTarget.unit, tray_id: resultTarget.slot }, t);
   const resultProfile = slicing ? profileList?.find((p) => p.id === slicing.profile.id) : undefined;
   const resultProfileTexts = resultProfile
     ? profileTexts(resultProfile, t)
@@ -777,9 +732,4 @@ export function SlicingPage() {
       </BottomSheet>
     </div>
   );
-}
-
-/** "30 × 75 mm". */
-function faceSizeText(w: number, h: number): string {
-  return `${formatNumber(Math.round(w * 10) / 10)} × ${formatNumber(Math.round(h * 10) / 10)} mm`;
 }

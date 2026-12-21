@@ -58,8 +58,13 @@ const hms = (message: { en: string; de: string } | null): BridgeNotice =>
   }) as BridgeNotice;
 
 describe('the switches', () => {
-  it('a friend has the three of their own requests, an admin all of them', () => {
-    expect(pushEventsFor('user')).toEqual(['request_printing', 'request_done', 'request_other']);
+  it('a friend has the four of their own, an admin all of them', () => {
+    expect(pushEventsFor('user')).toEqual([
+      'request_printing',
+      'request_done',
+      'request_other',
+      'slicing_ended',
+    ]);
     expect(pushEventsFor('admin')).toEqual([...PUSH_EVENTS]);
   });
 
