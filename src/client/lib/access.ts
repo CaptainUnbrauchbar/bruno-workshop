@@ -4,7 +4,11 @@
 // DOM-free.
 
 import { canReadInventory, type PermissionHolder } from '../../shared/permissions';
+import { canSeeCameraAlways } from './cameraPending';
 import { INVENTORY_SEGMENTS, TRANSFER_PATH } from './inventory/routes';
+
+/** The Camera tab's page, for people allowed to watch the camera at any time (`camera.always`). */
+export const CAMERA_PATH = '/camera';
 
 const firstSegment = (pathname: string): string => pathname.split('/')[1] ?? '';
 
@@ -27,7 +31,13 @@ export function isInventoryReadPath(pathname: string): boolean {
   return path === '/inventory' || /^\/item\/\d+$/.test(path);
 }
 
+export function isCameraPath(pathname: string): boolean {
+  return isAt(pathname, CAMERA_PATH);
+}
+
 export function canOpen(user: PermissionHolder, pathname: string): boolean {
-  if (user.role === 'admin' || !isAdminPath(pathname)) return true;
+  if (user.role === 'admin') return true;
+  if (isCameraPath(pathname)) return canSeeCameraAlways(user);
+  if (!isAdminPath(pathname)) return true;
   return canReadInventory(user) && isInventoryReadPath(pathname);
 }

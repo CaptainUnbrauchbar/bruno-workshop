@@ -1,8 +1,8 @@
 // Frame of the app: the dark tab bar at the bottom (phone), the dark rail on the left (desktop), toasts, scroll restoration,
 // update and offline notices. The navigation depends on the role and the permissions; without a sign-in it goes to
-// the login. Pages for admins (lib/access.ts) show a notice to everybody else instead of the page. The admins'
-// printer entry carries the status of the bridge and the printer (lib/printer.ts, `navPrinter`): a light and the
-// progress in the rail, a dot on the phone's tab while something runs or something is wrong.
+// the login. Pages for admins and the Camera tab (lib/access.ts) show a notice to everybody else instead of the
+// page. The admins' printer entry carries the status of the bridge and the printer (lib/printer.ts, `navPrinter`):
+// a light and the progress in the rail, a dot on the phone's tab while something runs or something is wrong.
 
 import { LoaderCircle, ShieldCheck } from 'lucide-react';
 import { useEffect } from 'react';
@@ -11,7 +11,8 @@ import { canReadInventory } from '../../shared/permissions';
 import type { SessionUser } from '../../shared/schemas';
 import { usePrinterNav } from '../api/bridgeQueries';
 import { useAllJobs, useAuthStatus, useMyJobs } from '../api/queries';
-import { canOpen } from '../lib/access';
+import { CAMERA_PATH, canOpen, isCameraPath } from '../lib/access';
+import { hasCameraTab } from '../lib/liveCamera';
 import { cn } from '../lib/cn';
 import { navPrinter, type NavPrinter } from '../lib/printer';
 import { inventoryListUrl, isInventoryPath } from '../lib/inventory/routes';
@@ -65,11 +66,22 @@ function useNavItems(user: SessionUser): NavItem[] {
     match: isInventoryPath,
   };
   if (!isAdmin) {
+    const camera = hasCameraTab(user);
+    // With the inventory and the camera five tabs share the phone's bar: the short label then, as for admins.
+    const crowded = camera && canReadInventory(user);
     return [
-      { to: '/', label: t.nav.myJobs, match: isMine, badge: readyForPickup },
+      {
+        to: '/',
+        label: crowded ? t.nav.mine : t.nav.myJobs,
+        longLabel: t.nav.myJobs,
+        match: isMine,
+        badge: readyForPickup,
+      },
       { to: '/job/new', label: t.nav.new, match: (p) => p.startsWith('/job/new') },
       // People allowed to read the inventory (permission inventory.part / inventory.filament).
       ...(canReadInventory(user) ? [inventory] : []),
+      // People allowed to watch the camera at any time (camera.always): five entries at most, as for admins.
+      ...(camera ? [{ to: CAMERA_PATH, label: t.nav.camera, match: isCameraPath } satisfies NavItem] : []),
       more,
     ];
   }
@@ -266,7 +278,7 @@ function SignedInShell({ user }: { user: SessionUser }) {
       <div className="min-w-0 flex-1">
         <OfflineBanner />
         <main className="pb-[calc(var(--spacing-nav)+env(safe-area-inset-bottom))] lg:pb-0 print:pb-0">
-          {canOpen(user, pathname) ? <Outlet /> : <AdminOnlyNotice />}
+          {canOpen(user, pathname) ? <Outlet /> : <AdminOnlyNotice camera={isCameraPath(pathname)} />}
         </main>
       </div>
       <BottomNav items={items.filter((item) => !item.desktopOnly)} pathname={pathname} />

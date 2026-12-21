@@ -43,8 +43,9 @@ they need it. Read the section of the area you change; keep it current in the sa
   else instead of the page. Admin pages are `/admin…`, every path of the inventory section (`INVENTORY_PATHS` in
   `client/lib/inventory/routes.ts`) and `/more/data-transfer`. A page added to `INVENTORY_PATHS` is protected
   without further ado. The one exception: people with an inventory permission open the list and the item detail
-  (`isInventoryReadPath`: `/inventory`, `/item/:id`), read-only. The API checks anyway; this is about a clear
-  message and about friends not loading the admin screens.
+  (`isInventoryReadPath`: `/inventory`, `/item/:id`), read-only. The Camera tab's page `/camera` (`CAMERA_PATH`)
+  opens for admins and for `camera.always`; everybody else gets the notice with its camera text. The API checks
+  anyway; this is about a clear message and about friends not loading the admin screens.
 - **Permissions** (`src/shared/permissions.ts`, table `user_permissions`): beyond the role an admin grants single
   people `inventory.part` / `inventory.filament` / `inventory.tool` (read the items of that kind) and `api_tokens` (create API
   tokens), in the user sheet when creating or editing. Admins have every permission without a row. The session
@@ -588,6 +589,27 @@ they need it. Read the section of the area you change; keep it current in the sa
   not known yet) there is none, so the check box never moves under the finger. The app sends no Content-Security-Policy (neither the Worker nor a meta
   tag); one for the whole app is still to come and would need, for the camera, the bridge's origin in
   `connect-src` (its `https:` and `wss:` address) and `media-src blob:` for MSE; WebRTC needs no directive.
+  **The frame is shared:** `components/printer/CameraFrame.tsx` holds the chip, the spinner, the line with its
+  button, full screen and the zoom in full screen; `PrinterCamera.tsx` puts go2rtc's player into its picture layer,
+  the friends' camera (below) a `<video>` of the Realtime player.
+- **Camera for friends** (camera-for-friends; permissions `camera.own` and `camera.always`): people who are not
+  admins watch through the app, not the VPN – the Realtime player (`client/lib/realtimeCamera.ts`) in the shared
+  frame (`components/camera/RealtimeCamera.tsx`, quality by layout as above; it runs only while the page is visible;
+  `connecting`/`waiting` show the spinner, `error` a line with “Try now”, `denied` hides it). The rules are DOM-free
+  in `client/lib/liveCamera.ts` (tested in `live-camera.test.ts`, the components in `friends-camera.test.tsx`):
+  - On the page of an own request (`components/camera/RequestCamera.tsx`, above the progress card) for its owner
+    with `camera.own` (or `camera.always`; not admins, who have the printer view) while it prepares, prints or
+    pauses, while it is `printing` at all, and until 10 min after its last print ended (`requestCameraWindow`:
+    the latest `machine.jobs[].ended_at` or `finished_at`; the page renders again when that window closes). It is
+    the client's guess; the Worker decides and `denied` hides the camera. The progress card then shows the colour
+    of the filament that prints (`GET /api/camera/status`, `filament_hex` when `own_request_id` is the request,
+    every 30 s).
+  - The Camera tab (`/camera`, `pages/CameraPage.tsx`, a lazy chunk) for `camera.always`, not for admins (an admin
+    who opens the address goes to the printer view): the live picture of the printer and below it the printer's
+    status from `GET /api/camera/status` every 10 s – idle or offline in one line, or the progress card's figures
+    with the filament's colour. Whose print runs it never says; when it is the viewer's own request it says so and
+    links to it. With the inventory and the camera five tabs share the phone's bar, and “My jobs” takes its short
+    label as the admins' does.
   **Contract:** `PrinterSnapshotSchema` in `src/shared/bridge.ts` mirrors `PrinterSnapshot` of
   the bridge (`bruno-bridge`, `src/shared/printer.ts`) by hand; its fixed values (states, sources, plate
   states, colour pattern, `PRINTER_SNAPSHOT_VERSION`, the plate warning codes) are in the zod-free

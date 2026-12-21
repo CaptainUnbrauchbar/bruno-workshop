@@ -46,6 +46,7 @@ const nav = {
   more: 'Mehr',
   inventory: 'Inventar',
   printer: 'Drucker',
+  camera: 'Kamera',
   newItem: 'Neues Teil',
 } satisfies UiMessages['nav'];
 
@@ -55,6 +56,8 @@ const app = {
   toMyJobs: 'Zu meinen Aufträgen',
   adminOnlyTitle: 'Nur für Admins',
   adminOnlyText: 'Dieser Bereich ist für die Verwaltung der Warteschlange und des Inventars.',
+  cameraOnlyTitle: 'Kein Kamerazugriff',
+  cameraOnlyText: 'Ein Admin kann dir die Kamera freigeben.',
   errorTitle: 'Da ist etwas schiefgegangen',
   reload: 'App neu laden',
   updateAvailable: 'Neue Version verfügbar',
@@ -596,6 +599,30 @@ const printerCamera = {
   exitFullscreen: 'Vollbild beenden',
   label: 'Livebild des Druckers',
 } satisfies UiMessages['printerCamera'];
+
+const liveCamera = {
+  state: {
+    connecting: 'verbindet',
+    waiting: 'wartet',
+    live: 'live',
+    denied: 'abgelehnt',
+    error: 'unterbrochen',
+  },
+  errorTitle: 'Gerade kein Bild',
+  errorHint: 'Versuch es gleich noch einmal.',
+  page: {
+    title: 'Kamera',
+    printer: 'Drucker',
+    state: { idle: 'frei', offline: 'offline' },
+    idle: 'Kein Druck läuft.',
+    offline: 'Der Drucker ist nicht erreichbar.',
+    other: 'Ein Druck läuft.',
+    own: 'Dein Auftrag wird gedruckt.',
+    openOwn: 'Auftrag öffnen',
+    deniedTitle: 'Die Kamera ist nicht verfügbar',
+    deniedText: 'Ein Admin kann sie dir wieder freigeben.',
+  },
+} satisfies UiMessages['liveCamera'];
 
 const bridgeQueue = {
   title: 'Druckwarteschlange',
@@ -1485,6 +1512,7 @@ const requestProgress = {
   remaining: 'Rest',
   finishAt: 'Fertig um',
   layer: 'Schicht',
+  filament: 'Filament',
   approx: (time: string) => `ca. ${time}`,
   layers: (current: string, total: string | null) => (total === null ? current : `${current} / ${total}`),
   plate: (n: string) => `Platte ${n}`,
@@ -2490,6 +2518,7 @@ export const de = {
   bridge,
   printer,
   printerCamera,
+  liveCamera,
   bridgeQueue,
   bridgeUpload,
   slots,

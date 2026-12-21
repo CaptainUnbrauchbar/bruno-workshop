@@ -49,6 +49,8 @@ const nav = {
   more: 'More',
   inventory: 'Inventory',
   printer: 'Printer',
+  /** The tab of people allowed to watch the camera at any time. */
+  camera: 'Camera',
   newItem: 'New item',
 };
 
@@ -58,6 +60,8 @@ const app = {
   toMyJobs: 'To my jobs',
   adminOnlyTitle: 'Admins only',
   adminOnlyText: 'This area is for managing the queue and the inventory.',
+  cameraOnlyTitle: 'No camera access',
+  cameraOnlyText: 'An admin can allow you to watch the camera.',
   errorTitle: 'Something went wrong',
   reload: 'Reload app',
   updateAvailable: 'New version available',
@@ -616,6 +620,32 @@ const printerCamera = {
   fullscreen: 'Full screen',
   exitFullscreen: 'Exit full screen',
   label: 'Live picture of the printer',
+};
+
+/** The camera for people who are not admins (components/camera/RealtimeCamera.tsx, pages/CameraPage.tsx). */
+const liveCamera = {
+  /** The state on the frame's chip. */
+  state: {
+    connecting: 'connecting',
+    waiting: 'waiting',
+    live: 'live',
+    denied: 'refused',
+    error: 'interrupted',
+  },
+  errorTitle: 'No picture right now',
+  errorHint: 'Try again in a moment.',
+  page: {
+    title: 'Camera',
+    printer: 'Printer',
+    state: { idle: 'idle', offline: 'offline' },
+    idle: 'No print running.',
+    offline: 'The printer cannot be reached.',
+    other: 'A print is running.',
+    own: 'Your request is printing.',
+    openOwn: 'Open request',
+    deniedTitle: 'The camera is not available',
+    deniedText: 'An admin can allow you to watch it again.',
+  },
 };
 
 const bridgeQueue = {
@@ -1531,6 +1561,7 @@ const requestProgress = {
   remaining: 'Remaining',
   finishAt: 'Done at',
   layer: 'Layer',
+  filament: 'Filament',
   approx: (time: string) => `approx. ${time}`,
   layers: (current: string, total: string | null) => (total === null ? current : `${current} / ${total}`),
   plate: (n: string) => `Plate ${n}`,
@@ -2543,6 +2574,7 @@ export const en = {
   bridge,
   printer,
   printerCamera,
+  liveCamera,
   bridgeQueue,
   bridgeUpload,
   slots,
