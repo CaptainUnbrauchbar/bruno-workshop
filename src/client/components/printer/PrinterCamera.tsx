@@ -5,7 +5,9 @@
 // player, loaded only when the bridge has a camera, is ./cameraPlayer.ts.
 //
 // The frame (docs/DESIGN.md, “Camera frame”): 16:9 on a dark ground in both modes, the state at the top left on an
-// opaque dark chip – `[live]` in light red – and full screen at the bottom right. In the printer view it is on top:
+// opaque dark chip – `[live]` in light red – and full screen at the bottom right (the browser's, or on the iPhone the
+// frame's own: ./useCameraFullscreen.ts); only in full screen the picture zooms (./useCameraZoom.ts). In the printer
+// view it is on top:
 // a card centred at most 960 px wide on the desktop, the full width on the phone; without a camera a compact box in
 // its place (the printer-off state uses the same place). In
 // the plate confirmation it is the frame alone: the sheet shows it only when the bridge has said before the sheet
@@ -13,7 +15,7 @@
 
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { LoaderCircle, Maximize, Minimize } from 'lucide-react';
-import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore, type RefObject } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
 import { bridgeApi } from '../../api/bridge';
 import { bridgeKeys, useDocumentVisible } from '../../api/bridgeQueries';
 import { useT } from '../../i18n';
@@ -29,6 +31,8 @@ import {
   type CameraState,
   type PrinterCamera as CameraControl,
 } from '../../lib/printerCamera';
+import { useCameraFullscreen } from './useCameraFullscreen';
+import { useCameraZoom } from './useCameraZoom';
 
 const INITIAL: CameraState = { phase: 'checking', retryAt: null };
 
@@ -107,22 +111,6 @@ type MessagePhase = Exclude<CameraPhase, 'checking' | 'connecting' | 'live'>;
 const isMessagePhase = (phase: CameraPhase): phase is MessagePhase =>
   phase !== 'checking' && phase !== 'connecting' && phase !== 'live';
 
-function useFullscreen(frame: RefObject<HTMLDivElement | null>) {
-  const [full, setFull] = useState(false);
-  useEffect(() => {
-    const update = () =>
-      setFull(document.fullscreenElement !== null && document.fullscreenElement === frame.current);
-    document.addEventListener('fullscreenchange', update);
-    return () => document.removeEventListener('fullscreenchange', update);
-  }, [frame]);
-  const toggle = () => {
-    if (full) void document.exitFullscreen().catch(() => undefined);
-    else void frame.current?.requestFullscreen().catch(() => undefined);
-  };
-  // iOS on the iPhone has no full screen for elements.
-  return { full, toggle, available: typeof document !== 'undefined' && document.fullscreenEnabled === true };
-}
-
 interface PrinterCameraProps {
   settings: BridgeSettings;
   revision: number;
@@ -144,7 +132,10 @@ export function PrinterCamera({ settings, revision, variant = 'view' }: PrinterC
   const frameRef = useRef<HTMLDivElement>(null);
   const controlRef = useRef<CameraControl | null>(null);
   const queryClient = useQueryClient();
-  const fullscreen = useFullscreen(frameRef);
+  const fullscreen = useCameraFullscreen(frameRef);
+  // Pinch, pan and double tap only in full screen (the owner's decision of 2026-12-21).
+  const zoomed = useCameraZoom(frameRef, hostRef, fullscreen.full);
+  const ownFull = fullscreen.full && fullscreen.mode === 'own';
   // The view starts from what is known about the camera: a bridge known (or last seen) without one gets the compact
   // box at once, instead of a 16:9 frame that collapses once the bridge answers. The sheet mounts only with a camera.
   const expected = usePrinterCameraExpected(variant === 'view' ? settings : null, revision);
@@ -208,11 +199,15 @@ export function PrinterCamera({ settings, revision, variant = 'view' }: PrinterC
       role="group"
       aria-label={c.label}
       className={cn(
-        'camera-frame relative aspect-video w-full overflow-hidden [&:fullscreen]:rounded-none',
-        variant === 'view' ? 'rounded-none lg:rounded-card' : 'rounded-card',
+        'camera-frame w-full overflow-hidden [&:fullscreen]:rounded-none',
+        // The frame's own full screen (the iPhone): fixed over the page and the tab bar, on its dark ground.
+        ownFull ? 'fixed inset-0 z-60 rounded-none' : 'relative aspect-video',
+        !ownFull && (variant === 'view' ? 'rounded-none lg:rounded-card' : 'rounded-card'),
+        fullscreen.full && 'camera-full touch-none select-none',
+        zoomed && 'cursor-grab',
       )}
     >
-      <div ref={hostRef} className="absolute inset-0" />
+      <div ref={hostRef} className="camera-zoom absolute inset-0" />
       <span className="camera-chip">
         <span className={cn('led', live && 'led-live camera-live')}>{c.state[phase]}</span>
       </span>
@@ -242,7 +237,8 @@ export function PrinterCamera({ settings, revision, variant = 'view' }: PrinterC
           )}
         </div>
       )}
-      {live && fullscreen.available && (
+      {/* Also without a picture while in full screen: the frame's own full screen has no other way out on a phone. */}
+      {(live || fullscreen.full) && (
         <button
           type="button"
           className="camera-button absolute right-2 bottom-2"

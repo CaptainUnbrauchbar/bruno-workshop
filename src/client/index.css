@@ -664,6 +664,27 @@
   .camera-button:focus-visible {
     @apply outline-2 outline-offset-2 outline-focus;
   }
+  /* The picture's layer, zoomed in full screen (useCameraZoom.ts) from its top left corner. */
+  .camera-zoom {
+    transform-origin: 0 0;
+  }
+}
+
+/* In full screen the chip and the button keep clear of the notch and the home indicator. Outside any layer, so that
+   it wins over the position utilities on them. A double tap or a key glides to its zoom unless reduced motion is
+   asked for; pinching, panning and the wheel follow at once. */
+.camera-full .camera-chip {
+  top: max(0.5rem, env(safe-area-inset-top));
+  left: max(0.5rem, env(safe-area-inset-left));
+}
+.camera-full .camera-button {
+  right: max(0.5rem, env(safe-area-inset-right));
+  bottom: max(0.5rem, env(safe-area-inset-bottom));
+}
+@media (prefers-reduced-motion: no-preference) {
+  .camera-zoom[data-ease] {
+    transition: transform 200ms ease-out;
+  }
 }
 
 @keyframes plate-build {

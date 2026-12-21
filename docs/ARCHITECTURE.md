@@ -558,8 +558,24 @@ they need it. Read the section of the area you change; keep it current in the sa
   snapshot comes through). The frame (docs/DESIGN.md of the main repository, “Camera frame”): 16:9 on `#141416` in
   both modes, the state at the top left on an opaque dark chip – `[live]` in light red `#FF7B72` with the cursor,
   the brackets and other states in the chip's light tones (index.css, `.camera-*`) – and full screen at the bottom
-  right where the browser offers it. The plate confirmation sheet shows the same camera above its check (decided
-  2026-12-15), decided when the sheet opens from `GET /api/camera` asked beforehand (`usePrinterCameraAvailable`,
+  right (`components/printer/useCameraFullscreen.ts`): the Fullscreen API on the frame where the browser has it
+  (Android, desktop); without it (the iPhone, `document.fullscreenEnabled` false) the frame's own full screen – fixed
+  over the page and the tab bar on the frame's dark ground, the page behind not scrolling, chip and button clear of
+  the safe-area insets, closed by its button, Escape or back (one history entry of its own, beside the router's
+  state, taken back when the frame goes away). Not `webkitEnterFullscreen` on the video: iOS's own player brings its
+  controls for a live stream and no zoom of ours, and is unsure with Managed Media Source. **Zoom only in full screen**
+  (`camera-pinch-zoom`, the owner's decision of 2026-12-21; `components/printer/useCameraZoom.ts`, the maths
+  DOM-free in `client/lib/cameraZoom.ts`, tested in `camera-zoom.test.ts`): two fingers pinch (1× to 5×, about the
+  point between them), one finger or the mouse drags when zoomed, a double tap or double click toggles 1× and 2.5× at
+  that point, the wheel zooms at the pointer, `+`/`−`/`0` from the keyboard; the picture is clamped on its own
+  letterboxed rectangle (no empty gap at an edge it can fill, centred along an axis where it is still smaller than
+  the screen). Own pointer events rather than a library (`@panzoom/panzoom` clamps on the element, not on the
+  `object-fit: contain` picture, and has no double tap). The transform goes to the player's host, which the frame
+  owns, so a reconnect's new `<video>` keeps it; chip and buttons stay unscaled. A double tap or a key glides
+  (200 ms) unless reduced motion is asked for. Outside full screen nothing listens: no `touch-none`, the page
+  scrolls over the frame as before; leaving full screen drops the zoom. The plate
+  confirmation sheet shows the same camera above its check (decided 2026-12-15), decided when the sheet opens from
+  `GET /api/camera` asked beforehand (`usePrinterCameraAvailable`,
   kept 5 min): with a camera the frame is there from the start and keeps its height in every state, without one (or
   not known yet) there is none, so the check box never moves under the finger. The app sends no Content-Security-Policy (neither the Worker nor a meta
   tag); one for the whole app is still to come and would need, for the camera, the bridge's origin in
@@ -1206,9 +1222,10 @@ they need it. Read the section of the area you change; keep it current in the sa
   `touch-action: pan-x pan-y` on every element but form fields under `@media (display-mode: standalone)` – every
   element, because WebKit starts over with `auto` at each scroll container – which ends double-tap zoom on iOS and
   the tap delay with it. Utilities win over that rule, so the 3D preview keeps `touch-none` and its own pinch. The
-  camera picture has no zoom of its own: in the installed app only its fullscreen button enlarges it (where the
-  browser offers fullscreen). Fields keep 16 px text on touch screens (`.input`; smaller only with
-  `pointer-fine:`), or iOS zooms into a focused field; `test/unit/client/field-text-size.test.ts` checks every field.
+  camera picture zooms only in its full screen (with `touch-none` there and its own pointer events; the camera
+  section above), which every device has – the iPhone the frame's own. Fields keep 16 px text on touch screens
+  (`.input`; smaller only with `pointer-fine:`), or iOS zooms into a focused field;
+  `test/unit/client/field-text-size.test.ts` checks every field.
 - **Service worker repair (`public/sw-repair.js`, imported before `precacheAndRoute`, like `push-sw.js`):** up to
   1.7.2 a missing file under `/assets/` got the SPA fallback, and a device updating while two versions were live
   could keep HTML as a script (only the background colour at start, no recovery). Besides the 404 above: (1) fresh
