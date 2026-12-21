@@ -49,7 +49,9 @@ import { isSlotsAwaitedError, replaceSlot, slotsPollInterval } from '../lib/slot
 import { toast } from '../lib/toast';
 import {
   bridgeApi,
+  BRIDGE_READ_RETRY_DELAY_MS,
   bridgeStatus,
+  retryBridgeRead,
   type BridgeStatus,
   type JobUpload,
   type SlotAddress,
@@ -110,7 +112,8 @@ export function useBridgeHealth(settings: BridgeSettings | null, revision: numbe
     enabled: settings !== null,
     refetchInterval: HEALTH_REFRESH_MS,
     staleTime: 30_000,
-    retry: false,
+    retry: retryBridgeRead,
+    retryDelay: BRIDGE_READ_RETRY_DELAY_MS,
     // The bridge is not behind the service worker: offline it is simply unreachable.
     networkMode: 'always',
   });
@@ -240,7 +243,8 @@ export function useBridgePrinter(
         : printerPollInterval({ visible, snapshot: query.state.data, error: query.state.error }, policy),
     refetchIntervalInBackground: policy.inBackground,
     staleTime: 2_000,
-    retry: false,
+    retry: retryBridgeRead,
+    retryDelay: BRIDGE_READ_RETRY_DELAY_MS,
     networkMode: 'always',
   });
 }
@@ -295,7 +299,8 @@ export function useBridgeQueue(settings: BridgeSettings | null, revision: number
     refetchInterval: (query) => queuePollInterval({ visible: visible && active, error: query.state.error }),
     refetchIntervalInBackground: false,
     staleTime: 1_500,
-    retry: false,
+    retry: retryBridgeRead,
+    retryDelay: BRIDGE_READ_RETRY_DELAY_MS,
     networkMode: 'always',
   });
 }
@@ -322,7 +327,8 @@ export function useBridgeActiveJob(settings: BridgeSettings | null, revision: nu
       visible && enabled && !queuePollStopped(query.state.error) ? ACTIVE_JOB_POLL_MS : false,
     refetchIntervalInBackground: false,
     staleTime: 1_500,
-    retry: false,
+    retry: retryBridgeRead,
+    retryDelay: BRIDGE_READ_RETRY_DELAY_MS,
     networkMode: 'always',
     select: (overview) => {
       const { active } = partitionBridgeJobs(overview.jobs);
@@ -680,7 +686,8 @@ export function useBridgeSlots(settings: BridgeSettings | null, revision: number
     refetchInterval: (query) => slotsPollInterval({ visible, live, error: query.state.error }),
     refetchIntervalInBackground: false,
     staleTime: 2_000,
-    retry: false,
+    retry: retryBridgeRead,
+    retryDelay: BRIDGE_READ_RETRY_DELAY_MS,
     networkMode: 'always',
   });
 }
@@ -695,7 +702,8 @@ export function useBridgeSpools(settings: BridgeSettings | null, revision: numbe
     },
     enabled: settings !== null && enabled,
     staleTime: 15_000,
-    retry: false,
+    retry: retryBridgeRead,
+    retryDelay: BRIDGE_READ_RETRY_DELAY_MS,
     networkMode: 'always',
   });
 }
@@ -785,7 +793,8 @@ export function useBridgePlug(settings: BridgeSettings | null, revision: number)
       plugPollInterval({ visible, live, error: query.state.error, configured: query.state.data?.configured }),
     refetchIntervalInBackground: false,
     staleTime: 2_000,
-    retry: false,
+    retry: retryBridgeRead,
+    retryDelay: BRIDGE_READ_RETRY_DELAY_MS,
     networkMode: 'always',
   });
   // Kept for the next start: the status block reserves the row of "power off after the print" before the plug answers.

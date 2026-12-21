@@ -9,7 +9,7 @@ import type { Slicing, SlicingList, StartSlicingBody } from '../../shared/bridge
 import type { BridgeSettings } from '../lib/bridge';
 import { readBlp } from '../lib/blp';
 import { isActiveSlicing, isHeldJob } from '../lib/slicing';
-import { bridgeApi, BridgeError } from './bridge';
+import { bridgeApi, BRIDGE_READ_RETRY_DELAY_MS, BridgeError, retryBridgeRead } from './bridge';
 import { bridgeKeys, subscribeLiveMessages, useDocumentVisible, usePrinterLiveState } from './bridgeQueries';
 import { slicingApi, slicingOfLiveMessage, startSlicing } from './slicing';
 
@@ -36,7 +36,8 @@ export function useSlicingProfiles(settings: BridgeSettings | null, revision: nu
     queryFn: ({ signal }) => slicingApi.profiles(requireSettings(settings), { signal }),
     enabled: settings !== null && enabled,
     staleTime: 30_000,
-    retry: false,
+    retry: retryBridgeRead,
+    retryDelay: BRIDGE_READ_RETRY_DELAY_MS,
     networkMode: 'always',
   });
 }
@@ -48,7 +49,8 @@ export function useRequestSlicings(settings: BridgeSettings | null, revision: nu
     queryFn: ({ signal }) => slicingApi.list(requireSettings(settings), requestId, { signal }),
     enabled: settings !== null && Number.isInteger(requestId) && requestId > 0,
     staleTime: 5_000,
-    retry: false,
+    retry: retryBridgeRead,
+    retryDelay: BRIDGE_READ_RETRY_DELAY_MS,
     networkMode: 'always',
   });
 }
@@ -84,7 +86,8 @@ export function useSlicing(
       return live ? SLICING_POLL_MS.live : SLICING_POLL_MS.polled;
     },
     refetchIntervalInBackground: false,
-    retry: false,
+    retry: retryBridgeRead,
+    retryDelay: BRIDGE_READ_RETRY_DELAY_MS,
     networkMode: 'always',
   });
 }
@@ -103,7 +106,8 @@ export function useSlicingPreview(
     enabled: settings !== null && id !== null && enabled,
     staleTime: Infinity,
     gcTime: 5 * 60_000,
-    retry: false,
+    retry: retryBridgeRead,
+    retryDelay: BRIDGE_READ_RETRY_DELAY_MS,
     networkMode: 'always',
   });
 }
@@ -128,7 +132,8 @@ export function useSlicingJobState(settings: BridgeSettings | null, revision: nu
     },
     enabled: settings !== null && jobId !== null,
     staleTime: 5_000,
-    retry: false,
+    retry: retryBridgeRead,
+    retryDelay: BRIDGE_READ_RETRY_DELAY_MS,
     networkMode: 'always',
   });
 }
