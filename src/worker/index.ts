@@ -31,6 +31,7 @@ import admin from './routes/admin';
 import auth from './routes/auth';
 import bridge from './routes/bridge';
 import camera from './routes/camera';
+import slicing from './routes/slicing';
 import filaments from './routes/filaments';
 import files from './routes/files';
 import inventory from './routes/inventory';
@@ -71,6 +72,8 @@ app.use('/api/tokens/*', requireSession, requireTokenPermission);
 app.use('/api/auth/pin', requireSession);
 // The camera for viewers: signed in to the app only, never with an API token (routes/camera.ts).
 app.use('/api/camera/*', requireSession);
+// Slicing for users: signed in to the app only (routes/slicing.ts).
+app.use('/api/slicing/*', requireSession);
 // Reading the status works without sign-in; changing it (language) only with a session.
 app.use('/api/auth/me', async (c, next) => (c.req.method === 'GET' ? next() : requireSession(c, next)));
 
@@ -86,6 +89,7 @@ app.route('/', admin);
 app.route('/', inventory);
 app.route('/', bridge);
 app.route('/', camera);
+app.route('/', slicing);
 
 // Public: `requireAuth` above covers /api/* only. Hono answers HEAD through the GET route (without the body).
 app.get('/assets/*', (c) => serveAsset(c.env.ASSETS, c.req.raw));

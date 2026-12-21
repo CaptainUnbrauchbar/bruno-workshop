@@ -190,6 +190,7 @@ describe('what a bridge token reaches', () => {
         'print_failed',
         'print_paused',
         'hms_error',
+        'slicing_ended',
       ],
     });
     // The token the bridge had before bridge tokens existed says what it is.
@@ -588,6 +589,7 @@ describe('who else reaches /api/bridge/', () => {
       'POST /api/bridge/events',
       'PUT /api/bridge/camera/publication',
       'PUT /api/bridge/requests/{request_id}/progress',
+      'PUT /api/bridge/slicings/{slicing_id}/preview',
     ]);
     for (const op of all) {
       await expectRefused(await send(op, { token }), 403, `${label(op)} with the token of Max`);

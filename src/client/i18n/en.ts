@@ -291,6 +291,8 @@ const push = {
       print_failed: 'Print failed',
       print_paused: 'Paused by the printer',
       hms_error: 'Printer error',
+      slicing_ended: 'Your slicing has ended',
+      request_sliced: 'A request was sliced',
     },
     detail: {
       request_printing: null,
@@ -300,6 +302,8 @@ const push = {
       print_failed: "The filament ran out, an error – with the printer's text",
       print_paused: 'The filament ran out, a filament change, an error',
       hms_error: 'An error the printer reports (HMS)',
+      slicing_ended: 'Done or failed, also for a slicing in the slicing view',
+      request_sliced: 'Sliced by the requester – ready to print',
     },
     loadFailed: 'The switches could not be loaded.',
   },

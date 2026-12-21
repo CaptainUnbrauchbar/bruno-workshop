@@ -66,7 +66,7 @@ function availableSpools(items: Item[]): InventorySpool[] {
 }
 
 /** A spool of the list (a filament item with something left), otherwise `null`. */
-async function findSpool(db: D1Database, id: number): Promise<InventorySpool | null> {
+export async function findSpool(db: D1Database, id: number): Promise<InventorySpool | null> {
   const item = await findItem(db, id);
   return item ? (availableSpools([item])[0] ?? null) : null;
 }

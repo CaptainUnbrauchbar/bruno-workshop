@@ -276,6 +276,8 @@ const push = {
       print_failed: 'Druck fehlgeschlagen',
       print_paused: 'Vom Drucker pausiert',
       hms_error: 'Druckerfehler',
+      slicing_ended: 'Dein Slicen ist fertig',
+      request_sliced: 'Ein Auftrag wurde gesliced',
     },
     detail: {
       request_printing: null,
@@ -285,6 +287,8 @@ const push = {
       print_failed: 'Filament leer, ein Fehler – mit dem Text des Druckers',
       print_paused: 'Filament leer, Filamentwechsel, ein Fehler',
       hms_error: 'Ein Fehler, den der Drucker meldet (HMS)',
+      slicing_ended: 'Fertig oder fehlgeschlagen, auch beim Slicen in der Slicing-Ansicht',
+      request_sliced: 'Vom Auftraggeber gesliced – bereit zum Drucken',
     },
     loadFailed: 'Die Schalter konnten nicht geladen werden.',
   },

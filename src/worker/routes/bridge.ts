@@ -36,6 +36,8 @@ import { storeProgress } from '../services/bridge/progress';
 import { nowIso } from '../services/common';
 import { contentDisposition } from '../services/files';
 import { notifyBridgeEvents } from '../services/machinePush';
+import { notifySlicingsEnded } from '../services/slicingPush';
+import { SLICING_ENDED_EVENT } from '../../shared/userSlicing';
 
 const tags = ['Bridge'];
 const app = createRouter();
@@ -147,7 +149,7 @@ app.openapi(
         now: nowIso(),
         token: c.get('tokenKind') ?? 'personal',
         limits: { ...BRIDGE_LIMITS },
-        event_types: [...BRIDGE_EVENT_TYPES],
+        event_types: [...BRIDGE_EVENT_TYPES, SLICING_ENDED_EVENT],
       },
       200,
     ),
@@ -185,7 +187,7 @@ app.openapi(
     // How far the bridge's clock is behind the app's (the header `X-Bridge-Time`): for judging how late an event
     // arrived, for every comparison with a person's change and for the time a notice counts.
     const offset = bridgeClockOffset(c.req.header(BRIDGE_TIME_HEADER), now);
-    const { results, pushes, failure } = await receiveEvents(
+    const { results, pushes, slicings, failure } = await receiveEvents(
       c.env.DB,
       events,
       now,
@@ -194,6 +196,8 @@ app.openapi(
     );
     // The status pushes and the printer's notices (AP-40); nobody acted, the machine did.
     inBackground(c, notifyBridgeEvents(pushContext(c), events, { results, pushes }, now, offset));
+    // Slicing for users: the end of a slicing to its person, a requester's result to the admins.
+    if (slicings.length > 0) inBackground(c, notifySlicingsEnded(pushContext(c), slicings));
     // The events before the failed one are applied and stay so; the answer still has to make the bridge repeat.
     if (failure !== null) throw failure;
     return c.json({ results }, 200);

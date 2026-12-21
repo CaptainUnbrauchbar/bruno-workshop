@@ -21,6 +21,7 @@ import {
 } from '../lib/errors';
 import { IdParamSchema, createRouter, errorResponses, jsonContent } from '../lib/openapi';
 import { contentDisposition, deleteObjects, storeUpload } from '../services/files';
+import { discardRequest } from './slicing';
 import {
   assertCanEdit,
   deleteFile,
@@ -162,6 +163,8 @@ app.openapi(
     assertCanEdit(user, await getVisibleJob(c.env.DB, user, id));
     const key = await deleteFile(c.env.DB, id, fileId);
     await deleteObjects(c.env.FILES, [key]);
+    // Slicing for users: a result of the file is no longer wanted.
+    await discardRequest(c, id, fileId);
     return c.json(forViewer(user, await getJob(c.env.DB, user.id, id)), 200);
   },
 );

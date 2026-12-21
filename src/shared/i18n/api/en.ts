@@ -165,6 +165,24 @@ export const en = {
     cameraViewerNotFound: 'This camera connection has ended. Connect again.',
     cameraTooManyViewers: 'Too many camera connections are open. Close one first.',
 
+    // Slicing for users
+    slicingNotAllowed: 'You may not slice this request.',
+    slicingOffline:
+      'The printer’s computer is not connected right now, so nothing can be sliced. Try again later.',
+    slicingNotAvailable: 'Nothing can be sliced right now. Try again later or ask the admin.',
+    slicingNotWaiting: 'Only a request that is still waiting can be sliced.',
+    slicingNotStl: 'Only an STL file of the request can be sliced.',
+    slicingProfileUnknown: 'This profile cannot be chosen. Choose the profile again.',
+    slicingSpoolUnknown: 'This spool is not in the inventory, or it has no filament left.',
+    slicingBusy: 'You are slicing something already. Wait until it has ended.',
+    slicingDailyLimit: (limit: number) => `You have sliced ${limit} times today. Try again tomorrow.`,
+    slicingNotFound: 'This slicing was not found.',
+    slicingNotCancellable: 'This slicing has ended already.',
+    slicingNoPreview: 'This slicing has no preview.',
+    slicingPreviewTooLarge: 'The preview is too large.',
+    slicingTimeout: 'The printer’s computer did not report back in time. Slice again.',
+    slicingLost: 'The printer’s computer lost this slicing (it was restarted). Slice again.',
+
     // Inventory
     photoNotFound: 'Photo was not found.',
     inventoryUnavailable: 'Inventory not available.',
@@ -368,6 +386,11 @@ export const en = {
       hmsTitle: 'Printer error',
       hmsNoText: 'The printer view shows what it means.',
       request: (title: string) => `“${title}”`,
+      slicedTitle: 'Sliced by the requester – ready to print',
+      slicedBody: (name: string, title: string) => `${name}: “${title}”`,
+      slicingDoneTitle: 'Slicing done',
+      slicingFailedTitle: 'Slicing failed',
+      slicingCancelledTitle: 'Slicing cancelled',
       file: (name: string, plate: number) => (plate > 1 ? `${name}, plate ${plate}` : name),
     },
   },

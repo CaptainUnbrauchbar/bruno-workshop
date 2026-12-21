@@ -13,7 +13,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { LANGUAGE_NAMES } from '../../shared/i18n/core';
 import { JOB_STATUSES } from '../../shared/jobs';
-import { canUseApiTokens } from '../../shared/permissions';
+import { canSliceOwn, canUseApiTokens } from '../../shared/permissions';
 import { useAuthStatus, useLogout } from '../api/queries';
 import { BridgeSettings } from '../components/BridgeSettings';
 import { STATUS_ICONS } from '../components/JobBadges';
@@ -116,7 +116,7 @@ export function MorePage() {
 
         <Section title={t.more.notifications}>
           <PushSettings isAdmin={user?.role === 'admin'} />
-          {user && <PushEventSettings role={user.role} />}
+          {user && <PushEventSettings role={user.role} slices={canSliceOwn(user)} />}
         </Section>
 
         {user && canUseApiTokens(user) && (

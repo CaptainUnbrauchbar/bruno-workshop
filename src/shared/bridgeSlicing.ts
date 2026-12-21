@@ -154,7 +154,10 @@ export const SlicingSchema = z.object({
   created_at: isoTime,
   ended_at: isoTime.nullable(),
   profile: z.object({ id: z.string(), name: z.string() }),
-  target: BridgeFilamentTargetSchema,
+  /** `null` for a slicing through the app (slicing for users): a spool or material, no slot; see `filament`. */
+  target: BridgeFilamentTargetSchema.nullable(),
+  /** `app`: a person sliced their own request through the app; absent on an older bridge (then `admin`). */
+  origin: z.enum(['admin', 'app']).optional(),
   spool_id: z.number().int().positive().nullable(),
   filament: SlicingFilamentSchema.nullable(),
   rotate: SlicingRotationSchema,

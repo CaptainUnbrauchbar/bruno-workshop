@@ -92,7 +92,7 @@ export const BridgeEventSchema = z
       .meta({
         description:
           'Job events: `job_started`, `job_completed`, `job_failed`, `job_cancelled`, `job_outcome`, `job_removed`. ' +
-          'Notices: `print_finished`, `print_failed`, `print_paused`, `hms_error`',
+          'Notices: `print_finished`, `print_failed`, `print_paused`, `hms_error`. Slicing: `slicing_ended`',
         example: 'job_completed',
       }),
     occurred_at: ChannelTimestampSchema,
@@ -252,7 +252,8 @@ export const BridgeEventResultSchema = z
       .meta({
         description:
           'With `ignored`: `request_not_found`, `request_not_3d`, `request_closed` or `superseded` (a person ' +
-          'set the status of the request after the event happened)',
+          'set the status of the request after the event happened); `slicing_not_found` for a `slicing_ended` of ' +
+          'a slicing the app does not hold',
       }),
     request: z
       .object({

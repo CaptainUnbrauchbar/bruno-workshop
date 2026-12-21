@@ -143,7 +143,8 @@ export function isSlicing(value: unknown): value is Slicing {
     isRecord(v.profile) &&
     isString(v.profile.id) &&
     isString(v.profile.name) &&
-    isTarget(v.target) &&
+    (v.target === null || isTarget(v.target)) &&
+    (v.origin === undefined || v.origin === 'admin' || v.origin === 'app') &&
     (v.spool_id === null || isId(v.spool_id)) &&
     (v.filament === null || isFilament(v.filament)) &&
     isRotation(v.rotate) &&

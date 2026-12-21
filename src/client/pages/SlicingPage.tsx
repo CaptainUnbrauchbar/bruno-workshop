@@ -279,7 +279,7 @@ export function SlicingPage() {
     setTurn(quatOfRotation(slicing.rotate));
     setOrient(slicing.orient);
     setProfileId(slicing.profile.id);
-    setSpoolKey(targetKey(slicing.target));
+    if (slicing.target) setSpoolKey(targetKey(slicing.target));
   }, [slicing]);
 
   const phase: 'setup' | 'progress' | 'failed' | 'check' =
@@ -443,12 +443,16 @@ export function SlicingPage() {
     slots.data?.fresh === false && slots.data.stale_since
       ? `${s.spool.asOf(formatClock(slots.data.stale_since))} · ${s.spool.current}`
       : null;
-  const resultSpool = slicing ? (options.find((o) => o.key === targetKey(slicing.target)) ?? null) : null;
-  const resultSpoolLabel = slicing
-    ? slicing.target.kind === 'external'
-      ? s.spool.external
-      : slotLabel({ ams_id: slicing.target.unit, tray_id: slicing.target.slot }, t)
-    : null;
+  const resultTarget = slicing?.target ?? null;
+  const resultSpool = resultTarget ? (options.find((o) => o.key === targetKey(resultTarget)) ?? null) : null;
+  // A slicing through the app has no slot: the pre-flight of the release picks one by material and colour.
+  const resultSpoolLabel = !slicing
+    ? null
+    : !resultTarget
+      ? (slicing.filament?.material ?? s.spool.external)
+      : resultTarget.kind === 'external'
+        ? s.spool.external
+        : slotLabel({ ams_id: resultTarget.unit, tray_id: resultTarget.slot }, t);
   const resultProfile = slicing ? profileList?.find((p) => p.id === slicing.profile.id) : undefined;
   const resultProfileTexts = resultProfile
     ? profileTexts(resultProfile, t)
