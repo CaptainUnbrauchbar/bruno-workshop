@@ -6,6 +6,7 @@ import {
   cameraClosePhase,
   cameraErrorPhase,
   cameraRetryDelay,
+  cameraQualityFor,
   cameraSocketUrl,
   canPlayCamera,
   canRetryCamera,
@@ -13,6 +14,7 @@ import {
   startPrinterCamera,
   type CameraPhase,
   type CameraPlayerHooks,
+  type CameraQuality,
   type CameraState,
 } from '../../../src/client/lib/printerCamera';
 import { BridgeCameraStatusSchema, type BridgeCameraStatus } from '../../../src/shared/bridge';
@@ -42,6 +44,7 @@ interface Setup {
   status?: () => Promise<BridgeCameraStatus>;
   ticket?: (n: number) => Promise<string>;
   loadFails?: number;
+  quality?: CameraQuality;
 }
 
 function setup(options: Setup = {}) {
@@ -56,6 +59,7 @@ function setup(options: Setup = {}) {
   const states: CameraState[] = [];
   const camera = startPrinterCamera({
     url: URL_BASE,
+    ...(options.quality ? { quality: options.quality } : {}),
     fetchStatus: statusCalls,
     fetchTicket: ticketCalls,
     createPlayer: async (hooks) => {
@@ -96,6 +100,22 @@ describe('cameraSocketUrl', () => {
     expect(cameraSocketUrl('https://bridge.example.net/p/', 'a+b/c')).toBe(
       'wss://bridge.example.net/p/api/camera/live?ticket=a%2Bb%2Fc',
     );
+  });
+
+  it('asks for 720p by name and leaves the default 1080p out, so that an older bridge sees the same URL', () => {
+    expect(cameraSocketUrl('https://bridge.example.net/p', 'abc', '720p')).toBe(
+      'wss://bridge.example.net/p/api/camera/live?ticket=abc&quality=720p',
+    );
+    expect(cameraSocketUrl('https://bridge.example.net', 'abc', '1080p')).toBe(
+      'wss://bridge.example.net/api/camera/live?ticket=abc',
+    );
+  });
+});
+
+describe('cameraQualityFor', () => {
+  it('chooses 720p for the phone layout and the camera’s 1080p for the desktop', () => {
+    expect(cameraQualityFor(false)).toBe('720p');
+    expect(cameraQualityFor(true)).toBe('1080p');
   });
 });
 
@@ -192,6 +212,16 @@ describe('the camera routes of the bridge', () => {
 });
 
 describe('startPrinterCamera', () => {
+  it('opens the relay with the quality it was started with, on every try', async () => {
+    const t = setup({ quality: '720p' });
+    await settle();
+    expect(t.player().opened).toEqual(['wss://bridge.example.net/api/camera/live?ticket=t-1&quality=720p']);
+    t.player().hooks.closed(1006, true);
+    await vi.advanceTimersByTimeAsync(cameraRetryDelay('failed', 0));
+    expect(t.player().opened[1]).toBe('wss://bridge.example.net/api/camera/live?ticket=t-2&quality=720p');
+    t.camera.stop();
+  });
+
   it('asks for a camera, then opens the relay with a fresh ticket – never with the token', async () => {
     const t = setup();
     expect(t.phases()).toEqual(['checking']);
