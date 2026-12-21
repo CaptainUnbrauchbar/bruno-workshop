@@ -1,7 +1,8 @@
 // The printer's camera for admins (AP-15): go2rtc's player on the bridge's camera relay, 1080p as the camera sends
-// it. It plays only while it is on the screen and the page is visible, and closes its connection at once when the
-// view or sheet closes, the page is hidden or the bridge stops answering (the printer usually allows one camera
-// connection; go2rtc fans it out, the bridge lets 4 viewers in). The connection logic is lib/printerCamera.ts; the
+// it on the desktop, 720p re-encoded on the home server in the phone layout (./useCameraQuality.ts). It plays only
+// while it is on the screen and the page is visible, and closes its connection at once when the view or sheet
+// closes, the page is hidden or the bridge stops answering (the printer usually allows one camera connection; go2rtc
+// fans it out, the bridge lets 4 viewers in). The connection logic is lib/printerCamera.ts; the
 // player, loaded only when the bridge has a camera, is ./cameraPlayer.ts.
 //
 // The frame (docs/DESIGN.md, “Camera frame”): 16:9 on a dark ground in both modes, the state at the top left on an
@@ -20,6 +21,7 @@ import { useT } from '../../i18n';
 import type { BridgeSettings } from '../../lib/bridge';
 import { rememberBridgeFlag, rememberedBridgeFlag } from '../../lib/bridgeMemory';
 import { cn } from '../../lib/cn';
+import { useCameraQuality } from './useCameraQuality';
 import {
   canPlayCamera,
   canRetryCamera,
@@ -140,6 +142,7 @@ export function PrinterCamera({ settings, revision, variant = 'view' }: PrinterC
   const printer = usePrinterQuery(revision);
   const bridgeAway = isBridgeAway(printer.error);
   const [supported] = useState(() => canPlayCamera(window));
+  const quality = useCameraQuality();
   const [state, setState] = useState<CameraState>(INITIAL);
   const hostRef = useRef<HTMLDivElement>(null);
   const frameRef = useRef<HTMLDivElement>(null);
@@ -158,6 +161,7 @@ export function PrinterCamera({ settings, revision, variant = 'view' }: PrinterC
     let closed = false;
     const control = startPrinterCamera({
       url: settings.url,
+      quality,
       fetchStatus: (signal) => bridgeApi.camera(settings, { signal }),
       fetchTicket: async (signal) => (await bridgeApi.cameraTicket(settings, { signal })).ticket,
       createPlayer: async (hooks) => {
@@ -175,7 +179,8 @@ export function PrinterCamera({ settings, revision, variant = 'view' }: PrinterC
       host.replaceChildren();
       setState(INITIAL);
     };
-  }, [running, settings, noCamera]);
+    // Another quality is another stream: the camera starts again with it.
+  }, [running, settings, noCamera, quality]);
 
   const phase: CameraPhase = !supported ? 'unsupported' : bridgeAway ? 'unreachable' : state.phase;
   const retry = () => {

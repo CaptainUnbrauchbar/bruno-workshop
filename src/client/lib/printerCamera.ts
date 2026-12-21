@@ -75,12 +75,34 @@ export function cameraRetryDelay(phase: CameraRetryPhase, failures: number): num
   return Math.min(first * 2 ** Math.min(Math.max(failures, 0), 16), max);
 }
 
-/** `ws(s)://…/api/camera/live?ticket=…` from the bridge's address (its path prefix carries over). */
-export function cameraSocketUrl(bridgeUrl: string, ticket: string): string {
+/**
+ * The picture the relay sends: `1080p` the camera's own (the bridge's default), `720p` a smaller one that the home
+ * server re-encodes for phones while someone watches it (bruno-bridge docs/ARCHITECTURE.md, "Camera relay").
+ */
+export type CameraQuality = '1080p' | '720p';
+
+/** The desktop layout (the rail beside the page): Tailwind's `lg`, the breakpoint of components/AppShell.tsx. Below
+ * it is the phone layout (the tab bar at the bottom). */
+export const CAMERA_DESKTOP_MEDIA = '(min-width: 1024px)';
+/** A layout that changed while the camera plays (a tablet rotated, a window resized across the breakpoint) switches
+ * the quality only once it stayed this long: one reconnect, not one per step of a resize. */
+export const CAMERA_QUALITY_SETTLE_MS = 1_500;
+
+/** The quality for the layout: 720p in the phone layout, the camera's 1080p on the desktop. */
+export function cameraQualityFor(desktop: boolean): CameraQuality {
+  return desktop ? '1080p' : '720p';
+}
+
+/**
+ * `ws(s)://…/api/camera/live?ticket=…` from the bridge's address (its path prefix carries over), with
+ * `&quality=720p` for the smaller picture. 1080p is the bridge's default and stays out of the URL; a bridge from
+ * before the quality ignores the parameter and sends 1080p.
+ */
+export function cameraSocketUrl(bridgeUrl: string, ticket: string, quality: CameraQuality = '1080p'): string {
   const url = new URL(bridgeUrl);
   url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
   url.pathname = `${url.pathname.replace(/\/+$/, '')}/api/camera/live`;
-  url.search = `?ticket=${encodeURIComponent(ticket)}`;
+  url.search = `?ticket=${encodeURIComponent(ticket)}${quality === '1080p' ? '' : `&quality=${quality}`}`;
   url.hash = '';
   return url.toString();
 }
@@ -151,6 +173,8 @@ export interface CameraPlayerPort {
 export interface PrinterCameraOptions {
   /** The bridge's address (`settings.url`). */
   url: string;
+  /** The picture to ask for; defaults to `1080p`. Another quality needs a new camera (`stop`, then start). */
+  quality?: CameraQuality;
   fetchStatus: (signal: AbortSignal) => Promise<BridgeCameraStatus>;
   /** A new ticket for every connection (they are single use). Rejects with a `BridgeError`. */
   fetchTicket: (signal: AbortSignal) => Promise<string>;
@@ -296,7 +320,7 @@ export function startPrinterCamera(options: PrinterCameraOptions): PrinterCamera
         ({ created, ticket }) => {
           if (stopped || call !== signal) return;
           call = null;
-          created.open(cameraSocketUrl(options.url, ticket));
+          created.open(cameraSocketUrl(options.url, ticket, options.quality));
           clearTimer(connectTimer);
           connectTimer = setTimeout(() => {
             connectTimer = null;
