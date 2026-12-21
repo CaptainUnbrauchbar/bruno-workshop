@@ -1,6 +1,6 @@
 // Who may watch the camera of an own request (camera contract 1, section 5), and the channel's message schema.
 import { describe, expect, it } from 'vitest';
-import { canSeeCameraAlways, canSeeOwnCamera } from '../../src/shared/cameraPermissions';
+import { canSeeCameraAlways, canSeeOwnCamera } from '../../src/shared/permissions';
 import {
   BridgeChannelMessageSchema,
   type HeldStatus,

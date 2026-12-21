@@ -1245,7 +1245,6 @@ they need it. Read the section of the area you change; keep it current in the sa
     the scope of an own request while its job is under way by the hub's fresh status (90 s), or within 10 minutes
     of the request's last progress (`bridge_progress.received_at`) or job end (`bridge_jobs.ended_at`). A failed
     heartbeat closes the viewer's tracks and answers 403. API tokens never (`requireSession` on `/api/camera/*`).
-    Until the permission overhaul is on main, the two helpers live in the shim `src/shared/cameraPermissions.ts`.
   - **Routes** (`routes/camera.ts`): `PUT`/`DELETE /api/bridge/camera/publication` of the bridge;
     the viewers' `POST /api/camera/viewers`, `PUT …/{viewer_id}/answer`, `POST …/{viewer_id}/heartbeat`,
     `DELETE …/{viewer_id}`, and `GET /api/camera/status` (state, figures, filament colour, `own_request_id`,

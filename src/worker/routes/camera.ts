@@ -34,8 +34,10 @@ import type { BridgeHub, HubSnapshot, Lease } from '../services/bridgeHub';
 import {
   createRealtimeClient,
   forRoute,
+  isTrackNotYetThere,
   type RealtimeClient,
   realtimeConfig,
+  TRACK_NOT_YET_THERE,
 } from '../services/camera/realtime';
 
 const tags = ['Camera'];
@@ -174,13 +176,23 @@ app.openapi(
     const { lease, previous, snapshot } = opened;
     await closeQuietly(sfu, previous);
     const publication = snapshot.publication;
-    if (!publication || !isLive(snapshot) || !publication.tracks.includes(quality)) {
-      return c.json(
-        { state: 'waiting' as const, viewer_id: lease.id, retry_ms: CAMERA_TIMING.retry_ms },
-        200,
-      );
+    const wait = () =>
+      c.json({ state: 'waiting' as const, viewer_id: lease.id, retry_ms: CAMERA_TIMING.retry_ms }, 200);
+    // Only a feed the bridge reports flowing can be subscribed to: the SFU knows a track once packets arrived on it.
+    if (
+      !publication ||
+      !isLive(snapshot) ||
+      !publication.tracks.includes(quality) ||
+      !(snapshot.camera?.feeds ?? []).includes(quality)
+    )
+      return wait();
+    let offer: Awaited<ReturnType<RealtimeClient['subscribe']>>;
+    try {
+      offer = await forRoute(() => sfu.subscribe(publication.sessionId, quality), isTrackNotYetThere);
+    } catch (err) {
+      if (err === TRACK_NOT_YET_THERE) return wait();
+      throw err;
     }
-    const offer = await forRoute(() => sfu.subscribe(publication.sessionId, quality));
     const kept = await hub.attachSession(lease.id, user.id, {
       sessionId: offer.sessionId,
       mids: offer.mids,

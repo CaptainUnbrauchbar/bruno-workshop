@@ -110,6 +110,10 @@ describe('access', () => {
   });
 
   it('refuses a person without camera permission, API tokens and the bridge token', async () => {
+    // camera.own is a default of every account (migration 0015): take it from Lea.
+    await env.DB.prepare(`DELETE FROM user_permissions WHERE user_id = ? AND permission LIKE 'camera.%'`)
+      .bind(USERS.lea.id)
+      .run();
     const lea = await loginAs('lea');
     expect((await call('/api/camera/status', { cookie: lea })).status).toBe(403);
     expect((await viewers(lea, { scope: { kind: 'printer' }, quality: '1080p' })).status).toBe(403);
@@ -233,6 +237,36 @@ describe('viewers', () => {
     bridge.ws.close();
   });
 
+  it('waits for a feed that is not flowing yet, also when the SFU does not know its track yet', async () => {
+    fakeSfu();
+    const token = await bridgeToken();
+    const bridge = await publishing(token);
+    const admin = await loginAs('admin');
+    // Published, but only the 1080p feed flows.
+    const first = await json<ViewerOffer>(
+      await viewers(admin, { scope: { kind: 'printer' }, quality: '720p' }),
+    );
+    expect(first.state).toBe('waiting');
+    await settle();
+    expect(bridge.received.at(-1)).toEqual({ type: 'camera.start', feeds: ['720p'] });
+    // The bridge says it flows, but the SFU has no packet of it yet.
+    bridge.send({ type: 'camera.state', publishing: true, feeds: ['1080p', '720p'], error: null });
+    await settle();
+    stubOutbound((c) =>
+      c.url.endsWith('/sessions/new')
+        ? Response.json({ sessionId: 'session-9' })
+        : Response.json({ tracks: [{ errorCode: 'not_found_track_error' }] }),
+    );
+    const again = await viewers(admin, {
+      scope: { kind: 'printer' },
+      quality: '720p',
+      viewer_id: first.viewer_id,
+    });
+    expect(again.status).toBe(200);
+    expect(await json<ViewerOffer>(again)).toMatchObject({ state: 'waiting', viewer_id: first.viewer_id });
+    bridge.ws.close();
+  });
+
   it('ends the picture at the next heartbeat when the permission is gone', async () => {
     const calls = fakeSfu();
     const token = await bridgeToken();
@@ -316,5 +350,96 @@ describe('status', () => {
       await call('/api/camera/status', { cookie: await loginAs('admin') }),
     );
     expect(after).toMatchObject({ state: 'offline', stale: true });
+  });
+});
+
+describe('camera.own and camera.always', () => {
+  const grant = (user: number, permission: string) =>
+    env.DB.prepare('INSERT OR IGNORE INTO user_permissions (user_id, permission) VALUES (?, ?)')
+      .bind(user, permission)
+      .run();
+  const progress = (request: number, state: string, msAgo: number) =>
+    env.DB.prepare(
+      `INSERT INTO bridge_progress (request_id, job_id, state, captured_at, received_at) VALUES (?, 9, ?, ?, ?)`,
+    )
+      .bind(
+        request,
+        state,
+        new Date(Date.now() - msAgo).toISOString(),
+        new Date(Date.now() - msAgo).toISOString(),
+      )
+      .run();
+  const request = (id: number) => ({ scope: { kind: 'request', request_id: id }, quality: '720p' });
+
+  it('opens an own request while it prints by the live status, and ends it at the next heartbeat after', async () => {
+    fakeSfu();
+    await grant(USERS.max.id, 'camera.own');
+    const max = await loginAs('max');
+    // Request #1 is Max's; nothing says it prints yet.
+    expect((await viewers(max, request(1))).status).toBe(403);
+    const token = await bridgeToken();
+    const bridge = await connectBridge(token);
+    bridge.send({ type: 'printer.status', status: status({ request_id: 1 }) });
+    await settle();
+    const res = await viewers(max, request(1));
+    expect(res.status).toBe(200);
+    const offer = await json<ViewerOffer>(res);
+    // Never the printer scope, another own request that does not print, or somebody else's.
+    expect((await viewers(max, { scope: { kind: 'printer' }, quality: '720p' })).status).toBe(403);
+    expect((await viewers(max, request(3))).status).toBe(403);
+    expect((await viewers(max, request(2))).status).toBe(403);
+    // The status names the own request with its figures.
+    const own = await json<CameraStatus>(await call('/api/camera/status', { cookie: max }));
+    expect(own).toMatchObject({ own_request_id: 1, percent: 42, filament_hex: '#FF8800' });
+
+    // The print ended and the app stored nothing about it: the next heartbeat ends the picture.
+    bridge.send({
+      type: 'printer.status',
+      status: status({ state: 'idle', request_id: null, job_id: null }),
+    });
+    await settle();
+    const beat = await call(`/api/camera/viewers/${offer.viewer_id}/heartbeat`, {
+      method: 'POST',
+      cookie: max,
+    });
+    expect(beat.status).toBe(403);
+    bridge.ws.close();
+  });
+
+  it('opens an own request for 10 minutes after its last progress', async () => {
+    await grant(USERS.max.id, 'camera.own');
+    const max = await loginAs('max');
+    await progress(3, 'finished', 9 * 60_000);
+    expect((await viewers(max, request(3))).status).toBe(200);
+    await env.DB.prepare('DELETE FROM bridge_progress').run();
+    await progress(3, 'finished', 11 * 60_000);
+    expect((await viewers(max, request(3))).status).toBe(403);
+  });
+
+  it('gives a person with camera.own only the figures of an own running request', async () => {
+    await grant(USERS.lea.id, 'camera.own');
+    const token = await bridgeToken();
+    const bridge = await connectBridge(token);
+    bridge.send({ type: 'printer.status', status: status({ request_id: 1 }) });
+    await settle();
+    const lea = await json<CameraStatus>(await call('/api/camera/status', { cookie: await loginAs('lea') }));
+    expect(lea).toMatchObject({
+      state: 'printing',
+      percent: null,
+      layer: null,
+      remaining_minutes: null,
+      filament_hex: null,
+      own_request_id: null,
+    });
+    bridge.ws.close();
+  });
+
+  it('lets camera.always watch the printer and any request', async () => {
+    await grant(USERS.lea.id, 'camera.always');
+    const lea = await loginAs('lea');
+    expect((await viewers(lea, { scope: { kind: 'printer' }, quality: '1080p' })).status).toBe(200);
+    expect((await viewers(lea, request(1))).status).toBe(200);
+    const body = await json<CameraStatus>(await call('/api/camera/status', { cookie: lea }));
+    expect(body.own_request_id).toBeNull();
   });
 });

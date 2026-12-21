@@ -42,11 +42,21 @@ interface SfuResponse {
 
 /** A refusal or failure of the SFU: 502 for the caller, the SFU's code in the log (never a session id). */
 export class RealtimeError extends Error {
-  constructor(message: string) {
+  /** The SFU's `errorCode` of the call or of a track, when it gave one. */
+  readonly code: string | null;
+  constructor(message: string, code: string | null = null) {
     super(message);
     this.name = 'RealtimeError';
+    this.code = code;
   }
 }
+
+/**
+ * The SFU knows a published track only once packets have arrived on it: a viewer of a feed the publisher has just
+ * started is told to wait, not refused.
+ */
+export const isTrackNotYetThere = (err: unknown): boolean =>
+  err instanceof RealtimeError && err.code === 'not_found_track_error';
 
 async function sfu(
   cfg: RealtimeConfig,
@@ -69,18 +79,29 @@ async function sfu(
   }
   const data = (await res.json().catch(() => ({}))) as SfuResponse;
   if (!res.ok || data.errorCode) {
-    throw new RealtimeError(`SFU ${what}: ${res.status} ${data.errorCode ?? ''}`.trim());
+    throw new RealtimeError(
+      `SFU ${what}: ${res.status} ${data.errorCode ?? ''}`.trim(),
+      data.errorCode ?? null,
+    );
   }
   const failed = data.tracks?.find((t) => t.errorCode);
-  if (failed) throw new RealtimeError(`SFU ${what}: track ${failed.errorCode ?? ''}`.trim());
+  if (failed)
+    throw new RealtimeError(`SFU ${what}: track ${failed.errorCode ?? ''}`.trim(), failed.errorCode ?? null);
   return data;
 }
 
-/** Runs an SFU call for a route: a failure becomes `unavailable` (502) and is logged without ids. */
-export async function forRoute<T>(work: () => Promise<T>): Promise<T> {
+/** Thrown by `forRoute` for a failure its `passOn` names: the route handles it itself. */
+export const TRACK_NOT_YET_THERE = Symbol('track not yet there');
+
+/**
+ * Runs an SFU call for a route: a failure becomes `unavailable` (502) and is logged without ids; one that `passOn`
+ * accepts is thrown as `TRACK_NOT_YET_THERE` instead.
+ */
+export async function forRoute<T>(work: () => Promise<T>, passOn?: (err: unknown) => boolean): Promise<T> {
   try {
     return await work();
   } catch (err) {
+    if (passOn?.(err)) throw TRACK_NOT_YET_THERE;
     if (err instanceof RealtimeError) {
       console.warn('Camera:', err.message);
       throw unavailable((m) => m.errors.cameraFailed, 502);

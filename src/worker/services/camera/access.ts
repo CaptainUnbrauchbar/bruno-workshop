@@ -2,7 +2,7 @@
 // status for viewers (section 4.1). Decided on every new viewer and every heartbeat, with the person's permissions
 // as they are now. No Hono import.
 
-import { canSeeCameraAlways, canSeeOwnCamera } from '../../../shared/cameraPermissions';
+import { canSeeCameraAlways, canSeeOwnCamera } from '../../../shared/permissions';
 import {
   type CameraScope,
   type CameraStatus,
