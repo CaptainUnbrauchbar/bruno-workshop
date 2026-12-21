@@ -106,7 +106,8 @@ Every error has the same form; `details` names the fields of a `validation_error
 | `not_found` | 404 | Job, item, location or photo does not exist; also jobs and files of other people and deleted files; unknown API path |
 | `conflict` | 409 | Name taken, filament already taken off, location not empty or moved into its own sub-location, built-in category renamed or deleted, import into an inventory that holds data, NFC UID or Bambu spool ID of another item |
 | `precondition_failed` | 409 | A conditional write whose precondition no longer holds: `PATCH …/spool-fields` with `if_current` when a field named has another value now; the stored values are in `error.current`, nothing was written |
-| `rate_limited` | 429 | Too many wrong PINs, with `Retry-After` |
+| `rate_limited` | 429 | Too many wrong PINs, with `Retry-After`; too many camera viewers |
+| `unavailable` | 502 / 503 | The camera for viewers: the app has no Realtime secrets (503), or Realtime refused or failed (502) |
 | `internal` | 500 | Unexpected error, details in the log of the Worker |
 
 ---
@@ -284,6 +285,41 @@ an admin-only one is a 400 for everybody else, and so is an empty body or an unk
 ```json
 { "preferences": [ { "event": "request_printing", "enabled": false, "default": true }, … ] }
 ```
+
+---
+
+## Camera for viewers (Cloudflare Realtime)
+
+Signed in to the app only (never an API token): admins, people with `camera.always`, and people with `camera.own`
+for a request of their own while its job prints and until 10 minutes after. The browser subscribes over WebRTC;
+`src/client/lib/realtimeCamera.ts` does all of it. The contract with the bridge is `docs/CAMERA_CHANNEL.md` of the
+umbrella repo.
+
+```bash
+# A viewer (a lease that keeps the bridge publishing): the SFU's offer, or "waiting" while nothing is published
+curl -b cookies.txt -H "$J" -d '{"scope":{"kind":"request","request_id":17},"quality":"720p"}' $BASE/api/camera/viewers
+# {"state":"waiting","viewer_id":"…","retry_ms":1000}   – ask again with "viewer_id" after retry_ms
+# {"state":"offer","viewer_id":"…","publication_id":"…","session_id":"…","sdp":"v=0…"}
+
+curl -b cookies.txt -X PUT -H "$J" -d '{"sdp":"v=0…"}' $BASE/api/camera/viewers/$VIEWER/answer   # 204
+# Every 15 s; 403 = no longer allowed (the picture is ended), 404 = the lease expired (start over)
+curl -b cookies.txt -X POST $BASE/api/camera/viewers/$VIEWER/heartbeat
+# {"state":"live","publication_id":"…"}   – a new publication_id: subscribe again
+curl -b cookies.txt -X DELETE $BASE/api/camera/viewers/$VIEWER                                   # 204
+
+curl -b cookies.txt $BASE/api/camera/status
+# {"state":"printing","percent":42,"layer":120,"total_layers":300,"remaining_minutes":95,
+#  "expected_end_at":"2026-12-21T15:38:00Z","filament_hex":"#FF8800","own_request_id":17,"live":true,
+#  "captured_at":"2026-12-21T14:03:00Z",
+#  "updated_at":"2026-12-21T14:03:05Z","stale":false}
+```
+
+A person with `camera.own` only gets the figures (percent … filament colour) just while the running job is a
+request of their own; `own_request_id` names it, never somebody else's request.
+
+The printer bridge holds the camera's control channel (`GET /api/bridge/camera/channel`, a WebSocket with its
+token) and announces its publication (`PUT /api/bridge/camera/publication` with its WebRTC offer, `DELETE
+/api/bridge/camera/publication?publication_id=…`).
 
 ---
 

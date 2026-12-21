@@ -33,6 +33,13 @@
       "bucket_name": "inventory-images",
     },
   ],
+  // The camera for viewers outside the VPN (docs/ARCHITECTURE.md, "Camera for viewers"): one object that holds the
+  // bridge's control channel, the publication and the viewers' leases. SQLite storage class (the Free plan needs it).
+  // The Realtime app's id and secret are Worker secrets: REALTIME_SFU_APP_ID, REALTIME_SFU_APP_SECRET.
+  "durable_objects": {
+    "bindings": [{ "name": "CAMERA_HUB", "class_name": "CameraHub" }],
+  },
+  "migrations": [{ "tag": "v1-camera-hub", "new_sqlite_classes": ["CameraHub"] }],
   // Daily at 3:30 UTC: delete the files of finished jobs after 90 days; on Sundays also a backup to R2
   "triggers": {
     "crons": ["30 3 * * *"],

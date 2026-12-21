@@ -156,6 +156,13 @@ export const en = {
       `The body is larger than ${formatBytes(maxBytes, 'en')}. Send fewer events or bookings in one call.`,
     pushEventAdminOnly: (events: string) => `Only admins have these notifications: ${events}.`,
 
+    // Camera for viewers (Cloudflare Realtime)
+    cameraUnavailable: 'The camera is not set up for viewing through the app.',
+    cameraFailed: 'The camera service did not answer. Try again in a moment.',
+    cameraNotAllowed: 'You may not watch the camera here.',
+    cameraViewerNotFound: 'This camera connection has ended. Connect again.',
+    cameraTooManyViewers: 'Too many camera connections are open. Close one first.',
+
     // Inventory
     photoNotFound: 'Photo was not found.',
     inventoryUnavailable: 'Inventory not available.',
