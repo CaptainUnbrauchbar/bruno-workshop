@@ -25,8 +25,8 @@ they need it. Read the section of the area you change; keep it current in the sa
   only once `src/worker/index.ts` exists, otherwise `mainModule` is missing). No required secrets: users and PIN
   hashes are in D1, and the app generates its VAPID keys itself (`app_settings`). Optional secrets: the Cloudflare
   Realtime app of the camera for viewers (`REALTIME_SFU_APP_ID`, `REALTIME_SFU_APP_SECRET`, type `Secrets` in
-  `src/worker/env.ts`); without them its endpoints answer 503. The Durable Object `CAMERA_HUB` (class `CameraHub`,
-  SQLite storage, migration tag `v1-camera-hub`) holds the camera's state ("Camera for viewers" below).
+  `src/worker/env.ts`); without them its endpoints answer 503. The Durable Object `BRIDGE_HUB` (class `BridgeHub`,
+  SQLite storage, migration tag `v1-bridge-hub`) holds the camera's state ("Camera for viewers" below).
 - **Layers in the Worker:** `routes/` (HTTP, validation with zod) → `services/` (logic + SQL) → D1/R2. Services
   import nothing from Hono, so that they stay usable outside HTTP (for an MCP server later, for example).
 - **Shared code:** `src/shared/` (zod schemas; printers, statuses, permissions, file rules and retention in
@@ -1212,8 +1212,9 @@ they need it. Read the section of the area you change; keep it current in the sa
   people outside the VPN watch the printer's camera through Cloudflare Realtime (the SFU). The home server publishes
   the camera there once, on demand, and every viewer subscribes; the app holds the Realtime secret and decides who
   watches. Parts:
-  - **`CameraHub`** (`services/camera/hub.ts`), one Durable Object (`idFromName('printer')`): the bridge's control
-    channel (`GET /api/bridge/camera/channel`, a WebSocket the bridge opens with its token, accepted with the
+  - **`BridgeHub`** (`services/bridgeHub.ts`), one Durable Object (`idFromName('printer')`): the bridge's general
+    control channel, whose first area is the camera (`GET /api/bridge/channel` in `routes/bridge.ts`, a WebSocket
+    the bridge opens with its token, accepted with the
     Hibernation API; a newer connection closes an older one with 4001), its latest `printer.status` and
     `camera.state`, the publication (the publisher's Realtime session, behind an id of the app's own) and the
     viewers' leases (45 s, renewed by a heartbeat every 15 s; 8 per person, 32 in all). From the leases it tells the
@@ -1231,7 +1232,7 @@ they need it. Read the section of the area you change; keep it current in the sa
     of the request's last progress (`bridge_progress.received_at`) or job end (`bridge_jobs.ended_at`). A failed
     heartbeat closes the viewer's tracks and answers 403. API tokens never (`requireSession` on `/api/camera/*`).
     Until the permission overhaul is on main, the two helpers live in the shim `src/shared/cameraPermissions.ts`.
-  - **Routes** (`routes/camera.ts`): the bridge's channel and `PUT`/`DELETE /api/bridge/camera/publication`;
+  - **Routes** (`routes/camera.ts`): `PUT`/`DELETE /api/bridge/camera/publication` of the bridge;
     the viewers' `POST /api/camera/viewers`, `PUT …/{viewer_id}/answer`, `POST …/{viewer_id}/heartbeat`,
     `DELETE …/{viewer_id}`, and `GET /api/camera/status` (state, figures, filament colour, `own_request_id`,
     `live`; a person with `camera.own` only gets the figures just for an own running request).
@@ -1540,7 +1541,7 @@ GET    /api/bridge/hello                                    contract, limits, ki
 POST   /api/bridge/events { events: [1–5] }                 a request follows its machine jobs; notices
 POST   /api/bridge/bookings { bookings: [1–10] }            filament per spool, taken off exactly once
 PUT    /api/bridge/requests/:request_id/progress            the latest progress snapshot of a request
-GET    /api/bridge/camera/channel                           the camera's control channel (WebSocket)
+GET    /api/bridge/channel                                  the bridge's control channel (WebSocket; camera first)
 PUT/DELETE /api/bridge/camera/publication                   the camera's publication at Cloudflare Realtime
 
 The camera for viewers (session only; admins, camera.always, camera.own for an own printing request):

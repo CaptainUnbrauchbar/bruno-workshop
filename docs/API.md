@@ -317,8 +317,8 @@ curl -b cookies.txt $BASE/api/camera/status
 A person with `camera.own` only gets the figures (percent … filament colour) just while the running job is a
 request of their own; `own_request_id` names it, never somebody else's request.
 
-The printer bridge holds the camera's control channel (`GET /api/bridge/camera/channel`, a WebSocket with its
-token) and announces its publication (`PUT /api/bridge/camera/publication` with its WebRTC offer, `DELETE
+The printer bridge holds its control channel (`GET /api/bridge/channel`, a WebSocket with its token; its first
+area is the camera) and announces its publication (`PUT /api/bridge/camera/publication` with its WebRTC offer, `DELETE
 /api/bridge/camera/publication?publication_id=…`).
 
 ---

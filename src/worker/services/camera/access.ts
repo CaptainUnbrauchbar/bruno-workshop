@@ -12,7 +12,7 @@ import {
   type RequestMachineFacts,
 } from '../../../shared/realtimeCamera';
 import type { SessionUser } from '../../../shared/schemas';
-import type { HubSnapshot } from './hub';
+import type { HubSnapshot } from '../bridgeHub';
 
 /** The owner of a 3D request and what the app stored about its jobs; `null` when there is no such 3D request. */
 export async function requestFacts(

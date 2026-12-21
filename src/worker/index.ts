@@ -40,7 +40,7 @@ import tokens from './routes/tokens';
 import { runScheduled } from './services/maintenance';
 
 // The Durable Object of the camera for viewers (wrangler.jsonc).
-export { CameraHub } from './services/camera/hub';
+export { BridgeHub } from './services/bridgeHub';
 
 // zod's built-in messages in the default language of the instance (zod itself is English). zodToAppError translates
 // the schemas' own messages per request.

@@ -1,5 +1,5 @@
 // The camera for viewers through Cloudflare Realtime (camera contract 1): the bridge's control channel to the
-// CameraHub object, its publication, the viewers' leases and who may watch. Every call to Realtime is stubbed.
+// BridgeHub object, its publication, the viewers' leases and who may watch. Every call to Realtime is stubbed.
 import { runDurableObjectAlarm } from 'cloudflare:test';
 import { env } from 'cloudflare:workers';
 import { describe, expect, it, vi } from 'vitest';
@@ -36,11 +36,11 @@ function fakeSfu(): OutboundCall[] {
   });
 }
 
-const hub = () => env.CAMERA_HUB.get(env.CAMERA_HUB.idFromName('printer'));
+const hub = () => env.BRIDGE_HUB.get(env.BRIDGE_HUB.idFromName('printer'));
 
 /** The bridge's channel: an open WebSocket and the messages the app sent on it. */
 async function connectBridge(token: string) {
-  const res = await asBridge(token, '/api/bridge/camera/channel', { headers: { Upgrade: 'websocket' } });
+  const res = await asBridge(token, '/api/bridge/channel', { headers: { Upgrade: 'websocket' } });
   expect(res.status).toBe(101);
   const ws = res.webSocket!;
   const received: Record<string, unknown>[] = [];
@@ -125,13 +125,13 @@ describe('access', () => {
 
   it('keeps the channel and the publication to the bridge', async () => {
     const admin = await loginAs('admin');
-    const upgrade = await call('/api/bridge/camera/channel', {
+    const upgrade = await call('/api/bridge/channel', {
       cookie: admin,
       headers: { Upgrade: 'websocket' },
     });
     expect(upgrade.status).toBe(403);
     const maxToken = await createToken('max');
-    const asMax = await asBridge(maxToken, '/api/bridge/camera/channel', {
+    const asMax = await asBridge(maxToken, '/api/bridge/channel', {
       headers: { Upgrade: 'websocket' },
     });
     expect(asMax.status).toBe(403);

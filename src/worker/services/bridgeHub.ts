@@ -1,6 +1,8 @@
-// The camera hub: one Durable Object of the app (SQLite storage class, so it runs on the Workers Free plan) that
-// holds the bridge's control channel and everything the camera for viewers needs to remember (camera contract 1,
-// docs/CAMERA_CHANNEL.md in the umbrella repo):
+// The bridge hub: one Durable Object of the app (SQLite storage class, so it runs on the Workers Free plan) that
+// holds the bridge's control channel (`GET /api/bridge/channel`; camera contract 1, docs/CAMERA_CHANNEL.md in the
+// umbrella repo). The channel is general: messages are `<area>.<name>` and a type this object does not know is
+// ignored. Its first area is the camera (planned next: `slicing.*`, slicing requests of users), and for it the object
+// keeps everything the camera for viewers needs to remember:
 //
 // - the bridge's WebSocket, accepted with the Hibernation API: an idle channel costs no duration, and Cloudflare
 //   answers the bridge's pings without waking the object;
@@ -26,9 +28,9 @@ import {
   type CameraStateMessage,
   CHANNEL_MESSAGE_MAX_BYTES,
   type HeldStatus,
-} from '../../../shared/realtimeCamera';
-import type { Bindings } from '../../env';
-import { createRealtimeClient, realtimeConfig } from './realtime';
+} from '../../shared/realtimeCamera';
+import type { Bindings } from '../env';
+import { createRealtimeClient, realtimeConfig } from './camera/realtime';
 
 const BRIDGE_TAG = 'bridge';
 /** Close code for a bridge connection that a newer one replaced. */
@@ -87,7 +89,7 @@ const K = {
   demand: 'demand',
 } as const;
 
-export class CameraHub extends DurableObject<Bindings> {
+export class BridgeHub extends DurableObject<Bindings> {
   constructor(ctx: DurableObjectState, env: Bindings) {
     super(ctx, env);
     // A text "ping" is answered without waking the object (the bridge uses protocol pings; this is for tools).

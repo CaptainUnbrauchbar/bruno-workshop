@@ -1,7 +1,6 @@
 // The camera for viewers outside the VPN, through Cloudflare Realtime (camera contract 1, docs/CAMERA_CHANNEL.md in
-// the umbrella repo):
+// the umbrella repo). The bridge's control channel itself is in routes/bridge.ts.
 //
-//   GET    /api/bridge/camera/channel              the bridge's control channel (WebSocket, to the CameraHub object)
 //   PUT    /api/bridge/camera/publication          the bridge's publisher offers its tracks; the SFU's answer
 //   DELETE /api/bridge/camera/publication          the publisher ended
 //   POST   /api/camera/viewers                     a viewer: a lease, and the SFU's offer once something is published
@@ -31,7 +30,7 @@ import type { AppEnv } from '../env';
 import { forbidden, notFound, rateLimited, unavailable } from '../lib/errors';
 import { createRouter, errorResponses, jsonBody, jsonContent } from '../lib/openapi';
 import { cameraStatusFor, isLive, mayReadStatus, mayWatch } from '../services/camera/access';
-import type { CameraHub, HubSnapshot, Lease } from '../services/camera/hub';
+import type { BridgeHub, HubSnapshot, Lease } from '../services/bridgeHub';
 import {
   createRealtimeClient,
   forRoute,
@@ -55,8 +54,8 @@ const deniedResponse = {
   content: errorContent,
 };
 
-function hubOf(c: Context<AppEnv>): DurableObjectStub<CameraHub> {
-  return c.env.CAMERA_HUB.get(c.env.CAMERA_HUB.idFromName('printer'));
+function hubOf(c: Context<AppEnv>): DurableObjectStub<BridgeHub> {
+  return c.env.BRIDGE_HUB.get(c.env.BRIDGE_HUB.idFromName('printer'));
 }
 
 function sfuOf(c: Context<AppEnv>): RealtimeClient {
@@ -70,13 +69,6 @@ const viewerGone = () => notFound((m) => m.errors.cameraViewerNotFound);
 
 // ---------------------------------------------------------------------------------------------------------------
 // The bridge
-
-// The WebSocket upgrade is no OpenAPI route (it has no JSON answer); it is listed in docs/API.md.
-app.get('/api/bridge/camera/channel', async (c) => {
-  if (c.req.header('Upgrade')?.toLowerCase() !== 'websocket')
-    return c.json({ error: { code: 'validation_error', message: 'Expected a WebSocket upgrade.' } }, 426);
-  return hubOf(c).fetch(c.req.raw);
-});
 
 app.openapi(
   createRoute({

@@ -73,7 +73,7 @@ If you already run version 1.0.0 together with the separate inventory app, read
    npx wrangler secret put REALTIME_SFU_APP_SECRET
    ```
 
-   The Durable Object `CameraHub` comes with the next deploy (its migration is in `wrangler.jsonc`). Without the
+   The Durable Object `BridgeHub` comes with the next deploy (its migration is in `wrangler.jsonc`). Without the
    secrets the camera endpoints answer 503. The bridge connects by itself once it has the app access.
 
 Your own domain: Cloudflare dashboard → Workers → `printing-queue-app` → Settings → Domains.
