@@ -64,8 +64,8 @@ For everything:
    refreshes every 30 seconds). For an overview of the inventory load `GET /api/admin/inventory/items` once and
    filter yourself instead of many single requests.
 3. **Not reachable with a token:** managing tokens, changing the PIN and changing the language
-   (`/api/tokens`, `POST /api/auth/pin`, `PATCH /api/auth/me`) answer `403 forbidden`. The person has to do that
-   in the app.
+   (`/api/tokens`, `POST /api/auth/pin`, `PATCH /api/auth/me`) and the printer's camera (`/api/camera/…`) answer
+   `403 forbidden`. The person has to do that in the app.
 4. **`/api/bridge/…` is not yours.** Those paths take the reports of the printer bridge (print started, finished,
    failed; filament used; progress) and serve it the model files it slices. Never call them, also not with an
    admin token: an event you send would set the status of a job and a booking would take filament off a spool as

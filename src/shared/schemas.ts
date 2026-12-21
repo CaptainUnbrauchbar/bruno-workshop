@@ -41,6 +41,7 @@ export const ErrorCodeSchema = z.enum([
   'unauthorized',
   'forbidden',
   'rate_limited',
+  'unavailable',
   'internal',
 ]);
 export type ErrorCode = z.infer<typeof ErrorCodeSchema>;

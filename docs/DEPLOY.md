@@ -64,6 +64,18 @@ If you already run version 1.0.0 together with the separate inventory app, read
    Inventory › Categories. As soon as a filament spool with something left is in the inventory, the job form
    offers the materials and colours in stock; until then it offers the usual materials with typical prices.
 
+9. **Camera for viewers (optional).** The printer's camera for people outside the VPN goes through Cloudflare
+   Realtime. Create a Realtime (SFU) app in the Cloudflare dashboard (Realtime › Serverless SFU) and give the
+   Worker its id and secret; each command reads the value from the input, so it appears on no command line:
+
+   ```bash
+   npx wrangler secret put REALTIME_SFU_APP_ID
+   npx wrangler secret put REALTIME_SFU_APP_SECRET
+   ```
+
+   The Durable Object `BridgeHub` comes with the next deploy (its migration is in `wrangler.jsonc`). Without the
+   secrets the camera endpoints answer 503. The bridge connects by itself once it has the app access.
+
 Your own domain: Cloudflare dashboard → Workers → `printing-queue-app` → Settings → Domains.
 
 ## The address in the QR labels

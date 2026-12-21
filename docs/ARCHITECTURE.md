@@ -23,7 +23,10 @@ they need it. Read the section of the area you change; keep it current in the sa
   address in the QR labels, empty = the address of the app; locally through `.dev.vars`).
   `worker-configuration.d.ts` is generated with `npm run cf-typegen` (after every change to `wrangler.jsonc`, and
   only once `src/worker/index.ts` exists, otherwise `mainModule` is missing). No required secrets: users and PIN
-  hashes are in D1, and the app generates its VAPID keys itself (`app_settings`).
+  hashes are in D1, and the app generates its VAPID keys itself (`app_settings`). Optional secrets: the Cloudflare
+  Realtime app of the camera for viewers (`REALTIME_SFU_APP_ID`, `REALTIME_SFU_APP_SECRET`, type `Secrets` in
+  `src/worker/env.ts`); without them its endpoints answer 503. The Durable Object `BRIDGE_HUB` (class `BridgeHub`,
+  SQLite storage, migration tag `v1-bridge-hub`) holds the camera's state ("Camera for viewers" below).
 - **Layers in the Worker:** `routes/` (HTTP, validation with zod) → `services/` (logic + SQL) → D1/R2. Services
   import nothing from Hono, so that they stay usable outside HTTP (for an MCP server later, for example).
 - **Shared code:** `src/shared/` (zod schemas; printers, statuses, permissions, file rules and retention in
@@ -1241,6 +1244,38 @@ they need it. Read the section of the area you change; keep it current in the sa
       wrote names “Printer” as its author (`bridge_event_id`).
   - **Free plan:** a `db.batch()` counts as one of the 50 D1 queries of a call. An events call needs one read and
     one batch per event plus the push; the limits of a call (`BRIDGE_LIMITS`) keep it far below.
+- **Camera for viewers (Cloudflare Realtime; camera contract 1, `docs/CAMERA_CHANNEL.md` in the umbrella repo):**
+  people outside the VPN watch the printer's camera through Cloudflare Realtime (the SFU). The home server publishes
+  the camera there once, on demand, and every viewer subscribes; the app holds the Realtime secret and decides who
+  watches. Parts:
+  - **`BridgeHub`** (`services/bridgeHub.ts`), one Durable Object (`idFromName('printer')`): the bridge's general
+    control channel, whose first area is the camera (`GET /api/bridge/channel` in `routes/bridge.ts`, a WebSocket
+    the bridge opens with its token, accepted with the
+    Hibernation API; a newer connection closes an older one with 4001), its latest `printer.status` and
+    `camera.state`, the publication (the publisher's Realtime session, behind an id of the app's own) and the
+    viewers' leases (45 s, renewed by a heartbeat every 15 s; 8 per person, 32 in all). From the leases it tells the
+    bridge which feeds to publish (`camera.start` with `1080p`/`720p`, `camera.stop`), with 60 s of linger per
+    feed, and once more after every `hello`. One alarm, at the next lease expiry or linger end, expires leases
+    (closing their tracks at the SFU) and stops feeds; nothing runs while nobody watches. Everything lives in its
+    storage, so it can leave memory between calls. Messages of unknown types are ignored, so the channel can carry
+    other commands later (planned: slicing requests in phase 3).
+  - **Realtime calls** (`services/camera/realtime.ts`): `sessions/new` with `tracks/new` for the publisher's
+    offer and for a viewer's track (remote, by the quality's name), `renegotiate` with the viewer's answer,
+    `tracks/close` with `force`. Ids and the secret are never logged; a failure is a 502 `unavailable`.
+  - **Who may watch** (`services/camera/access.ts`, rule `ownRequestCameraOpen` in `src/shared/realtimeCamera.ts`),
+    checked on every new viewer and every heartbeat: admins and `camera.always` everywhere; `camera.own` only for
+    the scope of an own request while its job is under way by the hub's fresh status (90 s), or within 10 minutes
+    of the request's last progress (`bridge_progress.received_at`) or job end (`bridge_jobs.ended_at`). A failed
+    heartbeat closes the viewer's tracks and answers 403. API tokens never (`requireSession` on `/api/camera/*`).
+  - **Routes** (`routes/camera.ts`): `PUT`/`DELETE /api/bridge/camera/publication` of the bridge;
+    the viewers' `POST /api/camera/viewers`, `PUT …/{viewer_id}/answer`, `POST …/{viewer_id}/heartbeat`,
+    `DELETE …/{viewer_id}`, and `GET /api/camera/status` (state, figures, filament colour, `own_request_id`,
+    `live`; a person with `camera.own` only gets the figures just for an own running request).
+  - **Client:** `client/lib/realtimeCamera.ts` (`startRealtimeCamera(video, { scope, quality, onState })`: the
+    subscription with its states `connecting`, `waiting`, `live`, `denied`, `error`, heartbeats, retries with a
+    growing pause, a new subscription on a new publication or 8 s without media; `denied` is final),
+    `api/camera.ts` (typed calls) and `api/cameraQueries.ts` (`useCameraStatus`, every 15 s while visible). The
+    pages that show it are the camera UI's own.
 - **PWA and offline:** `vite-plugin-pwa` (`generateSW`, `registerType: 'prompt'`, active in the build only;
   `UpdatePrompt` shows new versions). The app shell is precached. `GET /api/jobs|admin/jobs` NetworkFirst
   (cache `api-data`); photos of jobs and spool photos CacheFirst (`api-images`, only `.webp/.jpg`, no STL).
@@ -1542,6 +1577,13 @@ GET    /api/bridge/hello                                    contract, limits, ki
 POST   /api/bridge/events { events: [1–5] }                 a request follows its machine jobs; notices
 POST   /api/bridge/bookings { bookings: [1–10] }            filament per spool, taken off exactly once
 PUT    /api/bridge/requests/:request_id/progress            the latest progress snapshot of a request
+GET    /api/bridge/channel                                  the bridge's control channel (WebSocket; camera first)
+PUT/DELETE /api/bridge/camera/publication                   the camera's publication at Cloudflare Realtime
+
+The camera for viewers (session only; admins, camera.always, camera.own for an own printing request):
+POST   /api/camera/viewers { scope, quality, viewer_id? }   a lease, and the SFU's offer (or `waiting`)
+PUT    /api/camera/viewers/:viewer_id/answer { sdp }        POST …/:viewer_id/heartbeat   DELETE …/:viewer_id
+GET    /api/camera/status                                   state, figures, own_request_id, live
 
 Inventory, reading (admins and people with inventory.part / inventory.filament, only those kinds):
 GET    /api/inventory/items?q=&type=&category=&location_id=&low=1&limit=&offset=    GET /api/inventory/items/:id

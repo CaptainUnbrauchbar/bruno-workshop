@@ -30,6 +30,7 @@ import { createRouter } from './lib/openapi';
 import admin from './routes/admin';
 import auth from './routes/auth';
 import bridge from './routes/bridge';
+import camera from './routes/camera';
 import filaments from './routes/filaments';
 import files from './routes/files';
 import inventory from './routes/inventory';
@@ -37,6 +38,9 @@ import jobs from './routes/jobs';
 import push from './routes/push';
 import tokens from './routes/tokens';
 import { runScheduled } from './services/maintenance';
+
+// The Durable Object of the camera for viewers (wrangler.jsonc).
+export { BridgeHub } from './services/bridgeHub';
 
 // zod's built-in messages in the default language of the instance (zod itself is English). zodToAppError translates
 // the schemas' own messages per request.
@@ -65,6 +69,8 @@ app.use(
 app.use('/api/tokens', requireSession, requireTokenPermission);
 app.use('/api/tokens/*', requireSession, requireTokenPermission);
 app.use('/api/auth/pin', requireSession);
+// The camera for viewers: signed in to the app only, never with an API token (routes/camera.ts).
+app.use('/api/camera/*', requireSession);
 // Reading the status works without sign-in; changing it (language) only with a session.
 app.use('/api/auth/me', async (c, next) => (c.req.method === 'GET' ? next() : requireSession(c, next)));
 
@@ -79,6 +85,7 @@ app.route('/', admin);
 // reading for people with an inventory permission is under /api/inventory/ (`requireInventoryRead`).
 app.route('/', inventory);
 app.route('/', bridge);
+app.route('/', camera);
 
 // Public: `requireAuth` above covers /api/* only. Hono answers HEAD through the GET route (without the body).
 app.get('/assets/*', (c) => serveAsset(c.env.ASSETS, c.req.raw));

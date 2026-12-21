@@ -580,11 +580,13 @@ describe('who else reaches /api/bridge/', () => {
     const token = await createToken('max', 'personal');
     const all = (await operations()).filter(isBridgeRoute);
     expect(all.map(label).sort()).toEqual([
+      'DELETE /api/bridge/camera/publication',
       'GET /api/bridge/hello',
       'GET /api/bridge/requests/{request_id}/files',
       'GET /api/bridge/requests/{request_id}/files/{file_id}',
       'POST /api/bridge/bookings',
       'POST /api/bridge/events',
+      'PUT /api/bridge/camera/publication',
       'PUT /api/bridge/requests/{request_id}/progress',
     ]);
     for (const op of all) {
