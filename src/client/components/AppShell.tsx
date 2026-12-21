@@ -7,7 +7,7 @@
 import { LoaderCircle, ShieldCheck } from 'lucide-react';
 import { useEffect } from 'react';
 import { Link, Navigate, Outlet, ScrollRestoration, useLocation } from 'react-router';
-import { canReadInventory } from '../../shared/permissions';
+import { canReadInventory, canRequestAny } from '../../shared/permissions';
 import type { SessionUser } from '../../shared/schemas';
 import { usePrinterNav } from '../api/bridgeQueries';
 import { useAllJobs, useAuthStatus, useMyJobs } from '../api/queries';
@@ -67,7 +67,10 @@ function useNavItems(user: SessionUser): NavItem[] {
   if (!isAdmin) {
     return [
       { to: '/', label: t.nav.myJobs, match: isMine, badge: readyForPickup },
-      { to: '/job/new', label: t.nav.new, match: (p) => p.startsWith('/job/new') },
+      // Only for people who may request a print on at least one printer (jobs.3d / jobs.paper).
+      ...(canRequestAny(user)
+        ? [{ to: '/job/new', label: t.nav.new, match: (p: string) => p.startsWith('/job/new') }]
+        : []),
       // People allowed to read the inventory (permission inventory.part / inventory.filament).
       ...(canReadInventory(user) ? [inventory] : []),
       more,
@@ -185,9 +188,11 @@ function Sidebar({ items, pathname, user }: { items: NavItem[]; pathname: string
           <AppLogo className="size-[30px]" />
           <span className="font-display text-[15px] leading-tight font-semibold">{appName()}</span>
         </Link>
-        <Link to="/job/new" className="btn btn-primary w-full">
-          {t.nav.newJob}
-        </Link>
+        {canRequestAny(user) && (
+          <Link to="/job/new" className="btn btn-primary w-full">
+            {t.nav.newJob}
+          </Link>
+        )}
         <nav aria-label={t.nav.main}>
           <ul className="flex flex-col gap-0.5">
             {items

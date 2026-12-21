@@ -2,13 +2,21 @@
 // sign-in details to pass on – after that the PIN is visible nowhere.
 // Admins need a longer secret (ADMIN_PIN_MIN): the form says so and checks it before sending, also when an
 // account becomes an admin (that needs a new PIN in the same step).
-// Permissions (inventory read-only per kind, API tokens) are set here for people who are not admins; admins have
-// all of them anyway.
+// Permissions (requests per printer, place in the queue, camera, slicing, inventory read-only per kind, API tokens)
+// are set here for people who are not admins, in groups; admins have all of them anyway. A new account starts with
+// the defaults ticked (DEFAULT_PERMISSIONS). A permission that comes with another one (`camera.always` brings
+// `camera.own`) shows ticked and locked while the other is ticked; what the admin ticked is stored as it is.
 
 import { Eye, EyeOff, LoaderCircle, ShieldCheck, UserCheck, UserX } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { ADMIN_PIN_MIN, PIN_MAX } from '../../shared/jobs';
-import { PERMISSIONS, normalizePermissions, type Permission } from '../../shared/permissions';
+import {
+  DEFAULT_PERMISSIONS,
+  IMPLIED_BY,
+  PERMISSION_GROUPS,
+  normalizePermissions,
+  type Permission,
+} from '../../shared/permissions';
 import type { Role, User } from '../../shared/schemas';
 import { ApiError, errorMessage } from '../api/client';
 import { useCreateUser, useDeleteUser, useUpdateUser } from '../api/queries';
@@ -176,31 +184,53 @@ function PermissionsField({
       {role === 'admin' ? (
         <p className="muted text-sm">{t.users.adminHasAllPermissions}</p>
       ) : (
-        <>
-          <div className="card divide-y divide-stone-200 dark:divide-stone-800">
-            {PERMISSIONS.map((permission) => (
-              <label key={permission} className="flex min-h-14 cursor-pointer items-center gap-3 px-4 py-2">
-                <input
-                  type="checkbox"
-                  className="size-5 shrink-0 accent-accent"
-                  checked={value.includes(permission)}
-                  onChange={(e) =>
-                    onChange(
-                      normalizePermissions(
-                        e.target.checked ? [...value, permission] : value.filter((p) => p !== permission),
-                      ),
-                    )
-                  }
-                />
-                <span className="flex-1">
-                  <span className="block font-medium">{t.users.permissionLabels[permission]}</span>
-                  <span className="muted block text-xs">{t.users.permissionHints[permission]}</span>
-                </span>
-              </label>
-            ))}
-          </div>
-          {tokensWillBeDeleted && <p className="mt-1 text-sm text-warn">{t.users.tokensWillBeDeleted}</p>}
-        </>
+        <div className="space-y-3">
+          {PERMISSION_GROUPS.map((group) => (
+            <div key={group.id} role="group" aria-labelledby={`permission-group-${group.id}`}>
+              <p id={`permission-group-${group.id}`} className="lbl mb-1 block px-1">
+                {t.users.permissionGroups[group.id]}
+              </p>
+              <div className="card divide-y divide-stone-200 dark:divide-stone-800">
+                {group.permissions.map((permission) => {
+                  const by = IMPLIED_BY[permission];
+                  const implied = by !== undefined && value.includes(by);
+                  return (
+                    <label
+                      key={permission}
+                      className={cn(
+                        'flex min-h-14 items-center gap-3 px-4 py-2',
+                        implied ? 'cursor-default' : 'cursor-pointer',
+                      )}
+                    >
+                      <input
+                        type="checkbox"
+                        className="size-5 shrink-0 accent-accent disabled:opacity-60"
+                        checked={implied || value.includes(permission)}
+                        disabled={implied}
+                        onChange={(e) =>
+                          onChange(
+                            normalizePermissions(
+                              e.target.checked
+                                ? [...value, permission]
+                                : value.filter((p) => p !== permission),
+                            ),
+                          )
+                        }
+                      />
+                      <span className="flex-1">
+                        <span className="block font-medium">{t.users.permissionLabels[permission]}</span>
+                        <span className="muted block text-xs">
+                          {implied ? t.users.permissionImplied : t.users.permissionHints[permission]}
+                        </span>
+                      </span>
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
+          {tokensWillBeDeleted && <p className="text-sm text-warn">{t.users.tokensWillBeDeleted}</p>}
+        </div>
       )}
     </fieldset>
   );
@@ -243,7 +273,8 @@ function UserForm({
   const [pinSuggested, setPinSuggested] = useState(!user);
   const [role, setRole] = useState<Role>(user?.role ?? 'user');
   const [active, setActive] = useState(user?.active ?? true);
-  const [permissions, setPermissions] = useState<Permission[]>(user?.permissions ?? []);
+  // A new account starts with the defaults; the admin may change them before saving.
+  const [permissions, setPermissions] = useState<Permission[]>(user?.permissions ?? [...DEFAULT_PERMISSIONS]);
   const [errors, setErrors] = useState<Partial<Record<'name' | 'pin', string>>>({});
   const [credentials, setCredentials] = useState<Credentials | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -273,6 +304,10 @@ function UserForm({
 
   function changeRole(next: Role) {
     setRole(next);
+    // An admin had no stored permissions: becoming a friend starts from the defaults, like a new account.
+    if (user?.role === 'admin' && next === 'user' && permissions.length === 0) {
+      setPermissions([...DEFAULT_PERMISSIONS]);
+    }
     if (pinSuggested) setPin(randomPin(next));
     setErrors((e) => ({ ...e, pin: undefined }));
   }

@@ -144,7 +144,13 @@ describe('reading the inventory with a permission', () => {
   it('the sign-in status carries the permissions', async () => {
     const lea = await loginAs('lea');
     const me = await json<{ user: { permissions: string[] } }>(await call('/api/auth/me', { cookie: lea }));
-    expect(me.user.permissions).toEqual(['inventory.filament']);
+    expect(me.user.permissions).toEqual([
+      'jobs.3d',
+      'jobs.paper',
+      'queue.position',
+      'camera.own',
+      'inventory.filament',
+    ]);
   });
 
   it('inventory.tool grants read-only access to tools and tool categories only', async () => {

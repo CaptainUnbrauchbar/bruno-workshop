@@ -7,6 +7,7 @@
 // Admins need a PIN or password of at least 8 characters (ADMIN_PIN_MIN), everybody else at least 4.
 // The PIN is asked for without echoing it (`--pin 1234` works too, but then ends up in the shell history).
 // If the name exists already, PIN and role are overwritten, the account is activated and all devices are signed out.
+// A new user (not admin) gets the default permissions of the app (DEFAULT_PERMISSIONS); an existing one keeps theirs.
 // `--print-sql` only prints the SQL (e.g. for db/seed.sql). Runs directly with Node (type stripping).
 
 import { spawnSync } from 'node:child_process';
@@ -16,6 +17,7 @@ import { createInterface } from 'node:readline/promises';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { ADMIN_PIN_MIN } from '../src/shared/jobs.ts';
+import { DEFAULT_PERMISSIONS } from '../src/shared/permissions.ts';
 import { hashPin } from '../src/worker/lib/pin.ts';
 
 const DATABASE = 'printqueue';
@@ -111,6 +113,10 @@ async function main() {
     `VALUES (${sqlString(name)}, ${sqlString(await hashPin(pin))}, '${role}', 1, '${now}', '${now}') ` +
     `ON CONFLICT (name) DO UPDATE SET pin_hash = excluded.pin_hash, role = excluded.role, active = 1, ` +
     `updated_at = excluded.updated_at; ` +
+    // Only a row created by this very statement has created_at = now: an existing person keeps their permissions.
+    `INSERT OR IGNORE INTO user_permissions (user_id, permission) SELECT u.id, p.value FROM users u, ` +
+    `json_each(${sqlString(JSON.stringify(DEFAULT_PERMISSIONS))}) p WHERE u.name = ${sqlString(name)} COLLATE NOCASE ` +
+    `AND u.role = 'user' AND u.created_at = '${now}'; ` +
     `DELETE FROM sessions WHERE user_id = (SELECT id FROM users WHERE name = ${sqlString(name)} COLLATE NOCASE); ` +
     // Emergency access: lift a sign-in lock of the name (src/worker/services/loginAttempts.ts).
     `DELETE FROM login_attempts WHERE key IN (${sqlString(`name:${name.toLowerCase()}`)}, ${sqlString(`day:${name.toLowerCase()}`)});`;
