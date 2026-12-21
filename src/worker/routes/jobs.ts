@@ -22,16 +22,20 @@ import { getRequestProgress } from '../services/bridge/live';
 import { EMPTY_MACHINE, getMachine } from '../services/bridge/machine';
 import { addComment, deleteComment, listEvents, markRead } from '../services/events';
 import { deleteObjects } from '../services/files';
-import { createJob, deleteJob, getVisibleJob, listJobs, queueSummary, updateJob } from '../services/jobs';
+import {
+  createJob,
+  deleteJob,
+  forViewer,
+  getVisibleJob,
+  listJobs,
+  queueSummary,
+  updateJob,
+} from '../services/jobs';
 import { notifyComment, notifyNewJob } from '../services/push';
 
 const tags = ['Jobs'];
 const app = createRouter();
 const errorContent = { 'application/json': { schema: ErrorResponseSchema } };
-const forbiddenResponse = {
-  description: 'The job is no longer waiting and can no longer be changed (`forbidden`)',
-  content: errorContent,
-};
 
 app.openapi(
   createRoute({
@@ -41,6 +45,7 @@ app.openapi(
     summary: 'Own jobs',
     description:
       'All jobs of the signed-in person (newest first) with `queue_position` and the length of both queues. ' +
+      '`queue_position` (the requests ahead are this minus 1) only with the permission `queue.position`. ' +
       'All jobs of all people: `GET /api/admin/jobs`.',
     responses: { 200: jsonContent(JobListSchema, 'Jobs and queues') },
   }),
@@ -50,7 +55,7 @@ app.openapi(
       listJobs(c.env.DB, user.id, { userId: user.id }),
       queueSummary(c.env.DB),
     ]);
-    return c.json({ jobs, queues }, 200);
+    return c.json({ jobs: jobs.map((job) => forViewer(user, job)), queues }, 200);
   },
 );
 
@@ -63,15 +68,21 @@ app.openapi(
     description:
       'Jobs submitted with an API token (`via_api: true`) have lower priority: they go to the end of the queue ' +
       'of the chosen printer, and new jobs from the app line up in front of them (behind the last waiting job ' +
-      'from the app). Files afterwards through `PUT …/files`. Admins get a push notification.',
+      'from the app). Files afterwards through `PUT …/files`. Admins get a push notification. Needs the ' +
+      'permission of the printer (`jobs.3d` / `jobs.paper`; admins always).',
     request: { body: jsonBody(JobCreateSchema) },
-    responses: { 201: jsonContent(JobSchema, 'New job'), 400: errorResponses[400] },
+    responses: {
+      201: jsonContent(JobSchema, 'New job'),
+      400: errorResponses[400],
+      403: { description: 'No permission to request on this printer (`forbidden`)', content: errorContent },
+    },
   }),
   async (c) => {
     const viaApi = c.get('authMethod') === 'token';
-    const job = await createJob(c.env.DB, c.get('user'), c.req.valid('json'), viaApi);
+    const user = c.get('user');
+    const job = await createJob(c.env.DB, user, c.req.valid('json'), viaApi);
     inBackground(c, notifyNewJob(pushContext(c), job));
-    return c.json(job, 201);
+    return c.json(forViewer(user, job), 201);
   },
 );
 
@@ -89,10 +100,11 @@ app.openapi(
     responses: { 200: jsonContent(JobDetailSchema, 'The job'), 404: errorResponses[404] },
   }),
   async (c) => {
-    const job = await getVisibleJob(c.env.DB, c.get('user'), c.req.valid('param').id);
+    const user = c.get('user');
+    const job = await getVisibleJob(c.env.DB, user, c.req.valid('param').id);
     // The bridge only knows the 3D printer.
     const machine = job.printer === '3d' ? await getMachine(c.env.DB, job.id) : EMPTY_MACHINE;
-    return c.json({ ...job, machine }, 200);
+    return c.json({ ...forViewer(user, job), machine }, 200);
   },
 );
 
@@ -122,18 +134,24 @@ app.openapi(
     path: '/api/jobs/{id}',
     tags,
     summary: 'Change a job',
-    description: 'Owners only while the job is waiting; admins always. `links` is replaced as a whole.',
+    description:
+      'Owners only while the job is waiting; admins always. `links` is replaced as a whole. Another `printer` ' +
+      'needs the permission of that printer (`jobs.3d` / `jobs.paper`).',
     request: { params: IdParamSchema, body: jsonBody(JobPatchSchema) },
     responses: {
       200: jsonContent(JobSchema, 'Changed job'),
       400: errorResponses[400],
-      403: forbiddenResponse,
+      403: {
+        description: 'No longer waiting, or no permission for the new printer (`forbidden`)',
+        content: errorContent,
+      },
       404: errorResponses[404],
     },
   }),
   async (c) => {
-    const job = await updateJob(c.env.DB, c.get('user'), c.req.valid('param').id, c.req.valid('json'));
-    return c.json(job, 200);
+    const user = c.get('user');
+    const job = await updateJob(c.env.DB, user, c.req.valid('param').id, c.req.valid('json'));
+    return c.json(forViewer(user, job), 200);
   },
 );
 

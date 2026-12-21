@@ -90,13 +90,13 @@ describe('texts for the position', () => {
       'Platz 1 von 5 · 3D-Druck · du bist als Nächstes dran, 1 im Druck',
     );
     expect(positionSentence(makeJob({ queue_position: 3, printer: 'paper' }), queues, DE)).toBe(
-      'Platz 3 von 1 · Papierdruck · 2 vor dir',
+      'Platz 3 von 1 · Papierdruck · 2 Aufträge vor dir',
     );
     expect(positionSentence(makeJob({ queue_position: 1 }), queues, DE, false)).toBe(
       'Platz 1 von 5 · 3D-Druck · als Nächstes dran, 1 im Druck',
     );
     expect(positionSentence(makeJob({ queue_position: 5, via_api: true }), queues, DE)).toBe(
-      'Platz 5 von 5 · 3D-Druck · 4 vor dir, 1 im Druck · über die API, Aufträge aus der App haben Vorrang',
+      'Platz 5 von 5 · 3D-Druck · 4 Aufträge vor dir, 1 im Druck · über die API, Aufträge aus der App haben Vorrang',
     );
   });
 });

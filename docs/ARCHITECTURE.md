@@ -45,12 +45,26 @@ they need it. Read the section of the area you change; keep it current in the sa
   without further ado. The one exception: people with an inventory permission open the list and the item detail
   (`isInventoryReadPath`: `/inventory`, `/item/:id`), read-only. The API checks anyway; this is about a clear
   message and about friends not loading the admin screens.
-- **Permissions** (`src/shared/permissions.ts`, table `user_permissions`): beyond the role an admin grants single
-  people `inventory.part` / `inventory.filament` / `inventory.tool` (read the items of that kind) and `api_tokens` (create API
-  tokens), in the user sheet when creating or editing. Admins have every permission without a row. The session
-  user (`SessionUser.permissions`, also in `GET /api/auth/me`) carries them; sessions and tokens read them on
-  every request, so a change applies at once. Rules in shared code (`hasPermission`, `readableItemTypes`,
-  `canReadInventory`, `canEditInventory`, `canUseApiTokens`), the same in client and Worker. Worker:
+- **Permissions** (`src/shared/permissions.ts`, table `user_permissions`; the owner's model of 2026-12-21): beyond
+  the role an admin grants single people, in the user sheet when creating or editing, grouped there under
+  Requests, Camera, Slicing, Inventory and Other: `jobs.3d` / `jobs.paper` (request prints on that printer),
+  `queue.position` (see on one's own waiting request how many are ahead), `camera.own` (the camera on one's own
+  request while it prints and 10 minutes after), `camera.always` (the camera tab, any time; implies `camera.own`:
+  the checks follow `IMPLIED_BY`, the sheet ticks and locks the implied box, the rows keep what the admin chose),
+  `slicing.own` (slice one's own 3D requests, phase 3), `inventory.part` / `inventory.filament` /
+  `inventory.tool` (read the items of that kind) and `api_tokens` (create API tokens; tokens never reach the
+  camera). Operating the printer is no permission: admins only. Admins have every permission without a row. A new
+  person gets `DEFAULT_PERMISSIONS` (`jobs.3d`, `jobs.paper`, `queue.position`, `camera.own`): ticked in the
+  create form, and the API's default when `permissions` is left out; migration 0015 gave them to every existing
+  friend. The session user (`SessionUser.permissions`, also in `GET /api/auth/me`) carries them; sessions and
+  tokens read them on every request, so a change applies at once. Rules in shared code (`hasPermission`,
+  `canRequest`, `requestablePrinters`, `canRequestAny`, `canSeeQueuePosition`, `canSeeOwnCamera`,
+  `canSeeCameraAlways`, `canSliceOwn`, `readableItemTypes`, `canReadInventory`, `canEditInventory`,
+  `canUseApiTokens`), the same in client and Worker. Requests: `createJob` and a change of printer in `updateJob`
+  answer 403 without the printer's permission (`assertCanRequest`); the job form offers only the allowed printers
+  (none: a notice, and no “New” tab or button). The place in the queue: `forViewer` sets `queue_position` to
+  `null` on the own-job routes without `queue.position` (the client then shows the plain state, and the form no
+  count of waiting requests). Worker:
   `requireInventoryRead` for `/api/inventory/*` (routes in `routes/inventory/read.ts`, filtered by kind through
   `listItems({ types })` and `listCategories(types)`; an item or photo of another kind is 404) and
   `requireTokenPermission` for `/api/tokens*`. Client: `useInventoryAccess()` (`canEdit`, `types`) hides the
@@ -59,7 +73,7 @@ they need it. Read the section of the area you change; keep it current in the sa
   from `/api/inventory/…` for admins as well, and so do the photos (`imageUrl`); everything that changes stays
   under `/api/admin/inventory/`.
 - **Navigation:** friends have three entries (My jobs, New, More), four with an inventory permission (Inventory
-  before More). Admins have five, which is what still fits the tab bar of a phone: Queue, Mine, Inventory,
+  before More); “New” only with `jobs.3d` or `jobs.paper`. Admins have five, which is what still fits the tab bar of a phone: Queue, Mine, Inventory,
   Users, More. On the phone a dark tab bar, on the desktop a dark rail with the app's logo and the “New job”
   button (a column as tall as the page, its content sticky at the window's height with the user at its foot and a
   scroll of its own); the active entry has an accent mark, counts sit in an accent badge. The friends' “New” is the
@@ -1399,7 +1413,8 @@ test/fixtures/          inventory-migrations/: the nine migrations of the former
 
 - `users(id, name UNIQUE NOCASE, pin_hash, role 'admin'|'user', active, language 'en'|'de'|NULL, created_at,
   updated_at, last_login_at)` – `language` NULL = default language of the instance.
-- `user_permissions(user_id → users CASCADE, permission 'inventory.part'|'inventory.filament'|'api_tokens',
+- `user_permissions(user_id → users CASCADE, permission 'jobs.3d'|'jobs.paper'|'queue.position'|'camera.own'|
+  'camera.always'|'slicing.own'|'inventory.part'|'inventory.filament'|'inventory.tool'|'api_tokens',
   PK (user_id, permission))` – permissions beyond the role; admins need no rows.
 - `sessions(token_hash PK, user_id → users, created_at, renewed_at, expires_at)`
 - `login_attempts(key PK, failures, window_start)` – keys `name:`, `day:`, `ip:` (address or IPv6 /64) and `*`.

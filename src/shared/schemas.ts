@@ -96,8 +96,12 @@ export const PinSchema = z
 export const PermissionSchema = z.enum(PERMISSIONS).meta({
   id: 'Permission',
   description:
-    '`inventory.part` / `inventory.filament`: read the items of that kind (read-only); `api_tokens`: create ' +
-    'personal API tokens. Admins have every permission.',
+    "`jobs.3d` / `jobs.paper`: create print requests for that printer; `queue.position`: see on one's own " +
+    "waiting request how many are ahead (`queue_position`); `camera.own`: see the camera on one's own request " +
+    'while it prints and shortly after; `camera.always`: see the live camera any time (implies `camera.own`); ' +
+    "`slicing.own`: slice one's own 3D requests in the app; `inventory.part` / `inventory.filament` / " +
+    '`inventory.tool`: read the items of that kind (read-only); `api_tokens`: create personal API tokens (which ' +
+    'never reach the camera). Admins have every permission; operating the printer is for admins only.',
 });
 
 /** Unique codes in a fixed order; repeats are dropped. */
@@ -145,11 +149,15 @@ export const UserCreateSchema = z
     name: userNameField,
     pin: PinSchema,
     role: RoleSchema.default('user'),
-    permissions: PermissionListSchema.default([]),
+    permissions: PermissionListSchema.optional().meta({
+      description:
+        'Without the field a new person gets the defaults (`jobs.3d`, `jobs.paper`, `queue.position`, ' +
+        '`camera.own`); an empty list grants nothing. Ignored for admins, who have all of them.',
+    }),
   })
   .meta({
     id: 'UserCreate',
-    example: { name: 'Max', pin: '482913', permissions: ['inventory.filament'] },
+    example: { name: 'Max', pin: '482913', permissions: ['jobs.3d', 'jobs.paper', 'inventory.filament'] },
   });
 export type UserCreate = z.infer<typeof UserCreateSchema>;
 export type UserCreateInput = z.input<typeof UserCreateSchema>;
@@ -320,7 +328,12 @@ export const JobSchema = z
       .int()
       .min(1)
       .nullable()
-      .meta({ description: 'Place in the queue of the printer (1 = next). Only with `queued`.' }),
+      .meta({
+        description:
+          'Place in the queue of the printer (1 = next; the requests ahead are this minus 1), in the order of the ' +
+          'admin queue. Only with `queued`, and only for admins and people with the permission `queue.position` ' +
+          '(otherwise `null`).',
+      }),
     via_api: z.boolean().meta({
       description:
         'Submitted with an API token: lower priority, new jobs from the app line up in front of it',

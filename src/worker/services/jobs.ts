@@ -10,6 +10,7 @@ import {
   type JobStatus,
   type Printer,
 } from '../../shared/jobs';
+import { canRequest, canSeeQueuePosition, type PermissionHolder } from '../../shared/permissions';
 import {
   LinkSchema,
   type Job,
@@ -193,6 +194,19 @@ export async function getVisibleJob(db: D1Database, actor: SessionUser, id: numb
   return job;
 }
 
+/** Requesting prints on `printer` needs `jobs.3d` / `jobs.paper` (admins always). */
+export function assertCanRequest(actor: PermissionHolder, printer: Printer): void {
+  if (!canRequest(actor, printer)) throw forbidden((m) => m.errors.requestNotAllowed(m.printer[printer]));
+}
+
+/**
+ * The job as `viewer` may see it: the place in the queue (`queue_position`, which also tells how many requests are
+ * ahead) only for admins and people with `queue.position`.
+ */
+export function forViewer<T extends Job>(viewer: PermissionHolder, job: T): T {
+  return canSeeQueuePosition(viewer) || job.queue_position === null ? job : { ...job, queue_position: null };
+}
+
 export function assertCanEdit(actor: SessionUser, job: Job): void {
   if (!canEditJob(actor, job)) {
     throw forbidden((m) => m.errors.jobNotEditable);
@@ -305,6 +319,7 @@ export async function createJob(
   input: JobCreate,
   viaApi = false,
 ): Promise<Job> {
+  assertCanRequest(actor, input.printer);
   const queued = await db
     .prepare("SELECT count(*) AS n FROM jobs WHERE user_id = ? AND status = 'queued'")
     .bind(actor.id)
@@ -378,6 +393,8 @@ export async function updateJob(
   const job = await getVisibleJob(db, actor, id);
   assertCanEdit(actor, job);
   if (Object.keys(patch).length === 0) return job;
+  // Moving a request to the other printer is like requesting there.
+  if (patch.printer !== undefined && patch.printer !== job.printer) assertCanRequest(actor, patch.printer);
 
   const content = normalizeContent({
     printer: patch.printer ?? job.printer,

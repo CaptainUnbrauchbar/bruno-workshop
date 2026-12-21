@@ -30,7 +30,12 @@ describe('migration 0014_inventory_codes', () => {
       env.DB,
       env.TEST_MIGRATIONS.filter((m) => m.name < '0014'),
     );
-    await env.DB.batch(env.TEST_SEED.flatMap((m) => m.queries).map((sql) => env.DB.prepare(sql)));
+    // Without the seed's permissions: their codes need migration 0015.
+    await env.DB.batch(
+      env.TEST_SEED.flatMap((m) => m.queries)
+        .filter((sql) => !sql.includes('INSERT INTO user_permissions'))
+        .map((sql) => env.DB.prepare(sql)),
+    );
     // A second part of the same category, its name in lower case: the order ignores case, then the id decides.
     await env.DB.prepare(
       "INSERT INTO items (id, item_type, name, category, unit) VALUES (20, 'part', 'ball bearing 608ZZ', 'Bearings', 'pcs')",

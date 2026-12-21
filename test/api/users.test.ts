@@ -232,12 +232,18 @@ describe('DELETE /api/admin/users/:id', () => {
 });
 
 describe('permissions', () => {
-  it('the list carries them; the seed gives Max API tokens and Lea filament', async () => {
+  it('the list carries them; the seed gives everybody the defaults, Max API tokens and Lea filament', async () => {
     const { users } = await json<UserList>(
       await call('/api/admin/users', { cookie: await loginAs('admin') }),
     );
     const byName = Object.fromEntries(users.map((u) => [u.name, u.permissions]));
-    expect(byName).toEqual({ Admin: [], Lea: ['inventory.filament'], Max: ['api_tokens'], Tom: [] });
+    const defaults = ['jobs.3d', 'jobs.paper', 'queue.position', 'camera.own'];
+    expect(byName).toEqual({
+      Admin: [],
+      Lea: [...defaults, 'inventory.filament'],
+      Max: [...defaults, 'api_tokens'],
+      Tom: defaults,
+    });
   });
 
   it('set when creating, unique and in a fixed order', async () => {
@@ -250,12 +256,34 @@ describe('permissions', () => {
     expect((await json<User>(res)).permissions).toEqual(['inventory.part', 'api_tokens']);
   });
 
-  it('without permissions by default', async () => {
+  it('without the field a new person gets the defaults; an empty list grants nothing', async () => {
+    const admin = await loginAs('admin');
+    let res = await call('/api/admin/users', {
+      method: 'POST',
+      cookie: admin,
+      body: { name: 'Jana', pin: '135790' },
+    });
+    expect((await json<User>(res)).permissions).toEqual([
+      'jobs.3d',
+      'jobs.paper',
+      'queue.position',
+      'camera.own',
+    ]);
+    res = await call('/api/admin/users', {
+      method: 'POST',
+      cookie: admin,
+      body: { name: 'Ole', pin: '135790', permissions: [] },
+    });
+    expect((await json<User>(res)).permissions).toEqual([]);
+  });
+
+  it('a new admin stores none: admins have all of them anyway', async () => {
     const res = await call('/api/admin/users', {
       method: 'POST',
       cookie: await loginAs('admin'),
-      body: { name: 'Jana', pin: '135790' },
+      body: { name: 'Boss', pin: '13579024', role: 'admin', permissions: ['api_tokens'] },
     });
+    expect(res.status).toBe(201);
     expect((await json<User>(res)).permissions).toEqual([]);
   });
 

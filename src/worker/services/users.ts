@@ -3,7 +3,12 @@
 import type { Msg } from '../../shared/i18n/api';
 import type { Language } from '../../shared/i18n/core';
 import { ADMIN_PIN_MIN } from '../../shared/jobs';
-import { canUseApiTokens, parsePermissions, type Permission } from '../../shared/permissions';
+import {
+  DEFAULT_PERMISSIONS,
+  canUseApiTokens,
+  parsePermissions,
+  type Permission,
+} from '../../shared/permissions';
 import type { Role, SessionUser, User, UserCreate, UserPatch } from '../../shared/schemas';
 import { conflict, forbidden, notFound, validationError } from '../lib/errors';
 import { hashPin } from '../lib/pin';
@@ -155,7 +160,9 @@ export async function createUser(db: D1Database, input: UserCreate): Promise<Use
     .bind(input.name, await hashPin(input.pin), input.role, now, now)
     .first<{ id: number }>();
   if (!row) throw new Error('INSERT lieferte keine ID');
-  if (input.permissions.length > 0) await db.batch(setPermissionsStatements(db, row.id, input.permissions));
+  // Admins have all of them anyway; everybody else gets the defaults unless the request names the permissions.
+  const permissions = input.role === 'admin' ? [] : (input.permissions ?? DEFAULT_PERMISSIONS);
+  if (permissions.length > 0) await db.batch(setPermissionsStatements(db, row.id, permissions));
   return getUser(db, row.id);
 }
 

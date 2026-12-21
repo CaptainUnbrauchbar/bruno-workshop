@@ -36,7 +36,7 @@ J="Content-Type: application/json"
 
 ```bash
 curl -s -H "$AUTH" $BASE/api/auth/me
-# {"authenticated":true,"user":{"id":2,"name":"Max","role":"user","permissions":["api_tokens"]},
+# {"authenticated":true,"user":{"id":2,"name":"Max","role":"user","permissions":["jobs.3d","jobs.paper","queue.position","camera.own","api_tokens"]},
 #  "setup_required":false,"language":"de","default_language":"en"}
 ```
 
@@ -47,9 +47,12 @@ curl -s -H "$AUTH" $BASE/api/auth/me
 - `user.role` tells what you may do: `user` = the jobs of this person only. `admin` = also everything under
   `/api/admin/…`, including the inventory. With the token of a `user` those paths answer `403 forbidden`; that is
   not an error to retry.
-- `user.permissions` adds to the role of a `user`: `inventory.part` / `inventory.filament` / `inventory.tool` = may read the items
-  of that kind under `/api/inventory/…` (read-only). `api_tokens` only says that the person may create tokens.
-  If the admin takes that permission away, your token is deleted and answers 401.
+- `user.permissions` adds to the role of a `user`: `jobs.3d` / `jobs.paper` = may submit jobs for that printer
+  (without it `POST /api/jobs` answers `403 forbidden`: do not retry, tell the person). `queue.position` = the
+  jobs carry `queue_position`; without it the field is always `null`. `inventory.part` / `inventory.filament` /
+  `inventory.tool` = may read the items of that kind under `/api/inventory/…` (read-only). The camera permissions
+  (`camera.own`, `camera.always`) never apply to a token. `api_tokens` only says that the person may create
+  tokens. If the admin takes that permission away, your token is deleted and answers 401.
 
 ## Important rules
 
@@ -189,7 +192,7 @@ always the jobs of the token's person, also for an admin.
 
 | `status` | Meaning | `queue_position` |
 | --- | --- | --- |
-| `queued` | Waiting in the queue | place (1 = next) |
+| `queued` | Waiting in the queue | place (1 = next; `null` without the permission `queue.position`) |
 | `printing` | Being printed right now | `null` |
 | `done` | Done, ready for pickup | `null` |
 | `picked_up` | Picked up (final) | `null` |
@@ -520,7 +523,7 @@ German-speaking person send `-H "Accept-Language: de"`:
 | --- | --- | --- |
 | 400 | `validation_error` | Correct the input, `details` names the field. Do not repeat it unchanged |
 | 401 | `unauthorized` | Token invalid or revoked → stop and tell the person |
-| 403 | `forbidden` | Not possible with this token (admin paths with a user's token, `/api/inventory/` without a permission; tokens, PIN, language; `/api/bridge/…`; everything with a bridge token) or the job is already printing → do not repeat; send a message if needed |
+| 403 | `forbidden` | Not possible with this token (admin paths with a user's token, `/api/inventory/` without a permission, a job for a printer without its permission `jobs.3d` / `jobs.paper`; tokens, PIN, language; `/api/bridge/…`; everything with a bridge token) or the job is already printing → do not repeat; send a message if needed |
 | 404 | `not_found` | Wrong ID, deleted, or a job of somebody else: search again |
 | 409 | `conflict` | e.g. location not empty, category name taken, filament already taken off, NFC UID or Bambu spool ID of another item (the message names it): explain it to the person |
 | 409 | `precondition_failed` | A write with `if_current` found the field changed since you read it; nothing was written, `error.current` has the stored values → read again, do not retry blindly |
