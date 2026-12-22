@@ -149,8 +149,7 @@ export function BridgeJobCard({
         <div className="flex shrink-0 flex-col items-center gap-1">
           <BridgeThumbnail
             settings={settings}
-            jobId={job.id}
-            hasThumbnail={job.has_thumbnail}
+            job={job}
             alt={job.filename}
             className="size-[72px] sm:size-20"
           />

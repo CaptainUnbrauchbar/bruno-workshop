@@ -50,15 +50,7 @@ export function PlateConfirmJobPicker({
             group={group}
             checked={pickedId === job.id}
             onPick={() => onPick(job.id)}
-            leading={
-              <BridgeThumbnail
-                settings={settings}
-                jobId={job.id}
-                hasThumbnail={job.has_thumbnail}
-                alt=""
-                className="size-12"
-              />
-            }
+            leading={<BridgeThumbnail settings={settings} job={job} alt="" className="size-12" />}
             warnings={job.preflight_result?.warnings.map((warning) => warning.message) ?? []}
           >
             <span className="break-words">{job.filename}</span>

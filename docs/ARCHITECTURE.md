@@ -805,7 +805,9 @@ they need it. Read the section of the area you change; keep it current in the sa
   shown by its English original name in both languages, `PLATE_TYPE_NAMES`, as on the panel – owner 2026-12-19 –,
   never confirming clearance), and “Plate is clear” (`POST /api/plate/confirm`) behind a deliberate confirmation sheet with a
   warning, required check box and optional outcome for the last ended job. Each job card fetches its PNG preview
-  with the admin token as a `Blob` (`bridgeBlobRequest` → object URL, revoked on unmount), shows plate/time/weight/nozzle/plate-type
+  with the admin token as a `Blob` (`bridgeBlobRequest` → object URL, given back when it is not shown any more), and
+  again when the job's `thumbnail_version` changes (the bridge replaces the picture some seconds after the upload; the
+  one before stays until then; the version is in the address, so the browser keeps the picture), shows plate/time/weight/nozzle/plate-type
   facts, filaments with colour swatch and resolved AMS/external slot (`A1`..`A4`, `B1`..`B4`, AMS HT `HT1`…, `Ext`, `unused`
   from `print_mapping`), pre-flight status plus detailed blockers/warnings when `preflight_result` is present,
   for a `FAILED` job the printer's error it keeps (`print_error`, `printErrorView`; the panel's variant C, owner

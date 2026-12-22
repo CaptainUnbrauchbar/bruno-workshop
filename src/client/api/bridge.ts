@@ -471,6 +471,7 @@ const isBridgeJobShape = shape({
   preflight_fingerprint: optional(isString),
   power_off_after: optional(isBoolean),
   print_error: optional(nullable(isJobPrintError)),
+  thumbnail_version: optional(nullable(isString)),
 });
 
 export function isBridgeJob(value: unknown): value is BridgeJob {
@@ -890,6 +891,8 @@ export async function bridgeRequest<T>(
 
 type BinaryRequestOptions = Omit<BridgeRequestOptions<unknown>, 'guard' | 'method' | 'body'> & {
   accept?: string;
+  /** What this address serves never changes: the browser may keep it, whatever the bridge's `Cache-Control` says. */
+  immutable?: boolean;
 };
 
 /** Fetches a binary asset (e.g. a job thumbnail PNG) from the bridge with the admin token. */
@@ -938,9 +941,10 @@ async function bridgeBinaryRequest<T>(
   options.signal?.addEventListener('abort', abort);
 
   const doFetch = options.fetch ?? globalThis.fetch;
-  // The browser's cache may serve it: a job's thumbnail never changes (the bridge sends `private, max-age`).
+  // Else the browser's cache serves what the bridge allows. The cast: the Worker's types do not know the value.
   const init = {
     method: 'GET',
+    ...(options.immutable && { cache: 'force-cache' as RequestInit['cache'] }),
     headers,
     mode: 'cors',
     credentials: 'omit',
@@ -1281,9 +1285,22 @@ export const bridgeApi = {
     form.append('file', upload.file, upload.filename);
     return bridgeUploadRequest<BridgeJob>(settings, '/api/jobs', form, { ...options, guard: isBridgeJob });
   },
-  /** Authenticated PNG thumbnail of a job (`GET /api/jobs/{id}/thumbnail`). */
-  jobThumbnail: (settings: BridgeSettings, id: number, options: ReadOptions = {}) =>
-    bridgeBlobRequest(settings, `/api/jobs/${id}/thumbnail`, options),
+  /**
+   * Authenticated PNG thumbnail of a job (`GET /api/jobs/{id}/thumbnail`). `version` is the job's `thumbnail_version`:
+   * it goes into the address, where a picture never changes, so the browser may keep it although the bridge wants to
+   * be asked every time. Without one (an older bridge) its `max-age` counts.
+   */
+  jobThumbnail: (
+    settings: BridgeSettings,
+    id: number,
+    version: string | null | undefined,
+    options: ReadOptions = {},
+  ) =>
+    bridgeBlobRequest(
+      settings,
+      `/api/jobs/${id}/thumbnail${version ? `?v=${encodeURIComponent(version)}` : ''}`,
+      version ? { ...options, immutable: true } : options,
+    ),
   /**
    * Releases a queued job whose pre-flight passed (`POST /api/jobs/{id}/release`), for the pre-flight result the
    * person saw: `fingerprint` is the job's `preflight_fingerprint` from the same job object the chips and warnings

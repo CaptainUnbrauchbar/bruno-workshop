@@ -421,6 +421,9 @@ export const BridgeJobSchema = z.object({
   outcome: openEnum<BridgePrintOutcome>().nullable(),
   requeued_from: z.number().int().min(1).nullable(),
   has_thumbnail: z.boolean(),
+  /** Another value for every picture of the job, `null` without one: the bridge replaces the one from the file with its
+   * own. Opaque. Absent on older bridges: the picture never changes. */
+  thumbnail_version: z.string().nullable().optional(),
   estimated_time_s: z.number().int().min(0).nullable(),
   weight_grams: z.number().min(0).nullable(),
   plate_type: z.string().nullable(),
