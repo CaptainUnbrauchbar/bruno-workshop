@@ -10,9 +10,9 @@ import type { Project, ProjectShapes } from './types';
 
 export type ProjectWorkerRequest =
   | { type: 'read'; file: ArrayBuffer }
+  | { type: 'draw'; plate: number }
   /** `null`: all plates. */
-  | { type: 'draw'; plate: number | null }
-  | { type: 'measure' };
+  | { type: 'measure'; plate: number | null };
 export type ProjectWorkerMessage =
   | { type: 'progress'; percent: number }
   | { type: 'done'; project: Project }
@@ -56,7 +56,10 @@ scope.onmessage = ({ data }) => {
     return;
   }
   if (data.type === 'measure') {
-    scope.postMessage({ type: 'measured', stats: shapes && measureProject(shapes, MAX_DRAWN_TRIANGLES) });
+    scope.postMessage({
+      type: 'measured',
+      stats: shapes && measureProject(shapes, data.plate, MAX_DRAWN_TRIANGLES),
+    });
     return;
   }
   const stage = shapes && plateModel(shapes, data.plate, MAX_DRAWN_TRIANGLES);

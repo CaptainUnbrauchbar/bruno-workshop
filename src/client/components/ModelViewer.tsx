@@ -1,5 +1,5 @@
 // Interactive 3D view (three.js, loaded only through React.lazy): rotate with one finger, zoom with two. An STL or OBJ
-// is read here; of a 3MF project the triangles come from its reader (lib/project), with what is cut out of it.
+// is read here; of a 3MF project the triangles of a plate come from its reader (lib/project), with what is cut out of it.
 // Models for 3D printing are Z-up; three.js is Y-up, so the model is rotated about X.
 
 import { useEffect, useRef, useState } from 'react';
@@ -23,19 +23,19 @@ import {
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { getT } from '../i18n';
 import type { MeshStats, PreviewExtension } from '../lib/model';
-import type { StageModel } from '../lib/project';
+import type { ProjectFilament, StageModel } from '../lib/project';
 import { addSeeThrough, type SeeThrough } from '../lib/seeThrough';
 import { loadModel, statsFromObject } from '../lib/three';
 import { CutOutNote } from './slicing/ProjectSetup';
 
 export type ViewerModel =
   | { buffer: ArrayBuffer; ext: Exclude<PreviewExtension, '3mf'> }
-  /** A 3MF project; its figures are known by then. */
-  | { stage: StageModel };
+  /** A plate of a 3MF project; its figures are known by then. */
+  | { stage: StageModel; filaments: readonly ProjectFilament[] };
 
 export interface ModelViewerProps {
   model: ViewerModel;
-  /** Colour of the spool (#RRGGBB); otherwise amber like the app. */
+  /** Colour of the spool (#RRGGBB); otherwise a project has its own, and all else is amber like the app. */
   color?: string | null;
   /** The figures of an STL or OBJ, computed here. */
   onStats?: (stats: MeshStats | null) => void;
@@ -43,10 +43,11 @@ export interface ModelViewerProps {
 
 const DEFAULT_COLOR = '#f59e0b';
 
-/** What is printed of a project. All of it in the one colour: the preview shows a shape, not the filaments. */
-function projectObject({ positions }: StageModel): Group {
+/** What is printed on a plate: a material for each of its colours. */
+function plateObject({ positions, colours }: StageModel): Group {
   const geometry = new BufferGeometry();
   geometry.setAttribute('position', new Float32BufferAttribute(positions, 3));
+  colours.forEach(({ start, count }, index) => geometry.addGroup(start * 3, count * 3, index));
   const group = new Group();
   group.add(new Mesh(geometry));
   return group;
@@ -66,7 +67,7 @@ export default function ModelViewer({ model, color, onStats }: ModelViewerProps)
 
     let object;
     try {
-      object = 'stage' in model ? projectObject(model.stage) : loadModel(model.ext, model.buffer);
+      object = 'stage' in model ? plateObject(model.stage) : loadModel(model.ext, model.buffer);
     } catch (err) {
       console.warn('Model not readable', err);
       setError(getT().files.modelUnreadable);
@@ -87,16 +88,17 @@ export default function ModelViewer({ model, color, onStats }: ModelViewerProps)
     container.appendChild(renderer.domElement);
 
     const scene = new Scene();
-    const material = new MeshStandardMaterial({
-      color: new Color(color ?? DEFAULT_COLOR),
-      roughness: 0.6,
-      metalness: 0.05,
-    });
+    const filaments = 'stage' in model ? model.filaments : [];
+    /** The look of a colour of the project (1 is the first); an STL has only one. */
+    const colorOf = (colour: number) => new Color(color ?? filaments[colour - 1]?.color ?? DEFAULT_COLOR);
+    const materials = ('stage' in model ? model.stage.colours : [{ colour: 1 }]).map(
+      ({ colour }) => new MeshStandardMaterial({ color: colorOf(colour), roughness: 0.6, metalness: 0.05 }),
+    );
     object.traverse((child) => {
       if (child instanceof Mesh) {
         // Many STL files contain normals 0,0,0 (then everything would be black): always compute them.
         child.geometry.computeVertexNormals();
-        child.material = material;
+        child.material = 'stage' in model ? materials : materials[0]!;
       }
     });
 
@@ -113,11 +115,12 @@ export default function ModelViewer({ model, color, onStats }: ModelViewerProps)
     const radius = Math.max(sphere.radius, 1);
     const dark = document.documentElement.classList.contains('dark');
     // After the box: what is cut out may reach beyond the model, which stands on the plate all the same. A region that
-    // only prints in another colour is not drawn: the model has one here.
+    // only prints in another colour is not drawn where all of it is shown in the chosen one.
     let through: SeeThrough | null = null;
     if ('stage' in model) {
-      const cutOuts = model.stage.seeThrough.filter(({ colour }) => colour === null);
-      through = addSeeThrough(object, cutOuts, dark);
+      const shown = model.stage.seeThrough.filter(({ colour }) => colour === null || !color);
+      through = addSeeThrough(object, shown, dark);
+      for (const region of through.regions) region.material.color.copy(colorOf(region.colour));
     }
     const gridSize = Math.ceil((Math.max(size.x, size.z) * 1.6) / 10) * 10 || 10;
     const grid = new GridHelper(
@@ -166,7 +169,7 @@ export default function ModelViewer({ model, color, onStats }: ModelViewerProps)
       object.traverse((child) => {
         if (child instanceof Mesh) child.geometry.dispose();
       });
-      material.dispose();
+      for (const material of materials) material.dispose();
       through?.dispose();
       grid.dispose();
       renderer.dispose();

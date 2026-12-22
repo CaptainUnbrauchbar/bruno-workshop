@@ -1,6 +1,6 @@
 // The plates of a 3MF project to choose from: the picture the file has of each (else its objects seen from above),
 // the number of objects, and whether it is sliced already. Shown only for a project with several; one plate is sliced
-// at a time. The type of the plate on the printer's bed is PlatePicker.tsx.
+// at a time. The 3D preview of a file has it as a strip below the model. The type of the plate on the printer's bed is PlatePicker.tsx.
 
 import { useEffect, useMemo, useState } from 'react';
 import { useT } from '../../i18n';
@@ -82,18 +82,25 @@ export function ProjectPlates({
   value,
   sliced,
   onChange,
+  strip = false,
 }: {
   project: Project;
   value: number | null;
-  /** The plates that have a result. */
-  sliced: ReadonlySet<number>;
+  /** The plates that have a result, where they are sliced. */
+  sliced?: ReadonlySet<number>;
   onChange: (plate: number) => void;
+  /** One low row that scrolls sideways. */
+  strip?: boolean;
 }) {
   const t = useT();
   const p = t.slicing.project.plates;
   const title = usePlateTitle();
   return (
-    <div className="grid grid-cols-2 gap-2 sm:grid-cols-3" role="radiogroup" aria-label={p.title}>
+    <div
+      className={strip ? 'flex gap-2 overflow-x-auto pb-1' : 'grid grid-cols-2 gap-2 sm:grid-cols-3'}
+      role="radiogroup"
+      aria-label={p.title}
+    >
       {project.plates.map((plate) => {
         const active = plate.number === value;
         return (
@@ -102,11 +109,12 @@ export function ProjectPlates({
             type="button"
             role="radio"
             aria-checked={active}
-            aria-label={[title(plate), p.objects(plate.objects), sliced.has(plate.number) ? p.sliced : null]
+            aria-label={[title(plate), p.objects(plate.objects), sliced?.has(plate.number) ? p.sliced : null]
               .filter(Boolean)
               .join(' · ')}
             className={cn(
               'flex min-w-0 flex-col gap-2 rounded-field border p-2 text-left transition',
+              strip && 'w-28 shrink-0',
               active ? 'border-[1.5px] border-mark bg-accent-soft' : 'border-line bg-surface hover:bg-raised',
             )}
             onClick={() => onChange(plate.number)}
@@ -116,7 +124,7 @@ export function ProjectPlates({
               <span className="block text-[15px] font-semibold">{p.plate(formatNumber(plate.number))}</span>
               {plate.name && <span className="block truncate text-[13px]">{plate.name}</span>}
               <span className="muted block text-xs">{p.objects(plate.objects)}</span>
-              {sliced.has(plate.number) && (
+              {sliced?.has(plate.number) && (
                 <span className="led led-done mt-1 inline-block text-xs">{p.sliced}</span>
               )}
             </span>

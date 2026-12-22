@@ -1307,6 +1307,7 @@ const files = {
   previewOf: (name: string) => `3D-Vorschau von ${name}`,
   deletedOn: (date: string) => `gelöscht am ${date}`,
   solid: 'massiv',
+  atMost: (volume: string) => `höchstens ${volume}`,
   rotateHint: 'Mit einem Finger drehen, mit zwei zoomen',
   noPreview: 'Für dieses Format gibt es keine Vorschau.',
   loadingModel: 'Lade Modell …',

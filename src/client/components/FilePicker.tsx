@@ -18,8 +18,9 @@ import type { JobFile } from '../../shared/schemas';
 import { useT } from '../i18n';
 import { cn } from '../lib/cn';
 import { formatBytes, formatSize } from '../lib/format';
+import type { ModelStats } from '../api/client';
 import { compressImage } from '../lib/image';
-import { analyzeSimpleModel, previewExtension, type MeshStats } from '../lib/model';
+import { analyzeSimpleModel, previewExtension } from '../lib/model';
 import { toast } from '../lib/toast';
 import { FileKindIcon } from './FileList';
 import { ModelPreviewSheet, type ModelSource } from './ModelPreview';
@@ -30,11 +31,11 @@ export interface PendingFile {
   blob: Blob;
   name: string;
   /** Models only: volume and dimensions, if they can be evaluated. */
-  stats?: MeshStats | null;
+  stats?: ModelStats | null;
 }
 
 /** Volume and dimensions of a model; a 3MF project is read in its worker. Errors give `null`. */
-async function modelStats(file: Blob, name: string): Promise<MeshStats | null> {
+async function modelStats(file: Blob, name: string): Promise<ModelStats | null> {
   const ext = previewExtension(name);
   if (!ext) return null;
   const reading = new AbortController();
@@ -42,7 +43,9 @@ async function modelStats(file: Blob, name: string): Promise<MeshStats | null> {
     const buffer = await file.arrayBuffer();
     if (ext !== '3mf') return analyzeSimpleModel(name, buffer);
     const { openProject } = await import('../lib/project');
-    return await (await openProject(buffer, { signal: reading.signal })).measure();
+    const { project, measure } = await openProject(buffer, { signal: reading.signal });
+    const stats = await measure(null);
+    return stats && project.plates.length > 1 ? { ...stats, sizeMm: null } : stats;
   } catch {
     return null;
   } finally {
@@ -89,7 +92,7 @@ export function FilePicker({
   const [preview, setPreview] = useState<{
     name: string;
     source: ModelSource;
-    stats: MeshStats | null;
+    stats: ModelStats | null;
   } | null>(null);
   const modelRef = useRef<HTMLInputElement>(null);
   const photoRef = useRef<HTMLInputElement>(null);
@@ -248,7 +251,7 @@ export function FilePicker({
                         source: { url: file.url },
                         stats:
                           file.volume_cm3 !== null && file.size_mm
-                            ? { volumeCm3: file.volume_cm3, sizeMm: file.size_mm, triangles: 0 }
+                            ? { volumeCm3: file.volume_cm3, sizeMm: file.size_mm }
                             : null,
                       })
                     }
@@ -279,7 +282,11 @@ export function FilePicker({
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-sm font-medium">{file.name}</span>
                 <span className="muted block text-xs">
-                  {[t.files.newFile, formatBytes(file.blob.size), file.stats && formatSize(file.stats.sizeMm)]
+                  {[
+                    t.files.newFile,
+                    formatBytes(file.blob.size),
+                    file.stats?.sizeMm && formatSize(file.stats.sizeMm),
+                  ]
                     .filter(Boolean)
                     .join(' · ')}
                 </span>

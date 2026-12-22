@@ -411,28 +411,27 @@ describe('the triangles of a plate', () => {
     expect(plateModel(shapes, 3, 1000)).toBeNull();
   });
 
-  it('draws all plates beside each other for a look at the file, as far as their triangles are not too many', async () => {
-    const { shapes } = await readProject(exampleProject('plates.3mf'));
-    const all = plateModel(shapes, null, 1000)!;
-    const [one, two] = [plateModel(shapes, 1, 1000)!, plateModel(shapes, 2, 1000)!];
-    expect(all.positions).toHaveLength(one.positions.length + two.positions.length);
-    expect(box(all.positions)[0]).toEqual([box(one.positions)[0]![0], box(two.positions)[0]![1]]);
-    expect(all.seeThrough).toHaveLength(1);
-    expect(plateModel(shapes, null, all.positions.length / 9)).toBeNull();
-  });
-
   it('measures what is printed: a cut-out is no material, and takes no room', async () => {
-    const measured = async (name: string) =>
-      measureProject((await readProject(exampleProject(name))).shapes, 100_000);
+    const measured = async (name: string, plate: number | null) =>
+      measureProject((await readProject(exampleProject(name))).shapes, plate, 100_000);
     // 40 × 40 × 20 mm with a rod through it, which reaches out below and above.
-    expect(await measured('cut-out.3mf')).toMatchObject({ sizeMm: [40, 40, 20], triangles: 12 });
-    expect((await measured('cut-out.3mf'))!.volumeCm3).toBeCloseTo(32, 3);
+    expect(await measured('cut-out.3mf', 1)).toMatchObject({ sizeMm: [40, 40, 20], triangles: 12 });
+    expect((await measured('cut-out.3mf', null))!.volumeCm3).toBeCloseTo(32, 3);
     // A mirrored part is as much material as the other.
     const items =
       '<item objectid="1"/><item objectid="1" transform="-1 0 0 0 1 0 0 0 1 0 0 0"/><item objectid="1" transform="2 0 0 0 1 0 0 0 1 20 0 0"/>';
     const { shapes } = await readProject(project(model(cube(1), items)));
-    expect(measureProject(shapes, 1000)!.volumeCm3).toBeCloseTo(4, 3);
-    expect(measureProject(shapes, 35)).toBeNull();
+    expect(measureProject(shapes, null, 1000)!.volumeCm3).toBeCloseTo(4, 3);
+    expect(measureProject(shapes, null, 35)).toBeNull();
+  });
+
+  it('measures a plate, or all of them together as far as their triangles are not too many', async () => {
+    const { shapes } = await readProject(exampleProject('plates.3mf'));
+    const [one, two, all] = [1, 2, null].map((plate) => measureProject(shapes, plate, 1000)!);
+    expect(all!.volumeCm3).toBeCloseTo(one!.volumeCm3 + two!.volumeCm3, 3);
+    expect(all!.triangles).toBe(one!.triangles + two!.triangles);
+    expect(all!.sizeMm[0]).toBeGreaterThan(one!.sizeMm[0] + two!.sizeMm[0]);
+    expect(measureProject(shapes, null, all!.triangles - 1)).toBeNull();
   });
 
   it('keeps the outside of a mirrored part outside', async () => {

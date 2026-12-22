@@ -16,10 +16,10 @@ const STALL_MS = 60_000;
 
 export interface OpenProject {
   project: Project;
-  /** The triangles of a plate, or of all (`null`); `null`: more than are drawn. Rejects when this browser cannot. */
-  draw: (plate: number | null) => Promise<StageModel | null>;
-  /** Volume and size of what it prints on all plates; `null` when it is too large to be drawn. */
-  measure: () => Promise<MeshStats | null>;
+  /** The triangles of a plate; `null`: more than are drawn. Rejects when this browser cannot make them. */
+  draw: (plate: number) => Promise<StageModel | null>;
+  /** Volume and size of what a plate prints, or all of them (`null`); `null`: more triangles than are drawn. */
+  measure: (plate: number | null) => Promise<MeshStats | null>;
 }
 
 /**
@@ -62,10 +62,10 @@ export function openProject(
         expect(true);
         send(request);
       });
-    const draw = (plate: number | null) =>
+    const draw = (plate: number) =>
       ask({ type: 'draw', plate }, (message) => (message.type === 'drawn' ? message.stage : null));
-    const measure = () =>
-      ask({ type: 'measure' }, (message) => (message.type === 'measured' ? message.stats : null));
+    const measure = (plate: number | null) =>
+      ask({ type: 'measure', plate }, (message) => (message.type === 'measured' ? message.stats : null));
     worker.onmessage = ({ data }: MessageEvent<ProjectWorkerMessage>) => {
       if (data.type === 'failed') return fail(new ProjectError(data.problem, data.reason, data.prusaSlicer));
       if (data.type === 'progress') {

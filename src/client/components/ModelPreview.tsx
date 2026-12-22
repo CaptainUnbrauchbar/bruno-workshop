@@ -1,16 +1,20 @@
 // 3D preview in the bottom sheet. Loads three.js only when it opens (a chunk of its own) and the model from the
 // URL (uploaded) or directly from the file (not uploaded yet). A 3MF project is read by the reader of the slicing pages
-// in its worker (lib/project), so that no file holds up the page; one it refuses says so in a line. A viewer that
-// fails (its chunk did not load on a weak signal, or it threw) shows a line in the sheet instead of taking the whole
-// page down to the routes' error page.
+// in its worker (lib/project), so that no file holds up the page, and shown plate by plate; one it refuses says so in
+// a line. A viewer that fails (its chunk did not load on a weak signal, or it threw) shows a line in the sheet instead
+// of taking the whole page down to the routes' error page.
 
 import { Box, LoaderCircle } from 'lucide-react';
 import { Component, Suspense, lazy, useEffect, useState, type ReactNode } from 'react';
+import type { ModelStats } from '../api/client';
 import { useT } from '../i18n';
 import { formatSize, formatVolume } from '../lib/format';
-import { previewExtension, type MeshStats } from '../lib/model';
+import { previewExtension } from '../lib/model';
+import type { OpenProject } from '../lib/project';
 import { BottomSheet } from './BottomSheet';
 import type { ViewerModel } from './ModelViewer';
+import { ProjectPlates } from './slicing/ProjectPlates';
+import { hasCutOut } from './slicing/ProjectSetup';
 
 // React keeps a lazy component's failed import for good: after a failure the next preview gets a fresh one.
 const lazyViewer = () =>
@@ -30,8 +34,9 @@ interface ModelPreviewSheetProps {
   name: string;
   source: ModelSource | null;
   color?: string | null;
-  /** Values known already (from the upload), until the file itself is measured. */
-  stats?: Pick<MeshStats, 'volumeCm3' | 'sizeMm'> | null;
+  /** Values known already (from the upload), until the file itself is measured. Not used for a 3MF: older versions of
+   * the app counted cut-outs, and measured several plates as one. */
+  stats?: ModelStats | null;
   footer?: React.ReactNode;
 }
 
@@ -75,7 +80,9 @@ export function ModelPreviewSheet({
   const [error, setError] = useState<string | null>(null);
   /** Nothing went wrong, but there is nothing to see: why. */
   const [notShown, setNotShown] = useState<string | null>(null);
-  const [computed, setComputed] = useState<MeshStats | null>(null);
+  const [computed, setComputed] = useState<ModelStats | null>(null);
+  const [opened, setOpened] = useState<OpenProject | null>(null);
+  const [plate, setPlate] = useState<number | null>(null);
   const ext = previewExtension(name);
 
   useEffect(() => {
@@ -86,6 +93,7 @@ export function ModelPreviewSheet({
     setError(null);
     setNotShown(null);
     setComputed(null);
+    setOpened(null);
     const load = async (): Promise<ArrayBuffer> => {
       if ('blob' in source) return source.blob.arrayBuffer();
       const res = await fetch(source.url, { credentials: 'same-origin', signal });
@@ -97,33 +105,57 @@ export function ModelPreviewSheet({
       if (signal.aborted) return;
       if (ext !== '3mf') return setModel({ buffer, ext });
       const { openProject, ProjectError } = await import('../lib/project');
-      const reading = new AbortController();
-      const stop = () => reading.abort();
-      signal.addEventListener('abort', stop);
+      if (signal.aborted) return;
       try {
+        // Its worker ends with the sheet.
+        const project = await openProject(buffer, { signal });
         if (signal.aborted) return;
-        const project = await openProject(buffer, { signal: reading.signal });
-        const [stage, stats] = [await project.draw(null), await project.measure()];
-        if (signal.aborted) return;
-        setComputed(stats);
-        if (stage) setModel({ stage });
-        else setNotShown(t.files.modelTooLarge);
+        setPlate(project.project.plates[0]?.number ?? null);
+        setOpened(project);
       } catch (reason) {
         if (signal.aborted) return;
         if (!(reason instanceof ProjectError)) throw reason;
         console.warn('Project not readable:', reason.message);
         setNotShown(reason.problem === 'project_sliced' ? t.files.modelSliced : t.files.modelUnreadable);
-      } finally {
-        // The worker is not needed any more.
-        stop();
-        signal.removeEventListener('abort', stop);
       }
     };
     show().catch(() => !signal.aborted && setError(t.files.modelLoadFailed));
     return () => closed.abort();
   }, [open, source, ext, t]);
 
-  const shown = computed ?? stats;
+  // The plate that is looked at.
+  useEffect(() => {
+    if (!opened || plate === null) return;
+    let left = false;
+    setModel(null);
+    setNotShown(null);
+    setComputed(null);
+    const show = async () => {
+      const stage = await opened.draw(plate);
+      const stats = await opened.measure(plate);
+      if (left) return;
+      setComputed(stats);
+      if (stage) setModel({ stage, filaments: opened.project.filaments });
+      else setNotShown(t.files.modelTooLarge);
+    };
+    show().catch((reason: unknown) => {
+      if (left) return;
+      console.warn('Plate not drawn:', reason);
+      setNotShown(t.files.modelUnreadable);
+    });
+    return () => {
+      left = true;
+    };
+  }, [opened, plate, t]);
+
+  const shown = computed ?? (ext === '3mf' ? null : stats);
+  const cutOut = model !== null && 'stage' in model && hasCutOut(model.stage);
+  // What a cut-out takes away is not known without the slicer.
+  const volume =
+    shown &&
+    (cutOut
+      ? t.files.atMost(formatVolume(shown.volumeCm3))
+      : `${formatVolume(shown.volumeCm3)} (${t.files.solid})`);
   const ModelViewer = viewer;
 
   return (
@@ -133,9 +165,7 @@ export function ModelPreviewSheet({
       title={name}
       description={
         shown ? (
-          <span>
-            {formatSize(shown.sizeMm)} · {formatVolume(shown.volumeCm3)} ({t.files.solid})
-          </span>
+          <span>{[shown.sizeMm && formatSize(shown.sizeMm), volume].filter(Boolean).join(' · ')}</span>
         ) : ext && !error && !notShown ? (
           t.files.rotateHint
         ) : null
@@ -160,6 +190,11 @@ export function ModelPreviewSheet({
             <ModelViewer model={model} color={color} onStats={setComputed} />
           </Suspense>
         </ViewerBoundary>
+      )}
+      {opened && opened.project.plates.length > 1 && (
+        <div className="mt-3">
+          <ProjectPlates project={opened.project} value={plate} onChange={setPlate} strip />
+        </div>
       )}
     </BottomSheet>
   );

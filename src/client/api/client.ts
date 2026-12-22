@@ -127,7 +127,8 @@ function uploadContentType(kind: FileKind, file: Blob): string {
 /** Key figures of a 3D model, computed in the browser (for the filament estimate). */
 export interface ModelStats {
   volumeCm3: number;
-  sizeMm: [number, number, number];
+  /** `null` for a project of several plates: across all of them it says nothing. */
+  sizeMm: [number, number, number] | null;
 }
 
 /** Uploads a file; `onProgress` receives the fraction 0…1. */
@@ -143,9 +144,11 @@ export function uploadFile(
   if (stats) {
     const round = (n: number) => String(Math.round(n * 100) / 100);
     query.set('volume_cm3', round(stats.volumeCm3));
-    query.set('size_x', round(stats.sizeMm[0]));
-    query.set('size_y', round(stats.sizeMm[1]));
-    query.set('size_z', round(stats.sizeMm[2]));
+    if (stats.sizeMm) {
+      query.set('size_x', round(stats.sizeMm[0]));
+      query.set('size_y', round(stats.sizeMm[1]));
+      query.set('size_z', round(stats.sizeMm[2]));
+    }
   }
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();

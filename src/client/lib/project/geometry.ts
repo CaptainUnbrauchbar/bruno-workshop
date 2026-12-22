@@ -126,10 +126,14 @@ export function plateModel(
 }
 
 /**
- * Volume and size of what the project prints, on all its plates. A cut-out is no material and is not counted; what it
- * takes away is not known without the slicer, so the volume is a little above what is printed.
+ * Volume and size of what a plate prints, or with `null` of all of them. A cut-out is no material and is not counted;
+ * what it takes away is not known without the slicer, so with one the volume is at most this.
  */
-export function measureProject(shapes: ProjectShapes, maxTriangles: number): MeshStats | null {
-  const model = plateModel(shapes, null, maxTriangles);
+export function measureProject(
+  shapes: ProjectShapes,
+  plate: number | null,
+  maxTriangles: number,
+): MeshStats | null {
+  const model = plateModel(shapes, plate, maxTriangles);
   return model && statsFromTriangles(model.positions);
 }
