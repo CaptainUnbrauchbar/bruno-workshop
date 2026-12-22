@@ -18,6 +18,8 @@ export const CAMERA_TIMING = {
   lease_ms: 45_000,
   /** The bridge is asked to stop a feed this long after the last lease of it ended. */
   linger_ms: 60_000,
+  /** Somebody who watches again within this time goes on watching: the start in `camera.viewers` stays. */
+  return_ms: 60_000,
   /** A viewer that is told to wait asks again after this long. */
   retry_ms: 1_000,
   /** The latest status of the bridge counts as fresh this long. */
@@ -88,8 +90,21 @@ export const BridgeChannelMessageSchema = z.discriminatedUnion('type', [
 ]);
 export type BridgeChannelMessage = z.infer<typeof BridgeChannelMessageSchema>;
 
-/** What the app sends to the bridge. */
-export type AppChannelMessage = { type: 'camera.start'; feeds: CameraFeed[] } | { type: 'camera.stop' };
+/** One person who watches through the app, for the badge on the touch panel at the printer. */
+export type ChannelViewer = {
+  /** `user:<id>`; the app names an admin who watches directly through the bridge the same way. */
+  id: string;
+  name: string | null;
+  admin: boolean;
+  /** ISO 8601 in UTC; kept when the person is back within `return_ms`. */
+  since: string;
+};
+
+/** What the app sends to the bridge. `camera.viewers` is always the whole list, one entry per person. */
+export type AppChannelMessage =
+  | { type: 'camera.start'; feeds: CameraFeed[] }
+  | { type: 'camera.stop' }
+  | { type: 'camera.viewers'; viewers: ChannelViewer[] };
 
 /** Largest frame either side reads. */
 export const CHANNEL_MESSAGE_MAX_BYTES = 16 * 1024;

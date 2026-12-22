@@ -84,6 +84,21 @@ export type LiveTicket = z.infer<typeof LiveTicketSchema>;
 export const BridgeCameraStatusSchema = z.object({ available: z.boolean() });
 export type BridgeCameraStatus = z.infer<typeof BridgeCameraStatusSchema>;
 
+/**
+ * What the app says of itself while it shows the camera's picture directly from the bridge: with the ticket of the
+ * camera's WebSocket and every 15 s to `POST /api/camera/viewing` (tokens admin and slicer; ended with
+ * `POST /api/camera/viewing/end` and the `viewer_id`). For the touch panel's badge "who watches"; the bridge keeps it
+ * in memory only.
+ */
+export interface BridgeCameraViewing {
+  /** A random id for each picture that is started, the same in all its reports. */
+  viewer_id: string;
+  /** `user:<id>`, as in `camera.viewers` of the control channel (./realtimeCamera.ts), and the name. */
+  person: { id: string; name: string } | null;
+  /** For how long it has been watched already: keeps the start across a restart of the bridge. */
+  watching_seconds: number;
+}
+
 // --- The printer snapshot (`GET /api/printer`, tokens admin and panel) ---
 //
 // What the bridge knows about the printer right now. Every value the bridge does not know is `null` – the app shows
@@ -202,6 +217,22 @@ export const PrinterFansSchema = z.object({
 });
 export type PrinterFans = z.infer<typeof PrinterFansSchema>;
 
+const cameraCheck = z.boolean().nullable();
+
+/** The switches of the printer's own camera checks, as the printer names them; each `null` while it does not say. */
+export const PrinterCameraChecksSchema = z.object({
+  /** Watches for spaghetti, a print that failed in the air. */
+  spaghetti_detector: cameraCheck,
+  /** The printer pauses by itself when a check finds something. */
+  print_halt: cameraCheck,
+  /** `medium` in every report seen; other words are shown as they come. */
+  halt_print_sensitivity: z.string().nullable(),
+  printing_monitor: cameraCheck,
+  first_layer_inspector: cameraCheck,
+  buildplate_marker_detector: cameraCheck,
+});
+export type PrinterCameraChecks = z.infer<typeof PrinterCameraChecksSchema>;
+
 /** `tested_on` is a date, `YYYY-MM-DD`. */
 export const FirmwareCheckSchema = z.object({
   status: z.string().min(1) as unknown as z.ZodType<FirmwareStatus | (string & {})>,
@@ -273,6 +304,8 @@ export const PrinterSnapshotSchema = z.object({
   /** The fans the P2S reports, in percent; `null` while unknown. (`airduct_mode` is not read: its names are not
    * confirmed yet.) */
   fans: PrinterFansSchema.nullable().optional(),
+  /** The printer's own camera checks (AP-48), read only; `null` when it reports none, absent on an older bridge. */
+  camera_checks: PrinterCameraChecksSchema.nullable().optional(),
 });
 export type PrinterSnapshot = z.infer<typeof PrinterSnapshotSchema>;
 

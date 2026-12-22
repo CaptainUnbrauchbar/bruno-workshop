@@ -186,6 +186,34 @@ export function fanRows(
 }
 
 /**
+ * The printer's own camera checks as facts (`warn` the ones the warning is about), and the warning when a failed print
+ * would go unnoticed (spaghetti detection off) or on by itself (its pause off). A switch the printer does not name is
+ * left out; `null` when it names none, also from an older bridge.
+ */
+export function cameraChecks(
+  checks: PrinterSnapshot['camera_checks'],
+  t: Messages,
+): { facts: { text: string; warn: boolean }[]; warning: string | null } | null {
+  if (!checks) return null;
+  const c = t.printer.cameraChecks;
+  const word = checks.halt_print_sensitivity;
+  const sensitivity = word === null ? '' : ` (${c.sensitivity[word] ?? word})`;
+  const facts = [
+    { name: c.spaghetti, on: checks.spaghetti_detector, watched: true },
+    { name: c.pause, on: checks.print_halt, watched: true, suffix: sensitivity },
+    { name: c.monitoring, on: checks.printing_monitor },
+    { name: c.firstLayer, on: checks.first_layer_inspector },
+    { name: c.plate, on: checks.buildplate_marker_detector },
+  ].flatMap(({ name, on, watched = false, suffix = '' }) =>
+    on === null ? [] : [{ text: c.fact(name, on) + (on ? suffix : ''), warn: watched && !on }],
+  );
+  if (facts.length === 0) return null;
+  const warning =
+    checks.spaghetti_detector === false ? c.detectionOff : checks.print_halt === false ? c.pauseOff : null;
+  return { facts, warning };
+}
+
+/**
  * A quiet note when the printer runs another firmware than the one the bridge was tested with (`newer`, `older`);
  * `null` for the tested one, an unknown version, a status this app does not know and an older bridge.
  */

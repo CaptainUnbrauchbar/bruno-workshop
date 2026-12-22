@@ -10,6 +10,7 @@
 import type { Language } from '../../shared/i18n/core';
 import type {
   BridgeCameraStatus,
+  BridgeCameraViewing,
   BridgeErrorResponse,
   BridgeHealth,
   BridgeJob,
@@ -341,6 +342,18 @@ const isPrinterSnapshotShape = shape({
         part_cooling_percent: nullable(isInt(0, 100)),
         chamber_percent: nullable(isInt(0, 100)),
         heatbreak_percent: nullable(isInt(0, 100)),
+      }),
+    ),
+  ),
+  camera_checks: optional(
+    nullable(
+      shape({
+        spaghetti_detector: nullable(isBoolean),
+        print_halt: nullable(isBoolean),
+        halt_print_sensitivity: nullable(isString),
+        printing_monitor: nullable(isBoolean),
+        first_layer_inspector: nullable(isBoolean),
+        buildplate_marker_detector: nullable(isBoolean),
       }),
     ),
   ),
@@ -791,6 +804,8 @@ export interface BridgeRequestOptions<T> {
   guard?: (value: unknown) => value is T;
   signal?: AbortSignal;
   timeoutMs?: number;
+  /** The call goes through although the page closes meanwhile. */
+  keepalive?: boolean;
   /** Defaults to the active language of the app. */
   language?: Language;
   /** For tests. */
@@ -834,6 +849,7 @@ export async function bridgeRequest<T>(
     cache: 'no-store',
     referrerPolicy: 'no-referrer',
     signal: controller.signal,
+    ...(options.keepalive && { keepalive: true }),
   } as const;
   try {
     let res: Response;
@@ -1221,12 +1237,30 @@ export const bridgeApi = {
   /** Whether the bridge offers the camera (`GET /api/camera`); a bridge from before the camera answers 404. */
   camera: (settings: BridgeSettings, options: ReadOptions = {}) =>
     bridgeRequest<BridgeCameraStatus>(settings, '/api/camera', { ...options, guard: isBridgeCameraStatus }),
-  /** A single-use ticket for the camera's WebSocket (`GET /api/camera/live?ticket=…`); 503 without a camera. */
-  cameraTicket: (settings: BridgeSettings, options: ReadOptions = {}) =>
+  /**
+   * A single-use ticket for the camera's WebSocket (`GET /api/camera/live?ticket=…`); 503 without a camera.
+   * `viewing`: who is about to watch; a bridge from before the viewers' badge ignores it.
+   */
+  cameraTicket: (
+    settings: BridgeSettings,
+    { viewing, ...options }: ReadOptions & { viewing?: BridgeCameraViewing } = {},
+  ) =>
     bridgeRequest<LiveTicket>(settings, '/api/camera/live/ticket', {
       ...options,
       method: 'POST',
+      body: viewing,
       guard: isLiveTicket,
+    }),
+  /** This page still shows the camera's picture; 404 from a bridge from before the viewers' badge. */
+  cameraViewing: (settings: BridgeSettings, viewing: BridgeCameraViewing, options: ReadOptions = {}) =>
+    bridgeRequest<void>(settings, '/api/camera/viewing', { ...options, method: 'POST', body: viewing }),
+  /** It no longer does; sent also while the page closes. */
+  cameraViewingEnd: (settings: BridgeSettings, viewing: { viewer_id: string }, options: ReadOptions = {}) =>
+    bridgeRequest<void>(settings, '/api/camera/viewing/end', {
+      ...options,
+      method: 'POST',
+      body: viewing,
+      keepalive: true,
     }),
   /** Queue overview: plate status, scheduler decision and all jobs (`GET /api/queue`). */
   queue: (settings: BridgeSettings, options: ReadOptions = {}) =>
