@@ -231,7 +231,11 @@ export class BridgeHub extends DurableObject<Bindings> {
       await this.ctx.storage.put<HeldCatalog>(K.slicingCatalog, { ...catalog, received_at: Date.now() });
       return;
     }
-    if (msg.type === 'slicing.discarded') return confirmDiscard(this.env.DB, msg.slicing_id);
+    if (msg.type === 'slicing.discarded') {
+      const next = await confirmDiscard(this.env.DB, msg.slicing_id);
+      if (next) this.send(ws, { type: 'slicing.discard', slicing_id: next });
+      return;
+    }
     const outcome = await applyState(this.env.DB, msg);
     if (outcome?.action === 'resend') {
       // A start like any other: the person may have lost the right since they asked.
@@ -270,8 +274,9 @@ export class BridgeHub extends DurableObject<Bindings> {
   }
 
   /**
-   * Works off `slicing_cleanup`: deletes the previews nobody opens any more, and tells a connected bridge every
-   * discard it has not confirmed. Repeating a discard does no harm; an older bridge never confirms.
+   * Works off `slicing_cleanup`: deletes the previews nobody opens any more, and tells a connected bridge the
+   * discards it has not confirmed, the first 100; each one it confirms lets the next go (`slicingMessage`).
+   * Repeating a discard does no harm; an older bridge never confirms.
    */
   async slicingCleanup(): Promise<void> {
     try {

@@ -5,6 +5,7 @@ import { fireEvent, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { userSlicingApi } from '../../src/client/api/userSlicing';
 import { FilamentPicker } from '../../src/client/components/slicing/FilamentPicker';
+import { SlicingFailed } from '../../src/client/components/slicing/SlicingSheets';
 import { UserSlicingCheck, UserSlicingProgress } from '../../src/client/components/slicing/UserSlicingSheets';
 import {
   AdminSlicedCard,
@@ -12,6 +13,7 @@ import {
   OwnerSlicingCard,
 } from '../../src/client/components/RequestSlicingCard';
 import { catalogProfiles, defaultChoice, slicingToShow } from '../../src/client/pages/UserSlicingPage';
+import { de } from '../../src/client/i18n/de';
 import { BLP_MAX_BYTES } from '../../src/client/lib/blp';
 import type { Spool } from '../../src/shared/schemas';
 import type { SlicingCatalog, UserSlicing } from '../../src/shared/userSlicing';
@@ -141,6 +143,7 @@ describe('the sheets', () => {
         profileSupports={null}
         mock={false}
         waiting
+        mine
         onAgain={onAgain}
         onDiscard={onDiscard}
         discarding={false}
@@ -154,6 +157,53 @@ describe('the sheets', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Verwerfen' }));
     expect(onAgain).toHaveBeenCalled();
     expect(onDiscard).toHaveBeenCalled();
+  });
+
+  it('offers nothing to end a slicing somebody else started', () => {
+    const { unmount } = renderApp(
+      <UserSlicingCheck
+        slicing={DONE}
+        filamentLabel="PETG Black"
+        profileTitle="0.20 mm Standard"
+        profileSupports={null}
+        mock={false}
+        waiting
+        mine={false}
+        onAgain={vi.fn()}
+        onDiscard={vi.fn()}
+        discarding={false}
+      />,
+    );
+    expect(screen.getByText(/an admin prints it/i)).toBeTruthy();
+    expect(screen.queryAllByRole('button')).toEqual([]);
+    unmount();
+    for (const status of ['waiting', 'slicing'] as const) {
+      const shown = renderApp(
+        <UserSlicingProgress
+          slicing={{ ...DONE, status, position: 1, result: null }}
+          now={Date.parse('2026-12-21T14:05:42Z')}
+          cancelling={false}
+        />,
+      );
+      expect(screen.queryAllByRole('button')).toEqual([]);
+      shown.unmount();
+    }
+  });
+
+  it('says calmly that an admin sliced the model already', () => {
+    useLanguage('de');
+    const message = 'Ein Admin hat dieses Modell schon gesliced, du musst also nichts weiter tun.';
+    renderApp(
+      <SlicingFailed
+        slicing={{ error: { message, detail: null } }}
+        calm={de.userSlicing.slicedByAdmin}
+        onBack={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole('status').textContent).toContain('schon gesliced');
+    expect(screen.getByText(message)).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.queryByText(de.slicing.failed.title)).toBeNull();
   });
 
   it('picks a spool or a material', () => {
@@ -183,6 +233,33 @@ describe('the request’s cards', () => {
     const link = screen.getByRole('link', { name: /clip\.stl/ });
     expect(link.getAttribute('href')).toBe('/job/2/slice/11');
     expect(link.textContent).toContain('1 h 15 min · 23.4 g');
+  });
+
+  it('the owner sees no failure when an admin sliced the model already, and no result whose job is gone', async () => {
+    const byAdmin: UserSlicing = {
+      ...DONE,
+      id: '7a1c0b1e-8a43-4b1f-9a0e-2d3c4b5a6f71',
+      status: 'failed',
+      result: null,
+      job_id: null,
+      current: false,
+      error: { code: 'sliced_by_admin', message: 'x', detail: null },
+    };
+    const list = vi.spyOn(userSlicingApi, 'list').mockResolvedValue({ slicings: [byAdmin] });
+    const { unmount } = renderApp(<OwnerSlicingCard requestId={2} sliceable={[]} />);
+    await settle();
+    expect(screen.getByRole('link').textContent).toContain('already sliced');
+    expect(screen.queryByText('failed')).toBeNull();
+    unmount();
+    list.mockResolvedValue({ slicings: [{ ...DONE, current: false }] });
+    const { container } = renderApp(
+      <>
+        <OwnerSlicingCard requestId={2} sliceable={[]} />
+        <AdminSlicedCard requestId={2} ownerId={3} />
+      </>,
+    );
+    await settle();
+    expect(container.textContent).toBe('');
   });
 
   it('the admin sees the requester’s result ready to print, with the way to the queue, and discards it', async () => {

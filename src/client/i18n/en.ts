@@ -2635,6 +2635,8 @@ const userSlicing = {
       request_changed: 'The request changed since: slice again.',
     },
   },
+  /** A slicing that was not needed: an admin sliced the model already. */
+  slicedByAdmin: { state: 'already sliced', title: 'No need to slice it again' },
   card: {
     title: 'Slicing',
     none: 'You can slice your model yourself: the admin then only has to print it.',

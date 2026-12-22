@@ -1290,8 +1290,9 @@ they need it. Read the section of the area you change; keep it current in the sa
     `slicingState()`, `sendSlicing(msg)` and `slicingCleanup()` for the routes.
   - **What nobody wants any more** (`slicing_cleanup`, no foreign key; `giveUp`): one row per slicing with a discard the
     bridge has not confirmed (`tell_bridge`) or a preview still in R2 (`delete_preview`), written in the transaction
-    that closes the slicing – for a deleted request or person by a trigger on `request_slicings`. The hub works it
-    off after the change and after every `hello`; `slicing.discarded` confirms. A `done` for a cancelled, discarded or
+    that closes the slicing – for a deleted request or person by a trigger on `request_slicings`, and by migration
+    0017 for what the versions before it left. The hub works it off after the change and after every `hello`, at most
+    100 discards at once; `slicing.discarded` confirms one and lets the next go (`confirmDiscard`). A `done` for a cancelled, discarded or
     deleted slicing gets a row as well, so no job stays at the bridge without a slicing. `running` holds the
     one-at-a-time limit until the bridge has ended a slicing given up while it ran.
   - **Data and rules** (`services/userSlicing.ts`, `src/shared/userSlicing.ts`): `request_slicings` (below). One
@@ -1299,7 +1300,11 @@ they need it. Read the section of the area you change; keep it current in the sa
     requests); one the bridge began more than 30 minutes ago (`begun_at`) or never answered ends as `timeout` when
     slicings are read, and the bridge is told to cancel it. A late `done` of one the app closed itself (`timeout`,
     `bridge_lost`) is taken. A new result of the same request and file supersedes the one before (and
-    the bridge replaces its job: `replaces_job_id`). The cost is grams × the spool's price per kg, else the
+    the bridge replaces its job: `replaces_job_id`), and so does every slicing whose end names the result's job in
+    `replaced_job_ids` (`markReplaced`: also an admin's, and one that was itself discarded meanwhile), so that no card
+    offers a job that is gone. A person's slicing never takes the place of an admin's (`by_admin` of
+    `slicing.start`): it ends `failed` with `sliced_by_admin`, which the client shows as no fault. Cancel and discard
+    are for whoever started a slicing and for admins (`ownSlicing`); the request's owner only opens an admin's. The cost is grams × the spool's price per kg, else the
     material's typical price (an estimate). `discard` (routes/slicing.ts) marks results `discarded`: on
     `POST …/discard`, deleting the request or its file, rejecting it, or moving it to the paper printer; another
     filament on the request (compared by value, `afterRequestChange`) marks its current results and what is being

@@ -5,7 +5,7 @@
 
 import { Layers } from 'lucide-react';
 import { Link } from 'react-router';
-import { isOpenSlicing, type UserSlicing } from '../../shared/userSlicing';
+import { isOpenSlicing, SLICED_BY_ADMIN, type UserSlicing } from '../../shared/userSlicing';
 import { useDiscardUserSlicing, useUserSlicings } from '../api/userSlicing';
 import { useT } from '../i18n';
 import { profileTextsOfName } from './slicing/ProfilePicker';
@@ -75,30 +75,34 @@ export function OwnerSlicingCard({ requestId, sliceable }: OwnerProps) {
         </div>
       ) : (
         <ul className="card divide-y divide-line">
-          {shown.map((slicing) => (
-            <li key={slicing.id}>
-              <Link
-                to={`/job/${requestId}/slice/${slicing.file_id}`}
-                className="flex min-h-14 items-center gap-3 px-4 py-2 hover:bg-raised"
-              >
-                <span className={cn('led shrink-0', LED[slicing.status])}>
-                  {u.card.status[slicing.status]}
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate font-medium">
-                    {slicing.filename ?? `#${slicing.file_id}`}
+          {shown.map((slicing) => {
+            // No fault: an admin was there first.
+            const byAdmin = slicing.status === 'failed' && slicing.error?.code === SLICED_BY_ADMIN;
+            return (
+              <li key={slicing.id}>
+                <Link
+                  to={`/job/${requestId}/slice/${slicing.file_id}`}
+                  className="flex min-h-14 items-center gap-3 px-4 py-2 hover:bg-raised"
+                >
+                  <span className={cn('led shrink-0', byAdmin ? 'led-picked_up' : LED[slicing.status])}>
+                    {byAdmin ? u.slicedByAdmin.state : u.card.status[slicing.status]}
                   </span>
-                  <Figures slicing={slicing} />
-                  {slicing.outdated && (
-                    <span className="block text-xs text-warn">{u.check.outdated[slicing.outdated]}</span>
-                  )}
-                </span>
-                <span aria-hidden className="muted text-lg">
-                  ›
-                </span>
-              </Link>
-            </li>
-          ))}
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-medium">
+                      {slicing.filename ?? `#${slicing.file_id}`}
+                    </span>
+                    <Figures slicing={slicing} />
+                    {slicing.outdated && (
+                      <span className="block text-xs text-warn">{u.check.outdated[slicing.outdated]}</span>
+                    )}
+                  </span>
+                  <span aria-hidden className="muted text-lg">
+                    ›
+                  </span>
+                </Link>
+              </li>
+            );
+          })}
         </ul>
       )}
     </section>

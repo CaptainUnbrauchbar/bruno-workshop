@@ -143,6 +143,8 @@ export type SlicingAppMessage =
       orient: boolean;
       replaces_job_id: number | null;
       user_id: number;
+      /** The person is an admin: a person's slicing never takes the place of its job (from bridge v0.11.2 on). */
+      by_admin: boolean;
     }
   | { type: 'slicing.cancel'; slicing_id: string }
   | { type: 'slicing.discard'; slicing_id: string }
@@ -152,6 +154,8 @@ export type SlicingAppMessage =
 // The event `slicing_ended` (BRIDGE_APP_CHANNEL.md 4.6)
 
 export const SLICING_ENDED_EVENT = 'slicing_ended';
+/** The bridge's code for a person's slicing that is not needed: an admin sliced the model already. No fault. */
+export const SLICED_BY_ADMIN = 'sliced_by_admin';
 
 /** A text for reading is cut, never refused: a 400 would park the event at the bridge, and its result with it. */
 const Text = (max: number) => z.string().transform((text) => text.slice(0, max));
@@ -191,6 +195,11 @@ export const SlicingEndedDataSchema = z.object({
   nozzle: z.object({ diameter_mm: z.number().nullable(), flow: z.string().max(32).nullable() }).nullable(),
   plate_type: z.string().max(64).nullable(),
   job_id: z.number().int().positive().nullable(),
+  /** The jobs that went from the bridge's queue for this slicing's own; a bridge before v0.11.2 does not say. */
+  replaced_job_ids: z
+    .array(z.number().int().positive())
+    .transform((ids) => ids.slice(0, 100))
+    .optional(),
 });
 export type SlicingEndedData = z.infer<typeof SlicingEndedDataSchema>;
 
