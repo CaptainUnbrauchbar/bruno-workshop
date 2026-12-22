@@ -2530,6 +2530,7 @@ const slicing = {
       notTaken: 'Nicht übernommen',
       partSettings: 'Einstellungen für einzelne Objekte, Teile oder Höhen',
       layerChanges: 'Farbwechsel oder Pausen ab einer Schicht',
+      generalColours: 'Farben, die nicht aus Bambu Studio oder OrcaSlicer stammen',
     },
   },
   failures: {
@@ -2560,6 +2561,10 @@ const slicing = {
       'Dieser Browser konnte das Projekt nicht öffnen. Versuch es mit einem aktuellen Browser oder am Computer.',
   },
   alreadySliced: 'schon gesliced: gehört in die Warteschlange, nicht in den Slicer',
+  coloursLost: (count: number, colours: string) =>
+    count === 1
+      ? `Von Farbe ${colours} ist im Ergebnis nichts übrig, deshalb kam es nicht in die Warteschlange. Die bemalte Stelle ist zu klein zum Drucken, oder das Teil steckt in einem anderen. Gib ihr dasselbe Filament wie der Farbe daneben, oder druck in einer Farbe.`
+      : `Von den Farben ${colours} ist im Ergebnis nichts übrig, deshalb kam es nicht in die Warteschlange. Die bemalten Stellen sind zu klein zum Drucken, oder die Teile stecken in anderen. Gib ihnen dasselbe Filament wie der Farbe daneben, oder druck in einer Farbe.`,
   slicedBelongsInQueue:
     'Diese Datei ist schon gesliced, für einen Drucker und sein Filament. Sie gehört in die Warteschlange: Lad sie dort hoch.',
   slice: 'Slicen',

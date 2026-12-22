@@ -1,14 +1,13 @@
-// The model of a slicing page: fetched once, an STL read here, a 3MF project in a worker (lib/project), and the
-// triangles of the chosen plate for the stage.
+// The model of a slicing page: fetched once, an STL read here, a 3MF project in a worker (lib/project), which also makes
+// the triangles of the chosen plate for the stage.
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { parseStl } from '../../lib/model';
 import {
-  loadProject,
-  MAX_DRAWN_TRIANGLES,
+  openProject,
   plainModel,
-  plateModel,
   ProjectError,
+  type OpenProject,
   type Project,
   type ProjectPlate,
   type ProjectProblem,
@@ -22,15 +21,17 @@ export interface SliceModel {
   project: Project | null;
   /** The chosen plate, or the first one. */
   plate: ProjectPlate | null;
-  /** `null` until it is read, and for a plate too large to be drawn. */
+  /** `null` until it is read, while a plate is being drawn, and for one too large to be drawn. */
   stage: StageModel | null;
+  /** The triangles of the plate are on their way. */
+  drawing: boolean;
   /** How much of a project is read. */
   percent: number | null;
   /** `load`: it could not be fetched, or is no STL; else why the project is refused, a key of the texts. */
   problem: 'load' | ProjectProblem | 'project_prusaslicer' | null;
 }
 
-type Loaded = { stl: StageModel } | { project: Project };
+type Loaded = { stl: StageModel } | OpenProject;
 
 export function useSliceModel(
   url: string | null,
@@ -51,7 +52,7 @@ export function useSliceModel(
       const res = await fetch(url, { credentials: 'same-origin', signal });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const buffer = await res.arrayBuffer();
-      if (format === '3mf') return { project: await loadProject(buffer, { signal, onProgress: setPercent }) };
+      if (format === '3mf') return openProject(buffer, { signal, onProgress: setPercent });
       const triangles = parseStl(buffer);
       if (triangles.length === 0) throw new Error('no triangles');
       return { stl: plainModel(triangles) };
@@ -77,9 +78,25 @@ export function useSliceModel(
   const plate = project
     ? (project.plates.find((entry) => entry.number === plateNumber) ?? project.plates[0] ?? null)
     : null;
-  const stage = useMemo(() => {
-    if (loaded && 'stl' in loaded) return loaded.stl;
-    return project && plate ? plateModel(project, plate, MAX_DRAWN_TRIANGLES) : null;
-  }, [loaded, project, plate]);
-  return { ready: loaded !== null, project, plate, stage, percent, problem };
+  const [drawn, setDrawn] = useState<{ of: ProjectPlate; stage: StageModel | null } | null>(null);
+  useEffect(() => {
+    if (!loaded || !('project' in loaded) || !plate) return;
+    let left = false;
+    const done = (stage: StageModel | null) => !left && setDrawn({ of: plate, stage });
+    // What cannot be drawn here can still be sliced.
+    loaded.draw(plate.number).then(done, () => done(null));
+    return () => {
+      left = true;
+    };
+  }, [loaded, plate]);
+  const own = drawn?.of === plate ? drawn : null;
+  return {
+    ready: loaded !== null,
+    project,
+    plate,
+    stage: loaded && 'stl' in loaded ? loaded.stl : (own?.stage ?? null),
+    drawing: plate !== null && own === null,
+    percent,
+    problem,
+  };
 }

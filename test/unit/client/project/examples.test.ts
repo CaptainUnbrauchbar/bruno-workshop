@@ -10,7 +10,7 @@ describe('the example projects', () => {
     for (const { bytes } of EXAMPLE_PROJECTS) sum.update(bytes());
     // Changed an example? Copy src/shared/example-projects.ts into the other repository, with this sum in it.
     expect(sum.digest('hex')).toBe(EXAMPLE_PROJECTS_SHA256);
-    expect(EXAMPLE_PROJECTS).toHaveLength(18);
+    expect(EXAMPLE_PROJECTS).toHaveLength(24);
   });
 
   it.each(EXAMPLE_PROJECTS.map((entry) => [entry.name, entry] as const))(
@@ -26,13 +26,14 @@ describe('the example projects', () => {
         expect((error as ProjectError).problem).toBe(expected.error);
         return;
       }
-      const project = await read;
+      const { project, shapes } = await read;
       const found = project.plates.map((plate) => ({
         number: plate.number,
-        objects: plate.placed.length,
+        objects: plate.objects,
         colours: plate.colours,
-        negativeParts: plate.placed
-          .flatMap((entry) => project.objects[entry.object]!.parts)
+        negativeParts: shapes.plates
+          .get(plate.number)!
+          .flatMap(({ object }) => object.parts)
           .filter((entry) => entry.kind === 'negative_part').length,
       }));
       expect(found).toEqual(expected.plates);

@@ -58,7 +58,7 @@ const FACE_COLOR = '#3FA58F';
 const RING_COLOR = '#26A69A';
 /** The warning colour of either theme (DESIGN.md): what is cut out. */
 const CUT_OUT_COLOR = { light: '#A15C00', dark: '#F0B45A' };
-/** Finding the edges of a cut-out takes time: a curved one of more triangles goes without. */
+/** Finding the edges of what is see-through takes time: beyond so many triangles together it goes without. */
 const MAX_EDGE_TRIANGLES = 20_000;
 /** A tap moves less than this, in pixels; more is a turn of the camera. */
 const TAP_SLOP = 6;
@@ -133,6 +133,7 @@ export default function SlicingStage(props: SlicingStageProps) {
     // Drawn over the model, whatever stands before it: most of a cut-out lies inside.
     const extras: { dispose: () => void }[] = [];
     const regions: Scene3d['regions'] = [];
+    let edged = 0;
     for (const { colour, positions: own } of seeThrough) {
       const through = new BufferGeometry();
       through.setAttribute('position', new Float32BufferAttribute(own, 3));
@@ -148,7 +149,8 @@ export default function SlicingStage(props: SlicingStageProps) {
       model.add(body);
       extras.push(through, veil);
       if (colour !== null) regions.push({ colour, material: veil });
-      if (own.length / 9 > MAX_EDGE_TRIANGLES) continue;
+      if (edged + own.length / 9 > MAX_EDGE_TRIANGLES) continue;
+      edged += own.length / 9;
       const edges = new EdgesGeometry(through, 30);
       const line = new LineBasicMaterial({ transparent: true, opacity: 0.9, depthTest: false });
       // The same colour object: a region's edges follow its filament.
@@ -309,7 +311,7 @@ export default function SlicingStage(props: SlicingStageProps) {
     const scene = sceneRef.current;
     if (!scene) return;
     const { face, view } = scene;
-    const picked = props.selectedFace !== null ? props.faces?.faces[props.selectedFace] : undefined;
+    const picked = props.selectedFace !== null ? props.faces?.face(props.selectedFace) : undefined;
     face.geometry.dispose();
     if (!props.faceMode || !picked) {
       face.geometry = new BufferGeometry();

@@ -159,8 +159,17 @@ export const SLICING_WARNING_CODES = [
   'slicer_warning',
   'no_preview',
   'replaced_job_kept',
+  // A 3MF project: an object was set onto the bed, the author's arrangement was given up.
+  'objects_set_down',
+  'objects_arranged',
 ] as const;
 export type SlicingWarningCode = (typeof SLICING_WARNING_CODES)[number];
+
+/** The print lies differently than its project shows it: said wherever the way to the release is. */
+export const SLICING_LAYOUT_WARNINGS: readonly string[] = [
+  'objects_set_down',
+  'objects_arranged',
+] satisfies SlicingWarningCode[];
 
 /** Why the job a slicing was to replace stays: the `detail` of the warning `replaced_job_kept`. */
 export const SLICING_REPLACED_KEPT_REASONS = ['released', 'started', 'ended', 'other_request'] as const;

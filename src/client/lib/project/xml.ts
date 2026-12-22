@@ -10,13 +10,23 @@ export interface XmlHandler {
   close?(name: string): void;
 }
 
-const MAX_TAG_CHARS = 4 * 1024 * 1024;
+/** The longest tag: a triangle with a finely painted side (paint.ts), nothing else comes near. */
+const MAX_TAG_CHARS = 256 * 1024;
+/** More than any element of a 3MF has. */
+const MAX_ATTRIBUTES = 64;
 const MAX_DEPTH = 32;
 const NAMED: Record<string, string> = { lt: '<', gt: '>', amp: '&', quot: '"', apos: "'" };
 const decoded = (text: string) =>
   text.includes('&') ? text.replace(/&(lt|gt|amp|quot|apos);/g, (_, name: string) => NAMED[name]!) : text;
 
-const isSpace = (code: number) => code === 0x20 || code === 0x0a || code === 0x0d || code === 0x09;
+const isSpace = (code: number) => code <= 0x20;
+/** The attribute names met so far, so that the few of a model are checked once; only short ones are kept. */
+const checked = new Set<string>();
+function checkName(name: string): void {
+  if (checked.has(name)) return;
+  if (name.length > 200 || !/^[\w:.-]+$/.test(name)) throw invalid('an attribute is none');
+  if (name.length <= 12 && checked.size < 1000) checked.add(name);
+}
 const QUOTE = 0x22;
 const APOSTROPHE = 0x27;
 const EQUALS = 0x3d;
@@ -40,13 +50,15 @@ export class Attributes {
       while (at < to && text.charCodeAt(at) !== EQUALS && !isSpace(text.charCodeAt(at))) at += 1;
       const name = text.slice(start, at);
       while (at < to && isSpace(text.charCodeAt(at))) at += 1;
-      if (text.charCodeAt(at) !== EQUALS || name === '') throw invalid('an attribute has no value');
+      if (at >= to || text.charCodeAt(at) !== EQUALS) throw invalid('an attribute has no value');
+      checkName(name);
       at += 1;
       while (at < to && isSpace(text.charCodeAt(at))) at += 1;
       const quote = text.charCodeAt(at);
       if (at >= to || (quote !== QUOTE && quote !== APOSTROPHE)) throw invalid('an attribute has no value');
       const end = text.indexOf(quote === QUOTE ? '"' : "'", at + 1);
       if (end === -1 || end >= to) throw invalid('an attribute is not closed');
+      if (this.size >= MAX_ATTRIBUTES) throw invalid('an XML element has too many attributes');
       // Two readers could take different ones.
       for (let i = 0; i < this.size; i += 1)
         if (this.names[i] === name) throw invalid('an attribute stands twice in one element');
@@ -72,16 +84,24 @@ export class Attributes {
   }
 }
 
-/** Where the tag that begins before `from` ends: the first `>` outside quotes, or -1. */
-function tagEnd(text: string, from: number): number {
-  let quote = 0;
-  for (let at = from; at < text.length; at += 1) {
+/** How far the search for the end of a tag has come: a long one arrives in many pieces. */
+interface Search {
+  at: number;
+  quote: number;
+}
+
+/** Where a tag ends: the first `>` outside quotes; -1 while it has not arrived, `search` then says where to go on. */
+function tagEnd(text: string, search: Search): number {
+  let { at, quote } = search;
+  for (; at < text.length; at += 1) {
     const code = text.charCodeAt(at);
     if (quote !== 0) {
       if (code === quote) quote = 0;
     } else if (code === GREATER) return at;
     else if (code === QUOTE || code === APOSTROPHE) quote = code;
   }
+  search.at = at;
+  search.quote = quote;
   return -1;
 }
 
@@ -95,10 +115,24 @@ export async function readXml(
   const inside: string[] = [];
   let rootSeen = false;
   let rest = '';
+  /** Of the tag `rest` begins with, once its end was looked for in vain. */
+  let search: Search | null = null;
+  /** The end of the comment or instruction the reader is in: what comes before it is dropped as it arrives. */
+  let skipTo: string | null = null;
 
   const take = (last: boolean) => {
     let at = 0;
     for (;;) {
+      if (skipTo !== null) {
+        const end = rest.indexOf(skipTo, at);
+        if (end === -1) {
+          // Its last characters may be the first of the mark.
+          at = Math.max(at, rest.length - skipTo.length + 1);
+          break;
+        }
+        at = end + skipTo.length;
+        skipTo = null;
+      }
       at = rest.indexOf('<', at);
       if (at === -1) {
         rest = '';
@@ -111,14 +145,17 @@ export async function readXml(
           if (!last && rest.length - at < 4) break;
           throw invalid('an XML file with a DOCTYPE or CDATA');
         }
-        const closing = next === '?' ? '?>' : '-->';
-        const end = rest.indexOf(closing, at + (next === '?' ? 2 : 4));
-        if (end === -1) break;
-        at = end + closing.length;
+        skipTo = next === '?' ? '?>' : '-->';
+        at += next === '?' ? 2 : 4;
         continue;
       }
-      const end = tagEnd(rest, at + 1);
-      if (end === -1) break;
+      const looking: Search = search ?? { at: at + 1, quote: 0 };
+      search = null;
+      const end = tagEnd(rest, looking);
+      if (end === -1) {
+        search = { at: looking.at - at, quote: looking.quote };
+        break;
+      }
       if (next === '/') {
         const name = rest.slice(at + 2, end).trim();
         if (inside.pop() !== name) throw invalid('an XML element is not closed');
@@ -150,5 +187,6 @@ export async function readXml(
   }
   rest += decoder.decode();
   take(true);
-  if (!rootSeen || inside.length > 0 || rest !== '') throw invalid('an XML file is cut off');
+  if (!rootSeen || inside.length > 0 || skipTo !== null || rest !== '')
+    throw invalid('an XML file is cut off');
 }

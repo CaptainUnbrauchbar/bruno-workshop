@@ -6,20 +6,12 @@ import { useEffect, useMemo, useState } from 'react';
 import { useT } from '../../i18n';
 import { cn } from '../../lib/cn';
 import { formatNumber } from '../../lib/format';
-import { platePlan, type Project, type ProjectPlate } from '../../lib/project';
+import type { Project, ProjectPlate } from '../../lib/project';
 
 /** The bed's side in mm: the frame of a plan unless the objects reach further. */
 const BED_MM = 256;
 
-export function PlatePicture({
-  project,
-  plate,
-  className,
-}: {
-  project: Project;
-  plate: ProjectPlate;
-  className?: string;
-}) {
+export function PlatePicture({ plate, className }: { plate: ProjectPlate; className?: string }) {
   const [url, setUrl] = useState<string | null>(null);
   useEffect(() => {
     if (!plate.picture) return setUrl(null);
@@ -28,16 +20,15 @@ export function PlatePicture({
     return () => URL.revokeObjectURL(next);
   }, [plate]);
   const plan = useMemo(() => {
-    if (plate.picture) return null;
-    const boxes = platePlan(project, plate);
-    if (boxes.length === 0) return null;
+    const boxes = plate.plan;
+    if (plate.picture || boxes.length === 0) return null;
     const minX = Math.min(...boxes.map((box) => box.x));
     const maxX = Math.max(...boxes.map((box) => box.x + box.width));
     const minY = Math.min(...boxes.map((box) => box.y));
     const maxY = Math.max(...boxes.map((box) => box.y + box.depth));
     const side = Math.max(BED_MM, maxX - minX, maxY - minY);
     return { boxes, side, x: (minX + maxX - side) / 2, y: (minY + maxY - side) / 2 };
-  }, [project, plate]);
+  }, [plate]);
   return (
     <span
       aria-hidden
@@ -47,7 +38,14 @@ export function PlatePicture({
       )}
     >
       {url ? (
-        <img src={url} alt="" className="size-full object-contain" onError={() => setUrl(null)} />
+        <img
+          src={url}
+          alt=""
+          loading="lazy"
+          decoding="async"
+          className="size-full object-contain"
+          onError={() => setUrl(null)}
+        />
       ) : (
         plan && (
           // Seen from above: the bed's y goes up, the picture's down.
@@ -104,11 +102,7 @@ export function ProjectPlates({
             type="button"
             role="radio"
             aria-checked={active}
-            aria-label={[
-              title(plate),
-              p.objects(plate.placed.length),
-              sliced.has(plate.number) ? p.sliced : null,
-            ]
+            aria-label={[title(plate), p.objects(plate.objects), sliced.has(plate.number) ? p.sliced : null]
               .filter(Boolean)
               .join(' · ')}
             className={cn(
@@ -117,11 +111,11 @@ export function ProjectPlates({
             )}
             onClick={() => onChange(plate.number)}
           >
-            <PlatePicture project={project} plate={plate} className="w-full" />
+            <PlatePicture plate={plate} className="w-full" />
             <span className="min-w-0 px-1 pb-1">
               <span className="block text-[15px] font-semibold">{p.plate(formatNumber(plate.number))}</span>
               {plate.name && <span className="block truncate text-[13px]">{plate.name}</span>}
-              <span className="muted block text-xs">{p.objects(plate.placed.length)}</span>
+              <span className="muted block text-xs">{p.objects(plate.objects)}</span>
               {sliced.has(plate.number) && (
                 <span className="led led-done mt-1 inline-block text-xs">{p.sliced}</span>
               )}

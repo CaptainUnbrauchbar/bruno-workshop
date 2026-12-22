@@ -17,21 +17,27 @@ export function authorFacts({ settings }: Project, t: Messages): string[] {
   ].filter((fact) => fact !== null);
 }
 
-export function notTaken(plate: ProjectPlate, t: Messages): string[] {
+/** What of the project the slicing leaves out; the bridge does not report it. */
+export function notTaken(
+  project: Project | null,
+  plate: ProjectPlate | null,
+  t: Messages,
+): readonly string[] {
   const a = t.slicing.project.author;
-  return [plate.partSettings ? a.partSettings : null, plate.layerChanges ? a.layerChanges : null].filter(
-    (entry) => entry !== null,
-  );
+  return [
+    plate?.partSettings ? a.partSettings : null,
+    plate?.layerChanges ? a.layerChanges : null,
+    project?.generalColours ? a.generalColours : null,
+  ].filter((entry) => entry !== null);
 }
 
 export const hasAuthorSettings = (project: Project, plate: ProjectPlate, t: Messages): boolean =>
-  authorFacts(project, t).length > 0 || notTaken(plate, t).length > 0;
+  authorFacts(project, t).length > 0 || notTaken(project, plate, t).length > 0;
 
 export function AuthorSettings({ project, plate }: { project: Project; plate: ProjectPlate }) {
   const t = useT();
   const a = t.slicing.project.author;
   const facts = authorFacts(project, t);
-  const lost = notTaken(plate, t);
   return (
     <div className="space-y-3">
       {facts.length > 0 && (
@@ -44,16 +50,34 @@ export function AuthorSettings({ project, plate }: { project: Project; plate: Pr
           </p>
         </div>
       )}
-      {lost.length > 0 && (
-        <div className="rounded-field bg-warn-soft p-3 text-warn">
-          <p className="text-[13px] font-semibold">{a.notTaken}</p>
-          <ul className="text-[13px]">
-            {lost.map((entry) => (
-              <li key={entry}>{entry}</li>
-            ))}
-          </ul>
-        </div>
-      )}
+      <NotTaken entries={notTaken(project, plate, t)} />
     </div>
+  );
+}
+
+/** What is not taken over, with the author's settings and before the release of the result. */
+export function NotTaken({ entries }: { entries: readonly string[] }) {
+  const t = useT();
+  if (entries.length === 0) return null;
+  return (
+    <div className="rounded-field bg-warn-soft p-3 text-warn">
+      <p className="text-[13px] font-semibold">{t.slicing.project.author.notTaken}</p>
+      <ul className="text-[13px]">
+        {entries.map((entry) => (
+          <li key={entry}>{entry}</li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/** The same in the phone's dock, where the settings themselves are behind a tap. */
+export function NotTakenLine({ entries }: { entries: readonly string[] }) {
+  const t = useT();
+  if (entries.length === 0) return null;
+  return (
+    <span className="block text-xs text-warn">
+      {t.slicing.project.author.notTaken}: {entries.join(' · ')}
+    </span>
   );
 }

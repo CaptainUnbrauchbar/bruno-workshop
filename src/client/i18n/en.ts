@@ -2592,6 +2592,7 @@ const slicing = {
       notTaken: 'Not taken over',
       partSettings: 'Settings of single objects, parts or heights',
       layerChanges: 'Colour changes or pauses at a layer',
+      generalColours: 'Colours that are not from Bambu Studio or OrcaSlicer',
     },
   },
   /** By the bridge's code; any other code is said in the bridge's own words. */
@@ -2624,6 +2625,11 @@ const slicing = {
   },
   alreadySliced: 'already sliced: belongs in the queue, not in the slicer',
   /** For an admin, who can upload it there. */
+  /** `colours`: the project's numbers of the colours that left nothing in the result, e.g. "2, 3". */
+  coloursLost: (count: number, colours: string) =>
+    count === 1
+      ? `Colour ${colours} left nothing in the result, so it was not queued. The painted spot is too small to print, or the part is hidden inside another one. Give it the same filament as the colour next to it, or print in one colour.`
+      : `Colours ${colours} left nothing in the result, so it was not queued. The painted spots are too small to print, or the parts are hidden inside others. Give them the same filament as the colour next to them, or print in one colour.`,
   slicedBelongsInQueue:
     'This file is sliced already, for one printer and its filament. It belongs in the queue: upload it there.',
   slice: 'Slice',

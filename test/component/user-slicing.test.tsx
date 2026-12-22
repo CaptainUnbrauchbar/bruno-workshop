@@ -164,6 +164,37 @@ describe('the sheets', () => {
     expect(onDiscard).toHaveBeenCalled();
   });
 
+  it('makes the next plate the main thing to do, while there is one', () => {
+    const next = { label: 'Go on with plate 2', onClick: vi.fn() };
+    const check = (more: object) =>
+      renderApp(
+        <UserSlicingCheck
+          slicing={DONE}
+          filamentLabel="PETG Black"
+          profileTitle="0.20 mm Standard"
+          profileSupports={null}
+          mock={false}
+          waiting
+          mine
+          onAgain={vi.fn()}
+          onDiscard={vi.fn()}
+          discarding={false}
+          {...more}
+        />,
+      );
+    const main = () =>
+      screen
+        .getAllByRole('button')
+        .filter((button) => button.className.includes('btn-primary'))
+        .map((button) => button.textContent);
+    const { unmount } = check({ next });
+    expect(main()).toEqual(['Go on with plate 2']);
+    expect(screen.getAllByRole('button')).toHaveLength(3);
+    unmount();
+    check({});
+    expect(main()).toEqual(['Slice again']);
+  });
+
   it('offers nothing to end a slicing somebody else started', () => {
     const { unmount } = renderApp(
       <UserSlicingCheck
@@ -284,6 +315,18 @@ describe('the request’s cards', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
     await settle();
     expect(discard).toHaveBeenCalledWith(DONE.id);
+  });
+
+  it('the admin reads there, before the way to the queue, what became of the layout', async () => {
+    const warnings = [
+      { code: 'objects_arranged', message: 'The objects lie differently.', detail: null },
+      { code: 'filament_preset_fallback', message: 'A general preset was used.', detail: null },
+    ];
+    vi.spyOn(userSlicingApi, 'list').mockResolvedValue({ slicings: [{ ...DONE, warnings }] });
+    renderApp(<AdminSlicedCard requestId={2} ownerId={3} />);
+    await settle();
+    expect(screen.getByText('The objects lie differently.')).toBeTruthy();
+    expect(screen.queryByText('A general preset was used.')).toBeNull();
   });
 
   it('the admin sees nothing of a result someone else sliced', async () => {

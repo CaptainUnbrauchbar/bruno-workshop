@@ -12,7 +12,8 @@ import { cn } from '../../lib/cn';
 import { formatBytes, formatMinutes, formatNumber } from '../../lib/format';
 import { formatElapsed, PROGRESS_STEPS, secondsSince, stepState } from '../../lib/slicing';
 import { FilamentAmounts, type FilamentAmount } from './FilamentAmounts';
-import { slicingFailure } from './ProjectSetup';
+import { NotTaken } from './AuthorSettings';
+import { lostColours, slicingFailure } from './ProjectSetup';
 
 interface ProgressProps {
   /** The admin's slicing, or one through the app (slicing for users: the same fields). */
@@ -125,7 +126,7 @@ export function SlicingFailed({
         <h2 className="text-[15px] font-semibold">{(calm ?? f).title}</h2>
       </div>
       {slicing.error && <p className="text-[15px]">{own ?? slicing.error.message}</p>}
-      {slicing.error?.detail && (
+      {slicing.error?.detail && !lostColours(slicing.error.code, slicing.error.detail) && (
         <p className="figure muted rounded-field border border-line bg-sunk px-3 py-2 text-xs break-words">
           {/* A project's refusal is the server's, not OrcaSlicer's. */}
           {!own && f.slicerSays} {slicing.error.detail}
@@ -159,6 +160,8 @@ interface CheckProps {
   /** Where the result's job stands; `undefined` while not known yet. */
   jobState: SlicingJobState | undefined;
   onOtherSpool: () => void;
+  /** What of a project was left out. */
+  notTaken?: readonly string[];
   /** The project's next plate without a result. */
   next?: { label: string; onClick: () => void } | null;
 }
@@ -176,6 +179,7 @@ export function SlicingCheck({
   mock,
   jobState,
   onOtherSpool,
+  notTaken = [],
   next = null,
 }: CheckProps) {
   const t = useT();
@@ -243,6 +247,7 @@ export function SlicingCheck({
           </button>
         </div>
       )}
+      <NotTaken entries={notTaken} />
       {warnings.map((warning) => (
         <div
           key={`${warning.code}:${warning.detail ?? ''}`}

@@ -3,12 +3,13 @@
 // sent, what the result shows, and what is refused before anything is sent. The pages' hooks are replaced, the 3D
 // view is only named (happy-dom has no WebGL).
 import { QueryClientProvider } from '@tanstack/react-query';
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BridgeSlot } from '../../src/shared/bridge';
 import type { Slicing } from '../../src/shared/bridgeSlicing';
 import { exampleProject } from '../../src/shared/example-projects';
+import { cube, model, project as projectOf } from '../unit/client/project/zip';
 import type { UserSlicing } from '../../src/shared/userSlicing';
 import { SlicingPage } from '../../src/client/pages/SlicingPage';
 import { UserSlicingPage } from '../../src/client/pages/UserSlicingPage';
@@ -17,6 +18,7 @@ import { IDLE, newQueryClient, REVISION, SETTINGS, settle, useLanguage } from '.
 
 const state = vi.hoisted(() => ({
   filename: 'box.3mf',
+  desktop: true,
   profiles: {} as Record<string, unknown>,
   catalog: {} as Record<string, unknown>,
   slots: [] as unknown[],
@@ -55,9 +57,13 @@ vi.mock('../../src/client/components/slicing/SlicingStage', () => ({
 }));
 vi.mock('../../src/client/lib/project', async (importOriginal) => {
   const { readProject } = await import('../../src/client/lib/project/read');
+  const { plateModel } = await import('../../src/client/lib/project/geometry');
   return {
     ...(await importOriginal<typeof import('../../src/client/lib/project')>()),
-    loadProject: (file: ArrayBuffer) => readProject(new Uint8Array(file)),
+    openProject: async (file: ArrayBuffer) => {
+      const { project, shapes } = await readProject(new Uint8Array(file));
+      return { project, draw: (plate: number) => Promise.resolve(plateModel(shapes, plate, 100_000)) };
+    },
   };
 });
 vi.mock('../../src/client/api/queries', async (importOriginal) => ({
@@ -125,10 +131,9 @@ const spool = (id: number, material: string, colorName: string, color: string) =
   image_url: null,
 });
 
-async function open(page: 'admin' | 'own', project: string, search = '') {
-  vi.spyOn(globalThis, 'fetch').mockImplementation(() =>
-    Promise.resolve(new Response(new Uint8Array(exampleProject(project)))),
-  );
+async function open(page: 'admin' | 'own', project: string | Uint8Array, search = '') {
+  const file = new Uint8Array(typeof project === 'string' ? exampleProject(project) : project);
+  vi.spyOn(globalThis, 'fetch').mockImplementation(() => Promise.resolve(new Response(file)));
   render(
     <QueryClientProvider client={newQueryClient()}>
       <MemoryRouter initialEntries={[`/${page}/9/1${search}`]}>
@@ -155,6 +160,7 @@ const sent = () => {
 beforeEach(() => {
   Object.assign(state, {
     filename: 'box.3mf',
+    desktop: true,
     profiles: {
       ...profileList(NOZZLE_PROFILES['0.4']),
       model_formats: ['stl', '3mf'],
@@ -199,7 +205,7 @@ beforeEach(() => {
     'matchMedia',
     (q: string) =>
       ({
-        matches: true,
+        matches: state.desktop,
         media: q,
         addEventListener: () => {},
         removeEventListener: () => {},
@@ -306,6 +312,33 @@ describe('a project on the admin’s slicing page', () => {
     expect(screen.getByText('Settings of single objects, parts or heights')).toBeTruthy();
   });
 
+  it('says on the phone too what is not taken over, without opening a sheet', async () => {
+    state.desktop = false;
+    const colours =
+      '<m:colorgroup id="9"><m:color color="#FF0000"/><m:color color="#0000FF"/></m:colorgroup>';
+    const changes =
+      '<custom_gcodes_per_layer><plate><plate_info id="1"/><layer top_z="2" type="1"/></plate></custom_gcodes_per_layer>';
+    const file = projectOf(model(colours + cube(1), '<item objectid="1"/>'), {
+      'Metadata/custom_gcode_per_layer.xml': changes,
+    });
+    for (const page of ['admin', 'own'] as const) {
+      await open(page, file);
+      expect(
+        screen.getByText(
+          'Not taken over: Colour changes or pauses at a layer · Colours that are not from Bambu Studio or OrcaSlicer',
+        ),
+      ).toBeTruthy();
+      cleanup();
+    }
+  });
+
+  it('takes the bodies of a plain 3MF that stand on each other as one object, which can be turned', async () => {
+    await open('admin', 'stacked.3mf');
+    expect(screen.getByRole('button', { name: 'Auto' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /\+45/ }));
+    expect(sent().body).toMatchObject({ rotate: { x: 0, y: 0, z: 45 } });
+  });
+
   it('refuses in the browser what the bridge would refuse', async () => {
     await open('admin', 'prusa.3mf');
     expect(screen.getByText('This project cannot be sliced here')).toBeTruthy();
@@ -397,6 +430,19 @@ describe('a project on the admin’s slicing page', () => {
     expect(screen.getByText('14 filament changes')).toBeTruthy();
   });
 
+  const ARRANGED = { code: 'objects_arranged', message: 'The objects lie differently.', detail: null };
+  const SET_DOWN = { code: 'objects_set_down', message: 'An object was set onto the bed.', detail: null };
+
+  it('says before the release what became of the layout, and what was not taken over', async () => {
+    state.slicings = [{ ...DONE, plate: 1, warnings: [SET_DOWN, ARRANGED] } as unknown as Slicing];
+    await open('admin', 'modifier.3mf');
+    const release = screen.getByRole('link', { name: 'Release in the queue' });
+    for (const text of [SET_DOWN.message, ARRANGED.message, 'Settings of single objects, parts or heights'])
+      expect(
+        screen.getByText(text).compareDocumentPosition(release) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+  });
+
   it('finds a spool in the slot it was put into since', async () => {
     state.slicings = [DONE];
     state.slots = [
@@ -440,6 +486,21 @@ describe('a project on the admin’s slicing page', () => {
     ];
     await open('admin', 'plates.3mf', '?slicing=bad');
     expect(screen.getByText(/Es liegt nicht alles auf der Druckplatte/)).toBeTruthy();
+  });
+
+  it.each([
+    ['2', /Colour 2 left nothing.*Give it the same filament as the colour next to it/],
+    ['2, 3', /Colours 2, 3 left nothing.*Give them the same filament as the colour next to them/],
+    ['filaments not asked for: 3', /does not use the filaments as you chose them/],
+  ])('says which colours are lost (%s) and the way out', async (detail, says) => {
+    const error = { code: 'colours_lost', message: 'x', detail, exit_code: null };
+    state.slicings = [
+      { ...DONE, id: 'bad', status: 'failed', job_id: null, result: null, error } as unknown as Slicing,
+    ];
+    await open('admin', 'plates.3mf', '?slicing=bad');
+    expect(screen.getByText(says)).toBeTruthy();
+    // The numbers stand in the sentence: not once more below it.
+    if (/^\d/.test(detail)) expect(within(screen.getByRole('alert')).queryByText(detail)).toBeNull();
   });
 
   it.each([

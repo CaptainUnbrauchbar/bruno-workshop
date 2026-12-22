@@ -5,6 +5,7 @@
 
 import { Layers } from 'lucide-react';
 import { Link } from 'react-router';
+import { SLICING_LAYOUT_WARNINGS } from '../../shared/slicing';
 import { isOpenSlicing, SLICED_BY_ADMIN, type UserSlicing } from '../../shared/userSlicing';
 import { useDiscardUserSlicing, useUserSlicings } from '../api/userSlicing';
 import { useT } from '../i18n';
@@ -154,6 +155,14 @@ export function AdminSlicedCard({ requestId, ownerId }: { requestId: number; own
                   {a.outdated} · {t.userSlicing.check.outdated[slicing.outdated]}
                 </span>
               )}
+              {/* From here the way leads to the release: what lies differently is said before it. */}
+              {slicing.warnings
+                .filter(({ code }) => SLICING_LAYOUT_WARNINGS.includes(code))
+                .map(({ code, message }) => (
+                  <span key={code} className="block text-xs text-warn">
+                    {message}
+                  </span>
+                ))}
             </span>
             <button
               type="button"

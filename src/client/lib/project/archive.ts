@@ -19,6 +19,7 @@ export const PROJECT_LIMITS: ProjectLimits = {
 };
 
 interface Entry {
+  name: string;
   method: number;
   packed: number;
   size: number;
@@ -29,6 +30,10 @@ interface Entry {
 export interface Archive {
   names: string[];
   has(name: string): boolean;
+  /** An entry by its name in any case, as the archive writes it; two that differ only in that are refused. */
+  find(name: string): string | null;
+  /** The name of an entry as the archive holds it, for keeping: the text given may be cut from a large one. */
+  own(name: string): string;
   /** The size it unpacks to; 0 for an entry that is not there. */
   size(name: string): number;
   /** The entry in pieces, as they are unpacked. */
@@ -48,6 +53,9 @@ const LOCAL_BYTES = 30;
 const MAX_COMMENT = 0xffff;
 const FULL_16 = 0xffff;
 const FULL_32 = 0xffffffff;
+/** A name, and what else the directory says of an entry (its extra field and its comment): the bridge's limits. */
+const MAX_NAME_BYTES = 255;
+const MAX_EXTRA_BYTES = 4096;
 const STORED = 0;
 const DEFLATED = 8;
 
@@ -89,11 +97,16 @@ export function openArchive(bytes: Uint8Array, limits: ProjectLimits = PROJECT_L
     if (!inside(at, CENTRAL_BYTES) || u32(at) !== CENTRAL) throw invalid('the directory is cut off');
     const nameLength = u16(at + 28);
     const extraLength = u16(at + 30);
-    const next = at + CENTRAL_BYTES + nameLength + extraLength + u16(at + 32);
+    const commentLength = u16(at + 32);
+    const next = at + CENTRAL_BYTES + nameLength + extraLength + commentLength;
     if (!inside(at, next - at)) throw invalid('the directory is cut off');
     if (u16(at + 8) & 1) throw invalid('the archive is encrypted');
+    if (nameLength > MAX_NAME_BYTES) throw invalid('a name in the archive is too long');
+    if (extraLength + commentLength > MAX_EXTRA_BYTES)
+      throw invalid('the directory of the archive says too much');
     const name = safeName(text.decode(bytes.subarray(at + CENTRAL_BYTES, at + CENTRAL_BYTES + nameLength)));
     const entry: Entry = {
+      name,
       method: u16(at + 10),
       packed: u32(at + 20),
       size: u32(at + 24),
@@ -161,9 +174,20 @@ export function openArchive(bytes: Uint8Array, limits: ProjectLimits = PROJECT_L
     }
   }
 
+  const names = [...entries.keys()];
   return {
-    names: [...entries.keys()],
+    names,
     has: (name) => entries.has(name),
+    find(name) {
+      const found = names.filter((known) => known.toLowerCase() === name.toLowerCase());
+      if (found.length > 1) throw invalid('a file stands twice in the archive');
+      return found[0] ?? null;
+    },
+    own(name) {
+      const entry = entries.get(name);
+      if (!entry) throw invalid('a file the project names is not in it');
+      return entry.name;
+    },
     size: (name) => entries.get(name)?.size ?? 0,
     read,
     async bytes(name) {

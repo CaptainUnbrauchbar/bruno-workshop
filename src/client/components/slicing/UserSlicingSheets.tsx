@@ -6,8 +6,10 @@
 import { Clock, TriangleAlert } from 'lucide-react';
 import type { UserSlicing } from '../../../shared/userSlicing';
 import { useT } from '../../i18n';
+import { cn } from '../../lib/cn';
 import { formatEuro, formatMinutes, formatNumber } from '../../lib/format';
 import { formatElapsed, secondsSince } from '../../lib/slicing';
+import { NotTaken } from './AuthorSettings';
 import { FilamentAmounts, type FilamentAmount } from './FilamentAmounts';
 import { SlicingProgress } from './SlicingSheets';
 
@@ -75,7 +77,9 @@ interface CheckProps {
   onAgain: () => void;
   onDiscard: () => void;
   discarding: boolean;
-  /** The project's next plate without a result. */
+  /** What of a project was left out. */
+  notTaken?: readonly string[];
+  /** The project's next plate without a result: then going on with it is the main thing to do. */
   next?: { label: string; onClick: () => void } | null;
 }
 
@@ -91,6 +95,7 @@ export function UserSlicingCheck({
   onAgain,
   onDiscard,
   discarding,
+  notTaken = [],
   next = null,
 }: CheckProps) {
   const t = useT();
@@ -140,6 +145,7 @@ export function UserSlicingCheck({
           <p className="text-[13px] font-medium">{u.outdated[slicing.outdated]}</p>
         </div>
       )}
+      <NotTaken entries={notTaken} />
       {warnings.map((warning) => (
         <div
           key={`${warning.code}:${warning.detail ?? ''}`}
@@ -154,9 +160,18 @@ export function UserSlicingCheck({
       ) : (
         <p className="text-[13px] font-medium text-ok">{waiting ? u.ready : u.printing}</p>
       )}
+      {next && (
+        <button type="button" className="btn btn-primary w-full" onClick={next.onClick}>
+          {next.label}
+        </button>
+      )}
       {waiting && mine && (
         <div className="grid grid-cols-2 gap-2">
-          <button type="button" className="btn btn-primary" onClick={onAgain}>
+          <button
+            type="button"
+            className={cn('btn', next ? 'btn-secondary' : 'btn-primary')}
+            onClick={onAgain}
+          >
             {u.sliceAgain}
           </button>
           <button
@@ -168,11 +183,6 @@ export function UserSlicingCheck({
             {u.discard}
           </button>
         </div>
-      )}
-      {next && (
-        <button type="button" className="btn btn-secondary w-full" onClick={next.onClick}>
-          {next.label}
-        </button>
       )}
     </div>
   );

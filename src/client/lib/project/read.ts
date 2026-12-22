@@ -6,17 +6,22 @@
 
 import { openArchive, PROJECT_LIMITS, type Archive, type ProjectLimits } from './archive';
 import { invalid, ProjectError, prusaSlicer, unsupported } from './error';
+import { addBox, addPoint, combine, emptyBox, heightIsExact, IDENTITY } from './matrix';
 import { paintingOf } from './paint';
 import {
   PART_KINDS,
   type AuthorSettings,
+  type Box,
+  type Footprint,
   type Matrix,
   type PartKind,
+  type Placed,
   type Project,
   type ProjectFilament,
   type ProjectMesh,
-  type ProjectPart,
+  type ProjectObject,
   type ProjectPlate,
+  type ProjectShapes,
 } from './types';
 import { readXml, type Attributes } from './xml';
 
@@ -26,12 +31,21 @@ const MAX_PLATE = 1000;
 /** Components of components, and all the parts of a project together. */
 const MAX_NESTING = 8;
 const MAX_PARTS = 5000;
-/** Objects in all model files together, used or not. */
+/** Objects and components in all model files together, used or not. */
 const MAX_OBJECTS = 20_000;
+const MAX_COMPONENTS = 20_000;
+/** The parts of every object on every plate, each as often as it is placed. */
+const MAX_PLACED_PARTS = 50_000;
+/** A larger file of the project's settings is no hint any more. */
+const MAX_HINT_BYTES = 1024 * 1024;
+/** mm an object may be higher than another one and still stand beside it. */
+const ON_BED_MM = 0.05;
 /** Nothing of a model is a kilometre away. */
 const MAX_NUMBER = 1_000_000;
 /** More triangles than a phone draws: the project is still read, but not shown in 3D. */
 export const MAX_DRAWN_TRIANGLES = 2_000_000;
+/** As many as triangles that share no corner have. */
+const MAX_DRAWN_VERTICES = 3 * MAX_DRAWN_TRIANGLES;
 const MAX_PICTURE_BYTES = 2 * 1024 * 1024;
 const MAX_PICTURE_SIDE = 2048;
 const MAX_NAME = 80;
@@ -52,25 +66,16 @@ const LAYER_CHANGES = 'Metadata/custom_gcode_per_layer.xml';
 /** Settings of single height ranges and a variable layer height, by object. */
 const HEIGHT_SETTINGS = ['Metadata/layer_config_ranges.xml', 'Metadata/layer_heights_profile.txt'];
 const SLICED = /^Metadata\/plate_\d+\.gcode$/i;
-const PRUSA_SETTINGS = /^Metadata\/[^/]*slic[^/]*_model\.config$/i;
+/** The settings of the parts as PrusaSlicer and its relatives write them (`Slic3r_PE_model.config`, …). */
+const isPrusaSettings = (name: string) => {
+  const [folder, file, ...deeper] = name.toLowerCase().split('/');
+  return (
+    folder === 'metadata' && deeper.length === 0 && !!file?.endsWith('_model.config') && file.includes('slic')
+  );
+};
 const PRUSA_PAINTING = ['mmu_segmentation', 'custom_supports'];
 /** What `model_settings.config` notes about an object or a part besides settings. */
 const NOTES = /^(name|extruder|matrix|module|source_.+|text_info|thumbnail.*)$/;
-
-export const IDENTITY: Matrix = [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0];
-
-/** First `inner`, then `outer`. */
-export function combine(inner: Matrix, outer: Matrix): Matrix {
-  const result: number[] = [];
-  for (let row = 0; row < 4; row += 1) {
-    for (let column = 0; column < 3; column += 1) {
-      let value = row === 3 ? outer[9 + column]! : 0;
-      for (let k = 0; k < 3; k += 1) value += inner[row * 3 + k]! * outer[k * 3 + column]!;
-      result.push(value);
-    }
-  }
-  return result;
-}
 
 /** A whole number, as an id or a colour is one. */
 function whole(text: string | undefined, min: number, max = 2 ** 31 - 1): number {
@@ -87,6 +92,7 @@ function finite(text: string | undefined): number {
 
 function matrixOf(text: string | undefined, unit: number): Matrix {
   if (text === undefined) return IDENTITY;
+  if (text.length > 1000) throw invalid('a transform has not twelve numbers');
   const values = text.trim().split(/\s+/);
   if (values.length !== 12) throw invalid('a transform has not twelve numbers');
   return values.map((value, index) => finite(value) * (index >= 9 ? unit : 1));
@@ -105,9 +111,10 @@ function shown(value: unknown): string | null {
   return text.length > MAX_NAME ? `${text.slice(0, MAX_NAME - 1)}…` : text;
 }
 
-/** Typed arrays that grow: a mesh's size is not known before it ends. */
+/** Typed arrays that grow: a mesh's size is not known before it ends. Small at first: a project has thousands. */
+const FIRST = 64;
 class Floats {
-  private data = new Float32Array(3 * 1024);
+  private data = new Float32Array(3 * FIRST);
   length = 0;
   push3(a: number, b: number, c: number): void {
     if (this.length + 3 > this.data.length) {
@@ -123,7 +130,7 @@ class Floats {
   done = () => this.data.slice(0, this.length);
 }
 class Corners {
-  private data = new Uint32Array(3 * 1024);
+  private data = new Uint32Array(3 * FIRST);
   length = 0;
   push3(a: number, b: number, c: number): void {
     if (this.length + 3 > this.data.length) {
@@ -148,11 +155,14 @@ interface RawMesh {
   /** The colours painted on it, without 0 (the part's own). */
   painted: Set<number>;
   paintUnreadable: boolean;
-  /** Its place in `Project.meshes`, once a plate uses it. */
-  index: number | null;
+  /** In mm. */
+  box: Box;
+  /** As a part has it, once a plate uses it. */
+  shape: ProjectMesh | null;
 }
 interface RawObject {
-  type: string;
+  /** Of the type `model`; no text of the file is kept, it would keep the piece of the file it was cut from. */
+  isModel: boolean;
   mesh: RawMesh | null;
   components: { file: string; id: number; matrix: Matrix }[];
 }
@@ -181,11 +191,16 @@ async function rootModel(archive: Archive): Promise<string> {
 /** What all model files of a project share: their objects, and how much of them is kept to be drawn. */
 interface Budget {
   objects: number;
+  components: number;
+  vertices: number;
   triangles: number;
   drawable: boolean;
+  /** The colours in the general form of 3MF: only whether there are several. */
+  generalColours: Set<string>;
 }
 
 async function readModel(
+  archive: Archive,
   pieces: AsyncIterable<Uint8Array>,
   file: string,
   isRoot: boolean,
@@ -235,6 +250,9 @@ async function readModel(
         const y = finite(at.get('y')) * unit;
         const z = finite(at.get('z')) * unit;
         mesh.vertices += 1;
+        addPoint(mesh.box, x, y, z);
+        budget.vertices += 1;
+        if (budget.vertices > MAX_DRAWN_VERTICES) budget.drawable = false;
         if (budget.drawable) mesh.points.push3(x, y, z);
       } else if (name === 'triangle' && mesh) {
         addTriangle(mesh, at);
@@ -247,7 +265,7 @@ async function readModel(
         if (object || objects.has(id)) throw invalid('an object stands twice in a model');
         budget.objects += 1;
         if (budget.objects > MAX_OBJECTS) throw unsupported('too many objects');
-        object = { type: at.get('type') ?? 'model', mesh: null, components: [] };
+        object = { isModel: (at.get('type') ?? 'model') === 'model', mesh: null, components: [] };
         objects.set(id, object);
       } else if (name === 'mesh' && object) {
         if (object.mesh) throw invalid('an object has two meshes');
@@ -259,17 +277,19 @@ async function readModel(
           paint: null,
           painted: new Set(),
           paintUnreadable: false,
-          index: null,
+          box: emptyBox(),
+          shape: null,
         };
       } else if (name === 'component' && object) {
         const path = at.local('path');
         if (path !== undefined && !isRoot) throw unsupported('a model file names another one');
+        budget.components += 1;
+        if (budget.components > MAX_COMPONENTS) throw unsupported('too many parts');
         object.components.push({
-          file: path === undefined ? file : entryName(path),
+          file: path === undefined ? file : archive.own(entryName(path)),
           id: whole(at.get('objectid'), 1),
           matrix: matrixOf(at.get('transform'), unit),
         });
-        if (object.components.length > MAX_PARTS) throw unsupported('an object has too many parts');
       } else if (name === 'item' && isRoot) {
         if (at.local('path') !== undefined) throw unsupported('an object of another model file on the plate');
         items.push({
@@ -278,6 +298,10 @@ async function readModel(
           printable: at.local('printable') !== '0',
         });
         if (items.length > MAX_PARTS) throw unsupported('too many objects');
+      } else if (budget.generalColours.size < 2) {
+        const local = name.slice(name.indexOf(':') + 1);
+        const color = local === 'color' ? at.get('color') : local === 'base' ? at.get('displaycolor') : null;
+        if (color && color.length <= 9) budget.generalColours.add(color.toUpperCase());
       }
     },
     close(name) {
@@ -311,6 +335,8 @@ interface PlateSettings {
   instances: Instance[];
 }
 interface Settings {
+  /** Whether the project has the file at all; without it, it is a plain 3MF. */
+  there: boolean;
   objects: Map<number, ObjectSettings>;
   /** `null`: the file lists none. */
   plates: PlateSettings[] | null;
@@ -323,8 +349,9 @@ function colourOf(value: string | undefined): number | null {
 }
 
 async function readSettings(archive: Archive): Promise<Settings> {
-  const settings: Settings = { objects: new Map(), plates: null };
-  if (!archive.has(MODEL_SETTINGS)) return settings;
+  const file = archive.find(MODEL_SETTINGS);
+  const settings: Settings = { there: file !== null, objects: new Map(), plates: null };
+  if (file === null) return settings;
   // What the reader is inside of; one holder, so that both handlers see the same.
   const inside: {
     object: ObjectSettings | null;
@@ -332,7 +359,7 @@ async function readSettings(archive: Archive): Promise<Settings> {
     plate: (Omit<PlateSettings, 'number'> & { number: number | null }) | null;
     instance: { object: number | null; instance: number } | null;
   } = { object: null, part: null, plate: null, instance: null };
-  await readXml(wholeEntry(archive, MODEL_SETTINGS), {
+  await readXml(wholeEntry(archive, file), {
     open(name, at) {
       if (name === 'object') {
         const id = whole(at.get('id'), 1);
@@ -398,7 +425,7 @@ async function readSettings(archive: Archive): Promise<Settings> {
  */
 async function refuseSpecialVolumes(archive: Archive): Promise<void> {
   const colours = new Set<number>();
-  for (const file of archive.names.filter((name) => PRUSA_SETTINGS.test(name))) {
+  for (const file of archive.names.filter(isPrusaSettings)) {
     const inside: { object: number; volume: number | null } = { object: 1, volume: null };
     await readXml(wholeEntry(archive, file), {
       open(name, at) {
@@ -457,9 +484,10 @@ async function readHints(
   archive: Archive,
 ): Promise<{ filaments: ProjectFilament[]; settings: AuthorSettings }> {
   const none = { filaments: [{ color: null, material: null }], settings: NO_SETTINGS };
-  if (!archive.has(PROJECT_SETTINGS)) return none;
+  const file = archive.find(PROJECT_SETTINGS);
+  if (file === null || archive.size(file) > MAX_HINT_BYTES) return none;
   let found: Record<string, unknown>;
-  const bytes = await archive.bytes(PROJECT_SETTINGS);
+  const bytes = await archive.bytes(file);
   try {
     const parsed: unknown = JSON.parse(new TextDecoder().decode(bytes));
     if (typeof parsed !== 'object' || parsed === null) return none;
@@ -528,13 +556,46 @@ async function readPicture(archive: Archive, name: string): Promise<Uint8Array<A
   }
 }
 
-/** Reads a project. Rejects with a `ProjectError`. */
+function placedAt(object: ProjectObject, matrix: Matrix): Placed {
+  const box = emptyBox();
+  for (const part of object.parts)
+    if (part.kind === 'normal_part') addBox(box, part.mesh.box, combine(part.matrix, matrix));
+  return { object, matrix, box };
+}
+
+/** Whether the lowest point of the box is the object's own; that of a tilted one may lie higher. */
+const lowestIsExact = ({ object, matrix }: Placed) =>
+  object.parts.every((part) => part.kind !== 'normal_part' || heightIsExact(combine(part.matrix, matrix)));
+
+/**
+ * Whether one of the objects of a plain 3MF stands on another one instead of the bed: CAD programs write the bodies of
+ * one thing as objects of their own. A tilted object, whose height is not known, counts as one.
+ */
+function stands(placed: readonly Placed[]): boolean {
+  if (placed.length < 2) return false;
+  const lowest = placed.reduce((least, { box }) => Math.min(least, box.min[2]), Infinity);
+  return placed.some((entry) => entry.box.min[2] > lowest + ON_BED_MM || !lowestIsExact(entry));
+}
+
+/** Everything on the plate as the parts of one object, where they are. */
+function asOne(placed: readonly Placed[]): Placed {
+  const parts = placed.flatMap(({ object, matrix }) =>
+    object.parts.map((part) => ({ ...part, matrix: combine(part.matrix, matrix) })),
+  );
+  if (parts.length > MAX_PARTS) throw unsupported('too many parts');
+  return placedAt({ parts }, IDENTITY);
+}
+
+const footprint = ({ box: { min, max } }: Placed): Footprint[] =>
+  Number.isFinite(min[0]) ? [{ x: min[0], y: min[1], width: max[0] - min[0], depth: max[1] - min[1] }] : [];
+
+/** Reads a project: what the page shows of it, and its shapes. Rejects with a `ProjectError`. */
 export async function readProject(
   bytes: Uint8Array,
   limits: ProjectLimits = PROJECT_LIMITS,
   /** The models' bytes read so far, and all of them. */
   onProgress: (read: number, of: number) => void = () => {},
-): Promise<Project> {
+): Promise<{ project: Project; shapes: ProjectShapes }> {
   const archive = openArchive(bytes, limits);
   if (archive.names.some((name) => SLICED.test(name)))
     throw new ProjectError('project_sliced', 'sliced already');
@@ -554,24 +615,64 @@ export async function readProject(
       onProgress(readBytes, Math.max(modelBytes, readBytes));
     }
   }
-  const budget: Budget = { objects: 0, triangles: 0, drawable: true };
-  const main = await readModel(counted(root), root, true, budget);
+  const budget: Budget = {
+    objects: 0,
+    components: 0,
+    vertices: 0,
+    triangles: 0,
+    drawable: true,
+    generalColours: new Set(),
+  };
+  const main = await readModel(archive, counted(root), root, true, budget);
+
+  // The items of each object in their order: a plate names them by their number among them.
+  const itemsOf = new Map<number, ModelFile['items']>();
+  const inOrder: Instance[] = main.items.map((item) => {
+    const of = itemsOf.get(item.id) ?? [];
+    itemsOf.set(item.id, of);
+    return { object: item.id, instance: of.push(item) - 1 };
+  });
+  const said = settings.plates ?? [{ number: 1, name: null, picture: null, instances: inOrder }];
+  const listed = said.map(({ instances, ...plate }) => ({
+    ...plate,
+    items: instances.flatMap(({ object, instance }) => {
+      const item = itemsOf.get(object)?.[instance];
+      if (!item) throw invalid('a plate names an object that is not there');
+      return item.printable ? [item] : [];
+    }),
+  }));
+
+  // Only what lies on a plate is read any further.
   const files = new Map<string, ModelFile>([[root, main]]);
-  for (const object of main.objects.values()) {
-    for (const { file } of object.components) {
-      if (!files.has(file)) files.set(file, await readModel(counted(file), file, false, budget));
+  const reached = new Set<RawObject>();
+  const next = listed.flatMap((plate) => plate.items.map((item) => main.objects.get(item.id)));
+  while (next.length > 0) {
+    const object = next.pop();
+    if (!object || reached.has(object)) continue;
+    reached.add(object);
+    for (const { file, id } of object.components) {
+      if (!files.has(file)) files.set(file, await readModel(archive, counted(file), file, false, budget));
+      if (file === root) next.push(main.objects.get(id));
     }
   }
+  const { drawable } = budget;
+  const shapeOf = (raw: RawMesh): ProjectMesh =>
+    (raw.shape ??= {
+      vertices: drawable ? raw.points.done() : new Float32Array(0),
+      triangles: drawable ? raw.corners.done() : new Uint32Array(0),
+      paint: drawable && raw.paint ? Uint8Array.from(raw.paint) : null,
+      box: raw.box,
+    });
 
-  const meshes: RawMesh[] = [];
+  type Found = { raw: RawMesh; matrix: Matrix };
   let parts = 0;
-  /** The meshes of an object in their places, for a component of components as well. */
+  /** The meshes of an object in their places, for a component of components as well, and whether all are models. */
   const meshesOf = (
     file: string,
     id: number,
     matrix: Matrix,
     above: readonly RawObject[],
-  ): { mesh: number; matrix: Matrix }[] => {
+  ): { found: Found[]; models: boolean } => {
     const raw = files.get(file)?.objects.get(id);
     if (!raw) throw invalid('an object of the project is not there');
     if (above.includes(raw)) throw invalid('an object contains itself');
@@ -579,29 +680,39 @@ export async function readProject(
     // Counted for every step, so that components of components cannot multiply without an end.
     parts += 1;
     if (parts > MAX_PARTS) throw unsupported('too many parts');
-    const found: { mesh: number; matrix: Matrix }[] = [];
-    if (raw.mesh && raw.mesh.triangles > 0) {
-      raw.mesh.index ??= meshes.push(raw.mesh) - 1;
-      found.push({ mesh: raw.mesh.index, matrix });
+    const found: Found[] = raw.mesh && raw.mesh.triangles > 0 ? [{ raw: raw.mesh, matrix }] : [];
+    let models = raw.isModel;
+    for (const component of raw.components) {
+      const place = combine(component.matrix, matrix);
+      const below = meshesOf(component.file, component.id, place, [...above, raw]);
+      found.push(...below.found);
+      models &&= below.models;
     }
-    for (const component of raw.components)
-      found.push(
-        ...meshesOf(component.file, component.id, combine(component.matrix, matrix), [...above, raw]),
-      );
-    return found;
+    return { found, models };
   };
 
-  const objects: { parts: ProjectPart[]; own: boolean }[] = [];
-  const known = new Map<number, number>();
-  const objectOf = (id: number): number => {
-    const at = known.get(id);
-    if (at !== undefined) return at;
+  /** What a plate says of an object, besides what is drawn of it. */
+  interface Read {
+    object: ProjectObject;
+    own: boolean;
+    colours: Set<number>;
+    paintUnreadable: boolean;
+  }
+  const objects = new Map<number, Read>();
+  const objectOf = (id: number): Read => {
+    const known = objects.get(id);
+    if (known) return known;
     const raw = main.objects.get(id);
     if (!raw) throw invalid('an object of the project is not there');
     const said = settings.objects.get(id);
-    const object = { parts: [] as ProjectPart[], own: said?.own ?? false };
+    const read: Read = {
+      object: { parts: [] },
+      own: said?.own ?? false,
+      colours: new Set(),
+      paintUnreadable: false,
+    };
     const uses = new Map<number, number>();
-    const add = (partId: number, found: { mesh: number; matrix: Matrix }[], type: string | undefined) => {
+    const add = (partId: number, { found, models }: ReturnType<typeof meshesOf>) => {
       const use = uses.get(partId) ?? 0;
       uses.set(partId, use + 1);
       const entries = said?.parts.get(partId) ?? [];
@@ -609,82 +720,80 @@ export async function readProject(
       if (entries.length > 1 && use >= entries.length) throw invalid('the settings do not name every part');
       const part = entries[entries.length === 1 ? 0 : use];
       // Without a word of the settings on it, only a plain model is one.
-      if (!part && type !== 'model') throw unsupported('an object of an unknown kind');
-      object.own ||= part?.own ?? false;
+      if (!part && !models) throw unsupported('an object of an unknown kind');
+      read.own ||= part?.own ?? false;
       const kind = part?.kind ?? 'normal_part';
       const colour = part?.colour ?? said?.colour ?? 1;
-      for (const entry of found) object.parts.push({ ...entry, kind, colour });
-    };
-    if (raw.mesh) add(id, meshesOf(root, id, IDENTITY, []), raw.type);
-    else
-      for (const component of raw.components) {
-        const found = meshesOf(component.file, component.id, component.matrix, [raw]);
-        add(component.id, found, files.get(component.file)?.objects.get(component.id)?.type);
+      for (const { raw, matrix } of found) {
+        read.object.parts.push({ mesh: shapeOf(raw), kind, colour, matrix });
+        if (kind !== 'normal_part' && kind !== 'modifier_part') continue;
+        read.colours.add(colour);
+        if (kind !== 'normal_part') continue;
+        for (const painted of raw.painted) read.colours.add(painted);
+        read.paintUnreadable ||= raw.paintUnreadable;
       }
-    known.set(id, objects.push(object) - 1);
-    return objects.length - 1;
+    };
+    if (raw.mesh) add(id, meshesOf(root, id, IDENTITY, []));
+    else
+      for (const component of raw.components)
+        add(component.id, meshesOf(component.file, component.id, component.matrix, [raw]));
+    // A cut-out the settings name and the model does not have would be printed as if it had never been there.
+    for (const [partId, entries] of said?.parts ?? []) {
+      const use = uses.get(partId) ?? 0;
+      if (use === 0 || (entries.length > 1 && use !== entries.length))
+        throw invalid('the settings name a part that is not there');
+    }
+    objects.set(id, read);
+    return read;
   };
 
-  // The items of each object in their order: a plate names them by their number among them.
-  const items = new Map<number, ModelFile['items']>();
-  const inOrder: Instance[] = main.items.map((item) => {
-    const of = items.get(item.id) ?? [];
-    items.set(item.id, of);
-    return { object: item.id, instance: of.push(item) - 1 };
-  });
   const layerChanges = await readLayerChanges(archive);
   const byHeight = HEIGHT_SETTINGS.some((name) => archive.size(name) > 0);
-  const listed = settings.plates ?? [{ number: 1, name: null, picture: null, instances: inOrder }];
   const plates: ProjectPlate[] = [];
+  const shapes = new Map<number, readonly Placed[]>();
   let placedInAll = 0;
-  for (const { number, name, picture, instances } of listed) {
-    const placed: ProjectPlate['placed'] = [];
-    for (const { object, instance } of instances) {
-      const item = items.get(object)?.[instance];
-      if (!item) throw invalid('a plate names an object that is not there');
-      if (!item.printable) continue;
+  let piecesInAll = 0;
+  for (const { number, name, picture, items } of listed) {
+    let placed: Placed[] = [];
+    const used = new Set<Read>();
+    for (const item of items) {
       placedInAll += 1;
       if (placedInAll > MAX_PARTS) throw unsupported('too many objects');
-      placed.push({ object: objectOf(object), matrix: item.matrix });
+      const read = objectOf(item.id);
+      // Nothing but objects without a triangle: there is nothing of it to print or to cut.
+      if (read.object.parts.length === 0) continue;
+      piecesInAll += read.object.parts.length;
+      if (piecesInAll > MAX_PLACED_PARTS) throw unsupported('too many parts on the plates');
+      used.add(read);
+      placed.push(placedAt(read.object, item.matrix));
     }
-    const used = [...new Set(placed.map((entry) => entry.object))].map((index) => objects[index]!);
-    const usedParts = used.flatMap((object) => object.parts);
-    if (!usedParts.some((part) => part.kind === 'normal_part')) continue;
-    const colours = new Set<number>();
-    let paintUnreadable = false;
-    for (const part of usedParts) {
-      if (part.kind !== 'normal_part' && part.kind !== 'modifier_part') continue;
-      colours.add(part.colour);
-      if (part.kind !== 'normal_part') continue;
-      const mesh = meshes[part.mesh]!;
-      for (const colour of mesh.painted) colours.add(colour);
-      paintUnreadable ||= mesh.paintUnreadable;
-    }
+    if (!settings.there && stands(placed)) placed = [asOne(placed)];
+    if (![...used].some(({ object }) => object.parts.some((part) => part.kind === 'normal_part'))) continue;
+    const colours = new Set([...used].flatMap((read) => [...read.colours]));
+    const paintUnreadable = [...used].some((read) => read.paintUnreadable);
     if (paintUnreadable)
       for (let colour = 1; colour <= hints.filaments.length; colour += 1) colours.add(colour);
+    shapes.set(number, placed);
     plates.push({
       number,
       name,
-      placed,
+      objects: placed.length,
+      plan: placed.flatMap(footprint),
       colours: [...colours].sort((a, b) => a - b),
       paintUnreadable,
-      partSettings: byHeight || used.some((object) => object.own),
+      partSettings: byHeight || [...used].some((read) => read.own),
       layerChanges: layerChanges === null || layerChanges.has(number),
       picture: await readPicture(archive, picture ?? `Metadata/plate_${number}.png`),
     });
   }
   if (plates.length === 0) throw invalid('nothing to print lies on a plate');
-  const { drawable } = budget;
   return {
-    plates: plates.sort((a, b) => a.number - b.number),
-    objects: objects.map((object) => ({ parts: object.parts })),
-    meshes: meshes.map(({ points, corners, paint }): ProjectMesh =>
-      drawable
-        ? { vertices: points.done(), triangles: corners.done(), paint: paint ? Uint8Array.from(paint) : null }
-        : { vertices: new Float32Array(0), triangles: new Uint32Array(0), paint: null },
-    ),
-    filaments: hints.filaments,
-    settings: hints.settings,
-    drawable,
+    project: {
+      plates: plates.sort((a, b) => a.number - b.number),
+      filaments: hints.filaments,
+      settings: hints.settings,
+      generalColours: budget.generalColours.size > 1,
+    },
+    shapes: { plates: shapes, drawable },
   };
 }

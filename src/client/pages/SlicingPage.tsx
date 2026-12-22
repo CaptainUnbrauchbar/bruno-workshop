@@ -43,7 +43,12 @@ import {
 import { BottomSheet } from '../components/BottomSheet';
 import { EmptyState } from '../components/EmptyState';
 import { ViewerBoundary } from '../components/ModelPreview';
-import { AuthorSettings, hasAuthorSettings } from '../components/slicing/AuthorSettings';
+import {
+  AuthorSettings,
+  hasAuthorSettings,
+  notTaken,
+  NotTakenLine,
+} from '../components/slicing/AuthorSettings';
 import {
   ColourPicker,
   ColourRows,
@@ -200,7 +205,7 @@ export function SlicingPage() {
   const { project, plate, stage } = model;
   const positions = stage?.positions ?? null;
   /** An STL, or a plate with a single object: only that is turned. */
-  const movable = positions !== null && (plate === null || plate.placed.length === 1);
+  const movable = positions !== null && (plate === null || plate.objects === 1);
 
   // --- Set up ---
   const [turn, setTurn] = useState<Quat>(IDENTITY);
@@ -439,20 +444,20 @@ export function SlicingPage() {
   const faceOptions = useMemo(() => {
     if (!faces || !positions) return [];
     return faceCandidates(faces, turn).map((index) => {
-      const [w, h] = faceExtent(positions, faces.faces[index]!, turn);
+      const [w, h] = faceExtent(positions, faces.face(index)!, turn);
       return { index, size: faceSizeText(w, h) };
     });
   }, [faces, positions, turn]);
   const chosenSize = useMemo(() => {
     if (selectedFace === null || !faces || !positions) return null;
-    const face = faces.faces[selectedFace];
+    const face = faces.face(selectedFace);
     if (!face) return null;
     const [w, h] = faceExtent(positions, face, turn);
     return faceSizeText(w, h);
   }, [selectedFace, faces, positions, turn]);
 
   const layDown = () => {
-    const face = selectedFace !== null ? faces?.faces[selectedFace] : undefined;
+    const face = selectedFace !== null ? faces?.face(selectedFace) : undefined;
     if (!face) return;
     setOrient(false);
     setTurn((q) => layOnFace(q, face.normal));
@@ -595,15 +600,14 @@ export function SlicingPage() {
     />
   );
   const severalPlates = project !== null && project.plates.length > 1;
+  const lost = notTaken(project, plate, t);
   const author = project && plate && hasAuthorSettings(project, plate, t) && (
     <AuthorSettings project={project} plate={plate} />
   );
 
   const dock = (
     <div className="card divide-y divide-line overflow-hidden">
-      {severalPlates && plate && (
-        <PlateRow project={project} plate={plate} onClick={() => setSheet('plates')} />
-      )}
+      {severalPlates && plate && <PlateRow plate={plate} onClick={() => setSheet('plates')} />}
       {inColours ? (
         <DockRow
           label={s.project.colours.title}
@@ -643,6 +647,7 @@ export function SlicingPage() {
         {profileView?.base && (
           <span className="figure muted block truncate text-[11px]">{profileView.base}</span>
         )}
+        <NotTakenLine entries={lost} />
       </DockRow>
       {nozzle && <NozzleInfo nozzle={nozzle} row />}
       {printer.data && (
@@ -746,6 +751,7 @@ export function SlicingPage() {
             mock={profiles.data?.mock === true}
             jobState={jobState.data}
             onOtherSpool={() => (amounts.length > 1 ? setEditing(true) : setSheet('reslice'))}
+            notTaken={lost}
             next={
               next === null
                 ? null

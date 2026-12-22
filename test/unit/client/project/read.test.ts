@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { openArchive } from '../../../../src/client/lib/project/archive';
 import { ProjectError } from '../../../../src/client/lib/project/error';
-import { plateModel, platePlan } from '../../../../src/client/lib/project/geometry';
+import { plateModel } from '../../../../src/client/lib/project/geometry';
 import { paintingOf } from '../../../../src/client/lib/project/paint';
-import { readProject } from '../../../../src/client/lib/project/read';
+import { MAX_DRAWN_TRIANGLES, readProject } from '../../../../src/client/lib/project/read';
+import { quatOfRotation, rotateVector, type Vec3 } from '../../../../src/client/lib/slicing';
 import { exampleProject } from '../../../../src/shared/example-projects';
 import { cube, model, project, zip } from './zip';
 
@@ -45,6 +46,11 @@ describe('a stranger’s archive', () => {
     ['more entries than the directory holds', zip([{ name: 'a', data: 'x' }], 3), 'project_invalid'],
     ['too many entries', zip([], 11), 'project_too_large'],
     ['too much unpacked', zip([{ name: 'a', data: 'x', says: 100_001 }]), 'project_too_large'],
+    [
+      'a name without an end',
+      project(plain, { [`Metadata/${'slic'.repeat(15_000)}`]: '' }),
+      'project_invalid',
+    ],
   ] as const)('%s', async (_name, bytes, problem) => {
     expect(await problemOf(readProject(bytes, LIMITS))).toBe(problem);
   });
@@ -93,7 +99,119 @@ describe('a stranger’s model', () => {
 
   it('reads a tag that is cut between two pieces, and comments', async () => {
     const root = plain.replace('<build>', `<!-- ${'>'.repeat(200_000)} --><build>`);
-    expect((await readProject(project(root))).plates).toHaveLength(1);
+    expect((await readProject(project(root))).project.plates).toHaveLength(1);
+  });
+
+  it('takes no longer than its size allows, whatever stands in a tag or a comment', async () => {
+    const started = Date.now();
+    for (const filling of ['a'.repeat(3_000_000), 'a '.repeat(1_500_000), ' '.repeat(3_000_000)])
+      expect(await problemOf(readProject(project(plain.replace('<vertex ', `<vertex ${filling}`))))).toBe(
+        'project_invalid',
+      );
+    const attributes = Array.from({ length: 65 }, (_, index) => ` a${index}=""`).join('');
+    expect(await problemOf(readProject(project(plain.replace('<vertex ', `<vertex${attributes} `))))).toBe(
+      'project_invalid',
+    );
+    const comment = plain.replace('<build>', `<!--${'- '.repeat(4_000_000)}--><build>`);
+    expect((await readProject(project(comment))).project.plates).toHaveLength(1);
+    expect(await problemOf(readProject(project(`${plain}<!--${'-'.repeat(300_000)}`)))).toBe(
+      'project_invalid',
+    );
+    expect(Date.now() - started).toBeLessThan(15_000);
+  }, 30_000);
+
+  it('counts the parts by how often they are placed, also those no plate uses', async () => {
+    const ids = Array.from({ length: 2400 }, (_, index) => index + 1);
+    const all = `<object id="9000"><components>${ids.map((id) => `<component objectid="${id}"/>`).join('')}</components></object>`;
+    const many = model(ids.map((id) => cube(id)).join('') + all, '<item objectid="9000"/>'.repeat(5000));
+    expect(await problemOf(readProject(project(many)))).toBe('project_unsupported');
+    const unused = (count: number) =>
+      Array.from(
+        { length: count },
+        (_, index) =>
+          `<object id="${index + 2}"><components>${'<component objectid="1"/>'.repeat(3000)}</components></object>`,
+      ).join('');
+    const withUnused = (count: number) =>
+      readProject(project(model(cube(1) + unused(count), '<item objectid="1"/>')));
+    expect((await withUnused(6)).project.plates).toHaveLength(1);
+    expect(await problemOf(withUnused(7))).toBe('project_unsupported');
+  });
+
+  it('reads no other file than what lies on a plate needs', async () => {
+    const elsewhere =
+      '<object id="2"><components><component p:path="/3D/Objects/x.model" objectid="1"/></components></object>';
+    const evil = { '3D/Objects/x.model': '<!DOCTYPE x>' };
+    const read = (item: number) =>
+      readProject(project(model(cube(1) + elsewhere, `<item objectid="${item}"/>`), evil));
+    expect((await read(1)).project.plates).toHaveLength(1);
+    expect(await problemOf(read(2))).toBe('project_invalid');
+  });
+
+  it('is shown at once, however often a large mesh is placed', async () => {
+    // 200,000 corners placed 4,000 times: what is measured of a mesh is measured once.
+    const corners = '<vertex x="1" y="1" z="1"/>'.repeat(200_000);
+    const large = cube(1).replace('</vertices>', `${corners}</vertices>`);
+    const started = Date.now();
+    const { project: page, shapes } = await readProject(
+      project(model(large, '<item objectid="1"/>'.repeat(4000)), { [SETTINGS]: '<config/>' }),
+    );
+    expect(page.plates[0]).toMatchObject({ objects: 4000 });
+    expect(page.plates[0]!.plan).toHaveLength(4000);
+    expect(plateModel(shapes, 1, MAX_DRAWN_TRIANGLES)!.positions).toHaveLength(4000 * 12 * 9);
+    expect(Date.now() - started).toBeLessThan(15_000);
+  }, 30_000);
+});
+
+describe('objects one on the other', () => {
+  const at = (id: number, x: number, z: number, turn = '1 0 0 0 1 0 0 0 1') =>
+    `<item objectid="${id}" transform="${turn} ${x} 0 ${z}"/>`;
+  const placedOf = async (items: string, more = {}) => {
+    const { project: page, shapes } = await readProject(project(model(cube(1) + cube(2), items), more));
+    const placed = shapes.plates.get(1)!;
+    expect(page.plates[0]!.objects).toBe(placed.length);
+    return placed;
+  };
+
+  it('become the parts of one object in a plain 3MF, where they are', async () => {
+    const placed = await placedOf(at(1, 100, -5) + at(2, 100, 5) + at(2, 130, -5));
+    expect(placed).toHaveLength(1);
+    expect(placed[0]!.object.parts.map((part) => part.matrix.slice(9))).toEqual([
+      [100, 0, -5],
+      [100, 0, 5],
+      [130, 0, -5],
+    ]);
+    expect(placed[0]!.box).toEqual({ min: [100, 0, -5], max: [140, 10, 15] });
+  });
+
+  it('stay objects of their own when all stand at one height, and become one when it cannot be told', async () => {
+    expect(await placedOf(at(1, 100, 3) + at(2, 130, 3.01))).toHaveLength(2);
+    expect(await placedOf(at(1, 100, 0) + at(2, 130, 10, '1 0 0 0 0 1 0 1 0'))).toHaveLength(1);
+    expect(await placedOf(at(1, 100, 0) + at(2, 130, 0, '1 0 0 0 0 1 0 1 0'))).toHaveLength(2);
+    expect(await placedOf(at(1, 100, 0) + at(2, 130, 0, '1 0 0 0 0.6 0.8 0 -0.8 0.6'))).toHaveLength(1);
+  });
+
+  it('stay objects of their own in a project with settings', async () => {
+    expect(await placedOf(at(1, 100, 0) + at(2, 100, 10), { [SETTINGS]: '<config/>' })).toHaveLength(2);
+  });
+});
+
+describe('the settings of the parts', () => {
+  const read = (parts: string, name = SETTINGS) =>
+    readProject(project(plain, { [name]: `<config><object id="1">${parts}</object></config>` }));
+
+  it('have to name parts that are there', async () => {
+    const normal = '<part id="1" subtype="normal_part"/>';
+    const cut = (id: number) => `<part id="${id}" subtype="negative_part"/>`;
+    expect((await read(normal)).project.plates).toHaveLength(1);
+    expect(await problemOf(read(normal + cut(2)))).toBe('project_invalid');
+    expect(await problemOf(read(normal + cut(1)))).toBe('project_invalid');
+  });
+
+  it('are found under a name in any case, and refused when there are two', async () => {
+    const cut = '<part id="1" subtype="negative_part"/>';
+    expect(await problemOf(read(cut, SETTINGS.toUpperCase()))).toBe('project_invalid');
+    const two = project(plain, { [SETTINGS]: '<config/>', [SETTINGS.toLowerCase()]: '<config/>' });
+    expect(await problemOf(readProject(two))).toBe('project_invalid');
   });
 });
 
@@ -111,7 +229,7 @@ describe('a mesh used several times', () => {
     );
   const part = (kind: string) => `<part id="1" subtype="${kind}"/>`;
   const kinds = async (parts: string) =>
-    (await readProject(rods(parts))).objects[0]!.parts.map((entry) => entry.kind);
+    (await readProject(rods(parts))).shapes.plates.get(1)![0]!.object.parts.map((entry) => entry.kind);
 
   it('has an entry per use, or one for all of them', async () => {
     expect(await kinds(part('normal_part') + part('negative_part') + part('modifier_part'))).toEqual([
@@ -143,14 +261,17 @@ describe('painted colours', () => {
     expect(paintingOf(value)).toMatchObject({ colours, main });
   });
 
-  it.each(['xyz', 'FC', 'C', '3', '44', '3'.repeat(100)])('%s cannot be read', (value) => {
-    expect(paintingOf(value)).toBeNull();
-  });
+  it.each(['xyz', 'FC', 'C', '3', '44', '3'.repeat(100), '8'.repeat(1_000_000)])(
+    '%.12s cannot be read',
+    (value) => {
+      expect(paintingOf(value)).toBeNull();
+    },
+  );
 });
 
 describe('what the author had', () => {
   it('names the settings and the filaments', async () => {
-    const { filaments, settings } = await readProject(exampleProject('two-colours.3mf'));
+    const { filaments, settings } = (await readProject(exampleProject('two-colours.3mf'))).project;
     expect(filaments).toEqual([
       { color: '#FFFFFF', material: 'PLA' },
       { color: '#000000', material: 'PLA' },
@@ -167,11 +288,15 @@ describe('what the author had', () => {
 
   it('takes nonsense as nothing said', async () => {
     const hints = { layer_height: 'thick', wall_loops: -1, filament_colour: ['red'], brim_type: 'auto_brim' };
-    const { filaments, settings } = await readProject(project(plain, { [HINTS]: JSON.stringify(hints) }));
+    const { filaments, settings } = (await readProject(project(plain, { [HINTS]: JSON.stringify(hints) })))
+      .project;
     expect(filaments).toEqual([{ color: null, material: null }]);
     expect(Object.values(settings).every((value) => value === null)).toBe(true);
     const broken = await readProject(project(plain, { [HINTS]: '{ no JSON' }));
-    expect(broken.settings).toEqual(settings);
+    expect(broken.project.settings).toEqual(settings);
+    // As for the bridge, a file of megabytes is no hint.
+    const large = JSON.stringify({ wall_loops: 3, more: 'x'.repeat(1024 * 1024) });
+    expect((await readProject(project(plain, { [HINTS]: large }))).project.settings).toEqual(settings);
   });
 
   it('says by plate what is not taken', async () => {
@@ -190,18 +315,36 @@ describe('what the author had', () => {
       '</config>';
     const changes =
       '<custom_gcodes_per_layer><plate><plate_info id="2"/><layer top_z="2" type="1"/></plate></custom_gcodes_per_layer>';
-    const { plates } = await readProject(
-      project(model(cube(1) + cube(2), items), {
-        [SETTINGS]: settings,
-        'Metadata/custom_gcode_per_layer.xml': changes,
-      }),
-    );
+    const { plates } = (
+      await readProject(
+        project(model(cube(1) + cube(2), items), {
+          [SETTINGS]: settings,
+          'Metadata/custom_gcode_per_layer.xml': changes,
+        }),
+      )
+    ).project;
     expect(
       plates.map(({ name, partSettings, layerChanges }) => ({ name, partSettings, layerChanges })),
     ).toEqual([
       { name: 'Lid  1', partSettings: true, layerChanges: false },
       { name: 'Lid  2', partSettings: false, layerChanges: true },
     ]);
+  });
+
+  it('says that the colours of the general form are not taken, when there are several', async () => {
+    const read = async (resources: string) =>
+      (await readProject(project(model(resources + cube(1), '<item objectid="1"/>')))).project.generalColours;
+    const group = (...colors: string[]) =>
+      `<m:colorgroup id="9">${colors.map((color) => `<m:color color="${color}"/>`).join('')}</m:colorgroup>`;
+    expect(await read('')).toBe(false);
+    // One colour for all of it says no more than the filament does.
+    expect(await read(group('#FF0000FF', '#ff0000ff'))).toBe(false);
+    expect(await read(group('#FF0000', '#0000FF'))).toBe(true);
+    expect(
+      await read(
+        '<basematerials id="9"><base name="a" displaycolor="#FF0000"/><base name="b" displaycolor="#00FF00"/></basematerials>',
+      ),
+    ).toBe(true);
   });
 
   it('takes a picture only when it is one', async () => {
@@ -212,7 +355,7 @@ describe('what the author had', () => {
     const huge = png.slice();
     new DataView(huge.buffer).setUint32(16, 60_000);
     const pictureOf = async (data: string | Uint8Array) =>
-      (await readProject(project(plain, { 'Metadata/plate_1.png': data }))).plates[0]!.picture;
+      (await readProject(project(plain, { 'Metadata/plate_1.png': data }))).project.plates[0]!.picture;
     expect(await pictureOf(png)).toEqual(png);
     expect(await pictureOf(huge)).toBeNull();
     expect(await pictureOf(`<svg onload="alert(1)"/>${' '.repeat(64)}`)).toBeNull();
@@ -221,9 +364,9 @@ describe('what the author had', () => {
 
 describe('the triangles of a plate', () => {
   const plateOf = async (name: string, number = 1) => {
-    const read = await readProject(exampleProject(name));
-    const plate = read.plates.find((entry) => entry.number === number)!;
-    return { read, plate, drawn: plateModel(read, plate, 1000)! };
+    const { project: page, shapes } = await readProject(exampleProject(name));
+    const plate = page.plates.find((entry) => entry.number === number)!;
+    return { shapes, plate, drawn: plateModel(shapes, number, 1000)! };
   };
   const box = (positions: Float32Array) =>
     [0, 1, 2].map((axis) => {
@@ -257,22 +400,52 @@ describe('the triangles of a plate', () => {
   });
 
   it('draws every object of the plate and has a plan of it', async () => {
-    const { read, plate, drawn } = await plateOf('plates.3mf', 2);
+    const { shapes, plate, drawn } = await plateOf('plates.3mf', 2);
     expect(drawn.positions).toHaveLength(3 * 12 * 9);
-    expect(platePlan(read, plate)).toEqual([
-      { x: 360, y: 60, width: 40, depth: 40, colour: 1 },
-      { x: 360, y: 160, width: 40, depth: 40, colour: 1 },
-      { x: 460, y: 60, width: 40, depth: 40, colour: 2 },
+    expect(plate.plan).toEqual([
+      { x: 360, y: 60, width: 40, depth: 40 },
+      { x: 360, y: 160, width: 40, depth: 40 },
+      { x: 460, y: 60, width: 40, depth: 40 },
     ]);
-    expect(plateModel(read, plate, 35)).toBeNull();
+    expect(plateModel(shapes, 2, 35)).toBeNull();
+    expect(plateModel(shapes, 3, 1000)).toBeNull();
   });
 
   it('keeps the outside of a mirrored part outside', async () => {
     const mirrored = '<item objectid="1" transform="-1 0 0 0 1 0 0 0 1 0 0 0"/>';
-    const read = await readProject(project(model(cube(1), mirrored)));
-    const { positions } = plateModel(read, read.plates[0]!, 1000)!;
+    const { shapes } = await readProject(project(model(cube(1), mirrored)));
+    const { positions } = plateModel(shapes, 1, 1000)!;
     // The first triangle is of the bottom: its normal points down.
     const [ax, ay, , bx, by, , cx, cy] = positions as unknown as number[];
     expect((bx! - ax!) * (cy! - ay!) - (by! - ay!) * (cx! - ax!)).toBeLessThan(0);
+  });
+
+  it('is turned as the bridge turns it: about x, y and z in this order, after the turn of the author', async () => {
+    // Scaled to three different sides, and turned by its author by 90° about x and then about z (the bridge has the
+    // same case: test/slicing/project/hostile.test.ts).
+    const items = '<item objectid="1" transform="0 2 0 0 0 1 3 0 0 7 7 7"/>';
+    const { shapes } = await readProject(project(model(cube(1), items)));
+    const { positions } = plateModel(shapes, 1, 1000)!;
+    /** The corners of the box in the project's order, as the stage turns them. */
+    const turned = (rotation: { x: number; y: number; z: number }) => {
+      const quat = quatOfRotation(rotation);
+      return Array.from({ length: positions.length / 3 }, (_, i) =>
+        rotateVector(quat, Array.from(positions.subarray(i * 3, i * 3 + 3)) as unknown as Vec3),
+      );
+    };
+    const size = (points: Vec3[]) =>
+      [0, 1, 2].map((axis) => {
+        const values = points.map((point) => point[axis]!);
+        return Math.round((Math.max(...values) - Math.min(...values)) * 1000) / 1000;
+      });
+    expect(size(turned({ x: 0, y: 0, z: 0 }))).toEqual([30, 20, 10]);
+    expect(size(turned({ x: 90, y: 0, z: 0 }))).toEqual([30, 10, 20]);
+    expect(size(turned({ x: 0, y: 90, z: 0 }))).toEqual([10, 20, 30]);
+    expect(size(turned({ x: 90, y: 0, z: 90 }))).toEqual([10, 30, 20]);
+    // Not only the size: about x (y becomes z), about y (z becomes x), about z (x becomes y).
+    const [x, y, z] = positions as unknown as [number, number, number];
+    const all = turned({ x: 90, y: 90, z: 90 })[0]!;
+    // (x, y, z) → (x, −z, y) → (y, −z, −x) → (z, y, −x)
+    expect(all.map((value) => Math.round(value * 1000) / 1000 + 0)).toEqual([z, y, -x]);
   });
 });

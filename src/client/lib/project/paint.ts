@@ -5,6 +5,8 @@
 // the upper two bits are the colour – 0 the part's own, 1, 2, and 3 for "3 more than the next digit". Any other digit
 // divides the piece along that many sides into one piece more than that, which follow each in the same way.
 
+/** As the bridge reads them: the longest value and the deepest division. */
+const MAX_DIGITS = 64 * 1024;
 const MAX_LEVELS = 64;
 /** As the digit after a "higher colour", 15 begins a longer form nobody has settled. */
 const LONGER_FORM = 15;
@@ -34,7 +36,7 @@ export function paintingOf(value: string): Painting | null {
 }
 
 function read(value: string): Painting | null {
-  if (!/^[0-9A-Fa-f]+$/.test(value)) return null;
+  if (value.length > MAX_DIGITS || !/^[0-9A-Fa-f]+$/.test(value)) return null;
   let at = value.length;
   const digit = () => (at > 0 ? Number.parseInt(value[(at -= 1)]!, 16) : -1);
   const shares = new Map<number, number>();

@@ -6,9 +6,13 @@ import type { ReactNode } from 'react';
 import { useT, type Messages } from '../../i18n';
 import { cn } from '../../lib/cn';
 import { formatNumber } from '../../lib/format';
-import type { Project, ProjectPlate, StageModel } from '../../lib/project';
+import type { ProjectPlate, StageModel } from '../../lib/project';
 import { PlatePicture, usePlateTitle } from './ProjectPlates';
 import type { SliceModel } from './useSliceModel';
+
+/** The project's numbers of the colours that left nothing in the result, which the bridge's `detail` lists ("2, 3"). */
+export const lostColours = (code: string | null | undefined, detail?: string | null): string[] | null =>
+  code === 'colours_lost' && detail && /^\d+(, *\d+)*$/.test(detail) ? detail.split(/, */) : null;
 
 /** The app's own text for a code of the bridge or of the reader in the browser; `null`: the bridge's words. The bridge
  * has one code for all it cannot read and names PrusaSlicer only in its `detail`. */
@@ -17,6 +21,8 @@ export function slicingFailure(
   t: Messages,
   detail?: string | null,
 ): string | null {
+  const colours = lostColours(code, detail);
+  if (colours) return t.slicing.coloursLost(colours.length, colours.join(', '));
   const texts: Partial<Record<string, string>> = t.slicing.failures;
   const key =
     code === 'project_unsupported' && detail?.includes('PrusaSlicer') ? 'project_prusaslicer' : code;
@@ -66,22 +72,14 @@ export function DockRow({
   );
 }
 
-export function PlateRow({
-  project,
-  plate,
-  onClick,
-}: {
-  project: Project;
-  plate: ProjectPlate;
-  onClick: () => void;
-}) {
+export function PlateRow({ plate, onClick }: { plate: ProjectPlate; onClick: () => void }) {
   const t = useT();
   const title = usePlateTitle();
   return (
     <DockRow
       label={t.slicing.project.plates.row}
       title={title(plate)}
-      picture={<PlatePicture project={project} plate={plate} className="size-10 shrink-0" />}
+      picture={<PlatePicture plate={plate} className="size-10 shrink-0" />}
       onClick={onClick}
     />
   );
@@ -126,7 +124,7 @@ export function StageMessage({ model, top }: { model: SliceModel; top: number })
       </p>
     );
   }
-  if (model.ready) {
+  if (model.ready && !model.drawing) {
     return (
       <p
         className="muted absolute inset-x-6 flex flex-col items-center gap-2 text-center text-sm"
@@ -140,7 +138,9 @@ export function StageMessage({ model, top }: { model: SliceModel; top: number })
   return (
     <div className="muted absolute inset-0 flex items-center justify-center gap-2 text-sm">
       <LoaderCircle className="size-5 animate-spin" aria-hidden />
-      {model.percent === null ? s.stage.loading : s.project.reading(formatNumber(model.percent))}
+      {model.percent === null || model.ready
+        ? s.stage.loading
+        : s.project.reading(formatNumber(model.percent))}
     </div>
   );
 }
