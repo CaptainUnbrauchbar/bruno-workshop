@@ -26,6 +26,8 @@ const MAX_PLATE = 1000;
 /** Components of components, and all the parts of a project together. */
 const MAX_NESTING = 8;
 const MAX_PARTS = 5000;
+/** Objects in all model files together, used or not. */
+const MAX_OBJECTS = 20_000;
 /** Nothing of a model is a kilometre away. */
 const MAX_NUMBER = 1_000_000;
 /** More triangles than a phone draws: the project is still read, but not shown in 3D. */
@@ -176,8 +178,9 @@ async function rootModel(archive: Archive): Promise<string> {
   return entryName(targets[0]!);
 }
 
-/** What all model files of a project share: how much of them is kept to be drawn. */
+/** What all model files of a project share: their objects, and how much of them is kept to be drawn. */
 interface Budget {
+  objects: number;
   triangles: number;
   drawable: boolean;
 }
@@ -242,6 +245,8 @@ async function readModel(
       } else if (name === 'object') {
         const id = whole(at.get('id'), 1);
         if (object || objects.has(id)) throw invalid('an object stands twice in a model');
+        budget.objects += 1;
+        if (budget.objects > MAX_OBJECTS) throw unsupported('too many objects');
         object = { type: at.get('type') ?? 'model', mesh: null, components: [] };
         objects.set(id, object);
       } else if (name === 'mesh' && object) {
@@ -292,7 +297,8 @@ interface PartSettings {
 interface ObjectSettings {
   colour: number | null;
   own: boolean;
-  parts: Map<number, PartSettings>;
+  /** By the id of their mesh: one used several times in an object has an entry per use, in their order. */
+  parts: Map<number, PartSettings[]>;
 }
 interface Instance {
   object: number;
@@ -338,9 +344,10 @@ async function readSettings(archive: Archive): Promise<Settings> {
         const kind = PART_KINDS.find((known) => known === said);
         if (!kind) throw unsupported('a part of an unknown kind');
         const id = whole(at.get('id'), 0);
-        if (inside.object.parts.has(id)) throw invalid('a part stands twice in the settings');
         inside.part = { kind, colour: null, own: false };
-        inside.object.parts.set(id, inside.part);
+        const uses = inside.object.parts.get(id);
+        if (uses) uses.push(inside.part);
+        else inside.object.parts.set(id, [inside.part]);
       } else if (name === 'plate') {
         inside.plate = { number: null, name: null, picture: null, instances: [] };
       } else if (name === 'model_instance' && inside.plate) {
@@ -547,7 +554,7 @@ export async function readProject(
       onProgress(readBytes, Math.max(modelBytes, readBytes));
     }
   }
-  const budget: Budget = { triangles: 0, drawable: true };
+  const budget: Budget = { objects: 0, triangles: 0, drawable: true };
   const main = await readModel(counted(root), root, true, budget);
   const files = new Map<string, ModelFile>([[root, main]]);
   for (const object of main.objects.values()) {
@@ -593,8 +600,14 @@ export async function readProject(
     if (!raw) throw invalid('an object of the project is not there');
     const said = settings.objects.get(id);
     const object = { parts: [] as ProjectPart[], own: said?.own ?? false };
+    const uses = new Map<number, number>();
     const add = (partId: number, found: { mesh: number; matrix: Matrix }[], type: string | undefined) => {
-      const part = said?.parts.get(partId);
+      const use = uses.get(partId) ?? 0;
+      uses.set(partId, use + 1);
+      const entries = said?.parts.get(partId) ?? [];
+      // One entry speaks for every use of its mesh; several have to say each of them.
+      if (entries.length > 1 && use >= entries.length) throw invalid('the settings do not name every part');
+      const part = entries[entries.length === 1 ? 0 : use];
       // Without a word of the settings on it, only a plain model is one.
       if (!part && type !== 'model') throw unsupported('an object of an unknown kind');
       object.own ||= part?.own ?? false;

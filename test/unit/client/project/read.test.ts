@@ -97,6 +97,37 @@ describe('a stranger’s model', () => {
   });
 });
 
+describe('a mesh used several times', () => {
+  const rods = (parts: string) =>
+    project(
+      model(
+        cube(1) +
+          '<object id="2" type="model"><components>' +
+          '<component objectid="1"/>'.repeat(3) +
+          '</components></object>',
+        '<item objectid="2"/>',
+      ),
+      { [SETTINGS]: `<config><object id="2">${parts}</object></config>` },
+    );
+  const part = (kind: string) => `<part id="1" subtype="${kind}"/>`;
+  const kinds = async (parts: string) =>
+    (await readProject(rods(parts))).objects[0]!.parts.map((entry) => entry.kind);
+
+  it('has an entry per use, or one for all of them', async () => {
+    expect(await kinds(part('normal_part') + part('negative_part') + part('modifier_part'))).toEqual([
+      'normal_part',
+      'negative_part',
+      'modifier_part',
+    ]);
+    expect(await kinds(part('normal_part'))).toEqual(['normal_part', 'normal_part', 'normal_part']);
+  });
+
+  it('is not guessed when the entries do not name every use', async () => {
+    const two = part('normal_part') + part('negative_part');
+    expect(await problemOf(readProject(rods(two)))).toBe('project_invalid');
+  });
+});
+
 describe('painted colours', () => {
   it.each([
     ['4', [1], 1],

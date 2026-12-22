@@ -510,6 +510,47 @@ describe('the guards agree with the schemas', () => {
   });
 });
 
+describe('the guards of a bridge that slices 3MF projects', () => {
+  const used = {
+    ...SLICING.filament!,
+    colours: [1, 3],
+    spool_id: 7,
+    target: null,
+    grams: 12.5,
+    purged_grams: 2,
+  };
+  const PLATE = { ...SLICING, plate: 2, filaments: [used], filament_changes: 4 };
+
+  it('take its plate, filaments and changes, and refuse what they cannot be', () => {
+    expect(SlicingSchema.safeParse(PLATE).success).toBe(true);
+    expect(isSlicing(PLATE)).toBe(true);
+    const broken = [
+      { plate: 0 },
+      { filaments: [{ ...used, colours: ['1'] }] },
+      { filaments: [{ ...used, grams: -1 }] },
+      { filaments: [{ ...used, target: { kind: 'shelf' } }] },
+      { filament_changes: 1.5 },
+    ];
+    for (const change of broken) {
+      expect(SlicingSchema.safeParse({ ...PLATE, ...change }).success, JSON.stringify(change)).toBe(false);
+      expect(isSlicing({ ...PLATE, ...change }), JSON.stringify(change)).toBe(false);
+    }
+  });
+
+  it('take what it slices, and an older bridge without a word of it', () => {
+    const old = { profiles: [], machine: 'P2S', max_model_bytes: 1, formats: ['stl'], mock: false };
+    const list = { ...old, model_formats: ['stl', '3mf'], max_filaments: 4 };
+    for (const good of [old, list]) {
+      expect(SlicingProfileListSchema.safeParse(good).success).toBe(true);
+      expect(isSlicingProfileList(good)).toBe(true);
+    }
+    for (const change of [{ model_formats: [3] }, { max_filaments: 0 }]) {
+      expect(SlicingProfileListSchema.safeParse({ ...list, ...change }).success).toBe(false);
+      expect(isSlicingProfileList({ ...list, ...change })).toBe(false);
+    }
+  });
+});
+
 describe('reading the preview', () => {
   const SETTINGS = { url: 'https://bridge.example.net', token: 'b'.repeat(40) };
   /** A body of `chunks` chunks of 1 MiB, made only as they are read. */

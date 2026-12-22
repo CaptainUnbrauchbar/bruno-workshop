@@ -11,6 +11,7 @@ import {
   OPEN_SLICING_STATUSES,
   USER_SLICING_LIMITS,
   type SlicingAppMessage,
+  type SlicingColours,
   type SlicingEndedData,
   type SlicingFilamentChoice,
   type SlicingOutdatedReason,
@@ -33,10 +34,13 @@ const APP_ENDED_CODES: readonly string[] = ['timeout', 'bridge_lost'];
 export interface SlicingParams {
   profile_id: string;
   profile_name: string | null;
+  /** Everything in this one; with `filaments` the first of them. */
   filament: SlicingFilamentChoice;
   /** What the choice was when it was made, for showing it before the bridge says more. */
   material: string | null;
   color_hex: string | null;
+  /** One per colour of a 3MF project, each with its look then; missing for everything in one. */
+  filaments?: (SlicingColours[number] & { material: string | null; color_hex: string | null })[];
   rotate: SlicingRotation | null;
   orient: boolean;
   replaces_job_id: number | null;
@@ -49,6 +53,8 @@ interface Row {
   id: string;
   request_id: number;
   file_id: number;
+  /** The plate of a 3MF project; `null` for an STL. */
+  plate: number | null;
   user_id: number;
   status: UserSlicingStatus;
   status_since: string;
@@ -73,9 +79,11 @@ interface Row {
 export type SlicingRow = Row;
 
 /** The figures and what the bridge made of the request (`slicing_ended`). */
-type StoredResult = Pick<SlicingEndedData, 'profile' | 'filament' | 'nozzle' | 'plate_type' | 'result'> & {
-  filename: string | null;
-};
+type StoredResult = Pick<SlicingEndedData, 'profile' | 'filament' | 'nozzle' | 'plate_type' | 'result'> &
+  /** Missing in a result from before the 3MF projects. */
+  Partial<Pick<SlicingEndedData, 'filaments' | 'filament_changes'>> & {
+    filename: string | null;
+  };
 
 const parse = <T>(text: string | null, fallback: T): T => {
   if (text === null) return fallback;
@@ -110,7 +118,10 @@ export function startMessage(row: Row): SlicingAppMessage {
     request_id: row.request_id,
     file_id: row.file_id,
     profile_id: params.profile_id,
-    filament: params.filament,
+    plate: row.plate,
+    ...(params.filaments
+      ? { filaments: params.filaments.map(({ colour, filament }) => ({ colour, filament })) }
+      : { filament: params.filament }),
     rotate: params.rotate,
     orient: params.orient,
     replaces_job_id: params.replaces_job_id,
@@ -175,30 +186,53 @@ export async function openSlicingIds(db: D1Database): Promise<string[]> {
   return results.map((row) => row.id);
 }
 
-/** The latest done result of a request and file that a new slicing replaces (its job, on hold). */
-export async function currentResult(db: D1Database, requestId: number, fileId: number): Promise<Row | null> {
+/** The latest done result of a request, file and plate that a new slicing replaces (its job, on hold). */
+export async function currentResult(
+  db: D1Database,
+  requestId: number,
+  fileId: number,
+  plate: number | null,
+): Promise<Row | null> {
   return db
     .prepare(
-      `SELECT * FROM request_slicings WHERE request_id = ? AND file_id = ? AND status = 'done' AND superseded = 0
+      `SELECT * FROM request_slicings
+       WHERE request_id = ? AND file_id = ? AND plate IS ? AND status = 'done' AND superseded = 0
        ORDER BY created_at DESC LIMIT 1`,
     )
-    .bind(requestId, fileId)
+    .bind(requestId, fileId, plate)
     .first<Row>();
 }
 
 export async function insertSlicing(
   db: D1Database,
-  input: { id: string; requestId: number; fileId: number; userId: number; params: SlicingParams },
+  input: {
+    id: string;
+    requestId: number;
+    fileId: number;
+    plate: number | null;
+    userId: number;
+    params: SlicingParams;
+  },
   now: Date,
 ): Promise<Row> {
   const at = nowIso(now);
   await db.batch([
     db
       .prepare(
-        `INSERT INTO request_slicings (id, request_id, file_id, user_id, status, status_since, created_at, params_json)
-         VALUES (?, ?, ?, ?, 'requested', ?, ?, ?)`,
+        `INSERT INTO request_slicings
+           (id, request_id, file_id, plate, user_id, status, status_since, created_at, params_json)
+         VALUES (?, ?, ?, ?, ?, 'requested', ?, ?, ?)`,
       )
-      .bind(input.id, input.requestId, input.fileId, input.userId, at, at, JSON.stringify(input.params)),
+      .bind(
+        input.id,
+        input.requestId,
+        input.fileId,
+        input.plate,
+        input.userId,
+        at,
+        at,
+        JSON.stringify(input.params),
+      ),
     db
       .prepare('INSERT INTO slicing_starts (slicing_id, user_id, created_at) VALUES (?, ?, ?)')
       .bind(input.id, input.userId, at),
@@ -260,14 +294,29 @@ export async function applyState(
   return null;
 }
 
-/** Grams × the spool's price per kg, else the material's typical price; `null` without grams. */
+/**
+ * Grams × the spool's price per kg, else the material's typical price, over all filaments of the print; `null` when
+ * the grams or the price of one are not known.
+ */
 async function costOf(db: D1Database, data: SlicingEndedData): Promise<number | null> {
-  const grams = data.result?.filament_grams;
-  if (grams == null) return null;
-  const spoolId = data.filament?.spool_id ?? null;
-  const spool = spoolId !== null ? await findSpool(db, spoolId).catch(() => null) : null;
-  const perKg = spool?.price_per_kg ?? findMaterial(data.filament?.material)?.typicalEurPerKg ?? null;
-  return perKg === null ? null : filamentCost(grams, perKg);
+  const several = data.filaments.length > 1;
+  const used = several
+    ? data.filaments
+    : [
+        {
+          ...(data.filament ?? { spool_id: null, material: null }),
+          grams: data.result?.filament_grams ?? null,
+        },
+      ];
+  let sum = 0;
+  for (const { spool_id, material, grams } of used) {
+    if (grams === null) return null;
+    const spool = spool_id !== null ? await findSpool(db, spool_id).catch(() => null) : null;
+    const perKg = spool?.price_per_kg ?? findMaterial(material)?.typicalEurPerKg ?? null;
+    if (perKg === null) return null;
+    sum += filamentCost(grams, perKg);
+  }
+  return sum;
 }
 
 /** A slicing that ended now: one through the app with its row, or an admin's from the slicing view. */
@@ -284,7 +333,7 @@ export type EndedOutcome = (
 
 /**
  * `slicing_ended` of a slicing through the app: the figures, the error or the warnings, the job. A newer result of
- * the same request and file supersedes the one before. `fresh`: it ended now (an end told twice is no news). A
+ * the same request, file and plate supersedes the one before. `fresh`: it ended now (an end told twice is no news). A
  * result of one the app had closed by itself is taken (`endedByApp`); one nobody wants any more – cancelled,
  * discarded, its request deleted – is discarded at the bridge, so that no job without a slicing stays there.
  */
@@ -319,12 +368,17 @@ export async function applyEnded(db: D1Database, data: SlicingEndedData, now: Da
     nozzle: data.nozzle,
     plate_type: data.plate_type,
     result: data.result,
+    filaments: data.filaments,
+    filament_changes: data.filament_changes,
   };
+  // Asked for without a plate, the bridge says which one it was.
+  const plate = row.plate ?? data.plate;
   const statements = [
     db
       .prepare(
         `UPDATE request_slicings SET status = ?, status_since = ?, ended_at = ?, position = NULL, result_json = ?,
-                error_json = ?, warnings_json = ?, bridge_slicing_id = ?, job_id = ?, cost_eur = ?, preview_key = ?
+                error_json = ?, warnings_json = ?, bridge_slicing_id = ?, job_id = ?, cost_eur = ?, preview_key = ?,
+                plate = ?
          WHERE id = ? AND status = ?`,
       )
       .bind(
@@ -338,16 +392,18 @@ export async function applyEnded(db: D1Database, data: SlicingEndedData, now: Da
         data.job_id,
         data.status === 'done' ? await costOf(db, data) : null,
         data.status === 'done' && data.result?.preview ? previewKey(row.id) : null,
+        plate,
         row.id,
         row.status,
       ),
   ];
   if (data.status === 'done') {
-    // The bridge keeps one job per request and file, the one added last: this one, unless its end is a late one and a
-    // later slicing has brought its job already (the greater id).
-    const replaced = `request_id = ?1 AND file_id = ?2 AND status = 'done' AND superseded = 0 AND id <> ${
+    // The bridge keeps one job per request, file and plate, the one added last: this one, unless its end is a late
+    // one and a later slicing has brought its job already (the greater id).
+    const same = `request_id = ?1 AND file_id = ?2 AND plate IS ?5 AND status = 'done'`;
+    const replaced = `${same} AND superseded = 0 AND id <> ${
       endedByApp(row)
-        ? `coalesce((SELECT id FROM request_slicings WHERE request_id = ?1 AND file_id = ?2 AND status = 'done'
+        ? `coalesce((SELECT id FROM request_slicings WHERE ${same}
                      ORDER BY superseded, coalesce(job_id, 0) DESC LIMIT 1), ?3)`
         : '?3'
     }`;
@@ -359,10 +415,10 @@ export async function applyEnded(db: D1Database, data: SlicingEndedData, now: Da
            SELECT id, user_id, 0, ?4 FROM request_slicings WHERE ${replaced}
            ON CONFLICT (slicing_id) DO UPDATE SET delete_preview = 1`,
         )
-        .bind(row.request_id, row.file_id, row.id, at),
+        .bind(row.request_id, row.file_id, row.id, at, plate),
       db
         .prepare(`UPDATE request_slicings SET superseded = 1, preview_key = NULL WHERE ${replaced}`)
-        .bind(row.request_id, row.file_id, row.id),
+        .bind(row.request_id, row.file_id, row.id, at, plate),
     );
   }
   const [updated] = await db.batch(statements);
@@ -512,6 +568,26 @@ export async function staleOpenSlicings(db: D1Database, now: Date): Promise<Row[
   return results;
 }
 
+/** What the print takes, by filament: as the bridge said it, or until then as it was asked for. */
+function filamentsOf(
+  params: SlicingParams,
+  stored: StoredResult | null,
+  single: Pick<UserSlicing['filaments'][number], 'spool_id' | 'material' | 'color_hex'>,
+): UserSlicing['filaments'] {
+  if (stored?.filaments?.length) return stored.filaments;
+  if (params.filaments) {
+    return params.filaments.map(({ colour, filament, material, color_hex }) => ({
+      colours: [colour],
+      spool_id: filament.kind === 'spool' ? filament.spool_id : null,
+      material,
+      color_hex,
+      grams: null,
+      purged_grams: null,
+    }));
+  }
+  return [{ ...single, colours: [], grams: stored?.result?.filament_grams ?? null, purged_grams: null }];
+}
+
 /** The slicing as the API shows it, with its texts in `lang`. */
 export function toApi(row: Row, lang: Language): UserSlicing {
   const params = paramsOf(row);
@@ -523,10 +599,17 @@ export function toApi(row: Row, lang: Language): UserSlicing {
     message: message.message[lang] ?? message.message.en,
     detail: message.detail,
   });
+  const filament = {
+    spool_id:
+      stored?.filament?.spool_id ?? (params.filament.kind === 'spool' ? params.filament.spool_id : null),
+    material: stored?.filament?.material ?? params.material,
+    color_hex: stored?.filament?.color_hex ?? params.color_hex,
+  };
   return {
     id: row.id,
     request_id: row.request_id,
     file_id: row.file_id,
+    plate: row.plate,
     filename: stored?.filename ?? null,
     user_id: row.user_id,
     status: row.status,
@@ -539,13 +622,9 @@ export function toApi(row: Row, lang: Language): UserSlicing {
     profile:
       stored?.profile ??
       (params.profile_id ? { id: params.profile_id, name: params.profile_name ?? params.profile_id } : null),
-    filament: {
-      spool_id:
-        stored?.filament?.spool_id ?? (params.filament.kind === 'spool' ? params.filament.spool_id : null),
-      material: stored?.filament?.material ?? params.material,
-      color_hex: stored?.filament?.color_hex ?? params.color_hex,
-      preset: stored?.filament?.preset ?? null,
-    },
+    filament: { ...filament, preset: stored?.filament?.preset ?? null },
+    filaments: filamentsOf(params, stored, filament),
+    filament_changes: stored?.filament_changes ?? null,
     rotate: params.rotate,
     orient: params.orient,
     nozzle: stored?.nozzle ?? null,

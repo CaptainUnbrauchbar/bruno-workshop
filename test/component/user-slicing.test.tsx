@@ -22,6 +22,7 @@ const DONE: UserSlicing = {
   request_id: 2,
   file_id: 11,
   filename: 'clip.stl',
+  plate: null,
   user_id: 3,
   status: 'done',
   status_since: '2026-12-21T14:05:00Z',
@@ -32,6 +33,10 @@ const DONE: UserSlicing = {
   total_bytes: 1200,
   profile: { id: 'server:0.20mm Standard @BBL P2S', name: '0.20mm Standard @BBL P2S' },
   filament: { spool_id: 7, material: 'PETG', color_hex: '#1A1A1A', preset: 'Generic PETG' },
+  filaments: [
+    { colours: [], spool_id: 7, material: 'PETG', color_hex: '#1A1A1A', grams: 23.4, purged_grams: 0 },
+  ],
+  filament_changes: 0,
   rotate: { x: 0, y: 0, z: 0 },
   orient: false,
   nozzle: { diameter_mm: 0.4, flow: 'standard' },

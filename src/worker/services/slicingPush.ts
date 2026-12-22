@@ -33,13 +33,15 @@ async function notifyOne(ctx: PushContext, ended: EndedSlicing): Promise<void> {
   const facts = await requestFacts(ctx.db, data.request_id);
   if (!facts) return;
   const title = shorten(facts.title, 80);
-  const tag = `slicing-${data.request_id}-${data.file_id}`;
+  const plate = ended.row?.plate ?? data.plate;
+  const tag = `slicing-${data.request_id}-${data.file_id}${plate === null ? '' : `-${plate}`}`;
+  const page = `${data.request_id}/slice/${data.file_id}${plate === null ? '' : `?plate=${plate}`}`;
   if (ended.origin === 'admin') {
     const admins = await adminsWithPushOn(ctx.db, 'slicing_ended');
     await notifyUsers(ctx, admins, (m, lang) => ({
       title: m.push.machine[endTitle(data.status)],
       body: data.error ? `${title}: ${data.error.message[lang]}` : title,
-      url: `/admin/job/${data.request_id}/slice/${data.file_id}`,
+      url: `/admin/job/${page}`,
       tag,
     }));
     return;
@@ -53,7 +55,7 @@ async function notifyOne(ctx: PushContext, ended: EndedSlicing): Promise<void> {
     notifyUsers(ctx, owner, (m, lang) => ({
       title: m.push.machine[endTitle(data.status)],
       body: data.error ? `${title}: ${data.error.message[lang]}` : title,
-      url: `/job/${data.request_id}/slice/${data.file_id}`,
+      url: `/job/${page}`,
       tag,
     })),
     notifyUsers(ctx, admins, (m) => ({

@@ -10,7 +10,7 @@ describe('the example projects', () => {
     for (const { bytes } of EXAMPLE_PROJECTS) sum.update(bytes());
     // Changed an example? Copy src/shared/example-projects.ts into the other repository, with this sum in it.
     expect(sum.digest('hex')).toBe(EXAMPLE_PROJECTS_SHA256);
-    expect(EXAMPLE_PROJECTS).toHaveLength(17);
+    expect(EXAMPLE_PROJECTS).toHaveLength(18);
   });
 
   it.each(EXAMPLE_PROJECTS.map((entry) => [entry.name, entry] as const))(

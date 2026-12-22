@@ -167,7 +167,14 @@ export const de = {
     slicingNotAvailable:
       'Gerade kann nichts gesliced werden. Versuch es später noch einmal oder frag den Admin.',
     slicingNotWaiting: 'Nur ein Auftrag, der noch wartet, kann gesliced werden.',
-    slicingNotStl: 'Nur eine STL-Datei des Auftrags kann gesliced werden.',
+    slicingNotAModel:
+      'Nur eine STL-Datei oder ein ungeslicetes 3MF-Projekt des Auftrags kann gesliced werden.',
+    slicingNoProjects:
+      'Der Rechner am Drucker kann noch keine 3MF-Projekte slicen. Mit einer STL-Datei geht es.',
+    slicingNotAProject: 'Eine STL-Datei hat keine Platten und keine Farben. Wähl ein Filament für sie.',
+    slicingModelTooLarge: 'Diese Datei ist zu groß, um hier gesliced zu werden.',
+    slicingTooManyFilaments: (limit: number) =>
+      `Ein Druck kann höchstens ${limit} verschiedene Filamente haben. Gib mehreren Farben dasselbe.`,
     slicingProfileUnknown: 'Dieses Profil kann nicht gewählt werden. Wähl das Profil noch einmal.',
     slicingSpoolUnknown: 'Diese Spule ist nicht im Inventar, oder auf ihr ist kein Filament mehr.',
     slicingBusy: 'Du slicest gerade schon etwas. Warte, bis es fertig ist.',
