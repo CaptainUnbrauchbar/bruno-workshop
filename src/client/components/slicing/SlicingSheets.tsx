@@ -10,7 +10,10 @@ import type { SlicingJobState } from '../../api/slicingQueries';
 import { useT } from '../../i18n';
 import { cn } from '../../lib/cn';
 import { formatBytes, formatMinutes, formatNumber } from '../../lib/format';
-import { formatElapsed, PROGRESS_STEPS, secondsSince, stepState, type SpoolOption } from '../../lib/slicing';
+import { formatElapsed, PROGRESS_STEPS, secondsSince, stepState } from '../../lib/slicing';
+import { FilamentAmounts, type FilamentAmount } from './FilamentAmounts';
+import { NotTaken } from './AuthorSettings';
+import { lostColours, slicingFailure } from './ProjectSetup';
 
 interface ProgressProps {
   /** The admin's slicing, or one through the app (slicing for users: the same fields). */
@@ -108,23 +111,25 @@ export function SlicingFailed({
   calm,
   onBack,
 }: {
-  slicing: { error: { message: string; detail: string | null } | null };
+  slicing: { error: { code: string; message: string; detail: string | null } | null };
   /** For an end that is no fault: its state and title in place of "failed". */
   calm?: { state: string; title: string };
   onBack: () => void;
 }) {
   const t = useT();
   const f = t.slicing.failed;
+  const own = slicingFailure(slicing.error?.code, t, slicing.error?.detail);
   return (
     <div className="space-y-3" role={calm ? 'status' : 'alert'}>
       <div className="flex items-center gap-3">
         <span className={cn('led', calm ? 'led-picked_up' : 'led-rejected')}>{(calm ?? f).state}</span>
         <h2 className="text-[15px] font-semibold">{(calm ?? f).title}</h2>
       </div>
-      {slicing.error && <p className="text-[15px]">{slicing.error.message}</p>}
-      {slicing.error?.detail && (
+      {slicing.error && <p className="text-[15px]">{own ?? slicing.error.message}</p>}
+      {slicing.error?.detail && !lostColours(slicing.error.code, slicing.error.detail) && (
         <p className="figure muted rounded-field border border-line bg-sunk px-3 py-2 text-xs break-words">
-          {f.slicerSays} {slicing.error.detail}
+          {/* A project's refusal is the server's, not OrcaSlicer's. */}
+          {!own && f.slicerSays} {slicing.error.detail}
         </p>
       )}
       <button type="button" className="btn btn-primary w-full" onClick={onBack}>
@@ -136,29 +141,46 @@ export function SlicingFailed({
 
 interface CheckProps {
   slicing: Slicing;
-  /** The spool it was sliced for, as the slots show it now. */
-  spool: SpoolOption | null;
+  /** The slot or material it was sliced for; with several filaments they are listed instead. */
   spoolLabel: string | null;
+  /** Every filament of a print in several; none for one filament. */
+  filaments?: readonly FilamentAmount[];
+  /** What is in the AMS is known: a spool that is not says so. */
+  loadedKnown?: boolean;
+  /** The spool of a print in one filament that is not in the AMS. */
+  notLoaded?: string | null;
+  /** Another spool can be chosen. */
+  canChange: boolean;
   /** The profile as the summary names it ("0.16 mm High Quality"), and its supports on their own line. */
   profileTitle: string;
   profileSupports: string | null;
-  short: { left: number; needed: number } | null;
+  /** The spools that do not hold what the print takes. */
+  short: readonly { label: string; left: number; needed: number }[];
   mock: boolean;
   /** Where the result's job stands; `undefined` while not known yet. */
   jobState: SlicingJobState | undefined;
   onOtherSpool: () => void;
+  /** What of a project was left out. */
+  notTaken?: readonly string[];
+  /** The project's next plate without a result. */
+  next?: { label: string; onClick: () => void } | null;
 }
 
 export function SlicingCheck({
   slicing,
-  spool,
   spoolLabel,
+  filaments = [],
+  loadedKnown = false,
+  notLoaded = null,
+  canChange,
   profileTitle,
   profileSupports,
   short,
   mock,
   jobState,
   onOtherSpool,
+  notTaken = [],
+  next = null,
 }: CheckProps) {
   const t = useT();
   const c = t.slicing.check;
@@ -169,6 +191,8 @@ export function SlicingCheck({
     .filter(Boolean)
     .join(' · ');
   const warnings = slicing.warnings.filter((w) => w.code !== 'no_preview');
+  const several = filaments.length > 1;
+  const otherSpool = several ? c.otherFilaments : c.otherSpool;
   return (
     <div className="space-y-3">
       <div className="flex items-baseline justify-between gap-3">
@@ -181,38 +205,49 @@ export function SlicingCheck({
               {t.slots.grams(formatNumber(Math.round(grams * 10) / 10))}
             </span>
           )}
-          {spoolLabel && <span className="muted text-sm">{spoolLabel}</span>}
+          {!several && spoolLabel && <span className="muted text-sm">{spoolLabel}</span>}
         </span>
       </div>
       <div className="flex items-start justify-between gap-3">
         <p className="min-w-0 text-[13px]">
           <span className="block font-medium">{profileTitle}</span>
           <span className="muted block">{facts}</span>
+          {!several && notLoaded && (
+            <span className="block text-warn">
+              {notLoaded} · {t.slicing.spool.notLoaded}
+            </span>
+          )}
         </p>
-        {!short && spool && (
+        {short.length === 0 && canChange && (
           <button type="button" className="btn btn-ghost btn-sm -mt-1 -mr-2 shrink-0" onClick={onOtherSpool}>
-            {c.otherSpool}
+            {otherSpool}
           </button>
         )}
       </div>
-      {short && (
+      {several && (
+        <FilamentAmounts
+          filaments={filaments}
+          changes={slicing.filament_changes ?? null}
+          loadedKnown={loadedKnown}
+        />
+      )}
+      {short.length > 0 && (
         <div className="flex items-start gap-3 rounded-field bg-warn-soft p-3 text-warn" role="status">
           <TriangleAlert className="mt-0.5 size-5 shrink-0" aria-hidden />
           <div className="min-w-0 flex-1">
             <p className="font-semibold">{c.short}</p>
-            <p className="figure text-xs">
-              {c.shortText(
-                spoolLabel ?? '',
-                formatNumber(Math.round(short.left)),
-                formatNumber(Math.round(short.needed)),
-              )}
-            </p>
+            {short.map(({ label, left, needed }) => (
+              <p key={label} className="figure text-xs">
+                {c.shortText(label, formatNumber(Math.round(left)), formatNumber(Math.round(needed)))}
+              </p>
+            ))}
           </div>
           <button type="button" className="btn btn-secondary btn-sm shrink-0" onClick={onOtherSpool}>
-            {c.otherSpool}
+            {otherSpool}
           </button>
         </div>
       )}
+      <NotTaken entries={notTaken} />
       {warnings.map((warning) => (
         <div
           key={`${warning.code}:${warning.detail ?? ''}`}
@@ -242,6 +277,11 @@ export function SlicingCheck({
             {c.toQueue}
           </Link>
         </>
+      )}
+      {next && (
+        <button type="button" className="btn btn-secondary w-full" onClick={next.onClick}>
+          {next.label}
+        </button>
       )}
     </div>
   );

@@ -68,6 +68,8 @@ export interface View3d {
   invalidate: () => void;
   /** Points the camera at a box (scene coordinates: centre and radius) from the front right, a little above. */
   frame: (centre: Vector3, radius: number) => void;
+  /** Looks at this height above the bed from now on; the direction and distance the person chose stay. */
+  raise: (height: number) => void;
   setInsets: (insets: ViewInsets) => void;
   dispose: () => void;
 }
@@ -122,6 +124,15 @@ export function createView3d(container: HTMLElement, insets: ViewInsets): View3d
     invalidate();
   };
 
+  const raise = (height: number) => {
+    const by = height - controls.target.y;
+    if (framed) framed.centre.y = height;
+    controls.target.y += by;
+    camera.position.y += by;
+    controls.update();
+    invalidate();
+  };
+
   const resize = () => {
     width = container.clientWidth;
     height = container.clientHeight;
@@ -144,6 +155,7 @@ export function createView3d(container: HTMLElement, insets: ViewInsets): View3d
     controls,
     invalidate,
     frame,
+    raise,
     setInsets: (next) => {
       if (next.top === current.top && next.bottom === current.bottom) return;
       current = next;

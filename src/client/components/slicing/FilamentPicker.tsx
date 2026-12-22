@@ -8,6 +8,7 @@ import type { SlicingFilamentChoice } from '../../../shared/userSlicing';
 import { useT } from '../../i18n';
 import { cn } from '../../lib/cn';
 import { formatNumber } from '../../lib/format';
+import type { ColourFilament } from '../../lib/projectColours';
 import { SpoolSwatchRing } from './SpoolPicker';
 
 /** The materials a person can choose without a spool: the basic ones of the catalogue. */
@@ -35,6 +36,21 @@ export function choiceColor(choice: SlicingFilamentChoice | null, spools: readon
 function spoolName(spool: Spool): string {
   return [spool.material, spool.color_name].filter(Boolean).join(' ') || spool.name;
 }
+
+/** The spools as filaments for the colours of a project; one without a material cannot be sliced for. */
+export const spoolFilaments = (spools: readonly Spool[]): ColourFilament[] =>
+  spools
+    .filter((spool) => spool.material)
+    .map((spool) => ({
+      key: `spool ${spool.id}`,
+      choice: { kind: 'spool', spool_id: spool.id },
+      spoolId: spool.id,
+      name: spoolName(spool),
+      place: null,
+      material: spool.material,
+      color: spool.color_hex,
+      grams: spool.remaining_g,
+    }));
 
 interface FilamentPickerProps {
   spools: readonly Spool[];

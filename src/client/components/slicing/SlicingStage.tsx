@@ -1,19 +1,23 @@
-// The model in the set-up step of the slicing view (AP-61), loaded only through React.lazy with three.js: the STL on
-// the plate as the bridge will place it – turned as chosen, set down on the bed and centred – filling the view behind
-// the page's header and sheet. A ring shows the axis the turn tools turn about; in face mode a tap picks a flat face
-// (lib/slicingFaces.ts), which is drawn in the accent's colour.
+// The model in the set-up step of the slicing view (AP-61), loaded only through React.lazy with three.js: the STL or
+// the plate of a 3MF project as the bridge will place it – turned as chosen, set down on the bed and centred – filling
+// the view behind the page's header and sheet, each colour of a project in the colour of its filament. A cut-out shows
+// through the model in the warning colour, so that nobody takes it for material. A ring shows the axis the turn tools
+// turn about; in face mode a tap picks a flat face (lib/slicingFaces.ts), which is drawn in the accent's colour.
 
 import { useEffect, useRef, useState } from 'react';
 import {
   BufferGeometry,
   Color,
   DirectionalLight,
+  EdgesGeometry,
   Float32BufferAttribute,
   Group,
   HemisphereLight,
   LineBasicMaterial,
   LineLoop,
+  LineSegments,
   Mesh,
+  MeshBasicMaterial,
   MeshStandardMaterial,
   Raycaster,
   Vector2,
@@ -28,14 +32,15 @@ import {
   type View3d,
   type ViewInsets,
 } from '../../lib/bed3d';
+import type { StageModel } from '../../lib/project/geometry';
 import type { Axis, Quat } from '../../lib/slicing';
 import type { FaceIndex } from '../../lib/slicingFaces';
 
 export interface SlicingStageProps {
-  /** The model's triangles, 9 numbers each, in mm (its own frame, Z up). */
-  positions: Float32Array;
-  /** The spool's colour (#RRGGBB); otherwise the app's amber. */
-  color: string | null;
+  /** What is printed, what is cut out of it, and the colours of a project (its own frame, Z up). */
+  model: StageModel;
+  /** The filament's colour (#RRGGBB) by the project's colour, 1 for an STL; otherwise the app's amber. */
+  colors: Readonly<Record<number, string | null>>;
   turn: Quat;
   /** The axis of the turn tools (a ring about it); `null`: none. */
   axis: Axis | null;
@@ -51,13 +56,20 @@ export interface SlicingStageProps {
 const DEFAULT_COLOR = '#f59e0b';
 const FACE_COLOR = '#3FA58F';
 const RING_COLOR = '#26A69A';
+/** The warning colour of either theme (DESIGN.md): what is cut out. */
+const CUT_OUT_COLOR = { light: '#A15C00', dark: '#F0B45A' };
+/** Finding the edges of what is see-through takes time: beyond so many triangles together it goes without. */
+const MAX_EDGE_TRIANGLES = 20_000;
 /** A tap moves less than this, in pixels; more is a turn of the camera. */
 const TAP_SLOP = 6;
 
 interface Scene3d {
   view: View3d;
   model: Group;
-  material: MeshStandardMaterial;
+  /** One per range of `StageModel.colours`. */
+  materials: MeshStandardMaterial[];
+  /** The regions that print in another colour. */
+  regions: { colour: number; material: MeshBasicMaterial }[];
   mesh: Mesh;
   ring: LineLoop;
   ringMaterial: LineBasicMaterial;
@@ -76,6 +88,8 @@ export default function SlicingStage(props: SlicingStageProps) {
   const propsRef = useRef(props);
   propsRef.current = props;
   const [ready, setReady] = useState(0);
+  /** The height of the model the view looks at. */
+  const seenHeight = useRef<number | null>(null);
 
   // The scene, once per model.
   useEffect(() => {
@@ -102,15 +116,50 @@ export default function SlicingStage(props: SlicingStageProps) {
     view.scene.add(bed);
     const model = new Group();
     bed.add(model);
+    const { positions, colours, seeThrough } = propsRef.current.model;
 
     const geometry = new BufferGeometry();
-    geometry.setAttribute('position', new Float32BufferAttribute(propsRef.current.positions, 3));
+    geometry.setAttribute('position', new Float32BufferAttribute(positions, 3));
     // Not indexed: the normals come out flat per triangle, whatever the file says.
     geometry.computeVertexNormals();
     geometry.computeBoundingSphere();
-    const material = new MeshStandardMaterial({ roughness: 0.6, metalness: 0.05 });
-    const mesh = new Mesh(geometry, material);
+    const materials = colours.map(({ start, count }, index) => {
+      geometry.addGroup(start * 3, count * 3, index);
+      return new MeshStandardMaterial({ roughness: 0.6, metalness: 0.05 });
+    });
+    const mesh = new Mesh(geometry, materials);
     model.add(mesh);
+
+    // Drawn over the model, whatever stands before it: most of a cut-out lies inside.
+    const extras: { dispose: () => void }[] = [];
+    const regions: Scene3d['regions'] = [];
+    let edged = 0;
+    for (const { colour, positions: own } of seeThrough) {
+      const through = new BufferGeometry();
+      through.setAttribute('position', new Float32BufferAttribute(own, 3));
+      const veil = new MeshBasicMaterial({
+        color: new Color(dark ? CUT_OUT_COLOR.dark : CUT_OUT_COLOR.light),
+        transparent: true,
+        opacity: 0.42,
+        depthTest: false,
+        depthWrite: false,
+      });
+      const body = new Mesh(through, veil);
+      body.renderOrder = 2;
+      model.add(body);
+      extras.push(through, veil);
+      if (colour !== null) regions.push({ colour, material: veil });
+      if (edged + own.length / 9 > MAX_EDGE_TRIANGLES) continue;
+      edged += own.length / 9;
+      const edges = new EdgesGeometry(through, 30);
+      const line = new LineBasicMaterial({ transparent: true, opacity: 0.9, depthTest: false });
+      // The same colour object: a region's edges follow its filament.
+      line.color = veil.color;
+      const outline = new LineSegments(edges, line);
+      outline.renderOrder = 3;
+      model.add(outline);
+      extras.push(edges, line);
+    }
 
     const faceMaterial = new MeshStandardMaterial({
       color: new Color(FACE_COLOR),
@@ -167,7 +216,8 @@ export default function SlicingStage(props: SlicingStageProps) {
     sceneRef.current = {
       view,
       model,
-      material,
+      materials,
+      regions,
       mesh,
       ring,
       ringMaterial,
@@ -178,7 +228,7 @@ export default function SlicingStage(props: SlicingStageProps) {
         canvas.removeEventListener('pointerdown', onDown);
         canvas.removeEventListener('pointerup', onUp);
         geometry.dispose();
-        material.dispose();
+        for (const own of [...materials, ...extras]) own.dispose();
         face.geometry.dispose();
         faceMaterial.dispose();
         ringGeometry.dispose();
@@ -187,15 +237,16 @@ export default function SlicingStage(props: SlicingStageProps) {
         view.dispose();
       },
     };
+    seenHeight.current = null;
     setReady((n) => n + 1);
     return () => {
       sceneRef.current?.dispose();
       sceneRef.current = null;
     };
     // Only a new model builds a new scene; the texts only matter for an error.
-  }, [props.positions]);
+  }, [props.model]);
 
-  // The turn: set down on the bed and centred, as the bridge does.
+  // The turn: set down on the bed and centred, as the bridge does; the view follows the model's height.
   useEffect(() => {
     const scene = sceneRef.current;
     if (!scene) return;
@@ -203,7 +254,7 @@ export default function SlicingStage(props: SlicingStageProps) {
     model.quaternion.set(props.turn[0], props.turn[1], props.turn[2], props.turn[3]);
     model.position.set(0, 0, 0);
     model.updateMatrix();
-    const positions = props.positions;
+    const { positions } = props.model;
     const v = new Vector3();
     let minX = Infinity;
     let minY = Infinity;
@@ -226,8 +277,10 @@ export default function SlicingStage(props: SlicingStageProps) {
     const height = maxZ - minZ;
     ring.position.set(half, half, height / 2);
     ring.scale.setScalar(radius * 1.08);
-    view.invalidate();
-  }, [props.turn, props.positions, ready]);
+    // Only when it changed: a person may have moved the view meanwhile.
+    if (seenHeight.current !== height) view.raise(height / 2);
+    seenHeight.current = height;
+  }, [props.turn, props.model, ready]);
 
   // The ring about the axis of the turn tools.
   useEffect(() => {
@@ -240,22 +293,25 @@ export default function SlicingStage(props: SlicingStageProps) {
     view.invalidate();
   }, [props.axis, props.faceMode, props.dim, ready]);
 
-  // The colour, darker while the model is sliced.
+  // The colours, darker while the model is sliced.
   useEffect(() => {
     const scene = sceneRef.current;
     if (!scene) return;
-    const color = new Color(props.color ?? DEFAULT_COLOR);
-    if (props.dim) color.multiplyScalar(0.5);
-    scene.material.color = color;
+    const paint = (material: { color: Color }, colour: number) => {
+      material.color.set(props.colors[colour] ?? DEFAULT_COLOR);
+      if (props.dim) material.color.multiplyScalar(0.5);
+    };
+    props.model.colours.forEach(({ colour }, index) => paint(scene.materials[index]!, colour));
+    for (const { colour, material } of scene.regions) paint(material, colour);
     scene.view.invalidate();
-  }, [props.color, props.dim, ready]);
+  }, [props.colors, props.model, props.dim, ready]);
 
   // The picked face.
   useEffect(() => {
     const scene = sceneRef.current;
     if (!scene) return;
     const { face, view } = scene;
-    const picked = props.selectedFace !== null ? props.faces?.faces[props.selectedFace] : undefined;
+    const picked = props.selectedFace !== null ? props.faces?.face(props.selectedFace) : undefined;
     face.geometry.dispose();
     if (!props.faceMode || !picked) {
       face.geometry = new BufferGeometry();
@@ -263,7 +319,7 @@ export default function SlicingStage(props: SlicingStageProps) {
     } else {
       const out = new Float32Array(picked.triangles.length * 9);
       picked.triangles.forEach((tri, i) => {
-        out.set(props.positions.subarray(tri * 9, tri * 9 + 9), i * 9);
+        out.set(props.model.positions.subarray(tri * 9, tri * 9 + 9), i * 9);
       });
       const geometry = new BufferGeometry();
       geometry.setAttribute('position', new Float32BufferAttribute(out, 3));
@@ -272,7 +328,7 @@ export default function SlicingStage(props: SlicingStageProps) {
       face.visible = true;
     }
     view.invalidate();
-  }, [props.selectedFace, props.faces, props.faceMode, props.positions, ready]);
+  }, [props.selectedFace, props.faces, props.faceMode, props.model, ready]);
 
   useEffect(() => {
     sceneRef.current?.view.setInsets(props.insets);

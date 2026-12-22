@@ -5,6 +5,7 @@ import { applyD1Migrations, reset } from 'cloudflare:test';
 import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 import type { BridgeEventResult } from '../../src/shared/bridgeChannel';
+import { exampleProject } from '../../src/shared/example-projects';
 import type { ErrorResponse, Job, JobFile } from '../../src/shared/schemas';
 import {
   SlicingEndedDataSchema,
@@ -1003,5 +1004,172 @@ describe('an admin’s slicing of somebody’s request', () => {
     expect(list.slicings.map((s) => s.id)).toEqual([slicing.id]);
     expect((await call(`/api/slicing/${slicing.id}`, { cookie: lea })).status).toBe(200);
     expect((await call(`/api/slicing/${slicing.id}`, { cookie: await loginAs('max') })).status).toBe(404);
+  });
+});
+
+describe('3MF projects', () => {
+  const RED = { kind: 'material', material: 'PETG', color_hex: '#ff0000' } as const;
+  const BLACK = { kind: 'spool', spool_id: 7 } as const;
+
+  /** As `ready`, with a project beside the STL and a bridge that takes both. */
+  async function withProject(
+    catalog: Record<string, unknown> = { model_formats: ['stl', '3mf'], max_filaments: 4 },
+  ) {
+    const known = await ready();
+    known.bridge.send(catalogMessage(catalog));
+    await settle();
+    const up = await upload(REQUEST, known.lea, 'model', 'box.stl.3mf', exampleProject('plates.3mf'));
+    expect(up.status).toBe(201);
+    return { ...known, project: await json<JobFile>(up) };
+  }
+  const startWith = (cookie: string, body: Record<string, unknown>) =>
+    call(`/api/slicing/requests/${REQUEST}`, {
+      method: 'POST',
+      cookie,
+      body: { profile_id: PROFILE.id, ...body },
+    });
+  const used = (colours: number[], grams: number, purged: number, spool: number | null = null) => ({
+    colours,
+    material: 'PETG',
+    color_hex: '#1A1A1A',
+    spool_id: spool,
+    grams,
+    purged_grams: purged,
+  });
+
+  it('are offered only when the bridge says so', async () => {
+    const { lea, project, bridge } = await withProject({});
+    let catalog = await json<SlicingCatalog>(await call('/api/slicing/catalog', { cookie: lea }));
+    expect(catalog).toMatchObject({ model_formats: ['stl'], max_filaments: 1 });
+    expect((await startWith(lea, { file_id: project.id, plate: 1, filament: BLACK })).status).toBe(400);
+    bridge.send(catalogMessage({ model_formats: ['stl', '3mf'], max_filaments: 4 }));
+    await settle();
+    catalog = await json<SlicingCatalog>(await call('/api/slicing/catalog', { cookie: lea }));
+    expect(catalog).toMatchObject({ model_formats: ['stl', '3mf'], max_filaments: 4 });
+    expect((await startWith(lea, { file_id: project.id, plate: 1, filament: BLACK })).status).toBe(202);
+  });
+
+  it('go to the bridge with their plate, in one filament or with one per colour', async () => {
+    const { lea, project, bridge, token } = await withProject();
+    const one = await json<UserSlicing>(
+      await startWith(lea, { file_id: project.id, plate: 2, filament: BLACK }),
+    );
+    expect(one).toMatchObject({
+      plate: 2,
+      filaments: [{ colours: [], spool_id: 7, material: 'PETG', grams: null }],
+    });
+    await settle();
+    const message = bridge.received.filter((m) => m.type === 'slicing.start').at(-1)!;
+    expect(message).toMatchObject({ plate: 2, filament: BLACK });
+    expect(message).not.toHaveProperty('filaments');
+    await sendEvents(token, [ended(one, { plate: 2 })]);
+
+    const filaments = [
+      { colour: 1, filament: BLACK },
+      { colour: 3, filament: RED },
+    ];
+    const two = await json<UserSlicing>(await startWith(lea, { file_id: project.id, plate: 2, filaments }));
+    expect(two.filaments).toMatchObject([
+      { colours: [1], spool_id: 7, material: 'PETG' },
+      { colours: [3], spool_id: null, material: 'PETG', color_hex: '#FF0000' },
+    ]);
+    await settle();
+    const next = bridge.received.filter((m) => m.type === 'slicing.start').at(-1)!;
+    expect(next).toMatchObject({ plate: 2, filaments, replaces_job_id: 41 });
+    expect(next).not.toHaveProperty('filament');
+  });
+
+  it('keep what each filament takes, and cost what all of them do', async () => {
+    const { lea, project, token } = await withProject();
+    const slicing = await json<UserSlicing>(
+      await startWith(lea, {
+        file_id: project.id,
+        plate: 2,
+        filaments: [
+          { colour: 1, filament: { ...RED, color_hex: '#FFFFFF' } },
+          { colour: 2, filament: RED },
+        ],
+      }),
+    );
+    const filaments = [used([1], 1000, 200), used([2], 500, 100)];
+    await sendEvents(token, [ended(slicing, { plate: 2, filaments, filament_changes: 12 })]);
+    const now = await get(lea, slicing.id);
+    expect(now).toMatchObject({ status: 'done', filaments, filament_changes: 12 });
+    // 1.5 kg of PETG at its typical 22 € per kg.
+    expect(now.cost_eur).toBeCloseTo(33);
+  });
+
+  it('have a result per plate: slicing plate 2 leaves the one of plate 1', async () => {
+    const { lea, project, file, token, bridge } = await withProject();
+    const sliced = async (body: Record<string, unknown>, job_id: number) => {
+      const slicing = await json<UserSlicing>(await startWith(lea, { filament: BLACK, ...body }));
+      await sendEvents(token, [ended(slicing, { plate: body.plate ?? null, job_id })]);
+      return slicing.id;
+    };
+    const stl = await sliced({ file_id: file.id }, 41);
+    const first = await sliced({ file_id: project.id, plate: 1 }, 42);
+    const second = await sliced({ file_id: project.id, plate: 2 }, 43);
+    const again = await sliced({ file_id: project.id, plate: 1 }, 44);
+    const starts = bridge.received.filter((m) => m.type === 'slicing.start');
+    expect(starts.map((m) => m.replaces_job_id)).toEqual([null, null, null, 42]);
+    const { slicings } = await json<UserSlicingList>(
+      await call(`/api/slicing/requests/${REQUEST}`, { cookie: lea }),
+    );
+    const current = slicings.filter((entry) => entry.current).map((entry) => entry.id);
+    expect(new Set(current)).toEqual(new Set([stl, second, again]));
+    expect(slicings.find((entry) => entry.id === first)?.current).toBe(false);
+  });
+
+  it('lose only the plate an admin sliced over', async () => {
+    const { lea, project, token } = await withProject();
+    const results: UserSlicing[] = [];
+    for (const [plate, job_id] of [
+      [1, 42],
+      [2, 43],
+    ] as const) {
+      const slicing = await json<UserSlicing>(
+        await startWith(lea, { file_id: project.id, plate, filament: BLACK }),
+      );
+      await sendEvents(token, [ended(slicing, { plate, job_id })]);
+      results.push(slicing);
+    }
+    const byAdmin = { origin: 'admin', app_slicing_id: null, plate: 1, job_id: 50, replaced_job_ids: [42] };
+    await sendEvents(token, [ended(results[0]!, byAdmin)]);
+    expect((await get(lea, results[0]!.id)).current).toBe(false);
+    expect((await get(lea, results[1]!.id)).current).toBe(true);
+  });
+
+  it('take the plate the bridge found when none was named', async () => {
+    const { lea, project, token } = await withProject();
+    const slicing = await json<UserSlicing>(await startWith(lea, { file_id: project.id, filament: BLACK }));
+    expect(slicing.plate).toBeNull();
+    await sendEvents(token, [ended(slicing, { plate: 1 })]);
+    expect((await get(lea, slicing.id)).plate).toBe(1);
+  });
+
+  it('refuse what cannot be: a sliced file, colours of an STL, both or neither, a colour twice, too many', async () => {
+    const { lea, project, file } = await withProject();
+    const sliced = await json<JobFile>(
+      await upload(REQUEST, lea, 'model', 'box.gcode.3mf', exampleProject('sliced.3mf')),
+    );
+    const colours = (count: number) =>
+      Array.from({ length: count }, (_, index) => ({
+        colour: index + 1,
+        filament: { ...RED, color_hex: `#00000${index}` },
+      }));
+    const refused = [
+      { file_id: sliced.id, plate: 1, filament: BLACK },
+      { file_id: file.id, plate: 1, filament: BLACK },
+      { file_id: file.id, filaments: colours(1) },
+      { file_id: project.id, plate: 1 },
+      { file_id: project.id, plate: 1, filament: BLACK, filaments: colours(1) },
+      { file_id: project.id, plate: 1, filaments: [...colours(1), ...colours(1)] },
+      { file_id: project.id, plate: 1, filaments: colours(5) },
+      { file_id: project.id, plate: 0, filament: BLACK },
+    ];
+    for (const body of refused) expect((await startWith(lea, body)).status, JSON.stringify(body)).toBe(400);
+    // Five colours in one filament are one filament.
+    const same = colours(5).map((entry) => ({ ...entry, filament: RED }));
+    expect((await startWith(lea, { file_id: project.id, plate: 1, filaments: same })).status).toBe(202);
   });
 });

@@ -8,6 +8,8 @@ import { BridgeFilamentTargetSchema } from './bridge';
 import {
   BLP_FORMAT,
   BLP_MAJOR,
+  SLICING_MAX_COLOUR,
+  SLICING_MAX_PLATE,
   type SlicingErrorCode,
   type SlicingProfileQuality,
   type SlicingProfileSource,
@@ -69,7 +71,12 @@ export const SlicingProfileListSchema = z.object({
   /** The printer preset every slicing uses; `null`: the server has none, nothing can be sliced. */
   machine: z.string().nullable(),
   max_model_bytes: z.number().int(),
+  /** `["stl"]`, for apps from before the 3MF projects. */
   formats: z.array(z.string()),
+  /** The model files a slicing takes, by their ending; missing from an older bridge: `["stl"]`. */
+  model_formats: z.array(z.string()).optional(),
+  /** How many different filaments one print may have; missing from an older bridge: 1. */
+  max_filaments: z.number().int().min(1).optional(),
   /** A stand-in slices (a bridge with mock hardware): the results are made up. */
   mock: z.boolean(),
   /**
@@ -87,12 +94,45 @@ export type SlicingProfileList = z.infer<typeof SlicingProfileListSchema>;
 export const SlicingRotationSchema = z.object({ x: z.number(), y: z.number(), z: z.number() });
 export type SlicingRotation = z.infer<typeof SlicingRotationSchema>;
 
-/** `POST /api/slicings` (202 with the slicing). */
+/** What a colour is printed with: what is in a slot, a spool of the inventory, or a material with a colour. */
+export const BridgeFilamentChoiceSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('slot'), target: BridgeFilamentTargetSchema }),
+  z.object({ kind: z.literal('spool'), spool_id: z.number().int().positive() }),
+  z.object({
+    kind: z.literal('material'),
+    material: z.string().min(1).max(50),
+    color_hex: z
+      .string()
+      .regex(/^#[0-9A-Fa-f]{6}$/)
+      .nullable(),
+  }),
+]);
+export type BridgeFilamentChoice = z.infer<typeof BridgeFilamentChoiceSchema>;
+
+/**
+ * `POST /api/slicings` (202 with the slicing). Exactly one of `target` and `filaments`. A refused choice of filaments
+ * is a 409 with `slicing.materials_mixed`, `slicing.too_many_filaments` or `slicing.external_one_colour` in
+ * `error.details[0].path`.
+ */
 export const StartSlicingBodySchema = z.object({
   request_id: z.number().int().positive(),
   file_id: z.number().int().positive(),
+  /** The plate of a 3MF project; `null` or missing: an STL, or the only one. */
+  plate: z.number().int().min(1).max(SLICING_MAX_PLATE).nullable().optional(),
   profile_id: z.string().min(1).max(300),
-  target: BridgeFilamentTargetSchema,
+  /** Everything in what is in this slot. */
+  target: BridgeFilamentTargetSchema.optional(),
+  /** A filament for every colour the plate uses, by the project's filament number, each colour once. */
+  filaments: z
+    .array(
+      z.object({
+        colour: z.number().int().min(1).max(SLICING_MAX_COLOUR),
+        filament: BridgeFilamentChoiceSchema,
+      }),
+    )
+    .min(1)
+    .max(SLICING_MAX_COLOUR)
+    .optional(),
   rotate: SlicingRotationSchema.optional(),
   /** OrcaSlicer lays the model down itself; `rotate` is then ignored. */
   orient: z.boolean().optional(),
@@ -143,11 +183,26 @@ export const SlicingFilamentSchema = z.object({
 });
 export type SlicingFilament = z.infer<typeof SlicingFilamentSchema>;
 
+/** One filament of a slicing, with the colours of the project printed in it. */
+export const SlicingUsedFilamentSchema = SlicingFilamentSchema.extend({
+  /** By their filament numbers in the project; none for an STL. */
+  colours: z.array(z.number().int().min(1)),
+  spool_id: z.number().int().positive().nullable(),
+  /** The slot the job's filament was given; `null`: the pre-flight finds one. */
+  target: BridgeFilamentTargetSchema.nullable(),
+  /** All of it the print takes, `purged_grams` (purged at changes, and the prime tower) included. */
+  grams: z.number().min(0).nullable(),
+  purged_grams: z.number().min(0).nullable(),
+});
+export type SlicingUsedFilament = z.infer<typeof SlicingUsedFilamentSchema>;
+
 export const SlicingSchema = z.object({
   id: z.string().min(1),
   request_id: z.number().int().positive(),
   file_id: z.number().int().positive(),
   filename: z.string().nullable(),
+  /** The plate of a 3MF project; `null` for an STL, missing from an older bridge. */
+  plate: z.number().int().min(1).nullable().optional(),
   status: openEnum<SlicingStatus>(),
   /** When `status` was reached: count the seconds from it. */
   status_since: isoTime,
@@ -160,6 +215,10 @@ export const SlicingSchema = z.object({
   origin: z.enum(['admin', 'app']).optional(),
   spool_id: z.number().int().positive().nullable(),
   filament: SlicingFilamentSchema.nullable(),
+  /** Every filament of the print, each once; `filament` is the first. Missing from an older bridge. */
+  filaments: z.array(SlicingUsedFilamentSchema).optional(),
+  /** How often the print changes the filament; `null` until `done`, missing from an older bridge. */
+  filament_changes: z.number().int().min(0).nullable().optional(),
   rotate: SlicingRotationSchema,
   orient: z.boolean(),
   /** The nozzle it is sliced for; missing from an older bridge. */

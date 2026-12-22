@@ -62,6 +62,9 @@ export function isSlicingProfileList(value: unknown): value is SlicingProfileLis
     Number.isInteger(value.max_model_bytes) &&
     Array.isArray(value.formats) &&
     value.formats.every(isString) &&
+    (value.model_formats === undefined ||
+      (Array.isArray(value.model_formats) && value.model_formats.every(isString))) &&
+    (value.max_filaments === undefined || isId(value.max_filaments)) &&
     typeof value.mock === 'boolean' &&
     (value.nozzle === undefined || (isNozzle(value.nozzle) && typeof value.nozzle.known === 'boolean'))
   );
@@ -126,6 +129,19 @@ function isFilament(value: unknown): boolean {
   );
 }
 
+function isUsedFilament(value: unknown): boolean {
+  if (!isRecord(value)) return false;
+  return (
+    isFilament(value) &&
+    Array.isArray(value.colours) &&
+    value.colours.every(isId) &&
+    (value.spool_id === null || isId(value.spool_id)) &&
+    (value.target === null || isTarget(value.target)) &&
+    isGramsOrNull(value.grams) &&
+    isGramsOrNull(value.purged_grams)
+  );
+}
+
 export function isSlicing(value: unknown): value is Slicing {
   if (!isRecord(value)) return false;
   const v = value;
@@ -135,6 +151,7 @@ export function isSlicing(value: unknown): value is Slicing {
     isId(v.request_id) &&
     isId(v.file_id) &&
     isStringOrNull(v.filename) &&
+    (v.plate === undefined || v.plate === null || isId(v.plate)) &&
     isString(v.status) &&
     v.status !== '' &&
     isString(v.status_since) &&
@@ -147,6 +164,8 @@ export function isSlicing(value: unknown): value is Slicing {
     (v.origin === undefined || v.origin === 'admin' || v.origin === 'app') &&
     (v.spool_id === null || isId(v.spool_id)) &&
     (v.filament === null || isFilament(v.filament)) &&
+    (v.filaments === undefined || (Array.isArray(v.filaments) && v.filaments.every(isUsedFilament))) &&
+    (v.filament_changes === undefined || isCountOrNull(v.filament_changes)) &&
     isRotation(v.rotate) &&
     typeof v.orient === 'boolean' &&
     (v.nozzle === undefined || isNozzle(v.nozzle)) &&

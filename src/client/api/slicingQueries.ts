@@ -74,7 +74,7 @@ export function useSlicing(
       queryClient.setQueryData(slicingKeys.one(revision, id), slicing);
     });
   }, [id, revision, queryClient]);
-  return useQuery({
+  const query = useQuery({
     queryKey: slicingKeys.one(revision, id ?? ''),
     queryFn: ({ signal }) => slicingApi.get(requireSettings(settings), id ?? '', { signal }),
     enabled: settings !== null && id !== null,
@@ -90,6 +90,17 @@ export function useSlicing(
     retryDelay: BRIDGE_READ_RETRY_DELAY_MS,
     networkMode: 'always',
   });
+  // The request's list follows: it says which plates of a project have a result.
+  const { data } = query;
+  useEffect(() => {
+    if (!data) return;
+    queryClient.setQueryData<SlicingList>(slicingKeys.list(revision, data.request_id), (old) =>
+      old
+        ? { ...old, slicings: old.slicings.map((entry) => (entry.id === data.id ? data : entry)) }
+        : undefined,
+    );
+  }, [data, revision, queryClient]);
+  return query;
 }
 
 /** The preview of a done slicing, read and checked once (it never changes). */

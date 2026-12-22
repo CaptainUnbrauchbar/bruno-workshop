@@ -2555,6 +2555,7 @@ const slicing = {
     current: 'current while the printer runs',
     noSlots: 'The bridge reports no slots.',
     unknown: 'unknown filament',
+    notLoaded: 'not in the AMS',
   },
   profile: {
     title: 'Profile',
@@ -2591,11 +2592,104 @@ const slicing = {
       'The printer reports this nozzle, but its kind (standard or high flow) cannot be read. Nothing can be sliced for it.',
   },
   plate: {
-    title: 'Plate',
-    choose: 'Choose the plate',
+    title: 'Build plate',
+    choose: 'Choose the build plate',
     needed: 'The model is sliced for the plate on the bed: set it first.',
     hint: 'Setting the plate never confirms it as clear.',
   },
+  /** An unsliced 3MF project: its plates, colours and the settings of its author. */
+  project: {
+    reading: (percent: string) => `Reading project · ${percent} %`,
+    refused: 'This project cannot be sliced here',
+    notDrawn: 'Too large to be shown here. It can still be sliced.',
+    cutOut: 'Cut-out',
+    cutOutHint: 'Nothing is printed there.',
+    plates: {
+      title: 'Plates in the project',
+      row: 'Plate in the project',
+      plate: (number: string) => `Plate ${number}`,
+      objects: (count: number) => plural('en', count, 'object', 'objects'),
+      sliced: 'sliced',
+      showResult: 'Show result',
+      next: (number: string) => `Go on with plate ${number}`,
+    },
+    colours: {
+      title: 'Colours',
+      colour: (number: string) => `Colour ${number}`,
+      summary: (colours: number, filaments: number) =>
+        `${plural('en', colours, 'colour', 'colours')} · ${plural('en', filaments, 'filament', 'filaments')}`,
+      pickFor: (number: string) => `Filament for colour ${number}`,
+      change: (number: string, name: string) => `Colour ${number}: ${name}. Change`,
+      none: 'No filament',
+      loaded: 'In the AMS',
+      shelf: 'Other spools',
+      sameMaterial: 'All colours of a print need the same material: the others follow your choice.',
+      one: 'Print in one colour',
+      inOne: 'everything in one colour',
+      oneHint: 'No filament change, nothing is purged.',
+      severalHint: 'Every change purges filament and takes time.',
+      forcedPaint: 'The painted colours of this plate cannot be read: it can only be printed in one colour.',
+      forcedMax: 'The printer takes only one filament per print right now.',
+      incomplete: 'The filaments do not fit yet',
+      missing: (colours: string) => `No filament for colour ${colours}.`,
+      materials: (materials: string) => `One print needs one material, not ${materials}.`,
+      tooMany: (count: string, max: string) =>
+        `${count} filaments, but one print can have ${max}: give some colours the same one.`,
+    },
+    author: {
+      title: 'Settings of the author',
+      note: 'Only to compare: your profile is what counts.',
+      layer: (mm: string) => `${mm} mm`,
+      walls: (count: number) => plural('en', count, 'wall', 'walls'),
+      infill: (percent: string) => `${percent} % infill`,
+      supports: 'with supports',
+      noSupports: 'no supports',
+      brim: 'with brim',
+      noBrim: 'no brim',
+      printer: (name: string) => `made for ${name}`,
+      notTaken: 'Not taken over',
+      partSettings: 'Settings of single objects, parts or heights',
+      layerChanges: 'Colour changes or pauses at a layer',
+      generalColours: 'Colours that are not from Bambu Studio or OrcaSlicer',
+    },
+  },
+  /** By the bridge's code; any other code is said in the bridge's own words. */
+  failures: {
+    project_invalid:
+      'The file is damaged or not a 3MF project. Save it again in Bambu Studio or OrcaSlicer and upload it once more.',
+    project_unsupported:
+      'Something in the project cannot be read here, for example a great many parts or a kind of part that is not known. Simplify it in Bambu Studio or OrcaSlicer, save it again and upload it once more.',
+    project_prusaslicer:
+      'The project comes from PrusaSlicer and has cut-outs, colours or painting that cannot be read here. Export it from PrusaSlicer as an STL and upload that: cut-outs are taken away in it already, colours are lost. Or use a project from Bambu Studio or OrcaSlicer.',
+    project_sliced:
+      'This file is sliced already, for one printer and its filament. Upload the unsliced project, or ask the admin to put this file into the queue.',
+    project_too_large: 'The project is too large to be sliced here. Split it into smaller ones.',
+    plate_missing: 'The project has several plates. Choose the one to slice.',
+    plate_unknown_in_project:
+      'This plate is not in the project, or nothing to print lies on it. Choose another one.',
+    colours_missing:
+      'A colour of this plate has no filament yet. Choose one for every colour, or print in one colour.',
+    materials_mixed: 'All filaments of one print need the same material.',
+    too_many_filaments:
+      'These are more filaments than one print can have. Give some colours the same one, or print in one colour.',
+    external_one_colour:
+      'The external spool holder only feeds prints in one colour. Choose spools in the AMS for several.',
+    colours_lost:
+      'The result does not use the filaments as you chose them, so it was not queued. Slice again, or print in one colour.',
+    does_not_fit:
+      'Not everything lies on the build plate: something reaches over the edge or lies beside it. Turn the model or choose another plate; otherwise the project has to be rearranged.',
+    unreadable_here:
+      'This browser could not open the project. Try it with an up-to-date browser or on a computer.',
+  },
+  alreadySliced: 'already sliced: belongs in the queue, not in the slicer',
+  /** For an admin, who can upload it there. */
+  /** `colours`: the project's numbers of the colours that left nothing in the result, e.g. "2, 3". */
+  coloursLost: (count: number, colours: string) =>
+    count === 1
+      ? `Colour ${colours} left nothing in the result, so it was not queued. The painted spot is too small to print, or the part is hidden inside another one. Give it the same filament as the colour next to it, or print in one colour.`
+      : `Colours ${colours} left nothing in the result, so it was not queued. The painted spots are too small to print, or the parts are hidden inside others. Give them the same filament as the colour next to them, or print in one colour.`,
+  slicedBelongsInQueue:
+    'This file is sliced already, for one printer and its filament. It belongs in the queue: upload it there.',
   slice: 'Slice',
   progress: {
     title: 'Slicing on the server',
@@ -2625,6 +2719,10 @@ const slicing = {
     shortText: (slot: string, left: string, needed: string) =>
       `${slot} has ${left} g left · needs ${needed} g`,
     otherSpool: 'Other spool',
+    otherFilaments: 'Other filaments',
+    changes: (count: number) => plural('en', count, 'filament change', 'filament changes'),
+    purged: (grams: string) => `${grams} g of it purged`,
+    purgedHint: 'Purged: flushed at a change and in the prime tower.',
     onHold: 'On hold in the queue. Releasing it and confirming the plate happen there.',
     toQueue: 'Release in the queue',
     movedOn: 'No longer on hold: released or printed since.',
@@ -2640,7 +2738,10 @@ const slicing = {
     setUp: 'Set up the bridge',
     cannotSlice: 'This bridge cannot slice.',
     cannotSliceHint: 'Slicing needs a bridge with the slicer set up.',
-    notStl: 'Only an STL can be sliced.',
+    notStl: 'Only an STL or a 3MF project can be sliced.',
+    noProjects: 'This bridge does not slice 3MF projects yet.',
+    noProjectsHint: 'An STL works, or an update of the bridge.',
+    toQueue: 'To the queue',
     fileMissing: 'The file is gone.',
     tooLarge: (size: string) => `The model is larger than the ${size} the bridge takes.`,
   },
@@ -2666,6 +2767,7 @@ const userSlicing = {
   slice: 'Slice',
   sliceOf: (file: string) => `Slice ${file}`,
   title: 'Slice',
+  alreadySliced: 'sliced already: the admin can print it as it is',
   filament: {
     title: 'Filament',
     spools: 'Spools in the workshop',
@@ -2698,6 +2800,8 @@ const userSlicing = {
     cost: 'Filament',
     estimate: 'estimate',
     ready: 'Done: an admin prints it. You do not need to do anything.',
+    /** While the project has another plate to slice. */
+    readyPlate: 'This plate is ready: an admin prints it.',
     printing: 'The admin has taken it over.',
     sliceAgain: 'Slice again',
     discard: 'Discard',

@@ -40,6 +40,8 @@ import {
   searchProfiles,
   secondsSince,
   slicingToResume,
+  nextPlate,
+  resultsByPlate,
   settleFacets,
   spoolRunsShort,
   stepState,
@@ -351,22 +353,43 @@ describe('flat faces', () => {
     ]);
   })();
 
-  it('merges the triangles of a face and sorts by area', () => {
+  it('merges the triangles of a face and knows the largest ones', () => {
     const index = flatFaces(box);
-    expect(index.faces).toHaveLength(6);
-    expect(index.faces[0]!.area).toBeCloseTo(800, 3);
-    expect(index.faces[5]!.area).toBeCloseTo(200, 3);
-    expect(index.faceOfTriangle).toHaveLength(12);
+    expect(index.count).toBe(6);
+    expect(index.largest.map((face) => Math.round(index.face(face)!.area))).toEqual([
+      800, 800, 400, 400, 200, 200,
+    ]);
+    expect([...index.faceOfTriangle]).toEqual([0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5]);
+    const top = index.face(1)!;
+    expect(top.normal).toEqual([0, 0, 1]);
+    expect([...top.triangles]).toEqual([2, 3]);
+    expect(index.face(6)).toBeUndefined();
+    // A triangle without an area belongs to none.
+    expect([...flatFaces(new Float32Array(9)).faceOfTriangle]).toEqual([-1]);
+    expect(flatFaces(new Float32Array(0)).count).toBe(0);
+  });
+
+  it('finds them in a rough model, where every triangle is a face of its own', () => {
+    const triangles = 200_000;
+    let seed = 1;
+    const positions = Float32Array.from({ length: triangles * 9 }, () => {
+      seed = (seed * 16_807) % 2_147_483_647;
+      return (seed % 200_000) / 1000;
+    });
+    const index = flatFaces(positions);
+    expect(index.count).toBeGreaterThan(triangles * 0.9);
+    const areas = index.largest.map((face) => index.face(face)!.area);
+    expect(areas).toEqual([...areas].sort((a, b) => b - a));
   });
 
   it('offers the largest faces that do not already lie down', () => {
     const index = flatFaces(box);
-    const down = index.faces.findIndex((f) => liesDown(f, IDENTITY));
-    expect(down).toBeGreaterThanOrEqual(0);
+    const down = index.largest.find((face) => liesDown(index.face(face)!, IDENTITY));
+    expect(down).toBe(0);
     const candidates = faceCandidates(index, IDENTITY, 3);
     expect(candidates).not.toContain(down);
     expect(candidates).toHaveLength(3);
-    const [w, h] = faceExtent(box, index.faces[candidates[0]!]!, IDENTITY);
+    const [w, h] = faceExtent(box, index.face(candidates[0]!)!, IDENTITY);
     expect([w, h].sort((a, b) => b - a)).toEqual([40, 20]);
   });
 });
@@ -384,6 +407,28 @@ describe('a slicing’s state', () => {
     expect(slicingToResume([held, named], 1, 'n')?.id).toBe('n');
     expect(slicingToResume([gone, held], 1, null)?.id).toBe('h');
     expect(slicingToResume([gone, other], 1, null)).toBeNull();
+  });
+
+  it('keeps the plates of a project apart', () => {
+    const first = at({ id: 'p1', plate: 1 });
+    const older = at({ id: 'p1 before', plate: 1 });
+    const second = at({ id: 'p2', plate: 2 });
+    const gone = at({ id: 'p3', plate: 3, job_id: null });
+    const all = [second, first, older, gone, at({ id: 'other', file_id: 2, plate: 4 })];
+    expect(slicingToResume(all, 1, null, 1)?.id).toBe('p1');
+    expect(slicingToResume(all, 1, null)?.id).toBe('p2');
+    expect(slicingToResume(all, 1, null, 3)).toBeNull();
+    const results = resultsByPlate(all, 1);
+    expect([...results].map(([plate, slicing]) => [plate, slicing.id])).toEqual([
+      [2, 'p2'],
+      [1, 'p1'],
+    ]);
+    // An STL, also from a bridge that knows no plates.
+    expect(resultsByPlate([at({ plate: undefined })], 1).get(null)).toBeDefined();
+    const plates = [1, 2, 3, 5].map((number) => ({ number }));
+    expect(nextPlate(plates, 2, results)).toBe(3);
+    expect(nextPlate(plates, 5, results)).toBe(3);
+    expect(nextPlate(plates, 3, new Set([1, 2, 5]))).toBeNull();
   });
 
   it('places the steps', () => {
@@ -507,6 +552,47 @@ describe('the guards agree with the schemas', () => {
     const broken = { ...list, profiles: [{ ...PROFILES[0], layer_height_mm: 0 }] };
     expect(SlicingProfileListSchema.safeParse(broken).success).toBe(false);
     expect(isSlicingProfileList(broken)).toBe(false);
+  });
+});
+
+describe('the guards of a bridge that slices 3MF projects', () => {
+  const used = {
+    ...SLICING.filament!,
+    colours: [1, 3],
+    spool_id: 7,
+    target: null,
+    grams: 12.5,
+    purged_grams: 2,
+  };
+  const PLATE = { ...SLICING, plate: 2, filaments: [used], filament_changes: 4 };
+
+  it('take its plate, filaments and changes, and refuse what they cannot be', () => {
+    expect(SlicingSchema.safeParse(PLATE).success).toBe(true);
+    expect(isSlicing(PLATE)).toBe(true);
+    const broken = [
+      { plate: 0 },
+      { filaments: [{ ...used, colours: ['1'] }] },
+      { filaments: [{ ...used, grams: -1 }] },
+      { filaments: [{ ...used, target: { kind: 'shelf' } }] },
+      { filament_changes: 1.5 },
+    ];
+    for (const change of broken) {
+      expect(SlicingSchema.safeParse({ ...PLATE, ...change }).success, JSON.stringify(change)).toBe(false);
+      expect(isSlicing({ ...PLATE, ...change }), JSON.stringify(change)).toBe(false);
+    }
+  });
+
+  it('take what it slices, and an older bridge without a word of it', () => {
+    const old = { profiles: [], machine: 'P2S', max_model_bytes: 1, formats: ['stl'], mock: false };
+    const list = { ...old, model_formats: ['stl', '3mf'], max_filaments: 4 };
+    for (const good of [old, list]) {
+      expect(SlicingProfileListSchema.safeParse(good).success).toBe(true);
+      expect(isSlicingProfileList(good)).toBe(true);
+    }
+    for (const change of [{ model_formats: [3] }, { max_filaments: 0 }]) {
+      expect(SlicingProfileListSchema.safeParse({ ...list, ...change }).success).toBe(false);
+      expect(isSlicingProfileList({ ...list, ...change })).toBe(false);
+    }
   });
 });
 

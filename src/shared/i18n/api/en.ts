@@ -171,7 +171,12 @@ export const en = {
       'The printer’s computer is not connected right now, so nothing can be sliced. Try again later.',
     slicingNotAvailable: 'Nothing can be sliced right now. Try again later or ask the admin.',
     slicingNotWaiting: 'Only a request that is still waiting can be sliced.',
-    slicingNotStl: 'Only an STL file of the request can be sliced.',
+    slicingNotAModel: 'Only an STL file or an unsliced 3MF project of the request can be sliced.',
+    slicingNoProjects: 'The printer’s computer cannot slice 3MF projects yet. An STL file works.',
+    slicingNotAProject: 'An STL file has no plates and no colours. Choose one filament for it.',
+    slicingModelTooLarge: 'This file is too large to be sliced here.',
+    slicingTooManyFilaments: (limit: number) =>
+      `One print can have at most ${limit} different filaments. Give some colours the same one.`,
     slicingProfileUnknown: 'This profile cannot be chosen. Choose the profile again.',
     slicingSpoolUnknown: 'This spool is not in the inventory, or it has no filament left.',
     slicingBusy: 'You are slicing something already. Wait until it has ended.',

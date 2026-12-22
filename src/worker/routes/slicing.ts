@@ -19,6 +19,7 @@ import type { Context } from 'hono';
 import { API_MESSAGES } from '../../shared/i18n/api';
 import { canSliceOwn } from '../../shared/permissions';
 import { ErrorResponseSchema, type Job } from '../../shared/schemas';
+import { sliceableFormat, SLICING_OLD_BRIDGE } from '../../shared/slicing';
 import {
   isOpenSlicing,
   SlicingCatalogSchema,
@@ -26,6 +27,7 @@ import {
   USER_SLICING_LIMITS,
   UserSlicingListSchema,
   UserSlicingSchema,
+  type SlicingFilamentChoice,
 } from '../../shared/userSlicing';
 import type { AppEnv } from '../env';
 import { inBackground } from '../lib/background';
@@ -62,6 +64,7 @@ import {
   startMessage,
   toApi,
   wantsPreview,
+  type SlicingParams,
   type SlicingRow,
 } from '../services/userSlicing';
 
@@ -155,6 +158,8 @@ app.openapi(
         max_model_bytes: catalog?.max_model_bytes ?? 0,
         mock: catalog?.mock ?? false,
         profiles: catalog?.profiles ?? [],
+        model_formats: [...(catalog?.model_formats ?? SLICING_OLD_BRIDGE.model_formats)],
+        max_filaments: catalog?.max_filaments ?? SLICING_OLD_BRIDGE.max_filaments,
         left_today: left,
       },
       200,
@@ -190,10 +195,12 @@ app.openapi(
     tags,
     summary: 'Slice a model of the request',
     description:
-      'The owner with `slicing.own` (admins too), while the request waits; an STL model file of it; a server ' +
-      'preset of the catalog; a spool of the inventory with filament left, or a material. One under way per ' +
-      'person, 20 a day. The result replaces the earlier one of the same file, but never an admin’s: then it ends ' +
-      '`failed` with `sliced_by_admin`. The bridge slices; the job it becomes waits on hold for an admin.',
+      'The owner with `slicing.own` (admins too), while the request waits; an STL of it, or a plate of an ' +
+      'unsliced 3MF project (`model_formats` of the catalog); a server preset of the catalog; a spool of the ' +
+      'inventory with filament left, or a material – one for everything, or one per colour of the project. The ' +
+      'bridge reads the project itself and decides. One under way per person, 20 a day. The result replaces the ' +
+      'earlier one of the same file and plate, but never an admin’s: then it ends `failed` with ' +
+      '`sliced_by_admin`. The bridge slices; the job it becomes waits on hold for an admin.',
     request: { params: IdParamSchema, body: jsonBody(StartSlicingBodySchema) },
     responses: {
       202: jsonContent(UserSlicingSchema, 'Asked for; follow it with GET /api/slicing/{slicing_id}'),
@@ -214,7 +221,8 @@ app.openapi(
       throw forbidden((m) => m.errors.slicingNotAllowed);
     if (job.printer !== '3d' || job.status !== 'queued') throw forbidden((m) => m.errors.slicingNotWaiting);
     const file = (await listModelFiles(c.env.DB, id)).find((f) => f.id === body.file_id);
-    if (!file || !/\.stl$/i.test(file.filename)) throw validationError((m) => m.errors.slicingNotStl);
+    const format = file ? sliceableFormat(file.filename) : null;
+    if (!file || !format) throw validationError((m) => m.errors.slicingNotAModel);
 
     const hub = hubOf(c);
     const { connected, catalog } = await hub.slicingState();
@@ -222,20 +230,35 @@ app.openapi(
     if (!catalog.available) throw unavailable((m) => m.errors.slicingNotAvailable);
     const profile = catalog.profiles.find((p) => p.id === body.profile_id);
     if (!profile) throw validationError((m) => m.errors.slicingProfileUnknown);
+    if (!(catalog.model_formats ?? SLICING_OLD_BRIDGE.model_formats).some((known) => known === format))
+      throw validationError((m) => m.errors.slicingNoProjects);
     if (catalog.max_model_bytes > 0 && file.size > catalog.max_model_bytes)
-      throw validationError((m) => m.errors.slicingNotStl);
+      throw validationError((m) => m.errors.slicingModelTooLarge);
+    // An STL has neither plates nor colours.
+    if (format === 'stl' && (body.filaments || body.plate != null))
+      throw validationError((m) => m.errors.slicingNotAProject);
+    const plate = body.plate ?? null;
 
-    let material: string | null = null;
-    let color: string | null = null;
-    if (body.filament.kind === 'spool') {
-      const spool = await findSpool(c.env.DB, body.filament.spool_id);
+    const lookOf = async (choice: SlicingFilamentChoice) => {
+      if (choice.kind === 'material')
+        return { material: choice.material, color_hex: choice.color_hex?.toUpperCase() ?? null };
+      const spool = await findSpool(c.env.DB, choice.spool_id);
       if (!spool) throw validationError((m) => m.errors.slicingSpoolUnknown);
-      material = spool.material;
-      color = spool.color_hex;
-    } else {
-      material = body.filament.material;
-      color = body.filament.color_hex?.toUpperCase() ?? null;
-    }
+      return { material: spool.material, color_hex: spool.color_hex };
+    };
+    const filaments: NonNullable<SlicingParams['filaments']> = [];
+    for (const { colour, filament } of body.filaments ?? [])
+      filaments.push({ colour, filament, ...(await lookOf(filament)) });
+    // The bridge counts them the same way, and refuses mixed materials by the presets it finds.
+    const different = new Set(
+      filaments.map(({ filament, material, color_hex }) =>
+        filament.kind === 'spool' ? `spool ${filament.spool_id}` : `${material} ${color_hex}`,
+      ),
+    ).size;
+    const most = catalog.max_filaments ?? SLICING_OLD_BRIDGE.max_filaments;
+    if (different > most) throw validationError((m) => m.errors.slicingTooManyFilaments(most));
+    const first = body.filament ?? filaments[0]!.filament;
+    const look = await lookOf(first);
 
     await expireStale(c);
     const now = new Date();
@@ -246,7 +269,7 @@ app.openapi(
     ) {
       throw rateLimited((m) => m.errors.slicingDailyLimit(USER_SLICING_LIMITS.per_day));
     }
-    const earlier = await currentResult(c.env.DB, id, body.file_id);
+    const earlier = await currentResult(c.env.DB, id, body.file_id, plate);
     let row: SlicingRow;
     try {
       row = await insertSlicing(
@@ -255,13 +278,14 @@ app.openapi(
           id: crypto.randomUUID(),
           requestId: id,
           fileId: body.file_id,
+          plate,
           userId: user.id,
           params: {
             profile_id: profile.id,
             profile_name: profile.name,
-            filament: body.filament,
-            material,
-            color_hex: color,
+            filament: first,
+            ...look,
+            ...(body.filaments ? { filaments } : {}),
             rotate: body.orient ? null : (body.rotate ?? null),
             orient: body.orient,
             replaces_job_id: earlier?.job_id ?? null,

@@ -5,8 +5,6 @@ import { describe, expect, it, vi } from 'vitest';
 import type { Slicing } from '../../src/shared/bridgeSlicing';
 import { PlatePicker } from '../../src/client/components/slicing/PlatePicker';
 import { SlicingCheck, SlicingProgress } from '../../src/client/components/slicing/SlicingSheets';
-import type { SpoolOption } from '../../src/client/lib/slicing';
-import type { BridgeSlot } from '../../src/shared/bridge';
 import { renderApp, useLanguage } from './harness';
 
 const DONE: Slicing = {
@@ -40,28 +38,16 @@ const DONE: Slicing = {
   },
 };
 
-const SPOOL: SpoolOption = {
-  key: '0/0',
-  target: { kind: 'ams', unit: 0, slot: 0 },
-  slot: { in_use: false } as unknown as BridgeSlot,
-  external: false,
-  name: 'PLA',
-  material: 'PLA',
-  colorHex: '#FFFFFFFF',
-  grams: 40,
-  empty: false,
-};
-
 function check(props: Partial<Parameters<typeof SlicingCheck>[0]> = {}) {
   const onOtherSpool = vi.fn();
   renderApp(
     <SlicingCheck
       slicing={DONE}
-      spool={SPOOL}
+      canChange
       spoolLabel="A1"
       profileTitle="0.20 mm High Quality"
       profileSupports="Tree supports"
-      short={null}
+      short={[]}
       mock={false}
       jobState="on_hold"
       onOtherSpool={onOtherSpool}
@@ -116,7 +102,7 @@ describe('SlicingCheck', () => {
   });
 
   it('only warns about a short spool and offers another', () => {
-    const { onOtherSpool } = check({ short: { left: 40, needed: 90.1 } });
+    const { onOtherSpool } = check({ short: [{ label: 'A1', left: 40, needed: 90.1 }] });
     expect(screen.getByText('Spool runs short')).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Release in the queue' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Other spool' }));
@@ -146,7 +132,7 @@ describe('PlatePicker', () => {
     const onChange = vi.fn();
     renderApp(<PlatePicker value={null} pending={false} onChange={onChange} row />);
     expect(screen.getByText('The model is sliced for the plate on the bed: set it first.')).toBeTruthy();
-    fireEvent.change(screen.getByRole('combobox', { name: 'Plate' }), {
+    fireEvent.change(screen.getByRole('combobox', { name: 'Build plate' }), {
       target: { value: 'textured_plate' },
     });
     expect(onChange).toHaveBeenCalledWith('textured_plate');
@@ -155,7 +141,7 @@ describe('PlatePicker', () => {
   it('shows the plate that is set, in German too', () => {
     useLanguage('de');
     renderApp(<PlatePicker value="cool_plate" pending={false} onChange={() => {}} />);
-    const select = screen.getByRole('combobox', { name: 'Platte' }) as HTMLSelectElement;
+    const select = screen.getByRole('combobox', { name: 'Druckplatte' }) as HTMLSelectElement;
     expect(select.value).toBe('cool_plate');
     expect(screen.queryByText(/stell sie zuerst ein/)).toBeNull();
   });
