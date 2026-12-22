@@ -6,5 +6,7 @@
     "lib": ["ES2024"],
     "types": []
   },
-  "include": ["src/shared"]
+  "include": ["src/shared"],
+  // Example files for the tests, the same file as in the bridge's repository (it writes text with TextEncoder).
+  "exclude": ["src/shared/example-projects.ts"]
 }
