@@ -1584,7 +1584,7 @@ const runoutNow = {
   otherColorPlain: 'Andere Farbe',
   question: (spool: string | null) => `War ${spool ?? 'die Spule'} leer?`,
   questionHint: (left: string | null) =>
-    left ? `Sonst stehen im Inventar noch ${left}\u00a0g.` : 'Ja setzt sie im Inventar auf 0\u00a0g.',
+    left ? `Bei Nein bleiben ${left}\u00a0g im Inventar.` : 'Ja setzt sie im Inventar auf 0\u00a0g.',
   questionLeft: (left: string) => `Im Inventar stehen noch ${left}\u00a0g. Ja setzt sie auf 0\u00a0g.`,
   yes: 'Ja, leer',
   no: 'Nein',

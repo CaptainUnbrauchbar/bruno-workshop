@@ -1641,7 +1641,7 @@ const runoutNow = {
   // The spool by its name and code; `null`: it has none.
   question: (spool: string | null) => `Was ${spool ?? 'the spool'} empty?`,
   questionHint: (left: string | null) =>
-    left ? `Otherwise the inventory keeps ${left}\u00a0g.` : 'Yes sets it to 0\u00a0g in the inventory.',
+    left ? `No keeps ${left}\u00a0g in the inventory.` : 'Yes sets it to 0\u00a0g in the inventory.',
   questionLeft: (left: string) => `The inventory still has ${left}\u00a0g. Yes sets it to 0\u00a0g.`,
   yes: 'Yes, empty',
   no: 'No',

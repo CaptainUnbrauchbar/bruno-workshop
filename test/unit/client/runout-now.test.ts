@@ -95,7 +95,7 @@ describe('runoutView', () => {
       ask: {
         kind: 'question',
         title: 'War PLA Schwarz (F004) leer?',
-        hint: 'Sonst stehen im Inventar noch 44\u00a0g.',
+        hint: 'Bei Nein bleiben 44\u00a0g im Inventar.',
       },
       choose: null,
       other: null,
@@ -107,7 +107,7 @@ describe('runoutView', () => {
     expect(runoutView(runout(), EN, 'en')).toMatchObject({
       word: 'out of filament',
       title: 'A2 is empty: PLA Schwarz',
-      ask: { title: 'Was PLA Schwarz (F004) empty?', hint: 'Otherwise the inventory keeps 44\u00a0g.' },
+      ask: { title: 'Was PLA Schwarz (F004) empty?', hint: 'No keeps 44\u00a0g in the inventory.' },
       blocked: 'Resume works as soon as a spool is in A2.',
     });
   });
@@ -165,7 +165,7 @@ describe('runoutView', () => {
       const asked = german({ waiting: false, resume_blocked: false, next }).ask;
       expect(asked).toMatchObject({
         title: 'War PLA Schwarz (F004) leer?',
-        hint: 'Sonst stehen im Inventar noch 44\u00a0g.',
+        hint: 'Bei Nein bleiben 44\u00a0g im Inventar.',
       });
     }
     expect(german({ spool: { ...BLACK, code: null } }).ask?.title).toBe('War PLA Schwarz leer?');
