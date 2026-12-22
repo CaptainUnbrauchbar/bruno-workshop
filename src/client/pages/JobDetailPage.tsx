@@ -306,6 +306,13 @@ export function JobDetailPage() {
               }
               formats={formats}
               actionLabel={sliceable ? undefined : t.userSlicing.slice}
+              slicedHint={
+                sliceable
+                  ? t.slicing.alreadySliced
+                  : slicesOwn && job.status === 'queued'
+                    ? t.userSlicing.alreadySliced
+                    : undefined
+              }
             />
           ) : (
             <p className="muted card p-4 text-sm">{t.detail.noFiles}</p>

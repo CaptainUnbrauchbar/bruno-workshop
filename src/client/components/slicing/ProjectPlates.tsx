@@ -104,6 +104,13 @@ export function ProjectPlates({
             type="button"
             role="radio"
             aria-checked={active}
+            aria-label={[
+              title(plate),
+              p.objects(plate.placed.length),
+              sliced.has(plate.number) ? p.sliced : null,
+            ]
+              .filter(Boolean)
+              .join(' · ')}
             className={cn(
               'flex min-w-0 flex-col gap-2 rounded-field border p-2 text-left transition',
               active ? 'border-[1.5px] border-mark bg-accent-soft' : 'border-line bg-surface hover:bg-raised',
@@ -112,7 +119,8 @@ export function ProjectPlates({
           >
             <PlatePicture project={project} plate={plate} className="w-full" />
             <span className="min-w-0 px-1 pb-1">
-              <span className="block truncate text-[15px] font-semibold">{title(plate)}</span>
+              <span className="block text-[15px] font-semibold">{p.plate(formatNumber(plate.number))}</span>
+              {plate.name && <span className="block truncate text-[13px]">{plate.name}</span>}
               <span className="muted block text-xs">{p.objects(plate.placed.length)}</span>
               {sliced.has(plate.number) && (
                 <span className="led led-done mt-1 inline-block text-xs">{p.sliced}</span>

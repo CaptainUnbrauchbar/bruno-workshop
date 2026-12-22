@@ -2475,7 +2475,6 @@ const slicing = {
       plate: (number: string) => `Platte ${number}`,
       objects: (count: number) => plural('de', count, 'Objekt', 'Objekte'),
       sliced: 'gesliced',
-      hasResult: 'Diese Platte ist schon gesliced.',
       showResult: 'Ergebnis zeigen',
       next: (number: string) => `Weiter mit Platte ${number}`,
     },
@@ -2491,6 +2490,7 @@ const slicing = {
       shelf: 'Andere Spulen',
       sameMaterial: 'Alle Farben eines Drucks brauchen dasselbe Material: Die anderen folgen deiner Wahl.',
       one: 'In einer Farbe drucken',
+      inOne: 'alles in einer Farbe',
       oneHint: 'Kein Filamentwechsel, nichts wird gespült.',
       severalHint: 'Jeder Wechsel spült Filament weg und kostet Zeit.',
       forcedPaint:
@@ -2623,6 +2623,7 @@ const userSlicing = {
   slice: 'Slicen',
   sliceOf: (file: string) => `${file} slicen`,
   title: 'Slicen',
+  alreadySliced: 'schon gesliced: der Admin kann sie so drucken',
   filament: {
     title: 'Filament',
     spools: 'Spulen in der Werkstatt',

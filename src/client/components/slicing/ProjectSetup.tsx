@@ -1,9 +1,10 @@
-// Small parts both slicing pages use around a model: a row of the phone's dock, the plate's row in it, the note that a
-// plate has a result, what the stage says instead of or beside the model, and the texts for a refusal.
+// Small parts both slicing pages use around a model: a row of the phone's dock, the plate's row in it, the way back to a
+// plate's result, what the stage says instead of or beside the model, and the texts for a refusal.
 
 import { Box, LoaderCircle } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useT, type Messages } from '../../i18n';
+import { cn } from '../../lib/cn';
 import { formatNumber } from '../../lib/format';
 import type { Project, ProjectPlate, StageModel } from '../../lib/project';
 import { PlatePicture, usePlateTitle } from './ProjectPlates';
@@ -79,14 +80,30 @@ export function PlateRow({
   );
 }
 
-/** Above "Slice": this plate has a result already. */
-export function PlateHasResult({ onShow }: { onShow: () => void }) {
-  const p = useT().slicing.project.plates;
+/** "Slice", beside the way back to the result when this plate of a project has one. */
+export function SliceButtons({
+  disabled,
+  pending,
+  onSlice,
+  onShowResult,
+}: {
+  disabled: boolean;
+  pending: boolean;
+  onSlice: () => void;
+  /** `null`: the plate has no result. */
+  onShowResult: (() => void) | null;
+}) {
+  const s = useT().slicing;
   return (
-    <div className="flex min-h-11 items-center justify-between gap-3">
-      <span className="led led-done min-w-0 text-[13px]">{p.hasResult}</span>
-      <button type="button" className="btn btn-ghost btn-sm -mr-2 shrink-0" onClick={onShow}>
-        {p.showResult}
+    <div className={cn('grid gap-2', onShowResult && 'grid-cols-2')}>
+      {onShowResult && (
+        <button type="button" className="btn btn-secondary" onClick={onShowResult}>
+          {s.project.plates.showResult}
+        </button>
+      )}
+      <button type="button" className="btn btn-primary" disabled={disabled} onClick={onSlice}>
+        {pending && <LoaderCircle className="size-4 animate-spin" aria-hidden />}
+        {s.slice}
       </button>
     </div>
   );
@@ -121,13 +138,19 @@ export function StageMessage({ model, top }: { model: SliceModel; top: number })
   );
 }
 
+const hasCutOut = (stage: StageModel | null): boolean =>
+  stage?.seeThrough.some(({ colour }) => colour === null) === true;
+
+/** How much of the stage's top `CutOutNote` takes, where it is not beside the model. */
+export const cutOutNoteHeight = (stage: StageModel | null): number => (hasCutOut(stage) ? 40 : 0);
+
 /** What the see-through shape in the warning colour is, on a plate that has one. */
 export function CutOutNote({ stage, top }: { stage: StageModel | null; top: number }) {
   const s = useT().slicing.project;
-  if (!stage?.seeThrough.some(({ colour }) => colour === null)) return null;
+  if (!hasCutOut(stage)) return null;
   return (
     <p
-      className="pointer-events-none absolute left-4 flex items-center gap-2 rounded-control border border-line bg-surface/90 px-2.5 py-1.5 text-xs"
+      className="pointer-events-none absolute left-4 flex items-center gap-2 rounded-control border lg:left-6 border-line bg-surface/90 px-2.5 py-1.5 text-xs"
       style={{ top: top + 8 }}
     >
       <span aria-hidden className="size-3 shrink-0 rounded-[3px] border border-warn bg-warn/35" />

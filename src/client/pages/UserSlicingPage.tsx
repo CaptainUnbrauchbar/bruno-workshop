@@ -55,9 +55,10 @@ import { profileTexts, profileTextsOfName, ProfilePicker } from '../components/s
 import { ProjectPlates, usePlateTitle } from '../components/slicing/ProjectPlates';
 import {
   CutOutNote,
+  cutOutNoteHeight,
   DockRow,
-  PlateHasResult,
   PlateRow,
+  SliceButtons,
   slicingFailure,
   stageColors,
   StageMessage,
@@ -346,10 +347,10 @@ export function UserSlicingPage() {
   const floatingBottom = desktop ? 24 : sheetHidden ? 16 : sheetHeight + 12;
   const stageInsets = useMemo(
     () => ({
-      top: headerHeight + 8,
+      top: headerHeight + 8 + (desktop ? 0 : cutOutNoteHeight(stage)),
       bottom: phase === 'setup' ? floatingBottom + toolsHeight + 8 : desktop ? 16 : sheetHeight + 8,
     }),
-    [headerHeight, phase, floatingBottom, toolsHeight, desktop, sheetHeight],
+    [headerHeight, phase, floatingBottom, toolsHeight, desktop, sheetHeight, stage],
   );
   const previewInsets = useMemo(
     () => ({ top: headerHeight, bottom: desktop ? 8 : sheetHeight }),
@@ -520,23 +521,18 @@ export function UserSlicingPage() {
 
   const sliceButton = (
     <div className="space-y-2">
-      {result && (
-        <PlateHasResult
-          onShow={() => {
+      <SliceButtons
+        disabled={sliceDisabled}
+        pending={start.isPending}
+        onSlice={startSlicing}
+        onShowResult={
+          result &&
+          (() => {
             setSlicingId(result.id);
             setEditing(false);
-          }}
-        />
-      )}
-      <button
-        type="button"
-        className="btn btn-primary w-full"
-        disabled={sliceDisabled}
-        onClick={startSlicing}
-      >
-        {start.isPending && <LoaderCircle className="size-4 animate-spin" aria-hidden />}
-        {s.slice}
-      </button>
+          })
+        }
+      />
       {leftToday !== null && (
         <p className="muted text-center text-xs">{leftToday === 0 ? u.noneLeft : u.leftToday(leftToday)}</p>
       )}
@@ -564,13 +560,10 @@ export function UserSlicingPage() {
           label={u.filament.title}
           title={filamentTitle}
           picture={<SpoolSwatchRing color={filamentColor} className="size-10" />}
-          onClick={() => setSheet('filament')}
-        />
-      )}
-      {colours.several && (
-        <div className="px-4 py-2">
-          <OneColourSwitch colours={colours} />
-        </div>
+          onClick={() => setSheet(colours.several ? 'colours' : 'filament')}
+        >
+          {colours.several && <span className="muted block text-xs">{s.project.colours.inOne}</span>}
+        </DockRow>
       )}
       <DockRow
         label={s.profile.title}
@@ -748,7 +741,7 @@ export function UserSlicingPage() {
           facts={[
             job?.title ?? '',
             user && job && user.id !== job.user_id ? job.user_name : '',
-            severalPlates && plate ? plateTitle(plate) : '',
+            severalPlates && plate && phase !== 'setup' ? plateTitle(plate) : '',
           ].filter(Boolean)}
           filename={file?.filename ?? ''}
           printer={null}
@@ -823,13 +816,22 @@ export function UserSlicingPage() {
         )}
       </BottomSheet>
 
-      <BottomSheet
-        open={sheet === 'colours'}
-        onClose={() => setSheet(null)}
-        title={s.project.colours.title}
-        description={colourSummary(colours)}
-      >
-        <ColourRows colours={colours} filaments={project?.filaments ?? []} onChoose={setPickFor} />
+      <BottomSheet open={sheet === 'colours'} onClose={() => setSheet(null)} title={s.project.colours.title}>
+        <div className="space-y-4">
+          <OneColourSwitch colours={colours} />
+          {inColours ? (
+            <ColourRows colours={colours} filaments={project?.filaments ?? []} onChoose={setPickFor} />
+          ) : (
+            <FilamentPicker
+              spools={spools}
+              value={choice}
+              onChange={(next) => {
+                setChoice(next);
+                setSheet(null);
+              }}
+            />
+          )}
+        </div>
       </BottomSheet>
 
       <BottomSheet

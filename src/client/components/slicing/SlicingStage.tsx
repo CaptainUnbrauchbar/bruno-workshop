@@ -88,6 +88,8 @@ export default function SlicingStage(props: SlicingStageProps) {
   const propsRef = useRef(props);
   propsRef.current = props;
   const [ready, setReady] = useState(0);
+  /** The height of the model the view looks at. */
+  const seenHeight = useRef<number | null>(null);
 
   // The scene, once per model.
   useEffect(() => {
@@ -137,7 +139,7 @@ export default function SlicingStage(props: SlicingStageProps) {
       const veil = new MeshBasicMaterial({
         color: new Color(dark ? CUT_OUT_COLOR.dark : CUT_OUT_COLOR.light),
         transparent: true,
-        opacity: colour === null ? 0.32 : 0.45,
+        opacity: 0.42,
         depthTest: false,
         depthWrite: false,
       });
@@ -233,6 +235,7 @@ export default function SlicingStage(props: SlicingStageProps) {
         view.dispose();
       },
     };
+    seenHeight.current = null;
     setReady((n) => n + 1);
     return () => {
       sceneRef.current?.dispose();
@@ -241,7 +244,7 @@ export default function SlicingStage(props: SlicingStageProps) {
     // Only a new model builds a new scene; the texts only matter for an error.
   }, [props.model]);
 
-  // The turn: set down on the bed and centred, as the bridge does.
+  // The turn: set down on the bed and centred, as the bridge does; the view follows the model's height.
   useEffect(() => {
     const scene = sceneRef.current;
     if (!scene) return;
@@ -272,7 +275,9 @@ export default function SlicingStage(props: SlicingStageProps) {
     const height = maxZ - minZ;
     ring.position.set(half, half, height / 2);
     ring.scale.setScalar(radius * 1.08);
-    view.invalidate();
+    // Only when it changed: a person may have moved the view meanwhile.
+    if (seenHeight.current !== height) view.raise(height / 2);
+    seenHeight.current = height;
   }, [props.turn, props.model, ready]);
 
   // The ring about the axis of the turn tools.

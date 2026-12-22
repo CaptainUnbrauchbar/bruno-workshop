@@ -2536,7 +2536,6 @@ const slicing = {
       plate: (number: string) => `Plate ${number}`,
       objects: (count: number) => plural('en', count, 'object', 'objects'),
       sliced: 'sliced',
-      hasResult: 'This plate is sliced already.',
       showResult: 'Show result',
       next: (number: string) => `Go on with plate ${number}`,
     },
@@ -2552,6 +2551,7 @@ const slicing = {
       shelf: 'Other spools',
       sameMaterial: 'All colours of a print need the same material: the others follow your choice.',
       one: 'Print in one colour',
+      inOne: 'everything in one colour',
       oneHint: 'No filament change, nothing is purged.',
       severalHint: 'Every change purges filament and takes time.',
       forcedPaint: 'The painted colours of this plate cannot be read: it can only be printed in one colour.',
@@ -2685,6 +2685,7 @@ const userSlicing = {
   slice: 'Slice',
   sliceOf: (file: string) => `Slice ${file}`,
   title: 'Slice',
+  alreadySliced: 'sliced already: the admin can print it as it is',
   filament: {
     title: 'Filament',
     spools: 'Spools in the workshop',

@@ -100,7 +100,8 @@ export function addPreview(scene: Scene, file: BlpFile): PreviewObjects {
       dimBelow: { value: 0 },
       hideCurrent: { value: 0 },
       colors: { value: palette() },
-      filamentColors: { value: ofFilament },
+      // The shader's values go to the screen as they are: the spool's colour, not three's linear one.
+      filamentColors: { value: ofFilament.map((color) => color.clone().convertLinearToSRGB()) },
       byFilament: { value: byFilament ? 1 : 0 },
       shown: { value: new Array<number>(BLP_KIND_FILAMENT).fill(1) },
     },

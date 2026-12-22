@@ -41,16 +41,19 @@ export function FileList({
   printNow,
   formats,
   actionLabel,
+  slicedHint,
 }: {
   files: JobFile[];
   color?: string | null;
   /** The address of the slicing view for a file with "Print now" (admins, a bridge that slices): every model that
-   * can be sliced (`isSliceableModel`) gets the button, and one that is sliced already says where it belongs. */
+   * can be sliced (`isSliceableModel`) gets the button. */
   printNow?: ((file: JobFile) => string) | null;
   /** What the bridge slices (`model_formats`). */
   formats?: readonly string[];
   /** The button's word instead of "Print now" (a person slicing their own request: "Slice"). */
   actionLabel?: string;
+  /** Said of a file that is sliced already, instead of the button. */
+  slicedHint?: string;
 }) {
   const t = useT();
   const [viewing, setViewing] = useState<JobFile | null>(null);
@@ -97,8 +100,8 @@ export function FileList({
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-medium">{file.filename}</span>
                   <span className="muted block text-xs">{fileDetails(file)}</span>
-                  {printNow && isSlicedFile(file.filename) && (
-                    <span className="muted block text-xs">{t.slicing.alreadySliced}</span>
+                  {slicedHint && isSlicedFile(file.filename) && (
+                    <span className="muted block text-xs">{slicedHint}</span>
                   )}
                 </span>
                 <Download className="muted size-5 shrink-0" aria-label={t.files.download} />

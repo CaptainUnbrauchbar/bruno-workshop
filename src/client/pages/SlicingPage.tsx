@@ -55,9 +55,10 @@ import { spoolFilaments } from '../components/slicing/FilamentPicker';
 import { ProjectPlates, usePlateTitle } from '../components/slicing/ProjectPlates';
 import {
   CutOutNote,
+  cutOutNoteHeight,
   DockRow,
-  PlateHasResult,
   PlateRow,
+  SliceButtons,
   slicingFailure,
   stageColors,
   StageMessage,
@@ -355,10 +356,10 @@ export function SlicingPage() {
   const floatingBottom = desktop ? 24 : sheetHidden ? 16 : sheetHeight + 12;
   const stageInsets = useMemo(
     () => ({
-      top: headerHeight + 8,
+      top: headerHeight + 8 + (desktop ? 0 : cutOutNoteHeight(stage)),
       bottom: phase === 'setup' ? floatingBottom + toolsHeight + 8 : desktop ? 16 : sheetHeight + 8,
     }),
-    [headerHeight, phase, floatingBottom, toolsHeight, desktop, sheetHeight],
+    [headerHeight, phase, floatingBottom, toolsHeight, desktop, sheetHeight, stage],
   );
   const previewInsets = useMemo(
     () => ({ top: headerHeight, bottom: desktop ? 8 : sheetHeight }),
@@ -583,18 +584,12 @@ export function SlicingPage() {
   const sliceDisabled = !profile || filamentMissing || !model.ready || !plateType || start.isPending;
 
   const sliceButton = (
-    <div className="space-y-2">
-      {plate && result && <PlateHasResult onShow={() => showResult(result)} />}
-      <button
-        type="button"
-        className="btn btn-primary w-full"
-        disabled={sliceDisabled}
-        onClick={() => startSlicing()}
-      >
-        {start.isPending && <LoaderCircle className="size-4 animate-spin" aria-hidden />}
-        {s.slice}
-      </button>
-    </div>
+    <SliceButtons
+      disabled={sliceDisabled}
+      pending={start.isPending}
+      onSlice={() => startSlicing()}
+      onShowResult={plate && result && (() => showResult(result))}
+    />
   );
   const severalPlates = project !== null && project.plates.length > 1;
   const author = project && plate && hasAuthorSettings(project, plate, t) && (
@@ -622,19 +617,15 @@ export function SlicingPage() {
           label={s.spool.title}
           title={spoolTitle}
           picture={<SpoolSwatchRing color={spool?.colorHex ?? null} className="size-10" />}
-          onClick={() => setSheet('spool')}
+          onClick={() => setSheet(colours.several ? 'colours' : 'spool')}
         >
           {spool?.grams != null && (
             <span className="figure muted block text-xs">
               {t.slots.grams(formatNumber(Math.round(spool.grams)))}
             </span>
           )}
+          {colours.several && <span className="muted block text-xs">{s.project.colours.inOne}</span>}
         </DockRow>
-      )}
-      {colours.several && (
-        <div className="px-4 py-2">
-          <OneColourSwitch colours={colours} />
-        </div>
       )}
       <DockRow
         label={s.profile.title}
@@ -830,7 +821,7 @@ export function SlicingPage() {
           facts={[
             job?.title ?? '',
             job?.user_name ?? '',
-            severalPlates && plate ? plateTitle(plate) : '',
+            severalPlates && plate && phase !== 'setup' ? plateTitle(plate) : '',
           ].filter(Boolean)}
           filename={file?.filename ?? ''}
           printer={readiness}
@@ -908,9 +899,24 @@ export function SlicingPage() {
         open={sheet === 'colours'}
         onClose={() => setSheet(null)}
         title={s.project.colours.title}
-        description={colourSummary(colours)}
+        description={staleNote ?? undefined}
       >
-        <ColourRows colours={colours} filaments={project?.filaments ?? []} onChoose={setPickFor} />
+        <div className="space-y-4">
+          <OneColourSwitch colours={colours} />
+          {inColours ? (
+            <ColourRows colours={colours} filaments={project?.filaments ?? []} onChoose={setPickFor} />
+          ) : (
+            <SpoolPicker
+              options={options}
+              selected={spoolKey}
+              staleNote={null}
+              onSelect={(option) => {
+                setSpoolKey(option.key);
+                setSheet(null);
+              }}
+            />
+          )}
+        </div>
       </BottomSheet>
 
       <BottomSheet

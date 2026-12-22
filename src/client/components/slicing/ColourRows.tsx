@@ -9,7 +9,12 @@ import { useT } from '../../i18n';
 import { cn } from '../../lib/cn';
 import { formatNumber } from '../../lib/format';
 import type { ProjectFilament } from '../../lib/project/types';
-import { colourDistance, differentFilaments, type ColourFilament } from '../../lib/projectColours';
+import {
+  colourDistance,
+  differentFilaments,
+  materialKeyOf,
+  type ColourFilament,
+} from '../../lib/projectColours';
 import { SpoolSwatchRing } from './SpoolPicker';
 import { plainFilament, type Colours } from './useColours';
 
@@ -114,9 +119,9 @@ export function ColourRows({
                 aria-label={c.change(number, filament?.name ?? c.none)}
                 onClick={() => onChoose(colour)}
               >
-                <span className="flex w-[84px] shrink-0 items-center gap-2">
+                <span className="flex w-24 shrink-0 items-center gap-2">
                   <ProjectSwatch color={filaments[colour - 1]?.color ?? null} className="size-6" />
-                  <span className="muted text-[13px]">{c.colour(number)}</span>
+                  <span className="muted text-[13px] whitespace-nowrap">{c.colour(number)}</span>
                 </span>
                 <ArrowRight className="size-4 shrink-0 text-muted" aria-hidden />
                 <SpoolSwatchRing color={filament?.color ?? null} className="size-9" />
@@ -183,9 +188,13 @@ export function ColourPicker({
   const c = t.slicing.project.colours;
   const f = t.userSlicing.filament;
   const loaded = candidates.filter((entry) => entry.place !== null);
+  // The material of the others first: choosing it changes nothing but this colour.
+  const material = value && materialKeyOf(value.material);
+  const other = (entry: ColourFilament) =>
+    Number(material !== null && materialKeyOf(entry.material) !== material);
   const shelf = candidates
     .filter((entry) => entry.place === null)
-    .sort((a, b) => colourDistance(color, a.color) - colourDistance(color, b.color));
+    .sort((a, b) => other(a) - other(b) || colourDistance(color, a.color) - colourDistance(color, b.color));
   const group = (title: string, entries: readonly ColourFilament[]) =>
     entries.length > 0 && (
       <section className="space-y-2">
