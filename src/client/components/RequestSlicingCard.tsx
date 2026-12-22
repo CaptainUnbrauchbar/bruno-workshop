@@ -78,6 +78,8 @@ export function OwnerSlicingCard({ requestId, sliceable }: OwnerProps) {
           {shown.map((slicing) => {
             // No fault: an admin was there first.
             const byAdmin = slicing.status === 'failed' && slicing.error?.code === SLICED_BY_ADMIN;
+            // The slicing itself knows the name only with its result.
+            const filename = slicing.filename ?? sliceable.find((f) => f.id === slicing.file_id)?.filename;
             return (
               <li key={slicing.id}>
                 <Link
@@ -88,9 +90,7 @@ export function OwnerSlicingCard({ requestId, sliceable }: OwnerProps) {
                     {byAdmin ? u.slicedByAdmin.state : u.card.status[slicing.status]}
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate font-medium">
-                      {slicing.filename ?? `#${slicing.file_id}`}
-                    </span>
+                    <span className="block truncate font-medium">{filename ?? `#${slicing.file_id}`}</span>
                     <Figures slicing={slicing} />
                     {slicing.outdated && (
                       <span className="block text-xs text-warn">{u.check.outdated[slicing.outdated]}</span>

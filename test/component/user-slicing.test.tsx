@@ -239,6 +239,7 @@ describe('the request’s cards', () => {
     const byAdmin: UserSlicing = {
       ...DONE,
       id: '7a1c0b1e-8a43-4b1f-9a0e-2d3c4b5a6f71',
+      filename: null,
       status: 'failed',
       result: null,
       job_id: null,
@@ -246,9 +247,12 @@ describe('the request’s cards', () => {
       error: { code: 'sliced_by_admin', message: 'x', detail: null },
     };
     const list = vi.spyOn(userSlicingApi, 'list').mockResolvedValue({ slicings: [byAdmin] });
-    const { unmount } = renderApp(<OwnerSlicingCard requestId={2} sliceable={[]} />);
+    const { unmount } = renderApp(
+      <OwnerSlicingCard requestId={2} sliceable={[{ id: 11, filename: 'clip.stl' }]} />,
+    );
     await settle();
     expect(screen.getByRole('link').textContent).toContain('already sliced');
+    expect(screen.getByRole('link').textContent).toContain('clip.stl');
     expect(screen.queryByText('failed')).toBeNull();
     unmount();
     list.mockResolvedValue({ slicings: [{ ...DONE, current: false }] });
