@@ -19,6 +19,8 @@ import { IDLE, newQueryClient, REVISION, SETTINGS, settle, useLanguage } from '.
 const state = vi.hoisted(() => ({
   filename: 'box.3mf',
   desktop: true,
+  /** The worker answers with the triangles of a plate once this is settled. */
+  drawing: Promise.resolve(),
   profiles: {} as Record<string, unknown>,
   catalog: {} as Record<string, unknown>,
   slots: [] as unknown[],
@@ -62,7 +64,11 @@ vi.mock('../../src/client/lib/project', async (importOriginal) => {
     ...(await importOriginal<typeof import('../../src/client/lib/project')>()),
     openProject: async (file: ArrayBuffer) => {
       const { project, shapes } = await readProject(new Uint8Array(file));
-      return { project, draw: (plate: number) => Promise.resolve(plateModel(shapes, plate, 100_000)) };
+      const draw = async (plate: number) => {
+        await state.drawing;
+        return plateModel(shapes, plate, 100_000);
+      };
+      return { project, draw };
     },
   };
 });
@@ -161,6 +167,7 @@ beforeEach(() => {
   Object.assign(state, {
     filename: 'box.3mf',
     desktop: true,
+    drawing: Promise.resolve(),
     profiles: {
       ...profileList(NOZZLE_PROFILES['0.4']),
       model_formats: ['stl', '3mf'],
@@ -237,6 +244,7 @@ describe('a project on the admin’s slicing page', () => {
     expect(sent().body).toMatchObject({ plate: 1, target: { kind: 'ams', unit: 0, slot: 0 } });
     expect(sent().body).not.toHaveProperty('rotate');
     fireEvent.click(plates[1]!);
+    await settle();
     expect(screen.queryByRole('button', { name: 'Auto' })).toBeNull();
     expect(screen.queryByText('Cut-out')).toBeNull();
     const { body } = sent();
@@ -339,6 +347,18 @@ describe('a project on the admin’s slicing page', () => {
     expect(sent().body).toMatchObject({ rotate: { x: 0, y: 0, z: 45 } });
   });
 
+  it('slices nothing before the plate is shown: its turn would be lost', async () => {
+    let drawn = () => {};
+    state.drawing = new Promise((resolve) => (drawn = resolve));
+    await open('admin', 'cut-out.3mf');
+    expect(screen.queryByTestId('stage')).toBeNull();
+    expect(button('Slice').disabled).toBe(true);
+    drawn();
+    await settle();
+    expect(screen.getByTestId('stage')).toBeTruthy();
+    expect(button('Slice').disabled).toBe(false);
+  });
+
   it('refuses in the browser what the bridge would refuse', async () => {
     await open('admin', 'prusa.3mf');
     expect(screen.getByText('This project cannot be sliced here')).toBeTruthy();
@@ -420,11 +440,13 @@ describe('a project on the admin’s slicing page', () => {
     // A1 holds 500 g.
     expect(screen.getByText('Spool runs short')).toBeTruthy();
     fireEvent.click(button('Go on with plate 1'));
+    await settle();
     expect(screen.getByRole('radio', { name: /Plate 1/ }).getAttribute('aria-checked')).toBe('true');
     expect(screen.getByRole('radio', { name: /Plate 2.*sliced/ })).toBeTruthy();
     // The result of the other plate stays.
     expect(sent()).toMatchObject({ replaceJob: null, body: { plate: 1 } });
     fireEvent.click(screen.getByRole('radio', { name: /Plate 2/ }));
+    await settle();
     expect(sent()).toMatchObject({ replaceJob: 77, body: { plate: 2 } });
     fireEvent.click(button('Show result'));
     expect(screen.getByText('14 filament changes')).toBeTruthy();

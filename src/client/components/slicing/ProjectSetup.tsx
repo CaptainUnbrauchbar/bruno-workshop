@@ -124,7 +124,7 @@ export function StageMessage({ model, top }: { model: SliceModel; top: number })
       </p>
     );
   }
-  if (model.ready && !model.drawing) {
+  if (model.ready) {
     return (
       <p
         className="muted absolute inset-x-6 flex flex-col items-center gap-2 text-center text-sm"
@@ -138,9 +138,7 @@ export function StageMessage({ model, top }: { model: SliceModel; top: number })
   return (
     <div className="muted absolute inset-0 flex items-center justify-center gap-2 text-sm">
       <LoaderCircle className="size-5 animate-spin" aria-hidden />
-      {model.percent === null || model.ready
-        ? s.stage.loading
-        : s.project.reading(formatNumber(model.percent))}
+      {model.percent === null ? s.stage.loading : s.project.reading(formatNumber(model.percent))}
     </div>
   );
 }

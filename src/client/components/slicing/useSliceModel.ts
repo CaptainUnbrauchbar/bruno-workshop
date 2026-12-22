@@ -15,16 +15,15 @@ import {
 } from '../../lib/project';
 
 export interface SliceModel {
-  /** The model is read: it can be sliced, also when it is too large to be drawn. */
+  /** The model is read and the plate drawn, or known to be too large for that: it can be sliced. Not before, so that
+   * nothing is sliced without the turn that is about to be shown. */
   ready: boolean;
   /** `null` for an STL and until it is read. */
   project: Project | null;
   /** The chosen plate, or the first one. */
   plate: ProjectPlate | null;
-  /** `null` until it is read, while a plate is being drawn, and for one too large to be drawn. */
+  /** `null` until it is ready, and for a plate too large to be drawn. */
   stage: StageModel | null;
-  /** The triangles of the plate are on their way. */
-  drawing: boolean;
   /** How much of a project is read. */
   percent: number | null;
   /** `load`: it could not be fetched, or is no STL; else why the project is refused, a key of the texts. */
@@ -91,11 +90,10 @@ export function useSliceModel(
   }, [loaded, plate]);
   const own = drawn?.of === plate ? drawn : null;
   return {
-    ready: loaded !== null,
+    ready: loaded !== null && (plate === null || own !== null),
     project,
     plate,
     stage: loaded && 'stl' in loaded ? loaded.stl : (own?.stage ?? null),
-    drawing: plate !== null && own === null,
     percent,
     problem,
   };
