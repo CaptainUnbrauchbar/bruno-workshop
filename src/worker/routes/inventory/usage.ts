@@ -1,11 +1,13 @@
 // The filament bookings of the bridge in the inventory (to-do spool-usage-view): the usage of a spool, the bookings
-// that deducted nothing, and assigning one to a spool afterwards. Admins only (/api/admin/*, src/worker/index.ts);
+// that deducted nothing, assigning one to a spool afterwards, and the question a run-out left open. Admins only (/api/admin/*, src/worker/index.ts);
 // a bridge token never reaches them (lib/bridgeScope.ts lists what it may call).
 
 import { createRoute, z } from '@hono/zod-openapi';
 import {
   BookingAssignResultSchema,
   BookingAssignSchema,
+  BookingRunoutAnswerSchema,
+  BookingRunoutResultSchema,
   OpenBookingCountSchema,
   OpenBookingListSchema,
   SpoolUsageSchema,
@@ -19,7 +21,7 @@ import {
   jsonBody,
   jsonContent,
 } from '../../lib/openapi';
-import { assignBooking } from '../../services/bridge/bookings';
+import { answerRunout, assignBooking } from '../../services/bridge/bookings';
 import { openBookingCount, openBookings, spoolUsage } from '../../services/inventory/usage';
 
 const tags = ['Inventory: Filament usage'];
@@ -133,6 +135,44 @@ app.openapi(
           200,
         );
     }
+  },
+);
+
+app.openapi(
+  createRoute({
+    method: 'put',
+    path: '/api/admin/inventory/bookings/{id}/runout',
+    tags,
+    summary: 'Was the spool empty?',
+    description:
+      'The question of a print whose filament ran out, when nobody answered it at the printer. Yes: what the ' +
+      'inventory still has on the spool is taken off, it has 0 g then and its gross weight follows – unless a person ' +
+      'set its weight after it ran out: that one stays (`weight_changed`). No: the spool stays as it is. Once: a booking without an open question is a 409 and nothing changes.',
+    request: { params: BookingParamSchema, body: jsonBody(BookingRunoutAnswerSchema) },
+    responses: {
+      200: jsonContent(BookingRunoutResultSchema, 'Answered'),
+      400: errorResponses[400],
+      403: forbiddenResponse,
+      404: errorResponses[404],
+      409: errorResponses[409],
+    },
+  }),
+  async (c) => {
+    const { id } = c.req.valid('param');
+    const { empty } = c.req.valid('json');
+    const outcome = await answerRunout(c.env.DB, id, empty, c.get('user').id);
+    if (outcome.result === 'not_found') throw notFound((m) => m.inventory.bookingNotFound);
+    if (outcome.result === 'no_question') throw conflict((m) => m.inventory.bookingNoQuestion);
+    return c.json(
+      {
+        spool_id: outcome.spool_id,
+        empty,
+        corrected_g: outcome.corrected_g,
+        weight_changed: outcome.weight_changed,
+        remaining_g: outcome.remaining_g,
+      },
+      200,
+    );
   },
 );
 

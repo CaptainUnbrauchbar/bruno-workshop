@@ -726,6 +726,19 @@ they need it. Read the section of the area you change; keep it current in the sa
   cannot foresee (a starting job, the AMS reading) arrive as the bridge's own message in a toast. The air duct switch
   (`/api/printer/airduct`) is built but off behind `AIRDUCT_CONTROL` until its mode names are confirmed at the
   printer; raw G-code stays out of the app; the touch panel gets none of these controls.
+  **The filament ran out during the print** (owner's variant B, 2026-12-22): while a print is at work the page asks the
+  bridge for its run-out (`GET /api/runout`, `useBridgeRunout`; the live `runout` message writes the same query, a
+  404 of an older bridge ends it), and `components/printer/RunoutNotice.tsx` (texts and rules in
+  `client/lib/runoutNow.ts`, DOM-free) says in the job card what happened: the state word is `[filament leer]` while
+  no spool sits in the slot, the slot, its spool and since when; “War PLA Schwarz (F004) leer?” with two buttons (it
+  blocks nothing, `PUT /api/runout/answer`, changeable until the print ends) – always the spool that ran out, by name
+  and inventory code, with what the inventory would keep, never the one that feeds since –; which spool was pushed in when nobody scanned
+  it (opens the slot sheet); the first other slot with the same filament ID, without a button, since how the printer
+  goes on from it was never seen; a fitting new spool turns the box green and the resume into the next step; another
+  colour is a hint. The external holder has words of its own (a spool is put on it, not pushed in). The resume is off
+  only while the bridge would refuse it (`resume_blocked`: it knows the slot is empty and nothing stands in or feeds). When the printer went on from another slot by itself, the box is quiet: “A2 leer,
+  weiter aus A4”. The slot's tile says what it takes, or which slot stands in. The touch panel shows the same from
+  the same answer. The forecast before a start (`lib/runoutPrompt.ts`) is another thing.
   **Smart plug (AP-44):** the printer's plug is a Voltcraft SEM6000 that an MQTT bridge on the server
   owns (Home Assistant uses it too, and the plug takes one Bluetooth connection at a time); the bruno bridge reads it
   and switches it over MQTT, the app only talks to the bridge: `GET /api/plug` and `POST /api/plug/switch`
@@ -1015,10 +1028,13 @@ they need it. Read the section of the area you change; keep it current in the sa
   `layer-preview-controls.test.tsx`) holds a chip per group the print has (walls with skirt, brim, prime tower and
   `other`; infill with the surfaces, bridges, gap fill and ironing; supports), the upright slider at the right edge
   and the readout `Layer 240/480 · Z 48.00 mm` with a step back and forth. The scene draws only when something
-  changed, and frames the print in the part of the screen the page's header and sheet leave free.
+  changed, and frames the print in the part of the screen the page's header and sheet leave free. A print of several
+  filaments (`kind` = feature + 32 × filament) shows the filaments' colours instead of the features'
+  (`filamentColors` in `lib/blp.ts`: nearly black and white ones a little off, so that lines stay apart), and its
+  chips lose their colour strip.
 - **Slicing view (admins, AP-61; `pages/SlicingPage.tsx`, lazy, route `/admin/job/:id/slice/:fileId`):** "Print
-  now" sits on the row of each STL of a 3D request (`isPrintableStl` in `components/FileList.tsx`; one slicing
-  takes one STL), only for an admin whose bridge says `slicing: true` in `GET /api/health`. The view is full screen: set up (the model on
+  now" sits on the row of each STL and unsliced 3MF project of a 3D request (`isSliceableModel` in
+  `components/FileList.tsx`; one slicing takes one STL or one plate, see “3MF projects”), only for an admin whose bridge says `slicing: true` in `GET /api/health`. The view is full screen: set up (the model on
   the plate in `components/slicing/SlicingStage.tsx`, three.js; the turn tools – axis, step, ±, lay on a face, auto –
   in `TurnTools.tsx`; spool, profile and plate in a dock with bottom sheets on the phone and a column of 440 px from
   1024 px) and check (the layer preview above, time, grams, warnings). The browser talks to the bridge directly with
@@ -1044,18 +1060,56 @@ they need it. Read the section of the area you change; keep it current in the sa
   as any refused request. The owner's own profiles come below, a search once there are more
   than eight; the last one used is remembered on the device, and a profile no longer listed (another nozzle) falls
   back to the default (0.20 mm High Quality with tree supports, else the nozzle's middle layer height). Flat faces for
-  "lay on a face" come from `lib/slicingFaces.ts` (triangles merged by normal and plane, the largest three offered,
-  a tap on the model picks one). The plate type is the bridge's (`PUT /api/plate/type`, `PlatePicker.tsx`): it
+  "lay on a face" come from `lib/slicingFaces.ts` (triangles merged by normal and plane in one pass over typed arrays,
+  the largest three offered, a tap on the model picks one). The plate type is the bridge's (`PUT /api/plate/type`, `PlatePicker.tsx`): it
   refuses to slice without one. **Safety:** the result is an ordinary job of the bridge's queue, on hold; the view
   never releases or starts it – "Release in the queue" leads to the queue's own release flow with its pre-flight
   and plate confirmation. Slicing again (another spool for a short one – only a warning –, other settings) names
   the previous result's job as `replaces_job_id` (`startSlicing` in `api/slicing.ts`): the bridge deletes it inside
   the queue's transaction when the new result is imported, only while it still waits on hold; a refused start, a
   failed or cancelled slicing never touch it, and a job released, started or ended meanwhile stays, with the warning
-  `replaced_job_kept` in the check step. The STL is loaded only once nothing blocks the
+  `replaced_job_kept` in the check step. The model is loaded only once nothing blocks the
   view and is aborted when the view is left; the route is keyed on request and file. Powering the printer on,
   the camera's plate check and its boot belong to AP-62. Push when a slicing is done: not yet (the bridge sends no
   notice for it).
+- **3MF projects on both slicing pages (`docs/SLICING_3MF.md` in the umbrella repo; migration 0019):** an unsliced
+  project (`.3mf`, `.stl.3mf`) is sliced plate by plate, with its cut-outs and a filament per colour. The bridge's
+  `model_formats` and `max_filaments` say what it can; without them (`SLICING_OLD_BRIDGE`) only an STL in one
+  filament is offered. A sliced file (`isSlicedFile`) belongs in the queue's upload and says so.
+  - **The reader** (`client/lib/project/`): `openProject` reads the file in a module worker of its own (`index.ts`,
+    `worker.ts`), which lives as long as the page looks at the file. The page gets `Project`: plates, colours, plans
+    and hints, nothing that grows with the triangles. The shapes (`ProjectShapes`) stay in the worker, which makes the
+    triangles of a plate when it is chosen (`draw`); reading or drawing without a sign for a minute is given up.
+    `archive.ts` reads the ZIP's directory and inflates with `DecompressionStream`, `xml.ts` is a small streaming XML
+    reader without entities and DOCTYPE, `paint.ts` the painted colours of a triangle, `read.ts` puts plates, part
+    kinds, colours, pictures and the author's settings together, `matrix.ts` and `geometry.ts` the places and the
+    triangles. The limits are the bridge's: entries and bytes unpacked, tags and attributes, objects and components in
+    all, parts, and **parts times placements** – a file of 79 KB once held up the page for 72 s. What is measured of a
+    mesh (its box) is measured once; a plate is written in one pass over its triangles. A project of more than two
+    million triangles is not drawn but can be sliced. What the reader finds is only shown: **the bridge reads the file
+    itself and decides.** Refusals carry the bridge's codes (`error.ts`); one for what only PrusaSlicer writes has a
+    text of its own.
+  - **Rules both halves share:** a plain 3MF whose objects stand on each other is one object with several parts (CAD
+    programs write bodies like that); an object without triangles is left out; settings that name a part the model
+    lacks make it `project_invalid`; the settings files are found in any case. A turn goes about x, y and z in this
+    order, after the author's own (`quatOfRotation`; the test has the bridge's cases).
+  - **The example projects** (`src/shared/example-projects.ts`, the same file as in the bridge, with a SHA-256 a test
+    in each repo compares): made-up files with what a reader has to find in each. The reader is tested against all of
+    them. Whoever changes one copies the file into the other repo.
+  - **The page:** `useSliceModel.ts` fetches and reads, `ProjectPlates.tsx` picks the plate (only with several; `?plate=`
+    in the address), `SlicingStage.tsx` draws the plate in the colours of the chosen filaments and the cut-outs
+    see-through in the warning colour (`CutOutNote`). Turning and laying down only with a single object on the plate.
+    `ColourRows.tsx` with `useColours.ts` has a row per colour and the switch “Print in one colour”; the proposal is
+    `lib/projectColours.ts` (the nearest colour in CIE Lab, one material for all, spools in the AMS first for admins,
+    at most `max_filaments`). An admin reads “not in the AMS” where a spool has to be loaded; friends never see what
+    is in the AMS. `FilamentAmounts.tsx` shows the grams per filament with the purged part and the number of changes.
+    `AuthorSettings.tsx` shows the author's settings and what is **not taken over** (settings of single parts, changes
+    at a layer, colours in the general 3MF form), which the bridge does not report: beside the settings, in the
+    phone's dock and once more on the result. The bridge's warnings `objects_set_down` and `objects_arranged`
+    (`SLICING_LAYOUT_WARNINGS`) stand on the result and on the admin's card of what a requester sliced, before the way
+    to the release. `colours_lost` names the colours from the bridge's `detail`.
+  - **A result per plate:** slicing plate 2 leaves the result and the job of plate 1 (`resultsByPlate`, `nextPlate`,
+    `slicingToResume` in `lib/slicing.ts`; the request's card has a row per file and plate).
 - **Intake for the bridge (`/api/bridge/*`; AP-27, AP-34, AP-47, AP-60):** the other direction of the bridge. The
   bridge starts plain HTTPS calls to the Worker and reports what happens on the machine; the requests follow.
   The contract both sides are built against is `docs/BRIDGE_APP_CHANNEL.md` in the umbrella repo (contract 1);
@@ -1205,6 +1259,24 @@ they need it. Read the section of the area you change; keep it current in the sa
     `original_spool_id`, `deducted`). `items.weighed_at` is in the inventory export and the backup (the `Item`
     schema carries it, `null` for never and for every part and tool), and the import reads it back, so after a
     restore the dialog still knows a spool was weighed after its print.
+  - **The filament ran out during the print** (owner's variant B, 2026-12-22; migration 0018): a booking says which
+    part of the print it covers (`span`) and that the filament ran out there (`runout`, with when, where, how long
+    the print waited, the slot it went on from and the answer to “was the spool empty?”). `empty: true` empties the
+    spool in the booking's own batch: its deduction takes all that is left, and what that was on top of the grams goes
+    to `corrected_g` – not to `grams`, the cost or the request's sums, since the print did not take them.
+    **It never takes more than what was left at the run-out.** Bookings since then only took off; a weight a person set
+    is newer than the answer. So `items.quantity_set_at` keeps when that was last (created, a changed quantity or gross
+    weight in a PATCH, `adjust`, `weigh`, the import; never a booking), and one at or after `runout_at` leaves the
+    spool as it is – for a booking that arrives late (it takes its grams, as every booking does) and for an answer days
+    later: `runout_weight_changed`, no question any more, and the request's page says so. The column is not in the API
+    or the inventory export; an import sets it to its own time.
+    Without an answer the booking is a normal one and the question stays open on the request's page
+    (`machine.usage[].runout.left_g`, read from the item as it is now): `answerRunout`
+    (`PUT …/bookings/{id}/runout`, admins) claims the row while `runout_empty` is `NULL` and corrects under that
+    claim, so of two answers one counts (409). A spool with nothing left has no question. The question names its spool
+    with the code (“War PLA Schwarz (F004) leer? Im Inventar stehen noch 44 g.”). The owner of a request who is no
+    admin gets neither what is on the spool (`left_g`, `corrected_g`, `weight_changed`) nor its code nor who answered
+    (`usageOf` in `services/bridge/machine.ts`). The columns are in the export and the backup like the others.
   - **Progress** (`PUT /api/bridge/requests/{id}/progress`): one row per request (`bridge_progress`), replaced by
     a conditional upsert: not by an older `captured_at`, and not by a running state after the end of the same
     machine job (a `job_started` of that job id clears the stored end, see “Events”). A `captured_at` more than
@@ -1251,7 +1323,9 @@ they need it. Read the section of the area you change; keep it current in the sa
       request (plate, file, state, the bridge's failure reason in words – `machineFailureText`, the raw value only
       for a code the app does not know –, the outcome said at the plate, print time,
       the energy from the smart plug in kWh with its cost as the bridge computed it by its price per kWh – the app
-      has no price of its own –, and the energy in total under several prints), the bookings (spool, grams, cost, and whether it came off a spool: `booked` or not), and – in a
+      has no price of its own –, and the energy in total under several prints), the bookings (spool, grams, cost, and whether it came off a spool: `booked` or not; for a print
+      whose spool changed or ran out also the part it covers, what “empty” corrected, and the open question with its
+      two buttons – `client/lib/bookingRunout.ts`), and – in a
       disclosure – the bridge's reports with what each did (the status before → after, “no change”, or why it
       was ignored). Shown only when the printer reported something. In the history a status line the printer
       wrote names “Printer” as its author (`bridge_event_id`).
@@ -1289,7 +1363,7 @@ they need it. Read the section of the area you change; keep it current in the sa
     growing pause, a new subscription on a new publication or 8 s without media; `denied` is final),
     `api/camera.ts` (typed calls) and `api/cameraQueries.ts` (`useCameraStatus`, every 15 s while visible). The
     pages that show it are the camera UI's own.
-- **Slicing for users (`slicing.own`; `docs/SLICING_CHANNEL.md` in the umbrella repo, migrations 0016 and 0017):** a person
+- **Slicing for users (`slicing.own`; `docs/SLICING_CHANNEL.md` in the umbrella repo, migrations 0016, 0017 and 0019):** a person
   slices their own waiting 3D request in the app; the bridge slices on the server and the result waits ON HOLD in
   its queue for an admin to print. Nothing of it releases or starts a print. Parts:
   - **The channel's area `slicing`** (`BridgeHub`): the bridge names `slicing` in `hello.features` (stored; without
@@ -1310,7 +1384,7 @@ they need it. Read the section of the area you change; keep it current in the sa
     under way per person (a partial unique index) and 20 a day for non-admins (`slicing_starts`, apart from the
     requests); one the bridge began more than 30 minutes ago (`begun_at`) or never answered ends as `timeout` when
     slicings are read, and the bridge is told to cancel it. A late `done` of one the app closed itself (`timeout`,
-    `bridge_lost`) is taken. A new result of the same request and file supersedes the one before (and
+    `bridge_lost`) is taken. A new result of the same request, file and plate (`plate IS ?`: an STL has none) supersedes the one before (and
     the bridge replaces its job: `replaces_job_id`), and so does every slicing whose end names the result's job in
     `replaced_job_ids` (`markReplaced`: also an admin's, and one that was itself discarded meanwhile), so that no card
     offers a job that is gone. A person's slicing never takes the place of an admin's (`by_admin` of
@@ -1442,7 +1516,7 @@ vitest.config.ts        Projects `unit` (Node), `component` (happy-dom) and `api
 pwa-assets.config.ts    Configuration of the icon generation (background in the accent colour)
 migrations/             D1 migrations 0001_init, 0002_activity_push_tokens_filament, 0003_api_queue,
                         0004_language, 0005_inventory … 0010_bridge_inbox, 0011_category_slicer_preset,
-                        0012_push_preferences, 0013_booking_assignment (never
+                        0012_push_preferences, 0013_booking_assignment … 0019_slicing_plates (never
                         change them afterwards)
 db/seed.sql             Sample data for local use and the tests: 4 users, 8 jobs, 7 history entries,
                         3 locations, 8 items, fixed IDs (PINs in the head of the file); job 1 uses spool 7. In English; it also
@@ -1462,7 +1536,8 @@ src/shared/             schemas.ts, jobs.ts, permissions.ts, filaments.ts, forma
                         without zod), bridgeChannel.ts (what the bridge sends to /api/bridge/* and the
                         `machine` part of a job), bridgeSlicing.ts (what the client reads of the bridge's
                         slicing, AP-60/61), slicing.ts (its fixed values and the layer preview's format BLP v1,
-                        without zod), bridgeRules.ts (its fixed values and what a machine job
+                        without zod), example-projects.ts (3MF projects for the tests, the same file as in the
+                        bridge), bridgeRules.ts (its fixed values and what a machine job
                         does to its request, without zod), bridgeRecords.ts (the bridge's records in the
                         export and their import), requestProgress.ts (what the page of a request reads
                         besides the request), pushEvents.ts (the kinds of push, their switches and
@@ -1491,12 +1566,14 @@ src/client/             main.tsx, App.tsx (routes), startWatchdog.ts (inlined in
                         requestProgress (the live progress of a request: states,
                         freshness, polling), bridge (settings of the bridge), printer (texts and polling of the
                         printer view), printerCamera (the camera's connection), slots (the spools in the AMS
-                        slots), plug (the smart plug), powerOffAfter (a job's off after the print),
+                        slots), runoutNow (the filament ran out during the print), bookingRunout (the same in the
+                        bookings), plug (the smart plug), powerOffAfter (a job's off after the print),
                         bridgeMemory (what the device saw last of the bridge: camera, plug),
                         blp (the reader of the layer preview, BLP v1: checks, walks and packs it),
                         bed3d + blpScene (lazy, three.js: the plate, the camera and the layer preview's objects),
                         slicing (the slicing view's logic: profile facets, spools, the turn, states) + slicingFaces
-                        (the flat faces of a model),
+                        (the flat faces of a model), project/ (the reader of 3MF projects, in a worker) +
+                        projectColours (a filament for every colour),
                         hold (hold to act), inventory/: search, itemForm,
                         categoryForm, categoryName, attributes, locations, scan, labels, labelContent,
                         routes, importPreview, photo, slotBadges + useSpoolSlots (the slot of a spool),
@@ -1561,7 +1638,11 @@ test/fixtures/          inventory-migrations/: the nine migrations of the former
   status 'booked'|'unassigned'|'spool_missing', cause, share, spool_name, material, color_hex, price_per_kg,
   cost_eur, spool_remaining_before, spool_remaining_after, filament_index, ams_id, tray_id, occurred_at,
   received_at, assigned_by → users SET NULL, assigned_at, original_spool_id, deducted (migration 0013: a booking an
-  admin assigned to a spool afterwards; `deducted` 0 when it was recorded without deducting))` – without foreign keys to requests and spools, a booking stays when its
+  admin assigned to a spool afterwards; `deducted` 0 when it was recorded without deducting), from_percent, to_percent, from_layer, to_layer, runout_at,
+  runout_percent, runout_layer, runout_waited_seconds, runout_next_ams_id, runout_next_tray_id, runout_empty,
+  runout_weight_changed, corrected_g, answered_by → users SET NULL, answered_at (migration 0018: the part of the
+  print, and its run-out))` –
+  without foreign keys to requests and spools, a booking stays when its
   request or spool goes;
   `bridge_progress(request_id PK → jobs CASCADE, job_id, state, percent, layer, total_layers, remaining_minutes,
   expected_end_at, captured_at, received_at)`. The first three are in the export and the backup, the progress is
@@ -1571,12 +1652,15 @@ test/fixtures/          inventory-migrations/: the nine migrations of the former
   status_since, created_at, ended_at, position, fetched_bytes, total_bytes, params_json, result_json, error_json,
   warnings_json, bridge_slicing_id, job_id, cost_eur, preview_key, superseded, outdated, begun_at)`; a partial unique
   index allows one open per person. Migration 0017: `slicing_cleanup(slicing_id PK, user_id, running, tell_bridge,
-  delete_preview, created_at)` and `slicing_starts(slicing_id PK, user_id, created_at)`, both without foreign keys. Not in the export or the backup (the bridge's jobs are the bridge's).
+  delete_preview, created_at)` and `slicing_starts(slicing_id PK, user_id, created_at)`, both without foreign keys.
+  Migration 0019: `plate` (NULL for an STL); the filaments asked for are in `params_json`, those used with their
+  purged grams and the number of changes in `result_json`. Not in the export or the backup (the bridge's jobs are the bridge's).
 - Inventory: `locations(id, name, parent_id → locations RESTRICT, notes, created_at)` – a tree, shelf › box ›
   compartment; `categories(id, name UNIQUE NOCASE, item_type, unit, estimate, fields JSON, summary JSON,
   created_at, updated_at, slicer_preset)` (`slicer_preset` since migration 0011, filament categories only); `items(id, item_type 'part'|'filament', name, category, location_id → locations
   RESTRICT, quantity REAL, min_quantity, unit, image_key, notes, attributes JSON, created_at, updated_at,
-  stock_level, price, weighed_at)` (`weighed_at` since migration 0013: the last weighing), with partial unique indexes on `json_extract(attributes, '$.nfc_uid')` and
+  stock_level, price, weighed_at, quantity_set_at)` (`weighed_at` since migration 0013: the last weighing;
+  `quantity_set_at` since 0018: when a person last set the quantity, no booking), with partial unique indexes on `json_extract(attributes, '$.nfc_uid')` and
   `'$.bambu_tray_uuid'` (migration 0008). Column order as in the reference migrations
   (`test/fixtures/inventory-migrations/`). A location can only be deleted when it has neither sub-locations nor
   items.
@@ -1652,7 +1736,7 @@ GET    /api/camera/status                                   state, figures, own_
 
 Slicing for users (session only; slicing.own, the owner's waiting 3D request; admins):
 GET    /api/slicing/catalog                                 the server's presets, nozzle, plate, left_today
-GET/POST /api/slicing/requests/:id { file_id, profile_id, filament, rotate?, orient? }   list / start (202)
+GET/POST /api/slicing/requests/:id { file_id, plate?, profile_id, filament | filaments, rotate?, orient? }   list / start (202)
 GET    /api/slicing/:slicing_id     POST …/cancel   POST …/discard   GET …/preview (gzipped BLP)
 PUT    /api/bridge/slicings/:slicing_id/preview             the bridge's upload before `slicing_ended`
 
@@ -1671,6 +1755,7 @@ GET    /api/admin/inventory/items/:id/usage                what prints took from
 GET    /api/admin/inventory/bookings/open                  bookings that deducted nothing (no spool, a gone one)
 GET    /api/admin/inventory/bookings/open/count            how many there are (the notice)
 POST   /api/admin/inventory/bookings/:id/assign { spool_id, deduct? }  deducts it from that spool, once
+PUT    /api/admin/inventory/bookings/:id/runout { empty }  "was the spool empty?" after a run-out, once
 PUT/DELETE /api/admin/inventory/items/:id/image            GET /api/admin/inventory/images/:key
 GET/POST /api/admin/inventory/locations                    GET/PATCH/DELETE /api/admin/inventory/locations/:id
 GET/POST /api/admin/inventory/categories                   PATCH/DELETE /api/admin/inventory/categories/:id

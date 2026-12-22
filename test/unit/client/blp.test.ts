@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { SlicingPreviewHeaderSchema } from '../../../src/shared/bridgeSlicing';
 import {
+  BLP_MAX_FILAMENTS,
   BlpError,
   clampLayer,
   featureMask,
   featureOf,
+  filamentColors,
   forEachPath,
   groupOf,
   gunzipIfNeeded,
@@ -206,6 +208,56 @@ describe('packing for the scene', () => {
     const walls = packRibbons(file, 1, featureMask(new Set<BlpGroup>(['walls'])));
     expect(walls.positions[1]).toBeCloseTo(0.405);
     expect(Math.abs(walls.positions[2]! + 2)).toBeCloseTo(0.225);
+  });
+});
+
+describe('several filaments', () => {
+  const file = readBlp(
+    encodeBlp(
+      [
+        {
+          z: 20,
+          h: 20,
+          paths: [
+            { feature: 1, filament: 0, width: 45, points: [0, 0, 100, 0] },
+            { feature: 1, filament: 3, width: 45, points: [0, 50, 100, 50] },
+            { feature: 15, filament: 40, width: 45, points: [0, 90, 100, 90] },
+          ],
+        },
+      ],
+      { header: (h) => ({ ...h, filaments: ['#FFFFFF', '#0A0A0A', '#C1121F', '#0000FF'] }) },
+    ),
+  );
+
+  it('keeps the filament of every line and ribbon beside its feature and shade', () => {
+    const { vertices, filamentsUsed } = packLines(file);
+    expect(filamentsUsed).toBe(3);
+    const kinds = [3, 8 + 3, 16 + 3].map((at) => vertices[at]!);
+    expect(kinds.map((w) => w % 32)).toEqual([1, 1, 15]);
+    expect(kinds.map((w) => Math.floor(w / 32) % BLP_MAX_FILAMENTS)).toEqual([0, 3, BLP_MAX_FILAMENTS - 1]);
+    expect(kinds.every((w) => w >= 0 && w <= 0x7fff)).toBe(true);
+    const ribbons = packRibbons(file, 0, featureMask(new Set<BlpGroup>(['walls', 'infill', 'supports'])));
+    expect(new Set(ribbons.filaments)).toEqual(new Set([0, 3, BLP_MAX_FILAMENTS - 1]));
+    expect(ribbons.filaments.length).toBe(ribbons.features.length);
+  });
+
+  it('counts one for a print in one filament', () => {
+    const one = TWO_LAYERS.map((layer) => ({
+      ...layer,
+      paths: layer.paths.map((path) => ({ ...path, filament: 2 })),
+    }));
+    expect(packLines(readBlp(encodeBlp(one))).filamentsUsed).toBe(1);
+  });
+
+  it('draws black and white so that they are seen on either ground', () => {
+    const colors = filamentColors(file.header);
+    expect(colors).toHaveLength(BLP_MAX_FILAMENTS);
+    expect(colors.every((color) => /^#[0-9a-f]{6}$/.test(color))).toBe(true);
+    expect(colors[0]).toBe('#eeeeee');
+    expect(colors[1]).toBe('#484848');
+    expect(colors[2]).toBe('#c1121f');
+    // No colour in the header for it.
+    expect(colors[9]).toBe('#9a9aa0');
   });
 });
 

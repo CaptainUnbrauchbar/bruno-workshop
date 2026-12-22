@@ -171,7 +171,12 @@ export const en = {
       'The printer’s computer is not connected right now, so nothing can be sliced. Try again later.',
     slicingNotAvailable: 'Nothing can be sliced right now. Try again later or ask the admin.',
     slicingNotWaiting: 'Only a request that is still waiting can be sliced.',
-    slicingNotStl: 'Only an STL file of the request can be sliced.',
+    slicingNotAModel: 'Only an STL file or an unsliced 3MF project of the request can be sliced.',
+    slicingNoProjects: 'The printer’s computer cannot slice 3MF projects yet. An STL file works.',
+    slicingNotAProject: 'An STL file has no plates and no colours. Choose one filament for it.',
+    slicingModelTooLarge: 'This file is too large to be sliced here.',
+    slicingTooManyFilaments: (limit: number) =>
+      `One print can have at most ${limit} different filaments. Give some colours the same one.`,
     slicingProfileUnknown: 'This profile cannot be chosen. Choose the profile again.',
     slicingSpoolUnknown: 'This spool is not in the inventory, or it has no filament left.',
     slicingBusy: 'You are slicing something already. Wait until it has ended.',
@@ -277,6 +282,7 @@ export const en = {
     // Filament bookings of the bridge
     notASpool: (id: number) => `Item #${id} is no filament spool.`,
     bookingNotFound: 'No such booking.',
+    bookingNoQuestion: 'There is nothing to answer for this booking (any more).',
     bookingHasSpool: 'This booking has its spool already: it was deducted, and it is not deducted again.',
 
     // Locations
@@ -383,6 +389,12 @@ export const en = {
         unknown: 'Print paused',
       },
       pausedWaiting: 'The printer waits for you.',
+      runoutTitle: (what: string) => `Out of filament: ${what}`,
+      runoutExternal: 'External spool',
+      runoutWaiting: (name: string, percent: string) => `${name} is waiting at ${percent} %.`,
+      runoutPrint: 'The print',
+      runoutNext: 'Push in a new spool, then resume.',
+      runoutNextExternal: 'Put in new filament, then resume.',
       printError: (code: string) => `Error ${code}.`,
       hmsTitle: 'Printer error',
       hmsNoText: 'The printer view shows what it means.',

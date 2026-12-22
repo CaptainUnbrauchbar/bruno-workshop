@@ -2,7 +2,7 @@
 // three.js: the print on the plate, filling the view behind the page's header and sheet; turn it with one finger,
 // zoom with two. The slider shows layers 1 … n: the layers above are hidden, the current one is drawn at its real
 // line width, the ones below are dimmed; at the top the whole print shows. The chips hide or show walls, infill and
-// supports.
+// supports. A print of several filaments shows their colours, any other the kinds of its lines.
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useT } from '../../i18n';
@@ -18,7 +18,7 @@ export interface LayerPreviewProps {
 }
 
 /** The height the chips take above the picture and the readout below it. */
-const CHIPS_PX = 56;
+const CHIPS_PX = 64;
 const READOUT_PX = 64;
 
 export default function LayerPreview({ file, insets }: LayerPreviewProps) {
@@ -28,6 +28,7 @@ export default function LayerPreview({ file, insets }: LayerPreviewProps) {
   const previewRef = useRef<PreviewObjects | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [groups, setGroups] = useState<readonly BlpGroup[]>([]);
+  const [byFilament, setByFilament] = useState(false);
   const [shown, setShown] = useState<ReadonlySet<BlpGroup>>(() => new Set(BLP_GROUPS));
   const count = file.header.layer_count;
   const [layer, setLayer] = useState(() => clampLayer(file.header, count));
@@ -63,6 +64,7 @@ export default function LayerPreview({ file, insets }: LayerPreviewProps) {
     viewRef.current = view;
     previewRef.current = preview;
     setGroups(preview.groups);
+    setByFilament(preview.byFilament);
     view.frame(preview.centre, preview.radius);
     return () => {
       viewRef.current = null;
@@ -105,6 +107,7 @@ export default function LayerPreview({ file, insets }: LayerPreviewProps) {
         <div className="pointer-events-none absolute inset-0">
           <LayerPreviewControls
             groups={groups}
+            colored={!byFilament}
             shown={shown}
             onToggle={toggle}
             layer={layer}

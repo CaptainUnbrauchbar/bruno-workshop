@@ -7,17 +7,20 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { CLOSED_STATUSES, canDeleteJob, canEditJob, filePurgeDate } from '../../shared/jobs';
 import { canSliceOwn } from '../../shared/permissions';
 import type { Job } from '../../shared/schemas';
+import { sliceableFormat } from '../../shared/slicing';
 import { ApiError } from '../api/client';
 import { useBridgeHealth, useBridgeSettings } from '../api/bridgeQueries';
 import { useAllJobs, useCurrentUser, useDeleteJob, useJob, useMyJobs } from '../api/queries';
 import { useRequestProgress } from '../api/requestQueries';
+import { useSlicingProfiles } from '../api/slicingQueries';
+import { useSlicingCatalog } from '../api/userSlicing';
 import { ActivityThread } from '../components/ActivityThread';
 import { RequestCamera } from '../components/camera/RequestCamera';
 import { AdminJobPanel } from '../components/AdminJobPanel';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { EmptyState } from '../components/EmptyState';
 import { Swatch } from '../components/FilamentSelector';
-import { FileList, isPrintableStl } from '../components/FileList';
+import { FileList, isSliceableModel } from '../components/FileList';
 import { AdminSlicedCard, OwnerSlicingCard } from '../components/RequestSlicingCard';
 import { MachineRecords } from '../components/MachineRecords';
 import { ApiLabel, DueLabel, PrinterLabel, StatusLight, TicketStub } from '../components/JobBadges';
@@ -135,9 +138,18 @@ export function JobDetailPage() {
   const remove = useDeleteJob();
   const online = useOnline();
   const [confirmDelete, setConfirmDelete] = useState(false);
-  // "Print now" on each STL of a 3D request (AP-61): for an admin whose bridge on this device can slice.
+  // "Print now" on each model of a 3D request (AP-61): for an admin whose bridge on this device can slice.
   const bridge = useBridgeSettings();
   const bridgeHealth = useBridgeHealth(bridge.settings, bridge.revision);
+  const sliceable = isAdmin && job?.printer === '3d' && bridgeHealth.data?.slicing === true;
+  // Slicing for users: the owner with slicing.own slices their own waiting 3D request in the app.
+  const slicesOwn =
+    !isAdmin && !!user && job?.user_id === user.id && canSliceOwn(user) && job.printer === '3d';
+  // Only a 3MF project needs the question whether the bridge slices it.
+  const hasProject = job?.files.some((f) => !f.deleted_at && sliceableFormat(f.filename) === '3mf') === true;
+  const profiles = useSlicingProfiles(bridge.settings, bridge.revision, sliceable && hasProject);
+  const catalog = useSlicingCatalog(slicesOwn && job?.status === 'queued' && hasProject);
+  const formats = (sliceable ? profiles.data : catalog.data)?.model_formats;
   // Back to the list the detail was opened from (the admin filters stay in the URL).
   const listUrl = location.pathname.startsWith('/admin') ? `/admin${location.search}` : '/';
   const queues = all?.queues ?? mine?.queues;
@@ -188,10 +200,8 @@ export function JobDetailPage() {
   const deleteLabel = withdraw ? t.detail.withdraw : t.common.delete;
   const archived = CLOSED_STATUSES.includes(job.status);
   const purgeDate = filePurgeDate(job);
-  const sliceable = isAdmin && job.printer === '3d' && bridgeHealth.data?.slicing === true;
-  // Slicing for users: the owner with slicing.own slices their own waiting 3D request in the app.
-  const slicesOwn = isOwner && !isAdmin && canSliceOwn(user) && job.printer === '3d';
-  const ownSliceable = slicesOwn && job.status === 'queued' ? job.files.filter(isPrintableStl) : [];
+  const ownSliceable =
+    slicesOwn && job.status === 'queued' ? job.files.filter((f) => isSliceableModel(f, formats)) : [];
 
   return (
     <article className="pb-8">
@@ -294,7 +304,15 @@ export function JobDetailPage() {
                     ? (file) => `/job/${job.id}/slice/${file.id}`
                     : null
               }
+              formats={formats}
               actionLabel={sliceable ? undefined : t.userSlicing.slice}
+              slicedHint={
+                sliceable
+                  ? t.slicing.alreadySliced
+                  : slicesOwn && job.status === 'queued'
+                    ? t.userSlicing.alreadySliced
+                    : undefined
+              }
             />
           ) : (
             <p className="muted card p-4 text-sm">{t.detail.noFiles}</p>

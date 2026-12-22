@@ -31,6 +31,7 @@ import {
   statusPushEvent,
   twinJobEvent,
 } from '../../shared/pushEvents';
+import { slotCode } from '../../shared/printer';
 import { noticeTimeLeftMs, type StatusPush } from './bridge/common';
 import type { IdentifiedEvent } from './bridge/events';
 import { notifyStatus, notifyUsers, shorten, type PushContext, type PushMessage } from './push';
@@ -148,7 +149,18 @@ export function noticeMessage(
       return { ...base, title: t.failedTitle[reason], body: lines.filter(Boolean).join('\n') };
     }
     case 'print_paused': {
-      const { cause, print_error: code, message } = notice.data;
+      const { cause, print_error: code, message, runout } = notice.data;
+      if (cause === 'filament_runout' && runout) {
+        // Which slot and spool, how far the print is and what to do: the code and its text say nothing more.
+        const slot = slotCode(runout.slot);
+        const name = subject.requestTitle ? shorten(subject.requestTitle, 60) : notice.job?.filename;
+        const waiting = t.runoutWaiting(name ?? t.runoutPrint, String(Math.round(runout.percent)));
+        return {
+          ...base,
+          title: t.runoutTitle([slot ?? t.runoutExternal, runout.spool?.name].filter(Boolean).join(' · ')),
+          body: `${waiting} ${slot === null ? t.runoutNextExternal : t.runoutNext}`,
+        };
+      }
       const codeText = typeof code === 'number' && code > 0 ? printErrorCode(code) : null;
       // The bridge's own text of the error in the recipient's language on a line of its own, the code beside the
       // wait as a detail; without a text "Error 0300-400C." as before.

@@ -123,6 +123,8 @@ export interface BookingInput {
   share?: number | null;
   filament?: unknown;
   slot?: unknown;
+  span?: unknown;
+  runout?: unknown;
 }
 
 export function booking(input: BookingInput) {

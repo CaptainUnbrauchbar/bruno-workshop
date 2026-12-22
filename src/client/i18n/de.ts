@@ -1568,6 +1568,61 @@ const requestProgress = {
 } satisfies UiMessages['requestProgress'];
 
 // What the printer reported for a job, on its page (admins): prints, booked filament, the reports themselves.
+const runoutNow = {
+  label: 'Filament leer',
+  word: 'filament leer',
+  empty: (slot: string, name: string) => `${slot} ist leer: ${name}`,
+  since: (clock: string) => `wartet seit ${clock}`,
+  inserted: (slot: string) => `Spule in ${slot} eingeschoben`,
+  back: (slot: string, name: string) => `${slot}: ${name}`,
+  ready: (slot: string, name: string) => `Neue Spule in ${slot}: ${name}`,
+  goesOn: (slot: string, next: string) => `${slot} leer, weiter aus ${next}`,
+  sameColor: 'Material und Farbe passen',
+  otherColor: (color: string, before: string) => `Andere Farbe: ${color} statt ${before}`,
+  otherColorFrom: (layer: string, color: string, before: string) =>
+    `Andere Farbe: ab Schicht ${layer} ${color} statt ${before}`,
+  otherColorPlain: 'Andere Farbe',
+  question: (spool: string | null) => `War ${spool ?? 'die Spule'} leer?`,
+  questionHint: (left: string | null) =>
+    left ? `Bei Nein bleiben ${left}\u00a0g im Inventar.` : 'Ja setzt sie im Inventar auf 0\u00a0g.',
+  questionLeft: (left: string) => `Im Inventar stehen noch ${left}\u00a0g. Ja setzt sie auf 0\u00a0g.`,
+  yes: 'Ja, leer',
+  no: 'Nein',
+  change: 'Ändern',
+  wasEmpty: (spool: string | null) => `${spool ?? 'Spule'} war leer`,
+  wasEmptyHint: (left: string | null) =>
+    left ? `Nach dem Druck 0 g statt ${left} g` : 'Nach dem Druck 0 g im Inventar',
+  notEmpty: (spool: string | null) => `${spool ?? 'Spule'} war nicht leer`,
+  notEmptyHint: 'Der Rest bleibt im Inventar.',
+  choose: (slot: string) => `Welche Spule steckt in ${slot}?`,
+  chooseHolder: 'Welche Spule steckt auf dem Halter?',
+  chooseHint: 'Ohne Auswahl bucht der Rest auf keine Spule.',
+  chooseButton: 'Spule wählen',
+  next: (slot: string) => `Neue Spule scannen und in ${slot} schieben, dann fortsetzen.`,
+  nextOrOther: (slot: string) =>
+    `Diese oder eine neue Spule scannen und in ${slot} schieben, dann fortsetzen.`,
+  nextHolder: 'Neue Spule auf den Halter stecken, dann fortsetzen.',
+  nextOrOtherHolder: 'Diese oder eine neue Spule auf den Halter stecken, dann fortsetzen.',
+  otherSame: 'Gleiches Filament, gleiche Farbe',
+  resumeBlocked: (slot: string) => `Fortsetzen geht, sobald in ${slot} eine Spule steckt.`,
+  slotTakes: (material: string, id: string) => `nimmt ${material} (${id})`,
+  slotWaits: 'wartet auf eine Spule',
+  slotGoesOn: (next: string) => `weiter aus ${next}`,
+  ranOut: (layer: string | null, waited: string | null) =>
+    `Filament leer${layer ? ` bei Schicht ${layer}` : ''}${waited ? `, ${waited} gewartet` : ''}`,
+  ranOutWentOn: (layer: string | null, next: string) =>
+    `Filament leer${layer ? ` bei Schicht ${layer}` : ''}, von selbst weiter aus ${next}`,
+  layers: (from: string, to: string) => `Schicht ${from}–${to}`,
+  corrected: (left: string) => `War leer: Rest ${left} g auf 0 g korrigiert`,
+  correctedNone: 'War leer',
+  weightChanged: 'Das Gewicht wurde danach geändert und bleibt, wie es ist.',
+  answered: {
+    yes: 'Spule auf 0 g gesetzt.',
+    no: 'Die Spule bleibt, wie sie ist.',
+    changed: 'Das Gewicht der Spule wurde danach geändert und bleibt, wie es ist.',
+  },
+} satisfies UiMessages['runoutNow'];
+
 const machineRecords = {
   title: 'Am Drucker',
   empty: 'Der Drucker hat zu diesem Auftrag nichts gemeldet.',
@@ -2434,6 +2489,7 @@ const slicing = {
     current: 'aktuell, sobald der Drucker läuft',
     noSlots: 'Die Bridge meldet keine Plätze.',
     unknown: 'Filament unbekannt',
+    notLoaded: 'nicht im AMS',
   },
   profile: {
     title: 'Profil',
@@ -2468,14 +2524,104 @@ const slicing = {
       'Die Düse ist noch nicht bekannt: schalte den Drucker einmal ein. Bis dahin gibt es keine Profile.',
     kindUnknown: 'Art unbekannt',
     kindUnknownHint:
-      'Der Drucker meldet diese Düse, aber ihre Art (Standard oder High Flow) lässt sich nicht lesen. Dafür kann nichts geslict werden.',
+      'Der Drucker meldet diese Düse, aber ihre Art (Standard oder High Flow) lässt sich nicht lesen. Dafür kann nichts gesliced werden.',
   },
   plate: {
-    title: 'Platte',
-    choose: 'Platte wählen',
-    needed: 'Das Modell wird für die Platte auf dem Bett geslict: stell sie zuerst ein.',
+    title: 'Druckplatte',
+    choose: 'Druckplatte wählen',
+    needed: 'Das Modell wird für die Platte auf dem Bett gesliced: stell sie zuerst ein.',
     hint: 'Die Platte einstellen bestätigt sie nie als frei.',
   },
+  project: {
+    reading: (percent: string) => `Lese Projekt · ${percent} %`,
+    refused: 'Dieses Projekt lässt sich hier nicht slicen',
+    notDrawn: 'Zu groß, um es hier zu zeigen. Slicen lässt es sich trotzdem.',
+    cutOut: 'Aussparung',
+    cutOutHint: 'Dort wird nichts gedruckt.',
+    plates: {
+      title: 'Platten im Projekt',
+      row: 'Platte im Projekt',
+      plate: (number: string) => `Platte ${number}`,
+      objects: (count: number) => plural('de', count, 'Objekt', 'Objekte'),
+      sliced: 'gesliced',
+      showResult: 'Ergebnis zeigen',
+      next: (number: string) => `Weiter mit Platte ${number}`,
+    },
+    colours: {
+      title: 'Farben',
+      colour: (number: string) => `Farbe ${number}`,
+      summary: (colours: number, filaments: number) =>
+        `${plural('de', colours, 'Farbe', 'Farben')} · ${plural('de', filaments, 'Filament', 'Filamente')}`,
+      pickFor: (number: string) => `Filament für Farbe ${number}`,
+      change: (number: string, name: string) => `Farbe ${number}: ${name}. Ändern`,
+      none: 'Kein Filament',
+      loaded: 'Im AMS',
+      shelf: 'Andere Spulen',
+      sameMaterial: 'Alle Farben eines Drucks brauchen dasselbe Material: Die anderen folgen deiner Wahl.',
+      one: 'In einer Farbe drucken',
+      inOne: 'alles in einer Farbe',
+      oneHint: 'Kein Filamentwechsel, nichts wird gespült.',
+      severalHint: 'Jeder Wechsel spült Filament weg und kostet Zeit.',
+      forcedPaint:
+        'Die aufgemalten Farben dieser Platte lassen sich nicht lesen: Sie geht nur in einer Farbe.',
+      forcedMax: 'Der Drucker nimmt gerade nur ein Filament je Druck.',
+      incomplete: 'Die Filamente passen noch nicht',
+      missing: (colours: string) => `Kein Filament für Farbe ${colours}.`,
+      materials: (materials: string) => `Ein Druck braucht ein Material, nicht ${materials}.`,
+      tooMany: (count: string, max: string) =>
+        `${count} Filamente, aber ein Druck kann ${max} haben: Gib mehreren Farben dasselbe.`,
+    },
+    author: {
+      title: 'Einstellungen des Autors',
+      note: 'Nur zum Vergleich: Es gilt dein Profil.',
+      layer: (mm: string) => `${mm} mm`,
+      walls: (count: number) => plural('de', count, 'Wand', 'Wände'),
+      infill: (percent: string) => `${percent} % Füllung`,
+      supports: 'mit Stützen',
+      noSupports: 'ohne Stützen',
+      brim: 'mit Rand',
+      noBrim: 'ohne Rand',
+      printer: (name: string) => `gemacht für ${name}`,
+      notTaken: 'Nicht übernommen',
+      partSettings: 'Einstellungen für einzelne Objekte, Teile oder Höhen',
+      layerChanges: 'Farbwechsel oder Pausen ab einer Schicht',
+      generalColours: 'Farben, die nicht aus Bambu Studio oder OrcaSlicer stammen',
+    },
+  },
+  failures: {
+    project_invalid:
+      'Die Datei ist beschädigt oder kein 3MF-Projekt. Speicher sie in Bambu Studio oder OrcaSlicer neu und lad sie noch einmal hoch.',
+    project_unsupported:
+      'Im Projekt steckt etwas, das sich hier nicht lesen lässt, zum Beispiel sehr viele Teile oder eine unbekannte Art von Teil. Vereinfach es in Bambu Studio oder OrcaSlicer, speicher es neu und lad es noch einmal hoch.',
+    project_prusaslicer:
+      'Das Projekt kommt aus PrusaSlicer und hat Aussparungen, Farben oder eine Bemalung, die sich hier nicht lesen lassen. Exportier es in PrusaSlicer als STL und lad die hoch: Aussparungen sind dann schon abgezogen, Farben fallen weg. Oder nimm ein Projekt aus Bambu Studio oder OrcaSlicer.',
+    project_sliced:
+      'Diese Datei ist schon gesliced, für einen Drucker und sein Filament. Lad das ungeslicete Projekt hoch, oder frag den Admin, ob er diese Datei in die Warteschlange legt.',
+    project_too_large: 'Das Projekt ist zu groß, um hier gesliced zu werden. Teil es in kleinere auf.',
+    plate_missing: 'Das Projekt hat mehrere Platten. Wähl die aus, die gesliced werden soll.',
+    plate_unknown_in_project:
+      'Diese Platte gibt es im Projekt nicht, oder auf ihr liegt nichts zum Drucken. Wähl eine andere.',
+    colours_missing:
+      'Eine Farbe dieser Platte hat noch kein Filament. Wähl für jede Farbe eins, oder druck in einer Farbe.',
+    materials_mixed: 'Alle Filamente eines Drucks brauchen dasselbe Material.',
+    too_many_filaments:
+      'Das sind mehr Filamente, als ein Druck haben kann. Gib mehreren Farben dasselbe, oder druck in einer Farbe.',
+    external_one_colour:
+      'Der externe Spulenhalter kann nur Drucke in einer Farbe versorgen. Wähl für mehrere Farben Spulen im AMS.',
+    colours_lost:
+      'Das Ergebnis nutzt die Filamente nicht so, wie du sie gewählt hast, und kam deshalb nicht in die Warteschlange. Slice noch einmal, oder druck in einer Farbe.',
+    does_not_fit:
+      'Es liegt nicht alles auf der Druckplatte: Etwas ragt über den Rand oder liegt daneben. Dreh das Modell oder wähl eine andere Platte; sonst muss das Projekt neu angeordnet werden.',
+    unreadable_here:
+      'Dieser Browser konnte das Projekt nicht öffnen. Versuch es mit einem aktuellen Browser oder am Computer.',
+  },
+  alreadySliced: 'schon gesliced: gehört in die Warteschlange, nicht in den Slicer',
+  coloursLost: (count: number, colours: string) =>
+    count === 1
+      ? `Von Farbe ${colours} ist im Ergebnis nichts übrig, deshalb kam es nicht in die Warteschlange. Die bemalte Stelle ist zu klein zum Drucken, oder das Teil steckt in einem anderen. Gib ihr dasselbe Filament wie der Farbe daneben, oder druck in einer Farbe.`
+      : `Von den Farben ${colours} ist im Ergebnis nichts übrig, deshalb kam es nicht in die Warteschlange. Die bemalten Stellen sind zu klein zum Drucken, oder die Teile stecken in anderen. Gib ihnen dasselbe Filament wie der Farbe daneben, oder druck in einer Farbe.`,
+  slicedBelongsInQueue:
+    'Diese Datei ist schon gesliced, für einen Drucker und sein Filament. Sie gehört in die Warteschlange: Lad sie dort hoch.',
   slice: 'Slicen',
   progress: {
     title: 'Slicen auf dem Server',
@@ -2505,6 +2651,10 @@ const slicing = {
     shortText: (slot: string, left: string, needed: string) =>
       `${slot} hat noch ${left} g · nötig ${needed} g`,
     otherSpool: 'Andere Spule',
+    otherFilaments: 'Andere Filamente',
+    changes: (count: number) => plural('de', count, 'Filamentwechsel', 'Filamentwechsel'),
+    purged: (grams: string) => `davon ${grams} g gespült`,
+    purgedHint: 'Gespült: beim Wechsel weggespült und im Reinigungsturm.',
     onHold: 'Angehalten in der Warteschlange. Freigeben und die Platte bestätigen geht dort.',
     toQueue: 'In der Warteschlange freigeben',
     movedOn: 'Nicht mehr angehalten: inzwischen freigegeben oder gedruckt.',
@@ -2520,7 +2670,10 @@ const slicing = {
     setUp: 'Bridge einrichten',
     cannotSlice: 'Diese Bridge kann nicht slicen.',
     cannotSliceHint: 'Slicen braucht eine Bridge mit eingerichtetem Slicer.',
-    notStl: 'Nur eine STL lässt sich slicen.',
+    notStl: 'Nur eine STL oder ein 3MF-Projekt lässt sich slicen.',
+    noProjects: 'Diese Bridge kann noch keine 3MF-Projekte slicen.',
+    noProjectsHint: 'Mit einer STL geht es, oder nach einem Update der Bridge.',
+    toQueue: 'Zur Warteschlange',
     fileMissing: 'Die Datei ist weg.',
     tooLarge: (size: string) => `Das Modell ist größer als die ${size}, die die Bridge nimmt.`,
   },
@@ -2537,7 +2690,7 @@ const slicing = {
     unreadable: 'Die Vorschau ist nicht lesbar.',
     newerVersion: 'Die Vorschau hat ein neueres Format, als diese App liest.',
     noWebgl: 'Dieser Browser kann kein 3D zeichnen (WebGL fehlt).',
-    label: 'Schichtvorschau des geslicten Drucks',
+    label: 'Schichtvorschau des gesliceten Drucks',
   },
 };
 
@@ -2546,6 +2699,7 @@ const userSlicing = {
   slice: 'Slicen',
   sliceOf: (file: string) => `${file} slicen`,
   title: 'Slicen',
+  alreadySliced: 'schon gesliced: der Admin kann sie so drucken',
   filament: {
     title: 'Filament',
     spools: 'Spulen in der Werkstatt',
@@ -2579,6 +2733,7 @@ const userSlicing = {
     cost: 'Filament',
     estimate: 'geschätzt',
     ready: 'Fertig: Ein Admin druckt es. Du musst nichts mehr tun.',
+    readyPlate: 'Diese Platte ist fertig: Ein Admin druckt sie.',
     printing: 'Der Admin hat es übernommen.',
     sliceAgain: 'Neu slicen',
     discard: 'Verwerfen',
@@ -2651,6 +2806,7 @@ export const de = {
   detail,
   requestProgress,
   machineRecords,
+  runoutNow,
   adminJob,
   form,
   // Inventory

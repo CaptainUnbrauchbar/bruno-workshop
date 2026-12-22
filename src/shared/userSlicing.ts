@@ -5,6 +5,7 @@
 // Worker; the client imports types and the pure helpers only.
 
 import { z } from 'zod';
+import { SLICING_MAX_COLOUR, SLICING_MAX_PLATE } from './slicing';
 
 /** The feature the bridge names in `hello` when it slices for the app. */
 export const SLICING_FEATURE = 'slicing';
@@ -80,6 +81,10 @@ export const SlicingCatalogMessageSchema = z.object({
   max_model_bytes: z.number().int().min(0),
   mock: z.boolean(),
   profiles: z.array(SlicingProfileSchema).max(100),
+  /** The model files it slices, by their ending; missing from an older bridge: STL only. */
+  model_formats: z.array(z.string().max(16)).max(20).optional(),
+  /** How many different filaments one print may have; missing from an older bridge: 1. */
+  max_filaments: z.number().int().min(1).max(SLICING_MAX_COLOUR).optional(),
 });
 
 export const SLICING_CHANNEL_STATUSES = [
@@ -133,6 +138,20 @@ export const SlicingFilamentChoiceSchema = z.discriminatedUnion('kind', [
 ]);
 export type SlicingFilamentChoice = z.infer<typeof SlicingFilamentChoiceSchema>;
 
+const Plate = z.number().int().min(1).max(SLICING_MAX_PLATE);
+/** A filament per colour the plate of a 3MF project uses, by the project's filament number, each colour once. */
+export const SlicingColoursSchema = z
+  .array(
+    z.object({
+      colour: z.number().int().min(1).max(SLICING_MAX_COLOUR),
+      filament: SlicingFilamentChoiceSchema,
+    }),
+  )
+  .min(1)
+  .max(SLICING_MAX_COLOUR)
+  .refine((list) => new Set(list.map((entry) => entry.colour)).size === list.length);
+export type SlicingColours = z.infer<typeof SlicingColoursSchema>;
+
 /** What the app sends in the area `slicing`. */
 export type SlicingAppMessage =
   | {
@@ -141,7 +160,11 @@ export type SlicingAppMessage =
       request_id: number;
       file_id: number;
       profile_id: string;
-      filament: SlicingFilamentChoice;
+      /** The plate of a 3MF project; `null`: an STL, or the only one. */
+      plate: number | null;
+      /** Everything in this one, or a filament per colour: exactly one of the two. */
+      filament?: SlicingFilamentChoice;
+      filaments?: SlicingColours;
       rotate: SlicingRotation | null;
       orient: boolean;
       replaces_job_id: number | null;
@@ -168,6 +191,8 @@ const Text = (max: number) => z.string().transform((text) => text.slice(0, max))
 const Both = z.object({ en: Text(500), de: Text(500) });
 const EndedMessage = z.object({ code: z.string().max(64), message: Both, detail: Text(2000).nullable() });
 const Amount = z.number().min(0).nullable();
+/** A field an older bridge does not send. */
+const LaterAmount = Amount.optional().transform((value) => value ?? null);
 
 export const SlicingEndedDataSchema = z.object({
   slicing_id: z.string().max(64).nullable(),
@@ -198,6 +223,23 @@ export const SlicingEndedDataSchema = z.object({
       spool_id: z.number().int().positive().nullable(),
     })
     .nullable(),
+  /** The plate of a 3MF project; `null` for an STL and from an older bridge. */
+  plate: Plate.nullish().transform((plate) => plate ?? null),
+  /** Every filament of the print, each once; empty from an older bridge. `filament` is the first. */
+  filaments: z
+    .array(
+      z.object({
+        colours: z.array(z.number().int().min(1)).max(SLICING_MAX_COLOUR),
+        material: Text(50).nullable(),
+        color_hex: z.string().max(9).nullable(),
+        spool_id: z.number().int().positive().nullable(),
+        grams: Amount,
+        purged_grams: Amount,
+      }),
+    )
+    .optional()
+    .transform((filaments) => (filaments ?? []).slice(0, SLICING_MAX_COLOUR)),
+  filament_changes: LaterAmount,
   nozzle: z.object({ diameter_mm: z.number().nullable(), flow: z.string().max(32).nullable() }).nullable(),
   plate_type: z.string().max(64).nullable(),
   job_id: z.number().int().positive().nullable(),
@@ -239,6 +281,16 @@ export const SlicingCatalogSchema = z
     max_model_bytes: z.number().int().min(0),
     mock: z.boolean(),
     profiles: z.array(SlicingProfileSchema),
+    model_formats: z.array(z.string()).meta({
+      description:
+        'The model files that can be sliced, by their ending: `stl`, and `3mf` for unsliced projects',
+      example: ['stl', '3mf'],
+    }),
+    max_filaments: z
+      .number()
+      .int()
+      .min(1)
+      .meta({ description: 'How many different filaments one print may have' }),
     /** How many slicings the person has left today; `null` for admins (no limit). */
     left_today: z.number().int().min(0).nullable(),
   })
@@ -248,11 +300,22 @@ export type SlicingCatalog = z.infer<typeof SlicingCatalogSchema>;
 export const StartSlicingBodySchema = z
   .object({
     file_id: z.number().int().positive(),
+    plate: Plate.nullable().optional().meta({
+      description: 'The plate of a 3MF project, by its number there; `null` or absent: the only one',
+    }),
     profile_id: z.string().min(1).max(300),
-    filament: SlicingFilamentChoiceSchema,
+    filament: SlicingFilamentChoiceSchema.optional().meta({
+      description:
+        'Everything in this filament, whatever colours a project has. Exactly one of `filament` and `filaments`',
+    }),
+    filaments: SlicingColoursSchema.optional().meta({
+      description:
+        'A filament for every colour the plate uses, by the project’s filament number, each colour once',
+    }),
     rotate: SlicingRotationSchema.nullable().optional(),
     orient: z.boolean().default(false),
   })
+  .refine((body) => (body.filament === undefined) !== (body.filaments === undefined), { path: ['filaments'] })
   .meta({ id: 'StartSlicing' });
 export type StartSlicingBody = z.infer<typeof StartSlicingBodySchema>;
 
@@ -264,6 +327,8 @@ export const UserSlicingSchema = z
     request_id: z.number().int().positive(),
     file_id: z.number().int().positive(),
     filename: z.string().nullable(),
+    /** The plate of a 3MF project; `null` for an STL. */
+    plate: z.number().int().min(1).nullable(),
     user_id: z.number().int().positive(),
     status: z.enum(USER_SLICING_STATUSES),
     status_since: timestamp,
@@ -280,6 +345,24 @@ export const UserSlicingSchema = z
       color_hex: z.string().nullable(),
       preset: z.string().nullable(),
     }),
+    /** Every filament of the print; `filament` is the first. One for an STL or a project in one colour. */
+    filaments: z.array(
+      z.object({
+        colours: z.array(z.number().int().min(1)).meta({
+          description:
+            'The colours of the project printed in it, by their filament numbers there; none for an STL',
+        }),
+        spool_id: z.number().int().positive().nullable(),
+        material: z.string().nullable(),
+        color_hex: z.string().nullable(),
+        grams: z
+          .number()
+          .nullable()
+          .meta({ description: 'All of it the print takes, `purged_grams` included; `null` before `done`' }),
+        purged_grams: z.number().nullable().meta({ description: 'Purged at changes and in the prime tower' }),
+      }),
+    ),
+    filament_changes: z.number().nullable(),
     rotate: SlicingRotationSchema.nullable(),
     orient: z.boolean(),
     nozzle: z.object({ diameter_mm: z.number().nullable(), flow: z.string().nullable() }).nullable(),
@@ -294,13 +377,13 @@ export const UserSlicingSchema = z
         preview: z.boolean(),
       })
       .nullable(),
-    /** Grams × the spool's price per kg, else the material's typical price; an estimate. */
+    /** Grams × the spool's price per kg, else the material's typical price, over all filaments; an estimate. */
     cost_eur: z.number().nullable(),
     error: Message.nullable(),
     warnings: z.array(Message),
     /** The bridge's job the result became, on hold; `null` before `done`. */
     job_id: z.number().int().positive().nullable(),
-    /** The latest result of the request and file. */
+    /** The latest result of the request, file and plate. */
     current: z.boolean(),
     outdated: z.enum(SLICING_OUTDATED_REASONS).nullable(),
   })

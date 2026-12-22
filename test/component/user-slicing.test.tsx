@@ -24,6 +24,7 @@ const DONE: UserSlicing = {
   request_id: 2,
   file_id: 11,
   filename: 'clip.stl',
+  plate: null,
   user_id: 3,
   status: 'done',
   status_since: '2026-12-21T14:05:00Z',
@@ -34,6 +35,10 @@ const DONE: UserSlicing = {
   total_bytes: 1200,
   profile: { id: 'server:0.20mm Standard @BBL P2S', name: '0.20mm Standard @BBL P2S' },
   filament: { spool_id: 7, material: 'PETG', color_hex: '#1A1A1A', preset: 'Generic PETG' },
+  filaments: [
+    { colours: [], spool_id: 7, material: 'PETG', color_hex: '#1A1A1A', grams: 23.4, purged_grams: 0 },
+  ],
+  filament_changes: 0,
   rotate: { x: 0, y: 0, z: 0 },
   orient: false,
   nozzle: { diameter_mm: 0.4, flow: 'standard' },
@@ -159,6 +164,38 @@ describe('the sheets', () => {
     expect(onDiscard).toHaveBeenCalled();
   });
 
+  it('makes the next plate the main thing to do, while there is one', () => {
+    const next = { label: 'Go on with plate 2', onClick: vi.fn() };
+    const check = (more: object) =>
+      renderApp(
+        <UserSlicingCheck
+          slicing={DONE}
+          filamentLabel="PETG Black"
+          profileTitle="0.20 mm Standard"
+          profileSupports={null}
+          mock={false}
+          waiting
+          mine
+          onAgain={vi.fn()}
+          onDiscard={vi.fn()}
+          discarding={false}
+          {...more}
+        />,
+      );
+    const main = () =>
+      screen
+        .getAllByRole('button')
+        .filter((button) => button.className.includes('btn-primary'))
+        .map((button) => button.textContent);
+    const { unmount } = check({ next });
+    expect(main()).toEqual(['Go on with plate 2']);
+    expect(screen.getByText('This plate is ready: an admin prints it.')).toBeTruthy();
+    expect(screen.getAllByRole('button')).toHaveLength(3);
+    unmount();
+    check({});
+    expect(main()).toEqual(['Slice again']);
+  });
+
   it('offers nothing to end a slicing somebody else started', () => {
     const { unmount } = renderApp(
       <UserSlicingCheck
@@ -195,7 +232,7 @@ describe('the sheets', () => {
     const message = 'Ein Admin hat dieses Modell schon gesliced, du musst also nichts weiter tun.';
     renderApp(
       <SlicingFailed
-        slicing={{ error: { message, detail: null } }}
+        slicing={{ error: { code: 'sliced_by_admin', message, detail: null } }}
         calm={de.userSlicing.slicedByAdmin}
         onBack={vi.fn()}
       />,
@@ -239,6 +276,7 @@ describe('the request’s cards', () => {
     const byAdmin: UserSlicing = {
       ...DONE,
       id: '7a1c0b1e-8a43-4b1f-9a0e-2d3c4b5a6f71',
+      plate: 2,
       filename: null,
       status: 'failed',
       result: null,
@@ -248,11 +286,12 @@ describe('the request’s cards', () => {
     };
     const list = vi.spyOn(userSlicingApi, 'list').mockResolvedValue({ slicings: [byAdmin] });
     const { unmount } = renderApp(
-      <OwnerSlicingCard requestId={2} sliceable={[{ id: 11, filename: 'clip.stl' }]} />,
+      <OwnerSlicingCard requestId={2} sliceable={[{ id: 11, filename: 'clip.3mf' }]} />,
     );
     await settle();
     expect(screen.getByRole('link').textContent).toContain('already sliced');
-    expect(screen.getByRole('link').textContent).toContain('clip.stl');
+    expect(screen.getByRole('link').textContent).toContain('Plate 2 · clip.3mf');
+    expect(screen.getByRole('link').getAttribute('href')).toBe('/job/2/slice/11?plate=2');
     expect(screen.queryByText('failed')).toBeNull();
     unmount();
     list.mockResolvedValue({ slicings: [{ ...DONE, current: false }] });
@@ -279,6 +318,21 @@ describe('the request’s cards', () => {
     expect(discard).toHaveBeenCalledWith(DONE.id);
   });
 
+  it('the admin reads there, before the way to the queue, what became of the layout', async () => {
+    const warnings = [
+      { code: 'objects_arranged', message: 'The objects lie differently.', detail: null },
+      { code: 'filament_preset_fallback', message: 'A general preset was used.', detail: null },
+    ];
+    vi.spyOn(userSlicingApi, 'list').mockResolvedValue({ slicings: [{ ...DONE, warnings }] });
+    renderApp(<AdminSlicedCard requestId={2} ownerId={3} />);
+    await settle();
+    expect(screen.getByText('The objects lie differently.')).toBeTruthy();
+    expect(screen.queryByText('A general preset was used.')).toBeNull();
+    expect(screen.getByRole('link', { name: 'Show result' }).getAttribute('href')).toBe(
+      '/admin/job/2/slice/11',
+    );
+  });
+
   it('the admin sees nothing of a result someone else sliced', async () => {
     vi.spyOn(userSlicingApi, 'list').mockResolvedValue({ slicings: [{ ...DONE, user_id: 1 }] });
     const { container } = renderApp(<AdminSlicedCard requestId={2} ownerId={3} />);
@@ -302,5 +356,6 @@ describe('the preview’s download', () => {
     // Zeros pack a thousandfold: a small file that would fill the memory.
     answer(await gzip(new Uint8Array(BLP_MAX_BYTES + 1)));
     await expect(userSlicingApi.preview(DONE.id)).rejects.toMatchObject({ reason: 'too_large' });
-  });
+    // Packing and unpacking 64 MiB takes a few seconds, on a busy machine more than the usual limit.
+  }, 30_000);
 });

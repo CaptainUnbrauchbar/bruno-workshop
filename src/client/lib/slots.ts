@@ -16,13 +16,10 @@ import type {
 } from '../../shared/bridge';
 import { formatClock, tokenizeSearch } from '../../shared/format';
 import { formatNumber, LOCALES, type Language } from '../../shared/i18n/core';
-import { EXTERNAL_SLOT, FILAMENT_COLOR_HEX, TRAY_STATE_READY } from '../../shared/printer';
+import { AMS_HT_FIRST_ID, EXTERNAL_SLOT, FILAMENT_COLOR_HEX, TRAY_STATE_READY } from '../../shared/printer';
 import { BridgeError, type SlotAddress } from '../api/bridge';
 import type { Messages } from '../i18n';
 import { slotName } from './printer';
-
-/** An AMS HT has unit ids from 128 on and one slot. */
-const AMS_HT_FIRST_ID = 128;
 
 export const slotKey = (slot: SlotAddress): string => `${slot.ams_id}/${slot.tray_id}`;
 

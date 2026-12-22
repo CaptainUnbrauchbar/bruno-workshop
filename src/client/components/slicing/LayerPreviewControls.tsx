@@ -11,6 +11,8 @@ import { formatFixed, formatNumber } from '../../lib/format';
 export interface LayerPreviewControlsProps {
   /** The groups the print has, in chip order. */
   groups: readonly BlpGroup[];
+  /** The lines have the colours of their groups (not those of several filaments): the chips show them. */
+  colored?: boolean;
   shown: ReadonlySet<BlpGroup>;
   onToggle: (group: BlpGroup) => void;
   /** The slider's value, 1 … `count`; at `count` the whole print shows. */
@@ -26,6 +28,7 @@ export interface LayerPreviewControlsProps {
 
 export function LayerPreviewControls({
   groups,
+  colored = true,
   shown,
   onToggle,
   layer,
@@ -47,8 +50,8 @@ export function LayerPreviewControls({
         <div
           role="group"
           aria-label={p.groupsLabel}
-          className="pointer-events-auto absolute left-4 flex flex-wrap gap-2"
-          style={{ top }}
+          className="pointer-events-auto absolute left-4 flex flex-wrap gap-2 lg:left-6"
+          style={{ top: top + 8 }}
         >
           {groups.map((group) => {
             const on = shown.has(group);
@@ -60,11 +63,13 @@ export function LayerPreviewControls({
                 aria-pressed={on}
                 onClick={() => onToggle(group)}
               >
-                <span
-                  aria-hidden
-                  className={cn('h-[3px] w-3.5 rounded-full', !on && 'opacity-40')}
-                  style={{ background: BLP_GROUP_COLORS[group] }}
-                />
+                {colored && (
+                  <span
+                    aria-hidden
+                    className={cn('h-[3px] w-3.5 rounded-full', !on && 'opacity-40')}
+                    style={{ background: BLP_GROUP_COLORS[group] }}
+                  />
+                )}
                 {p.groups[group]}
               </button>
             );
@@ -75,7 +80,7 @@ export function LayerPreviewControls({
         <input
           type="range"
           className="layer-slider pointer-events-auto absolute right-2"
-          style={{ top: top + 56, bottom: bottom + 64 }}
+          style={{ top: top + 64, bottom: bottom + 64 }}
           min={1}
           max={count}
           step={1}

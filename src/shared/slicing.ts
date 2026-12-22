@@ -54,6 +54,23 @@ export const BLP_FEATURES = [
 ] as const;
 export type BlpFeature = (typeof BLP_FEATURES)[number];
 
+// --- What can be sliced --------------------------------------------------------------------------------------------
+
+/** What a bridge slices when it does not say so: one from before the 3MF projects (docs/SLICING_3MF.md, umbrella). */
+export const SLICING_OLD_BRIDGE = { model_formats: ['stl'], max_filaments: 1 } as const;
+/** The highest number of a colour (a project's filament) and of a plate a start can name. */
+export const SLICING_MAX_COLOUR = 64;
+export const SLICING_MAX_PLATE = 1000;
+
+/** A file that is sliced already: made for one printer, it belongs in the queue's upload. */
+export const isSlicedFile = (filename: string): boolean => /\.gcode(\.3mf)?$/i.test(filename);
+
+/** The format of a model file as the bridge names it (`model_formats`), by its ending; `null` for anything else. */
+export function sliceableFormat(filename: string): 'stl' | '3mf' | null {
+  if (/\.stl$/i.test(filename)) return 'stl';
+  return /\.3mf$/i.test(filename) && !isSlicedFile(filename) ? '3mf' : null;
+}
+
 // --- Slicings ------------------------------------------------------------------------------------------------------
 
 /** Where a process profile comes from: the server's own presets, or the owner's mirrored from the desktop. */
@@ -112,17 +129,47 @@ export const SLICING_ERROR_CODES = [
   'result_invalid',
   'interrupted',
   'internal',
+  // Refusals of a slicing through the app, before it began.
+  'already_released',
+  'spool_unknown',
+  'profile_unknown',
+  'profile_wrong_nozzle',
+  'nozzle_unknown',
+  'no_machine_preset',
+  'plate_unknown',
+  'queue_full',
+  // A 3MF project (docs/SLICING_3MF.md in the umbrella repo).
+  'project_invalid',
+  'project_unsupported',
+  'project_sliced',
+  'project_too_large',
+  'plate_missing',
+  'plate_unknown_in_project',
+  'colours_missing',
+  'materials_mixed',
+  'too_many_filaments',
+  'colours_lost',
 ] as const;
 export type SlicingErrorCode = (typeof SLICING_ERROR_CODES)[number];
 
 /** What a finished slicing has to say without having failed; the bridge may add codes. */
 export const SLICING_WARNING_CODES = [
   'filament_preset_fallback',
+  'filament_preset_unverified',
   'slicer_warning',
   'no_preview',
   'replaced_job_kept',
+  // A 3MF project: an object was set onto the bed, the author's arrangement was given up.
+  'objects_set_down',
+  'objects_arranged',
 ] as const;
 export type SlicingWarningCode = (typeof SLICING_WARNING_CODES)[number];
+
+/** The print lies differently than its project shows it: said wherever the way to the release is. */
+export const SLICING_LAYOUT_WARNINGS: readonly string[] = [
+  'objects_set_down',
+  'objects_arranged',
+] satisfies SlicingWarningCode[];
 
 /** Why the job a slicing was to replace stays: the `detail` of the warning `replaced_job_kept`. */
 export const SLICING_REPLACED_KEPT_REASONS = ['released', 'started', 'ended', 'other_request'] as const;

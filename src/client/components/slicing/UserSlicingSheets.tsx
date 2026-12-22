@@ -6,8 +6,11 @@
 import { Clock, TriangleAlert } from 'lucide-react';
 import type { UserSlicing } from '../../../shared/userSlicing';
 import { useT } from '../../i18n';
+import { cn } from '../../lib/cn';
 import { formatEuro, formatMinutes, formatNumber } from '../../lib/format';
 import { formatElapsed, secondsSince } from '../../lib/slicing';
+import { NotTaken } from './AuthorSettings';
+import { FilamentAmounts, type FilamentAmount } from './FilamentAmounts';
 import { SlicingProgress } from './SlicingSheets';
 
 interface ProgressProps {
@@ -62,6 +65,8 @@ interface CheckProps {
   slicing: UserSlicing;
   /** The filament as the person chose it ("PETG Black"). */
   filamentLabel: string | null;
+  /** Every filament of a print in several; none for one filament. */
+  filaments?: readonly FilamentAmount[];
   profileTitle: string;
   profileSupports: string | null;
   mock: boolean;
@@ -72,11 +77,16 @@ interface CheckProps {
   onAgain: () => void;
   onDiscard: () => void;
   discarding: boolean;
+  /** What of a project was left out. */
+  notTaken?: readonly string[];
+  /** The project's next plate without a result: then going on with it is the main thing to do. */
+  next?: { label: string; onClick: () => void } | null;
 }
 
 export function UserSlicingCheck({
   slicing,
   filamentLabel,
+  filaments = [],
   profileTitle,
   profileSupports,
   mock,
@@ -85,6 +95,8 @@ export function UserSlicingCheck({
   onAgain,
   onDiscard,
   discarding,
+  notTaken = [],
+  next = null,
 }: CheckProps) {
   const t = useT();
   const c = t.slicing.check;
@@ -96,6 +108,7 @@ export function UserSlicingCheck({
     .filter(Boolean)
     .join(' · ');
   const warnings = slicing.warnings.filter((w) => w.code !== 'no_preview');
+  const several = filaments.length > 1;
   return (
     <div className="space-y-3">
       <div className="flex items-baseline justify-between gap-3">
@@ -108,7 +121,7 @@ export function UserSlicingCheck({
               {t.slots.grams(formatNumber(Math.round(grams * 10) / 10))}
             </span>
           )}
-          {filamentLabel && <span className="muted text-sm">{filamentLabel}</span>}
+          {!several && filamentLabel && <span className="muted text-sm">{filamentLabel}</span>}
         </span>
       </div>
       <div className="flex items-start justify-between gap-3">
@@ -125,12 +138,14 @@ export function UserSlicingCheck({
           </p>
         )}
       </div>
+      {several && <FilamentAmounts filaments={filaments} changes={slicing.filament_changes} />}
       {slicing.outdated && (
         <div className="flex items-start gap-3 rounded-field bg-warn-soft p-3 text-warn" role="status">
           <TriangleAlert className="mt-0.5 size-5 shrink-0" aria-hidden />
           <p className="text-[13px] font-medium">{u.outdated[slicing.outdated]}</p>
         </div>
       )}
+      <NotTaken entries={notTaken} />
       {warnings.map((warning) => (
         <div
           key={`${warning.code}:${warning.detail ?? ''}`}
@@ -143,11 +158,22 @@ export function UserSlicingCheck({
       {slicing.status === 'discarded' ? (
         <p className="muted text-[13px]">{u.discarded}</p>
       ) : (
-        <p className="text-[13px] font-medium text-ok">{waiting ? u.ready : u.printing}</p>
+        <p className="text-[13px] font-medium text-ok">
+          {!waiting ? u.printing : next ? u.readyPlate : u.ready}
+        </p>
+      )}
+      {next && (
+        <button type="button" className="btn btn-primary w-full" onClick={next.onClick}>
+          {next.label}
+        </button>
       )}
       {waiting && mine && (
         <div className="grid grid-cols-2 gap-2">
-          <button type="button" className="btn btn-primary" onClick={onAgain}>
+          <button
+            type="button"
+            className={cn('btn', next ? 'btn-secondary' : 'btn-primary')}
+            onClick={onAgain}
+          >
             {u.sliceAgain}
           </button>
           <button

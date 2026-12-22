@@ -168,8 +168,9 @@ anything, it is empty (`progress: null`, empty lists).
   ],
   "usage": [
     { "id": "0193e3a2-7c1e-7b3a-9d5e-2f1d3b4c5a6f", "job_id": 40, "spool_id": 7, "spool_name": "PETG Black",
-      "material": "PETG", "color_hex": "#1A1A1A", "grams": 23.4, "cost_eur": 0.54, "status": "booked",
-      "booked_at": "2026-12-17T19:20:00Z" }
+      "spool_code": "F007", "material": "PETG", "color_hex": "#1A1A1A", "grams": 23.4, "cost_eur": 0.54,
+      "status": "booked", "booked_at": "2026-12-17T19:20:00Z", "slot": { "ams_id": 0, "tray_id": 2 },
+      "span": null, "runout": null }
   ],
   "totals": { "grams": 23.4, "filament_cost_eur": 0.54, "energy_wh": null, "energy_cost_eur": null }
 }
@@ -189,7 +190,16 @@ anything, it is empty (`progress: null`, empty lists).
   job that did not fail.
 - `usage`: the filament the bridge booked, per spool and print. `status` `booked` (taken off the spool),
   `unassigned` (the slot had no spool: nothing deducted) or `spool_missing` (the spool was deleted). The sums are
-  also in the job itself (`filament_used_g`, `filament_cost_eur`).
+  also in the job itself (`filament_used_g`, `filament_cost_eur`). `span` is the part of the print it covers when
+  the spool changed or ran out (`from_percent`/`to_percent`, `from_layer`/`to_layer` or `null`), `null` for a whole
+  print from one spool. `runout`: the filament ran out at the end of that part – `occurred_at`, `percent`, `layer`,
+  `waited_seconds` (0: the printer went on by itself, then `went_on_from` names the slot; `null`: it never went on),
+  `empty` (what a person answered to “was the spool empty?”, `null`: nobody yet), `corrected_g` (what “empty” took
+  off the spool on top of `grams`), `answered` (`{ by, at }` for an answer given in the app), `weight_changed` (a
+  person set the spool's weight after it ran out: that weight stays, nothing is corrected or asked) and `left_g`: set
+  while the question is open, what the spool still has – `PUT /api/admin/inventory/bookings/:id/runout` answers it.
+  Only admins read `spool_code`, `corrected_g`, `answered`, `weight_changed` and `left_g`; for the owner of the job
+  they are `null` (`weight_changed` `false`).
 - In the history (`GET /api/jobs/:id/events`) a status change the printer caused has `user_id` and `user_name`
   `null` and carries `bridge_event_id`, the id of the bridge's report that wrote it (`null` on every entry a
   person wrote, also one whose account is gone); a failed or cancelled print brings the job back to `queued` with
@@ -337,7 +347,8 @@ curl -b cookies.txt $BASE/api/slicing/catalog
 # {"connected":true,"available":true,"reason":null,"nozzle":{"diameter_mm":0.4,"flow":"standard"},
 #  "plate_type":"textured_pei","max_model_bytes":104857600,"mock":false,
 #  "profiles":[{"id":"server:0.20mm Standard @BBL P2S","name":"0.20mm Standard @BBL P2S","layer_height_mm":0.2,
-#               "variant":"standard","tree_supports":null,"supports":false}],"left_today":20}
+#               "variant":"standard","tree_supports":null,"supports":false}],
+#  "model_formats":["stl","3mf"],"max_filaments":4,"left_today":20}   – an older bridge: ["stl"] and 1
 # reason: offline | nozzle_unknown | no_machine_preset | plate_unknown
 
 # Slice an STL of the request: a spool of the inventory with filament left, or a material
@@ -345,10 +356,17 @@ curl -b cookies.txt -H "$J" -d '{"file_id":11,"profile_id":"server:0.20mm Standa
   "filament":{"kind":"spool","spool_id":7},"orient":true}' $BASE/api/slicing/requests/17      # 202
 # {"id":"…","status":"requested",…}   – 409 one is under way, 429 the day's 20 are used up, 503 no bridge
 
+# A plate of an unsliced 3MF project: everything in one `filament`, or `filaments` with one per colour of the project
+curl -b cookies.txt -H "$J" -d '{"file_id":12,"plate":2,"profile_id":"server:0.20mm Standard @BBL P2S",
+  "filaments":[{"colour":1,"filament":{"kind":"spool","spool_id":7}},
+               {"colour":3,"filament":{"kind":"material","material":"PETG","color_hex":"#C1121F"}}]}' \
+  $BASE/api/slicing/requests/17      # 202; 400 for a sliced file, more filaments than `max_filaments`, both or neither
+
 curl -b cookies.txt $BASE/api/slicing/$SLICING        # every 2 s while it runs
 # status requested → waiting (position: 1 = next) → fetching → slicing → importing → done | failed | cancelled
 # done: result {print_time_seconds, filament_grams, layer_count, preview}, cost_eur (an estimate), job_id,
-#       current (the latest of the file), outdated (spool_changed | file_deleted | request_changed)
+#       filaments [{colours, spool_id, material, color_hex, grams, purged_grams}] (grams with the purged part),
+#       filament_changes, plate, current (the latest of the file and plate), outdated (spool_changed | file_deleted | request_changed)
 curl -b cookies.txt $BASE/api/slicing/requests/17     # the slicings of the request, newest first
 curl -b cookies.txt -X POST $BASE/api/slicing/$SLICING/cancel     # 202, while under way
 curl -b cookies.txt -X POST $BASE/api/slicing/$SLICING/discard    # stopped, or its job on hold deleted, at the bridge
@@ -361,9 +379,17 @@ whatever becomes of their requests (admins: no limit). One the bridge has not en
 file, rejecting it or moving it to the paper printer discards its results; another spool, material or colour marks them
 `outdated`, also one under way. Losing `slicing.own` or the account cancels what waits or runs. The request's owner and
 admins see every slicing of it, whoever started it; only the person who did, and admins, cancel or discard one (403
-otherwise). A person's slicing never takes the place of an admin's: while a job an admin sliced from the same file has
-not ended, theirs ends `failed` with `error.code` `sliced_by_admin`. Pushes: `slicing_ended` (the person's own slicing ended) and, for admins,
+otherwise). A person's slicing never takes the place of an admin's: while a job an admin sliced from the same file (and
+plate) has not ended, theirs ends `failed` with `error.code` `sliced_by_admin`. Pushes: `slicing_ended` (the person's own slicing ended) and, for admins,
 `request_sliced` (a requester's result is ready to print).
+
+**3MF projects:** `plate` is the plate's number in the project (`null` for an STL; without it a project with one plate is
+sliced, one with several ends `failed` with `plate_missing`). The bridge reads the project and decides: `failed` with
+`error.code` `project_invalid`, `project_unsupported`, `project_sliced`, `project_too_large`, `plate_missing`,
+`plate_unknown_in_project`, `colours_missing`, `materials_mixed`, `too_many_filaments`, `colours_lost` or
+`does_not_fit`. For `colours_lost` `error.detail` lists the project's colours that left nothing in the result (`2, 3`).
+`warnings` may hold `objects_set_down` (an object floated above the bed and was set onto it) and `objects_arranged` (the
+author's arrangement was given up). Every plate has its own result and job.
 
 The bridge uploads a result's preview with `PUT /api/bridge/slicings/{slicing_id}/preview` (gzipped, at most
 8 MiB) before it reports the end as the event `slicing_ended`; 404 for one nobody wants any more.
@@ -741,8 +767,9 @@ curl "${H[@]}" -H "$J" "$I/items/7/weigh" -d '{ "bruttogewicht_g": 800 }'
 
 #### Filament usage: the bookings of the printer bridge
 
-The bridge books the filament a print used (`POST /api/bridge/bookings`, below). Three routes show those bookings
-in the inventory and assign one that deducted nothing afterwards (with a count for a notice). Admins only; a bridge
+The bridge books the filament a print used (`POST /api/bridge/bookings`, below). These routes show those bookings
+in the inventory, assign one that deducted nothing afterwards (with a count for a notice), and answer “was the
+spool empty?” for a print whose filament ran out. Admins only; a bridge
 token is refused.
 
 - `GET /api/admin/inventory/items/:id/usage` – what prints took from one spool: `total_g` and `count` of all its
@@ -750,7 +777,8 @@ token is refused.
   `failed`, `cancelled`) and `share`, `request` (`{ id, title }`, `title: null` once deleted; `null` for a print
   without one), `job` (`{ id, filename, plate }`, the file only where the app heard the job's start), `slot`,
   `cost_eur`, `remaining_before_g`/`remaining_after_g`, `assigned` (`{ by, at }` when an admin assigned it
-  afterwards, else `null`) and `deducted` (`false`: assigned without deducting, the weight did not change). Weighings and corrections by hand change a spool's weight too and are not in it: the
+  afterwards, else `null`) `deducted` (`false`: assigned without deducting, the weight did not change) and `corrected_g` (what “the spool
+  was empty” took off on top, else `null`). Weighings and corrections by hand change a spool's weight too and are not in it: the
   inventory keeps no history of those. 404 when the item is not a filament spool.
 - `GET /api/admin/inventory/bookings/open` – the bookings that deducted nothing, newest first: `status`
   `unassigned` (the slot had no spool) or `spool_missing` (`missing_spool_id`, a spool that no longer exists),
@@ -765,6 +793,14 @@ token is refused.
   those grams already; the answer's `deducted` says which. 409 `conflict` when the booking has its spool already
   (also a second assignment at the same moment: nothing is deducted twice), 400 with `details` `spool_id` when that
   item is no filament spool or is deleted at the same moment (the booking stays open), 404 for an unknown booking.
+
+- `PUT /api/admin/inventory/bookings/:id/runout` `{ "empty": true }` – the answer to “was the spool empty?” when
+  the filament ran out during the print and nobody answered while it ran. `true` sets the spool to 0 g (the answer's
+  `corrected_g` says how much that was; the request's sums stay what the print took), `false` leaves it as it is.
+  It never takes more than what was left when the spool ran out: with a weight a person set after that (weighed, filled
+  again, changed by an amount) nothing is corrected, and the answer says `weight_changed: true`.
+  Once: 409 `conflict` when the question is answered already or there is nothing to ask (no run-out, no spool),
+  404 for an unknown booking.
 
 ```bash
 curl "${H[@]}" -H "$J" "$I/bookings/0193e3a2-7c1e-7b3a-9d5e-2f1d3b4c5a6e/assign" -d '{ "spool_id": 7 }'
@@ -1123,7 +1159,7 @@ nothing – by the app's clock: the offset from `X-Bridge-Time` is added to `exp
 | --- | --- |
 | `print_finished` | `name`? (what was printed, when there is no job) |
 | `print_failed` | `reason`: `filament_runout` \| `error` \| `unknown`; `print_error`? (integer); `message`?: `{ "en", "de" }`; `name`? (what was printed, when there is no job). Its code and text also show with the failed machine job (`print_error` in `machine.jobs`) |
-| `print_paused` | `cause`: `filament_runout` \| `filament_change` \| `error` \| `user` \| `unknown`; `print_error`? (integer); `message`?: `{ "en", "de" }` (the text of `print_error`, else of the HMS error behind the pause; the push shows it with the code) |
+| `print_paused` | `cause`: `filament_runout` \| `filament_change` \| `error` \| `user` \| `unknown`; `print_error`? (integer); `message`?: `{ "en", "de" }` (the text of `print_error`, else of the HMS error behind the pause; the push shows it with the code); `runout`? for `filament_runout`: `slot`, `spool` (`{ id, name }` or `null`), `percent`, `layer` – then the push names the slot, the spool and the progress. A `runout` the app cannot read is dropped, the notice is not |
 | `hms_error` | `code` (as the printer writes it), `message`?: `{ "en", "de" }` |
 
 **Results** – one per event, each of them final:
@@ -1173,12 +1209,18 @@ curl "${B[@]}" -H "$J" $BASE/api/bridge/bookings -d '{ "bookings": [ {
 | `cause` | `completed`, `failed` or `cancelled` |
 | `share`? | How far the print got (0 to 1; 1 for a completed print): the same for every booking of a print, whatever its span |
 | `filament`? | `index`, `material`?, `color_hex`?: which filament of the file; shown where there is no spool |
-| `slot`? | `ams_id`, `tray_id` |
+| `slot`? | `ams_id`, `tray_id`: the slot that fed it – another one than the file's filament was mapped to when the printer went on from there |
+| `span`? | The part of the print it covers, for a print whose spool changed or ran out: `from_percent`, `to_percent`, `from_layer`, `to_layer` (`null`: not known) |
+| `runout`? | The run-out that ended that part: `occurred_at`, `percent`, `layer`, `waited_seconds`, `went_on_from`, `empty` |
 
 Each booking is one transaction: the booking is stored, the grams come off the spool by the rule of `adjust`
 (never below 0, `bruttogewicht_g` follows), and the request gets the sums of its bookings: `filament_used_g`,
 `filament_cost_eur`, and `filament_deducted: true` once something was deducted; after that the usage
-of the request is not overwritten by hand. `cost_eur` is the grams at the spool's price per kg on that day; without a price, the typical
+of the request is not overwritten by hand. **`runout.empty: true`** (a person said at the printer that the spool was
+empty) takes what is left after the grams off as well, in the same transaction: the spool has 0 g, `corrected_g`
+keeps how much that was, and `grams`, the cost and the request's sums stay what the print took. Unless a person set
+the spool's weight after `runout.occurred_at`: then only the grams come off, as with every booking. `empty: false` is a
+normal booking; so is `null`, and the question then stays open on the request's page (`machine.usage`). `cost_eur` is the grams at the spool's price per kg on that day; without a price, the typical
 price of the material; without that, `null`.
 
 | `result` | Meaning |

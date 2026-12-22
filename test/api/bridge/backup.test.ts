@@ -272,6 +272,22 @@ describe('restoring the records', () => {
     expect(await assignmentOf()).toEqual({ ...assignment, assigned_by: null });
   });
 
+  it('takes a backup from before a booking kept its run-out', async () => {
+    await onePrint(await bridgeToken());
+    const file = await exported();
+    const added = /^(runout_|from_|to_|answered_|corrected_g$)/;
+    const bookings = file.bridge.bookings.map((row) =>
+      Object.fromEntries(Object.entries(row).filter(([key]) => !added.test(key))),
+    );
+    await loseRecords();
+    const { imported } = await restore({ ...file, bridge: { ...file.bridge, bookings } });
+    expect(imported.bookings).toBe(2);
+    expect((await exported()).bridge.bookings[0]).toMatchObject({
+      runout_at: null,
+      runout_weight_changed: null,
+    });
+  });
+
   it('adds what is missing and never replaces: the same file twice, and rows that changed since', async () => {
     const token = await bridgeToken();
     const sent = await onePrint(token);

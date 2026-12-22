@@ -19,6 +19,7 @@ import type {
   BridgePlugSwitchRequest,
   BridgeQueueOverview,
   BridgeSlot,
+  BridgeRunoutState,
   BridgeSlotList,
   PrinterSnapshot,
 } from '../../shared/bridge';
@@ -51,6 +52,7 @@ import {
   bridgeApi,
   BRIDGE_READ_RETRY_DELAY_MS,
   bridgeStatus,
+  isBridgeRunoutState,
   retryBridgeRead,
   type BridgeStatus,
   type JobUpload,
@@ -68,6 +70,7 @@ export const bridgeKeys = {
   slots: (revision: number) => ['bridge', 'slots', revision] as const,
   spools: (revision: number) => ['bridge', 'spools', revision] as const,
   plug: (revision: number) => ['bridge', 'plug', revision] as const,
+  runout: (revision: number) => ['bridge', 'runout', revision] as const,
 };
 
 /** How often the status light asks the bridge while the app is open. */
@@ -770,6 +773,59 @@ export function useBridgeSlotActions(settings: BridgeSettings | null, revision: 
   });
 
   return { assign, release, link };
+}
+
+// --- The run-out of the print that runs ---------------------------------------------------------------------------
+
+/**
+ * The run-out of the print that runs (`GET /api/runout`), asked while the printer works on one (`working`). The live
+ * connection says when it changes (`runout`); it is asked again when that connection opens, since the bridge names only
+ * a run-out that is there, and polled while there is none. An older bridge (404) has no such view: nothing shows.
+ */
+export function useBridgeRunout(settings: BridgeSettings | null, revision: number, working: boolean) {
+  const queryClient = useQueryClient();
+  const visible = useDocumentVisible();
+  const live = usePrinterLiveState() === 'live';
+  useEffect(
+    () =>
+      subscribeLiveMessages((type, message) => {
+        if (type !== 'runout' || !isBridgeRunoutState(message)) return;
+        queryClient.setQueryData<BridgeRunoutState>(bridgeKeys.runout(revision), { runout: message.runout });
+      }),
+    [queryClient, revision],
+  );
+  useEffect(() => {
+    if (live) void queryClient.invalidateQueries({ queryKey: bridgeKeys.runout(revision) });
+  }, [live, queryClient, revision]);
+  const query = useQuery({
+    queryKey: bridgeKeys.runout(revision),
+    queryFn: ({ signal }) => {
+      if (!settings) throw new Error('bridge not configured');
+      return bridgeApi.runout(settings, { signal });
+    },
+    enabled: settings !== null && working,
+    refetchInterval: (query) => slotsPollInterval({ visible, live, error: query.state.error }),
+    refetchIntervalInBackground: false,
+    staleTime: 2_000,
+    retry: retryBridgeRead,
+    retryDelay: BRIDGE_READ_RETRY_DELAY_MS,
+    networkMode: 'always',
+  });
+  return working ? (query.data?.runout ?? null) : null;
+}
+
+/** The answer to "was the spool empty?"; its reply is the run-out as it is then. The caller shows a refusal. */
+export function useBridgeRunoutAnswer(settings: BridgeSettings | null, revision: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    meta: { errorToast: false },
+    mutationFn: ({ id, empty }: { id: string; empty: boolean }) => {
+      if (!settings) throw new Error('bridge not configured');
+      return bridgeApi.answerRunout(settings, id, empty);
+    },
+    onSuccess: (state) => queryClient.setQueryData<BridgeRunoutState>(bridgeKeys.runout(revision), state),
+    onError: () => void queryClient.invalidateQueries({ queryKey: bridgeKeys.runout(revision) }),
+  });
 }
 
 // --- The printer's smart plug (AP-44) ----------------------------------------------------------------------------
