@@ -18,7 +18,7 @@ import { createRoute, z } from '@hono/zod-openapi';
 import type { Context } from 'hono';
 import { API_MESSAGES } from '../../shared/i18n/api';
 import { canSliceOwn } from '../../shared/permissions';
-import { ErrorResponseSchema } from '../../shared/schemas';
+import { ErrorResponseSchema, type Job } from '../../shared/schemas';
 import {
   isOpenSlicing,
   SlicingCatalogSchema,
@@ -45,20 +45,23 @@ import { listModelFiles } from '../services/bridge/files';
 import { findSpool } from '../services/inventory/spools';
 import { getVisibleJob } from '../services/jobs';
 import {
-  cancelRequested,
+  cancelNotBegun,
+  cancelUnlessAllowed,
   currentResult,
-  discardSlicings,
+  endedByApp,
   failSlicing,
   findSlicing,
+  giveUp,
+  hasSlicingUnderWay,
   insertSlicing,
   markOutdated,
-  openSlicingOf,
   previewKey,
   requestSlicings,
   slicingsToday,
   staleOpenSlicings,
   startMessage,
   toApi,
+  wantsPreview,
   type SlicingRow,
 } from '../services/userSlicing';
 
@@ -78,7 +81,18 @@ export function hubOf(c: Context<AppEnv>): DurableObjectStub<BridgeHub> {
 const IdParamSchema = z.object({ id: z.coerce.number().int().positive().meta({ example: 7 }) });
 const SlicingParamSchema = z.object({ slicing_id: z.string().regex(/^[0-9a-f-]{36}$/) });
 
-/** Open slicings that never ended end as `timeout` (looked at whenever slicings are read). */
+/**
+ * Has the hub work off what is left of slicings nobody wants (`slicing_cleanup`), after the answer. Never fails the
+ * change it follows: what is left stays in the table, and the bridge hears of it after its next `hello`.
+ */
+export function slicingCleanup(c: Context<AppEnv>): void {
+  inBackground(c, hubOf(c).slicingCleanup());
+}
+
+/**
+ * Slicings that never ended end as `timeout` (looked at whenever slicings are read), and the bridge is told to stop
+ * them. Should one bring its result all the same, that is taken.
+ */
 async function expireStale(c: Context<AppEnv>): Promise<void> {
   const now = new Date();
   for (const row of await staleOpenSlicings(c.env.DB, now)) {
@@ -89,10 +103,11 @@ async function expireStale(c: Context<AppEnv>): Promise<void> {
       { en: API_MESSAGES.en.errors.slicingTimeout, de: API_MESSAGES.de.errors.slicingTimeout },
       now,
     );
+    await hubOf(c).sendSlicing({ type: 'slicing.cancel', slicing_id: row.id });
   }
 }
 
-/** The slicing, if the person may see it: the request's owner or an admin; others get 404. */
+/** The slicing, if the person may see it: the request's owner, whoever started it, or an admin; others get 404. */
 async function visibleSlicing(c: Context<AppEnv>, id: string): Promise<SlicingRow> {
   const user = c.get('user');
   const row = await findSlicing(c.env.DB, id);
@@ -100,7 +115,14 @@ async function visibleSlicing(c: Context<AppEnv>, id: string): Promise<SlicingRo
   await getVisibleJob(c.env.DB, user, row.request_id).catch(() => {
     throw notFound((m) => m.errors.slicingNotFound);
   });
-  if (user.role !== 'admin' && row.user_id !== user.id) throw notFound((m) => m.errors.slicingNotFound);
+  return row;
+}
+
+/** The slicing, if the person may end it: theirs, or an admin. The request's owner sees an admin's, no more. */
+async function ownSlicing(c: Context<AppEnv>, id: string): Promise<SlicingRow> {
+  const user = c.get('user');
+  const row = await visibleSlicing(c, id);
+  if (user.role !== 'admin' && row.user_id !== user.id) throw forbidden((m) => m.errors.slicingNotYours);
   return row;
 }
 
@@ -170,8 +192,8 @@ app.openapi(
     description:
       'The owner with `slicing.own` (admins too), while the request waits; an STL model file of it; a server ' +
       'preset of the catalog; a spool of the inventory with filament left, or a material. One under way per ' +
-      'person, 20 a day. The result replaces the earlier one of the same file. The bridge slices; the job it ' +
-      'becomes waits on hold for an admin.',
+      'person, 20 a day. The result replaces the earlier one of the same file, but never an admin’s: then it ends ' +
+      '`failed` with `sliced_by_admin`. The bridge slices; the job it becomes waits on hold for an admin.',
     request: { params: IdParamSchema, body: jsonBody(StartSlicingBodySchema) },
     responses: {
       202: jsonContent(UserSlicingSchema, 'Asked for; follow it with GET /api/slicing/{slicing_id}'),
@@ -217,7 +239,7 @@ app.openapi(
 
     await expireStale(c);
     const now = new Date();
-    if (await openSlicingOf(c.env.DB, user.id)) throw conflict((m) => m.errors.slicingBusy);
+    if (await hasSlicingUnderWay(c.env.DB, user.id, now)) throw conflict((m) => m.errors.slicingBusy);
     if (
       user.role !== 'admin' &&
       (await slicingsToday(c.env.DB, user.id, now)) >= USER_SLICING_LIMITS.per_day
@@ -243,6 +265,7 @@ app.openapi(
             rotate: body.orient ? null : (body.rotate ?? null),
             orient: body.orient,
             replaces_job_id: earlier?.job_id ?? null,
+            by_admin: user.role === 'admin',
           },
         },
         now,
@@ -289,10 +312,13 @@ app.openapi(
     path: '/api/slicing/{slicing_id}/cancel',
     tags,
     summary: 'Cancel a slicing under way',
-    description: 'Asked of the bridge; the slicing ends `cancelled` once it says so (not once it imports).',
+    description:
+      'Whoever started it, and admins. Asked of the bridge; the slicing ends `cancelled` once it says so (not once ' +
+      'it imports).',
     request: { params: SlicingParamSchema },
     responses: {
       202: jsonContent(UserSlicingSchema, 'Asked for'),
+      403: forbiddenSlicing,
       404: errorResponses[404],
       409: { description: 'It has ended already (`conflict`)', content: errorContent },
       503: offlineResponse,
@@ -300,13 +326,13 @@ app.openapi(
   }),
   async (c) => {
     const { slicing_id } = c.req.valid('param');
-    const row = await visibleSlicing(c, slicing_id);
+    const row = await ownSlicing(c, slicing_id);
     if (!isOpenSlicing(row.status)) throw conflict((m) => m.errors.slicingNotCancellable);
-    if (row.status === 'requested') {
-      // Never reached the bridge (or the bridge has not answered): the app can end it itself.
-      await hubOf(c).sendSlicing({ type: 'slicing.cancel', slicing_id: row.id });
-      await cancelRequested(c.env.DB, row.id, new Date());
-    } else if (!(await hubOf(c).sendSlicing({ type: 'slicing.cancel', slicing_id: row.id }))) {
+    const sent = await hubOf(c).sendSlicing({ type: 'slicing.cancel', slicing_id: row.id });
+    // The bridge has not answered, or it is away and its line with it: the app can end it itself.
+    if (row.status === 'requested' || (row.status === 'waiting' && !sent)) {
+      await cancelNotBegun(c.env.DB, row.id, new Date());
+    } else if (!sent) {
       throw unavailable((m) => m.errors.slicingOffline);
     }
     return c.json(toApi((await findSlicing(c.env.DB, row.id))!, requestLanguage(c)), 202);
@@ -320,8 +346,9 @@ app.openapi(
     tags,
     summary: 'Discard a result',
     description:
-      'Admins, and the owner while the request waits. The bridge deletes the job of the result while it still ' +
-      'waits on hold; a released job stays.',
+      'Admins, and whoever started it while the request waits. The bridge stops it if it runs, and deletes the job of the ' +
+      'result while it still waits on hold; a released job stays. One that ran counts as under way until the ' +
+      'bridge has ended it.',
     request: { params: SlicingParamSchema },
     responses: {
       200: jsonContent(UserSlicingSchema, 'Discarded'),
@@ -332,7 +359,7 @@ app.openapi(
   async (c) => {
     const user = c.get('user');
     const { slicing_id } = c.req.valid('param');
-    const row = await visibleSlicing(c, slicing_id);
+    const row = await ownSlicing(c, slicing_id);
     const job = await getVisibleJob(c.env.DB, user, row.request_id);
     if (user.role !== 'admin' && job.status !== 'queued') throw forbidden((m) => m.errors.slicingNotWaiting);
     await discard(c, [row]);
@@ -381,7 +408,8 @@ app.openapi(
     summary: 'The bridge uploads the preview of a slicing',
     description:
       'Before it writes the slicing’s `slicing_ended` (docs/BRIDGE_APP_CHANNEL.md in the umbrella repo, section ' +
-      '13): BLP v1, gzipped, `application/octet-stream`, with `Content-Length`, at most 8 MiB. A repeat replaces it.',
+      '13): BLP v1, gzipped, `application/octet-stream`, with `Content-Length`, at most 8 MiB. A repeat replaces ' +
+      'it. 404 also for one nobody wants any more (cancelled, discarded, replaced).',
     request: { params: SlicingParamSchema },
     responses: {
       204: { description: 'Stored' },
@@ -394,7 +422,7 @@ app.openapi(
   async (c) => {
     const { slicing_id } = c.req.valid('param');
     const row = await findSlicing(c.env.DB, slicing_id);
-    if (!row) throw notFound((m) => m.errors.slicingNotFound);
+    if (!row || !wantsPreview(row)) throw notFound((m) => m.errors.slicingNotFound);
     const length = Number(c.req.header('content-length') ?? NaN);
     if (!Number.isInteger(length) || length <= 0) throw validationError((m) => m.errors.slicingNoPreview);
     if (length > USER_SLICING_LIMITS.preview_bytes)
@@ -405,6 +433,12 @@ app.openapi(
     await c.env.FILES.put(previewKey(row.id), bytes, {
       httpMetadata: { contentType: 'application/octet-stream', contentEncoding: 'gzip' },
     });
+    // Given up while the bytes were on their way: its cleanup may have run before the file was there.
+    const after = await findSlicing(c.env.DB, slicing_id);
+    if (!after || !wantsPreview(after)) {
+      await c.env.FILES.delete(previewKey(row.id));
+      throw notFound((m) => m.errors.slicingNotFound);
+    }
     return c.body(null, 204);
   },
 );
@@ -421,45 +455,53 @@ export async function discardRequest(c: Context<AppEnv>, requestId: number, file
   }
 }
 
-/** The slicings of a request (or file) under way and its current results. */
-export async function wantedSlicings(
-  c: Context<AppEnv>,
-  requestId: number,
-  fileId?: number,
-): Promise<SlicingRow[]> {
+/** The slicings of a request (or file) whose result is still to come or counts. */
+async function wantedSlicings(c: Context<AppEnv>, requestId: number, fileId?: number): Promise<SlicingRow[]> {
   return (await requestSlicings(c.env.DB, requestId)).filter(
-    (row) =>
-      (fileId === undefined || row.file_id === fileId) &&
-      (isOpenSlicing(row.status) || (row.status === 'done' && row.superseded === 0)),
+    (row) => (fileId === undefined || row.file_id === fileId) && wantsPreview(row),
   );
 }
 
-/** After a request changed: another printer discards its results, another filament makes them outdated. */
+/** What a result was sliced for: the request's printer and filament. */
+export type SlicedFor = Pick<Job, 'id' | 'printer' | 'spool_id' | 'material' | 'color_hex'>;
+
+/**
+ * After a request changed: another printer discards its results, another filament makes them outdated, also what is
+ * being sliced. Compared by value: the form sends every field with every edit.
+ */
 export async function afterRequestChange(
   c: Context<AppEnv>,
-  job: { id: number; printer: string },
-  patch: { printer?: string; spool_id?: number | null; material?: string | null; color_hex?: string | null },
+  before: SlicedFor,
+  after: SlicedFor,
 ): Promise<void> {
-  if (patch.printer !== undefined && job.printer !== '3d') return discardRequest(c, job.id);
-  if (patch.spool_id !== undefined || patch.material !== undefined || patch.color_hex !== undefined) {
-    await markOutdated(c.env.DB, job.id, 'spool_changed').catch((err: unknown) =>
-      console.error(`Marking the slicings of request ${job.id} outdated failed`, err),
+  if (before.printer !== after.printer && after.printer !== '3d') return discardRequest(c, after.id);
+  const color = (job: SlicedFor) => job.color_hex?.toUpperCase() ?? null;
+  if (
+    before.spool_id !== after.spool_id ||
+    before.material !== after.material ||
+    color(before) !== color(after)
+  ) {
+    await markOutdated(c.env.DB, after.id, 'spool_changed').catch((err: unknown) =>
+      console.error(`Marking the slicings of request ${after.id} outdated failed`, err),
     );
   }
 }
 
-/** Marks results as no longer wanted, tells the bridge (its job on hold goes) and removes their previews. */
-export async function discard(c: Context<AppEnv>, rows: SlicingRow[]): Promise<void> {
-  // A request deleted from the queue: its rows are gone, the bridge and R2 still have to hear of it.
-  const wanted = rows.filter(
-    (row) => row.status !== 'discarded' && row.status !== 'failed' && row.status !== 'cancelled',
-  );
+/** After a person changed: without the right to slice, or without their account, nothing of theirs goes on. */
+export async function afterUserChange(c: Context<AppEnv>, userId: number): Promise<void> {
+  try {
+    if (await cancelUnlessAllowed(c.env.DB, userId, new Date())) slicingCleanup(c);
+  } catch (err) {
+    console.error(`Cancelling the slicings of user ${userId} failed`, err);
+  }
+}
+
+/** Marks results as no longer wanted; the bridge ends or deletes its side, and their previews go. */
+async function discard(c: Context<AppEnv>, rows: SlicingRow[]): Promise<void> {
+  const wanted = rows.filter((row) => isOpenSlicing(row.status) || endedByApp(row) || row.status === 'done');
   if (wanted.length === 0) return;
-  await discardSlicings(c.env.DB, wanted, new Date());
-  const hub = hubOf(c);
-  for (const row of wanted) await hub.sendSlicing({ type: 'slicing.discard', slicing_id: row.id });
-  const keys = wanted.map((row) => row.preview_key).filter((key): key is string => key !== null);
-  if (keys.length > 0) inBackground(c, c.env.FILES.delete(keys));
+  await giveUp(c.env.DB, wanted, 'discarded', new Date());
+  slicingCleanup(c);
 }
 
 export default app;

@@ -2,7 +2,7 @@
 // the person through the app, the admins for one of the slicing view – and, for the admins, a requester's result
 // that waits on hold to be printed. Called after `slicing_ended` was taken (routes/bridge.ts).
 
-import type { SlicingEndedData } from '../../shared/userSlicing';
+import { SLICED_BY_ADMIN, type SlicingEndedData } from '../../shared/userSlicing';
 import { notifyUsers, shorten, type PushContext } from './push';
 import { adminsWithPushOn, withPushOn } from './pushPreferences';
 import type { EndedSlicing } from './userSlicing';
@@ -21,12 +21,15 @@ async function requestFacts(db: D1Database, requestId: number): Promise<RequestF
     .first<RequestFacts>();
 }
 
-const endTitle = (status: SlicingEndedData['status']) =>
+/** What the push of an ended slicing is called: one an admin was faster with did not fail. */
+export const endTitle = ({ status, error }: SlicingEndedData) =>
   status === 'done'
     ? 'slicingDoneTitle'
-    : status === 'failed'
-      ? 'slicingFailedTitle'
-      : 'slicingCancelledTitle';
+    : status === 'cancelled'
+      ? 'slicingCancelledTitle'
+      : error?.code === SLICED_BY_ADMIN
+        ? 'slicingNotNeededTitle'
+        : 'slicingFailedTitle';
 
 async function notifyOne(ctx: PushContext, ended: EndedSlicing): Promise<void> {
   const { data } = ended;
@@ -37,7 +40,7 @@ async function notifyOne(ctx: PushContext, ended: EndedSlicing): Promise<void> {
   if (ended.origin === 'admin') {
     const admins = await adminsWithPushOn(ctx.db, 'slicing_ended');
     await notifyUsers(ctx, admins, (m, lang) => ({
-      title: m.push.machine[endTitle(data.status)],
+      title: m.push.machine[endTitle(data)],
       body: data.error ? `${title}: ${data.error.message[lang]}` : title,
       url: `/admin/job/${data.request_id}/slice/${data.file_id}`,
       tag,
@@ -51,7 +54,7 @@ async function notifyOne(ctx: PushContext, ended: EndedSlicing): Promise<void> {
       : [];
   await Promise.all([
     notifyUsers(ctx, owner, (m, lang) => ({
-      title: m.push.machine[endTitle(data.status)],
+      title: m.push.machine[endTitle(data)],
       body: data.error ? `${title}: ${data.error.message[lang]}` : title,
       url: `/job/${data.request_id}/slice/${data.file_id}`,
       tag,

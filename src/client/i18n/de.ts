@@ -2635,6 +2635,7 @@ const userSlicing = {
       request_changed: 'Der Auftrag hat sich seitdem geändert: Slice neu.',
     },
   },
+  slicedByAdmin: { state: 'schon gesliced', title: 'Neu slicen ist nicht nötig' },
   card: {
     title: 'Slicen',
     none: 'Du kannst dein Modell selbst slicen: Der Admin muss es dann nur noch drucken.',

@@ -358,17 +358,22 @@ curl -b cookies.txt $BASE/api/slicing/$SLICING        # every 2 s while it runs
 #       current (the latest of the file), outdated (spool_changed | file_deleted | request_changed)
 curl -b cookies.txt $BASE/api/slicing/requests/17     # the slicings of the request, newest first
 curl -b cookies.txt -X POST $BASE/api/slicing/$SLICING/cancel     # 202, while under way
-curl -b cookies.txt -X POST $BASE/api/slicing/$SLICING/discard    # the job on hold is deleted at the bridge
+curl -b cookies.txt -X POST $BASE/api/slicing/$SLICING/discard    # stopped, or its job on hold deleted, at the bridge
 curl -b cookies.txt $BASE/api/slicing/$SLICING/preview -o preview.blp.gz   # application/gzip (BLP v1)
 ```
 
-One slicing under way per person and 20 a day (admins: no limit); one that has not ended after 30 minutes fails as
-`timeout`. Deleting the request or its file, rejecting it or moving it to the paper printer discards its results;
-another filament marks them `outdated`. Pushes: `slicing_ended` (the person's own slicing ended) and, for admins,
+One slicing under way per person (one discarded while it ran counts until the bridge has ended it) and 20 a day,
+whatever becomes of their requests (admins: no limit). One the bridge has not ended 30 minutes after it began fails as
+`timeout` (the time in the line does not count); a result that comes after all is taken. Deleting the request or its
+file, rejecting it or moving it to the paper printer discards its results; another spool, material or colour marks them
+`outdated`, also one under way. Losing `slicing.own` or the account cancels what waits or runs. The request's owner and
+admins see every slicing of it, whoever started it; only the person who did, and admins, cancel or discard one (403
+otherwise). A person's slicing never takes the place of an admin's: while a job an admin sliced from the same file has
+not ended, theirs ends `failed` with `error.code` `sliced_by_admin`. Pushes: `slicing_ended` (the person's own slicing ended) and, for admins,
 `request_sliced` (a requester's result is ready to print).
 
 The bridge uploads a result's preview with `PUT /api/bridge/slicings/{slicing_id}/preview` (gzipped, at most
-8 MiB) before it reports the end as the event `slicing_ended`.
+8 MiB) before it reports the end as the event `slicing_ended`; 404 for one nobody wants any more.
 
 ---
 
