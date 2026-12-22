@@ -869,7 +869,7 @@ describe('bridgeApi queue & plate routes (mocked fetch)', () => {
       cacheMode = init.cache;
       return okFetch(input, init);
     }) as typeof globalThis.fetch;
-    const blob = await bridgeApi.jobThumbnail(SETTINGS, 7, { fetch: cachingFetch });
+    const blob = await bridgeApi.jobThumbnail(SETTINGS, 7, undefined, { fetch: cachingFetch });
     // The browser's cache may serve a thumbnail (the bridge sends `private, max-age`).
     expect(cacheMode).toBeUndefined();
     expect(blob).toBeInstanceOf(Blob);
@@ -877,7 +877,7 @@ describe('bridgeApi queue & plate routes (mocked fetch)', () => {
 
     const notFoundFetch = (async () =>
       json(404, { error: { code: 'not_found', message: 'Thumbnail missing.' } })) as typeof globalThis.fetch;
-    const err = await failure(bridgeApi.jobThumbnail(SETTINGS, 7, { fetch: notFoundFetch }));
+    const err = await failure(bridgeApi.jobThumbnail(SETTINGS, 7, undefined, { fetch: notFoundFetch }));
     expect(err.kind).toBe('http');
     expect(err.status).toBe(404);
     expect(err.code).toBe('not_found');
