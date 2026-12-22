@@ -2742,6 +2742,8 @@ const userSlicing = {
     cost: 'Filament',
     estimate: 'estimate',
     ready: 'Done: an admin prints it. You do not need to do anything.',
+    /** While the project has another plate to slice. */
+    readyPlate: 'This plate is ready: an admin prints it.',
     printing: 'The admin has taken it over.',
     sliceAgain: 'Slice again',
     discard: 'Discard',

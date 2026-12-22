@@ -189,6 +189,7 @@ describe('the sheets', () => {
         .map((button) => button.textContent);
     const { unmount } = check({ next });
     expect(main()).toEqual(['Go on with plate 2']);
+    expect(screen.getByText('This plate is ready: an admin prints it.')).toBeTruthy();
     expect(screen.getAllByRole('button')).toHaveLength(3);
     unmount();
     check({});
@@ -327,6 +328,9 @@ describe('the request’s cards', () => {
     await settle();
     expect(screen.getByText('The objects lie differently.')).toBeTruthy();
     expect(screen.queryByText('A general preset was used.')).toBeNull();
+    expect(screen.getByRole('link', { name: 'Show result' }).getAttribute('href')).toBe(
+      '/admin/job/2/slice/11',
+    );
   });
 
   it('the admin sees nothing of a result someone else sliced', async () => {

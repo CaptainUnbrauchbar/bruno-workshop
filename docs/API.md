@@ -377,7 +377,9 @@ plate) has not ended, theirs ends `failed` with `error.code` `sliced_by_admin`. 
 sliced, one with several ends `failed` with `plate_missing`). The bridge reads the project and decides: `failed` with
 `error.code` `project_invalid`, `project_unsupported`, `project_sliced`, `project_too_large`, `plate_missing`,
 `plate_unknown_in_project`, `colours_missing`, `materials_mixed`, `too_many_filaments`, `colours_lost` or
-`does_not_fit`. Every plate has its own result and job.
+`does_not_fit`. For `colours_lost` `error.detail` lists the project's colours that left nothing in the result (`2, 3`).
+`warnings` may hold `objects_set_down` (an object floated above the bed and was set onto it) and `objects_arranged` (the
+author's arrangement was given up). Every plate has its own result and job.
 
 The bridge uploads a result's preview with `PUT /api/bridge/slicings/{slicing_id}/preview` (gzipped, at most
 8 MiB) before it reports the end as the event `slicing_ended`; 404 for one nobody wants any more.

@@ -125,6 +125,28 @@ export function OwnerSlicingCard({ requestId, sliceable }: OwnerProps) {
   );
 }
 
+/** From the admin's card the way leads to the release: what lies differently than in the project is said before it, with
+ * the way to the preview. */
+function LayoutWarnings({ slicing }: { slicing: UserSlicing }) {
+  const t = useT();
+  const warnings = slicing.warnings.filter(({ code }) => SLICING_LAYOUT_WARNINGS.includes(code));
+  if (warnings.length === 0) return null;
+  const plate = slicing.plate === null ? '' : `?plate=${slicing.plate}`;
+  return (
+    <div className="space-y-1 rounded-field bg-warn-soft p-3 text-[13px] text-warn">
+      {warnings.map(({ code, message }) => (
+        <p key={code}>{message}</p>
+      ))}
+      <Link
+        to={`/admin/job/${slicing.request_id}/slice/${slicing.file_id}${plate}`}
+        className="inline-block font-semibold underline underline-offset-2"
+      >
+        {t.slicing.project.plates.showResult}
+      </Link>
+    </div>
+  );
+}
+
 /** The admin's card: the results the requester sliced that wait on hold to be printed. */
 export function AdminSlicedCard({ requestId, ownerId }: { requestId: number; ownerId: number }) {
   const t = useT();
@@ -141,42 +163,40 @@ export function AdminSlicedCard({ requestId, ownerId }: { requestId: number; own
       </div>
       <ul className="space-y-2">
         {ready.map((slicing) => (
-          <li key={slicing.id} className="flex items-center gap-3">
-            <span className="min-w-0 flex-1">
-              <span className="block truncate font-medium">
-                <ModelName slicing={slicing} />
-                {slicing.profile && (
-                  <span className="muted font-normal"> · {profileTextsOfName(slicing.profile, t).title}</span>
+          <li key={slicing.id} className="space-y-2">
+            <div className="flex items-center gap-3">
+              <span className="min-w-0 flex-1">
+                <span className="block truncate font-medium">
+                  <ModelName slicing={slicing} />
+                  {slicing.profile && (
+                    <span className="muted font-normal">
+                      {' '}
+                      · {profileTextsOfName(slicing.profile, t).title}
+                    </span>
+                  )}
+                </span>
+                <Figures slicing={slicing} />
+                {slicing.outdated && (
+                  <span className="block text-xs text-warn">
+                    {a.outdated} · {t.userSlicing.check.outdated[slicing.outdated]}
+                  </span>
                 )}
               </span>
-              <Figures slicing={slicing} />
-              {slicing.outdated && (
-                <span className="block text-xs text-warn">
-                  {a.outdated} · {t.userSlicing.check.outdated[slicing.outdated]}
-                </span>
-              )}
-              {/* From here the way leads to the release: what lies differently is said before it. */}
-              {slicing.warnings
-                .filter(({ code }) => SLICING_LAYOUT_WARNINGS.includes(code))
-                .map(({ code, message }) => (
-                  <span key={code} className="block text-xs text-warn">
-                    {message}
-                  </span>
-                ))}
-            </span>
-            <button
-              type="button"
-              className="btn btn-ghost btn-sm shrink-0"
-              disabled={discard.isPending}
-              onClick={() =>
-                discard.mutate(slicing.id, {
-                  onSuccess: () => toast.success(t.userSlicing.check.discarded),
-                  onError: (error) => toast.error(error.message),
-                })
-              }
-            >
-              {a.discard}
-            </button>
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm shrink-0"
+                disabled={discard.isPending}
+                onClick={() =>
+                  discard.mutate(slicing.id, {
+                    onSuccess: () => toast.success(t.userSlicing.check.discarded),
+                    onError: (error) => toast.error(error.message),
+                  })
+                }
+              >
+                {a.discard}
+              </button>
+            </div>
+            <LayoutWarnings slicing={slicing} />
           </li>
         ))}
       </ul>

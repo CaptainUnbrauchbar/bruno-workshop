@@ -2678,6 +2678,7 @@ const userSlicing = {
     cost: 'Filament',
     estimate: 'geschätzt',
     ready: 'Fertig: Ein Admin druckt es. Du musst nichts mehr tun.',
+    readyPlate: 'Diese Platte ist fertig: Ein Admin druckt sie.',
     printing: 'Der Admin hat es übernommen.',
     sliceAgain: 'Neu slicen',
     discard: 'Verwerfen',

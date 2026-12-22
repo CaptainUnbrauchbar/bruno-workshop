@@ -1047,8 +1047,8 @@ they need it. Read the section of the area you change; keep it current in the sa
   as any refused request. The owner's own profiles come below, a search once there are more
   than eight; the last one used is remembered on the device, and a profile no longer listed (another nozzle) falls
   back to the default (0.20 mm High Quality with tree supports, else the nozzle's middle layer height). Flat faces for
-  "lay on a face" come from `lib/slicingFaces.ts` (triangles merged by normal and plane, the largest three offered,
-  a tap on the model picks one). The plate type is the bridge's (`PUT /api/plate/type`, `PlatePicker.tsx`): it
+  "lay on a face" come from `lib/slicingFaces.ts` (triangles merged by normal and plane in one pass over typed arrays,
+  the largest three offered, a tap on the model picks one). The plate type is the bridge's (`PUT /api/plate/type`, `PlatePicker.tsx`): it
   refuses to slice without one. **Safety:** the result is an ordinary job of the bridge's queue, on hold; the view
   never releases or starts it – "Release in the queue" leads to the queue's own release flow with its pre-flight
   and plate confirmation. Slicing again (another spool for a short one – only a warning –, other settings) names
@@ -1063,14 +1063,23 @@ they need it. Read the section of the area you change; keep it current in the sa
   project (`.3mf`, `.stl.3mf`) is sliced plate by plate, with its cut-outs and a filament per colour. The bridge's
   `model_formats` and `max_filaments` say what it can; without them (`SLICING_OLD_BRIDGE`) only an STL in one
   filament is offered. A sliced file (`isSlicedFile`) belongs in the queue's upload and says so.
-  - **The reader** (`client/lib/project/`): `loadProject` reads the file in a module worker of its own that ends with
-    the reading (`index.ts`, `worker.ts`; given up after a minute without progress). `archive.ts` reads the ZIP's
-    directory and inflates with `DecompressionStream`, `xml.ts` is a small streaming XML reader without entities and
-    DOCTYPE, `paint.ts` the painted colours of a triangle, `read.ts` puts plates, part kinds, colours, pictures and
-    the author's settings together, `geometry.ts` makes the triangles of a plate. Everything has a limit
-    (`PROJECT_LIMITS`: entries, bytes unpacked, parts, nesting); a plate with too many triangles is not drawn but can
-    be sliced. What it finds is only shown: **the bridge reads the file itself and decides.** Refusals carry the
-    bridge's codes (`error.ts`); one for what only PrusaSlicer writes has a text of its own.
+  - **The reader** (`client/lib/project/`): `openProject` reads the file in a module worker of its own (`index.ts`,
+    `worker.ts`), which lives as long as the page looks at the file. The page gets `Project`: plates, colours, plans
+    and hints, nothing that grows with the triangles. The shapes (`ProjectShapes`) stay in the worker, which makes the
+    triangles of a plate when it is chosen (`draw`); reading or drawing without a sign for a minute is given up.
+    `archive.ts` reads the ZIP's directory and inflates with `DecompressionStream`, `xml.ts` is a small streaming XML
+    reader without entities and DOCTYPE, `paint.ts` the painted colours of a triangle, `read.ts` puts plates, part
+    kinds, colours, pictures and the author's settings together, `matrix.ts` and `geometry.ts` the places and the
+    triangles. The limits are the bridge's: entries and bytes unpacked, tags and attributes, objects and components in
+    all, parts, and **parts times placements** – a file of 79 KB once held up the page for 72 s. What is measured of a
+    mesh (its box) is measured once; a plate is written in one pass over its triangles. A project of more than two
+    million triangles is not drawn but can be sliced. What the reader finds is only shown: **the bridge reads the file
+    itself and decides.** Refusals carry the bridge's codes (`error.ts`); one for what only PrusaSlicer writes has a
+    text of its own.
+  - **Rules both halves share:** a plain 3MF whose objects stand on each other is one object with several parts (CAD
+    programs write bodies like that); an object without triangles is left out; settings that name a part the model
+    lacks make it `project_invalid`; the settings files are found in any case. A turn goes about x, y and z in this
+    order, after the author's own (`quatOfRotation`; the test has the bridge's cases).
   - **The example projects** (`src/shared/example-projects.ts`, the same file as in the bridge, with a SHA-256 a test
     in each repo compares): made-up files with what a reader has to find in each. The reader is tested against all of
     them. Whoever changes one copies the file into the other repo.
@@ -1080,8 +1089,12 @@ they need it. Read the section of the area you change; keep it current in the sa
     `ColourRows.tsx` with `useColours.ts` has a row per colour and the switch “Print in one colour”; the proposal is
     `lib/projectColours.ts` (the nearest colour in CIE Lab, one material for all, spools in the AMS first for admins,
     at most `max_filaments`). An admin reads “not in the AMS” where a spool has to be loaded; friends never see what
-    is in the AMS. `AuthorSettings.tsx` shows the author's settings and what is not taken over, `FilamentAmounts.tsx`
-    the grams per filament with the purged part and the number of changes before the release.
+    is in the AMS. `FilamentAmounts.tsx` shows the grams per filament with the purged part and the number of changes.
+    `AuthorSettings.tsx` shows the author's settings and what is **not taken over** (settings of single parts, changes
+    at a layer, colours in the general 3MF form), which the bridge does not report: beside the settings, in the
+    phone's dock and once more on the result. The bridge's warnings `objects_set_down` and `objects_arranged`
+    (`SLICING_LAYOUT_WARNINGS`) stand on the result and on the admin's card of what a requester sliced, before the way
+    to the release. `colours_lost` names the colours from the bridge's `detail`.
   - **A result per plate:** slicing plate 2 leaves the result and the job of plate 1 (`resultsByPlate`, `nextPlate`,
     `slicingToResume` in `lib/slicing.ts`; the request's card has a row per file and plate).
 - **Intake for the bridge (`/api/bridge/*`; AP-27, AP-34, AP-47, AP-60):** the other direction of the bridge. The

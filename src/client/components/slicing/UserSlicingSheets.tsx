@@ -158,7 +158,9 @@ export function UserSlicingCheck({
       {slicing.status === 'discarded' ? (
         <p className="muted text-[13px]">{u.discarded}</p>
       ) : (
-        <p className="text-[13px] font-medium text-ok">{waiting ? u.ready : u.printing}</p>
+        <p className="text-[13px] font-medium text-ok">
+          {!waiting ? u.printing : next ? u.readyPlate : u.ready}
+        </p>
       )}
       {next && (
         <button type="button" className="btn btn-primary w-full" onClick={next.onClick}>
