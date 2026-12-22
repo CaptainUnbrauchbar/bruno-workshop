@@ -14,7 +14,8 @@ import { SlicingProgress } from './SlicingSheets';
 interface ProgressProps {
   slicing: UserSlicing;
   now: number;
-  onCancel: () => void;
+  /** Left out for a slicing somebody else started: there is no cancelling it then. */
+  onCancel?: () => void;
   cancelling: boolean;
 }
 
@@ -22,6 +23,8 @@ export function UserSlicingProgress({ slicing, now, onCancel, cancelling }: Prog
   const t = useT();
   const u = t.userSlicing.progress;
   const p = t.slicing.progress;
+  // Whose slicing it is gets the push when it is done.
+  const note = onCancel ? u.keepsRunning : p.keepsRunning;
   if (slicing.status === 'requested' || slicing.status === 'waiting') {
     const elapsed = formatElapsed(secondsSince(slicing.status_since, now));
     const line =
@@ -42,21 +45,17 @@ export function UserSlicingProgress({ slicing, now, onCancel, cancelling }: Prog
           <Clock className="size-4 shrink-0 text-accent-ink" aria-hidden />
           {line}
         </p>
-        <p className="muted text-[13px]">{u.keepsRunning}</p>
-        <button type="button" className="btn btn-secondary w-full" disabled={cancelling} onClick={onCancel}>
-          {p.cancel}
-        </button>
+        <p className="muted text-[13px]">{note}</p>
+        {onCancel && (
+          <button type="button" className="btn btn-secondary w-full" disabled={cancelling} onClick={onCancel}>
+            {p.cancel}
+          </button>
+        )}
       </div>
     );
   }
   return (
-    <SlicingProgress
-      slicing={slicing}
-      now={now}
-      onCancel={onCancel}
-      cancelling={cancelling}
-      note={u.keepsRunning}
-    />
+    <SlicingProgress slicing={slicing} now={now} onCancel={onCancel} cancelling={cancelling} note={note} />
   );
 }
 
@@ -71,6 +70,8 @@ interface CheckProps {
   mock: boolean;
   /** Whether the request still waits: it can then be sliced again or the result discarded. */
   waiting: boolean;
+  /** Whether the person may do so: the slicing is theirs, or they are an admin. */
+  mine: boolean;
   onAgain: () => void;
   onDiscard: () => void;
   discarding: boolean;
@@ -86,6 +87,7 @@ export function UserSlicingCheck({
   profileSupports,
   mock,
   waiting,
+  mine,
   onAgain,
   onDiscard,
   discarding,
@@ -152,7 +154,7 @@ export function UserSlicingCheck({
       ) : (
         <p className="text-[13px] font-medium text-ok">{waiting ? u.ready : u.printing}</p>
       )}
-      {waiting && (
+      {waiting && mine && (
         <div className="grid grid-cols-2 gap-2">
           <button type="button" className="btn btn-primary" onClick={onAgain}>
             {u.sliceAgain}

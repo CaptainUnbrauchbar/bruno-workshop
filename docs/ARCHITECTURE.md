@@ -581,7 +581,10 @@ they need it. Read the section of the area you change; keep it current in the sa
   restarts); “Try now” starts no try sooner than 3 s after the last. It runs only while the view or sheet is open and
   the page visible, and closes WebSocket and WebRTC at once when the view closes, the page is hidden or the printer
   snapshot's query fails to reach the bridge (read from the query cache, no second poll; it opens again when the
-  snapshot comes through). The frame (docs/DESIGN.md of the main repository, “Camera frame”): 16:9 on `#141416` in
+  snapshot comes through). For the badge "who watches" on the touch panel at the printer the app tells the bridge the
+  signed-in person (`user:<id>` and the name) with every ticket, reports `POST /api/camera/viewing` every 15 s while
+  the picture plays and `POST /api/camera/viewing/end` when it stops (`client/lib/cameraViewing.ts`, tested in
+  `camera-viewing.test.ts`; a bridge from before this answers 404 once and is left alone). The frame (docs/DESIGN.md of the main repository, “Camera frame”): 16:9 on `#141416` in
   both modes, the state at the top left on an opaque dark chip – `[live]` in light red `#FF7B72` with the cursor,
   the brackets and other states in the chip's light tones (index.css, `.camera-*`) – and full screen at the bottom
   right (`components/printer/useCameraFullscreen.ts`): the Fullscreen API on the frame where the browser has it
@@ -638,7 +641,10 @@ they need it. Read the section of the area you change; keep it current in the sa
   details list the part cooling, chamber and heat break fans in percent (`fanRows`; none without `fans`), and under
   the printer's firmware a quiet line when it is `newer` or `older` than the one the bridge was tested with
   (`firmwareNote`; nothing for `tested`, `unknown` or another status). `airduct_mode` is not read: its names are
-  not confirmed yet. **Plate warnings & plate scan (`plate-detection-pwa`):** a print paused with a `print_error` shows a warn
+  not confirmed yet. The **printer's own camera checks** (bridge `camera_checks`, AP-48, optional) are one row of the
+  details, `Spaghetti on · Pause on (medium) · Monitoring on · First layer on · Plate on` (`cameraChecks`; a switch the
+  printer does not name is left out); with the spaghetti detection off, or only its pause, that fact turns to the warn
+  colour and one line says to switch it on at the printer's screen. Read only: nothing here changes the switches. **Plate warnings & plate scan (`plate-detection-pwa`):** a print paused with a `print_error` shows a warn
   notice on the job card with the code as the printer writes it (`0500-8051`, `formatPrintErrorCode`) beside the
   text: for any code but the plate warnings the bridge's own text (`print_error_message`, in the language the app
   asked for), the generic “Paused with a printer warning” only when the bridge has none. The two plate
@@ -983,6 +989,11 @@ they need it. Read the section of the area you change; keep it current in the sa
     app's `updated_at`, else the time of the answer: the bridge's clock is no fact here) with the filament's
     colour. Whose print runs it never says; when it is the viewer's own request it says so and links to it. With the inventory and the camera five tabs share the phone's bar, and “My jobs” takes its short
     label as the admins' does.
+  - Who watches: `BridgeHub` sends the bridge `camera.viewers` after its `hello` and whenever somebody starts or
+    stops (section 2.3 of `docs/CAMERA_CHANNEL.md` in the main repository), one entry per person with the name, whether
+    they are an admin and since when; somebody back within 60 s keeps their start. The object stores ids and times
+    only, 60 s longer than somebody watches, and reads names and roles from D1 for the message
+    (`worker/services/camera/viewers.ts`, tested in `test/api/cameraViewers.test.ts`). No viewer ever sees the list.
 - **Layer preview (admins, AP-61):** the check step of the slicing view shows the bridge's preview of a sliced
   print (`GET /api/slicings/{id}/preview`, a file in the format BLP v1, described in `src/shared/slicing.ts` and the
   bridge's OpenAPI document; the bridge's writer `src/services/slicing/preview.ts` is the reference). The app's own
@@ -1290,8 +1301,9 @@ they need it. Read the section of the area you change; keep it current in the sa
     `slicingState()`, `sendSlicing(msg)` and `slicingCleanup()` for the routes.
   - **What nobody wants any more** (`slicing_cleanup`, no foreign key; `giveUp`): one row per slicing with a discard the
     bridge has not confirmed (`tell_bridge`) or a preview still in R2 (`delete_preview`), written in the transaction
-    that closes the slicing – for a deleted request or person by a trigger on `request_slicings`. The hub works it
-    off after the change and after every `hello`; `slicing.discarded` confirms. A `done` for a cancelled, discarded or
+    that closes the slicing – for a deleted request or person by a trigger on `request_slicings`, and by migration
+    0017 for what the versions before it left. The hub works it off after the change and after every `hello`, at most
+    100 discards at once; `slicing.discarded` confirms one and lets the next go (`confirmDiscard`). A `done` for a cancelled, discarded or
     deleted slicing gets a row as well, so no job stays at the bridge without a slicing. `running` holds the
     one-at-a-time limit until the bridge has ended a slicing given up while it ran.
   - **Data and rules** (`services/userSlicing.ts`, `src/shared/userSlicing.ts`): `request_slicings` (below). One
@@ -1299,7 +1311,11 @@ they need it. Read the section of the area you change; keep it current in the sa
     requests); one the bridge began more than 30 minutes ago (`begun_at`) or never answered ends as `timeout` when
     slicings are read, and the bridge is told to cancel it. A late `done` of one the app closed itself (`timeout`,
     `bridge_lost`) is taken. A new result of the same request and file supersedes the one before (and
-    the bridge replaces its job: `replaces_job_id`). The cost is grams × the spool's price per kg, else the
+    the bridge replaces its job: `replaces_job_id`), and so does every slicing whose end names the result's job in
+    `replaced_job_ids` (`markReplaced`: also an admin's, and one that was itself discarded meanwhile), so that no card
+    offers a job that is gone. A person's slicing never takes the place of an admin's (`by_admin` of
+    `slicing.start`): it ends `failed` with `sliced_by_admin`, which the client shows as no fault. Cancel and discard
+    are for whoever started a slicing and for admins (`ownSlicing`); the request's owner only opens an admin's. The cost is grams × the spool's price per kg, else the
     material's typical price (an estimate). `discard` (routes/slicing.ts) marks results `discarded`: on
     `POST …/discard`, deleting the request or its file, rejecting it, or moving it to the paper printer; another
     filament on the request (compared by value, `afterRequestChange`) marks its current results and what is being

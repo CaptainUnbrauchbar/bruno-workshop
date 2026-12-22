@@ -18,7 +18,8 @@ interface ProgressProps {
   /** The admin's slicing, or one through the app (slicing for users: the same fields). */
   slicing: Pick<Slicing, 'status' | 'status_since' | 'fetched_bytes' | 'total_bytes'>;
   now: number;
-  onCancel: () => void;
+  /** Left out: no way to cancel it here (somebody else's). */
+  onCancel?: () => void;
   cancelling: boolean;
   /** Whether it can be cancelled; by default while it fetches or slices. */
   cancellable?: boolean;
@@ -90,33 +91,38 @@ export function SlicingProgress({ slicing, now, onCancel, cancelling, cancellabl
         })}
       </ol>
       <p className="muted text-[13px]">{canCancel ? (note ?? p.keepsRunning) : p.noCancel}</p>
-      <button
-        type="button"
-        className="btn btn-secondary w-full"
-        disabled={!canCancel || cancelling}
-        onClick={onCancel}
-      >
-        {p.cancel}
-      </button>
+      {onCancel && (
+        <button
+          type="button"
+          className="btn btn-secondary w-full"
+          disabled={!canCancel || cancelling}
+          onClick={onCancel}
+        >
+          {p.cancel}
+        </button>
+      )}
     </div>
   );
 }
 
 export function SlicingFailed({
   slicing,
+  calm,
   onBack,
 }: {
   slicing: { error: { code: string; message: string; detail: string | null } | null };
+  /** For an end that is no fault: its state and title in place of "failed". */
+  calm?: { state: string; title: string };
   onBack: () => void;
 }) {
   const t = useT();
   const f = t.slicing.failed;
   const own = slicingFailure(slicing.error?.code, t, slicing.error?.detail);
   return (
-    <div className="space-y-3" role="alert">
+    <div className="space-y-3" role={calm ? 'status' : 'alert'}>
       <div className="flex items-center gap-3">
-        <span className="led led-rejected">{f.state}</span>
-        <h2 className="text-[15px] font-semibold">{f.title}</h2>
+        <span className={cn('led', calm ? 'led-picked_up' : 'led-rejected')}>{(calm ?? f).state}</span>
+        <h2 className="text-[15px] font-semibold">{(calm ?? f).title}</h2>
       </div>
       {slicing.error && <p className="text-[15px]">{own ?? slicing.error.message}</p>}
       {slicing.error?.detail && (

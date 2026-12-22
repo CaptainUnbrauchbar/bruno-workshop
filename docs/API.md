@@ -360,7 +360,9 @@ whatever becomes of their requests (admins: no limit). One the bridge has not en
 `timeout` (the time in the line does not count); a result that comes after all is taken. Deleting the request or its
 file, rejecting it or moving it to the paper printer discards its results; another spool, material or colour marks them
 `outdated`, also one under way. Losing `slicing.own` or the account cancels what waits or runs. The request's owner and
-admins see every slicing of it, whoever started it. Pushes: `slicing_ended` (the person's own slicing ended) and, for admins,
+admins see every slicing of it, whoever started it; only the person who did, and admins, cancel or discard one (403
+otherwise). A person's slicing never takes the place of an admin's: while a job an admin sliced from the same file has
+not ended, theirs ends `failed` with `error.code` `sliced_by_admin`. Pushes: `slicing_ended` (the person's own slicing ended) and, for admins,
 `request_sliced` (a requester's result is ready to print).
 
 The bridge uploads a result's preview with `PUT /api/bridge/slicings/{slicing_id}/preview` (gzipped, at most

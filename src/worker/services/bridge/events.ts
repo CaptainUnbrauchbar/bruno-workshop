@@ -38,7 +38,7 @@ import {
 } from '../../../shared/userSlicing';
 import { validationError, type ErrorDetail } from '../../lib/errors';
 import { nowIso } from '../common';
-import { applyEnded, type EndedSlicing } from '../userSlicing';
+import { applyEnded, markReplaced, type EndedSlicing } from '../userSlicing';
 import { channelTime, noticeTimeLeftMs, type StatusPush } from './common';
 
 export interface EventsOutcome {
@@ -616,7 +616,7 @@ async function recordNotice(db: D1Database, event: BridgeNotice, now: Date): Pro
 
 /**
  * `slicing_ended`: a slicing through the app gets its result (services/userSlicing.ts); an admin's is only kept in
- * the inbox, for its push. The inbox row is written after the slicing's own change: a failure in between leaves no
+ * the inbox, for its push. Either may have taken the place of a job that was somebody's result. The inbox row is written after the slicing's own change: a failure in between leaves no
  * row, and the bridge's repeat finds the slicing ended and changes nothing again.
  */
 async function recordSlicingEnded(
@@ -627,10 +627,10 @@ async function recordSlicingEnded(
   const { data } = event;
   let ended: EndedSlicing | null = null;
   let reason: 'slicing_not_found' | null = null;
-  let cleanup = false;
+  let cleanup = await markReplaced(db, data, now);
   if (data.origin === 'app') {
     const outcome = await applyEnded(db, data, now);
-    cleanup = outcome.cleanup;
+    cleanup ||= outcome.cleanup;
     if (outcome.result === 'ignored') reason = outcome.reason;
     else if (outcome.fresh) ended = { origin: 'app', data, row: outcome.row };
   } else {

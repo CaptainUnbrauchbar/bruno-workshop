@@ -1,17 +1,20 @@
 // Slicing for users (docs/SLICING_CHANNEL.md in the umbrella repo): a person with `slicing.own` slices their own
 // request through the app; the bridge's control channel carries `slicing.*`, the end comes as `slicing_ended` with the
 // preview uploaded before it. Seed: request #2 waits and is Lea's; spool #7 is PETG Black.
+import { applyD1Migrations, reset } from 'cloudflare:test';
 import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 import type { BridgeEventResult } from '../../src/shared/bridgeChannel';
 import { exampleProject } from '../../src/shared/example-projects';
 import type { ErrorResponse, Job, JobFile } from '../../src/shared/schemas';
 import {
+  SlicingEndedDataSchema,
   USER_SLICING_LIMITS,
   type SlicingCatalog,
   type UserSlicing,
   type UserSlicingList,
 } from '../../src/shared/userSlicing';
+import { endTitle } from '../../src/worker/services/slicingPush';
 import { asBridge, bridgeToken, sendEvents, uuid } from './bridge/helpers';
 import { call, json, loginAs, SAMPLE, upload, USERS } from './helpers';
 
@@ -766,7 +769,234 @@ describe('rights taken away', () => {
   });
 });
 
+describe('results whose job the bridge replaced (`replaced_job_ids`)', () => {
+  const resultOf = async (lea: string, fileId: number, token: string, job: number) => {
+    const slicing = await json<UserSlicing>(await start(lea, fileId));
+    await putPreview(token, slicing.id);
+    await sendEvents(token, [ended(slicing, { job_id: job })]);
+    expect((await get(lea, slicing.id)).current).toBe(true);
+    return slicing;
+  };
+
+  it('are gone also when the slicing that replaced them was discarded meanwhile', async () => {
+    const { lea, file, token, bridge } = await ready();
+    const first = await resultOf(lea, file.id, token, 41);
+    const second = await json<UserSlicing>(await start(lea, file.id));
+    await post(lea, second.id, 'discard');
+    // The bridge had added its job already and deleted it again.
+    await sendEvents(token, [
+      ended(second, { status: 'cancelled', result: null, job_id: null, replaced_job_ids: [41] }),
+    ]);
+    await settle();
+    expect(await get(lea, first.id)).toMatchObject({ status: 'done', current: false });
+    expect(await stored(first.id)).toBe(false);
+    // Its job is deleted already: there is nothing to tell the bridge about it.
+    expect(told(bridge, 'slicing.discard', first.id)).toBe(0);
+  });
+
+  it('stay when nothing was replaced, or a job of another file', async () => {
+    const { lea, file, token } = await ready();
+    const first = await resultOf(lea, file.id, token, 41);
+    const second = await json<UserSlicing>(await start(lea, file.id));
+    await post(lea, second.id, 'discard');
+    const cancelled = { status: 'cancelled', result: null, job_id: null };
+    await sendEvents(token, [ended(second, { ...cancelled, replaced_job_ids: [] })]);
+    await sendEvents(token, [ended(second, { ...cancelled, file_id: file.id + 1, replaced_job_ids: [41] })]);
+    // A bridge from before the field does not say.
+    await sendEvents(token, [ended(second, cancelled)]);
+    await settle();
+    expect((await get(lea, first.id)).current).toBe(true);
+    expect(await stored(first.id)).toBe(true);
+  });
+
+  it('are gone when an admin’s slicing took their place', async () => {
+    const { lea, file, token } = await ready();
+    const first = await resultOf(lea, file.id, token, 41);
+    await sendEvents(token, [
+      ended(first, { origin: 'admin', app_slicing_id: null, job_id: 42, replaced_job_ids: [41] }),
+    ]);
+    await settle();
+    expect((await get(lea, first.id)).current).toBe(false);
+    expect(await stored(first.id)).toBe(false);
+  });
+});
+
+describe('a model an admin sliced already', () => {
+  it('ends the person’s slicing with the bridge’s text, and a push that does not call it a failure', async () => {
+    const { lea, file, token } = await ready();
+    const slicing = await json<UserSlicing>(await start(lea, file.id));
+    const message = { en: 'An admin has already sliced this model.', de: 'Ein Admin war schneller.' };
+    const end = ended(slicing, {
+      slicing_id: null,
+      status: 'failed',
+      result: null,
+      job_id: null,
+      error: { code: 'sliced_by_admin', message, detail: null },
+    });
+    await sendEvents(token, [end]);
+    const data = SlicingEndedDataSchema.parse(end.data);
+    expect(endTitle(data)).toBe('slicingNotNeededTitle');
+    expect(endTitle({ ...data, error: { ...data.error!, code: 'already_released' } })).toBe(
+      'slicingFailedTitle',
+    );
+    expect(await get(lea, slicing.id)).toMatchObject({
+      status: 'failed',
+      error: { code: 'sliced_by_admin', message: message.en },
+    });
+  });
+
+  it('tells the bridge whose slicing it is', async () => {
+    const { lea, file, bridge } = await ready();
+    const admin = await loginAs('admin');
+    const theirs = await json<UserSlicing>(await start(lea, file.id));
+    const admins = await json<UserSlicing>(await start(admin, file.id));
+    await settle();
+    const byAdmin = (id: string) =>
+      bridge.received.find((m) => m.type === 'slicing.start' && m.slicing_id === id)?.by_admin;
+    expect(byAdmin(theirs.id)).toBe(false);
+    expect(byAdmin(admins.id)).toBe(true);
+    // The same when it is started again after a restart of the bridge.
+    bridge.received.length = 0;
+    bridge.send({
+      type: 'slicing.state',
+      slicing_id: admins.id,
+      status: 'unknown',
+      position: null,
+      status_since: null,
+      fetched_bytes: null,
+      total_bytes: null,
+    });
+    await settle();
+    expect(byAdmin(admins.id)).toBe(true);
+  });
+});
+
+describe('more discards than go out at once', () => {
+  it('all reach the bridge, each confirmation letting the next go, and every preview goes', async () => {
+    const { bridge } = await ready();
+    const at = ago(1);
+    const add = env.DB.prepare(
+      'INSERT INTO slicing_cleanup (slicing_id, user_id, created_at) VALUES (?, 3, ?)',
+    );
+    const all = Array.from({ length: 230 }, () => uuid());
+    await env.DB.batch(all.map((id) => add.bind(id, at)));
+    await env.FILES.put(`slicings/${all[229]}.blp.gz`, 'x');
+    const sent = () =>
+      bridge.received.filter((m) => m.type === 'slicing.discard').map((m) => m.slicing_id as string);
+    await hub().slicingCleanup();
+    await settle();
+    expect(sent()).toHaveLength(100);
+    expect(await stored(all[229]!)).toBe(false);
+
+    let answered = 0;
+    for (let tries = 0; tries < 200 && answered < all.length; tries += 1) {
+      const waiting = sent().slice(answered);
+      answered += waiting.length;
+      // All at once, as the bridge answers them.
+      for (const id of waiting) bridge.send({ type: 'slicing.discarded', slicing_id: id });
+      await settle();
+    }
+    // Each of them once, none forgotten.
+    expect(sent()).toHaveLength(all.length);
+    expect(new Set(sent())).toEqual(new Set(all));
+    await expect
+      .poll(
+        async () => (await env.DB.prepare('SELECT count(*) AS n FROM slicing_cleanup').first('n')) as number,
+      )
+      .toBe(0);
+  });
+});
+
+describe('migration 0017_slicing_review', () => {
+  it('leaves what the versions before did not clean up to the cleanup', async () => {
+    await reset();
+    await applyD1Migrations(
+      env.DB,
+      env.TEST_MIGRATIONS.filter((m) => m.name < '0017'),
+    );
+    await env.DB.batch(env.TEST_SEED.flatMap((m) => m.queries).map((sql) => env.DB.prepare(sql)));
+    const add = env.DB.prepare(
+      `INSERT INTO request_slicings (id, request_id, file_id, user_id, status, status_since, created_at, params_json,
+                                     superseded, preview_key) VALUES (?1, 2, 11, 3, ?2, ?3, ?3, '{}', ?4, ?5)`,
+    );
+    const row = async (status: string, superseded = 0) => {
+      const id = uuid();
+      await add.bind(id, status, ago(60), superseded, `slicings/${id}.blp.gz`).run();
+      return id;
+    };
+    const [current, replaced, discarded, cancelled, failed, running] = [
+      await row('done'),
+      await row('done', 1),
+      await row('discarded'),
+      await row('cancelled'),
+      await row('failed'),
+      await row('slicing'),
+    ];
+    await applyD1Migrations(env.DB, env.TEST_MIGRATIONS);
+
+    const { results } = await env.DB.prepare(
+      'SELECT slicing_id, user_id, running, tell_bridge, delete_preview FROM slicing_cleanup',
+    ).all<Record<string, unknown>>();
+    const left = { user_id: 3, running: 0, delete_preview: 1 };
+    const byId = (a: Record<string, unknown>, b: Record<string, unknown>) =>
+      String(a.slicing_id).localeCompare(String(b.slicing_id));
+    expect(results.sort(byId)).toEqual(
+      [
+        { slicing_id: replaced, ...left, tell_bridge: 0 },
+        { slicing_id: discarded, ...left, tell_bridge: 1 },
+        { slicing_id: cancelled, ...left, tell_bridge: 1 },
+      ].sort(byId),
+    );
+    const kept = await env.DB.prepare('SELECT id FROM request_slicings WHERE preview_key IS NOT NULL').all<{
+      id: string;
+    }>();
+    expect(kept.results.map((r) => r.id).sort()).toEqual([current, failed, running].sort());
+    // One day's starts count from before as well.
+    expect(await env.DB.prepare('SELECT count(*) AS n FROM slicing_starts').first('n')).toBe(6);
+  });
+});
+
 describe('an admin’s slicing of somebody’s request', () => {
+  it('is ended by an admin only, not by the request’s owner', async () => {
+    const { lea, file, token, bridge } = await ready();
+    const admin = await loginAs('admin');
+    const slicing = await json<UserSlicing>(await start(admin, file.id));
+    for (const what of ['cancel', 'discard'] as const) {
+      const refused = await post(lea, slicing.id, what);
+      expect(refused.status).toBe(403);
+      expect((await json<ErrorResponse>(refused)).error.message).toContain('whoever started this slicing');
+      // Somebody without a part in it does not even hear that it exists.
+      expect((await post(await loginAs('max'), slicing.id, what)).status).toBe(404);
+    }
+    await sendEvents(token, [ended(slicing)]);
+    expect((await post(lea, slicing.id, 'discard')).status).toBe(403);
+    await settle();
+    expect(told(bridge, 'slicing.cancel', slicing.id)).toBe(0);
+    expect(told(bridge, 'slicing.discard', slicing.id)).toBe(0);
+    expect((await get(lea, slicing.id)).status).toBe('done');
+    expect((await post(admin, slicing.id, 'discard')).status).toBe(200);
+  });
+
+  it('an admin may cancel and discard the owner’s', async () => {
+    const { lea, file, token, bridge } = await ready();
+    const admin = await loginAs('admin');
+    const slicing = await json<UserSlicing>(await start(lea, file.id));
+    bridge.send({
+      type: 'slicing.state',
+      slicing_id: slicing.id,
+      status: 'slicing',
+      position: null,
+      status_since: null,
+      fetched_bytes: null,
+      total_bytes: null,
+    });
+    await settle();
+    expect((await post(admin, slicing.id, 'cancel')).status).toBe(202);
+    await sendEvents(token, [ended(slicing)]);
+    expect((await post(admin, slicing.id, 'discard')).status).toBe(200);
+    expect((await get(lea, slicing.id)).status).toBe('discarded');
+  });
+
   it('may be opened by the request’s owner, as the list shows it', async () => {
     const { lea, file } = await ready();
     const slicing = await json<UserSlicing>(await start(await loginAs('admin'), file.id));
@@ -888,6 +1118,25 @@ describe('3MF projects', () => {
     const current = slicings.filter((entry) => entry.current).map((entry) => entry.id);
     expect(new Set(current)).toEqual(new Set([stl, second, again]));
     expect(slicings.find((entry) => entry.id === first)?.current).toBe(false);
+  });
+
+  it('lose only the plate an admin sliced over', async () => {
+    const { lea, project, token } = await withProject();
+    const results: UserSlicing[] = [];
+    for (const [plate, job_id] of [
+      [1, 42],
+      [2, 43],
+    ] as const) {
+      const slicing = await json<UserSlicing>(
+        await startWith(lea, { file_id: project.id, plate, filament: BLACK }),
+      );
+      await sendEvents(token, [ended(slicing, { plate, job_id })]);
+      results.push(slicing);
+    }
+    const byAdmin = { origin: 'admin', app_slicing_id: null, plate: 1, job_id: 50, replaced_job_ids: [42] };
+    await sendEvents(token, [ended(results[0]!, byAdmin)]);
+    expect((await get(lea, results[0]!.id)).current).toBe(false);
+    expect((await get(lea, results[1]!.id)).current).toBe(true);
   });
 
   it('take the plate the bridge found when none was named', async () => {

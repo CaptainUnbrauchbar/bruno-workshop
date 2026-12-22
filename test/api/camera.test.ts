@@ -45,7 +45,9 @@ async function connectBridge(token: string) {
   const ws = res.webSocket!;
   const received: Record<string, unknown>[] = [];
   ws.addEventListener('message', (e) => {
-    received.push(JSON.parse(String(e.data)) as Record<string, unknown>);
+    const message = JSON.parse(String(e.data)) as Record<string, unknown>;
+    // Who watches comes with every change: test/api/cameraViewers.test.ts.
+    if (message.type !== 'camera.viewers') received.push(message);
   });
   ws.accept();
   const send = (msg: unknown) => ws.send(JSON.stringify(msg));

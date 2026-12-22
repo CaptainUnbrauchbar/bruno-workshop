@@ -181,6 +181,7 @@ export const de = {
     slicingDailyLimit: (limit: number) =>
       `Du hast heute schon ${limit}-mal gesliced. Versuch es morgen wieder.`,
     slicingNotFound: 'Dieser Slicing-Vorgang wurde nicht gefunden.',
+    slicingNotYours: 'Nur wer das Slicen gestartet hat oder ein Admin kann es abbrechen oder verwerfen.',
     slicingNotCancellable: 'Dieser Slicing-Vorgang ist schon beendet.',
     slicingNoPreview: 'Dieser Slicing-Vorgang hat keine Vorschau.',
     slicingPreviewTooLarge: 'Die Vorschau ist zu groß.',
@@ -379,6 +380,7 @@ export const de = {
       slicedBody: (name: string, title: string) => `${name}: „${title}“`,
       slicingDoneTitle: 'Slicen fertig',
       slicingFailedTitle: 'Slicen fehlgeschlagen',
+      slicingNotNeededTitle: 'Schon gesliced',
       slicingCancelledTitle: 'Slicen abgebrochen',
       file: (name: string, plate: number) => (plate > 1 ? `${name}, Platte ${plate}` : name),
     },

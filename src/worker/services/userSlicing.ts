@@ -44,6 +44,8 @@ export interface SlicingParams {
   rotate: SlicingRotation | null;
   orient: boolean;
   replaces_job_id: number | null;
+  /** An admin asked for it; not there in rows from before it was kept. */
+  by_admin?: boolean;
 }
 
 type Both = { en: string; de: string };
@@ -126,6 +128,7 @@ export function startMessage(row: Row): SlicingAppMessage {
     orient: params.orient,
     replaces_job_id: params.replaces_job_id,
     user_id: row.user_id,
+    by_admin: params.by_admin === true,
   };
 }
 
@@ -332,6 +335,30 @@ export type EndedOutcome = (
 };
 
 /**
+ * The jobs that went from the bridge's queue when a slicing brought its own (`replaced_job_ids` of `slicing_ended`,
+ * the admins' slicings included): the results that became them are no longer current, whatever becomes of the
+ * slicing itself, and their previews go. `true`: something is left in `slicing_cleanup`.
+ */
+export async function markReplaced(db: D1Database, data: SlicingEndedData, now: Date): Promise<boolean> {
+  if (!data.replaced_job_ids?.length) return false;
+  const gone = `request_id = ?1 AND file_id = ?2 AND status = 'done' AND superseded = 0
+                AND job_id IN (SELECT value FROM json_each(?3))`;
+  const bound = [data.request_id, data.file_id, JSON.stringify(data.replaced_job_ids)] as const;
+  const [, marked] = await db.batch([
+    // Only the preview goes: the bridge deleted the job itself.
+    db
+      .prepare(
+        `INSERT INTO slicing_cleanup (slicing_id, user_id, tell_bridge, created_at)
+         SELECT id, user_id, 0, ?4 FROM request_slicings WHERE ${gone}
+         ON CONFLICT (slicing_id) DO UPDATE SET delete_preview = 1`,
+      )
+      .bind(...bound, nowIso(now)),
+    db.prepare(`UPDATE request_slicings SET superseded = 1, preview_key = NULL WHERE ${gone}`).bind(...bound),
+  ]);
+  return (marked?.meta.changes ?? 0) > 0;
+}
+
+/**
  * `slicing_ended` of a slicing through the app: the figures, the error or the warnings, the job. A newer result of
  * the same request, file and plate supersedes the one before. `fresh`: it ended now (an end told twice is no news). A
  * result of one the app had closed by itself is taken (`endedByApp`); one nobody wants any more – cancelled,
@@ -498,39 +525,63 @@ export async function cancelUnlessAllowed(db: D1Database, userId: number, now: D
 // ---------------------------------------------------------------------------------------------------------------
 // What is left to do for slicings nobody wants any more (`slicing_cleanup`, worked off by the hub)
 
-/** At most this many discards at once; the next ones go once these are confirmed or after the next `hello`. */
-const CLEANUP_MAX = 100;
+/** At most this many discards are under way to the bridge; each one it confirms lets the next go. */
+const DISCARDS_MAX = 100;
+/** At most this many previews are deleted in one go. */
+const PREVIEWS_MAX = 100;
+const DISCARDS =
+  'SELECT slicing_id FROM slicing_cleanup WHERE tell_bridge = 1 ORDER BY created_at, slicing_id';
 
 const dropDone = (db: D1Database) =>
   db.prepare('DELETE FROM slicing_cleanup WHERE tell_bridge = 0 AND delete_preview = 0');
 
-/** The discards the bridge has not confirmed, the oldest first. */
+/** The first discards the bridge has not confirmed, the oldest first. */
 export async function pendingDiscards(db: D1Database): Promise<string[]> {
   const { results } = await db
-    .prepare('SELECT slicing_id FROM slicing_cleanup WHERE tell_bridge = 1 ORDER BY created_at LIMIT ?')
-    .bind(CLEANUP_MAX)
+    .prepare(`${DISCARDS} LIMIT ?`)
+    .bind(DISCARDS_MAX)
     .all<{ slicing_id: string }>();
   return results.map((row) => row.slicing_id);
 }
 
-/** `slicing.discarded`: the bridge has ended the slicing and deleted its job. */
-export async function confirmDiscard(db: D1Database, id: string): Promise<void> {
-  await db.batch([
-    db.prepare('UPDATE slicing_cleanup SET tell_bridge = 0, running = 0 WHERE slicing_id = ?').bind(id),
+/**
+ * `slicing.discarded`: the bridge has ended the slicing and deleted its job. Answers the next discard to send, if
+ * more are left than are under way: the one that moved up into the first `DISCARDS_MAX` by this very confirmation
+ * (one transaction, so that each of many confirmations at once lets another one go).
+ */
+export async function confirmDiscard(db: D1Database, id: string): Promise<string | null> {
+  const [confirmed, next] = await db.batch<{ slicing_id: string }>([
+    db
+      .prepare(
+        'UPDATE slicing_cleanup SET tell_bridge = 0, running = 0 WHERE slicing_id = ? AND tell_bridge = 1',
+      )
+      .bind(id),
+    db.prepare(`${DISCARDS} LIMIT 1 OFFSET ?`).bind(DISCARDS_MAX - 1),
     dropDone(db),
   ]);
+  return confirmed?.meta.changes ? (next?.results[0]?.slicing_id ?? null) : null;
 }
 
-/** Deletes the previews in R2 that nobody opens any more. One that fails is tried again the next time. */
+/** Deletes every preview in R2 that nobody opens any more. One that fails is tried again the next time. */
 export async function deleteGivenUpPreviews(db: D1Database, bucket: R2Bucket): Promise<void> {
-  const { results } = await db
-    .prepare('SELECT slicing_id FROM slicing_cleanup WHERE delete_preview = 1 LIMIT ?')
-    .bind(CLEANUP_MAX)
-    .all<{ slicing_id: string }>();
-  if (results.length === 0) return;
-  await bucket.delete(results.map((row) => previewKey(row.slicing_id)));
-  const done = db.prepare('UPDATE slicing_cleanup SET delete_preview = 0 WHERE slicing_id = ?');
-  await db.batch([...results.map((row) => done.bind(row.slicing_id)), dropDone(db)]);
+  for (;;) {
+    const { results } = await db
+      .prepare('SELECT slicing_id FROM slicing_cleanup WHERE delete_preview = 1 LIMIT ?')
+      .bind(PREVIEWS_MAX)
+      .all<{ slicing_id: string }>();
+    if (results.length === 0) return;
+    const ids = results.map((row) => row.slicing_id);
+    await bucket.delete(ids.map(previewKey));
+    await db.batch([
+      db
+        .prepare(
+          'UPDATE slicing_cleanup SET delete_preview = 0 WHERE slicing_id IN (SELECT value FROM json_each(?))',
+        )
+        .bind(JSON.stringify(ids)),
+      dropDone(db),
+    ]);
+    if (ids.length < PREVIEWS_MAX) return;
+  }
 }
 
 /** Marks the current results of a request (or of one file), and what is being sliced for it, as outdated. */

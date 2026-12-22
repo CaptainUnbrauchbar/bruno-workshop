@@ -1,5 +1,6 @@
 -- Migration 0017: slicing for users, the fixes of its review (to-do `slicing-review-fixes`; docs/SLICING_CHANNEL.md
--- in the umbrella repo). Additive: two tables, one column, one trigger.
+-- in the umbrella repo). Two tables, one column, one trigger, and what the versions before left lying about; nothing
+-- is deleted.
 --
 -- slicing_cleanup   what is left to do for a slicing nobody wants any more. No foreign key: it has to survive the
 --                   request. A row goes once both `tell_bridge` and `delete_preview` are 0.
@@ -29,6 +30,18 @@ INSERT INTO slicing_starts (slicing_id, user_id, created_at)
   SELECT id, user_id, created_at FROM request_slicings;
 
 ALTER TABLE request_slicings ADD COLUMN begun_at TEXT;
+
+-- What nobody wants any more from before this migration. A discard then had one try, and a slicing given up while it
+-- ran could still become a job: the bridge is told once more (it answers for one it does not know as well), and the
+-- previews go. Of a result a newer one replaced only the preview is left: the bridge replaced its job itself.
+INSERT INTO slicing_cleanup (slicing_id, user_id, tell_bridge, delete_preview, created_at)
+  SELECT id, user_id, 1, 1, strftime('%Y-%m-%dT%H:%M:%SZ', 'now') FROM request_slicings
+  WHERE status IN ('discarded', 'cancelled');
+INSERT INTO slicing_cleanup (slicing_id, user_id, tell_bridge, delete_preview, created_at)
+  SELECT id, user_id, 0, 1, strftime('%Y-%m-%dT%H:%M:%SZ', 'now') FROM request_slicings
+  WHERE status = 'done' AND superseded = 1;
+UPDATE request_slicings SET preview_key = NULL
+  WHERE status IN ('discarded', 'cancelled') OR (status = 'done' AND superseded = 1);
 
 -- However a request goes (withdrawn, deleted by an admin, with its person): its slicings leave their cleanup behind,
 -- in the same transaction.

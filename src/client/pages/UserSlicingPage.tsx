@@ -17,6 +17,7 @@ import type { Spool } from '../../shared/schemas';
 import { isSlicedFile, SLICING_OLD_BRIDGE, sliceableFormat } from '../../shared/slicing';
 import {
   isOpenSlicing,
+  SLICED_BY_ADMIN,
   type SlicingCatalog,
   type SlicingFilamentChoice,
   type UserSlicing,
@@ -202,6 +203,8 @@ export function UserSlicingPage() {
   const current = useUserSlicing(slicingId, initial);
   const slicing = current.data && current.data.file_id === fileId ? current.data : null;
   const status = slicing?.status ?? null;
+  /** An admin may have sliced the request: its owner sees that, but ends only their own. */
+  const mine = slicing !== null && user != null && (user.role === 'admin' || slicing.user_id === user.id);
 
   // --- What the page cannot do ---
   const offline = catalog.data && (!catalog.data.connected || !catalog.data.available);
@@ -641,11 +644,17 @@ export function UserSlicingPage() {
           <UserSlicingProgress
             slicing={slicing}
             now={now}
-            onCancel={cancelSlicing}
+            onCancel={mine ? cancelSlicing : undefined}
             cancelling={cancel.isPending}
           />
         )}
-        {phase === 'failed' && slicing && <SlicingFailed slicing={slicing} onBack={() => setEditing(true)} />}
+        {phase === 'failed' && slicing && (
+          <SlicingFailed
+            slicing={slicing}
+            calm={slicing.error?.code === SLICED_BY_ADMIN ? u.slicedByAdmin : undefined}
+            onBack={() => setEditing(true)}
+          />
+        )}
         {phase === 'check' && slicing && (
           <UserSlicingCheck
             slicing={slicing}
@@ -655,6 +664,7 @@ export function UserSlicingPage() {
             profileSupports={resultProfileTexts?.supports ?? null}
             mock={catalog.data?.mock === true}
             waiting={waiting && slicing.status === 'done'}
+            mine={mine}
             onAgain={() => setEditing(true)}
             onDiscard={discardSlicing}
             discarding={discard.isPending}

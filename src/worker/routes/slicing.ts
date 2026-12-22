@@ -121,6 +121,14 @@ async function visibleSlicing(c: Context<AppEnv>, id: string): Promise<SlicingRo
   return row;
 }
 
+/** The slicing, if the person may end it: theirs, or an admin. The request's owner sees an admin's, no more. */
+async function ownSlicing(c: Context<AppEnv>, id: string): Promise<SlicingRow> {
+  const user = c.get('user');
+  const row = await visibleSlicing(c, id);
+  if (user.role !== 'admin' && row.user_id !== user.id) throw forbidden((m) => m.errors.slicingNotYours);
+  return row;
+}
+
 app.openapi(
   createRoute({
     method: 'get',
@@ -191,7 +199,8 @@ app.openapi(
       'unsliced 3MF project (`model_formats` of the catalog); a server preset of the catalog; a spool of the ' +
       'inventory with filament left, or a material – one for everything, or one per colour of the project. The ' +
       'bridge reads the project itself and decides. One under way per person, 20 a day. The result replaces the ' +
-      'earlier one of the same file and plate. The bridge slices; the job it becomes waits on hold for an admin.',
+      'earlier one of the same file and plate, but never an admin’s: then it ends `failed` with ' +
+      '`sliced_by_admin`. The bridge slices; the job it becomes waits on hold for an admin.',
     request: { params: IdParamSchema, body: jsonBody(StartSlicingBodySchema) },
     responses: {
       202: jsonContent(UserSlicingSchema, 'Asked for; follow it with GET /api/slicing/{slicing_id}'),
@@ -280,6 +289,7 @@ app.openapi(
             rotate: body.orient ? null : (body.rotate ?? null),
             orient: body.orient,
             replaces_job_id: earlier?.job_id ?? null,
+            by_admin: user.role === 'admin',
           },
         },
         now,
@@ -326,10 +336,13 @@ app.openapi(
     path: '/api/slicing/{slicing_id}/cancel',
     tags,
     summary: 'Cancel a slicing under way',
-    description: 'Asked of the bridge; the slicing ends `cancelled` once it says so (not once it imports).',
+    description:
+      'Whoever started it, and admins. Asked of the bridge; the slicing ends `cancelled` once it says so (not once ' +
+      'it imports).',
     request: { params: SlicingParamSchema },
     responses: {
       202: jsonContent(UserSlicingSchema, 'Asked for'),
+      403: forbiddenSlicing,
       404: errorResponses[404],
       409: { description: 'It has ended already (`conflict`)', content: errorContent },
       503: offlineResponse,
@@ -337,7 +350,7 @@ app.openapi(
   }),
   async (c) => {
     const { slicing_id } = c.req.valid('param');
-    const row = await visibleSlicing(c, slicing_id);
+    const row = await ownSlicing(c, slicing_id);
     if (!isOpenSlicing(row.status)) throw conflict((m) => m.errors.slicingNotCancellable);
     const sent = await hubOf(c).sendSlicing({ type: 'slicing.cancel', slicing_id: row.id });
     // The bridge has not answered, or it is away and its line with it: the app can end it itself.
@@ -357,7 +370,7 @@ app.openapi(
     tags,
     summary: 'Discard a result',
     description:
-      'Admins, and the owner while the request waits. The bridge stops it if it runs, and deletes the job of the ' +
+      'Admins, and whoever started it while the request waits. The bridge stops it if it runs, and deletes the job of the ' +
       'result while it still waits on hold; a released job stays. One that ran counts as under way until the ' +
       'bridge has ended it.',
     request: { params: SlicingParamSchema },
@@ -370,7 +383,7 @@ app.openapi(
   async (c) => {
     const user = c.get('user');
     const { slicing_id } = c.req.valid('param');
-    const row = await visibleSlicing(c, slicing_id);
+    const row = await ownSlicing(c, slicing_id);
     const job = await getVisibleJob(c.env.DB, user, row.request_id);
     if (user.role !== 'admin' && job.status !== 'queued') throw forbidden((m) => m.errors.slicingNotWaiting);
     await discard(c, [row]);
