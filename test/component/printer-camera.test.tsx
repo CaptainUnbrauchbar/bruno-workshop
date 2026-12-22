@@ -6,6 +6,7 @@ import { act, fireEvent, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import { BridgeError, bridgeApi } from '../../src/client/api/bridge';
 import { bridgeKeys } from '../../src/client/api/bridgeQueries';
+import { queryKeys } from '../../src/client/api/queries';
 import { getT } from '../../src/client/i18n';
 import { PrinterCamera } from '../../src/client/components/printer/PrinterCamera';
 import type { CameraPlayerHooks } from '../../src/client/lib/printerCamera';
@@ -77,6 +78,8 @@ function setDesktop(desktop: boolean) {
 
 let ticket: MockInstance<typeof bridgeApi.cameraTicket>;
 let status: MockInstance<typeof bridgeApi.camera>;
+let report: MockInstance<typeof bridgeApi.cameraViewing>;
+let reportEnd: MockInstance<typeof bridgeApi.cameraViewingEnd>;
 
 /** The bridge has a camera, this browser can play it, and the page is visible. */
 beforeEach(() => {
@@ -90,6 +93,8 @@ beforeEach(() => {
   Object.defineProperty(document, 'fullscreenEnabled', { value: false, configurable: true });
   status = vi.spyOn(bridgeApi, 'camera').mockResolvedValue({ available: true });
   ticket = vi.spyOn(bridgeApi, 'cameraTicket').mockResolvedValue({ ticket: 'ticket-1' } as never);
+  report = vi.spyOn(bridgeApi, 'cameraViewing').mockResolvedValue(undefined);
+  reportEnd = vi.spyOn(bridgeApi, 'cameraViewingEnd').mockResolvedValue(undefined);
   return () => vi.unstubAllGlobals();
 });
 
@@ -274,6 +279,52 @@ describe('the bridge does not answer', () => {
     player.close.mockClear();
     unmount();
     expect(player.close).toHaveBeenCalled();
+  });
+});
+
+describe('who watches, for the touch panel at the printer', () => {
+  const signedIn = () => {
+    const queryClient = newQueryClient();
+    queryClient.setQueryData(queryKeys.auth, { user: { id: 7, name: 'Mara Beispiel' } });
+    return queryClient;
+  };
+  const person = { id: 'user:7', name: 'Mara Beispiel' };
+
+  it('names the person with the ticket, reports once the picture plays, and ends with the view', async () => {
+    const { unmount } = camera('view', signedIn());
+    await settle();
+    const viewing = ticket.mock.calls[0]?.[1]?.viewing;
+    expect(viewing).toEqual({ viewer_id: expect.any(String), person, watching_seconds: 0 });
+    expect(report).not.toHaveBeenCalled();
+    act(() => hooks().playing());
+    expect(report).toHaveBeenCalledTimes(1);
+    expect(report.mock.calls[0]?.[1]).toMatchObject({ viewer_id: viewing?.viewer_id, person });
+    expect(reportEnd).not.toHaveBeenCalled();
+    unmount();
+    expect(reportEnd.mock.calls.map((call) => call[1])).toEqual([{ viewer_id: viewing?.viewer_id }]);
+  });
+
+  it('ends when the page is hidden and when the picture drops', async () => {
+    camera('view', signedIn());
+    await settle();
+    act(() => hooks().playing());
+    act(() => setVisible(false));
+    expect(reportEnd).toHaveBeenCalledTimes(1);
+    act(() => setVisible(true));
+    await settle();
+    act(() => hooks().playing());
+    act(() => hooks().closed(CAMERA_CLOSE.away, true));
+    expect(reportEnd).toHaveBeenCalledTimes(2);
+  });
+
+  it('plays without a name while the person is unknown, and when the reports fail', async () => {
+    report.mockRejectedValue(new BridgeError('http', 'not found', 404));
+    camera();
+    await settle();
+    expect(ticket.mock.calls[0]?.[1]?.viewing?.person).toBeNull();
+    act(() => hooks().playing());
+    await settle();
+    expect(chip().textContent).toBe('live');
   });
 });
 

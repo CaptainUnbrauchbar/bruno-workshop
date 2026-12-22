@@ -9,7 +9,9 @@
 // - the bridge's latest printer status and the state of its publisher;
 // - the publication (the publisher's Realtime session, known to the app only);
 // - the viewers' leases, from which it tells the bridge which feeds to publish (`camera.start` / `camera.stop`),
-//   with 60 s of linger after the last lease of a feed.
+//   with 60 s of linger after the last lease of a feed;
+// - since when each person watches (ids and times, for a minute after they left), from which it tells the bridge who
+//   watches (`camera.viewers`); the names are read from D1 for the message and kept nowhere.
 //
 // Everything lives in storage, nothing only in memory, so the object may leave memory between any two calls. One
 // alarm, set to the next lease expiry or linger end, expires leases (and closes their tracks at the SFU) and stops
@@ -37,6 +39,14 @@ import {
 } from '../../shared/userSlicing';
 import type { Bindings } from '../env';
 import { createRealtimeClient, realtimeConfig } from './camera/realtime';
+import {
+  channelViewers,
+  followViewing,
+  type Person,
+  readPeople,
+  type Viewing,
+  watchingNow,
+} from './camera/viewers';
 import {
   applyState,
   confirmDiscard,
@@ -104,6 +114,8 @@ const K = {
   publication: 'publication',
   leases: 'leases',
   demand: 'demand',
+  viewing: 'viewing',
+  viewingTold: 'viewingTold',
   features: 'features',
   slicingCatalog: 'slicingCatalog',
 } as const;
@@ -183,6 +195,7 @@ export class BridgeHub extends DurableObject<Bindings> {
           await this.slicingCleanup();
           this.send(ws, { type: 'slicing.sync', open: await openSlicingIds(this.env.DB) });
         }
+        await this.tellViewers(true);
         return;
       }
       case 'printer.status':
@@ -469,14 +482,55 @@ export class BridgeHub extends DurableObject<Bindings> {
       demand.sent = [...feeds];
       this.broadcast(demandMessage(feeds));
     }
-    await this.ctx.storage.put(K.demand, demand);
+    const { viewing, forgetAt } = followViewing(
+      (await this.ctx.storage.get<Viewing>(K.viewing)) ?? {},
+      live.map((l) => l.userId),
+      now,
+    );
+    await this.ctx.storage.put({ [K.demand]: demand, [K.viewing]: viewing });
 
     const next = Math.min(
       ...live.map((l) => l.expiresAt),
+      ...(forgetAt === null ? [] : [forgetAt]),
       ...Object.values(demand.linger).filter((t): t is number => t !== undefined),
     );
     if (Number.isFinite(next)) await this.ctx.storage.setAlarm(next);
     else await this.ctx.storage.deleteAlarm();
+    await this.tellViewers();
+  }
+
+  /**
+   * Tells the bridge who watches when that changed since it was last told (`always`: after its `hello`). The names
+   * come from D1, and while it answers other calls may change who watches: so what is sent is worked out from the
+   * storage only after the names of everybody in it are there. Never fails a viewer's call: the next heartbeat tries
+   * again.
+   */
+  private async tellViewers(always = false): Promise<void> {
+    if (!this.connected()) {
+      // The next connection is told everything; until then nothing is left of who watched.
+      await this.ctx.storage.delete(K.viewingTold);
+      return;
+    }
+    const people = new Map<string, Person>();
+    try {
+      for (;;) {
+        const watching = watchingNow((await this.ctx.storage.get<Viewing>(K.viewing)) ?? {});
+        const key = JSON.stringify(watching);
+        if (!always && key === ((await this.ctx.storage.get<string>(K.viewingTold)) ?? '[]')) return;
+        const unread = watching.map(([id]) => id).filter((id) => !people.has(id));
+        if (unread.length === 0) {
+          await this.ctx.storage.put(K.viewingTold, key);
+          this.broadcast({ type: 'camera.viewers', viewers: channelViewers(watching, people) });
+          return;
+        }
+        for (const [id, person] of await readPeople(this.env.DB, unread)) people.set(id, person);
+      }
+    } catch (err) {
+      console.warn(
+        'Camera: telling the bridge who watches failed:',
+        err instanceof Error ? err.name : 'error',
+      );
+    }
   }
 
   /** Closes the SFU tracks of leases that ended; a failure is logged, the SFU ends idle sessions by itself. */
