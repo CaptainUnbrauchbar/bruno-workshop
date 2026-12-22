@@ -5,7 +5,12 @@ import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 import type { BridgeEventResult } from '../../src/shared/bridgeChannel';
 import type { ErrorResponse, JobFile } from '../../src/shared/schemas';
-import type { SlicingCatalog, UserSlicing, UserSlicingList } from '../../src/shared/userSlicing';
+import {
+  USER_SLICING_LIMITS,
+  type SlicingCatalog,
+  type UserSlicing,
+  type UserSlicingList,
+} from '../../src/shared/userSlicing';
 import { asBridge, bridgeToken, sendEvents, uuid } from './bridge/helpers';
 import { call, json, loginAs, SAMPLE, upload, USERS } from './helpers';
 
@@ -138,6 +143,42 @@ describe('catalog', () => {
     await connectBridge(token, ['camera']);
     const catalog = await json<SlicingCatalog>(await call('/api/slicing/catalog', { cookie: lea }));
     expect(catalog.connected).toBe(false);
+  });
+});
+
+describe('the preview upload', () => {
+  const put = (token: string, id: string, data: Uint8Array, path = `/api/bridge/slicings/${id}/preview`) =>
+    call(path, { method: 'PUT', token, origin: null, raw: { data, type: 'application/octet-stream' } });
+
+  /** Bytes that start as gzip does; the app stores them as they come. */
+  const gzipOf = (size: number) => {
+    const data = new Uint8Array(size);
+    data.set([0x1f, 0x8b]);
+    return data;
+  };
+
+  it('takes one far over the 64 KiB of the other bridge calls, up to its own 8 MiB', async () => {
+    const { lea, file, token } = await ready();
+    const slicing = await json<UserSlicing>(await start(lea, file.id));
+    const usual = gzipOf(1_500_000);
+    expect((await put(token, slicing.id, usual)).status).toBe(204);
+    await sendEvents(token, [ended(slicing)]);
+    const got = await call(`/api/slicing/${slicing.id}/preview`, { cookie: lea });
+    expect((await got.arrayBuffer()).byteLength).toBe(usual.length);
+
+    expect((await put(token, slicing.id, gzipOf(USER_SLICING_LIMITS.preview_bytes))).status).toBe(204);
+    expect((await put(token, slicing.id, gzipOf(USER_SLICING_LIMITS.preview_bytes + 1))).status).toBe(413);
+  });
+
+  it('leaves the limit of every other bridge call where it was', async () => {
+    const { token } = await ready();
+    const large = await call('/api/bridge/events', {
+      method: 'POST',
+      token,
+      origin: null,
+      raw: { data: gzipOf(65 * 1024), type: 'application/json' },
+    });
+    expect(large.status).toBe(413);
   });
 });
 

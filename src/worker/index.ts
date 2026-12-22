@@ -13,6 +13,7 @@ import { BRIDGE_LIMITS } from '../shared/bridgeRules';
 import { appNamesFor } from '../shared/i18n/appNames';
 import { DEFAULT_LANGUAGE, INSTANCE } from '../shared/i18n/instance';
 import type { ErrorCode, ErrorResponse } from '../shared/schemas';
+import { USER_SLICING_LIMITS } from '../shared/userSlicing';
 import type { Bindings } from './env';
 import {
   requireAdmin,
@@ -56,16 +57,25 @@ app.use('/api/inventory/*', requireInventoryRead);
 // With a bridge token the inventory is the filament spools and their tag fields, nothing else of an item.
 app.use('/api/admin/inventory/items', bridgeInventoryScope);
 app.use('/api/admin/inventory/items/*', bridgeInventoryScope);
-// The intake for the printer bridge: its own token (or an admin's), and small bodies only.
-app.use(
-  '/api/bridge/*',
-  requireBridge,
-  bodyLimit({
-    maxSize: BRIDGE_LIMITS.body_bytes,
-    onError: () => {
-      throw payloadTooLarge((m) => m.errors.bridgeBodyTooLarge(BRIDGE_LIMITS.body_bytes));
-    },
-  }),
+// The intake for the printer bridge: its own token (or an admin's), and small bodies only – except the layer preview
+// of a slicing, which has a limit of its own.
+const bridgeBodyLimit = bodyLimit({
+  maxSize: BRIDGE_LIMITS.body_bytes,
+  onError: () => {
+    throw payloadTooLarge((m) => m.errors.bridgeBodyTooLarge(BRIDGE_LIMITS.body_bytes));
+  },
+});
+const bridgePreviewLimit = bodyLimit({
+  maxSize: USER_SLICING_LIMITS.preview_bytes,
+  onError: () => {
+    throw payloadTooLarge((m) => m.errors.slicingPreviewTooLarge);
+  },
+});
+const BRIDGE_PREVIEW_PATH = /^\/api\/bridge\/slicings\/[^/]+\/preview$/;
+app.use('/api/bridge/*', requireBridge, (c, next) =>
+  c.req.method === 'PUT' && BRIDGE_PREVIEW_PATH.test(c.req.path)
+    ? bridgePreviewLimit(c, next)
+    : bridgeBodyLimit(c, next),
 );
 app.use('/api/tokens', requireSession, requireTokenPermission);
 app.use('/api/tokens/*', requireSession, requireTokenPermission);
