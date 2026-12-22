@@ -6,12 +6,14 @@
 // in full, its machine jobs, its bookings, its history – is loaded again only when `revision` in that answer
 // changes, so an open page costs one small call per interval and nothing more.
 
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { isProgressEndState } from '../../shared/bridgeRules';
 import type { Job } from '../../shared/schemas';
 import { keptView, progressPollInterval, progressView, type ProgressView } from '../lib/requestProgress';
+import { tellBridgeSpoolsChanged } from '../lib/bridgeSpoolHint';
 import { api } from './client';
+import { inventoryApi } from './inventory/client';
 import { queryKeys } from './queries';
 
 export const requestKeys = {
@@ -111,6 +113,27 @@ export function useRequestProgress(
   }, [open, polled, job.status, job.id, qc]);
 
   return view;
+}
+
+/**
+ * Admins: the answer to "was the spool empty?" of a print of request `id`, once. The request and the inventory are
+ * read again, also after a refusal (somebody else answered first); the caller shows it.
+ */
+export function useAnswerBookingRunout(id: number) {
+  const qc = useQueryClient();
+  return useMutation({
+    meta: { errorToast: false },
+    mutationFn: ({ booking, empty }: { booking: string; empty: boolean }) =>
+      inventoryApi.answerBookingRunout(booking, empty),
+    onSuccess: ({ corrected_g: corrected }) => {
+      if (corrected !== null) {
+        void qc.invalidateQueries({ queryKey: queryKeys.inventory });
+        void qc.invalidateQueries({ queryKey: queryKeys.filaments });
+        tellBridgeSpoolsChanged(qc);
+      }
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: queryKeys.job(id) }),
+  });
 }
 
 /** Admins: what the printer bridge reported for a request. */

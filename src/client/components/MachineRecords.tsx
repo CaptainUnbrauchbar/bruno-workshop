@@ -1,17 +1,23 @@
 // What the printer reported for a request, on its page (admins): its prints with how each ended, the filament
 // that was booked for it and whether it came off a spool, and the reports themselves with what each did to the
-// request – enough to answer "why is this request back in the queue" without leaving the page.
+// request – enough to answer "why is this request back in the queue" without leaving the page. A print whose
+// filament ran out says at which layer and how long it waited; "was the spool empty?" stays open on its booking when
+// nobody answered while it ran.
 
+import { LoaderCircle } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { Machine, MachineJob, MachineUsage } from '../../shared/bridgeChannel';
 import type { BridgeReport } from '../../shared/requestProgress';
-import { useBridgeReports } from '../api/requestQueries';
+import { errorMessage } from '../api/client';
+import { useAnswerBookingRunout, useBridgeReports } from '../api/requestQueries';
 import { useLanguage, useT, type Messages } from '../i18n';
+import { bookingRunoutFact, bookingRunoutQuestion, runoutHistory, spanText } from '../lib/bookingRunout';
 import { cn } from '../lib/cn';
 import { formatClock, formatEuro, formatMinutes, formatNumber } from '../lib/format';
-import { formatPrintErrorCode } from '../../shared/printer';
+import { formatPrintErrorCode, slotCode } from '../../shared/printer';
 import { energyText } from '../lib/plug';
 import { machineFailureText } from '../lib/requestProgress';
+import { toast } from '../lib/toast';
 import { Swatch } from './FilamentSelector';
 
 const JOB_LIGHT: Record<MachineJob['state'], string> = {
@@ -34,7 +40,7 @@ function plateOf(plate: number | null, t: Messages): string {
   return plate === null ? t.machineRecords.noPlate : t.machineRecords.plate(formatNumber(plate));
 }
 
-function JobRow({ job }: { job: MachineJob }) {
+function JobRow({ job, usage }: { job: MachineJob; usage: readonly MachineUsage[] }) {
   const t = useT();
   const lang = useLanguage();
   const m = t.machineRecords;
@@ -73,6 +79,11 @@ function JobRow({ job }: { job: MachineJob }) {
         )}
         {facts.length > 0 && <span className="figure">{facts.join(' · ')}</span>}
       </p>
+      {runoutHistory(job.job_id, usage, t, lang).map((line, index) => (
+        <p key={index} className="m-0 text-xs text-ink-2">
+          {line}
+        </p>
+      ))}
       {(errorCode || errorText) && (
         <p className="flex flex-wrap items-baseline gap-x-2 text-xs text-bad">
           {errorCode && <span className="figure font-semibold">{errorCode}</span>}
@@ -83,26 +94,98 @@ function JobRow({ job }: { job: MachineJob }) {
   );
 }
 
-function UsageRow({ usage }: { usage: MachineUsage }) {
+/** "Was the spool empty?" of a booking nobody answered while the print ran: once, an admin. */
+function RunoutQuestion({ jobId, usage, left }: { jobId: number; usage: MachineUsage; left: string }) {
   const t = useT();
+  const r = t.runoutNow;
+  const answer = useAnswerBookingRunout(jobId);
+  const send = async (empty: boolean) => {
+    try {
+      await answer.mutateAsync({ booking: usage.id, empty });
+      toast.success(empty ? r.answered.yes : r.answered.no);
+    } catch (err) {
+      toast.error(errorMessage(err));
+    }
+  };
+  return (
+    <div className="flex w-full flex-col gap-2.5 rounded-field border border-warn/40 bg-warn-soft px-3.5 py-3 text-sm text-ink sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex min-w-0 flex-col gap-0.5">
+        <p className="m-0 font-semibold">{r.question}</p>
+        <span className="text-xs text-ink-2">{r.questionLeft(left)}</span>
+      </div>
+      <div role="group" aria-label={r.question} className="grid shrink-0 grid-cols-2 gap-2">
+        {[false, true].map((empty) => (
+          <button
+            key={String(empty)}
+            type="button"
+            className="btn btn-secondary min-h-11"
+            disabled={answer.isPending}
+            onClick={() => void send(empty)}
+          >
+            {answer.isPending && answer.variables.empty === empty && (
+              <LoaderCircle className="size-4 animate-spin" aria-hidden />
+            )}
+            {empty ? r.yes : r.no}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function UsageRow({ jobId, usage }: { jobId: number; usage: MachineUsage }) {
+  const t = useT();
+  const lang = useLanguage();
   const m = t.machineRecords;
   const name = usage.spool_name ?? usage.material ?? m.unknownSpool;
   const amount = [
     m.grams(formatNumber(usage.grams)),
     usage.cost_eur !== null ? formatEuro(usage.cost_eur) : null,
   ].filter((part): part is string => part !== null);
+  // Which spool and which part of the print: only where a print has more than one part.
+  const part = usage.span
+    ? [usage.spool_code ?? (usage.slot && slotCode(usage.slot)), spanText(usage.span, t, lang)]
+        .filter(Boolean)
+        .join(' · ')
+    : null;
+  const fact = bookingRunoutFact(usage, t, lang);
+  const left = bookingRunoutQuestion(usage, lang);
+  const title = (
+    <span className="flex min-w-0 items-center gap-2">
+      <Swatch hex={usage.color_hex} className="size-5" />
+      <span className="min-w-0 truncate font-medium">{name}</span>
+    </span>
+  );
+  const grams = <span className="figure shrink-0 text-sm">{amount.join(' · ')}</span>;
+  const status = (
+    <span className={cn('badge', usage.status === 'booked' ? 'badge-done' : 'badge-rejected')}>
+      {m.usageStatus[usage.status]}
+    </span>
+  );
   return (
     <li className="flex min-h-11 flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 py-2">
-      <span className="flex min-w-0 items-center gap-2">
-        <Swatch hex={usage.color_hex} className="size-5" />
-        <span className="min-w-0 truncate font-medium">{name}</span>
-      </span>
-      <span className="flex items-center gap-2">
-        <span className="figure text-sm">{amount.join(' · ')}</span>
-        <span className={cn('badge', usage.status === 'booked' ? 'badge-done' : 'badge-rejected')}>
-          {m.usageStatus[usage.status]}
+      {part === null ? (
+        <>
+          {title}
+          <span className="flex items-center gap-2">
+            {grams}
+            {status}
+          </span>
+        </>
+      ) : (
+        <span className="flex w-full flex-col gap-0.5">
+          <span className="flex items-center justify-between gap-3">
+            {title}
+            {grams}
+          </span>
+          <span className="flex items-center justify-between gap-3">
+            <span className="figure muted pl-7 text-xs">{part}</span>
+            {status}
+          </span>
         </span>
-      </span>
+      )}
+      {fact && <p className="m-0 w-full pl-7 text-xs text-ink-2">{fact}</p>}
+      {left !== null && <RunoutQuestion jobId={jobId} usage={usage} left={left} />}
     </li>
   );
 }
@@ -175,7 +258,7 @@ export function MachineRecords({ jobId, machine }: { jobId: number; machine: Mac
           <Group title={m.jobs}>
             <ul className="card divide-y divide-stone-200 dark:divide-stone-800">
               {jobs.map((job) => (
-                <JobRow key={job.job_id} job={job} />
+                <JobRow key={job.job_id} job={job} usage={usage} />
               ))}
               {energyTotal && (
                 <li className="figure muted px-4 py-2 text-right text-xs">{m.energyTotal(energyTotal)}</li>
@@ -188,7 +271,7 @@ export function MachineRecords({ jobId, machine }: { jobId: number; machine: Mac
           {usage.length > 0 ? (
             <ul className="card divide-y divide-stone-200 dark:divide-stone-800">
               {usage.map((entry) => (
-                <UsageRow key={entry.id} usage={entry} />
+                <UsageRow key={entry.id} jobId={jobId} usage={entry} />
               ))}
               {usage.length > 1 && totals && (
                 <li className="figure muted px-4 py-2 text-right text-xs">

@@ -276,6 +276,7 @@ export const en = {
     // Filament bookings of the bridge
     notASpool: (id: number) => `Item #${id} is no filament spool.`,
     bookingNotFound: 'No such booking.',
+    bookingNoQuestion: 'There is nothing to answer for this booking (any more).',
     bookingHasSpool: 'This booking has its spool already: it was deducted, and it is not deducted again.',
 
     // Locations
@@ -382,6 +383,12 @@ export const en = {
         unknown: 'Print paused',
       },
       pausedWaiting: 'The printer waits for you.',
+      runoutTitle: (what: string) => `Out of filament: ${what}`,
+      runoutExternal: 'External spool',
+      runoutWaiting: (name: string, percent: string) => `${name} is waiting at ${percent} %.`,
+      runoutPrint: 'The print',
+      runoutNext: 'Push in a new spool, then resume.',
+      runoutNextExternal: 'Put in new filament, then resume.',
       printError: (code: string) => `Error ${code}.`,
       hmsTitle: 'Printer error',
       hmsNoText: 'The printer view shows what it means.',

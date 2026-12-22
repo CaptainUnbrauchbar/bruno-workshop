@@ -53,6 +53,7 @@ type SpoolBookingRow = PrintRow & {
   assigned_at: string | null;
   assigned_by_name: string | null;
   deducted: number | null;
+  corrected_g: number | null;
 };
 
 /** The bookings deducted from a spool, newest first, with their sum; `null` when the item is no filament spool. */
@@ -72,7 +73,7 @@ export async function spoolUsage(db: D1Database, itemId: number): Promise<SpoolU
     db
       .prepare(
         `SELECT ${PRINT_COLUMNS}, b.cost_eur, b.spool_remaining_before, b.spool_remaining_after,
-                b.assigned_at, u.name AS assigned_by_name, b.deducted
+                b.assigned_at, u.name AS assigned_by_name, b.deducted, b.corrected_g
          FROM bridge_bookings b ${PRINT_JOINS}
          LEFT JOIN users u ON u.id = b.assigned_by
          WHERE b.spool_id = ? AND b.status = 'booked'
@@ -95,6 +96,7 @@ export async function spoolUsage(db: D1Database, itemId: number): Promise<SpoolU
       remaining_after_g: row.spool_remaining_after,
       assigned: row.assigned_at ? { by: row.assigned_by_name, at: row.assigned_at } : null,
       deducted: row.deducted !== 0,
+      corrected_g: row.corrected_g,
     })),
   };
 }

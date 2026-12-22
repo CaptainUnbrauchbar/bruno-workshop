@@ -243,6 +243,40 @@ describe('the text of a notice', () => {
     );
   });
 
+  it('out of filament with the slot known: slot and spool in the title, how far it is and what to do', () => {
+    const runout = {
+      slot: { ams_id: 0, tray_id: 1 },
+      spool: { id: 8, name: 'PLA Schwarz' },
+      percent: 62.4,
+      layer: 142,
+    };
+    const data = {
+      cause: 'filament_runout',
+      print_error: 0x0700_8011,
+      message: { en: 'x', de: 'x' },
+      runout,
+    };
+    expect(noticeMessage(paused(data), titled, de, 'de')).toMatchObject({
+      title: 'Filament leer: A2 · PLA Schwarz',
+      body: 'Bike phone mount wartet bei 62 %. Neue Spule einschieben, dann fortsetzen.',
+    });
+    expect(noticeMessage(paused(data), titled, en, 'en')).toMatchObject({
+      title: 'Out of filament: A2 · PLA Schwarz',
+      body: 'Bike phone mount is waiting at 62 %. Push in a new spool, then resume.',
+    });
+    // No spool known, no request: the slot alone, the file.
+    const bare = paused({ ...data, runout: { ...runout, spool: null, slot: { ams_id: 128, tray_id: 0 } } });
+    expect(noticeMessage(bare, { requestTitle: null }, en, 'en')).toMatchObject({
+      title: 'Out of filament: HT1',
+      body: 'bracket.gcode.3mf is waiting at 62 %. Push in a new spool, then resume.',
+    });
+    const external = paused({ ...data, runout: { ...runout, slot: { ams_id: 255, tray_id: 254 } } });
+    expect(noticeMessage(external, titled, de, 'de')).toMatchObject({
+      title: 'Filament leer: Externe Spule · PLA Schwarz',
+      body: 'Bike phone mount wartet bei 62 %. Neues Filament einlegen, dann fortsetzen.',
+    });
+  });
+
   it('HMS error: the bridge’s text in the recipient’s language, and the code', () => {
     const message = { en: 'AMS slot 1 filament has run out.', de: 'Das Filament in Slot 1 ist leer.' };
     expect(noticeMessage(hms(message), { requestTitle: null }, de, 'de')).toMatchObject({

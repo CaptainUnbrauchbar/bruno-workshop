@@ -23,9 +23,19 @@ interface PrinterControlsProps {
   snapshot: PrinterSnapshot;
   settings: BridgeSettings;
   revision: number;
+  /** Why the bridge would refuse a resume now (the slot that ran out is empty), or `null`. */
+  resumeBlocked?: string | null;
+  /** The resume is the next step: the spool that was missing is in. */
+  resumeNext?: boolean;
 }
 
-export function PrinterControls({ snapshot, settings, revision }: PrinterControlsProps) {
+export function PrinterControls({
+  snapshot,
+  settings,
+  revision,
+  resumeBlocked = null,
+  resumeNext = false,
+}: PrinterControlsProps) {
   const t = useT();
   const c = t.printerControls;
   const controls = useBridgePrinterControls(settings, revision);
@@ -107,8 +117,8 @@ export function PrinterControls({ snapshot, settings, revision }: PrinterControl
           {state.paused ? (
             <button
               type="button"
-              className="btn btn-secondary"
-              disabled={!state.enabled.resume}
+              className={cn('btn', resumeNext ? 'btn-primary' : 'btn-secondary')}
+              disabled={!state.enabled.resume || resumeBlocked !== null}
               onClick={() => void run(() => controls.resume.mutateAsync(), c.toasts.resumed)}
             >
               {controls.resume.isPending && <LoaderCircle className="size-4 animate-spin" aria-hidden />}
@@ -165,6 +175,9 @@ export function PrinterControls({ snapshot, settings, revision }: PrinterControl
             );
           })}
         </div>
+      )}
+      {!state.blocked && state.paused && resumeBlocked !== null && (
+        <p className="muted m-0 text-xs">{resumeBlocked}</p>
       )}
       {state.blocked && <p className="muted m-0 text-xs">{c.blocked[state.blocked]}</p>}
 

@@ -265,6 +265,7 @@ export const de = {
 
     notASpool: (id) => `Teil #${id} ist keine Filamentspule.`,
     bookingNotFound: 'Diese Buchung gibt es nicht.',
+    bookingNoQuestion: 'Zu dieser Buchung ist keine Frage (mehr) offen.',
     bookingHasSpool:
       'Diese Buchung hat ihre Spule schon: Sie wurde abgezogen und wird nicht noch einmal abgezogen.',
 
@@ -364,6 +365,12 @@ export const de = {
         unknown: 'Druck pausiert',
       },
       pausedWaiting: 'Der Drucker wartet auf dich.',
+      runoutTitle: (what: string) => `Filament leer: ${what}`,
+      runoutExternal: 'Externe Spule',
+      runoutWaiting: (name: string, percent: string) => `${name} wartet bei ${percent} %.`,
+      runoutPrint: 'Der Druck',
+      runoutNext: 'Neue Spule einschieben, dann fortsetzen.',
+      runoutNextExternal: 'Neues Filament einlegen, dann fortsetzen.',
       printError: (code: string) => `Fehler ${code}.`,
       hmsTitle: 'Druckerfehler',
       hmsNoText: 'Was er bedeutet, zeigt die Druckeransicht.',

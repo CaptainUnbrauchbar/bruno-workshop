@@ -6,15 +6,17 @@
 // that are the bridge's copy (it cannot reach the app) get a marker of their own in the same place. As on the touch
 // panel: a drying unit (AP-46) gets the mark border of a running card, `[drying]` beside its title and the run under
 // the head (`PETG 65 °C · 11 h 25 min left`) instead of the unit's temperature; a slot whose spool the AMS reads says
-// `[reading]`, and nothing of its filament until the read ends.
+// `[reading]`, and nothing of its filament until the read ends. The slot whose filament ran out during the print says
+// what it waits for, or from which slot the printer went on.
 
 import { CloudOff, History, Pencil } from 'lucide-react';
-import type { AmsTray, AmsUnit, BridgeSlot, ExternalSpool } from '../../../shared/bridge';
+import type { AmsTray, AmsUnit, BridgeRunout, BridgeSlot, ExternalSpool } from '../../../shared/bridge';
 import { EXTERNAL_SLOT } from '../../../shared/printer';
 import type { SlotAddress } from '../../api/bridge';
 import { useLanguage, useT } from '../../i18n';
 import { cn } from '../../lib/cn';
 import { dryingView, filamentView, slotName, unitClimate, unitName } from '../../lib/printer';
+import { runoutSlotHint } from '../../lib/runoutNow';
 import { findSlot, slotLabel } from '../../lib/slots';
 import { MachineLight } from './MachineLight';
 import { SlotSpoolLine } from './SlotSpoolLine';
@@ -39,22 +41,35 @@ function showsSpoolLine(slot: BridgeSlot): boolean {
   return slot.present !== false || slot.assignment !== null;
 }
 
-function TrayTile({ unitId, tray, link }: { unitId: number; tray: AmsTray; link: SlotLink | null }) {
+function TrayTile({
+  unitId,
+  tray,
+  link,
+  runout,
+}: {
+  unitId: number;
+  tray: AmsTray;
+  link: SlotLink | null;
+  runout: BridgeRunout | null;
+}) {
   const t = useT();
   const lang = useLanguage();
   const view = filamentView(tray, t, lang);
   const facts = [view.material, view.kind === 'filament' ? view.color : null].filter(Boolean).join(' · ');
   const address = { ams_id: unitId, tray_id: tray.slot };
   const slot = link ? findSlot(link.slots, address) : undefined;
+  const ranOut = view.kind === 'filament' ? null : runoutSlotHint(runout, address, t);
   return (
     <li
       className={cn(
         'flex min-w-0 flex-col gap-2 rounded-field p-3',
         view.active
           ? 'border-[1.5px] border-mark bg-accent-soft'
-          : view.kind === 'empty'
-            ? 'border border-dashed border-line-strong'
-            : 'border border-line bg-surface',
+          : ranOut?.waits
+            ? 'border-[1.5px] border-warn bg-surface'
+            : view.kind === 'empty'
+              ? 'border border-dashed border-line-strong'
+              : 'border border-line bg-surface',
       )}
     >
       <div className="flex min-w-0 items-center gap-3">
@@ -100,6 +115,16 @@ function TrayTile({ unitId, tray, link }: { unitId: number; tray: AmsTray; link:
           )}
         </span>
       </div>
+      {ranOut && (
+        <p
+          className={cn(
+            'm-0 border-t border-line pt-1.5 text-xs',
+            ranOut.waits ? 'font-medium text-warn' : 'muted',
+          )}
+        >
+          {ranOut.text}
+        </p>
+      )}
       {slot && link && showsSpoolLine(slot) && (
         <SlotSpoolLine slot={slot} label={slotLabel(address, t)} onOpen={() => link.onOpen(address)} />
       )}
@@ -171,6 +196,7 @@ export function AmsCard({
   slotsError,
   stale,
   spoolsStale,
+  runout = null,
 }: {
   unit: AmsUnit | null;
   unitCount: number;
@@ -183,6 +209,8 @@ export function AmsCard({
   stale?: StaleMarker | null;
   /** The spools are the bridge's copy (it cannot reach the app): the marker in the head; never with `stale`. */
   spoolsStale?: StaleMarker | null;
+  /** The run-out of the print that runs: its slot's tile says what it waits for. */
+  runout?: BridgeRunout | null;
 }) {
   const t = useT();
   const lang = useLanguage();
@@ -237,7 +265,7 @@ export function AmsCard({
           )}
         >
           {unit.trays.map((tray) => (
-            <TrayTile key={tray.slot} unitId={unit.id} tray={tray} link={link} />
+            <TrayTile key={tray.slot} unitId={unit.id} tray={tray} link={link} runout={runout} />
           ))}
         </ul>
       ) : (

@@ -190,6 +190,26 @@ export const DETECTED_PLATE_ID_UNREAD = '00000';
 
 /** The external holder as the slot API addresses it (an AMS slot: `ams_id` 0–3 / AMS HT 128–135 + `tray_id`). */
 export const EXTERNAL_SLOT = { ams_id: 255, tray_id: 254 } as const;
+/**
+ * Whether a `print_error` says that the filament ran out: `xxxx-8011` and `xxxx-801A` of the filament modules, and
+ * two codes of the printer itself (the rule of the bridge, `isRunoutError`).
+ */
+export function isRunoutCode(code: number | null | undefined): boolean {
+  if (typeof code !== 'number' || code <= 0) return false;
+  if (code === 0x0300_8004 || code === 0x0300_8015) return true;
+  const low = code & 0xffff;
+  return [0x07, 0x12, 0x18, 0x2a].includes((code >>> 24) & 0xff) && (low === 0x8011 || low === 0x801a);
+}
+
+/** From this id on a unit is an AMS HT, which has one slot. */
+export const AMS_HT_FIRST_ID = 128;
+
+/** The short name of a slot as the printer shows it: `A2`, `B1`, `HT1`; `null` for the external spool. */
+export function slotCode(slot: { ams_id: number; tray_id: number }): string | null {
+  if (slot.ams_id === EXTERNAL_SLOT.ams_id) return null;
+  if (slot.ams_id >= AMS_HT_FIRST_ID) return `HT${slot.ams_id - AMS_HT_FIRST_ID + 1}`;
+  return `${String.fromCharCode(65 + (slot.ams_id % 26))}${slot.tray_id + 1}`;
+}
 
 /** The raw tray state of a read AMS slot (10 is empty; every other value: still reading). */
 export const TRAY_STATE_READY = 11;

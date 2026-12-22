@@ -147,6 +147,8 @@ const NoticeMessageSchema = z
   .object({ en: z.string().max(500), de: z.string().max(500) })
   .nullable()
   .optional();
+/** A slot of the printer as the bridge names it (the external spool is 255 / 254). */
+const BookingSlotSchema = z.object({ ams_id: CountSchema, tray_id: CountSchema });
 const endFields = {
   open_jobs: CountSchema,
   print_seconds: secondsField,
@@ -219,6 +221,17 @@ export const TypedBridgeEventSchema = z.discriminatedUnion('type', [
       /** What `print_error` means, else the HMS error that explains the pause, in both languages; `null` when the
        * bridge has no text (the code stands alone then). Absent on older bridges. */
       message: NoticeMessageSchema,
+      /** With `filament_runout`: the slot that ran out, its spool and how far the print is; absent when not known. */
+      runout: z
+        .object({
+          slot: BookingSlotSchema,
+          spool: z.object({ id: PositiveIdSchema, name: z.string().max(255).nullable() }).nullable(),
+          percent: z.number().min(0).max(100),
+          layer: CountSchema.nullable(),
+        })
+        .nullable()
+        .optional()
+        .catch(null),
     }),
   }),
   z.object({
@@ -279,6 +292,42 @@ export const BridgeEventResultsSchema = z
 // POST /api/bridge/bookings
 // ---------------------------------------------------------------------------------------------------------
 
+/** The part of the print a booking covers, for a print whose spool changed or ran out. */
+export const BookingSpanSchema = z
+  .object({
+    from_percent: z.number().min(0).max(100),
+    to_percent: z.number().min(0).max(100),
+    from_layer: CountSchema.nullable().meta({
+      description: 'The layers printed before it; `null` when not known',
+    }),
+    to_layer: CountSchema.nullable(),
+  })
+  .meta({ id: 'BookingSpan', example: { from_percent: 0, to_percent: 62, from_layer: 0, to_layer: 142 } });
+
+/** The run-out that ended the part of a booking. */
+export const BookingRunoutSchema = z
+  .object({
+    occurred_at: ChannelTimestampSchema,
+    percent: z.number().min(0).max(100),
+    layer: CountSchema.nullable(),
+    waited_seconds: CountSchema.nullable().meta({
+      description:
+        'How long the print stood still: 0 when the printer went on by itself, `null` when it never did',
+    }),
+    went_on_from: BookingSlotSchema.nullable().meta({
+      description: 'The slot the print went on from when it was another one',
+    }),
+    empty: z
+      .boolean()
+      .nullable()
+      .meta({
+        description:
+          'What a person answered to "was the spool empty?" while the print ran. `true`: after the grams the rest of ' +
+          'the spool is taken off too, so that it has 0 g. `null`: nobody answered, an admin may in the app',
+      }),
+  })
+  .meta({ id: 'BookingRunout' });
+
 export const BridgeBookingSchema = z
   .object({
     id: ChannelIdSchema.optional(),
@@ -318,11 +367,15 @@ export const BridgeBookingSchema = z
       .nullable()
       .optional()
       .meta({ description: 'Which filament of the file; shown where there is no spool' }),
-    slot: z
-      .object({ ams_id: CountSchema, tray_id: CountSchema })
-      .nullable()
+    slot: BookingSlotSchema.nullable()
       .optional()
       .meta({ description: 'The slot it came from (the external spool is 255 / 254)' }),
+    span: BookingSpanSchema.nullable().optional().meta({
+      description: 'The part of the print it covers; absent for a whole print from one spool',
+    }),
+    runout: BookingRunoutSchema.nullable().optional().meta({
+      description: 'The run-out that ended this part; absent without one',
+    }),
   })
   .meta({
     id: 'BridgeBooking',
@@ -534,18 +587,44 @@ export const MachineJobSchema = z
   .meta({ id: 'MachineJob', description: 'What the bridge reported about one of its jobs for this request' });
 export type MachineJob = z.infer<typeof MachineJobSchema>;
 
+/** A run-out on the page of the request: what happened, and the question about the spool. */
+export const MachineRunoutSchema = BookingRunoutSchema.extend({
+  occurred_at: StoredTimestampSchema,
+  corrected_g: z.number().nullable().meta({
+    description: 'What "empty" took off the spool on top of `grams`; `null` when nothing was corrected',
+  }),
+  answered: z.object({ by: z.string().nullable(), at: StoredTimestampSchema }).nullable().meta({
+    description: 'Who answered in the app; `null` for an answer that came with the booking',
+  }),
+  left_g: z
+    .number()
+    .nullable()
+    .meta({
+      description:
+        'Set while the question is open (`PUT /api/admin/inventory/bookings/{id}/runout`): what the inventory has on ' +
+        'the spool now. `null`: answered, nothing left, or no such spool',
+    }),
+}).meta({ id: 'MachineRunout' });
+export type MachineRunout = z.infer<typeof MachineRunoutSchema>;
+
 export const MachineUsageSchema = z
   .object({
     id: z.string().meta({ description: 'The id of the booking' }),
     job_id: PositiveIdSchema,
     spool_id: PositiveIdSchema.nullable(),
     spool_name: z.string().nullable(),
+    spool_code: z.string().nullable().meta({ description: 'Its code now; `null` when the spool is gone' }),
     material: z.string().nullable(),
     color_hex: z.string().nullable(),
     grams: z.number(),
     cost_eur: z.number().nullable(),
     status: z.enum(BOOKING_STATUSES),
     booked_at: StoredTimestampSchema,
+    slot: BookingSlotSchema.nullable(),
+    span: BookingSpanSchema.nullable().meta({
+      description: 'The part of the print it covers; `null` for a whole print from one spool',
+    }),
+    runout: MachineRunoutSchema.nullable(),
   })
   .meta({ id: 'MachineUsage', description: 'A filament booking of the bridge for this request' });
 export type MachineUsage = z.infer<typeof MachineUsageSchema>;
