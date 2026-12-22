@@ -124,6 +124,16 @@ describe('the Realtime camera in the shared frame', () => {
     unmount();
   });
 
+  it('says below the picture that the viewer’s name is shown at the printer, not where the camera is refused', () => {
+    renderApp(<RealtimeCamera scope={{ kind: 'printer' }} />);
+    const line = 'While you watch, your name is shown at the printer.';
+    expect(screen.getByText(line)).toBeTruthy();
+    report('live');
+    expect(screen.getByText(line)).toBeTruthy();
+    report('denied');
+    expect(screen.queryByText(line)).toBeNull();
+  });
+
   it('closes when the page is hidden and the component goes', () => {
     const { unmount } = renderApp(<RealtimeCamera scope={{ kind: 'printer' }} />);
     act(() => {

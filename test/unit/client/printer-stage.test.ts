@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { isPrinterSnapshot } from '../../../src/client/api/bridge';
 import {
+  cameraChecks,
   dryingView,
   fanRows,
   filamentView,
@@ -42,6 +43,15 @@ const PRINTING: PrinterSnapshot = {
   fans: { part_cooling_percent: 40, chamber_percent: 0, heatbreak_percent: null },
 };
 
+const CHECKS = {
+  spaghetti_detector: true,
+  print_halt: true,
+  halt_print_sensitivity: 'medium',
+  printing_monitor: true,
+  first_layer_inspector: true,
+  buildplate_marker_detector: true,
+};
+
 const at = (changes: Partial<PrinterSnapshot>): PrinterSnapshot => ({ ...PRINTING, ...changes });
 
 describe('the contract of stage, fans and the firmware check', () => {
@@ -64,6 +74,10 @@ describe('the contract of stage, fans and the firmware check', () => {
     ['an empty stage name', { ...PRINTING, stage: { code: 2, name: '', label: '' } }],
     ['a stage without a label', { ...PRINTING, stage: { code: 2, name: 'auto_bed_leveling' } }],
     ['a fan over 100 %', { ...PRINTING, fans: { ...PRINTING.fans, chamber_percent: 120 } }],
+    ['the camera checks', at({ camera_checks: CHECKS })],
+    ['no camera checks', at({ camera_checks: null })],
+    ['a camera check nobody knows', at({ camera_checks: { ...CHECKS, print_halt: null } })],
+    ['a camera check as a word', { ...PRINTING, camera_checks: { ...CHECKS, print_halt: 'on' } }],
     ['a fan as a fraction', { ...PRINTING, fans: { ...PRINTING.fans, chamber_percent: 12.5 } }],
     [
       'a firmware status this app does not know',
@@ -245,6 +259,66 @@ describe('fans and the firmware note in the details', () => {
       expect(firmwareNote({ status, tested: '01.03.00.00', tested_on: '2026-12-16' }, EN, 'en')).toBeNull();
     }
     expect(firmwareNote(undefined, EN, 'en')).toBeNull();
+  });
+});
+
+describe('the camera checks of the printer', () => {
+  const facts = (checks: PrinterSnapshot['camera_checks'], t = EN) =>
+    cameraChecks(checks, t)?.facts.map((fact) => fact.text);
+
+  it('says each switch in a word, the sensitivity with the pause, and warns of nothing while all are on', () => {
+    expect(facts(CHECKS)).toEqual([
+      'Spaghetti on',
+      'Pause on (medium)',
+      'Monitoring on',
+      'First layer on',
+      'Plate on',
+    ]);
+    expect(facts(CHECKS, DE)).toEqual([
+      'Spaghetti an',
+      'Pause an (mittel)',
+      'Überwachung an',
+      'Erste Schicht an',
+      'Platte an',
+    ]);
+    expect(cameraChecks(CHECKS, EN)?.warning).toBeNull();
+  });
+
+  it('warns when the spaghetti detection is off, or only its pause', () => {
+    const off = cameraChecks({ ...CHECKS, spaghetti_detector: false, print_halt: false }, DE);
+    expect(off?.warning).toBe('Spaghetti-Erkennung aus: am Druckerbildschirm einschalten.');
+    expect(off?.facts.filter((fact) => fact.warn).map((fact) => fact.text)).toEqual([
+      'Spaghetti aus',
+      'Pause aus',
+    ]);
+    expect(cameraChecks({ ...CHECKS, print_halt: false }, DE)?.warning).toBe(
+      'Der Drucker pausiert bei Spaghetti nicht von selbst: am Druckerbildschirm einschalten.',
+    );
+    // Another check that is off is said, not warned of.
+    const plate = cameraChecks({ ...CHECKS, buildplate_marker_detector: false }, EN);
+    expect(plate?.warning).toBeNull();
+    expect(plate?.facts.at(-1)).toEqual({ text: 'Plate off', warn: false });
+  });
+
+  it('leaves out what the printer does not say, keeps an unknown sensitivity, and shows nothing without checks', () => {
+    expect(
+      facts({
+        ...CHECKS,
+        spaghetti_detector: null,
+        first_layer_inspector: null,
+        halt_print_sensitivity: 'x9',
+      }),
+    ).toEqual(['Pause on (x9)', 'Monitoring on', 'Plate on']);
+    expect(cameraChecks({ ...CHECKS, spaghetti_detector: null }, EN)?.warning).toBeNull();
+    const none = {
+      spaghetti_detector: null,
+      print_halt: null,
+      halt_print_sensitivity: null,
+      printing_monitor: null,
+      first_layer_inspector: null,
+      buildplate_marker_detector: null,
+    };
+    for (const checks of [undefined, null, none]) expect(cameraChecks(checks, EN)).toBeNull();
   });
 });
 

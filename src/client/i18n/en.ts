@@ -545,6 +545,19 @@ const printer = {
     chamber: 'Chamber fan',
     heatbreak: 'Heat break fan',
   },
+  /** The printer's own camera checks, one line of facts: "Spaghetti on · Pause on (medium) · …". */
+  cameraChecks: {
+    label: 'Camera checks',
+    fact: (name: string, on: boolean) => `${name} ${on ? 'on' : 'off'}`,
+    spaghetti: 'Spaghetti',
+    pause: 'Pause',
+    monitoring: 'Monitoring',
+    firstLayer: 'First layer',
+    plate: 'Plate',
+    sensitivity: { low: 'low', medium: 'medium', high: 'high' } as Record<string, string>,
+    detectionOff: 'Spaghetti detection off: switch it on at the printer’s screen.',
+    pauseOff: 'The printer does not pause by itself on spaghetti: switch it on at the printer’s screen.',
+  },
   lastReport: 'Last report',
   noReport: 'none yet',
   source: 'Source',
@@ -642,6 +655,8 @@ const liveCamera = {
   },
   errorTitle: 'No picture right now',
   errorHint: 'Tries again by itself.',
+  /** Below the live picture of people who are not admins. */
+  nameShown: 'While you watch, your name is shown at the printer.',
   page: {
     title: 'Camera',
     printer: 'Printer',
