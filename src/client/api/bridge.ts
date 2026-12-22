@@ -25,6 +25,7 @@ import type {
   BridgeSlot,
   BridgeSlotAssignResult,
   BridgeSlotReleaseResult,
+  BridgeRunoutState,
   BridgeSlotList,
   BridgeSpool,
   BridgeSpoolList,
@@ -634,6 +635,69 @@ const isBridgeSlotListShape = shape({
 
 export function isBridgeSlotList(value: unknown): value is BridgeSlotList {
   return isBridgeSlotListShape(value);
+}
+
+// --- The run-out of the print that runs ---
+
+const isRunoutSlot = shape({ ams_id: isInt(0), tray_id: isInt(0) });
+const isRunoutSpool = shape({
+  id: isInt(1),
+  name: nullable(isString),
+  code: nullable(isString),
+  material: nullable(isString),
+  color_name: nullable(isString),
+  color_hex: nullable(isString),
+  quantity_g: nullable(isNumber),
+});
+const isBridgeRunoutStateShape = shape({
+  runout: nullable(
+    shape({
+      id: isString,
+      job_id: isInt(1),
+      request_id: nullable(isInt(1)),
+      slot: isRunoutSlot,
+      ran_out_at: isTime,
+      percent: isNumber,
+      layer: nullable(isAnyInt),
+      waiting: isBoolean,
+      slot_present: nullable(isBoolean),
+      resume_blocked: isBoolean,
+      filament: nullable(
+        shape({
+          filament_id: nullable(isString),
+          material: nullable(isString),
+          color_hex: nullable(isString),
+        }),
+      ),
+      spool: nullable(isRunoutSpool),
+      left_g: nullable(isNumber),
+      question: isBoolean,
+      empty: nullable(isBoolean),
+      next: nullable(
+        shape({
+          slot: isRunoutSlot,
+          by_itself: isBoolean,
+          spool: nullable(isRunoutSpool),
+          same_color: nullable(isBoolean),
+        }),
+      ),
+      choose_spool: isBoolean,
+      others: arrayOf(
+        shape({
+          slot: isRunoutSlot,
+          material: nullable(isString),
+          color_hex: nullable(isString),
+          spool: nullable(isRunoutSpool),
+          same_color: isBoolean,
+        }),
+      ),
+    }),
+  ),
+});
+
+/** The answer of `GET /api/runout`, also the live `runout` message (its `type` besides). */
+export function isBridgeRunoutState(value: unknown): value is BridgeRunoutState {
+  return isBridgeRunoutStateShape(value);
 }
 
 // --- The smart plug (AP-44) ---
@@ -1424,6 +1488,17 @@ export const bridgeApi = {
       timeoutMs: options.timeoutMs ?? BRIDGE_DETECT_TIMEOUT_MS,
       method: 'POST',
       guard: isDetectPlateResult,
+    }),
+  /** The run-out of the print that runs (`GET /api/runout`); an older bridge answers 404. */
+  runout: (settings: BridgeSettings, options: ReadOptions = {}) =>
+    bridgeRequest<BridgeRunoutState>(settings, '/api/runout', { ...options, guard: isBridgeRunoutState }),
+  /** "Was the spool empty?" (`PUT /api/runout/answer`): changeable until the print ends, then 409. */
+  answerRunout: (settings: BridgeSettings, id: string, empty: boolean, options: ReadOptions = {}) =>
+    bridgeRequest<BridgeRunoutState>(settings, '/api/runout/answer', {
+      ...options,
+      method: 'PUT',
+      body: { id, empty },
+      guard: isBridgeRunoutState,
     }),
   /** The printer's smart plug (`GET /api/plug`; admin token). A bridge without one answers `configured: false`, an
    * older bridge 404. */

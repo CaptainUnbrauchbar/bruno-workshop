@@ -19,6 +19,7 @@ import type {
 } from '../../../shared/inventory/schemas';
 import type {
   BookingAssignResult,
+  BookingRunoutResult,
   OpenBookingCount,
   OpenBookingList,
   SpoolUsage,
@@ -64,6 +65,12 @@ export const inventoryApi = {
   spoolUsage: (id: number) => request<SpoolUsage>(`${BASE}/items/${id}/usage`),
   openBookings: () => request<OpenBookingList>(`${BASE}/bookings/open`).then((r) => r.bookings),
   openBookingCount: () => request<OpenBookingCount>(`${BASE}/bookings/open/count`).then((r) => r.count),
+  /** "Was the spool empty?" of a print whose filament ran out, once. */
+  answerBookingRunout: (id: string, empty: boolean) =>
+    request<BookingRunoutResult>(`${BASE}/bookings/${encodeURIComponent(id)}/runout`, {
+      method: 'PUT',
+      body: { empty },
+    }),
   assignBooking: (id: string, spoolId: number, deduct: boolean) =>
     request<BookingAssignResult>(`${BASE}/bookings/${encodeURIComponent(id)}/assign`, {
       method: 'POST',

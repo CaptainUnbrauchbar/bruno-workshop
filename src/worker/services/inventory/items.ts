@@ -288,8 +288,8 @@ export async function createItem(db: D1Database, input: ItemCreate, lang: Langua
   const insert = db
     .prepare(
       `INSERT INTO items (item_type, name, category, location_id, quantity, min_quantity, stock_level, unit,
-                          price, notes, attributes, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                          price, notes, attributes, quantity_set_at, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        RETURNING id`,
     )
     .bind(
@@ -304,6 +304,7 @@ export async function createItem(db: D1Database, input: ItemCreate, lang: Langua
       priceOrNull(input.price),
       input.notes ?? null,
       JSON.stringify(attributes),
+      now,
       now,
       now,
     );
@@ -396,7 +397,8 @@ async function updateOnce(db: D1Database, id: number, patch: ItemPatch): Promise
     .prepare(
       `UPDATE items SET item_type = ?, name = ?, category = ?, location_id = ?, quantity = ?, min_quantity = ?,
                         stock_level = ?, unit = ?, price = ?, notes = ?, attributes = ${written.sql},
-                        weighed_at = CASE WHEN ? THEN ? ELSE weighed_at END, updated_at = ?
+                        weighed_at = CASE WHEN ? THEN ? ELSE weighed_at END,
+                        quantity_set_at = CASE WHEN ? THEN ? ELSE quantity_set_at END, updated_at = ?
        WHERE id = ? AND ${UNCHANGED_SQL}
        RETURNING id`,
     )
@@ -414,6 +416,8 @@ async function updateOnce(db: D1Database, id: number, patch: ItemPatch): Promise
       JSON.stringify(attributes),
       ...written.params,
       weighed ? 1 : 0,
+      nowIso(),
+      weighed || quantity !== existing.quantity ? 1 : 0,
       nowIso(),
       nowIso(),
       id,
@@ -522,11 +526,12 @@ export async function adjustQuantity(db: D1Database, id: number, delta: number):
            THEN json_set(attributes, '$.bruttogewicht_g',
                          round(json_extract(attributes, '$.leergewicht_g') + max(0, round(quantity + ?, 4)), 2))
            ELSE attributes END,
+         quantity_set_at = ?,
          updated_at = ?
        WHERE id = ? AND stock_level IS NULL
        RETURNING item_type, quantity, attributes`,
     )
-    .bind(delta, delta, nowIso(), id)
+    .bind(delta, delta, nowIso(), nowIso(), id)
     .first<{ item_type: ItemType; quantity: number; attributes: string }>();
   if (!row) {
     const item = await getItem(db, id); // throws 404 if the item does not exist
@@ -606,10 +611,10 @@ async function weighOnce(db: D1Database, id: number, bruttogewicht: number): Pro
 
   const written = await db
     .prepare(
-      `UPDATE items SET quantity = ?, attributes = ?, weighed_at = ?, updated_at = ?
+      `UPDATE items SET quantity = ?, attributes = ?, weighed_at = ?, quantity_set_at = ?, updated_at = ?
        WHERE id = ? AND attributes = ? RETURNING id`,
     )
-    .bind(quantity, JSON.stringify(attributes), nowIso(), nowIso(), id, seen.attributes)
+    .bind(quantity, JSON.stringify(attributes), nowIso(), nowIso(), nowIso(), id, seen.attributes)
     .first();
   return written ? getItem(db, id) : null;
 }

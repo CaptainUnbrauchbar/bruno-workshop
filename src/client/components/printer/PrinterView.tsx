@@ -6,19 +6,22 @@
 // as unknown, never as 0. Each slot carries the spool of the app assigned to it (AP-33) and opens the slot sheet
 // (assign, link, remove; AmsCard.tsx); slot values that are not the printer's now are greyed, with a marker since
 // when. The smart plug (AP-44, PlugCard.tsx) stands beside the details; while it is off, "Switch on" stands where the
-// camera would be and the job card shows only the last known state. While a job of the queue is at work, its switch
-// "power off after the print" stands with the controls.
+// camera would be and the job card shows only the last known state. A print whose filament ran out says so in the job
+// card (RunoutNotice.tsx) and in the tile of its slot; the resume waits while the bridge would refuse it. While a job
+// of the queue is at work, its switch "power off after the print" stands with the controls.
 
 import { AlertTriangle, DoorClosed, DoorOpen, LoaderCircle, Usb } from 'lucide-react';
 import { Fragment, useState, type CSSProperties, type ReactNode } from 'react';
 import type {
   BridgePlugStatus,
+  BridgeRunout,
   BridgeSlot,
   BridgeSlotFreshness,
   PrinterSnapshot,
 } from '../../../shared/bridge';
+import { isRunoutCode } from '../../../shared/printer';
 import { describeBridgeError, type SlotAddress } from '../../api/bridge';
-import { useBridgeActiveJob, useBridgePrinterActions } from '../../api/bridgeQueries';
+import { useBridgeActiveJob, useBridgePrinterActions, useBridgeRunout } from '../../api/bridgeQueries';
 import { useLanguage, useT } from '../../i18n';
 import type { BridgeSettings } from '../../lib/bridge';
 import { rememberedBridgeFlag } from '../../lib/bridgeMemory';
@@ -43,6 +46,7 @@ import {
 } from '../../lib/printer';
 import { lastKnownText, printerPoweredOff } from '../../lib/plug';
 import { powerOffAfterOffered } from '../../lib/powerOffAfter';
+import { runoutIsCurrent, runoutView } from '../../lib/runoutNow';
 import { slotsAvailable, staleSlotsMarker, staleSpoolsMarker } from '../../lib/slots';
 import { toast } from '../../lib/toast';
 import { ConfirmDialog } from '../ConfirmDialog';
@@ -54,6 +58,7 @@ import { PrinterCamera } from './PrinterCamera';
 import { PrinterControls } from './PrinterControls';
 import { PrinterTemperatures } from './PrinterTemperatures';
 import { JobPowerOffAfterSwitch, PowerOffAfterNote, PowerOffAfterToggle } from './PowerOffAfterSwitch';
+import { RunoutNotice } from './RunoutNotice';
 import { SlotSheet } from './SlotSheet';
 
 /** The spools in the slots (`GET /api/slots`); the slot sheet changes them with the view's `BridgeAccess`. */
@@ -209,8 +214,14 @@ function JobCard({
   poweredOff,
   plugConfigured,
   slots,
+  runout,
+  onOpenSlot,
 }: {
   snapshot: PrinterSnapshot;
+  /** The run-out of the print that runs, or `null`. */
+  runout: BridgeRunout | null;
+  /** Opens a slot's sheet; absent while the bridge has no slots. */
+  onOpenSlot?: (slot: SlotAddress) => void;
   poweredOff: boolean;
   plugConfigured: boolean;
   /** The spools in the slots, for the temperature presets. */
@@ -220,7 +231,10 @@ function JobCard({
   const lang = useLanguage();
   if (poweredOff) return <PoweredOffJobCard snapshot={snapshot} />;
   const { job, state } = snapshot;
-  const warning = describePrintWarning(snapshot, t);
+  const ranOut = runout ? runoutView(runout, t, lang) : null;
+  const printWarning = describePrintWarning(snapshot, t);
+  // The run-out's own code says nothing the notice does not say.
+  const warning = runout?.waiting && isRunoutCode(snapshot.print_error) ? null : printWarning;
   const working = isWorking(state);
   const progress = job?.progress_percent ?? null;
   const remaining = remainingText(job, lang);
@@ -234,8 +248,16 @@ function JobCard({
 
   return (
     <section className="card flex flex-col gap-5 p-4 lg:p-6" aria-labelledby="printer-job">
-      <JobStateLine light={STATE_LIGHT[state]} text={phase.word} detail={phase.detail} since={since} />
+      <JobStateLine
+        light={STATE_LIGHT[state]}
+        text={ranOut?.word ?? phase.word}
+        detail={ranOut?.word ? null : phase.detail}
+        since={since}
+      />
 
+      {runout && (
+        <RunoutNotice runout={runout} settings={settings} revision={revision} onChooseSpool={onOpenSlot} />
+      )}
       {warning && <PrintWarningNotice warning={warning} settings={settings} revision={revision} />}
 
       {/* One status block with all controls in one column (the card stands beside the camera on the desktop): the
@@ -336,7 +358,13 @@ function JobCard({
           <PrinterTemperatures snapshot={snapshot} settings={settings} revision={revision} slots={slots} />
 
           <div className="flex flex-col gap-3 border-t border-line pt-4">
-            <PrinterControls snapshot={snapshot} settings={settings} revision={revision} />
+            <PrinterControls
+              snapshot={snapshot}
+              settings={settings}
+              revision={revision}
+              resumeBlocked={ranOut?.blocked ?? null}
+              resumeNext={ranOut?.ready ?? false}
+            />
             <ActiveJobPowerOff
               settings={settings}
               revision={revision}
@@ -505,6 +533,8 @@ export function PrinterView({
       ? t.slots.unavailable(describeBridgeError(slotControl.error, t, window.location.origin).title)
       : null;
   const showPlug = plug?.configured === true;
+  const lastRunout = useBridgeRunout(settings, revision, isWorking(snapshot.state) && !poweredOff);
+  const runout = lastRunout && runoutIsCurrent(lastRunout, snapshot.state === 'paused') ? lastRunout : null;
   return (
     <div className="flex flex-col gap-4 lg:gap-6">
       <div className="grid grid-cols-1 gap-4 lg:gap-6 xl:grid-cols-[minmax(0,4fr)_minmax(0,3fr)]">
@@ -520,6 +550,8 @@ export function PrinterView({
           poweredOff={poweredOff}
           plugConfigured={plugConfigured}
           slots={slotControl?.slots}
+          runout={runout}
+          onOpenSlot={link ? setOpenSlot : undefined}
         />
       </div>
       {units.length === 0 ? (
@@ -543,6 +575,7 @@ export function PrinterView({
             slotsError={index === units.length - 1 ? slotsError : null}
             stale={index === 0 ? stale : null}
             spoolsStale={index === 0 ? spoolsStale : null}
+            runout={runout}
           />
         ))
       )}

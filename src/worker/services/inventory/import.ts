@@ -301,7 +301,7 @@ const INSERT_CATEGORIES = `INSERT INTO categories (id, name, item_type, unit, es
 
 const INSERT_ITEMS = `INSERT INTO items (id, code, item_type, name, category, location_id, quantity, min_quantity,
                                          stock_level, unit, price, image_key, notes, attributes, weighed_at,
-                                         created_at, updated_at)
+                                         quantity_set_at, created_at, updated_at)
   SELECT json_extract(value, '$.id'), json_extract(value, '$.code'), json_extract(value, '$.item_type'),
          json_extract(value, '$.name'),
          json_extract(value, '$.category'), json_extract(value, '$.location_id'),
@@ -309,6 +309,7 @@ const INSERT_ITEMS = `INSERT INTO items (id, code, item_type, name, category, lo
          json_extract(value, '$.stock_level'), json_extract(value, '$.unit'), json_extract(value, '$.price'),
          json_extract(value, '$.image_key'), json_extract(value, '$.notes'),
          json_extract(value, '$.attributes'), json_extract(value, '$.weighed_at'),
+         strftime('%Y-%m-%dT%H:%M:%SZ', 'now'),
          json_extract(value, '$.created_at'), json_extract(value, '$.updated_at')
   FROM json_each(?) ORDER BY key`;
 

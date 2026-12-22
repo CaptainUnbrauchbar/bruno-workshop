@@ -223,7 +223,8 @@ several parts as long as a part that failed has not been printed again. Those en
   did not tell is `null`.
 - **`stale: true`: do not quote the numbers.** The app got no fresh values for more than two minutes; say that the
   progress is unknown right now.
-- `usage` lists the filament the print took, per spool (`spool_name`, `grams`, `cost_eur`); `jobs` the prints on
+- `usage` lists the filament the print took, per spool (`spool_name`, `spool_code`, `grams`, `cost_eur`; `span` which
+  part of the print, `runout` when the filament ran out there); `jobs` the prints on
   the machine that belong to the job (a job with several plates has several).
 - **To follow a print, ask `GET /api/jobs/42/progress`**, not the whole job: it carries `status`, the same
   `progress`, `age_seconds` (how old the snapshot was when you got the answer; it is a fact for 120 seconds),
@@ -392,7 +393,11 @@ is booked with `adjust` and `{ "delta": -43 }`.
 
 The printer bridge books what each print used. `GET $INV/items/7/usage` lists those bookings of spool 7 (newest
 first, with request, file, grams and the weight before and after); weighings and corrections by hand are not in
-it. `GET $INV/bookings/open` lists the bookings that deducted nothing because the slot had no spool or the spool
+it. When the filament ran out during a print, the job (`GET /api/jobs/42`, `machine.usage`) says so with `runout`;
+`left_g` in it means the question “was the spool empty?” is still open. Answer it only with what the person says
+(`PUT $INV/bookings/<id>/runout` with `{ "empty": true }`, which sets the spool to 0 g, or `false`); it works once, a
+409 means it is answered, and `weight_changed: true` in the answer means the spool kept its weight, because a person set
+it after the filament ran out. `GET $INV/bookings/open` lists the bookings that deducted nothing because the slot had no spool or the spool
 is gone (`GET $INV/bookings/open/count` only counts them). Assigning one (`POST $INV/bookings/<id>/assign` with
 `{ "spool_id": 7 }`) takes its grams off that spool: do it only when the person names the spool, and never `adjust`
 the same grams as well. If the spool was weighed after the print (`weighed_at` of its usage later than the

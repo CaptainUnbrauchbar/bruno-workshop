@@ -795,6 +795,80 @@ export const BridgeSlotReleaseResultSchema = BridgeSlotSchema.extend({
 });
 export type BridgeSlotReleaseResult = z.infer<typeof BridgeSlotReleaseResultSchema>;
 
+// --- The run-out of the print that runs (`GET /api/runout`, `PUT /api/runout/answer`, the live `runout` message;
+// to-do `print-multi-spool-runout`) ---
+
+const RunoutSlotSchema = z.object({ ams_id: z.number().int(), tray_id: z.number().int() });
+const RunoutSpoolSchema = z.object({
+  id: z.number().int().positive(),
+  name: z.string().nullable(),
+  /** Its inventory code (`F004`): two spools may have the same name. */
+  code: z.string().nullable(),
+  material: z.string().nullable(),
+  color_name: z.string().nullable(),
+  color_hex: z.string().nullable(),
+  quantity_g: z.number().nullable(),
+});
+export type BridgeRunoutSpool = z.infer<typeof RunoutSpoolSchema>;
+
+export const BridgeRunoutSchema = z.object({
+  /** Names the run-out for the answer; another one has another id. */
+  id: z.string().min(1),
+  job_id: z.number().int().positive(),
+  request_id: z.number().int().positive().nullable(),
+  /** The slot that ran out, when, and how far the print was. */
+  slot: RunoutSlotSchema,
+  ran_out_at: isoTime,
+  percent: z.number(),
+  layer: z.number().int().nullable(),
+  /** The printer is paused for it. */
+  waiting: z.boolean(),
+  /** Whether a spool sits in that slot now; `null` unknown. */
+  slot_present: z.boolean().nullable(),
+  /** The bridge refuses a resume (409): the slot is reported empty and nothing stands in for it. */
+  resume_blocked: z.boolean(),
+  /** What the slot was set to: it takes this filament ID only. */
+  filament: z
+    .object({
+      filament_id: z.string().nullable(),
+      material: z.string().nullable(),
+      color_hex: z.string().nullable(),
+    })
+    .nullable(),
+  /** The spool that ran out and what the inventory will still say after the print; `null` unknown. */
+  spool: RunoutSpoolSchema.nullable(),
+  left_g: z.number().nullable(),
+  /** "Was the spool empty?" is asked, and the answer so far. */
+  question: z.boolean(),
+  empty: z.boolean().nullable(),
+  /** What the print goes on with: a new spool in the slot, or another slot (`by_itself`: the printer switched). */
+  next: z
+    .object({
+      slot: RunoutSlotSchema,
+      by_itself: z.boolean(),
+      spool: RunoutSpoolSchema.nullable(),
+      same_color: z.boolean().nullable(),
+    })
+    .nullable(),
+  /** A spool was pushed in that nobody named. */
+  choose_spool: z.boolean(),
+  /** The other slots with the same filament ID, the same colour first. */
+  others: z.array(
+    z.object({
+      slot: RunoutSlotSchema,
+      material: z.string().nullable(),
+      color_hex: z.string().nullable(),
+      spool: RunoutSpoolSchema.nullable(),
+      same_color: z.boolean(),
+    }),
+  ),
+});
+export type BridgeRunout = z.infer<typeof BridgeRunoutSchema>;
+
+/** `null`: the print that runs has no run-out. */
+export const BridgeRunoutStateSchema = z.object({ runout: BridgeRunoutSchema.nullable() });
+export type BridgeRunoutState = z.infer<typeof BridgeRunoutStateSchema>;
+
 // --- The printer's smart plug (`GET /api/plug`, `POST /api/plug/switch`, the live `plug` message; AP-44) ---
 //
 // A Voltcraft SEM6000 that an MQTT bridge on the server owns (Home Assistant uses the plug too, and it takes one

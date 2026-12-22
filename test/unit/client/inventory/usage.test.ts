@@ -32,6 +32,7 @@ const spoolBooking = (overrides: Partial<SpoolBooking> = {}): SpoolBooking => ({
   remaining_after_g: 906.6,
   assigned: null,
   deducted: true,
+  corrected_g: null,
   ...overrides,
 });
 

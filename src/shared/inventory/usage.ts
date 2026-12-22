@@ -49,6 +49,14 @@ export const SpoolBookingSchema = z
         'Its grams were taken off the spool. False: assigned afterwards without deducting, because the spool ' +
         'was weighed after the print (the weighing holds them already)',
     }),
+    corrected_g: z
+      .number()
+      .nullable()
+      .meta({
+        description:
+          'The spool ran out in this print and was empty: what was taken off on top of `grams` to bring it to 0. ' +
+          'Null: nothing was corrected',
+      }),
   })
   .meta({ id: 'SpoolBooking' });
 export type SpoolBooking = z.infer<typeof SpoolBookingSchema>;
@@ -121,6 +129,27 @@ export const BookingAssignResultSchema = z
       .meta({ description: 'False when it was recorded without deducting (`deduct: false`)' }),
   })
   .meta({ id: 'BookingAssignResult' });
+
+export const BookingRunoutAnswerSchema = z
+  .object({ empty: z.boolean().meta({ description: 'Whether the spool was empty when it ran out' }) })
+  .meta({ id: 'BookingRunoutAnswer' });
+
+export const BookingRunoutResultSchema = z
+  .object({
+    spool_id: IdSchema,
+    empty: z.boolean(),
+    corrected_g: z.number().nullable().meta({
+      description:
+        'What was taken off the spool to bring it to 0; null with `empty: false` or `weight_changed`',
+    }),
+    weight_changed: z.boolean().meta({
+      description:
+        'It was empty, but a person set its weight after it ran out: that weight stays, nothing was corrected',
+    }),
+    remaining_g: z.number(),
+  })
+  .meta({ id: 'BookingRunoutResult' });
+export type BookingRunoutResult = z.infer<typeof BookingRunoutResultSchema>;
 
 export const OpenBookingCountSchema = z
   .object({ count: z.number().int().min(0).meta({ description: 'Bookings that wait for a spool' }) })

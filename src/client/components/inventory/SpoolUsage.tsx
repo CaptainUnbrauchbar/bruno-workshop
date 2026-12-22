@@ -36,6 +36,9 @@ export function SpoolUsageSection({ spoolId }: { spoolId: number }) {
               const extra = [
                 ...bookingFacts(booking, t),
                 ...(short !== null ? [u.shortfall(gramsText(short))] : []),
+                ...(booking.corrected_g !== null
+                  ? [t.runoutNow.corrected(gramsText(booking.corrected_g))]
+                  : []),
                 ...(booking.assigned ? [u.assignedBy(booking.assigned.by)] : []),
                 ...(booking.deducted ? [] : [u.notDeducted]),
               ];

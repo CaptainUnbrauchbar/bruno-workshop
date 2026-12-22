@@ -1570,6 +1570,61 @@ const requestProgress = {
 } satisfies UiMessages['requestProgress'];
 
 // What the printer reported for a job, on its page (admins): prints, booked filament, the reports themselves.
+const runoutNow = {
+  label: 'Filament leer',
+  word: 'filament leer',
+  empty: (slot: string, name: string) => `${slot} ist leer: ${name}`,
+  since: (clock: string) => `wartet seit ${clock}`,
+  inserted: (slot: string) => `Spule in ${slot} eingeschoben`,
+  back: (slot: string, name: string) => `${slot}: ${name}`,
+  ready: (slot: string, name: string) => `Neue Spule in ${slot}: ${name}`,
+  goesOn: (slot: string, next: string) => `${slot} leer, weiter aus ${next}`,
+  sameColor: 'Material und Farbe passen',
+  otherColor: (color: string, before: string) => `Andere Farbe: ${color} statt ${before}`,
+  otherColorFrom: (layer: string, color: string, before: string) =>
+    `Andere Farbe: ab Schicht ${layer} ${color} statt ${before}`,
+  otherColorPlain: 'Andere Farbe',
+  question: (spool: string | null) => `War ${spool ?? 'die Spule'} leer?`,
+  questionHint: (left: string | null) =>
+    left ? `Bei Nein bleiben ${left}\u00a0g im Inventar.` : 'Ja setzt sie im Inventar auf 0\u00a0g.',
+  questionLeft: (left: string) => `Im Inventar stehen noch ${left}\u00a0g. Ja setzt sie auf 0\u00a0g.`,
+  yes: 'Ja, leer',
+  no: 'Nein',
+  change: 'Ändern',
+  wasEmpty: (spool: string | null) => `${spool ?? 'Spule'} war leer`,
+  wasEmptyHint: (left: string | null) =>
+    left ? `Nach dem Druck 0 g statt ${left} g` : 'Nach dem Druck 0 g im Inventar',
+  notEmpty: (spool: string | null) => `${spool ?? 'Spule'} war nicht leer`,
+  notEmptyHint: 'Der Rest bleibt im Inventar.',
+  choose: (slot: string) => `Welche Spule steckt in ${slot}?`,
+  chooseHolder: 'Welche Spule steckt auf dem Halter?',
+  chooseHint: 'Ohne Auswahl bucht der Rest auf keine Spule.',
+  chooseButton: 'Spule wählen',
+  next: (slot: string) => `Neue Spule scannen und in ${slot} schieben, dann fortsetzen.`,
+  nextOrOther: (slot: string) =>
+    `Diese oder eine neue Spule scannen und in ${slot} schieben, dann fortsetzen.`,
+  nextHolder: 'Neue Spule auf den Halter stecken, dann fortsetzen.',
+  nextOrOtherHolder: 'Diese oder eine neue Spule auf den Halter stecken, dann fortsetzen.',
+  otherSame: 'Gleiches Filament, gleiche Farbe',
+  resumeBlocked: (slot: string) => `Fortsetzen geht, sobald in ${slot} eine Spule steckt.`,
+  slotTakes: (material: string, id: string) => `nimmt ${material} (${id})`,
+  slotWaits: 'wartet auf eine Spule',
+  slotGoesOn: (next: string) => `weiter aus ${next}`,
+  ranOut: (layer: string | null, waited: string | null) =>
+    `Filament leer${layer ? ` bei Schicht ${layer}` : ''}${waited ? `, ${waited} gewartet` : ''}`,
+  ranOutWentOn: (layer: string | null, next: string) =>
+    `Filament leer${layer ? ` bei Schicht ${layer}` : ''}, von selbst weiter aus ${next}`,
+  layers: (from: string, to: string) => `Schicht ${from}–${to}`,
+  corrected: (left: string) => `War leer: Rest ${left} g auf 0 g korrigiert`,
+  correctedNone: 'War leer',
+  weightChanged: 'Das Gewicht wurde danach geändert und bleibt, wie es ist.',
+  answered: {
+    yes: 'Spule auf 0 g gesetzt.',
+    no: 'Die Spule bleibt, wie sie ist.',
+    changed: 'Das Gewicht der Spule wurde danach geändert und bleibt, wie es ist.',
+  },
+} satisfies UiMessages['runoutNow'];
+
 const machineRecords = {
   title: 'Am Drucker',
   empty: 'Der Drucker hat zu diesem Auftrag nichts gemeldet.',
@@ -2753,6 +2808,7 @@ export const de = {
   detail,
   requestProgress,
   machineRecords,
+  runoutNow,
   adminJob,
   form,
   // Inventory

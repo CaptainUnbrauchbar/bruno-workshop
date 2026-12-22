@@ -1624,6 +1624,64 @@ const requestProgress = {
   },
 };
 
+// The filament ran out in the middle of a print: the notice on the printer page (answered here or on the touch
+// panel), and the question that stays open on the page of the print.
+const runoutNow = {
+  label: 'Out of filament',
+  word: 'out of filament',
+  empty: (slot: string, name: string) => `${slot} is empty: ${name}`,
+  since: (clock: string) => `waiting since ${clock}`,
+  inserted: (slot: string) => `Spool pushed into ${slot}`,
+  back: (slot: string, name: string) => `${slot}: ${name}`,
+  ready: (slot: string, name: string) => `New spool in ${slot}: ${name}`,
+  goesOn: (slot: string, next: string) => `${slot} empty, continuing from ${next}`,
+  sameColor: 'Material and colour match',
+  otherColor: (color: string, before: string) => `Another colour: ${color} instead of ${before}`,
+  otherColorFrom: (layer: string, color: string, before: string) =>
+    `Another colour: from layer ${layer} ${color} instead of ${before}`,
+  otherColorPlain: 'Another colour',
+  // The spool by its name and code; `null`: it has none.
+  question: (spool: string | null) => `Was ${spool ?? 'the spool'} empty?`,
+  questionHint: (left: string | null) =>
+    left ? `No keeps ${left}\u00a0g in the inventory.` : 'Yes sets it to 0\u00a0g in the inventory.',
+  questionLeft: (left: string) => `The inventory still has ${left}\u00a0g. Yes sets it to 0\u00a0g.`,
+  yes: 'Yes, empty',
+  no: 'No',
+  change: 'Change',
+  wasEmpty: (spool: string | null) => `${spool ?? 'The spool'} was empty`,
+  wasEmptyHint: (left: string | null) =>
+    left ? `After the print 0 g instead of ${left} g` : 'After the print 0 g in the inventory',
+  notEmpty: (spool: string | null) => `${spool ?? 'The spool'} was not empty`,
+  notEmptyHint: 'The inventory keeps what is left on it.',
+  choose: (slot: string) => `Which spool is in ${slot}?`,
+  chooseHolder: 'Which spool is on the holder?',
+  chooseHint: 'Without a choice the rest is booked to no spool.',
+  chooseButton: 'Choose spool',
+  next: (slot: string) => `Scan a new spool and push it into ${slot}, then resume.`,
+  nextOrOther: (slot: string) => `Scan this one or a new spool and push it into ${slot}, then resume.`,
+  nextHolder: 'Put a new spool on the holder, then resume.',
+  nextOrOtherHolder: 'Put this one or a new spool on the holder, then resume.',
+  otherSame: 'Same filament, same colour',
+  resumeBlocked: (slot: string) => `Resume works as soon as a spool is in ${slot}.`,
+  slotTakes: (material: string, id: string) => `takes ${material} (${id})`,
+  slotWaits: 'waits for a spool',
+  slotGoesOn: (next: string) => `continuing from ${next}`,
+  // The page of the print, afterwards.
+  ranOut: (layer: string | null, waited: string | null) =>
+    `Out of filament${layer ? ` at layer ${layer}` : ''}${waited ? `, waited ${waited}` : ''}`,
+  ranOutWentOn: (layer: string | null, next: string) =>
+    `Out of filament${layer ? ` at layer ${layer}` : ''}, went on from ${next} by itself`,
+  layers: (from: string, to: string) => `Layer ${from}–${to}`,
+  corrected: (left: string) => `Was empty: ${left} g left corrected to 0 g`,
+  correctedNone: 'Was empty',
+  weightChanged: 'Its weight was changed afterwards and stays as it is.',
+  answered: {
+    yes: 'Spool set to 0 g.',
+    no: 'The spool stays as it is.',
+    changed: 'The weight of the spool was changed afterwards and stays as it is.',
+  },
+};
+
 // What the printer reported for a job, on its page (admins): prints, booked filament, the reports themselves.
 const machineRecords = {
   title: 'On the printer',
@@ -2819,6 +2877,7 @@ export const en = {
   detail,
   requestProgress,
   machineRecords,
+  runoutNow,
   adminJob,
   form,
   // Inventory

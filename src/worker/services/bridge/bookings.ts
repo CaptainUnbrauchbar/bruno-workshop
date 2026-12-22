@@ -4,6 +4,11 @@
 // One booking is one D1 batch, which is one transaction: the booking row, the spool's new quantity with its gross
 // weight, and the sums of the request. The first statement is a plain INSERT by the bridge's id, so a second booking
 // with that id fails and takes its whole batch with it.
+//
+// A spool that ran out in the middle of a print and was empty, as a person said, has 0 g after its booking whatever the
+// inventory had counted: `runout.empty` of the booking, or the answer of an admin afterwards (`answerRunout`). Only what
+// was left when it ran out goes: once a person set its weight after that (`items.quantity_set_at`: weighed, filled again
+// under its number), the answer is older than the weight and corrects nothing.
 
 import type { BridgeBooking, BridgeBookingResult } from '../../../shared/bridgeChannel';
 import type { BookingStatus } from '../../../shared/bridgeRules';
@@ -77,6 +82,12 @@ const text = (value: unknown): string | null =>
 const hexColor = (value: unknown): string | null =>
   typeof value === 'string' && /^#[0-9a-fA-F]{6}$/.test(value) ? value.toUpperCase() : null;
 
+/** More than any spool holds: taken off, it leaves 0. */
+const EVERYTHING = 1_000_000;
+
+/** Whether a person set the weight of spool `?` at or after `?`, when it ran out; both in whole seconds. */
+export const WEIGHT_SET_SINCE = `EXISTS (SELECT 1 FROM items WHERE id = ? AND quantity_set_at >= ?)`;
+
 /** A booking that `assignBooking` claimed in its batch and has not deducted yet. */
 const CLAIMED = `id = ? AND status = 'booked' AND spool_id = ? AND spool_remaining_after IS NULL`;
 
@@ -84,8 +95,8 @@ const CLAIMED = `id = ? AND status = 'booked' AND spool_id = ? AND spool_remaini
  * Takes the grams off a filament spool: the arithmetic of `adjustQuantity` (services/inventory/items.ts) – never
  * below 0, to four decimals – as one statement for a batch. The gross weight follows in the same statement
  * (`bruttogewicht_g = leergewicht_g + quantity`, as `syncFilament` keeps it) when the spool still has the
- * attributes this call read; if somebody changed them in between, `syncAfterwards` catches up. `claimed`: only
- * when that booking is claimed and not deducted yet (`assignBooking`).
+ * attributes this call read; if somebody changed them in between, `syncAfterwards` catches up. `only`: a condition
+ * on a booking, with its values (`assignBooking` and `answerRunout` deduct for the row they claimed just before).
  */
 function deductStatement(
   db: D1Database,
@@ -93,9 +104,9 @@ function deductStatement(
   grams: number,
   seen: { attributes: string; tare: number } | null,
   now: string,
-  claimed?: string,
+  only?: { where: string; values: readonly (string | number)[] },
 ): D1PreparedStatement {
-  const guard = claimed === undefined ? '' : ` AND EXISTS (SELECT 1 FROM bridge_bookings WHERE ${CLAIMED})`;
+  const guard = only ? ` AND EXISTS (SELECT 1 FROM bridge_bookings WHERE ${only.where})` : '';
   const statement = db.prepare(
     `UPDATE items SET
        quantity = max(0, round(quantity - ?, 4)),
@@ -106,7 +117,7 @@ function deductStatement(
      WHERE id = ? AND item_type = 'filament'${guard}
      RETURNING quantity, attributes`,
   );
-  const values = [
+  return statement.bind(
     grams,
     seen?.tare ?? null,
     seen?.attributes ?? null,
@@ -114,8 +125,8 @@ function deductStatement(
     grams,
     now,
     spoolId,
-  ];
-  return claimed === undefined ? statement.bind(...values) : statement.bind(...values, claimed, spoolId);
+    ...(only?.values ?? []),
+  );
 }
 
 /** The gross weight after a deduction whose statement could not set it; as the second step of `adjustQuantity`. */
@@ -159,7 +170,7 @@ async function book(
   spools: Map<number, SpoolRow>,
   now: string,
 ): Promise<StoredBooking> {
-  const { spool_id: spoolId, request_id: requestId } = booking;
+  const { spool_id: spoolId, request_id: requestId, span, runout } = booking;
   // At least a hundredth of a gram: the amount is more than nothing, and the table says so.
   const grams = Math.max(0.01, roundWeight(booking.grams));
   const seenSpool = spoolId !== null ? spools.get(spoolId) : undefined;
@@ -172,20 +183,25 @@ async function book(
     findMaterial(material)?.typicalEurPerKg ??
     null;
   const cost = pricePerKg !== null ? filamentCost(grams, pricePerKg) : null;
+  const runoutAt = runout ? channelTime(runout.occurred_at) : null;
+  const empty = runout?.empty === true;
 
   const statements: D1PreparedStatement[] = [
     db
       .prepare(
         `INSERT INTO bridge_bookings (id, job_id, request_id, spool_id, grams, status, cause, share, spool_name,
                                       material, color_hex, price_per_kg, cost_eur, spool_remaining_before,
-                                      filament_index, ams_id, tray_id, occurred_at, received_at)
+                                      filament_index, ams_id, tray_id, occurred_at, received_at,
+                                      from_percent, to_percent, from_layer, to_layer, runout_at, runout_percent,
+                                      runout_layer, runout_waited_seconds, runout_next_ams_id,
+                                      runout_next_tray_id, runout_empty, runout_weight_changed)
          VALUES (?, ?, ?, ?, ?,
                  CASE WHEN ? IS NULL THEN 'unassigned'
                       WHEN EXISTS (SELECT 1 FROM items WHERE id = ? AND item_type = 'filament') THEN 'booked'
                       ELSE 'spool_missing' END,
                  ?, ?, ?, ?, ?, ?, ?,
                  (SELECT quantity FROM items WHERE id = ? AND item_type = 'filament'),
-                 ?, ?, ?, ?, ?)`,
+                 ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? AND ${WEIGHT_SET_SINCE})`,
       )
       .bind(
         booking.id,
@@ -208,21 +224,40 @@ async function book(
         booking.slot?.tray_id ?? null,
         channelTime(booking.occurred_at),
         now,
+        span?.from_percent ?? null,
+        span?.to_percent ?? null,
+        span?.from_layer ?? null,
+        span?.to_layer ?? null,
+        runoutAt,
+        runout?.percent ?? null,
+        runout?.layer ?? null,
+        runout?.waited_seconds ?? null,
+        runout?.went_on_from?.ams_id ?? null,
+        runout?.went_on_from?.tray_id ?? null,
+        runout && runout.empty !== null ? (runout.empty ? 1 : 0) : null,
+        empty ? 1 : 0,
+        spoolId,
+        runoutAt,
       ),
   ];
+  // One of the two finds the spool: all that is left on it, or what the print used.
+  const corrects = 'id = ? AND runout_empty = 1 AND runout_weight_changed = 0';
+  const deductions = empty
+    ? [
+        { grams: EVERYTHING, only: { where: corrects, values: [booking.id] } },
+        { grams, only: { where: 'id = ? AND runout_weight_changed = 1', values: [booking.id] } },
+      ]
+    : [{ grams, only: undefined }];
   if (spoolId !== null) {
+    const seen = spool && tare !== undefined ? { attributes: spool.attributes, tare } : null;
     statements.push(
-      deductStatement(
-        db,
-        spoolId,
-        grams,
-        spool && tare !== undefined ? { attributes: spool.attributes, tare } : null,
-        now,
-      ),
+      ...deductions.map((part) => deductStatement(db, spoolId, part.grams, seen, now, part.only)),
       db
         .prepare(
-          `UPDATE bridge_bookings SET spool_remaining_after =
-             (SELECT quantity FROM items WHERE id = ? AND item_type = 'filament')
+          `UPDATE bridge_bookings SET
+             spool_remaining_after = (SELECT quantity FROM items WHERE id = ? AND item_type = 'filament'),
+             corrected_g = CASE WHEN runout_empty = 1 AND runout_weight_changed = 0 AND status = 'booked'
+               THEN max(0, round(spool_remaining_before - grams, 4)) END
            WHERE id = ?`,
         )
         .bind(spoolId, booking.id),
@@ -232,7 +267,10 @@ async function book(
 
   const batch = await db.batch<{ quantity: number; attributes: string }>(statements);
   // The spool as the deduction left it; no row: there is no such filament (any more).
-  const left = spoolId !== null ? batch[1]?.results[0] : undefined;
+  const left =
+    spoolId !== null
+      ? batch.slice(1, 1 + deductions.length).flatMap((deducted) => deducted.results)[0]
+      : undefined;
   if (spoolId !== null && left) {
     const stored = await syncAfterwards(db, spoolId, left);
     if (seenSpool) spools.set(spoolId, { ...seenSpool, quantity: left.quantity, attributes: stored });
@@ -345,7 +383,7 @@ export async function assignBooking(
         booking.grams,
         tare !== undefined ? { attributes: spool.attributes, tare } : null,
         stamp,
-        id,
+        { where: CLAIMED, values: [id, spoolId] },
       ),
       db
         .prepare(`UPDATE bridge_bookings SET spool_remaining_after = ${quantityNow} WHERE ${CLAIMED}`)
@@ -383,6 +421,112 @@ export async function assignBooking(
   if (!left) return { result: 'already_booked' };
   await syncAfterwards(db, spoolId, left);
   return { ...base, remaining_after_g: left.quantity, deducted: true };
+}
+
+/** What the answer to "was the spool empty?" came to (`answerRunout`). */
+export type RunoutAnswer =
+  | {
+      result: 'answered';
+      spool_id: number;
+      /** What came off the spool to bring it to 0; `null` when it was not empty, or nothing was corrected. */
+      corrected_g: number | null;
+      /** It was empty, but a person set its weight after it ran out: that weight stays. */
+      weight_changed: boolean;
+      remaining_g: number;
+    }
+  /** No booking with this id. */
+  | { result: 'not_found' }
+  /** Nothing to answer: no run-out, answered already, not taken off a spool, or the spool is gone. */
+  | { result: 'no_question' };
+
+/**
+ * The answer of an admin to the question a run-out left open, once: `empty` takes what the inventory still has off
+ * the spool, with the gross weight – unless a person set its weight after it ran out –; otherwise nothing changes but
+ * the question. One batch: the row is claimed only
+ * while it is unanswered, and the spool is emptied only for the answer this call stored, so a second answer – also at
+ * the same moment, also after the spool was filled again under its number – changes nothing.
+ */
+export async function answerRunout(
+  db: D1Database,
+  bookingId: string,
+  empty: boolean,
+  userId: number,
+  now = new Date(),
+): Promise<RunoutAnswer> {
+  const id = bookingId.toLowerCase();
+  const booking = await db
+    .prepare('SELECT spool_id, runout_at FROM bridge_bookings WHERE id = ?')
+    .bind(id)
+    .first<{ spool_id: number | null; runout_at: string | null }>();
+  if (!booking) return { result: 'not_found' };
+  const spoolId = booking.spool_id;
+  const spool = spoolId === null ? undefined : (await findSpools(db, [spoolId])).get(spoolId);
+  if (spoolId === null || spool?.item_type !== 'filament') return { result: 'no_question' };
+
+  // To the millisecond, so that it names this answer in the batch.
+  const stamp = now.toISOString();
+  const tare = numberAttribute(parseAttributes(spool.attributes), 'leergewicht_g');
+  const statements: D1PreparedStatement[] = [
+    db
+      .prepare(
+        `UPDATE bridge_bookings SET runout_empty = ?, answered_by = ?, answered_at = ?,
+           runout_weight_changed = ? AND ${WEIGHT_SET_SINCE},
+           corrected_g = CASE WHEN ? AND NOT ${WEIGHT_SET_SINCE}
+             THEN (SELECT quantity FROM items WHERE id = ? AND item_type = 'filament') END
+         WHERE id = ? AND status = 'booked' AND runout_at IS NOT NULL AND runout_empty IS NULL
+           AND EXISTS (SELECT 1 FROM items WHERE id = ? AND item_type = 'filament')
+         RETURNING corrected_g, runout_weight_changed AS changed,
+                   (SELECT quantity FROM items WHERE id = ?) AS quantity`,
+      )
+      .bind(
+        empty ? 1 : 0,
+        userId,
+        stamp,
+        empty ? 1 : 0,
+        spoolId,
+        booking.runout_at,
+        empty ? 1 : 0,
+        spoolId,
+        booking.runout_at,
+        spoolId,
+        id,
+        spoolId,
+        spoolId,
+      ),
+  ];
+  if (empty) {
+    statements.push(
+      deductStatement(
+        db,
+        spoolId,
+        EVERYTHING,
+        tare !== undefined ? { attributes: spool.attributes, tare } : null,
+        nowIso(now),
+        {
+          where:
+            'id = ? AND runout_empty = 1 AND runout_weight_changed = 0 AND answered_by = ? AND answered_at = ?',
+          values: [id, userId, stamp],
+        },
+      ),
+    );
+  }
+  const batch = await db.batch<{
+    corrected_g: number | null;
+    changed: number;
+    quantity: number;
+    attributes: string;
+  }>(statements);
+  const claimed = batch[0]?.results[0];
+  if (!claimed) return { result: 'no_question' };
+  const left = batch[1]?.results[0];
+  if (left) await syncAfterwards(db, spoolId, left);
+  return {
+    result: 'answered',
+    spool_id: spoolId,
+    corrected_g: claimed.corrected_g,
+    weight_changed: claimed.changed === 1,
+    remaining_g: left?.quantity ?? claimed.quantity,
+  };
 }
 
 /**
