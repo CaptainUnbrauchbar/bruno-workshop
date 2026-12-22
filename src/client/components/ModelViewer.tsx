@@ -1,12 +1,16 @@
-// Interactive 3D view (three.js, loaded only through React.lazy): rotate with one finger, zoom with two.
+// Interactive 3D view (three.js, loaded only through React.lazy): rotate with one finger, zoom with two. An STL or OBJ
+// is read here; of a 3MF project the triangles come from its reader (lib/project), with what is cut out of it.
 // Models for 3D printing are Z-up; three.js is Y-up, so the model is rotated about X.
 
 import { useEffect, useRef, useState } from 'react';
 import {
   Box3,
+  BufferGeometry,
   Color,
   DirectionalLight,
+  Float32BufferAttribute,
   GridHelper,
+  Group,
   HemisphereLight,
   Mesh,
   MeshStandardMaterial,
@@ -19,19 +23,37 @@ import {
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { getT } from '../i18n';
 import type { MeshStats, PreviewExtension } from '../lib/model';
+import type { StageModel } from '../lib/project';
+import { addSeeThrough, type SeeThrough } from '../lib/seeThrough';
 import { loadModel, statsFromObject } from '../lib/three';
+import { CutOutNote } from './slicing/ProjectSetup';
+
+export type ViewerModel =
+  | { buffer: ArrayBuffer; ext: Exclude<PreviewExtension, '3mf'> }
+  /** A 3MF project; its figures are known by then. */
+  | { stage: StageModel };
 
 export interface ModelViewerProps {
-  buffer: ArrayBuffer;
-  ext: PreviewExtension;
+  model: ViewerModel;
   /** Colour of the spool (#RRGGBB); otherwise amber like the app. */
   color?: string | null;
+  /** The figures of an STL or OBJ, computed here. */
   onStats?: (stats: MeshStats | null) => void;
 }
 
 const DEFAULT_COLOR = '#f59e0b';
 
-export default function ModelViewer({ buffer, ext, color, onStats }: ModelViewerProps) {
+/** What is printed of a project. All of it in the one colour: the preview shows a shape, not the filaments. */
+function projectObject({ positions }: StageModel): Group {
+  const geometry = new BufferGeometry();
+  geometry.setAttribute('position', new Float32BufferAttribute(positions, 3));
+  const group = new Group();
+  group.add(new Mesh(geometry));
+  return group;
+}
+
+export default function ModelViewer({ model, color, onStats }: ModelViewerProps) {
+  const stage = 'stage' in model ? model.stage : null;
   const containerRef = useRef<HTMLDivElement>(null);
   const [error, setError] = useState<string | null>(null);
   // onStats is not a dependency: a new callback must not rebuild the scene.
@@ -44,14 +66,14 @@ export default function ModelViewer({ buffer, ext, color, onStats }: ModelViewer
 
     let object;
     try {
-      object = loadModel(ext, buffer);
+      object = 'stage' in model ? projectObject(model.stage) : loadModel(model.ext, model.buffer);
     } catch (err) {
       console.warn('Model not readable', err);
       setError(getT().files.modelUnreadable);
       onStatsRef.current?.(null);
       return;
     }
-    onStatsRef.current?.(statsFromObject(object));
+    if (!('stage' in model)) onStatsRef.current?.(statsFromObject(object));
 
     let renderer: WebGLRenderer;
     try {
@@ -90,6 +112,13 @@ export default function ModelViewer({ buffer, ext, color, onStats }: ModelViewer
     const sphere = box.getBoundingSphere(new Sphere());
     const radius = Math.max(sphere.radius, 1);
     const dark = document.documentElement.classList.contains('dark');
+    // After the box: what is cut out may reach beyond the model, which stands on the plate all the same. A region that
+    // only prints in another colour is not drawn: the model has one here.
+    let through: SeeThrough | null = null;
+    if ('stage' in model) {
+      const cutOuts = model.stage.seeThrough.filter(({ colour }) => colour === null);
+      through = addSeeThrough(object, cutOuts, dark);
+    }
     const gridSize = Math.ceil((Math.max(size.x, size.z) * 1.6) / 10) * 10 || 10;
     const grid = new GridHelper(
       gridSize,
@@ -138,12 +167,13 @@ export default function ModelViewer({ buffer, ext, color, onStats }: ModelViewer
         if (child instanceof Mesh) child.geometry.dispose();
       });
       material.dispose();
+      through?.dispose();
       grid.dispose();
       renderer.dispose();
       renderer.forceContextLoss();
       renderer.domElement.remove();
     };
-  }, [buffer, ext, color]);
+  }, [model, color]);
 
   if (error) {
     return (
@@ -151,11 +181,14 @@ export default function ModelViewer({ buffer, ext, color, onStats }: ModelViewer
     );
   }
   return (
-    <div
-      ref={containerRef}
-      className="aspect-square w-full overflow-hidden rounded-2xl bg-stone-100 sm:aspect-[4/3] dark:bg-stone-800"
-      role="img"
-      aria-label={getT().files.viewerLabel}
-    />
+    <div className="relative">
+      <div
+        ref={containerRef}
+        className="aspect-square w-full overflow-hidden rounded-2xl bg-stone-100 sm:aspect-[4/3] dark:bg-stone-800"
+        role="img"
+        aria-label={getT().files.viewerLabel}
+      />
+      <CutOutNote stage={stage} top={4} />
+    </div>
   );
 }

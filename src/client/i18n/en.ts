@@ -1355,6 +1355,8 @@ const files = {
   modelLoadFailed: 'The model could not be loaded.',
   viewerFailed: 'The 3D preview could not be loaded. Check the connection and open it again.',
   modelUnreadable: 'The model cannot be displayed. Downloading still works.',
+  modelTooLarge: 'The model is too large to be shown here. Downloading still works.',
+  modelSliced: 'This file is sliced already and is not shown here. Downloading still works.',
   noWebgl: 'Your browser cannot display 3D graphics (WebGL).',
   viewerLabel: '3D view of the model. Rotate with one finger, zoom with two.',
   tooMany: (max: number, free: number) => `At most ${max} files per job – ${free} left.`,

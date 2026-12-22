@@ -64,11 +64,11 @@ vi.mock('../../src/client/lib/project', async (importOriginal) => {
     ...(await importOriginal<typeof import('../../src/client/lib/project')>()),
     openProject: async (file: ArrayBuffer) => {
       const { project, shapes } = await readProject(new Uint8Array(file));
-      const draw = async (plate: number) => {
+      const draw = async (plate: number | null) => {
         await state.drawing;
         return plateModel(shapes, plate, 100_000);
       };
-      return { project, draw };
+      return { project, draw, measure: () => Promise.resolve(null) };
     },
   };
 });

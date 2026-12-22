@@ -9,15 +9,12 @@ import {
   BufferGeometry,
   Color,
   DirectionalLight,
-  EdgesGeometry,
   Float32BufferAttribute,
   Group,
   HemisphereLight,
   LineBasicMaterial,
   LineLoop,
-  LineSegments,
   Mesh,
-  MeshBasicMaterial,
   MeshStandardMaterial,
   Raycaster,
   Vector2,
@@ -33,6 +30,7 @@ import {
   type ViewInsets,
 } from '../../lib/bed3d';
 import type { StageModel } from '../../lib/project/geometry';
+import { addSeeThrough, type SeeThrough } from '../../lib/seeThrough';
 import type { Axis, Quat } from '../../lib/slicing';
 import type { FaceIndex } from '../../lib/slicingFaces';
 
@@ -56,10 +54,6 @@ export interface SlicingStageProps {
 const DEFAULT_COLOR = '#f59e0b';
 const FACE_COLOR = '#3FA58F';
 const RING_COLOR = '#26A69A';
-/** The warning colour of either theme (DESIGN.md): what is cut out. */
-const CUT_OUT_COLOR = { light: '#A15C00', dark: '#F0B45A' };
-/** Finding the edges of what is see-through takes time: beyond so many triangles together it goes without. */
-const MAX_EDGE_TRIANGLES = 20_000;
 /** A tap moves less than this, in pixels; more is a turn of the camera. */
 const TAP_SLOP = 6;
 
@@ -69,7 +63,7 @@ interface Scene3d {
   /** One per range of `StageModel.colours`. */
   materials: MeshStandardMaterial[];
   /** The regions that print in another colour. */
-  regions: { colour: number; material: MeshBasicMaterial }[];
+  regions: SeeThrough['regions'];
   mesh: Mesh;
   ring: LineLoop;
   ringMaterial: LineBasicMaterial;
@@ -130,36 +124,7 @@ export default function SlicingStage(props: SlicingStageProps) {
     const mesh = new Mesh(geometry, materials);
     model.add(mesh);
 
-    // Drawn over the model, whatever stands before it: most of a cut-out lies inside.
-    const extras: { dispose: () => void }[] = [];
-    const regions: Scene3d['regions'] = [];
-    let edged = 0;
-    for (const { colour, positions: own } of seeThrough) {
-      const through = new BufferGeometry();
-      through.setAttribute('position', new Float32BufferAttribute(own, 3));
-      const veil = new MeshBasicMaterial({
-        color: new Color(dark ? CUT_OUT_COLOR.dark : CUT_OUT_COLOR.light),
-        transparent: true,
-        opacity: 0.42,
-        depthTest: false,
-        depthWrite: false,
-      });
-      const body = new Mesh(through, veil);
-      body.renderOrder = 2;
-      model.add(body);
-      extras.push(through, veil);
-      if (colour !== null) regions.push({ colour, material: veil });
-      if (edged + own.length / 9 > MAX_EDGE_TRIANGLES) continue;
-      edged += own.length / 9;
-      const edges = new EdgesGeometry(through, 30);
-      const line = new LineBasicMaterial({ transparent: true, opacity: 0.9, depthTest: false });
-      // The same colour object: a region's edges follow its filament.
-      line.color = veil.color;
-      const outline = new LineSegments(edges, line);
-      outline.renderOrder = 3;
-      model.add(outline);
-      extras.push(edges, line);
-    }
+    const through = addSeeThrough(model, seeThrough, dark);
 
     const faceMaterial = new MeshStandardMaterial({
       color: new Color(FACE_COLOR),
@@ -217,7 +182,7 @@ export default function SlicingStage(props: SlicingStageProps) {
       view,
       model,
       materials,
-      regions,
+      regions: through.regions,
       mesh,
       ring,
       ringMaterial,
@@ -228,7 +193,7 @@ export default function SlicingStage(props: SlicingStageProps) {
         canvas.removeEventListener('pointerdown', onDown);
         canvas.removeEventListener('pointerup', onUp);
         geometry.dispose();
-        for (const own of [...materials, ...extras]) own.dispose();
+        for (const own of [...materials, through]) own.dispose();
         face.geometry.dispose();
         faceMaterial.dispose();
         ringGeometry.dispose();

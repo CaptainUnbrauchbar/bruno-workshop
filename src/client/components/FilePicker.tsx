@@ -33,16 +33,21 @@ export interface PendingFile {
   stats?: MeshStats | null;
 }
 
-/** Volume and dimensions of a model; for a 3MF this loads three.js. Errors give `null`. */
+/** Volume and dimensions of a model; a 3MF project is read in its worker. Errors give `null`. */
 async function modelStats(file: Blob, name: string): Promise<MeshStats | null> {
   const ext = previewExtension(name);
   if (!ext) return null;
+  const reading = new AbortController();
   try {
     const buffer = await file.arrayBuffer();
-    if (ext === '3mf') return (await import('../lib/three')).analyze3mf(buffer);
-    return analyzeSimpleModel(name, buffer);
+    if (ext !== '3mf') return analyzeSimpleModel(name, buffer);
+    const { openProject } = await import('../lib/project');
+    return await (await openProject(buffer, { signal: reading.signal })).measure();
   } catch {
     return null;
+  } finally {
+    // Ends the worker.
+    reading.abort();
   }
 }
 
