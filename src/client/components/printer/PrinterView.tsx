@@ -10,7 +10,7 @@
 // "power off after the print" stands with the controls.
 
 import { AlertTriangle, DoorClosed, DoorOpen, LoaderCircle, Usb } from 'lucide-react';
-import { useState, type CSSProperties, type ReactNode } from 'react';
+import { Fragment, useState, type CSSProperties, type ReactNode } from 'react';
 import type {
   BridgePlugStatus,
   BridgeSlot,
@@ -29,6 +29,7 @@ import { describePrintWarning, type PrintWarning } from '../../lib/plateDetectio
 import {
   fanRows,
   finishTime,
+  cameraChecks,
   firmwareNote,
   isRunning,
   isWorking,
@@ -386,6 +387,7 @@ function DetailsCard({ snapshot }: { snapshot: PrinterSnapshot }) {
   const lang = useLanguage();
   const { plate, connection, firmware, ams } = snapshot;
   const firmwareCheck = firmwareNote(firmware.check, t, lang);
+  const checks = cameraChecks(snapshot.camera_checks, t);
   return (
     <section className="card flex min-w-0 flex-col gap-4 p-4 lg:p-5" aria-labelledby="printer-details">
       <h2 id="printer-details" className="text-[15px] font-semibold">
@@ -426,6 +428,21 @@ function DetailsCard({ snapshot }: { snapshot: PrinterSnapshot }) {
             {fan.value === null ? <Unknown /> : <span className="figure">{fan.value}</span>}
           </DetailRow>
         ))}
+        {checks && (
+          <DetailRow label={t.printer.cameraChecks.label}>
+            {checks.facts.map((fact, index) => (
+              <Fragment key={fact.text}>
+                {index > 0 && <span className="muted"> · </span>}
+                <span className={cn('whitespace-nowrap', fact.warn && 'font-medium text-warn')}>
+                  {fact.text}
+                </span>
+              </Fragment>
+            ))}
+            {checks.warning && (
+              <span className="mt-1 block text-xs font-medium text-warn">{checks.warning}</span>
+            )}
+          </DetailRow>
+        )}
         <DetailRow label={t.printer.lastReport}>
           {connection.last_report_at ? (
             <time dateTime={connection.last_report_at} title={formatClock(connection.last_report_at)}>

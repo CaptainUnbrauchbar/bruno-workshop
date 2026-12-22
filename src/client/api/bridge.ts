@@ -343,6 +343,18 @@ const isPrinterSnapshotShape = shape({
       }),
     ),
   ),
+  camera_checks: optional(
+    nullable(
+      shape({
+        spaghetti_detector: nullable(isBoolean),
+        print_halt: nullable(isBoolean),
+        halt_print_sensitivity: nullable(isString),
+        printing_monitor: nullable(isBoolean),
+        first_layer_inspector: nullable(isBoolean),
+        buildplate_marker_detector: nullable(isBoolean),
+      }),
+    ),
+  ),
 });
 
 export function isPrinterSnapshot(value: unknown): value is PrinterSnapshot {
