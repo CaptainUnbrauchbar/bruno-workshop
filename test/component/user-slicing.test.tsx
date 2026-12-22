@@ -309,5 +309,6 @@ describe('the preview’s download', () => {
     // Zeros pack a thousandfold: a small file that would fill the memory.
     answer(await gzip(new Uint8Array(BLP_MAX_BYTES + 1)));
     await expect(userSlicingApi.preview(DONE.id)).rejects.toMatchObject({ reason: 'too_large' });
-  });
+    // Packing and unpacking 64 MiB takes a few seconds, on a busy machine more than the usual limit.
+  }, 30_000);
 });
