@@ -1,12 +1,16 @@
-// Interactive 3D view (three.js, loaded only through React.lazy): rotate with one finger, zoom with two.
+// Interactive 3D view (three.js, loaded only through React.lazy): rotate with one finger, zoom with two. An STL or OBJ
+// is read here; of a 3MF project the triangles of a plate come from its reader (lib/project), with what is cut out of it.
 // Models for 3D printing are Z-up; three.js is Y-up, so the model is rotated about X.
 
 import { useEffect, useRef, useState } from 'react';
 import {
   Box3,
+  BufferGeometry,
   Color,
   DirectionalLight,
+  Float32BufferAttribute,
   GridHelper,
+  Group,
   HemisphereLight,
   Mesh,
   MeshStandardMaterial,
@@ -19,19 +23,38 @@ import {
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { getT } from '../i18n';
 import type { MeshStats, PreviewExtension } from '../lib/model';
+import type { ProjectFilament, StageModel } from '../lib/project';
+import { addSeeThrough, type SeeThrough } from '../lib/seeThrough';
 import { loadModel, statsFromObject } from '../lib/three';
+import { CutOutNote } from './slicing/ProjectSetup';
+
+export type ViewerModel =
+  | { buffer: ArrayBuffer; ext: Exclude<PreviewExtension, '3mf'> }
+  /** A plate of a 3MF project; its figures are known by then. */
+  | { stage: StageModel; filaments: readonly ProjectFilament[] };
 
 export interface ModelViewerProps {
-  buffer: ArrayBuffer;
-  ext: PreviewExtension;
-  /** Colour of the spool (#RRGGBB); otherwise amber like the app. */
+  model: ViewerModel;
+  /** Colour of the spool (#RRGGBB); otherwise a project has its own, and all else is amber like the app. */
   color?: string | null;
+  /** The figures of an STL or OBJ, computed here. */
   onStats?: (stats: MeshStats | null) => void;
 }
 
 const DEFAULT_COLOR = '#f59e0b';
 
-export default function ModelViewer({ buffer, ext, color, onStats }: ModelViewerProps) {
+/** What is printed on a plate: a material for each of its colours. */
+function plateObject({ positions, colours }: StageModel): Group {
+  const geometry = new BufferGeometry();
+  geometry.setAttribute('position', new Float32BufferAttribute(positions, 3));
+  colours.forEach(({ start, count }, index) => geometry.addGroup(start * 3, count * 3, index));
+  const group = new Group();
+  group.add(new Mesh(geometry));
+  return group;
+}
+
+export default function ModelViewer({ model, color, onStats }: ModelViewerProps) {
+  const stage = 'stage' in model ? model.stage : null;
   const containerRef = useRef<HTMLDivElement>(null);
   const [error, setError] = useState<string | null>(null);
   // onStats is not a dependency: a new callback must not rebuild the scene.
@@ -44,14 +67,14 @@ export default function ModelViewer({ buffer, ext, color, onStats }: ModelViewer
 
     let object;
     try {
-      object = loadModel(ext, buffer);
+      object = 'stage' in model ? plateObject(model.stage) : loadModel(model.ext, model.buffer);
     } catch (err) {
       console.warn('Model not readable', err);
       setError(getT().files.modelUnreadable);
       onStatsRef.current?.(null);
       return;
     }
-    onStatsRef.current?.(statsFromObject(object));
+    if (!('stage' in model)) onStatsRef.current?.(statsFromObject(object));
 
     let renderer: WebGLRenderer;
     try {
@@ -65,16 +88,17 @@ export default function ModelViewer({ buffer, ext, color, onStats }: ModelViewer
     container.appendChild(renderer.domElement);
 
     const scene = new Scene();
-    const material = new MeshStandardMaterial({
-      color: new Color(color ?? DEFAULT_COLOR),
-      roughness: 0.6,
-      metalness: 0.05,
-    });
+    const filaments = 'stage' in model ? model.filaments : [];
+    /** The look of a colour of the project (1 is the first); an STL has only one. */
+    const colorOf = (colour: number) => new Color(color ?? filaments[colour - 1]?.color ?? DEFAULT_COLOR);
+    const materials = ('stage' in model ? model.stage.colours : [{ colour: 1 }]).map(
+      ({ colour }) => new MeshStandardMaterial({ color: colorOf(colour), roughness: 0.6, metalness: 0.05 }),
+    );
     object.traverse((child) => {
       if (child instanceof Mesh) {
         // Many STL files contain normals 0,0,0 (then everything would be black): always compute them.
         child.geometry.computeVertexNormals();
-        child.material = material;
+        child.material = 'stage' in model ? materials : materials[0]!;
       }
     });
 
@@ -90,6 +114,14 @@ export default function ModelViewer({ buffer, ext, color, onStats }: ModelViewer
     const sphere = box.getBoundingSphere(new Sphere());
     const radius = Math.max(sphere.radius, 1);
     const dark = document.documentElement.classList.contains('dark');
+    // After the box: what is cut out may reach beyond the model, which stands on the plate all the same. A region that
+    // only prints in another colour is not drawn where all of it is shown in the chosen one.
+    let through: SeeThrough | null = null;
+    if ('stage' in model) {
+      const shown = model.stage.seeThrough.filter(({ colour }) => colour === null || !color);
+      through = addSeeThrough(object, shown, dark);
+      for (const region of through.regions) region.material.color.copy(colorOf(region.colour));
+    }
     const gridSize = Math.ceil((Math.max(size.x, size.z) * 1.6) / 10) * 10 || 10;
     const grid = new GridHelper(
       gridSize,
@@ -137,13 +169,14 @@ export default function ModelViewer({ buffer, ext, color, onStats }: ModelViewer
       object.traverse((child) => {
         if (child instanceof Mesh) child.geometry.dispose();
       });
-      material.dispose();
+      for (const material of materials) material.dispose();
+      through?.dispose();
       grid.dispose();
       renderer.dispose();
       renderer.forceContextLoss();
       renderer.domElement.remove();
     };
-  }, [buffer, ext, color]);
+  }, [model, color]);
 
   if (error) {
     return (
@@ -151,11 +184,14 @@ export default function ModelViewer({ buffer, ext, color, onStats }: ModelViewer
     );
   }
   return (
-    <div
-      ref={containerRef}
-      className="aspect-square w-full overflow-hidden rounded-2xl bg-stone-100 sm:aspect-[4/3] dark:bg-stone-800"
-      role="img"
-      aria-label={getT().files.viewerLabel}
-    />
+    <div className="relative">
+      <div
+        ref={containerRef}
+        className="aspect-square w-full overflow-hidden rounded-2xl bg-stone-100 sm:aspect-[4/3] dark:bg-stone-800"
+        role="img"
+        aria-label={getT().files.viewerLabel}
+      />
+      <CutOutNote stage={stage} top={4} />
+    </div>
   );
 }

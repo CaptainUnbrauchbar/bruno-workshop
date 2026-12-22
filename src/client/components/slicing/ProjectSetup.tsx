@@ -143,7 +143,7 @@ export function StageMessage({ model, top }: { model: SliceModel; top: number })
   );
 }
 
-const hasCutOut = (stage: StageModel | null): boolean =>
+export const hasCutOut = (stage: StageModel | null): boolean =>
   stage?.seeThrough.some(({ colour }) => colour === null) === true;
 
 /** How much of the stage's top `CutOutNote` takes, where it is not beside the model. */

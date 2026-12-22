@@ -1,24 +1,22 @@
-// three.js part of the 3D preview. Only loaded by dynamic import (own chunk) so that three.js is not in the
-// main bundle.
+// three.js part of the 3D preview of an STL or OBJ (a 3MF is read by lib/project). Only loaded by dynamic import (own
+// chunk) so that three.js is not in the main bundle.
 
 import { BufferGeometry, Group, Mesh, type Object3D, Vector3 } from 'three';
 import { OBJLoader } from 'three/addons/loaders/OBJLoader.js';
 import { STLLoader } from 'three/addons/loaders/STLLoader.js';
-import { ThreeMFLoader } from 'three/addons/loaders/3MFLoader.js';
 import { statsFromTriangles, type MeshStats, type PreviewExtension } from './model';
 
 /** Reads a model into a three.js group (geometry without material; the viewer sets that). */
-export function loadModel(ext: PreviewExtension, buffer: ArrayBuffer): Object3D {
+export function loadModel(ext: Exclude<PreviewExtension, '3mf'>, buffer: ArrayBuffer): Object3D {
   if (ext === 'stl') {
     const group = new Group();
     group.add(new Mesh(new STLLoader().parse(buffer)));
     return group;
   }
-  if (ext === 'obj') return new OBJLoader().parse(new TextDecoder().decode(buffer));
-  return new ThreeMFLoader().parse(buffer);
+  return new OBJLoader().parse(new TextDecoder().decode(buffer));
 }
 
-/** All triangles in world coordinates (for volume and dimensions, e.g. for 3MF with transformations). */
+/** All triangles in world coordinates (for volume and dimensions). */
 export function trianglePositions(object: Object3D): Float32Array {
   object.updateMatrixWorld(true);
   const chunks: Float32Array[] = [];
@@ -50,13 +48,4 @@ export function trianglePositions(object: Object3D): Float32Array {
 
 export function statsFromObject(object: Object3D): MeshStats | null {
   return statsFromTriangles(trianglePositions(object));
-}
-
-/** Evaluate 3MF (STL/OBJ work without three.js, see lib/model.ts). */
-export function analyze3mf(buffer: ArrayBuffer): MeshStats | null {
-  try {
-    return statsFromObject(loadModel('3mf', buffer));
-  } catch {
-    return null;
-  }
 }

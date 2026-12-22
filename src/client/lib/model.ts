@@ -1,5 +1,5 @@
 // Evaluate 3D models without three.js: STL (binary/ASCII) and OBJ to triangles, from them volume and dimensions.
-// Serves the filament estimate on upload. DOM-free (testable in Node). 3MF needs three.js (lib/three.ts).
+// Serves the filament estimate on upload. DOM-free (testable in Node). A 3MF is read by lib/project.
 
 import { LOCALES, type Language } from '../../shared/i18n/core';
 

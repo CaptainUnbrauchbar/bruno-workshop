@@ -39,7 +39,7 @@ they need it. Read the section of the area you change; keep it current in the sa
   every 30 s. A single job `['job', id]` starts with the state from a list. After every change both lists are
   loaded again (places shift). The filters of the admin list are in the URL. History `['events', id]` (30 s).
   The job form, “More” and the users are chunks of their own (`React.lazy`), and so is three.js (only when the 3D
-  preview opens or a 3MF is uploaded). Every page of the inventory is a lazy chunk, too (see “Inventory in the
+  preview opens). Every page of the inventory is a lazy chunk, too (see “Inventory in the
   client”).
 - **Pages for admins:** `client/lib/access.ts` is the one rule of the client, as `requireAdmin` is for the API:
   the shell (`AppShell`) asks `canOpen(user, pathname)` for every address and shows `AdminOnlyNotice` to everybody
@@ -189,8 +189,9 @@ they need it. Read the section of the area you change; keep it current in the sa
   first bytes. The content type comes from the extension, not from the browser. The browser shrinks photos to at
   most 1600 px first (WebP, JPEG as a fallback). Served only through the Worker (`/api/files/:id/:name`), photos
   inline, everything else as a download, with `nosniff`. R2 key `jobs/{jobId}/{uuid}.{ext}`. The client uploads
-  with XMLHttpRequest (progress). For STL/OBJ `client/lib/model.ts` computes volume and dimensions (3MF through
-  three.js), which travel as query parameters (`volume_cm3`, `size_x|y|z`).
+  with XMLHttpRequest (progress). For STL/OBJ `client/lib/model.ts` computes volume and dimensions, for a 3MF the
+  reader of the slicing pages in its worker (`measure` in `client/lib/project/`: the volume of all plates without
+  cut-outs, and the size if there is one plate), which travel as query parameters (`volume_cm3`, `size_x|y|z`).
 - **Retention and backups:** daily cron `30 3 * * *` (`scheduled` in `src/worker/index.ts` →
   `services/maintenance.ts`): the files of picked-up and rejected jobs are deleted from R2 after 90 days
   (`FILE_RETENTION_DAYS`) and `job_files.deleted_at` is set – job, history and file row stay in the archive.
@@ -1108,6 +1109,14 @@ they need it. Read the section of the area you change; keep it current in the sa
     phone's dock and once more on the result. The bridge's warnings `objects_set_down` and `objects_arranged`
     (`SLICING_LAYOUT_WARNINGS`) stand on the result and on the admin's card of what a requester sliced, before the way
     to the release. `colours_lost` names the colours from the bridge's `detail`.
+  - **The 3D preview of a file** (`ModelPreview.tsx`, `ModelViewer.tsx`) opens a 3MF with the same reader, so that no
+    file holds up the page: one plate at a time, the first at the start, with the slicing pages' plate picker as a
+    strip below it (`ProjectPlates`, `strip`). It is drawn in the filament chosen for the request, without one in the
+    project's own colours, and in amber where the file has none; cut-outs are see-through with the same legend
+    (`lib/seeThrough.ts` draws them on both). The worker ends with the sheet. Size and volume are those of the plate
+    shown, not the ones stored at the upload, which counted cut-outs as material in older versions; what a cut-out
+    takes away is not known, so the volume says “at most” there. A project that is refused or sliced already, and a
+    plate that is too large, say so in a calm line.
   - **A result per plate:** slicing plate 2 leaves the result and the job of plate 1 (`resultsByPlate`, `nextPlate`,
     `slicingToResume` in `lib/slicing.ts`; the request's card has a row per file and plate).
 - **Intake for the bridge (`/api/bridge/*`; AP-27, AP-34, AP-47, AP-60):** the other direction of the bridge. The

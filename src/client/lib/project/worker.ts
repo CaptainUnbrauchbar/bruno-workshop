@@ -3,17 +3,23 @@
 // the page, and the page can end it at any moment.
 
 import { ProjectError, type ProjectProblem } from './error';
-import { plateModel, type StageModel } from './geometry';
+import type { MeshStats } from '../model';
+import { measureProject, plateModel, type StageModel } from './geometry';
 import { MAX_DRAWN_TRIANGLES, readProject } from './read';
 import type { Project, ProjectShapes } from './types';
 
-export type ProjectWorkerRequest = { type: 'read'; file: ArrayBuffer } | { type: 'draw'; plate: number };
+export type ProjectWorkerRequest =
+  | { type: 'read'; file: ArrayBuffer }
+  | { type: 'draw'; plate: number }
+  /** `null`: all plates. */
+  | { type: 'measure'; plate: number | null };
 export type ProjectWorkerMessage =
   | { type: 'progress'; percent: number }
   | { type: 'done'; project: Project }
   | { type: 'failed'; problem: ProjectProblem; reason: string; prusaSlicer: boolean }
   /** The answers come in the order of the requests. */
-  | { type: 'drawn'; stage: StageModel | null };
+  | { type: 'drawn'; stage: StageModel | null }
+  | { type: 'measured'; stats: MeshStats | null };
 
 /** The part of a worker's global scope this file uses: the app's types know only the page's. */
 const scope = self as unknown as {
@@ -47,6 +53,13 @@ async function read(file: ArrayBuffer): Promise<void> {
 scope.onmessage = ({ data }) => {
   if (data.type === 'read') {
     void read(data.file);
+    return;
+  }
+  if (data.type === 'measure') {
+    scope.postMessage({
+      type: 'measured',
+      stats: shapes && measureProject(shapes, data.plate, MAX_DRAWN_TRIANGLES),
+    });
     return;
   }
   const stage = shapes && plateModel(shapes, data.plate, MAX_DRAWN_TRIANGLES);

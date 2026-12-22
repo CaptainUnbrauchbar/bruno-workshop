@@ -3,6 +3,7 @@
 // parts that are printed are one list, sorted by colour, so that "lay on face" counts its triangles as for an STL;
 // what is cut out and the regions of a modifier are drawn see-through beside them.
 
+import { statsFromTriangles, type MeshStats } from '../model';
 import { combine } from './matrix';
 import type { Matrix, ProjectMesh, ProjectShapes } from './types';
 
@@ -57,13 +58,22 @@ function write(
   }
 }
 
-/** `null`: nothing to draw, or more than `maxTriangles` with every copy of an object counted. */
-export function plateModel(shapes: ProjectShapes, plate: number, maxTriangles: number): StageModel | null {
+/**
+ * The triangles of a plate, or with `null` of all of them, beside each other as the project has them. `null`: nothing to
+ * draw, or more than `maxTriangles` with every copy of an object counted.
+ */
+export function plateModel(
+  shapes: ProjectShapes,
+  plate: number | null,
+  maxTriangles: number,
+): StageModel | null {
   if (!shapes.drawable) return null;
   const printed: Piece[] = [];
   const beside: (Piece & { cutOut: boolean })[] = [];
   let total = 0;
-  for (const { object, matrix } of shapes.plates.get(plate) ?? []) {
+  for (const { object, matrix } of plate === null
+    ? [...shapes.plates.values()].flat()
+    : (shapes.plates.get(plate) ?? [])) {
     for (const part of object.parts) {
       const { mesh } = part;
       const cutOut = part.kind === 'negative_part';
@@ -113,4 +123,17 @@ export function plateModel(shapes: ProjectShapes, plate: number, maxTriangles: n
     return { colour, positions: own };
   });
   return { positions, colours, seeThrough };
+}
+
+/**
+ * Volume and size of what a plate prints, or with `null` of all of them. A cut-out is no material and is not counted;
+ * what it takes away is not known without the slicer, so with one the volume is at most this.
+ */
+export function measureProject(
+  shapes: ProjectShapes,
+  plate: number | null,
+  maxTriangles: number,
+): MeshStats | null {
+  const model = plateModel(shapes, plate, maxTriangles);
+  return model && statsFromTriangles(model.positions);
 }

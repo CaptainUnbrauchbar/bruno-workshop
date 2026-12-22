@@ -68,7 +68,7 @@ vi.mock('../../src/client/lib/project', async (importOriginal) => {
         await state.drawing;
         return plateModel(shapes, plate, 100_000);
       };
-      return { project, draw };
+      return { project, draw, measure: () => Promise.resolve(null) };
     },
   };
 });

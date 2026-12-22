@@ -1,6 +1,7 @@
 // An unsliced 3MF project in the browser: `openProject` reads it in a worker of its own, which keeps the shapes and
 // makes the triangles of the plate that is looked at.
 
+import type { MeshStats } from '../model';
 import { ProjectError } from './error';
 import type { StageModel } from './geometry';
 import type { Project } from './types';
@@ -17,6 +18,8 @@ export interface OpenProject {
   project: Project;
   /** The triangles of a plate; `null`: more than are drawn. Rejects when this browser cannot make them. */
   draw: (plate: number) => Promise<StageModel | null>;
+  /** Volume and size of what a plate prints, or all of them (`null`); `null`: more triangles than are drawn. */
+  measure: (plate: number | null) => Promise<MeshStats | null>;
 }
 
 /**
@@ -31,8 +34,8 @@ export function openProject(
     const worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
     const send = (request: ProjectWorkerRequest, moved: Transferable[] = []) =>
       worker.postMessage(request, moved);
-    /** Those that wait for the triangles of a plate, in the order they asked. */
-    const waiting: { resolve: (stage: StageModel | null) => void; reject: (error: Error) => void }[] = [];
+    /** Those that wait for an answer of the worker, in the order they asked. */
+    const waiting: { answer: (message: ProjectWorkerMessage) => void; reject: (error: Error) => void }[] = [];
     /** Why the worker is no more. */
     let ended: Error | null = null;
     let stall: ReturnType<typeof setTimeout> | undefined;
@@ -52,13 +55,17 @@ export function openProject(
       if (more)
         stall = setTimeout(() => fail(new ProjectError('unreadable_here', 'it takes too long')), STALL_MS);
     };
-    const draw = (plate: number) =>
-      new Promise<StageModel | null>((drawn, refuse) => {
+    const ask = <T>(request: ProjectWorkerRequest, read: (message: ProjectWorkerMessage) => T | null) =>
+      new Promise<T | null>((answered, refuse) => {
         if (ended) return refuse(ended);
-        waiting.push({ resolve: drawn, reject: refuse });
+        waiting.push({ answer: (message) => answered(read(message)), reject: refuse });
         expect(true);
-        send({ type: 'draw', plate });
+        send(request);
       });
+    const draw = (plate: number) =>
+      ask({ type: 'draw', plate }, (message) => (message.type === 'drawn' ? message.stage : null));
+    const measure = (plate: number | null) =>
+      ask({ type: 'measure', plate }, (message) => (message.type === 'measured' ? message.stats : null));
     worker.onmessage = ({ data }: MessageEvent<ProjectWorkerMessage>) => {
       if (data.type === 'failed') return fail(new ProjectError(data.problem, data.reason, data.prusaSlicer));
       if (data.type === 'progress') {
@@ -66,8 +73,8 @@ export function openProject(
         onProgress?.(data.percent);
         return;
       }
-      if (data.type === 'done') resolve({ project: data.project, draw });
-      else waiting.shift()?.resolve(data.stage);
+      if (data.type === 'done') resolve({ project: data.project, draw, measure });
+      else waiting.shift()?.answer(data);
       expect(waiting.length > 0);
     };
     // The worker did not load, or ran out of memory.
