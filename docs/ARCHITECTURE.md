@@ -720,6 +720,18 @@ they need it. Read the section of the area you change; keep it current in the sa
   cannot foresee (a starting job, the AMS reading) arrive as the bridge's own message in a toast. The air duct switch
   (`/api/printer/airduct`) is built but off behind `AIRDUCT_CONTROL` until its mode names are confirmed at the
   printer; raw G-code stays out of the app; the touch panel gets none of these controls.
+  **The filament ran out during the print** (owner's variant B, 2026-12-22): while a print is at work the page asks the
+  bridge for its run-out (`GET /api/runout`, `useBridgeRunout`; the live `runout` message writes the same query, a
+  404 of an older bridge ends it), and `components/printer/RunoutNotice.tsx` (texts and rules in
+  `client/lib/runoutNow.ts`, DOM-free) says in the job card what happened: the state word is `[filament leer]` while
+  no spool sits in the slot, the slot, its spool and since when; “War die Spule leer?” with two buttons (it blocks
+  nothing, `PUT /api/runout/answer`, changeable until the print ends); which spool was pushed in when nobody scanned
+  it (opens the slot sheet); the first other slot with the same filament ID, without a button, since how the printer
+  goes on from it was never seen; a fitting new spool turns the box green and the resume into the next step; another
+  colour is a hint. The resume is off only while the bridge would refuse it (`resume_blocked`: it knows the slot is
+  empty and nothing stands in). When the printer went on from another slot by itself, the box is quiet: “A2 leer,
+  weiter aus A4”. The slot's tile says what it takes, or which slot stands in. The touch panel shows the same from
+  the same answer. The forecast before a start (`lib/runoutPrompt.ts`) is another thing.
   **Smart plug (AP-44):** the printer's plug is a Voltcraft SEM6000 that an MQTT bridge on the server
   owns (Home Assistant uses it too, and the plug takes one Bluetooth connection at a time); the bruno bridge reads it
   and switches it over MQTT, the app only talks to the bridge: `GET /api/plug` and `POST /api/plug/switch`
@@ -1194,6 +1206,16 @@ they need it. Read the section of the area you change; keep it current in the sa
     `original_spool_id`, `deducted`). `items.weighed_at` is in the inventory export and the backup (the `Item`
     schema carries it, `null` for never and for every part and tool), and the import reads it back, so after a
     restore the dialog still knows a spool was weighed after its print.
+  - **The filament ran out during the print** (owner's variant B, 2026-12-22; migration 0018): a booking says which
+    part of the print it covers (`span`) and that the filament ran out there (`runout`, with when, where, how long
+    the print waited, the slot it went on from and the answer to “was the spool empty?”). `empty: true` empties the
+    spool in the booking's own batch: the deduction, then a second `deductStatement` over all that is left, whose
+    grams go to `corrected_g` – not to `grams`, the cost or the request's sums, since the print did not take them.
+    Without an answer the booking is a normal one and the question stays open on the request's page
+    (`machine.usage[].runout.left_g`, read from the item as it is now): `answerRunout`
+    (`PUT …/bookings/{id}/runout`, admins) claims the row while `runout_empty` is `NULL` and corrects under that
+    claim, so of two answers one counts (409). A spool with nothing left has no question. The columns are in the
+    export and the backup like the others.
   - **Progress** (`PUT /api/bridge/requests/{id}/progress`): one row per request (`bridge_progress`), replaced by
     a conditional upsert: not by an older `captured_at`, and not by a running state after the end of the same
     machine job (a `job_started` of that job id clears the stored end, see “Events”). A `captured_at` more than
@@ -1240,7 +1262,9 @@ they need it. Read the section of the area you change; keep it current in the sa
       request (plate, file, state, the bridge's failure reason in words – `machineFailureText`, the raw value only
       for a code the app does not know –, the outcome said at the plate, print time,
       the energy from the smart plug in kWh with its cost as the bridge computed it by its price per kWh – the app
-      has no price of its own –, and the energy in total under several prints), the bookings (spool, grams, cost, and whether it came off a spool: `booked` or not), and – in a
+      has no price of its own –, and the energy in total under several prints), the bookings (spool, grams, cost, and whether it came off a spool: `booked` or not; for a print
+      whose spool changed or ran out also the part it covers, what “empty” corrected, and the open question with its
+      two buttons – `client/lib/bookingRunout.ts`), and – in a
       disclosure – the bridge's reports with what each did (the status before → after, “no change”, or why it
       was ignored). Shown only when the printer reported something. In the history a status line the printer
       wrote names “Printer” as its author (`bridge_event_id`).
@@ -1416,7 +1440,8 @@ vitest.config.ts        Projects `unit` (Node), `component` (happy-dom) and `api
 pwa-assets.config.ts    Configuration of the icon generation (background in the accent colour)
 migrations/             D1 migrations 0001_init, 0002_activity_push_tokens_filament, 0003_api_queue,
                         0004_language, 0005_inventory … 0010_bridge_inbox, 0011_category_slicer_preset,
-                        0012_push_preferences, 0013_booking_assignment (never
+                        0012_push_preferences, 0013_booking_assignment …
+                        0016_request_slicings, 0018_booking_runout (never
                         change them afterwards)
 db/seed.sql             Sample data for local use and the tests: 4 users, 8 jobs, 7 history entries,
                         3 locations, 8 items, fixed IDs (PINs in the head of the file); job 1 uses spool 7. In English; it also
@@ -1465,7 +1490,8 @@ src/client/             main.tsx, App.tsx (routes), startWatchdog.ts (inlined in
                         requestProgress (the live progress of a request: states,
                         freshness, polling), bridge (settings of the bridge), printer (texts and polling of the
                         printer view), printerCamera (the camera's connection), slots (the spools in the AMS
-                        slots), plug (the smart plug), powerOffAfter (a job's off after the print),
+                        slots), runoutNow (the filament ran out during the print), bookingRunout (the same in the
+                        bookings), plug (the smart plug), powerOffAfter (a job's off after the print),
                         bridgeMemory (what the device saw last of the bridge: camera, plug),
                         blp (the reader of the layer preview, BLP v1: checks, walks and packs it),
                         bed3d + blpScene (lazy, three.js: the plate, the camera and the layer preview's objects),
@@ -1535,7 +1561,10 @@ test/fixtures/          inventory-migrations/: the nine migrations of the former
   status 'booked'|'unassigned'|'spool_missing', cause, share, spool_name, material, color_hex, price_per_kg,
   cost_eur, spool_remaining_before, spool_remaining_after, filament_index, ams_id, tray_id, occurred_at,
   received_at, assigned_by → users SET NULL, assigned_at, original_spool_id, deducted (migration 0013: a booking an
-  admin assigned to a spool afterwards; `deducted` 0 when it was recorded without deducting))` – without foreign keys to requests and spools, a booking stays when its
+  admin assigned to a spool afterwards; `deducted` 0 when it was recorded without deducting), from_percent, to_percent, from_layer, to_layer, runout_at,
+  runout_percent, runout_layer, runout_waited_seconds, runout_next_ams_id, runout_next_tray_id, runout_empty,
+  corrected_g, answered_by → users SET NULL, answered_at (migration 0018: the part of the print, and its run-out))` –
+  without foreign keys to requests and spools, a booking stays when its
   request or spool goes;
   `bridge_progress(request_id PK → jobs CASCADE, job_id, state, percent, layer, total_layers, remaining_minutes,
   expected_end_at, captured_at, received_at)`. The first three are in the export and the backup, the progress is
@@ -1644,6 +1673,7 @@ GET    /api/admin/inventory/items/:id/usage                what prints took from
 GET    /api/admin/inventory/bookings/open                  bookings that deducted nothing (no spool, a gone one)
 GET    /api/admin/inventory/bookings/open/count            how many there are (the notice)
 POST   /api/admin/inventory/bookings/:id/assign { spool_id, deduct? }  deducts it from that spool, once
+PUT    /api/admin/inventory/bookings/:id/runout { empty }  "was the spool empty?" after a run-out, once
 PUT/DELETE /api/admin/inventory/items/:id/image            GET /api/admin/inventory/images/:key
 GET/POST /api/admin/inventory/locations                    GET/PATCH/DELETE /api/admin/inventory/locations/:id
 GET/POST /api/admin/inventory/categories                   PATCH/DELETE /api/admin/inventory/categories/:id
