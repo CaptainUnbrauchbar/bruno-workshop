@@ -11,7 +11,7 @@ import {
   type UserSlicing,
   type UserSlicingList,
 } from '../../shared/userSlicing';
-import { readBlp } from '../lib/blp';
+import { gunzipIfNeeded, readBlp, readCapped } from '../lib/blp';
 import { ApiError, request } from './client';
 
 export const userSlicingApi = {
@@ -22,14 +22,15 @@ export const userSlicingApi = {
     request<UserSlicing>(`/api/slicing/requests/${requestId}`, { method: 'POST', body }),
   cancel: (id: string) => request<UserSlicing>(`/api/slicing/${id}/cancel`, { method: 'POST' }),
   discard: (id: string) => request<UserSlicing>(`/api/slicing/${id}/discard`, { method: 'POST' }),
-  /** The layer preview, unpacked here (the app sends it gzipped as `application/gzip`). */
+  /**
+   * The layer preview, unpacked here (the app sends it gzipped as `application/gzip`). Neither the body nor its
+   * unpacking may pass `BLP_MAX_BYTES` (`BlpError` `too_large`), as in the admin's view.
+   */
   preview: async (id: string, signal?: AbortSignal): Promise<Uint8Array> => {
     const res = await fetch(`/api/slicing/${id}/preview`, { credentials: 'same-origin', signal });
     if (!res.ok) throw new ApiError(`HTTP ${res.status}`, res.status, 'preview');
     if (!res.body) throw new ApiError('HTTP 200 without a body', 200, 'preview');
-    return new Uint8Array(
-      await new Response(res.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(),
-    );
+    return gunzipIfNeeded(await readCapped(res.body));
   },
 };
 

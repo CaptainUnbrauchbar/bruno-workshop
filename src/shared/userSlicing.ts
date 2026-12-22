@@ -13,8 +13,13 @@ export const SLICING_FEATURE = 'slicing';
 export const USER_SLICING_LIMITS = {
   /** Slicings per person and day (admins: none). */
   per_day: 20,
-  /** An open slicing older than this ends as `timeout` at the app; the bridge's own limit is 16 minutes. */
+  /**
+   * A slicing the bridge began longer ago than this – or never answered – ends as `timeout` at the app; the bridge's
+   * own limit is 16 minutes. The time in the bridge's line does not count.
+   */
   open_ms: 30 * 60_000,
+  /** One that still waits in the line after so long ends as well: no bridge came back for it. */
+  waiting_ms: 24 * 60 * 60_000,
   /** The page asks this often while a slicing is under way. */
   poll_ms: 2_000,
   /** The largest preview the bridge may upload (gzipped). */
@@ -99,10 +104,20 @@ export const SlicingStateMessageSchema = z.object({
 });
 export type SlicingStateMessage = z.infer<typeof SlicingStateMessageSchema>;
 
+/**
+ * A discard took effect: nothing of the slicing runs or waits on hold at the bridge any more. A bridge up to v0.12.0
+ * never says so.
+ */
+export const SlicingDiscardedMessageSchema = z.object({
+  type: z.literal('slicing.discarded'),
+  slicing_id: z.string().max(64),
+});
+
 /** What the bridge sends in the area `slicing`. */
 export const SlicingBridgeMessageSchema = z.discriminatedUnion('type', [
   SlicingCatalogMessageSchema,
   SlicingStateMessageSchema,
+  SlicingDiscardedMessageSchema,
 ]);
 
 export const SlicingFilamentChoiceSchema = z.discriminatedUnion('kind', [
@@ -131,6 +146,11 @@ export type SlicingAppMessage =
       orient: boolean;
       replaces_job_id: number | null;
       user_id: number;
+      /**
+       * The person is an admin: a person's slicing never takes the place of its job. A bridge up to v0.12.0 ignores
+       * it.
+       */
+      by_admin: boolean;
     }
   | { type: 'slicing.cancel'; slicing_id: string }
   | { type: 'slicing.discard'; slicing_id: string }
@@ -140,8 +160,13 @@ export type SlicingAppMessage =
 // The event `slicing_ended` (BRIDGE_APP_CHANNEL.md 4.6)
 
 export const SLICING_ENDED_EVENT = 'slicing_ended';
+/** The bridge's code for a person's slicing that is not needed: an admin sliced the model already. No fault. */
+export const SLICED_BY_ADMIN = 'sliced_by_admin';
 
-const Both = z.object({ en: z.string().max(500), de: z.string().max(500) });
+/** A text for reading is cut, never refused: a 400 would park the event at the bridge, and its result with it. */
+const Text = (max: number) => z.string().transform((text) => text.slice(0, max));
+const Both = z.object({ en: Text(500), de: Text(500) });
+const EndedMessage = z.object({ code: z.string().max(64), message: Both, detail: Text(2000).nullable() });
 const Amount = z.number().min(0).nullable();
 
 export const SlicingEndedDataSchema = z.object({
@@ -150,14 +175,10 @@ export const SlicingEndedDataSchema = z.object({
   origin: z.enum(['admin', 'app']),
   request_id: z.number().int().positive(),
   file_id: z.number().int().positive(),
-  filename: z.string().max(255).nullable(),
+  filename: Text(255).nullable(),
   status: z.enum(['done', 'failed', 'cancelled']),
-  error: z
-    .object({ code: z.string().max(64), message: Both, detail: z.string().max(2000).nullable() })
-    .nullable(),
-  warnings: z
-    .array(z.object({ code: z.string().max(64), message: Both, detail: z.string().max(2000).nullable() }))
-    .max(20),
+  error: EndedMessage.nullable(),
+  warnings: z.array(EndedMessage).transform((warnings) => warnings.slice(0, 20)),
   result: z
     .object({
       print_time_seconds: Amount,
@@ -168,11 +189,11 @@ export const SlicingEndedDataSchema = z.object({
       preview: z.boolean(),
     })
     .nullable(),
-  profile: z.object({ id: z.string().max(300), name: z.string().max(300) }).nullable(),
+  profile: z.object({ id: Text(300), name: Text(300) }).nullable(),
   filament: z
     .object({
-      preset: z.string().max(300).nullable(),
-      material: z.string().max(50).nullable(),
+      preset: Text(300).nullable(),
+      material: Text(50).nullable(),
       color_hex: z.string().max(9).nullable(),
       spool_id: z.number().int().positive().nullable(),
     })
@@ -180,6 +201,11 @@ export const SlicingEndedDataSchema = z.object({
   nozzle: z.object({ diameter_mm: z.number().nullable(), flow: z.string().max(32).nullable() }).nullable(),
   plate_type: z.string().max(64).nullable(),
   job_id: z.number().int().positive().nullable(),
+  /** The jobs that went from the bridge's queue for this slicing's own; a bridge up to v0.12.0 does not say. */
+  replaced_job_ids: z
+    .array(z.number().int().positive())
+    .transform((ids) => ids.slice(0, 100))
+    .optional(),
 });
 export type SlicingEndedData = z.infer<typeof SlicingEndedDataSchema>;
 

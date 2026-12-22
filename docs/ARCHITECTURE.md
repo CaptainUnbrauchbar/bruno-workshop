@@ -1289,7 +1289,7 @@ they need it. Read the section of the area you change; keep it current in the sa
     growing pause, a new subscription on a new publication or 8 s without media; `denied` is final),
     `api/camera.ts` (typed calls) and `api/cameraQueries.ts` (`useCameraStatus`, every 15 s while visible). The
     pages that show it are the camera UI's own.
-- **Slicing for users (`slicing.own`; `docs/SLICING_CHANNEL.md` in the umbrella repo, migration 0016):** a person
+- **Slicing for users (`slicing.own`; `docs/SLICING_CHANNEL.md` in the umbrella repo, migrations 0016 and 0017):** a person
   slices their own waiting 3D request in the app; the bridge slices on the server and the result waits ON HOLD in
   its queue for an admin to print. Nothing of it releases or starts a print. Parts:
   - **The channel's area `slicing`** (`BridgeHub`): the bridge names `slicing` in `hello.features` (stored; without
@@ -1297,18 +1297,33 @@ they need it. Read the section of the area you change; keep it current in the sa
     plate type, whether a slicing can start; kept in the object's storage) and `slicing.state` per app slicing
     (written into D1 by `applyState`). At every `hello` the hub sends `slicing.sync` with the open ids; the bridge
     answers `unknown` for one it lost: still `requested`/`waiting` → the hub sends its `slicing.start` again,
-    further on → failed `bridge_lost`. RPC `slicingState()` and `sendSlicing(msg)` for the routes.
+    further on → failed `bridge_lost`. That start checks the person's right again (`maySliceNow`). RPC
+    `slicingState()`, `sendSlicing(msg)` and `slicingCleanup()` for the routes.
+  - **What nobody wants any more** (`slicing_cleanup`, no foreign key; `giveUp`): one row per slicing with a discard the
+    bridge has not confirmed (`tell_bridge`) or a preview still in R2 (`delete_preview`), written in the transaction
+    that closes the slicing – for a deleted request or person by a trigger on `request_slicings`, and by migration
+    0017 for what the versions before it left. The hub works it off after the change and after every `hello`, at most
+    100 discards at once; `slicing.discarded` confirms one and lets the next go (`confirmDiscard`). A `done` for a cancelled, discarded or
+    deleted slicing gets a row as well, so no job stays at the bridge without a slicing. `running` holds the
+    one-at-a-time limit until the bridge has ended a slicing given up while it ran.
   - **Data and rules** (`services/userSlicing.ts`, `src/shared/userSlicing.ts`): `request_slicings` (below). One
-    under way per person (a partial unique index) and 20 a day for non-admins; one open longer than 30 minutes ends
-    as `timeout` when slicings are read. A new result of the same request and file supersedes the one before (and
-    the bridge replaces its job: `replaces_job_id`). The cost is grams × the spool's price per kg, else the
-    material's typical price (an estimate). `discard` (routes/slicing.ts) marks results `discarded`, sends
-    `slicing.discard` (the bridge deletes the job while it still waits on hold) and deletes the previews: on
+    under way per person (a partial unique index) and 20 a day for non-admins (`slicing_starts`, apart from the
+    requests); one the bridge began more than 30 minutes ago (`begun_at`) or never answered ends as `timeout` when
+    slicings are read, and the bridge is told to cancel it. A late `done` of one the app closed itself (`timeout`,
+    `bridge_lost`) is taken. A new result of the same request and file supersedes the one before (and
+    the bridge replaces its job: `replaces_job_id`), and so does every slicing whose end names the result's job in
+    `replaced_job_ids` (`markReplaced`: also an admin's, and one that was itself discarded meanwhile), so that no card
+    offers a job that is gone. A person's slicing never takes the place of an admin's (`by_admin` of
+    `slicing.start`): it ends `failed` with `sliced_by_admin`, which the client shows as no fault. Cancel and discard
+    are for whoever started a slicing and for admins (`ownSlicing`); the request's owner only opens an admin's. The cost is grams × the spool's price per kg, else the
+    material's typical price (an estimate). `discard` (routes/slicing.ts) marks results `discarded`: on
     `POST …/discard`, deleting the request or its file, rejecting it, or moving it to the paper printer; another
-    filament on the request marks its current results `outdated` (`spool_changed`).
+    filament on the request (compared by value, `afterRequestChange`) marks its current results and what is being
+    sliced `outdated` (`spool_changed`). Taking `slicing.own` or the account away cancels (`afterUserChange`).
   - **The end** comes as the event `slicing_ended` (`services/bridge/events.ts`: its own check, recorded or
     ignored `slicing_not_found`, in the inbox like a notice), after the bridge uploaded the preview (`PUT
-    /api/bridge/slicings/{id}/preview`, gzipped BLP, R2 `slicings/<id>.blp.gz`). An admin's own slicing in the
+    /api/bridge/slicings/{id}/preview`, gzipped BLP, R2 `slicings/<id>.blp.gz`; the row is looked at again after the
+    write, for a deletion that crossed it). Texts longer than the app keeps are cut, not refused. An admin's own slicing in the
     slicing view sends it too. Pushes (`services/slicingPush.ts`): `slicing_ended` to the person (to the admins for
     an admin's slicing) and `request_sliced` to the admins, both on by default.
   - **Routes** (`routes/slicing.ts`, session only): `GET /api/slicing/catalog`, `GET`/`POST
@@ -1554,8 +1569,9 @@ test/fixtures/          inventory-migrations/: the nine migrations of the former
 - Slicing for users (migration 0016): `request_slicings(id PK = UUID, request_id → jobs CASCADE, file_id, user_id,
   status 'requested'|'waiting'|'fetching'|'slicing'|'importing'|'done'|'failed'|'cancelled'|'discarded',
   status_since, created_at, ended_at, position, fetched_bytes, total_bytes, params_json, result_json, error_json,
-  warnings_json, bridge_slicing_id, job_id, cost_eur, preview_key, superseded, outdated)`; a partial unique index
-  allows one open per person. Not in the export or the backup (the bridge's jobs are the bridge's).
+  warnings_json, bridge_slicing_id, job_id, cost_eur, preview_key, superseded, outdated, begun_at)`; a partial unique
+  index allows one open per person. Migration 0017: `slicing_cleanup(slicing_id PK, user_id, running, tell_bridge,
+  delete_preview, created_at)` and `slicing_starts(slicing_id PK, user_id, created_at)`, both without foreign keys. Not in the export or the backup (the bridge's jobs are the bridge's).
 - Inventory: `locations(id, name, parent_id → locations RESTRICT, notes, created_at)` – a tree, shelf › box ›
   compartment; `categories(id, name UNIQUE NOCASE, item_type, unit, estimate, fields JSON, summary JSON,
   created_at, updated_at, slicer_preset)` (`slicer_preset` since migration 0011, filament categories only); `items(id, item_type 'part'|'filament', name, category, location_id → locations

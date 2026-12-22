@@ -22,7 +22,7 @@ import { getRequestProgress } from '../services/bridge/live';
 import { EMPTY_MACHINE, getMachine } from '../services/bridge/machine';
 import { addComment, deleteComment, listEvents, markRead } from '../services/events';
 import { deleteObjects } from '../services/files';
-import { afterRequestChange, discard, wantedSlicings } from './slicing';
+import { afterRequestChange, slicingCleanup } from './slicing';
 import {
   createJob,
   deleteJob,
@@ -152,9 +152,11 @@ app.openapi(
   async (c) => {
     const user = c.get('user');
     const patch = c.req.valid('json');
-    const job = await updateJob(c.env.DB, user, c.req.valid('param').id, patch);
+    const { id } = c.req.valid('param');
+    const before = await getVisibleJob(c.env.DB, user, id);
+    const job = await updateJob(c.env.DB, user, id, patch);
     // Slicing for users: another printer drops the results; another filament makes them outdated.
-    await afterRequestChange(c, job, patch);
+    await afterRequestChange(c, before, job);
     return c.json(forViewer(user, job), 200);
   },
 );
@@ -180,11 +182,10 @@ app.openapi(
   }),
   async (c) => {
     const { id } = c.req.valid('param');
-    // Slicing for users: the jobs on hold at the bridge go with the request (its rows go by the foreign key).
-    const slicings = await wantedSlicings(c, id);
     const keys = await deleteJob(c.env.DB, c.get('user'), id);
     await deleteObjects(c.env.FILES, keys);
-    await discard(c, slicings);
+    // Slicing for users: the rows went with the request and left what is to do at the bridge and in R2 (a trigger).
+    slicingCleanup(c);
     return c.body(null, 204);
   },
 );
