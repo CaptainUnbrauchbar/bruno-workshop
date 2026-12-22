@@ -3,7 +3,8 @@
 // layout (720p on the phone, 1080p on the desktop: ../printer/useCameraQuality.ts). It plays only while the page is
 // visible and closes the connection when the page is hidden or the component goes. The Worker decides who may watch
 // what: `denied` hides the camera (or shows `fallback`), connecting and waiting show the frame's spinner, an error a
-// line – the player tries again by itself after a growing pause, “Try now” starts it again at once.
+// line – the player tries again by itself after a growing pause, “Try now” starts it again at once. A line below the
+// frame says that the touch panel at the printer shows the viewer's name.
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useDocumentVisible } from '../../api/bridgeQueries';
@@ -49,35 +50,38 @@ export function RealtimeCamera({ scope, fallback = null }: RealtimeCameraProps) 
   if (denied) return fallback;
   const live = state === 'live';
   return (
-    <CameraFrame
-      hostRef={hostRef}
-      chip={l.state[state]}
-      live={live}
-      waiting={state === 'connecting' || state === 'waiting'}
-      shape="edge"
-      message={
-        state === 'error'
-          ? {
-              title: l.errorTitle,
-              hint: l.errorHint,
-              action: (
-                <button
-                  type="button"
-                  className="btn btn-secondary btn-sm mt-2"
-                  onClick={() => {
-                    setState('connecting');
-                    setAttempt((n) => n + 1);
-                  }}
-                >
-                  {t.printerCamera.retry}
-                </button>
-              ),
-            }
-          : null
-      }
-    >
-      {/* The picture stays in its layer also before it plays, so that the player has its element at once. */}
-      <video ref={videoRef} className="size-full" muted playsInline autoPlay aria-hidden={!live} />
-    </CameraFrame>
+    <>
+      <CameraFrame
+        hostRef={hostRef}
+        chip={l.state[state]}
+        live={live}
+        waiting={state === 'connecting' || state === 'waiting'}
+        shape="edge"
+        message={
+          state === 'error'
+            ? {
+                title: l.errorTitle,
+                hint: l.errorHint,
+                action: (
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm mt-2"
+                    onClick={() => {
+                      setState('connecting');
+                      setAttempt((n) => n + 1);
+                    }}
+                  >
+                    {t.printerCamera.retry}
+                  </button>
+                ),
+              }
+            : null
+        }
+      >
+        {/* The picture stays in its layer also before it plays, so that the player has its element at once. */}
+        <video ref={videoRef} className="size-full" muted playsInline autoPlay aria-hidden={!live} />
+      </CameraFrame>
+      <p className="muted m-0 px-4 pt-2 text-xs lg:px-0">{l.nameShown}</p>
+    </>
   );
 }

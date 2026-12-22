@@ -642,6 +642,8 @@ const liveCamera = {
   },
   errorTitle: 'No picture right now',
   errorHint: 'Tries again by itself.',
+  /** Below the live picture of people who are not admins. */
+  nameShown: 'While you watch, your name is shown at the printer.',
   page: {
     title: 'Camera',
     printer: 'Printer',

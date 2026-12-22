@@ -614,6 +614,7 @@ const liveCamera = {
   },
   errorTitle: 'Gerade kein Bild',
   errorHint: 'Versucht es von selbst wieder.',
+  nameShown: 'Solange du zuschaust, steht dein Name am Drucker.',
   page: {
     title: 'Kamera',
     printer: 'Drucker',
