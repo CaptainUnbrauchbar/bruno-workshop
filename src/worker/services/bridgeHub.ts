@@ -37,7 +37,17 @@ import {
 } from '../../shared/userSlicing';
 import type { Bindings } from '../env';
 import { createRealtimeClient, realtimeConfig } from './camera/realtime';
-import { applyState, failSlicing, openSlicingIds, startMessage } from './userSlicing';
+import {
+  applyState,
+  confirmDiscard,
+  deleteGivenUpPreviews,
+  failSlicing,
+  giveUp,
+  maySliceNow,
+  openSlicingIds,
+  pendingDiscards,
+  startMessage,
+} from './userSlicing';
 
 const BRIDGE_TAG = 'bridge';
 /** Close code for a bridge connection that a newer one replaced. */
@@ -169,6 +179,8 @@ export class BridgeHub extends DurableObject<Bindings> {
         this.send(ws, demandMessage(demand.sent));
         // Slicing for users: the bridge says what became of the slicings the app holds open.
         if (msg.features.includes(SLICING_FEATURE)) {
+          // First what it must not go on with: discards it has not confirmed, however long it was away.
+          await this.slicingCleanup();
           this.send(ws, { type: 'slicing.sync', open: await openSlicingIds(this.env.DB) });
         }
         return;
@@ -219,8 +231,15 @@ export class BridgeHub extends DurableObject<Bindings> {
       await this.ctx.storage.put<HeldCatalog>(K.slicingCatalog, { ...catalog, received_at: Date.now() });
       return;
     }
+    if (msg.type === 'slicing.discarded') return confirmDiscard(this.env.DB, msg.slicing_id);
     const outcome = await applyState(this.env.DB, msg);
-    if (outcome?.action === 'resend') this.send(ws, startMessage(outcome.row));
+    if (outcome?.action === 'resend') {
+      // A start like any other: the person may have lost the right since they asked.
+      if (await maySliceNow(this.env.DB, outcome.row.user_id))
+        return this.send(ws, startMessage(outcome.row));
+      await giveUp(this.env.DB, [outcome.row], 'cancelled', new Date());
+      return this.slicingCleanup();
+    }
     if (outcome?.action === 'lost') {
       await failSlicing(
         this.env.DB,
@@ -248,6 +267,21 @@ export class BridgeHub extends DurableObject<Bindings> {
     if (!connected) return false;
     this.broadcastAny(msg);
     return true;
+  }
+
+  /**
+   * Works off `slicing_cleanup`: deletes the previews nobody opens any more, and tells a connected bridge every
+   * discard it has not confirmed. Repeating a discard does no harm; an older bridge never confirms.
+   */
+  async slicingCleanup(): Promise<void> {
+    try {
+      await deleteGivenUpPreviews(this.env.DB, this.env.FILES);
+    } catch (err) {
+      console.error('Deleting previews of slicings failed', err);
+    }
+    if (!(await this.slicingState()).connected) return;
+    for (const id of await pendingDiscards(this.env.DB))
+      this.broadcastAny({ type: 'slicing.discard', slicing_id: id });
   }
 
   private broadcastAny(msg: SlicingAppMessage): void {

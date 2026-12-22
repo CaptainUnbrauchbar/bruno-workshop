@@ -48,6 +48,8 @@ export interface EventsOutcome {
   pushes: StatusPush[];
   /** The slicings through the app and the admins' that ended now (`slicing_ended`), for their pushes. */
   slicings: EndedSlicing[];
+  /** Something of a slicing is left to do at the bridge or in R2 (`slicing_cleanup`). */
+  slicingsLeft: boolean;
   /** What the app failed on, after the events of `results`; `null` when it took them all. */
   failure: unknown;
 }
@@ -621,12 +623,14 @@ async function recordSlicingEnded(
   db: D1Database,
   event: SlicingEndedEvent,
   now: Date,
-): Promise<{ stored: StoredEvent; ended: EndedSlicing | null }> {
+): Promise<{ stored: StoredEvent; ended: EndedSlicing | null; cleanup: boolean }> {
   const { data } = event;
   let ended: EndedSlicing | null = null;
   let reason: 'slicing_not_found' | null = null;
+  let cleanup = false;
   if (data.origin === 'app') {
     const outcome = await applyEnded(db, data, now);
+    cleanup = outcome.cleanup;
     if (outcome.result === 'ignored') reason = outcome.reason;
     else if (outcome.fresh) ended = { origin: 'app', data, row: outcome.row };
   } else {
@@ -661,6 +665,7 @@ async function recordSlicingEnded(
       status_after: null,
     },
     ended,
+    cleanup,
   };
 }
 
@@ -750,6 +755,7 @@ export async function receiveEvents(
   const checked = checkEvents(events, stored);
   const results: BridgeEventResult[] = [];
   const slicings: EndedSlicing[] = [];
+  let slicingsLeft = false;
   const changes = new Map<number, StatusPush & { before: JobStatus }>();
   const answer = (id: string, result: EventResult) => results.push({ id, result, duplicate: false });
   let failure: unknown = null;
@@ -776,6 +782,7 @@ export async function receiveEvents(
           ...(taken.stored.reason ? { reason: taken.stored.reason } : {}),
         });
         if (taken.ended) slicings.push(taken.ended);
+        slicingsLeft ||= taken.cleanup;
       } catch (error) {
         const other = (await findStored(db, [id])).get(id);
         if (other) {
@@ -834,5 +841,5 @@ export async function receiveEvents(
   const pushes = [...changes.values()]
     .filter((change) => change.request.status !== change.before)
     .map(({ request, body, late }) => ({ request, body, late }));
-  return { results, pushes, slicings, failure };
+  return { results, pushes, slicings, slicingsLeft, failure };
 }

@@ -4,7 +4,7 @@
 import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 import type { BridgeEventResult } from '../../src/shared/bridgeChannel';
-import type { ErrorResponse, JobFile } from '../../src/shared/schemas';
+import type { ErrorResponse, Job, JobFile } from '../../src/shared/schemas';
 import {
   USER_SLICING_LIMITS,
   type SlicingCatalog,
@@ -311,17 +311,32 @@ describe('refusals', () => {
     expect((await json<ErrorResponse>(offline)).error.code).toBe('unavailable');
   });
 
-  it('stops at 20 a day', async () => {
+  it('stops at 20 a day, also when the request of one is deleted', async () => {
     const { lea, file } = await ready();
     const at = new Date(Date.now() - 60_000).toISOString();
     const statement = env.DB.prepare(
-      `INSERT INTO request_slicings (id, request_id, file_id, user_id, status, status_since, created_at, params_json)
-       VALUES (?, ?, ?, ?, 'failed', ?, ?, '{}')`,
+      'INSERT INTO slicing_starts (slicing_id, user_id, created_at) VALUES (?, ?, ?)',
     );
-    await env.DB.batch(
-      Array.from({ length: 20 }, () => statement.bind(uuid(), REQUEST, file.id, USERS.lea.id, at, at)),
+    await env.DB.batch(Array.from({ length: 19 }, () => statement.bind(uuid(), USERS.lea.id, at)));
+    expect((await start(lea, file.id)).status).toBe(202);
+    expect((await call(`/api/jobs/${REQUEST}`, { method: 'DELETE', cookie: lea })).status).toBe(204);
+    const catalog = await json<SlicingCatalog>(await call('/api/slicing/catalog', { cookie: lea }));
+    expect(catalog.left_today).toBe(0);
+    // Another request of hers: still used up.
+    const made = await json<Job>(
+      await call('/api/jobs', {
+        method: 'POST',
+        cookie: lea,
+        body: { printer: '3d', title: 'Another clip', description: 'One more.', material: 'PETG' },
+      }),
     );
-    expect((await start(lea, file.id)).status).toBe(429);
+    const other = await json<JobFile>(await upload(made.id, lea, 'model', 'clip.stl', SAMPLE.stl));
+    const refused = await call(`/api/slicing/requests/${made.id}`, {
+      method: 'POST',
+      cookie: lea,
+      body: { file_id: other.id, profile_id: PROFILE.id, filament: { kind: 'spool', spool_id: 7 } },
+    });
+    expect(refused.status).toBe(429);
   });
 });
 
@@ -400,5 +415,363 @@ describe('the channel after a restart, and results no longer wanted', () => {
     expect(patch.status).toBe(200);
     const now = await json<UserSlicing>(await call(`/api/slicing/${slicing.id}`, { cookie: lea }));
     expect(now.outdated).toBe('spool_changed');
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// Findings of the review of 2026-12-22
+
+type Bridge = Awaited<ReturnType<typeof connectBridge>>;
+
+const say = async (bridge: Bridge, id: string, status: string, extra: Record<string, unknown> = {}) => {
+  bridge.send({
+    type: 'slicing.state',
+    slicing_id: id,
+    status,
+    position: status === 'waiting' ? 1 : null,
+    status_since: null,
+    fetched_bytes: null,
+    total_bytes: null,
+    ...extra,
+  });
+  await settle();
+};
+const told = (bridge: Bridge, type: string, id: string) =>
+  bridge.received.filter((m) => m.type === type && m.slicing_id === id).length;
+const confirm = async (bridge: Bridge, id: string) => {
+  bridge.send({ type: 'slicing.discarded', slicing_id: id });
+  await settle();
+};
+const get = async (cookie: string, id: string) =>
+  json<UserSlicing>(await call(`/api/slicing/${id}`, { cookie }));
+const post = (cookie: string, id: string, what: 'cancel' | 'discard') =>
+  call(`/api/slicing/${id}/${what}`, { method: 'POST', cookie });
+const putPreview = async (token: string, id: string, bindings?: Partial<typeof env>) =>
+  call(`/api/bridge/slicings/${id}/preview`, {
+    method: 'PUT',
+    token,
+    origin: null,
+    raw: { data: await gzip(new TextEncoder().encode('BLP1 preview')), type: 'application/octet-stream' },
+    ...(bindings ? { env: bindings } : {}),
+  });
+const stored = async (id: string) => (await env.FILES.head(`slicings/${id}.blp.gz`)) !== null;
+const ago = (minutes: number) =>
+  new Date(Date.now() - minutes * 60_000).toISOString().replace(/\.\d{3}Z$/, 'Z');
+/** Moves everything the app timed of a slicing into the past. */
+const age = (id: string, minutes: number) =>
+  env.DB.prepare(
+    `UPDATE request_slicings SET created_at = ?, status_since = ?,
+            begun_at = CASE WHEN begun_at IS NULL THEN NULL ELSE ? END WHERE id = ?`,
+  )
+    .bind(ago(minutes), ago(minutes), ago(minutes), id)
+    .run();
+
+describe('cancel and discard while the bridge slices', () => {
+  it('cancels one under way: it ends once the bridge says so', async () => {
+    const { lea, file, token, bridge } = await ready();
+    const slicing = await json<UserSlicing>(await start(lea, file.id));
+    await say(bridge, slicing.id, 'slicing');
+    const res = await post(lea, slicing.id, 'cancel');
+    expect(res.status).toBe(202);
+    expect((await json<UserSlicing>(res)).status).toBe('slicing');
+    await settle();
+    expect(told(bridge, 'slicing.cancel', slicing.id)).toBe(1);
+    expect((await start(lea, file.id)).status).toBe(409);
+    await sendEvents(token, [ended(slicing, { status: 'cancelled', result: null, job_id: null })]);
+    expect((await get(lea, slicing.id)).status).toBe('cancelled');
+    expect((await start(lea, file.id)).status).toBe(202);
+  });
+
+  it('a discard of a running one keeps the one-at-a-time limit until the bridge has ended it', async () => {
+    const { lea, file, bridge } = await ready();
+    const slicing = await json<UserSlicing>(await start(lea, file.id));
+    await say(bridge, slicing.id, 'slicing');
+    expect((await json<UserSlicing>(await post(lea, slicing.id, 'discard'))).status).toBe('discarded');
+    await settle();
+    expect(told(bridge, 'slicing.discard', slicing.id)).toBe(1);
+    expect((await start(lea, file.id)).status).toBe(409);
+    await confirm(bridge, slicing.id);
+    expect((await start(lea, file.id)).status).toBe(202);
+  });
+
+  it('with a bridge that does not confirm, the end itself frees the limit', async () => {
+    const { lea, file, token, bridge } = await ready();
+    const slicing = await json<UserSlicing>(await start(lea, file.id));
+    await say(bridge, slicing.id, 'importing');
+    await post(lea, slicing.id, 'discard');
+    expect((await start(lea, file.id)).status).toBe(409);
+    await sendEvents(token, [ended(slicing)]);
+    await settle();
+    // Its job is told to go once more: an older bridge ignored the discard while it ran.
+    expect(told(bridge, 'slicing.discard', slicing.id)).toBe(2);
+    expect((await get(lea, slicing.id)).status).toBe('discarded');
+    expect((await start(lea, file.id)).status).toBe(202);
+  });
+
+  it('a waiting one can be cancelled while the bridge is offline', async () => {
+    const { lea, file, bridge } = await ready();
+    const slicing = await json<UserSlicing>(await start(lea, file.id));
+    await say(bridge, slicing.id, 'waiting');
+    bridge.ws.close(1000, 'bye');
+    await settle();
+    const res = await post(lea, slicing.id, 'cancel');
+    expect(res.status).toBe(202);
+    expect((await json<UserSlicing>(res)).status).toBe('cancelled');
+  });
+});
+
+describe('ends that come after the app closed the slicing', () => {
+  it('does not count the waiting time towards the timeout', async () => {
+    const { lea, file, bridge } = await ready();
+    const slicing = await json<UserSlicing>(await start(lea, file.id));
+    await say(bridge, slicing.id, 'waiting');
+    await age(slicing.id, 90);
+    expect((await get(lea, slicing.id)).status).toBe('waiting');
+    await say(bridge, slicing.id, 'slicing');
+    expect((await get(lea, slicing.id)).status).toBe('slicing');
+  });
+
+  it('a timeout tells the bridge, and a late result is taken all the same', async () => {
+    const { lea, file, token, bridge } = await ready();
+    const slicing = await json<UserSlicing>(await start(lea, file.id));
+    await say(bridge, slicing.id, 'slicing');
+    await age(slicing.id, 31);
+    expect(await get(lea, slicing.id)).toMatchObject({ status: 'failed', error: { code: 'timeout' } });
+    await settle();
+    expect(told(bridge, 'slicing.cancel', slicing.id)).toBe(1);
+    expect((await putPreview(token, slicing.id)).status).toBe(204);
+    await sendEvents(token, [ended(slicing)]);
+    expect(await get(lea, slicing.id)).toMatchObject({
+      status: 'done',
+      error: null,
+      job_id: 41,
+      current: true,
+    });
+  });
+
+  it('takes a late result of one marked lost, which never supersedes a later job', async () => {
+    const { lea, file, token, bridge } = await ready();
+    const first = await json<UserSlicing>(await start(lea, file.id));
+    await say(bridge, first.id, 'slicing');
+    await say(bridge, first.id, 'unknown');
+    expect(await get(lea, first.id)).toMatchObject({ status: 'failed', error: { code: 'bridge_lost' } });
+    const second = await json<UserSlicing>(await start(lea, file.id));
+    await sendEvents(token, [ended(second, { job_id: 42 })]);
+    await sendEvents(token, [ended(first, { job_id: 41 })]);
+    expect(await get(lea, first.id)).toMatchObject({ status: 'done', current: false });
+    expect(await get(lea, second.id)).toMatchObject({ status: 'done', current: true });
+  });
+
+  it('answers a result of a cancelled or deleted one with a discard', async () => {
+    const { lea, file, token, bridge } = await ready();
+    const slicing = await json<UserSlicing>(await start(lea, file.id));
+    await post(lea, slicing.id, 'cancel');
+    await sendEvents(token, [ended(slicing)]);
+    await settle();
+    expect(told(bridge, 'slicing.discard', slicing.id)).toBe(1);
+    expect((await get(lea, slicing.id)).status).toBe('cancelled');
+
+    const gone = uuid();
+    const [result] = await sendEvents(token, [ended({ ...slicing, id: gone })]);
+    expect(result).toMatchObject({ result: 'ignored', reason: 'slicing_not_found' });
+    await settle();
+    expect(told(bridge, 'slicing.discard', gone)).toBe(1);
+  });
+});
+
+describe('discards the bridge has not heard', () => {
+  it('survive the deleted request and are sent after every hello until confirmed', async () => {
+    const { lea, file, token, bridge } = await ready();
+    const slicing = await json<UserSlicing>(await start(lea, file.id));
+    await sendEvents(token, [ended(slicing)]);
+    bridge.ws.close(1000, 'bye');
+    await settle();
+    expect((await call(`/api/jobs/${REQUEST}`, { method: 'DELETE', cookie: lea })).status).toBe(204);
+
+    const second = await connectBridge(token);
+    expect(told(second, 'slicing.discard', slicing.id)).toBe(1);
+    const third = await connectBridge(token);
+    expect(told(third, 'slicing.discard', slicing.id)).toBe(1);
+    await confirm(third, slicing.id);
+    const fourth = await connectBridge(token);
+    expect(told(fourth, 'slicing.discard', slicing.id)).toBe(0);
+  });
+
+  it('come from a deleted person as well', async () => {
+    const { lea, file, token, bridge } = await ready();
+    const slicing = await json<UserSlicing>(await start(lea, file.id));
+    await putPreview(token, slicing.id);
+    await sendEvents(token, [ended(slicing)]);
+    const res = await call(`/api/admin/users/${USERS.lea.id}`, {
+      method: 'DELETE',
+      cookie: await loginAs('admin'),
+    });
+    expect(res.status).toBe(204);
+    await settle();
+    expect(told(bridge, 'slicing.discard', slicing.id)).toBe(1);
+    expect(await stored(slicing.id)).toBe(false);
+  });
+});
+
+describe('texts longer than the app keeps', () => {
+  it('are cut, not refused', async () => {
+    const { lea, file, token } = await ready();
+    const slicing = await json<UserSlicing>(await start(lea, file.id));
+    const long = 'x'.repeat(3000);
+    const short = { en: 'x'.repeat(501), de: 'x'.repeat(501) };
+    const warning = { code: 'slicer_warning', message: { en: long, de: long }, detail: long };
+    const [result] = await sendEvents(token, [
+      ended(slicing, {
+        filename: long,
+        // The longest first; all of them that long would be more than a call may carry.
+        warnings: [
+          warning,
+          ...Array.from({ length: 24 }, () => ({ ...warning, message: short, detail: null })),
+        ],
+      }),
+    ]);
+    expect(result).toMatchObject({ result: 'recorded' });
+    const now = await get(lea, slicing.id);
+    expect(now.warnings).toHaveLength(20);
+    expect(now.warnings[0]!.message).toHaveLength(500);
+    expect(now.warnings[0]!.detail).toHaveLength(2000);
+    expect(now.filename).toHaveLength(255);
+  });
+});
+
+describe('outdated results', () => {
+  const edit = async (cookie: string, body: Record<string, unknown>) => {
+    const res = await call(`/api/jobs/${REQUEST}`, { method: 'PATCH', cookie, body });
+    expect(res.status).toBe(200);
+    return json<Job>(res);
+  };
+
+  it('an edit that leaves the filament as it is changes nothing', async () => {
+    const { lea, file, token } = await ready();
+    const before = await edit(lea, { spool_id: 7 });
+    const slicing = await json<UserSlicing>(await start(lea, file.id));
+    await sendEvents(token, [ended(slicing)]);
+    // The form sends every field.
+    await edit(lea, {
+      title: 'A new title',
+      spool_id: before.spool_id,
+      material: before.material,
+      color_hex: before.color_hex,
+    });
+    expect((await get(lea, slicing.id)).outdated).toBeNull();
+  });
+
+  it('a real change while it is sliced marks the result', async () => {
+    const { lea, file, token, bridge } = await ready();
+    await edit(lea, { spool_id: 7 });
+    const slicing = await json<UserSlicing>(await start(lea, file.id));
+    await say(bridge, slicing.id, 'slicing');
+    await edit(lea, { spool_id: 8 });
+    await sendEvents(token, [ended(slicing)]);
+    expect(await get(lea, slicing.id)).toMatchObject({ status: 'done', outdated: 'spool_changed' });
+  });
+});
+
+describe('previews in R2', () => {
+  it('go with the result that a new one replaces', async () => {
+    const { lea, file, token } = await ready();
+    const first = await json<UserSlicing>(await start(lea, file.id));
+    await putPreview(token, first.id);
+    await sendEvents(token, [ended(first)]);
+    expect(await stored(first.id)).toBe(true);
+    const second = await json<UserSlicing>(await start(lea, file.id));
+    await putPreview(token, second.id);
+    await sendEvents(token, [ended(second, { job_id: 42 })]);
+    await settle();
+    expect(await stored(first.id)).toBe(false);
+    expect(await stored(second.id)).toBe(true);
+    expect((await get(lea, first.id)).result?.preview).toBe(false);
+  });
+
+  it('go with a deleted request, also one uploaded just before its end was told', async () => {
+    const { lea, file, token, bridge } = await ready();
+    const slicing = await json<UserSlicing>(await start(lea, file.id));
+    await say(bridge, slicing.id, 'importing');
+    await putPreview(token, slicing.id);
+    expect(await stored(slicing.id)).toBe(true);
+    await call(`/api/jobs/${REQUEST}`, { method: 'DELETE', cookie: lea });
+    await settle();
+    expect(await stored(slicing.id)).toBe(false);
+    // And one that comes after it is not stored.
+    expect((await putPreview(token, slicing.id)).status).toBe(404);
+    expect(await stored(slicing.id)).toBe(false);
+  });
+
+  it('an upload during the deletion leaves nothing behind', async () => {
+    const { lea, file, token, bridge } = await ready();
+    const slicing = await json<UserSlicing>(await start(lea, file.id));
+    await say(bridge, slicing.id, 'importing');
+    const files = new Proxy(env.FILES, {
+      get(target, name) {
+        const value = Reflect.get(target, name) as unknown;
+        if (name !== 'put') return typeof value === 'function' ? value.bind(target) : value;
+        return async (...args: Parameters<R2Bucket['put']>) => {
+          // The request goes, and its preview with it, while the bytes are on their way.
+          await call(`/api/jobs/${REQUEST}`, { method: 'DELETE', cookie: lea });
+          return target.put(...args);
+        };
+      },
+    });
+    expect((await putPreview(token, slicing.id, { FILES: files })).status).toBe(404);
+    expect(await stored(slicing.id)).toBe(false);
+  });
+});
+
+describe('rights taken away', () => {
+  const patchLea = async (body: Record<string, unknown>) => {
+    const res = await call(`/api/admin/users/${USERS.lea.id}`, {
+      method: 'PATCH',
+      cookie: await loginAs('admin'),
+      body,
+    });
+    expect(res.status).toBe(200);
+  };
+
+  it.each([
+    ['the permission', { permissions: ['jobs.3d'] }],
+    ['the account', { active: false }],
+  ])('cancel what waits or runs: %s', async (_what, body) => {
+    const { lea, file, bridge } = await ready();
+    const slicing = await json<UserSlicing>(await start(lea, file.id));
+    await say(bridge, slicing.id, 'slicing');
+    await patchLea(body);
+    await settle();
+    expect(told(bridge, 'slicing.discard', slicing.id)).toBe(1);
+    expect((await get(await loginAs('admin'), slicing.id)).status).toBe('cancelled');
+  });
+
+  it('another change of the person leaves the slicing alone', async () => {
+    const { lea, file, bridge } = await ready();
+    const slicing = await json<UserSlicing>(await start(lea, file.id));
+    await say(bridge, slicing.id, 'slicing');
+    await patchLea({ permissions: ['jobs.3d', 'slicing.own'] });
+    expect((await get(lea, slicing.id)).status).toBe('slicing');
+  });
+
+  it('are checked again before the app starts one the bridge lost', async () => {
+    const { lea, file, token } = await ready();
+    const slicing = await json<UserSlicing>(await start(lea, file.id));
+    // Gone without the app's own route having cancelled anything.
+    await env.DB.prepare('DELETE FROM user_permissions WHERE user_id = ?').bind(USERS.lea.id).run();
+    const again = await connectBridge(token);
+    await say(again, slicing.id, 'unknown');
+    expect(told(again, 'slicing.start', slicing.id)).toBe(0);
+    expect((await get(await loginAs('admin'), slicing.id)).status).toBe('cancelled');
+  });
+});
+
+describe('an admin’s slicing of somebody’s request', () => {
+  it('may be opened by the request’s owner, as the list shows it', async () => {
+    const { lea, file } = await ready();
+    const slicing = await json<UserSlicing>(await start(await loginAs('admin'), file.id));
+    const list = await json<UserSlicingList>(await call(`/api/slicing/requests/${REQUEST}`, { cookie: lea }));
+    expect(list.slicings.map((s) => s.id)).toEqual([slicing.id]);
+    expect((await call(`/api/slicing/${slicing.id}`, { cookie: lea })).status).toBe(200);
+    expect((await call(`/api/slicing/${slicing.id}`, { cookie: await loginAs('max') })).status).toBe(404);
   });
 });

@@ -12,6 +12,7 @@ import {
   OwnerSlicingCard,
 } from '../../src/client/components/RequestSlicingCard';
 import { catalogProfiles, defaultChoice, slicingToShow } from '../../src/client/pages/UserSlicingPage';
+import { BLP_MAX_BYTES } from '../../src/client/lib/blp';
 import type { Spool } from '../../src/shared/schemas';
 import type { SlicingCatalog, UserSlicing } from '../../src/shared/userSlicing';
 import { renderApp, settle, useLanguage } from './harness';
@@ -202,5 +203,23 @@ describe('the request’s cards', () => {
     const { container } = renderApp(<AdminSlicedCard requestId={2} ownerId={3} />);
     await settle();
     expect(container.textContent).toBe('');
+  });
+});
+
+describe('the preview’s download', () => {
+  it('unpacks what the app sends, but never more than the viewer’s limit', async () => {
+    const gzip = async (bytes: Uint8Array<ArrayBuffer>) =>
+      new Uint8Array(
+        await new Response(
+          new Blob([bytes]).stream().pipeThrough(new CompressionStream('gzip')),
+        ).arrayBuffer(),
+      );
+    const answer = (body: Uint8Array<ArrayBuffer>) =>
+      vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(new Response(body, { status: 200 }));
+    answer(await gzip(new TextEncoder().encode('BLPV small')));
+    expect(new TextDecoder().decode(await userSlicingApi.preview(DONE.id))).toBe('BLPV small');
+    // Zeros pack a thousandfold: a small file that would fill the memory.
+    answer(await gzip(new Uint8Array(BLP_MAX_BYTES + 1)));
+    await expect(userSlicingApi.preview(DONE.id)).rejects.toMatchObject({ reason: 'too_large' });
   });
 });

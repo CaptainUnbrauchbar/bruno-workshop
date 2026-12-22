@@ -1,7 +1,7 @@
 // Admin: all jobs (status, message, consumption, order), user management, storage and backups.
 // `requireAdmin` applies to /api/admin/* (src/worker/index.ts).
 
-import { discardRequest } from './slicing';
+import { afterUserChange, discardRequest, slicingCleanup } from './slicing';
 import { createRoute, z } from '@hono/zod-openapi';
 import { BridgeRecordsImportResultSchema, BridgeRecordsImportSchema } from '../../shared/bridgeRecords';
 import { ADMIN_PIN_MIN } from '../../shared/jobs';
@@ -405,6 +405,8 @@ app.openapi(
       c.req.valid('json'),
       c.get('sessionTokenHash'),
     );
+    // Slicing for users: taking the right or the account away cancels what waits or runs.
+    await afterUserChange(c, user.id);
     return c.json(user, 200);
   },
 );
@@ -426,8 +428,12 @@ app.openapi(
     },
   }),
   async (c) => {
-    const keys = await deleteUser(c.env.DB, c.get('user'), c.req.valid('param').id);
+    const { id } = c.req.valid('param');
+    const keys = await deleteUser(c.env.DB, c.get('user'), id);
     await deleteObjects(c.env.FILES, keys);
+    // Slicing for users: what they had under way on other requests, then what their own left behind.
+    await afterUserChange(c, id);
+    slicingCleanup(c);
     return c.body(null, 204);
   },
 );
