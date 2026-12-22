@@ -40,6 +40,8 @@ import {
   searchProfiles,
   secondsSince,
   slicingToResume,
+  nextPlate,
+  resultsByPlate,
   settleFacets,
   spoolRunsShort,
   stepState,
@@ -384,6 +386,28 @@ describe('a slicing’s state', () => {
     expect(slicingToResume([held, named], 1, 'n')?.id).toBe('n');
     expect(slicingToResume([gone, held], 1, null)?.id).toBe('h');
     expect(slicingToResume([gone, other], 1, null)).toBeNull();
+  });
+
+  it('keeps the plates of a project apart', () => {
+    const first = at({ id: 'p1', plate: 1 });
+    const older = at({ id: 'p1 before', plate: 1 });
+    const second = at({ id: 'p2', plate: 2 });
+    const gone = at({ id: 'p3', plate: 3, job_id: null });
+    const all = [second, first, older, gone, at({ id: 'other', file_id: 2, plate: 4 })];
+    expect(slicingToResume(all, 1, null, 1)?.id).toBe('p1');
+    expect(slicingToResume(all, 1, null)?.id).toBe('p2');
+    expect(slicingToResume(all, 1, null, 3)).toBeNull();
+    const results = resultsByPlate(all, 1);
+    expect([...results].map(([plate, slicing]) => [plate, slicing.id])).toEqual([
+      [2, 'p2'],
+      [1, 'p1'],
+    ]);
+    // An STL, also from a bridge that knows no plates.
+    expect(resultsByPlate([at({ plate: undefined })], 1).get(null)).toBeDefined();
+    const plates = [1, 2, 3, 5].map((number) => ({ number }));
+    expect(nextPlate(plates, 2, results)).toBe(3);
+    expect(nextPlate(plates, 5, results)).toBe(3);
+    expect(nextPlate(plates, 3, new Set([1, 2, 5]))).toBeNull();
   });
 
   it('places the steps', () => {

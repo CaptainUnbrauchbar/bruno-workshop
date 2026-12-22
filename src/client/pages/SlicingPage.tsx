@@ -1,21 +1,27 @@
-// The slicing view (AP-61, variant A as the owner chose it): "Print now" on the STL of a request opens it full screen.
+// The slicing view (AP-61, variant A as the owner chose it): "Print now" on a model of a request opens it full screen.
 // Set up: the model on the plate with floating turn tools (axis, step, turn, lay on a face, auto-orient), a dock with
 // the spool and the profile (sheets on the phone, a column on the desktop), "Slice". The bridge slices on the server
 // (`POST /api/slicings`) and keeps going when the view is left; the view follows it live and resumes it when opened
 // again. Check: the layer preview, time and grams, warnings (a spool that runs short only warns; "Other spool" slices
 // again), and the way to the queue.
 //
+// A 3MF project (docs/SLICING_3MF.md in the umbrella repo) adds the choice of its plate – each has a result of its
+// own –, a filament for every colour or everything in one, and the settings of its author to compare. A plate with
+// several objects stays as its author laid it out: no turn tools.
+//
 // Safety: the result is an ordinary job of the bridge's queue, ON HOLD. Nothing here releases or starts a print:
 // releasing, its pre-flight and the plate's confirmation stay the queue's (components/printer/BridgeQueueView.tsx).
 // Powering the printer on, the camera's plate check and waiting for the printer to boot belong to AP-62.
 
-import { LoaderCircle, ServerOff, Settings } from 'lucide-react';
+import { FileBox, LoaderCircle, ServerOff, Settings, type LucideIcon } from 'lucide-react';
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
-import type { StartSlicingBody } from '../../shared/bridgeSlicing';
+import type { Slicing, SlicingUsedFilament, StartSlicingBody } from '../../shared/bridgeSlicing';
 import type { PlateType } from '../../shared/printer';
+import { isSlicedFile, SLICING_OLD_BRIDGE, sliceableFormat } from '../../shared/slicing';
+import { BridgeError } from '../api/bridge';
 import { useSpoolWeights } from '../api/inventory/queries';
-import { useJob } from '../api/queries';
+import { useFilaments, useJob } from '../api/queries';
 import {
   useBridgeHealth,
   useBridgePlug,
@@ -37,6 +43,25 @@ import {
 import { BottomSheet } from '../components/BottomSheet';
 import { EmptyState } from '../components/EmptyState';
 import { ViewerBoundary } from '../components/ModelPreview';
+import { AuthorSettings, hasAuthorSettings } from '../components/slicing/AuthorSettings';
+import {
+  ColourPicker,
+  ColourRows,
+  FilamentStack,
+  OneColourSwitch,
+  useColourSummary,
+} from '../components/slicing/ColourRows';
+import { spoolFilaments } from '../components/slicing/FilamentPicker';
+import { ProjectPlates, usePlateTitle } from '../components/slicing/ProjectPlates';
+import {
+  CutOutNote,
+  DockRow,
+  PlateHasResult,
+  PlateRow,
+  slicingFailure,
+  stageColors,
+  StageMessage,
+} from '../components/slicing/ProjectSetup';
 import { profileTexts, profileTextsOfName, ProfilePicker } from '../components/slicing/ProfilePicker';
 import { NozzleInfo } from '../components/slicing/NozzleInfo';
 import { PlatePicker } from '../components/slicing/PlatePicker';
@@ -44,24 +69,29 @@ import { SlicingHeader } from '../components/slicing/SlicingHeader';
 import { SlicingCheck, SlicingFailed, SlicingProgress } from '../components/slicing/SlicingSheets';
 import { SpoolPicker, SpoolSwatchRing } from '../components/slicing/SpoolPicker';
 import { FacePanel, TurnTools } from '../components/slicing/TurnTools';
+import { useColours } from '../components/slicing/useColours';
+import { useSliceModel } from '../components/slicing/useSliceModel';
 import { useT } from '../i18n';
 import { appName } from '../lib/appConfig';
 import { bridgeActionErrorMessage } from '../lib/bridgeQueue';
 import { cn } from '../lib/cn';
 import { formatBytes, formatClock, formatNumber } from '../lib/format';
-import { parseStl, previewExtension } from '../lib/model';
 import { printerPoweredOff } from '../lib/plug';
+import type { ColourFilament } from '../lib/projectColours';
 import {
   defaultProfile,
   defaultSpool,
   IDENTITY,
   isActiveSlicing,
   isSliceable,
+  isTurned,
   layOnFace,
+  nextPlate,
   printerReadiness,
   quatOfRotation,
   rememberedProfileId,
   rememberProfile,
+  resultsByPlate,
   rotationOf,
   slicingToResume,
   spoolOptions,
@@ -88,15 +118,37 @@ import {
 const SlicingStage = lazy(() => import('../components/slicing/SlicingStage'));
 const LayerPreview = lazy(() => import('../components/slicing/LayerPreview'));
 
+/** What is in the AMS as a filament for a colour; its material as the printer reports it, which the bridge takes. */
+const slotFilament = (option: SpoolOption, place: string): ColourFilament => ({
+  key: option.key,
+  choice: { kind: 'slot', target: option.target },
+  name: option.name ?? option.material ?? '',
+  place,
+  material: option.slot.reported?.tray_type || option.material,
+  color: option.colorHex?.slice(0, 7) ?? null,
+  grams: option.grams,
+});
+
+/** Shown instead of the view. */
+interface Blocker {
+  icon?: LucideIcon;
+  title: string;
+  hint?: string | null;
+  link?: { to: string; text: string };
+}
+
 export function SlicingPage() {
   const t = useT();
   const s = t.slicing;
+  const colourSummary = useColourSummary();
+  const plateTitle = usePlateTitle();
   const params = useParams();
   const requestId = Number(params.id);
   const fileId = Number(params.fileId);
   const navigate = useNavigate();
   const [search, setSearch] = useSearchParams();
   const namedSlicing = search.get('slicing');
+  const namedPlate = Number(search.get('plate')) || null;
   const desktop = useMedia(DESKTOP);
 
   const { data: job, isPending: jobPending } = useJob(requestId);
@@ -114,52 +166,39 @@ export function SlicingPage() {
   const { setPlateType } = useBridgeQueueActions(settings, revision);
 
   const file = job?.files.find((f) => f.id === fileId && !f.deleted_at) ?? null;
-  const isStl = file !== null && previewExtension(file.filename) === 'stl';
+  const format = file ? sliceableFormat(file.filename) : null;
   const requestUrl = `/admin/job/${requestId}`;
 
   // --- What the page cannot do: it shows that instead of the view, and loads nothing for it ---
-  const blocker = (() => {
-    if (!settings) return { icon: Settings, title: s.errors.noBridge, hint: null, link: true };
-    if (!file) return { icon: ServerOff, title: s.errors.fileMissing, hint: null, link: false };
-    if (!isStl) return { icon: ServerOff, title: s.errors.notStl, hint: null, link: false };
-    if (health.data && !canSlice)
-      return { icon: ServerOff, title: s.errors.cannotSlice, hint: s.errors.cannotSliceHint, link: false };
+  const setUpLink = { to: '/more', text: s.errors.setUp };
+  const queueLink = { to: '/admin/printer?tab=queue', text: s.errors.toQueue };
+  const blocker = ((): Blocker | null => {
+    if (!settings) return { icon: Settings, title: s.errors.noBridge, link: setUpLink };
+    if (!file) return { title: s.errors.fileMissing };
+    if (isSlicedFile(file.filename))
+      return { icon: FileBox, title: s.project.refused, hint: s.slicedBelongsInQueue, link: queueLink };
+    if (!format) return { title: s.errors.notStl };
+    if (health.data && !canSlice) return { title: s.errors.cannotSlice, hint: s.errors.cannotSliceHint };
     // Without a known nozzle the bridge has no printer preset either: the set-up says so in the nozzle's row.
     if (profiles.data?.machine === null && profiles.data.nozzle?.known !== false)
-      return { icon: ServerOff, title: s.profile.noMachine, hint: null, link: false };
-    if (profiles.data && file.size > profiles.data.max_model_bytes) {
-      return {
-        icon: ServerOff,
-        title: s.errors.tooLarge(formatBytes(profiles.data.max_model_bytes)),
-        hint: null,
-        link: false,
-      };
+      return { title: s.profile.noMachine };
+    if (profiles.data) {
+      const formats: readonly string[] = profiles.data.model_formats ?? SLICING_OLD_BRIDGE.model_formats;
+      if (!formats.includes(format)) return { title: s.errors.noProjects, hint: s.errors.noProjectsHint };
+      if (file.size > profiles.data.max_model_bytes)
+        return { title: s.errors.tooLarge(formatBytes(profiles.data.max_model_bytes)) };
     }
     return null;
   })();
 
   // --- The model: loaded once nothing blocks (the bridge can slice, the model fits), aborted when left ---
-  const [positions, setPositions] = useState<Float32Array | null>(null);
-  const [modelError, setModelError] = useState(false);
+  const [plateNumber, setPlateNumber] = useState<number | null>(namedPlate);
   const fileUrl = !blocker && canSlice && profiles.data && file ? file.url : null;
-  useEffect(() => {
-    if (!fileUrl) return;
-    const controller = new AbortController();
-    setPositions(null);
-    setModelError(false);
-    fetch(fileUrl, { credentials: 'same-origin', signal: controller.signal })
-      .then((res) => {
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        return res.arrayBuffer();
-      })
-      .then((buffer) => {
-        const triangles = parseStl(buffer);
-        if (triangles.length === 0) throw new Error('no triangles');
-        if (!controller.signal.aborted) setPositions(triangles);
-      })
-      .catch(() => !controller.signal.aborted && setModelError(true));
-    return () => controller.abort();
-  }, [fileUrl]);
+  const model = useSliceModel(fileUrl, format, plateNumber);
+  const { project, plate, stage } = model;
+  const positions = stage?.positions ?? null;
+  /** An STL, or a plate with a single object: only that is turned. */
+  const movable = positions !== null && (plate === null || plate.placed.length === 1);
 
   // --- Set up ---
   const [turn, setTurn] = useState<Quat>(IDENTITY);
@@ -171,7 +210,9 @@ export function SlicingPage() {
   const [selectedFace, setSelectedFace] = useState<number | null>(null);
   const [profileId, setProfileId] = useState<string | null>(null);
   const [spoolKey, setSpoolKey] = useState<string | null>(null);
-  const [sheet, setSheet] = useState<'spool' | 'profile' | 'reslice' | null>(null);
+  const [sheet, setSheet] = useState<'plates' | 'colours' | 'spool' | 'profile' | 'reslice' | null>(null);
+  /** The colour a filament is being chosen for. */
+  const [pickFor, setPickFor] = useState<number | null>(null);
   const [profileDraft, setProfileDraft] = useState<string | null>(null);
 
   const profileList = profiles.data?.profiles;
@@ -197,6 +238,30 @@ export function SlicingPage() {
   const spool = options.find((o) => o.key === spoolKey) ?? null;
   const profile = profileList?.find((p) => p.id === profileId) ?? null;
 
+  // A filament for every colour of the plate: what is in the AMS first, then the other spools of the workshop.
+  const inventory = useFilaments();
+  const candidates = useMemo(() => {
+    const loaded = options.filter((option) => isSliceable(option) && !option.external);
+    const inSlots = new Set(loaded.map((option) => option.slot.spool?.id));
+    return [
+      ...loaded.map((option) => slotFilament(option, slotLabel(option.slot, t))),
+      ...spoolFilaments(inventory.data?.spools ?? []).filter(
+        ({ choice }) => choice.kind !== 'spool' || !inSlots.has(choice.spool_id),
+      ),
+    ];
+  }, [options, inventory.data, t]);
+  const colours = useColours({
+    project,
+    plate,
+    candidates,
+    max: profiles.data?.max_filaments ?? SLICING_OLD_BRIDGE.max_filaments,
+    material: job?.material ?? null,
+    plain: false,
+  });
+  const { adopt } = colours;
+  /** Each colour in a filament of its own; else everything in the one spool. */
+  const inColours = colours.several && !colours.one;
+
   // The flat faces, found once the face mode is first opened (a large model takes a moment).
   useEffect(() => {
     if (!faceMode || faces || !positions) return;
@@ -213,10 +278,10 @@ export function SlicingPage() {
   useEffect(() => {
     if (resumed.current || !slicings.data) return;
     resumed.current = true;
-    const resume = slicingToResume(slicings.data.slicings, fileId, namedSlicing);
+    const resume = slicingToResume(slicings.data.slicings, fileId, namedSlicing, namedPlate);
     setSlicingId(resume?.id ?? null);
     if (!resume && namedSlicing) setSearch({}, { replace: true });
-  }, [slicings.data, fileId, namedSlicing, setSearch]);
+  }, [slicings.data, fileId, namedSlicing, namedPlate, setSearch]);
   const initial = slicings.data?.slicings.find((x) => x.id === slicingId);
   const current = useSlicing(settings, revision, slicingId, initial);
   const slicing = current.data && current.data.file_id === fileId ? current.data : null;
@@ -230,8 +295,31 @@ export function SlicingPage() {
     setTurn(quatOfRotation(slicing.rotate));
     setOrient(slicing.orient);
     setProfileId(slicing.profile.id);
+    setPlateNumber(slicing.plate ?? null);
     if (slicing.target) setSpoolKey(targetKey(slicing.target));
   }, [slicing]);
+  /** What a filament of a slicing is among those to choose from now. */
+  const findFilament = (used: Pick<SlicingUsedFilament, 'target' | 'spool_id'>) =>
+    candidates.find(
+      ({ key, choice }) =>
+        (used.target !== null && key === targetKey(used.target)) ||
+        (used.target === null && choice.kind === 'spool' && choice.spool_id === used.spool_id),
+    ) ?? null;
+  const adoptedColours = useRef<string | null>(null);
+  const candidatesKnown = slots.data !== undefined && !inventory.isPending;
+  useEffect(() => {
+    if (!slicing || !candidatesKnown || adoptedColours.current === slicing.id) return;
+    adoptedColours.current = slicing.id;
+    adopt(slicing.filaments ?? [], findFilament);
+  }, [slicing, candidatesKnown, adopt]);
+
+  // The results of the project's plates, and of this one: slicing it again replaces its job.
+  const results = useMemo(
+    () => resultsByPlate(slicings.data?.slicings ?? [], fileId),
+    [slicings.data, fileId],
+  );
+  const result = results.get(plate?.number ?? null) ?? null;
+  const sliced = useMemo(() => new Set([...results.keys()].filter((key) => key !== null)), [results]);
 
   const phase: 'setup' | 'progress' | 'failed' | 'check' =
     !slicing || editing || status === 'cancelled'
@@ -278,30 +366,57 @@ export function SlicingPage() {
   );
 
   // --- Actions ---
+  const turnBody =
+    !movable || (plate && !orient && !isTurned(turn))
+      ? {}
+      : orient
+        ? { orient }
+        : { rotate: rotationOf(turn) };
   const startSlicing = (overrides: { target?: SpoolOption } = {}) => {
     const target = overrides.target ?? spool;
-    if (!profile || !target) return;
+    if (!profile || (!target && !inColours)) return;
     const body: StartSlicingBody = {
       request_id: requestId,
       file_id: fileId,
       profile_id: profile.id,
-      target: target.target,
-      ...(orient ? { orient: true } : { rotate: rotationOf(turn) }),
+      ...(plate && { plate: plate.number }),
+      ...(inColours
+        ? { filaments: [...colours.chosen].map(([colour, { choice }]) => ({ colour, filament: choice })) }
+        : { target: target!.target }),
+      ...turnBody,
     };
     start.mutate(
-      { body, replaceJob: slicing?.job_id ?? null },
+      { body, replaceJob: (plate ? result : slicing)?.job_id ?? null },
       {
         onSuccess: (next) => {
           rememberProfile(profile.id);
           setEditing(false);
           setFaceMode(false);
           adopted.current = next.id;
+          adoptedColours.current = next.id;
           setSlicingId(next.id);
           setSearch({ slicing: next.id }, { replace: true });
         },
-        onError: (error) => toast.error(bridgeActionErrorMessage(error, t, window.location.origin)),
+        onError: (error) => {
+          const code = error instanceof BridgeError ? error.details[0]?.path.replace(/^slicing\./, '') : null;
+          toast.error(slicingFailure(code, t) ?? bridgeActionErrorMessage(error, t, window.location.origin));
+        },
       },
     );
+  };
+
+  const choosePlate = (number: number) => {
+    if (number === plate?.number) return;
+    setPlateNumber(number);
+    setTurn(IDENTITY);
+    setOrient(false);
+    setFaceMode(false);
+    setSelectedFace(null);
+  };
+  const showResult = (shown: Slicing) => {
+    setSlicingId(shown.id);
+    setEditing(false);
+    setSearch({ slicing: shown.id }, { replace: true });
   };
 
   const cancelSlicing = () => {
@@ -320,7 +435,7 @@ export function SlicingPage() {
     setTurn((q) => turnModel(q, axis, degrees));
   };
 
-  const candidates = useMemo(() => {
+  const faceOptions = useMemo(() => {
     if (!faces || !positions) return [];
     return faceCandidates(faces, turn).map((index) => {
       const [w, h] = faceExtent(positions, faces.faces[index]!, turn);
@@ -356,7 +471,19 @@ export function SlicingPage() {
         <Busy text={t.common.loading} />
       </Centered>
     );
-  if (blocker) {
+  // What the browser read says no only before the slicing: a result of another device is shown.
+  const refused: Blocker | null =
+    phase === 'setup' && model.problem && model.problem !== 'load'
+      ? {
+          icon: FileBox,
+          title: s.project.refused,
+          ...(model.problem === 'project_sliced'
+            ? { hint: s.slicedBelongsInQueue, link: queueLink }
+            : { hint: slicingFailure(model.problem, t) }),
+        }
+      : null;
+  const stop = blocker ?? refused;
+  if (stop) {
     return (
       <Centered>
         <button
@@ -367,17 +494,17 @@ export function SlicingPage() {
           ← {s.backToRequest}
         </button>
         <EmptyState
-          icon={blocker.icon}
-          title={blocker.title}
+          icon={stop.icon ?? ServerOff}
+          title={stop.title}
           action={
-            blocker.link ? (
-              <Link to="/more" className="btn btn-secondary">
-                {s.errors.setUp}
+            stop.link ? (
+              <Link to={stop.link.to} className="btn btn-secondary">
+                {stop.link.text}
               </Link>
             ) : undefined
           }
         >
-          {blocker.hint}
+          {stop.hint}
         </EmptyState>
       </Centered>
     );
@@ -417,72 +544,112 @@ export function SlicingPage() {
   const spoolTitle = spool
     ? [spool.external ? s.spool.external : slotLabel(spool.slot, t), spool.name].filter(Boolean).join(' · ')
     : s.spool.none;
-  const short = phase === 'check' ? spoolRunsShort(slicing?.result?.filament_grams, resultSpool) : null;
+  // A print in several filaments: each with what it takes.
+  const usedFilaments = slicing?.filaments ?? [];
+  const amounts = usedFilaments.map((used, index) => {
+    const known = findFilament(used);
+    return {
+      key: String(index),
+      place: known?.place ?? null,
+      name: known?.name ?? used.material ?? s.spool.unknown,
+      color: used.color_hex?.slice(0, 7) ?? known?.color ?? null,
+      grams: used.grams,
+      purgedGrams: used.purged_grams,
+      left: known?.grams ?? null,
+    };
+  });
+  const short = (
+    amounts.length > 1
+      ? amounts.map((entry) => ({
+          label: entry.place ?? entry.name,
+          ...spoolRunsShort(entry.grams, { grams: entry.left }),
+        }))
+      : [{ label: resultSpoolLabel ?? '', ...spoolRunsShort(slicing?.result?.filament_grams, resultSpool) }]
+  ).flatMap(({ label, left, needed }) =>
+    left === undefined || needed === undefined ? [] : [{ label, left, needed }],
+  );
+  const usedColor = (colour: number) =>
+    (usedFilaments.find((used) => used.colours.includes(colour)) ?? usedFilaments[0] ?? slicing?.filament)
+      ?.color_hex ?? resultSpool?.colorHex;
+  const setupColor = (colour: number) => (inColours ? colours.chosen.get(colour)?.color : spool?.colorHex);
+  const next = project && plate ? nextPlate(project.plates, plate.number, sliced) : null;
   // The bridge slices for the plate on the bed and refuses while none is set.
   const plateType = printer.data?.plate.type ?? null;
   const changePlate = (type: PlateType) =>
     setPlateType.mutate(type, {
       onError: (error) => toast.error(bridgeActionErrorMessage(error, t, window.location.origin)),
     });
-  const sliceDisabled =
-    !profile || !spool || !isSliceable(spool) || !positions || !plateType || start.isPending;
+  const filamentMissing = inColours ? colours.problems.length > 0 : !spool || !isSliceable(spool);
+  const sliceDisabled = !profile || filamentMissing || !model.ready || !plateType || start.isPending;
 
   const sliceButton = (
-    <button
-      type="button"
-      className="btn btn-primary w-full"
-      disabled={sliceDisabled}
-      onClick={() => startSlicing()}
-    >
-      {start.isPending && <LoaderCircle className="size-4 animate-spin" aria-hidden />}
-      {s.slice}
-    </button>
+    <div className="space-y-2">
+      {plate && result && <PlateHasResult onShow={() => showResult(result)} />}
+      <button
+        type="button"
+        className="btn btn-primary w-full"
+        disabled={sliceDisabled}
+        onClick={() => startSlicing()}
+      >
+        {start.isPending && <LoaderCircle className="size-4 animate-spin" aria-hidden />}
+        {s.slice}
+      </button>
+    </div>
+  );
+  const severalPlates = project !== null && project.plates.length > 1;
+  const author = project && plate && hasAuthorSettings(project, plate, t) && (
+    <AuthorSettings project={project} plate={plate} />
   );
 
   const dock = (
     <div className="card divide-y divide-line overflow-hidden">
-      <button
-        type="button"
-        className="flex min-h-[72px] w-full items-center gap-3 px-4 py-2 text-left hover:bg-raised"
-        onClick={() => setSheet('spool')}
-      >
-        <SpoolSwatchRing color={spool?.colorHex ?? null} className="size-10" />
-        <span className="min-w-0 flex-1">
-          <span className="lbl block">{s.spool.title}</span>
-          <span className="block truncate text-[17px] font-semibold">{spoolTitle}</span>
+      {severalPlates && plate && (
+        <PlateRow project={project} plate={plate} onClick={() => setSheet('plates')} />
+      )}
+      {inColours ? (
+        <DockRow
+          label={s.project.colours.title}
+          title={colourSummary(colours)}
+          picture={<FilamentStack colours={colours} />}
+          onClick={() => setSheet('colours')}
+        >
+          {colours.problems.length > 0 && (
+            <span className="block text-xs text-warn">{s.project.colours.incomplete}</span>
+          )}
+        </DockRow>
+      ) : (
+        <DockRow
+          label={s.spool.title}
+          title={spoolTitle}
+          picture={<SpoolSwatchRing color={spool?.colorHex ?? null} className="size-10" />}
+          onClick={() => setSheet('spool')}
+        >
           {spool?.grams != null && (
             <span className="figure muted block text-xs">
               {t.slots.grams(formatNumber(Math.round(spool.grams)))}
             </span>
           )}
-        </span>
-        <span aria-hidden className="muted text-lg">
-          ›
-        </span>
-      </button>
-      <button
-        type="button"
-        className="flex min-h-[72px] w-full items-center gap-3 px-4 py-2 text-left hover:bg-raised"
+        </DockRow>
+      )}
+      {colours.several && (
+        <div className="px-4 py-2">
+          <OneColourSwitch colours={colours} />
+        </div>
+      )}
+      <DockRow
+        label={s.profile.title}
+        title={profileView?.title ?? s.profile.none}
         onClick={() => {
           setProfileDraft(profileId);
           setSheet('profile');
         }}
       >
-        <span className="min-w-0 flex-1">
-          <span className="lbl block">{s.profile.title}</span>
-          <span className="block truncate text-[17px] font-semibold">
-            {profileView?.title ?? s.profile.none}
-          </span>
-          {profileView && <span className="muted block truncate text-xs">{profileView.supports}</span>}
-          {/* OrcaSlicer's name only for an own profile: a server preset's title says the same. */}
-          {profileView?.base && (
-            <span className="figure muted block truncate text-[11px]">{profileView.base}</span>
-          )}
-        </span>
-        <span aria-hidden className="muted text-lg">
-          ›
-        </span>
-      </button>
+        {profileView && <span className="muted block truncate text-xs">{profileView.supports}</span>}
+        {/* OrcaSlicer's name only for an own profile: a server preset's title says the same. */}
+        {profileView?.base && (
+          <span className="figure muted block truncate text-[11px]">{profileView.base}</span>
+        )}
+      </DockRow>
       {nozzle && <NozzleInfo nozzle={nozzle} row />}
       {printer.data && (
         <PlatePicker value={plateType} pending={setPlateType.isPending} onChange={changePlate} row />
@@ -493,14 +660,30 @@ export function SlicingPage() {
   const setupPanel = desktop ? (
     <div className="flex min-h-full flex-col">
       <div className="flex-1 space-y-6 p-5">
-        <section className="space-y-3">
-          <h2 className="section-title">{s.spool.title}</h2>
-          <SpoolPicker
-            options={options}
-            selected={spoolKey}
-            onSelect={(o) => setSpoolKey(o.key)}
-            staleNote={staleNote}
-          />
+        {severalPlates && (
+          <section className="space-y-3">
+            <h2 className="section-title">{s.project.plates.title}</h2>
+            <ProjectPlates
+              project={project}
+              value={plate?.number ?? null}
+              sliced={sliced}
+              onChange={choosePlate}
+            />
+          </section>
+        )}
+        <section className={cn('space-y-3', severalPlates && 'border-t border-line pt-5')}>
+          <h2 className="section-title">{inColours ? s.project.colours.title : s.spool.title}</h2>
+          {colours.several && <OneColourSwitch colours={colours} />}
+          {inColours ? (
+            <ColourRows colours={colours} filaments={project?.filaments ?? []} onChoose={setPickFor} />
+          ) : (
+            <SpoolPicker
+              options={options}
+              selected={spoolKey}
+              onSelect={(o) => setSpoolKey(o.key)}
+              staleNote={staleNote}
+            />
+          )}
         </section>
         <section className="space-y-3 border-t border-line pt-5">
           <h2 className="section-title">{s.profile.title}</h2>
@@ -510,6 +693,12 @@ export function SlicingPage() {
             <Busy text={t.common.loading} />
           )}
         </section>
+        {author && (
+          <section className="space-y-2 border-t border-line pt-5">
+            <h2 className="section-title">{s.project.author.title}</h2>
+            {author}
+          </section>
+        )}
         {nozzle && (
           <section className="border-t border-line pt-5">
             <NozzleInfo nozzle={nozzle} />
@@ -547,14 +736,26 @@ export function SlicingPage() {
         {phase === 'check' && slicing && (
           <SlicingCheck
             slicing={slicing}
-            spool={resultSpool}
             spoolLabel={resultSpoolLabel}
+            filaments={amounts}
+            canChange={amounts.length > 1 || resultSpool !== null}
             profileTitle={resultProfileTexts?.title ?? ''}
             profileSupports={resultProfileTexts?.supports ?? null}
             short={short}
             mock={profiles.data?.mock === true}
             jobState={jobState.data}
-            onOtherSpool={() => setSheet('reslice')}
+            onOtherSpool={() => (amounts.length > 1 ? setEditing(true) : setSheet('reslice'))}
+            next={
+              next === null
+                ? null
+                : {
+                    label: s.project.plates.next(formatNumber(next)),
+                    onClick: () => {
+                      choosePlate(next);
+                      setEditing(true);
+                    },
+                  }
+            }
           />
         )}
       </div>
@@ -593,21 +794,17 @@ export function SlicingPage() {
               {s.check.loadingPreview}
             </div>
           )
-        ) : modelError ? (
-          <p className="absolute inset-x-6 text-center text-sm text-bad" style={{ top: headerHeight + 40 }}>
-            {s.stage.failed}
-          </p>
-        ) : positions ? (
+        ) : stage ? (
           <ViewerBoundary
             key={fileId}
             fallback={<p className="muted p-8 text-center text-sm">{t.files.viewerFailed}</p>}
           >
             <Suspense fallback={stageFallback}>
               <SlicingStage
-                positions={positions}
-                color={(phase === 'setup' ? spool : resultSpool)?.colorHex?.slice(0, 7) ?? null}
+                model={stage}
+                colors={stageColors(stage, phase === 'setup' ? setupColor : usedColor)}
                 turn={turn}
-                axis={phase === 'setup' && !orient ? axis : null}
+                axis={phase === 'setup' && movable && !orient ? axis : null}
                 faceMode={phase === 'setup' && faceMode}
                 faces={faces}
                 selectedFace={selectedFace}
@@ -621,15 +818,20 @@ export function SlicingPage() {
             </Suspense>
           </ViewerBoundary>
         ) : (
-          stageFallback
+          <StageMessage model={model} top={headerHeight} />
         )}
+        {!showPreview && <CutOutNote stage={stage} top={headerHeight} />}
 
         <SlicingHeader
           ref={headerRef}
           step={phase === 'check' ? 'check' : 'setup'}
           backLabel={phase === 'check' || phase === 'failed' ? s.backToSetup : s.backToRequest}
           onBack={back}
-          facts={[job?.title ?? '', job?.user_name ?? ''].filter(Boolean)}
+          facts={[
+            job?.title ?? '',
+            job?.user_name ?? '',
+            severalPlates && plate ? plateTitle(plate) : '',
+          ].filter(Boolean)}
           filename={file?.filename ?? ''}
           printer={readiness}
           ams={amsLine}
@@ -640,7 +842,7 @@ export function SlicingPage() {
           </p>
         )}
 
-        {phase === 'setup' && positions && (
+        {phase === 'setup' && movable && (
           <div
             ref={toolsRef}
             className="pointer-events-none absolute inset-x-4 lg:left-1/2 lg:w-[560px] lg:-translate-x-1/2"
@@ -649,7 +851,7 @@ export function SlicingPage() {
             {faceMode ? (
               <FacePanel
                 chosen={chosenSize}
-                candidates={candidates}
+                candidates={faceOptions}
                 finding={faces === null}
                 selected={selectedFace}
                 onCandidate={setSelectedFace}
@@ -687,6 +889,49 @@ export function SlicingPage() {
           {panelContent}
         </section>
       )}
+
+      <BottomSheet open={sheet === 'plates'} onClose={() => setSheet(null)} title={s.project.plates.title}>
+        {project && (
+          <ProjectPlates
+            project={project}
+            value={plate?.number ?? null}
+            sliced={sliced}
+            onChange={(number) => {
+              choosePlate(number);
+              setSheet(null);
+            }}
+          />
+        )}
+      </BottomSheet>
+
+      <BottomSheet
+        open={sheet === 'colours'}
+        onClose={() => setSheet(null)}
+        title={s.project.colours.title}
+        description={colourSummary(colours)}
+      >
+        <ColourRows colours={colours} filaments={project?.filaments ?? []} onChoose={setPickFor} />
+      </BottomSheet>
+
+      <BottomSheet
+        open={pickFor !== null}
+        onClose={() => setPickFor(null)}
+        title={s.project.colours.pickFor(formatNumber(pickFor ?? 0))}
+        description={staleNote ?? undefined}
+      >
+        {pickFor !== null && (
+          <ColourPicker
+            color={project?.filaments[pickFor - 1]?.color ?? null}
+            candidates={candidates}
+            value={colours.chosen.get(pickFor) ?? null}
+            plain={false}
+            onChange={(filament) => {
+              colours.pick(pickFor, filament);
+              setPickFor(null);
+            }}
+          />
+        )}
+      </BottomSheet>
 
       <BottomSheet
         open={sheet === 'spool' || sheet === 'reslice'}
@@ -728,6 +973,12 @@ export function SlicingPage() {
           <ProfilePicker profiles={profileList} value={profileDraft} onChange={setProfileDraft} />
         ) : (
           <Busy text={t.common.loading} />
+        )}
+        {author && (
+          <section className="mt-4 space-y-2 border-t border-line pt-4">
+            <h3 className="lbl">{s.project.author.title}</h3>
+            {author}
+          </section>
         )}
       </BottomSheet>
     </div>

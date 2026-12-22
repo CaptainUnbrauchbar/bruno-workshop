@@ -8,6 +8,7 @@ import type { UserSlicing } from '../../../shared/userSlicing';
 import { useT } from '../../i18n';
 import { formatEuro, formatMinutes, formatNumber } from '../../lib/format';
 import { formatElapsed, secondsSince } from '../../lib/slicing';
+import { FilamentAmounts, type FilamentAmount } from './FilamentAmounts';
 import { SlicingProgress } from './SlicingSheets';
 
 interface ProgressProps {
@@ -63,6 +64,8 @@ interface CheckProps {
   slicing: UserSlicing;
   /** The filament as the person chose it ("PETG Black"). */
   filamentLabel: string | null;
+  /** Every filament of a print in several; none for one filament. */
+  filaments?: readonly FilamentAmount[];
   profileTitle: string;
   profileSupports: string | null;
   mock: boolean;
@@ -71,11 +74,14 @@ interface CheckProps {
   onAgain: () => void;
   onDiscard: () => void;
   discarding: boolean;
+  /** The project's next plate without a result. */
+  next?: { label: string; onClick: () => void } | null;
 }
 
 export function UserSlicingCheck({
   slicing,
   filamentLabel,
+  filaments = [],
   profileTitle,
   profileSupports,
   mock,
@@ -83,6 +89,7 @@ export function UserSlicingCheck({
   onAgain,
   onDiscard,
   discarding,
+  next = null,
 }: CheckProps) {
   const t = useT();
   const c = t.slicing.check;
@@ -94,6 +101,7 @@ export function UserSlicingCheck({
     .filter(Boolean)
     .join(' · ');
   const warnings = slicing.warnings.filter((w) => w.code !== 'no_preview');
+  const several = filaments.length > 1;
   return (
     <div className="space-y-3">
       <div className="flex items-baseline justify-between gap-3">
@@ -106,7 +114,7 @@ export function UserSlicingCheck({
               {t.slots.grams(formatNumber(Math.round(grams * 10) / 10))}
             </span>
           )}
-          {filamentLabel && <span className="muted text-sm">{filamentLabel}</span>}
+          {!several && filamentLabel && <span className="muted text-sm">{filamentLabel}</span>}
         </span>
       </div>
       <div className="flex items-start justify-between gap-3">
@@ -123,6 +131,7 @@ export function UserSlicingCheck({
           </p>
         )}
       </div>
+      {several && <FilamentAmounts filaments={filaments} changes={slicing.filament_changes} />}
       {slicing.outdated && (
         <div className="flex items-start gap-3 rounded-field bg-warn-soft p-3 text-warn" role="status">
           <TriangleAlert className="mt-0.5 size-5 shrink-0" aria-hidden />
@@ -157,6 +166,11 @@ export function UserSlicingCheck({
             {u.discard}
           </button>
         </div>
+      )}
+      {next && (
+        <button type="button" className="btn btn-secondary w-full" onClick={next.onClick}>
+          {next.label}
+        </button>
       )}
     </div>
   );

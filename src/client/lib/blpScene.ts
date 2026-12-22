@@ -21,6 +21,8 @@ import type { SlicingPreviewHeader } from '../../shared/bridgeSlicing';
 import { BLP_KIND_FILAMENT } from '../../shared/slicing';
 import {
   BLP_FEATURE_COLORS,
+  BLP_MAX_FILAMENTS,
+  filamentColors,
   packLines,
   packRibbons,
   showsAllLayers,
@@ -33,15 +35,18 @@ precision highp float;
 uniform mat4 modelViewMatrix, projectionMatrix;
 uniform float xyStep, zStep, currentTop, dimBelow, hideCurrent;
 uniform vec3 colors[${BLP_KIND_FILAMENT}];
+uniform vec3 filamentColors[${BLP_MAX_FILAMENTS}];
+uniform float byFilament;
 uniform float shown[${BLP_KIND_FILAMENT}];
-in vec4 position; // x, y in xy steps, z in z steps, feature id + 32 * shade (0..255)
+in vec4 position; // x, y in xy steps, z in z steps, feature id + 32 * filament (0..15) + 512 * shade (0..63)
 out vec3 vColor;
 void main() {
   int feature = int(mod(position.w, 32.0));
-  float shade = 0.55 + 0.45 * floor(position.w / 32.0) / 255.0;
+  int filament = int(mod(floor(position.w / 32.0), ${BLP_MAX_FILAMENTS}.0));
+  float shade = 0.55 + 0.45 * floor(position.w / 512.0) / 63.0;
   float isCurrent = step(currentTop - 0.5, position.z);
   float visible = shown[feature] * (1.0 - isCurrent * hideCurrent);
-  vec3 c = colors[feature] * shade;
+  vec3 c = (byFilament > 0.5 ? filamentColors[filament] : colors[feature]) * shade;
   vColor = mix(c, c * 0.4 + vec3(0.03), dimBelow * (1.0 - isCurrent));
   vec3 p = vec3(position.x * xyStep, position.z * zStep, -position.y * xyStep);
   // A vertex that is not shown goes outside the clip space.
@@ -66,6 +71,8 @@ export interface PreviewObjects {
   radius: number;
   /** The groups the print has segments of: the chips. */
   groups: BlpGroup[];
+  /** Several filaments: the paths show their colours instead of the features'. */
+  byFilament: boolean;
   /** Shows layers 1 … `layer` (the slider's value) with the groups of `mask` (per feature id, 1 = shown). */
   update: (layer: number, mask: readonly number[]) => void;
   dispose: () => void;
@@ -75,6 +82,8 @@ export interface PreviewObjects {
 export function addPreview(scene: Scene, file: BlpFile): PreviewObjects {
   const { header } = file;
   const packed = packLines(file);
+  const byFilament = packed.filamentsUsed > 1;
+  const ofFilament = filamentColors(header).map((color) => new Color(color));
   const geometry = new BufferGeometry();
   geometry.setAttribute('position', new BufferAttribute(packed.vertices, 4));
   const { centre, radius } = boxOf(header);
@@ -91,6 +100,8 @@ export function addPreview(scene: Scene, file: BlpFile): PreviewObjects {
       dimBelow: { value: 0 },
       hideCurrent: { value: 0 },
       colors: { value: palette() },
+      filamentColors: { value: ofFilament },
+      byFilament: { value: byFilament ? 1 : 0 },
       shown: { value: new Array<number>(BLP_KIND_FILAMENT).fill(1) },
     },
   });
@@ -123,11 +134,11 @@ export function addPreview(scene: Scene, file: BlpFile): PreviewObjects {
     material.uniforms.shown!.value = [...mask];
     dropRibbon();
     if (all) return;
-    const { positions, features } = packRibbons(file, index, mask);
+    const { positions, features, filaments } = packRibbons(file, index, mask);
     if (positions.length === 0) return;
     const rgb = new Float32Array(features.length * 3);
     features.forEach((feature, i) => {
-      const c = colors[feature]!;
+      const c = byFilament ? ofFilament[filaments[i]!]! : colors[feature]!;
       rgb[i * 3] = c.r;
       rgb[i * 3 + 1] = c.g;
       rgb[i * 3 + 2] = c.b;
@@ -148,6 +159,7 @@ export function addPreview(scene: Scene, file: BlpFile): PreviewObjects {
     centre,
     radius,
     groups,
+    byFilament,
     update,
     dispose: () => {
       dropRibbon();

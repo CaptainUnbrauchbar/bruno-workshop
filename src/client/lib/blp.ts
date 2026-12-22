@@ -302,6 +302,25 @@ export const BLP_GROUP_COLORS: Record<BlpGroup, string> = {
   supports: BLP_FEATURE_COLORS[12]!,
 };
 
+/** More filaments than a print can have here; a higher index counts as the last one. */
+export const BLP_MAX_FILAMENTS = 16;
+
+/** The colours of the filaments as they are drawn: black and white keep an edge against either background. */
+export function filamentColors(header: SlicingPreviewHeader): string[] {
+  return Array.from({ length: BLP_MAX_FILAMENTS }, (_, index) => {
+    const digits = /^#([0-9A-Fa-f]{6})/.exec(header.filaments[index] ?? '')?.[1] ?? '9A9AA0';
+    const channels = [0, 2, 4].map((at) => Number.parseInt(digits.slice(at, at + 2), 16));
+    const lift = Math.max(0, 0x48 - Math.max(...channels));
+    return `#${channels
+      .map((value) =>
+        Math.min(0xee, value + lift)
+          .toString(16)
+          .padStart(2, '0'),
+      )
+      .join('')}`;
+  });
+}
+
 // --- Packing for the scene ----------------------------------------------------------------------------------------
 
 /** The light the line shading assumes, a direction in the bed's plane (from the front left). */
@@ -313,14 +332,18 @@ const clamp16 = (value: number) => Math.max(-INT16_MAX, Math.min(INT16_MAX, valu
 export interface PackedLines {
   /**
    * Two vertices per segment, four Int16 per vertex: x and y in xy steps, z in z steps (the layer's top), and the
-   * feature id plus 32 × a shade from 0 to 255 (how much the segment faces the light).
+   * feature id plus 32 × the filament's index plus 512 × a shade from 0 to 63 (how much the segment faces the light).
    */
   vertices: Int16Array;
   /** The vertices up to and including layer i: the draw range for "layers 1 to i + 1". */
   layerEnd: Uint32Array;
   /** Segments per group: a chip shows only for a group that has any. */
   segmentsByGroup: Record<BlpGroup, number>;
+  /** How many filaments the print uses: with several, the preview shows their colours instead of the features'. */
+  filamentsUsed: number;
 }
+
+const filamentIndex = (filament: number) => Math.min(BLP_MAX_FILAMENTS - 1, filament);
 
 /** Every segment of every layer, for one `LineSegments` whose draw range is the layer slider. */
 export function packLines(file: BlpFile): PackedLines {
@@ -332,10 +355,12 @@ export function packLines(file: BlpFile): PackedLines {
   let vertices = new Int16Array(total * 8);
   const layerEnd = new Uint32Array(header.layer_count);
   const segmentsByGroup: Record<BlpGroup, number> = { walls: 0, infill: 0, supports: 0 };
+  const used = new Set<number>();
   let v = 0;
   for (let i = 0; i < header.layer_count; i++) {
     const z = clamp16(header.layers.z[i]!);
-    forEachPath(file, i, (feature, _filament, _width, xs, ys, count) => {
+    forEachPath(file, i, (feature, filament, _width, xs, ys, count) => {
+      used.add(filamentIndex(filament));
       if (v + (count - 1) * 8 > vertices.length) {
         // The header's counts were too small: grow rather than drop paths.
         const grown = new Int16Array(Math.max(vertices.length * 2, v + count * 8));
@@ -348,7 +373,8 @@ export function packLines(file: BlpFile): PackedLines {
         const dy = ys[k]! - ys[k - 1]!;
         const length = Math.hypot(dx, dy) || 1;
         const lit = Math.abs((-dy * LIGHT_X + dx * LIGHT_Y) / length);
-        const w = feature + BLP_KIND_FILAMENT * Math.round(lit * 255);
+        const w =
+          feature + BLP_KIND_FILAMENT * (filamentIndex(filament) + BLP_MAX_FILAMENTS * Math.round(lit * 63));
         vertices[v] = clamp16(xs[k - 1]!);
         vertices[v + 1] = clamp16(ys[k - 1]!);
         vertices[v + 2] = z;
@@ -366,25 +392,28 @@ export function packLines(file: BlpFile): PackedLines {
     vertices: v === vertices.length ? vertices : vertices.slice(0, v),
     layerEnd,
     segmentsByGroup,
+    filamentsUsed: used.size,
   };
 }
 
 /**
  * One layer as flat ribbons at the real line width, for the current layer of the slider: two triangles per segment,
- * positions in mm in the scene's axes (three.js is Y-up: x, z of the layer, −y), and the feature id of each vertex.
+ * positions in mm in the scene's axes (three.js is Y-up: x, z of the layer, −y), and the feature id and the filament's
+ * index of each vertex.
  */
 export function packRibbons(
   file: BlpFile,
   layer: number,
   mask: readonly number[],
-): { positions: Float32Array; features: Uint8Array } {
+): { positions: Float32Array; features: Uint8Array; filaments: Uint8Array } {
   const { header } = file;
   const q = header.xy_quantum_mm;
   // A hair above the layer's lines, so that the ribbon covers them.
   const top = header.layers.z[layer]! * header.z_quantum_mm + 0.005;
   const positions: number[] = [];
   const features: number[] = [];
-  forEachPath(file, layer, (feature, _filament, widthMm, xs, ys, count) => {
+  const filaments: number[] = [];
+  forEachPath(file, layer, (feature, filament, widthMm, xs, ys, count) => {
     if (!mask[feature]) return;
     const half = Math.max(widthMm, 0.3) / 2;
     for (let k = 1; k < count; k++) {
@@ -402,10 +431,17 @@ export function packRibbons(
       const c = [x1 - nx, top, -(y1 - ny)];
       const d = [x1 + nx, top, -(y1 + ny)];
       positions.push(...a, ...b, ...c, ...a, ...c, ...d);
-      for (let t = 0; t < 6; t++) features.push(feature);
+      for (let t = 0; t < 6; t++) {
+        features.push(feature);
+        filaments.push(filamentIndex(filament));
+      }
     }
   });
-  return { positions: new Float32Array(positions), features: new Uint8Array(features) };
+  return {
+    positions: new Float32Array(positions),
+    features: new Uint8Array(features),
+    filaments: new Uint8Array(filaments),
+  };
 }
 
 // --- The slider -----------------------------------------------------------------------------------------------------

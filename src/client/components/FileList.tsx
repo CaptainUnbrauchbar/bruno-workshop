@@ -5,6 +5,7 @@ import { Box, Download, FileBox, FileText, ImageOff, Trash2 } from 'lucide-react
 import { useState } from 'react';
 import { Link } from 'react-router';
 import type { JobFile } from '../../shared/schemas';
+import { isSlicedFile, SLICING_OLD_BRIDGE, sliceableFormat } from '../../shared/slicing';
 import { getT, useT } from '../i18n';
 import { formatBytes, formatDate, formatSize, formatVolume } from '../lib/format';
 import { previewExtension } from '../lib/model';
@@ -23,23 +24,31 @@ function fileDetails(file: JobFile): string {
   return parts.join(' · ');
 }
 
-/** Whether a request can be printed from this file directly (the slicing view, AP-61): every STL that is not
- * deleted; a request with several STLs has "Print now" on each, as one slicing takes one STL. */
-export function isPrintableStl(file: JobFile): boolean {
-  return !file.deleted_at && file.kind === 'model' && previewExtension(file.filename) === 'stl';
+/** Whether a request can be printed from this file directly (the slicing view, AP-61): every model that is not
+ * deleted, of a format the bridge slices (`model_formats`; only STL until it is known). A request with several models
+ * has "Print now" on each, as one slicing takes one model. */
+export function isSliceableModel(
+  file: JobFile,
+  formats: readonly string[] = SLICING_OLD_BRIDGE.model_formats,
+): boolean {
+  const format = sliceableFormat(file.filename);
+  return !file.deleted_at && file.kind === 'model' && format !== null && formats.includes(format);
 }
 
 export function FileList({
   files,
   color,
   printNow,
+  formats,
   actionLabel,
 }: {
   files: JobFile[];
   color?: string | null;
-  /** The address of the slicing view for a file with "Print now" (admins, a bridge that slices): every printable
-   * STL (`isPrintableStl`) gets the button. */
+  /** The address of the slicing view for a file with "Print now" (admins, a bridge that slices): every model that
+   * can be sliced (`isSliceableModel`) gets the button, and one that is sliced already says where it belongs. */
   printNow?: ((file: JobFile) => string) | null;
+  /** What the bridge slices (`model_formats`). */
+  formats?: readonly string[];
   /** The button's word instead of "Print now" (a person slicing their own request: "Slice"). */
   actionLabel?: string;
 }) {
@@ -88,10 +97,13 @@ export function FileList({
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-medium">{file.filename}</span>
                   <span className="muted block text-xs">{fileDetails(file)}</span>
+                  {printNow && isSlicedFile(file.filename) && (
+                    <span className="muted block text-xs">{t.slicing.alreadySliced}</span>
+                  )}
                 </span>
                 <Download className="muted size-5 shrink-0" aria-label={t.files.download} />
               </a>
-              {printNow && isPrintableStl(file) && (
+              {printNow && isSliceableModel(file, formats) && (
                 <Link to={printNow(file)} className="btn btn-tonal btn-sm mr-1 shrink-0">
                   {actionLabel ?? t.slicing.printNow}
                   <span className="sr-only"> ({file.filename})</span>

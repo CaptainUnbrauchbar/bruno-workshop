@@ -11,6 +11,8 @@ import { formatFixed, formatNumber } from '../../lib/format';
 export interface LayerPreviewControlsProps {
   /** The groups the print has, in chip order. */
   groups: readonly BlpGroup[];
+  /** The lines have the colours of their groups (not those of several filaments): the chips show them. */
+  colored?: boolean;
   shown: ReadonlySet<BlpGroup>;
   onToggle: (group: BlpGroup) => void;
   /** The slider's value, 1 … `count`; at `count` the whole print shows. */
@@ -26,6 +28,7 @@ export interface LayerPreviewControlsProps {
 
 export function LayerPreviewControls({
   groups,
+  colored = true,
   shown,
   onToggle,
   layer,
@@ -60,11 +63,13 @@ export function LayerPreviewControls({
                 aria-pressed={on}
                 onClick={() => onToggle(group)}
               >
-                <span
-                  aria-hidden
-                  className={cn('h-[3px] w-3.5 rounded-full', !on && 'opacity-40')}
-                  style={{ background: BLP_GROUP_COLORS[group] }}
-                />
+                {colored && (
+                  <span
+                    aria-hidden
+                    className={cn('h-[3px] w-3.5 rounded-full', !on && 'opacity-40')}
+                    style={{ background: BLP_GROUP_COLORS[group] }}
+                  />
+                )}
                 {p.groups[group]}
               </button>
             );

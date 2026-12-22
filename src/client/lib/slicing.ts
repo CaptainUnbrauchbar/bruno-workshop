@@ -303,7 +303,7 @@ export function defaultSpool(
 /** The spool does not hold what the print takes: only a warning, the print may still be released. */
 export function spoolRunsShort(
   neededGrams: number | null | undefined,
-  option: SpoolOption | null | undefined,
+  option: { grams: number | null } | null | undefined,
 ): { left: number; needed: number } | null {
   if (neededGrams === null || neededGrams === undefined || !option || option.grams === null) return null;
   return neededGrams > option.grams ? { left: option.grams, needed: neededGrams } : null;
@@ -436,20 +436,46 @@ export const isActiveSlicing = (status: string): boolean =>
 
 /**
  * The slicing of this file to show when the view opens: one under way, else the one the address names, else the
- * newest result whose job is still in the queue (so that "Print now" again shows it rather than slicing twice).
+ * newest result whose job is still in the queue (so that "Print now" again shows it rather than slicing twice). With
+ * `plate` only of that plate of the project.
  */
 export function slicingToResume(
   slicings: readonly Slicing[],
   fileId: number,
   namedId: string | null,
+  plate: number | null = null,
 ): Slicing | null {
-  const ofFile = slicings.filter((s) => s.file_id === fileId);
+  const ofFile = slicings.filter(
+    (s) => s.file_id === fileId && (plate === null || (s.plate ?? null) === plate),
+  );
   return (
     ofFile.find((s) => isActiveSlicing(s.status)) ??
     ofFile.find((s) => s.id === namedId) ??
     ofFile.find((s) => s.status === 'done' && s.job_id !== null) ??
     null
   );
+}
+
+/** The newest result of each plate of this file whose job is still in the queue; an STL's under `null`. */
+export function resultsByPlate(slicings: readonly Slicing[], fileId: number): Map<number | null, Slicing> {
+  const results = new Map<number | null, Slicing>();
+  for (const slicing of slicings) {
+    const plate = slicing.plate ?? null;
+    if (slicing.file_id !== fileId || slicing.status !== 'done' || slicing.job_id === null) continue;
+    if (!results.has(plate)) results.set(plate, slicing);
+  }
+  return results;
+}
+
+/** The plate to go on with after `plate`: the next one without a result, from the start again behind the last. */
+export function nextPlate(
+  plates: readonly { number: number }[],
+  plate: number,
+  sliced: { has: (plate: number) => boolean },
+): number | null {
+  const at = plates.findIndex((entry) => entry.number === plate);
+  const rest = [...plates.slice(at + 1), ...plates.slice(0, Math.max(0, at))];
+  return rest.find((entry) => !sliced.has(entry.number))?.number ?? null;
 }
 
 /** A job that waits in the queue on hold, never released: the only kind a new slicing may replace. */
