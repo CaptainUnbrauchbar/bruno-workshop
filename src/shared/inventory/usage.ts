@@ -138,10 +138,14 @@ export const BookingRunoutResultSchema = z
   .object({
     spool_id: IdSchema,
     empty: z.boolean(),
-    corrected_g: z
-      .number()
-      .nullable()
-      .meta({ description: 'What was taken off the spool to bring it to 0; null with `empty: false`' }),
+    corrected_g: z.number().nullable().meta({
+      description:
+        'What was taken off the spool to bring it to 0; null with `empty: false` or `weight_changed`',
+    }),
+    weight_changed: z.boolean().meta({
+      description:
+        'It was empty, but a person set its weight after it ran out: that weight stays, nothing was corrected',
+    }),
     remaining_g: z.number(),
   })
   .meta({ id: 'BookingRunoutResult' });

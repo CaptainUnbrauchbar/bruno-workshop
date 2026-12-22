@@ -591,10 +591,16 @@ export type MachineJob = z.infer<typeof MachineJobSchema>;
 export const MachineRunoutSchema = BookingRunoutSchema.extend({
   occurred_at: StoredTimestampSchema,
   corrected_g: z.number().nullable().meta({
-    description: 'What "empty" took off the spool on top of `grams`; `null` when nothing was corrected',
+    description:
+      'What "empty" took off the spool on top of `grams`; `null` when nothing was corrected. For admins only',
   }),
   answered: z.object({ by: z.string().nullable(), at: StoredTimestampSchema }).nullable().meta({
-    description: 'Who answered in the app; `null` for an answer that came with the booking',
+    description: 'Who answered in the app; `null` for an answer that came with the booking. For admins only',
+  }),
+  weight_changed: z.boolean().meta({
+    description:
+      'A person set the spool\'s weight after it ran out: that weight stays, "empty" corrected nothing and an open ' +
+      'question is none any more. For admins only (else false)',
   }),
   left_g: z
     .number()
@@ -602,7 +608,8 @@ export const MachineRunoutSchema = BookingRunoutSchema.extend({
     .meta({
       description:
         'Set while the question is open (`PUT /api/admin/inventory/bookings/{id}/runout`): what the inventory has on ' +
-        'the spool now. `null`: answered, nothing left, or no such spool',
+        'the spool now. `null`: answered, nothing left, its weight set by a person since, no such spool, or read by ' +
+        'somebody who is no admin',
     }),
 }).meta({ id: 'MachineRunout' });
 export type MachineRunout = z.infer<typeof MachineRunoutSchema>;
@@ -613,7 +620,9 @@ export const MachineUsageSchema = z
     job_id: PositiveIdSchema,
     spool_id: PositiveIdSchema.nullable(),
     spool_name: z.string().nullable(),
-    spool_code: z.string().nullable().meta({ description: 'Its code now; `null` when the spool is gone' }),
+    spool_code: z.string().nullable().meta({
+      description: 'Its code now; `null` when the spool is gone. For admins only',
+    }),
     material: z.string().nullable(),
     color_hex: z.string().nullable(),
     grams: z.number(),

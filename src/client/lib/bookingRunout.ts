@@ -35,22 +35,26 @@ export function runoutHistory(jobId: number, usage: readonly Usage[], t: Message
     });
 }
 
-/** "Was empty: 44 g left corrected to 0 g", or `null`: not empty, or nobody answered yet. */
+/**
+ * "Was empty: 44 g left corrected to 0 g", or that a person set its weight since, so that nothing is corrected; `null`:
+ * not empty, or nobody answered yet.
+ */
 export function bookingRunoutFact(
   usage: Pick<MachineUsage, 'runout'>,
   t: Messages,
   lang: Language,
 ): string | null {
   const { runout } = usage;
-  if (runout?.empty !== true) return null;
+  if (!runout || runout.empty === false) return null;
+  const r = t.runoutNow;
+  if (runout.weight_changed) return runout.empty ? `${r.correctedNone}. ${r.weightChanged}` : r.weightChanged;
+  if (runout.empty === null) return null;
   const corrected = runout.corrected_g;
-  return corrected !== null && corrected > 0
-    ? t.runoutNow.corrected(formatNumber(corrected, lang))
-    : t.runoutNow.correctedNone;
+  return corrected !== null && corrected > 0 ? r.corrected(formatNumber(corrected, lang)) : r.correctedNone;
 }
 
-/** What the inventory still has on the spool while the question is open, else `null`: there is nothing to ask. */
+/** What the inventory still has on the spool, in whole grams, while the question is open; `null`: nothing to ask. */
 export function bookingRunoutQuestion(usage: Pick<MachineUsage, 'runout'>, lang: Language): string | null {
   const left = usage.runout?.left_g ?? null;
-  return left === null ? null : formatNumber(left, lang);
+  return left === null ? null : formatNumber(left < 1 ? left : Math.round(left), lang);
 }

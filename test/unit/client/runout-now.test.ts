@@ -16,6 +16,7 @@ import { DE, EN } from './messages';
 const BLACK = {
   id: 12,
   name: 'PLA Schwarz',
+  code: 'F004',
   material: 'PLA',
   color_name: 'Schwarz',
   color_hex: '#1C1C1C',
@@ -69,6 +70,7 @@ describe('what the bridge says', () => {
     expect(isBridgeRunoutState({})).toBe(false);
     expect(isBridgeRunoutState({ runout: { ...runout(), others: undefined } })).toBe(false);
     expect(isBridgeRunoutState({ runout: { ...runout(), slot: null } })).toBe(false);
+    expect(isBridgeRunoutState({ runout: runout({ spool: { ...BLACK, code: 4 as never } }) })).toBe(false);
   });
 });
 
@@ -92,8 +94,8 @@ describe('runoutView', () => {
       title: 'A2 ist leer: PLA Schwarz',
       ask: {
         kind: 'question',
-        title: 'War die Spule leer?',
-        hint: 'Ja setzt sie im Inventar auf 0 g.',
+        title: 'War PLA Schwarz (F004) leer?',
+        hint: 'Sonst stehen im Inventar noch 44\u00a0g.',
       },
       choose: null,
       other: null,
@@ -105,6 +107,7 @@ describe('runoutView', () => {
     expect(runoutView(runout(), EN, 'en')).toMatchObject({
       word: 'out of filament',
       title: 'A2 is empty: PLA Schwarz',
+      ask: { title: 'Was PLA Schwarz (F004) empty?', hint: 'Otherwise the inventory keeps 44\u00a0g.' },
       blocked: 'Resume works as soon as a spool is in A2.',
     });
   });
@@ -124,13 +127,14 @@ describe('runoutView', () => {
   it('keeps the answer with what it does after the print', () => {
     expect(german({ empty: true }).ask).toEqual({
       kind: 'answered',
-      title: 'Spule war leer',
+      title: 'PLA Schwarz (F004) war leer',
       hint: 'Nach dem Druck 0 g statt 44 g',
     });
+    expect(german({ left_g: 0 }).ask?.hint).toBe('Ja setzt sie im Inventar auf 0\u00a0g.');
     expect(german({ empty: true, left_g: null }).ask?.hint).toBe('Nach dem Druck 0 g im Inventar');
     expect(german({ empty: false }).ask).toEqual({
       kind: 'answered',
-      title: 'Spule war nicht leer',
+      title: 'PLA Schwarz (F004) war nicht leer',
       hint: 'Der Rest bleibt im Inventar.',
     });
     expect(german({ question: false }).ask).toBeNull();
@@ -151,6 +155,34 @@ describe('runoutView', () => {
       next: null,
       blocked: null,
       ready: true,
+    });
+  });
+
+  it('asks about the spool that ran out, never about the one that feeds now', () => {
+    const fresh = { ...BLACK, id: 31, name: 'PLA Neu', code: 'F011', quantity_g: 1000 };
+    for (const by_itself of [true, false]) {
+      const next = { slot: by_itself ? A4 : A2, by_itself, spool: fresh, same_color: true };
+      const asked = german({ waiting: false, resume_blocked: false, next }).ask;
+      expect(asked).toMatchObject({
+        title: 'War PLA Schwarz (F004) leer?',
+        hint: 'Sonst stehen im Inventar noch 44\u00a0g.',
+      });
+    }
+    expect(german({ spool: { ...BLACK, code: null } }).ask?.title).toBe('War PLA Schwarz leer?');
+  });
+
+  it('the external holder: a spool is put on it, not pushed in', () => {
+    const holder = { slot: { ams_id: 255, tray_id: 254 }, slot_present: null, resume_blocked: false };
+    expect(german(holder)).toMatchObject({
+      title: 'Extern ist leer: PLA Schwarz',
+      next: 'Neue Spule auf den Halter stecken, dann fortsetzen.',
+    });
+    expect(german({ ...holder, others: [other(true)] }).next).toBe(
+      'Diese oder eine neue Spule auf den Halter stecken, dann fortsetzen.',
+    );
+    expect(german({ ...holder, empty: true, choose_spool: true })).toMatchObject({
+      title: 'Extern ist leer: PLA Schwarz',
+      choose: { title: 'Welche Spule steckt auf dem Halter?' },
     });
   });
 
@@ -247,6 +279,7 @@ describe('the bookings of a finished print', () => {
     empty: null,
     corrected_g: null,
     answered: null,
+    weight_changed: false,
     left_g: 44,
     ...more,
   });
@@ -267,6 +300,8 @@ describe('the bookings of a finished print', () => {
     const lines = (more?: Partial<MachineRunout>) => runoutHistory(41, [usage(more)], DE, 'de');
     expect(lines()).toEqual(['Filament leer bei Schicht 142, 55 min gewartet']);
     expect(lines({ waited_seconds: null })).toEqual(['Filament leer bei Schicht 142']);
+    // The slot was empty early, a new spool fed on: the print never waited.
+    expect(lines({ waited_seconds: 0 })).toEqual(['Filament leer bei Schicht 142']);
     expect(lines({ waited_seconds: 0, went_on_from: A4 })).toEqual([
       'Filament leer bei Schicht 142, von selbst weiter aus A4',
     ]);
@@ -277,6 +312,11 @@ describe('the bookings of a finished print', () => {
 
   it('asks while the question is open, and says what an answer corrected', () => {
     expect(bookingRunoutQuestion(usage(), 'de')).toBe('44');
+    expect(bookingRunoutQuestion(usage({ left_g: 44.94 }), 'de')).toBe('45');
+    expect(bookingRunoutQuestion(usage({ left_g: 0.4 }), 'de')).toBe('0,4');
+    expect(DE.runoutNow.questionLeft('45')).toBe(
+      'Im Inventar stehen noch 45\u00a0g. Ja setzt sie auf 0\u00a0g.',
+    );
     expect(bookingRunoutQuestion(usage({ left_g: null }), 'de')).toBeNull();
     expect(bookingRunoutQuestion({ runout: null }, 'de')).toBeNull();
     expect(bookingRunoutFact(usage(), DE, 'de')).toBeNull();
@@ -285,5 +325,14 @@ describe('the bookings of a finished print', () => {
     );
     expect(bookingRunoutFact(usage({ empty: true, left_g: null }), DE, 'de')).toBe('War leer');
     expect(bookingRunoutFact(usage({ empty: false, left_g: null }), DE, 'de')).toBeNull();
+    // Its weight was set by a person after it ran out: nothing is corrected, answered or not.
+    const kept = { weight_changed: true, left_g: null };
+    expect(bookingRunoutFact(usage({ empty: true, ...kept }), DE, 'de')).toBe(
+      'War leer. Das Gewicht wurde danach geändert und bleibt, wie es ist.',
+    );
+    expect(bookingRunoutFact(usage({ empty: null, ...kept }), DE, 'de')).toBe(
+      'Das Gewicht wurde danach geändert und bleibt, wie es ist.',
+    );
+    expect(bookingRunoutFact(usage({ empty: false, ...kept }), DE, 'de')).toBeNull();
   });
 });

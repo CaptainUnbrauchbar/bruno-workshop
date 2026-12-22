@@ -53,7 +53,8 @@ export async function exportBridgeRecords(db: D1Database): Promise<BridgeRecords
               price_per_kg, cost_eur, spool_remaining_before, spool_remaining_after, filament_index, ams_id,
               tray_id, assigned_by, assigned_at, original_spool_id, deducted, occurred_at, received_at,
               from_percent, to_percent, from_layer, to_layer, runout_at, runout_percent, runout_layer,
-              runout_waited_seconds, runout_next_ams_id, runout_next_tray_id, runout_empty, corrected_g, answered_by, answered_at
+              runout_waited_seconds, runout_next_ams_id, runout_next_tray_id, runout_empty,
+              runout_weight_changed, corrected_g, answered_by, answered_at
        FROM bridge_bookings ORDER BY rowid`,
     ),
   ]);
@@ -156,6 +157,7 @@ const BOOKING_COLUMNS = [
   'runout_next_ams_id',
   'runout_next_tray_id',
   'runout_empty',
+  'runout_weight_changed',
   'corrected_g',
   'answered_by',
   'answered_at',

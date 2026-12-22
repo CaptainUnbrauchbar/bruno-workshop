@@ -99,6 +99,7 @@ export const BookingRecordSchema = z
     runout_next_ams_id: z.number().int().nullish(),
     runout_next_tray_id: z.number().int().nullish(),
     runout_empty: z.union([z.literal(0), z.literal(1)]).nullish(),
+    runout_weight_changed: z.union([z.literal(0), z.literal(1)]).nullish(),
     corrected_g: z.number().nullish(),
     answered_by: IdSchema.nullish(),
     answered_at: TimeSchema.nullish(),

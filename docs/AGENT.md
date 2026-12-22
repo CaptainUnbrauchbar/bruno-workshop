@@ -396,7 +396,8 @@ first, with request, file, grams and the weight before and after); weighings and
 it. When the filament ran out during a print, the job (`GET /api/jobs/42`, `machine.usage`) says so with `runout`;
 `left_g` in it means the question “was the spool empty?” is still open. Answer it only with what the person says
 (`PUT $INV/bookings/<id>/runout` with `{ "empty": true }`, which sets the spool to 0 g, or `false`); it works once, a
-409 means it is answered. `GET $INV/bookings/open` lists the bookings that deducted nothing because the slot had no spool or the spool
+409 means it is answered, and `weight_changed: true` in the answer means the spool kept its weight, because a person set
+it after the filament ran out. `GET $INV/bookings/open` lists the bookings that deducted nothing because the slot had no spool or the spool
 is gone (`GET $INV/bookings/open/count` only counts them). Assigning one (`POST $INV/bookings/<id>/assign` with
 `{ "spool_id": 7 }`) takes its grams off that spool: do it only when the person names the spool, and never `adjust`
 the same grams as well. If the spool was weighed after the print (`weighed_at` of its usage later than the

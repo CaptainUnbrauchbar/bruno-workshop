@@ -35,8 +35,8 @@ const first = (empty: boolean | null, more: Record<string, unknown> = {}) =>
     ...more,
   });
 
-const usageOf = async (id = REQUEST): Promise<MachineUsage[]> =>
-  (await json<JobDetail>(await call(`/api/jobs/${id}`, { cookie: await loginAs('admin') }))).machine.usage;
+const usageOf = async (id = REQUEST, who: 'admin' | 'max' = 'admin'): Promise<MachineUsage[]> =>
+  (await json<JobDetail>(await call(`/api/jobs/${id}`, { cookie: await loginAs(who) }))).machine.usage;
 const answer = async (id: string, empty: unknown, who: 'admin' | 'max' = 'admin') =>
   call(`/api/admin/inventory/bookings/${id}/runout`, {
     method: 'PUT',
@@ -74,6 +74,7 @@ describe('a booking of a spool that ran out', () => {
         empty: true,
         corrected_g: 44,
         answered: null,
+        weight_changed: false,
         left_g: null,
       },
     });
@@ -141,6 +142,7 @@ describe('the answer in the app, after the print', () => {
       spool_id: PLA,
       empty: true,
       corrected_g: 44,
+      weight_changed: false,
       remaining_g: 0,
     });
     expect(await spool(PLA)).toEqual({ quantity: 0, bruttogewicht_g: 230 });
@@ -166,6 +168,7 @@ describe('the answer in the app, after the print', () => {
       spool_id: PLA,
       empty: false,
       corrected_g: null,
+      weight_changed: false,
       remaining_g: 44,
     });
     expect((await usageOf())[0]?.runout).toMatchObject({ empty: false, left_g: null });
@@ -212,5 +215,116 @@ describe('the answer in the app, after the print', () => {
   it('a question whose spool has nothing left is none any more', async () => {
     await sendBookings(await bridgeToken(), [first(null, { grams: 165 })]);
     expect((await usageOf())[0]?.runout).toMatchObject({ empty: null, left_g: null });
+  });
+});
+
+describe('a spool whose weight a person set after it ran out', () => {
+  const admin = async (path: string, method: string, body: unknown) => {
+    const res = await call(`/api/admin/inventory/items/${PLA}${path}`, {
+      method,
+      cookie: await loginAs('admin'),
+      body,
+    });
+    expect(res.status).toBe(200);
+  };
+  const BY_HAND: [string, () => Promise<void>, number][] = [
+    ['filled again under its number', () => admin('', 'PATCH', { quantity: 1000 }), 1000],
+    ['weighed', () => admin('/weigh', 'POST', { bruttogewicht_g: 300 }), 70],
+    [
+      'a gross weight typed into the form',
+      () => admin('', 'PATCH', { attributes: { leergewicht_g: 230, bruttogewicht_g: 330 } }),
+      100,
+    ],
+    ['changed by an amount', () => admin('/adjust', 'POST', { delta: 500 }), 665],
+  ];
+
+  it.each(BY_HAND)(
+    '%s before a late booking: yes takes only what the print used',
+    async (_what, change, left) => {
+      await change();
+      const [result] = await sendBookings(await bridgeToken(), [first(true, { grams: 20 })]);
+      expect(result).toMatchObject({ result: 'booked', spool: { id: PLA, remaining_g: left - 20 } });
+      expect(await spool(PLA)).toEqual({ quantity: left - 20, bruttogewicht_g: left - 20 + 230 });
+      expect((await usageOf())[0]?.runout).toMatchObject({
+        empty: true,
+        corrected_g: null,
+        weight_changed: true,
+        left_g: null,
+      });
+    },
+  );
+
+  it.each(BY_HAND)(
+    '%s before an answer days later: there is no question, and yes corrects nothing',
+    async (_what, change) => {
+      const sent = first(null);
+      await sendBookings(await bridgeToken(), [sent]);
+      await change();
+      const before = await spool(PLA);
+      expect((await usageOf())[0]?.runout).toMatchObject({ empty: null, weight_changed: true, left_g: null });
+
+      // From a page opened before the change.
+      const res = await answer(sent.id, true);
+      expect(res.status).toBe(200);
+      expect(await json<BookingRunoutResult>(res)).toEqual({
+        spool_id: PLA,
+        empty: true,
+        corrected_g: null,
+        weight_changed: true,
+        remaining_g: before?.quantity,
+      });
+      expect(await spool(PLA)).toEqual(before);
+      expect((await usageOf())[0]?.runout).toMatchObject({
+        empty: true,
+        corrected_g: null,
+        weight_changed: true,
+        answered: { by: 'Admin' },
+      });
+    },
+  );
+
+  it('a change before it ran out, or of something else on the spool, is none', async () => {
+    await env.DB.prepare('UPDATE items SET quantity_set_at = ? WHERE id = ?')
+      .bind('2026-12-18T13:02:59Z', PLA)
+      .run();
+    await admin('', 'PATCH', { notes: 'On the shelf' });
+    const [result] = await sendBookings(await bridgeToken(), [first(true)]);
+    expect(result).toMatchObject({ spool: { remaining_g: 0 } });
+    expect((await usageOf())[0]?.runout).toMatchObject({ corrected_g: 44, weight_changed: false });
+  });
+
+  it('a change after the correction leaves it as it was', async () => {
+    await sendBookings(await bridgeToken(), [first(true)]);
+    await admin('', 'PATCH', { quantity: 1000 });
+    expect((await usageOf())[0]?.runout).toMatchObject({ corrected_g: 44, weight_changed: false });
+  });
+
+  it('other prints of the spool since then are no change: the rest goes to 0', async () => {
+    const token = await bridgeToken();
+    const later = booking({ request_id: REQUEST, spool_id: PLA, grams: 20 });
+    const sent = first(true);
+    for (const one of [later, sent, later, sent]) await sendBookings(token, [one]);
+    expect(await spool(PLA)).toEqual({ quantity: 0, bruttogewicht_g: 230 });
+    expect((await usageOf())[0]).toBeDefined();
+  });
+});
+
+describe('what the owner of the request reads, who is no admin', () => {
+  it('neither what is left on the spool, nor its code, nor who answered', async () => {
+    const sent = first(null);
+    await sendBookings(await bridgeToken(), [sent]);
+    const hidden = { corrected_g: null, answered: null, left_g: null, weight_changed: false };
+    const [open] = await usageOf(REQUEST, 'max');
+    expect(open).toMatchObject({
+      grams: 121,
+      spool_code: null,
+      runout: { layer: 142, empty: null, ...hidden },
+    });
+    expect((await usageOf())[0]).toMatchObject({ spool_code: 'F002', runout: { left_g: 44 } });
+
+    await answer(sent.id, true);
+    const [answered] = await usageOf(REQUEST, 'max');
+    expect(answered).toMatchObject({ spool_code: null, runout: { waited_seconds: 3300, ...hidden } });
+    expect((await usageOf())[0]?.runout).toMatchObject({ corrected_g: 44, answered: { by: 'Admin' } });
   });
 });

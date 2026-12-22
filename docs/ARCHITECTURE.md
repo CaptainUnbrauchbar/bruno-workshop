@@ -730,12 +730,13 @@ they need it. Read the section of the area you change; keep it current in the sa
   bridge for its run-out (`GET /api/runout`, `useBridgeRunout`; the live `runout` message writes the same query, a
   404 of an older bridge ends it), and `components/printer/RunoutNotice.tsx` (texts and rules in
   `client/lib/runoutNow.ts`, DOM-free) says in the job card what happened: the state word is `[filament leer]` while
-  no spool sits in the slot, the slot, its spool and since when; “War die Spule leer?” with two buttons (it blocks
-  nothing, `PUT /api/runout/answer`, changeable until the print ends); which spool was pushed in when nobody scanned
+  no spool sits in the slot, the slot, its spool and since when; “War PLA Schwarz (F004) leer?” with two buttons (it
+  blocks nothing, `PUT /api/runout/answer`, changeable until the print ends) – always the spool that ran out, by name
+  and inventory code, with what the inventory would keep, never the one that feeds since –; which spool was pushed in when nobody scanned
   it (opens the slot sheet); the first other slot with the same filament ID, without a button, since how the printer
   goes on from it was never seen; a fitting new spool turns the box green and the resume into the next step; another
-  colour is a hint. The resume is off only while the bridge would refuse it (`resume_blocked`: it knows the slot is
-  empty and nothing stands in). When the printer went on from another slot by itself, the box is quiet: “A2 leer,
+  colour is a hint. The external holder has words of its own (a spool is put on it, not pushed in). The resume is off
+  only while the bridge would refuse it (`resume_blocked`: it knows the slot is empty and nothing stands in or feeds). When the printer went on from another slot by itself, the box is quiet: “A2 leer,
   weiter aus A4”. The slot's tile says what it takes, or which slot stands in. The touch panel shows the same from
   the same answer. The forecast before a start (`lib/runoutPrompt.ts`) is another thing.
   **Smart plug (AP-44):** the printer's plug is a Voltcraft SEM6000 that an MQTT bridge on the server
@@ -1220,13 +1221,21 @@ they need it. Read the section of the area you change; keep it current in the sa
   - **The filament ran out during the print** (owner's variant B, 2026-12-22; migration 0018): a booking says which
     part of the print it covers (`span`) and that the filament ran out there (`runout`, with when, where, how long
     the print waited, the slot it went on from and the answer to “was the spool empty?”). `empty: true` empties the
-    spool in the booking's own batch: the deduction, then a second `deductStatement` over all that is left, whose
-    grams go to `corrected_g` – not to `grams`, the cost or the request's sums, since the print did not take them.
+    spool in the booking's own batch: its deduction takes all that is left, and what that was on top of the grams goes
+    to `corrected_g` – not to `grams`, the cost or the request's sums, since the print did not take them.
+    **It never takes more than what was left at the run-out.** Bookings since then only took off; a weight a person set
+    is newer than the answer. So `items.quantity_set_at` keeps when that was last (created, a changed quantity or gross
+    weight in a PATCH, `adjust`, `weigh`, the import; never a booking), and one at or after `runout_at` leaves the
+    spool as it is – for a booking that arrives late (it takes its grams, as every booking does) and for an answer days
+    later: `runout_weight_changed`, no question any more, and the request's page says so. The column is not in the API
+    or the inventory export; an import sets it to its own time.
     Without an answer the booking is a normal one and the question stays open on the request's page
     (`machine.usage[].runout.left_g`, read from the item as it is now): `answerRunout`
     (`PUT …/bookings/{id}/runout`, admins) claims the row while `runout_empty` is `NULL` and corrects under that
-    claim, so of two answers one counts (409). A spool with nothing left has no question. The columns are in the
-    export and the backup like the others.
+    claim, so of two answers one counts (409). A spool with nothing left has no question. The question names its spool
+    with the code (“War PLA Schwarz (F004) leer? Im Inventar stehen noch 44 g.”). The owner of a request who is no
+    admin gets neither what is on the spool (`left_g`, `corrected_g`, `weight_changed`) nor its code nor who answered
+    (`usageOf` in `services/bridge/machine.ts`). The columns are in the export and the backup like the others.
   - **Progress** (`PUT /api/bridge/requests/{id}/progress`): one row per request (`bridge_progress`), replaced by
     a conditional upsert: not by an older `captured_at`, and not by a running state after the end of the same
     machine job (a `job_started` of that job id clears the stored end, see “Events”). A `captured_at` more than
@@ -1589,7 +1598,8 @@ test/fixtures/          inventory-migrations/: the nine migrations of the former
   received_at, assigned_by → users SET NULL, assigned_at, original_spool_id, deducted (migration 0013: a booking an
   admin assigned to a spool afterwards; `deducted` 0 when it was recorded without deducting), from_percent, to_percent, from_layer, to_layer, runout_at,
   runout_percent, runout_layer, runout_waited_seconds, runout_next_ams_id, runout_next_tray_id, runout_empty,
-  corrected_g, answered_by → users SET NULL, answered_at (migration 0018: the part of the print, and its run-out))` –
+  runout_weight_changed, corrected_g, answered_by → users SET NULL, answered_at (migration 0018: the part of the
+  print, and its run-out))` –
   without foreign keys to requests and spools, a booking stays when its
   request or spool goes;
   `bridge_progress(request_id PK → jobs CASCADE, job_id, state, percent, layer, total_layers, remaining_minutes,
@@ -1605,7 +1615,8 @@ test/fixtures/          inventory-migrations/: the nine migrations of the former
   compartment; `categories(id, name UNIQUE NOCASE, item_type, unit, estimate, fields JSON, summary JSON,
   created_at, updated_at, slicer_preset)` (`slicer_preset` since migration 0011, filament categories only); `items(id, item_type 'part'|'filament', name, category, location_id → locations
   RESTRICT, quantity REAL, min_quantity, unit, image_key, notes, attributes JSON, created_at, updated_at,
-  stock_level, price, weighed_at)` (`weighed_at` since migration 0013: the last weighing), with partial unique indexes on `json_extract(attributes, '$.nfc_uid')` and
+  stock_level, price, weighed_at, quantity_set_at)` (`weighed_at` since migration 0013: the last weighing;
+  `quantity_set_at` since 0018: when a person last set the quantity, no booking), with partial unique indexes on `json_extract(attributes, '$.nfc_uid')` and
   `'$.bambu_tray_uuid'` (migration 0008). Column order as in the reference migrations
   (`test/fixtures/inventory-migrations/`). A location can only be deleted when it has neither sub-locations nor
   items.

@@ -1638,22 +1638,27 @@ const runoutNow = {
   otherColorFrom: (layer: string, color: string, before: string) =>
     `Another colour: from layer ${layer} ${color} instead of ${before}`,
   otherColorPlain: 'Another colour',
-  question: 'Was the spool empty?',
-  questionHint: 'Yes sets it to 0 g in the inventory.',
-  questionLeft: (left: string) => `The inventory still has ${left} g. Yes sets it to 0 g.`,
+  // The spool by its name and code; `null`: it has none.
+  question: (spool: string | null) => `Was ${spool ?? 'the spool'} empty?`,
+  questionHint: (left: string | null) =>
+    left ? `Otherwise the inventory keeps ${left}\u00a0g.` : 'Yes sets it to 0\u00a0g in the inventory.',
+  questionLeft: (left: string) => `The inventory still has ${left}\u00a0g. Yes sets it to 0\u00a0g.`,
   yes: 'Yes, empty',
   no: 'No',
   change: 'Change',
-  wasEmpty: 'The spool was empty',
+  wasEmpty: (spool: string | null) => `${spool ?? 'The spool'} was empty`,
   wasEmptyHint: (left: string | null) =>
     left ? `After the print 0 g instead of ${left} g` : 'After the print 0 g in the inventory',
-  notEmpty: 'The spool was not empty',
+  notEmpty: (spool: string | null) => `${spool ?? 'The spool'} was not empty`,
   notEmptyHint: 'The inventory keeps what is left on it.',
   choose: (slot: string) => `Which spool is in ${slot}?`,
+  chooseHolder: 'Which spool is on the holder?',
   chooseHint: 'Without a choice the rest is booked to no spool.',
   chooseButton: 'Choose spool',
   next: (slot: string) => `Scan a new spool and push it into ${slot}, then resume.`,
   nextOrOther: (slot: string) => `Scan this one or a new spool and push it into ${slot}, then resume.`,
+  nextHolder: 'Put a new spool on the holder, then resume.',
+  nextOrOtherHolder: 'Put this one or a new spool on the holder, then resume.',
   otherSame: 'Same filament, same colour',
   resumeBlocked: (slot: string) => `Resume works as soon as a spool is in ${slot}.`,
   slotTakes: (material: string, id: string) => `takes ${material} (${id})`,
@@ -1667,7 +1672,12 @@ const runoutNow = {
   layers: (from: string, to: string) => `Layer ${from}–${to}`,
   corrected: (left: string) => `Was empty: ${left} g left corrected to 0 g`,
   correctedNone: 'Was empty',
-  answered: { yes: 'Spool set to 0 g.', no: 'The spool stays as it is.' },
+  weightChanged: 'Its weight was changed afterwards and stays as it is.',
+  answered: {
+    yes: 'Spool set to 0 g.',
+    no: 'The spool stays as it is.',
+    changed: 'The weight of the spool was changed afterwards and stays as it is.',
+  },
 };
 
 // What the printer reported for a job, on its page (admins): prints, booked filament, the reports themselves.

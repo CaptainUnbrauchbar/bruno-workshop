@@ -46,7 +46,7 @@ export function RunoutNotice({
   const answer = useBridgeRunoutAnswer(settings, revision);
   // The run-out whose answer is being changed: another one asks anew by itself.
   const [changing, setChanging] = useState<string | null>(null);
-  const asks = view.ask !== null && (view.ask.kind === 'question' || changing === runout.id);
+  const question = view.ask?.kind === 'question' || changing === runout.id ? view.question : null;
   const { box, line, icon, Icon } = TONE[view.tone];
 
   const send = async (empty: boolean) => {
@@ -82,13 +82,13 @@ export function RunoutNotice({
       </div>
     ),
     view.ask !== null &&
-      (asks ? (
+      (question !== null ? (
         <div key="ask" className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex min-w-0 flex-col gap-0.5">
-            <p className="m-0 font-semibold">{r.question}</p>
-            <span className="text-xs text-ink-2">{r.questionHint}</span>
+            <p className="m-0 font-semibold break-words">{question.title}</p>
+            <span className="text-xs text-ink-2">{question.hint}</span>
           </div>
-          <div role="group" aria-label={r.question} className="grid shrink-0 grid-cols-2 gap-2">
+          <div role="group" aria-label={question.title} className="grid shrink-0 grid-cols-2 gap-2">
             {answerButton(false)}
             {answerButton(true)}
           </div>
@@ -96,7 +96,7 @@ export function RunoutNotice({
       ) : (
         <div key="ask" className="flex items-center justify-between gap-3">
           <div className="flex min-w-0 flex-col gap-0.5">
-            <p className="m-0 font-semibold">{view.ask.title}</p>
+            <p className="m-0 font-semibold break-words">{view.ask.title}</p>
             <span className="text-xs text-ink-2">{view.ask.hint}</span>
           </div>
           <button

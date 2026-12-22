@@ -1582,23 +1582,27 @@ const runoutNow = {
   otherColorFrom: (layer: string, color: string, before: string) =>
     `Andere Farbe: ab Schicht ${layer} ${color} statt ${before}`,
   otherColorPlain: 'Andere Farbe',
-  question: 'War die Spule leer?',
-  questionHint: 'Ja setzt sie im Inventar auf 0 g.',
-  questionLeft: (left: string) => `Im Inventar steht noch ${left} g. Ja setzt sie auf 0 g.`,
+  question: (spool: string | null) => `War ${spool ?? 'die Spule'} leer?`,
+  questionHint: (left: string | null) =>
+    left ? `Sonst stehen im Inventar noch ${left}\u00a0g.` : 'Ja setzt sie im Inventar auf 0\u00a0g.',
+  questionLeft: (left: string) => `Im Inventar stehen noch ${left}\u00a0g. Ja setzt sie auf 0\u00a0g.`,
   yes: 'Ja, leer',
   no: 'Nein',
   change: 'Ändern',
-  wasEmpty: 'Spule war leer',
+  wasEmpty: (spool: string | null) => `${spool ?? 'Spule'} war leer`,
   wasEmptyHint: (left: string | null) =>
     left ? `Nach dem Druck 0 g statt ${left} g` : 'Nach dem Druck 0 g im Inventar',
-  notEmpty: 'Spule war nicht leer',
+  notEmpty: (spool: string | null) => `${spool ?? 'Spule'} war nicht leer`,
   notEmptyHint: 'Der Rest bleibt im Inventar.',
   choose: (slot: string) => `Welche Spule steckt in ${slot}?`,
+  chooseHolder: 'Welche Spule steckt auf dem Halter?',
   chooseHint: 'Ohne Auswahl bucht der Rest auf keine Spule.',
   chooseButton: 'Spule wählen',
   next: (slot: string) => `Neue Spule scannen und in ${slot} schieben, dann fortsetzen.`,
   nextOrOther: (slot: string) =>
     `Diese oder eine neue Spule scannen und in ${slot} schieben, dann fortsetzen.`,
+  nextHolder: 'Neue Spule auf den Halter stecken, dann fortsetzen.',
+  nextOrOtherHolder: 'Diese oder eine neue Spule auf den Halter stecken, dann fortsetzen.',
   otherSame: 'Gleiches Filament, gleiche Farbe',
   resumeBlocked: (slot: string) => `Fortsetzen geht, sobald in ${slot} eine Spule steckt.`,
   slotTakes: (material: string, id: string) => `nimmt ${material} (${id})`,
@@ -1611,7 +1615,12 @@ const runoutNow = {
   layers: (from: string, to: string) => `Schicht ${from}–${to}`,
   corrected: (left: string) => `War leer: Rest ${left} g auf 0 g korrigiert`,
   correctedNone: 'War leer',
-  answered: { yes: 'Spule auf 0 g gesetzt.', no: 'Die Spule bleibt, wie sie ist.' },
+  weightChanged: 'Das Gewicht wurde danach geändert und bleibt, wie es ist.',
+  answered: {
+    yes: 'Spule auf 0 g gesetzt.',
+    no: 'Die Spule bleibt, wie sie ist.',
+    changed: 'Das Gewicht der Spule wurde danach geändert und bleibt, wie es ist.',
+  },
 } satisfies UiMessages['runoutNow'];
 
 const machineRecords = {

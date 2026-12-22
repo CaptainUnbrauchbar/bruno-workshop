@@ -7,7 +7,7 @@ import type { BridgeRunout, BridgeRunoutSpool } from '../../shared/bridge';
 import { formatNumber, type Language } from '../../shared/i18n/core';
 import type { Messages } from '../i18n';
 import { formatClock } from './format';
-import { gramsText, slotLabel, swatchColor } from './slots';
+import { gramsText, isExternalSlot, slotLabel, swatchColor } from './slots';
 
 export interface RunoutLine {
   title: string;
@@ -23,6 +23,8 @@ export interface RunoutView {
   title: string | null;
   facts: string | null;
   ask: (RunoutLine & { kind: 'question' | 'answered' }) | null;
+  /** The question itself, also once it is answered: "change" shows it again. */
+  question: RunoutLine | null;
   choose: RunoutLine | null;
   other: (RunoutLine & { color: string | null }) | null;
   /** What to do next. */
@@ -39,6 +41,10 @@ const spoolName = (
   t: Messages,
 ): string => spool?.name ?? filament?.material ?? t.printer.unknown;
 
+/** The spool the question is about: "PLA Schwarz (F004)", because two spools may have the same name. */
+export const spoolTitle = (name: string | null, code: string | null): string | null =>
+  name !== null && code !== null ? `${name} (${code})` : (name ?? code);
+
 const spoolGrams = (spool: BridgeRunoutSpool | null, t: Messages, lang: Language): string | null =>
   spool !== null && spool.quantity_g !== null ? gramsText({ quantity_g: spool.quantity_g }, t, lang) : null;
 
@@ -50,6 +56,8 @@ export function runoutView(runout: BridgeRunout, t: Messages, lang: Language): R
   const r = t.runoutNow;
   const slot = slotLabel(runout.slot, t);
   const { next, waiting } = runout;
+  // On the holder nobody pushes a spool in, and no sensor says that one is on it.
+  const holder = isExternalSlot(runout.slot);
   const waitsForSpool = waiting && next === null && runout.slot_present !== true;
   const since = r.since(formatClock(runout.ran_out_at));
   const before = runout.spool?.color_name ?? null;
@@ -76,18 +84,31 @@ export function runoutView(runout: BridgeRunout, t: Messages, lang: Language): R
     facts = [spoolGrams(next.spool, t, lang), match].filter(Boolean).join(' · ') || null;
   } else if (waiting) {
     const name = spoolName(runout.spool, runout.filament, t);
-    title = waitsForSpool ? r.empty(slot, name) : runout.choose_spool ? r.inserted(slot) : r.back(slot, name);
+    title =
+      waitsForSpool || holder
+        ? r.empty(slot, name)
+        : runout.choose_spool
+          ? r.inserted(slot)
+          : r.back(slot, name);
     facts = since;
   }
 
   let ask: RunoutView['ask'] = null;
+  let question: RunoutLine | null = null;
   if (runout.question) {
+    // The spool that ran out, never the one that feeds now.
+    const asked = spoolTitle(
+      runout.spool?.name ?? runout.filament?.material ?? null,
+      runout.spool?.code ?? null,
+    );
+    const left = runout.left_g !== null && runout.left_g > 0 ? wholeGrams(runout.left_g, lang) : null;
+    question = { title: r.question(asked), hint: r.questionHint(left) };
     ask =
       runout.empty === null
-        ? { kind: 'question', title: r.question, hint: r.questionHint }
+        ? { kind: 'question', ...question }
         : runout.empty
-          ? { kind: 'answered', title: r.wasEmpty, hint: r.wasEmptyHint(wholeGrams(runout.left_g, lang)) }
-          : { kind: 'answered', title: r.notEmpty, hint: r.notEmptyHint };
+          ? { kind: 'answered', title: r.wasEmpty(asked), hint: r.wasEmptyHint(left) }
+          : { kind: 'answered', title: r.notEmpty(asked), hint: r.notEmptyHint };
   }
 
   const candidate = waitsForSpool ? runout.others[0] : undefined;
@@ -111,15 +132,21 @@ export function runoutView(runout: BridgeRunout, t: Messages, lang: Language): R
     };
   }
 
+  const insert = holder
+    ? { anew: r.nextHolder, thisOrNew: r.nextOrOtherHolder }
+    : { anew: r.next(slot), thisOrNew: r.nextOrOther(slot) };
   return {
     tone,
     word: waitsForSpool ? r.word : null,
     title,
     facts,
     ask,
-    choose: runout.choose_spool ? { title: r.choose(slot), hint: r.chooseHint } : null,
+    question,
+    choose: runout.choose_spool
+      ? { title: holder ? r.chooseHolder : r.choose(slot), hint: r.chooseHint }
+      : null,
     other,
-    next: waitsForSpool ? (other ? r.nextOrOther(slot) : r.next(slot)) : null,
+    next: waitsForSpool ? (other ? insert.thisOrNew : insert.anew) : null,
     blocked: runout.resume_blocked ? r.resumeBlocked(slot) : null,
     ready: waiting && !waitsForSpool,
   };

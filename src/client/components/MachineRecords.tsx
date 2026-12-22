@@ -16,6 +16,7 @@ import { cn } from '../lib/cn';
 import { formatClock, formatEuro, formatMinutes, formatNumber } from '../lib/format';
 import { formatPrintErrorCode, slotCode } from '../../shared/printer';
 import { energyText } from '../lib/plug';
+import { spoolTitle } from '../lib/runoutNow';
 import { machineFailureText } from '../lib/requestProgress';
 import { toast } from '../lib/toast';
 import { Swatch } from './FilamentSelector';
@@ -99,10 +100,11 @@ function RunoutQuestion({ jobId, usage, left }: { jobId: number; usage: MachineU
   const t = useT();
   const r = t.runoutNow;
   const answer = useAnswerBookingRunout(jobId);
+  const question = r.question(spoolTitle(usage.spool_name, usage.spool_code));
   const send = async (empty: boolean) => {
     try {
-      await answer.mutateAsync({ booking: usage.id, empty });
-      toast.success(empty ? r.answered.yes : r.answered.no);
+      const result = await answer.mutateAsync({ booking: usage.id, empty });
+      toast.success(result.weight_changed ? r.answered.changed : empty ? r.answered.yes : r.answered.no);
     } catch (err) {
       toast.error(errorMessage(err));
     }
@@ -110,10 +112,10 @@ function RunoutQuestion({ jobId, usage, left }: { jobId: number; usage: MachineU
   return (
     <div className="flex w-full flex-col gap-2.5 rounded-field border border-warn/40 bg-warn-soft px-3.5 py-3 text-sm text-ink sm:flex-row sm:items-center sm:justify-between">
       <div className="flex min-w-0 flex-col gap-0.5">
-        <p className="m-0 font-semibold">{r.question}</p>
+        <p className="m-0 font-semibold break-words">{question}</p>
         <span className="text-xs text-ink-2">{r.questionLeft(left)}</span>
       </div>
-      <div role="group" aria-label={r.question} className="grid shrink-0 grid-cols-2 gap-2">
+      <div role="group" aria-label={question} className="grid shrink-0 grid-cols-2 gap-2">
         {[false, true].map((empty) => (
           <button
             key={String(empty)}

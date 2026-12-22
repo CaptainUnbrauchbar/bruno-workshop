@@ -195,8 +195,11 @@ anything, it is empty (`progress: null`, empty lists).
   print from one spool. `runout`: the filament ran out at the end of that part – `occurred_at`, `percent`, `layer`,
   `waited_seconds` (0: the printer went on by itself, then `went_on_from` names the slot; `null`: it never went on),
   `empty` (what a person answered to “was the spool empty?”, `null`: nobody yet), `corrected_g` (what “empty” took
-  off the spool on top of `grams`), `answered` (`{ by, at }` for an answer given in the app) and `left_g`: set while
-  the question is open, what the spool still has – `PUT /api/admin/inventory/bookings/:id/runout` answers it.
+  off the spool on top of `grams`), `answered` (`{ by, at }` for an answer given in the app), `weight_changed` (a
+  person set the spool's weight after it ran out: that weight stays, nothing is corrected or asked) and `left_g`: set
+  while the question is open, what the spool still has – `PUT /api/admin/inventory/bookings/:id/runout` answers it.
+  Only admins read `spool_code`, `corrected_g`, `answered`, `weight_changed` and `left_g`; for the owner of the job
+  they are `null` (`weight_changed` `false`).
 - In the history (`GET /api/jobs/:id/events`) a status change the printer caused has `user_id` and `user_name`
   `null` and carries `bridge_event_id`, the id of the bridge's report that wrote it (`null` on every entry a
   person wrote, also one whose account is gone); a failed or cancelled print brings the job back to `queued` with
@@ -778,8 +781,10 @@ token is refused.
 - `PUT /api/admin/inventory/bookings/:id/runout` `{ "empty": true }` – the answer to “was the spool empty?” when
   the filament ran out during the print and nobody answered while it ran. `true` sets the spool to 0 g (the answer's
   `corrected_g` says how much that was; the request's sums stay what the print took), `false` leaves it as it is.
-  Once: 409 `conflict` when the question is answered already or there is nothing to ask (no run-out, no spool, a
-  spool that has nothing left), 404 for an unknown booking.
+  It never takes more than what was left when the spool ran out: with a weight a person set after that (weighed, filled
+  again, changed by an amount) nothing is corrected, and the answer says `weight_changed: true`.
+  Once: 409 `conflict` when the question is answered already or there is nothing to ask (no run-out, no spool),
+  404 for an unknown booking.
 
 ```bash
 curl "${H[@]}" -H "$J" "$I/bookings/0193e3a2-7c1e-7b3a-9d5e-2f1d3b4c5a6e/assign" -d '{ "spool_id": 7 }'
@@ -1197,7 +1202,8 @@ Each booking is one transaction: the booking is stored, the grams come off the s
 `filament_cost_eur`, and `filament_deducted: true` once something was deducted; after that the usage
 of the request is not overwritten by hand. **`runout.empty: true`** (a person said at the printer that the spool was
 empty) takes what is left after the grams off as well, in the same transaction: the spool has 0 g, `corrected_g`
-keeps how much that was, and `grams`, the cost and the request's sums stay what the print took. `empty: false` is a
+keeps how much that was, and `grams`, the cost and the request's sums stay what the print took. Unless a person set
+the spool's weight after `runout.occurred_at`: then only the grams come off, as with every booking. `empty: false` is a
 normal booking; so is `null`, and the question then stays open on the request's page (`machine.usage`). `cost_eur` is the grams at the spool's price per kg on that day; without a price, the typical
 price of the material; without that, `null`.
 

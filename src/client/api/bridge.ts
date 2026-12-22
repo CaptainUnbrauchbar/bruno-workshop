@@ -643,6 +643,7 @@ const isRunoutSlot = shape({ ams_id: isInt(0), tray_id: isInt(0) });
 const isRunoutSpool = shape({
   id: isInt(1),
   name: nullable(isString),
+  code: nullable(isString),
   material: nullable(isString),
   color_name: nullable(isString),
   color_hex: nullable(isString),

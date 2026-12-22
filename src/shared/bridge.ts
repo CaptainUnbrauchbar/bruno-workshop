@@ -802,6 +802,8 @@ const RunoutSlotSchema = z.object({ ams_id: z.number().int(), tray_id: z.number(
 const RunoutSpoolSchema = z.object({
   id: z.number().int().positive(),
   name: z.string().nullable(),
+  /** Its inventory code (`F004`): two spools may have the same name. */
+  code: z.string().nullable(),
   material: z.string().nullable(),
   color_name: z.string().nullable(),
   color_hex: z.string().nullable(),

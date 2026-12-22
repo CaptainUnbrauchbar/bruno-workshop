@@ -65,6 +65,7 @@ type UsageRow = Omit<MachineUsage, 'slot' | 'span' | 'runout'> & {
   runout_next_tray_id: number | null;
   runout_empty: number | null;
   corrected_g: number | null;
+  weight_changed: number | null;
   answered_at: string | null;
   answered_by_name: string | null;
   left_g: number | null;
@@ -74,14 +75,17 @@ type UsageRow = Omit<MachineUsage, 'slot' | 'span' | 'runout'> & {
 const slotOf = (amsId: number | null, trayId: number | null) =>
   amsId !== null && trayId !== null ? { ams_id: amsId, tray_id: trayId } : null;
 
-/** A booking with the part of the print it covers and the run-out that ended it. */
-function usageOf(row: UsageRow): MachineUsage {
+/**
+ * A booking with the part of the print it covers and the run-out that ended it. The owner of the request reads what
+ * the print used; what the inventory has on the spool, its code and who answered are for admins.
+ */
+function usageOf(row: UsageRow, isAdmin: boolean): MachineUsage {
   return {
     id: row.id,
     job_id: row.job_id,
     spool_id: row.spool_id,
     spool_name: row.spool_name,
-    spool_code: row.spool_code,
+    spool_code: isAdmin ? row.spool_code : null,
     material: row.material,
     color_hex: row.color_hex,
     grams: row.grams,
@@ -107,17 +111,27 @@ function usageOf(row: UsageRow): MachineUsage {
             waited_seconds: row.runout_waited_seconds,
             went_on_from: slotOf(row.runout_next_ams_id, row.runout_next_tray_id),
             empty: row.runout_empty === null ? null : row.runout_empty === 1,
-            corrected_g: row.corrected_g,
-            answered: row.answered_at !== null ? { by: row.answered_by_name, at: row.answered_at } : null,
-            // Nothing left on the spool: there is nothing to ask.
-            left_g: row.left_g !== null && row.left_g > 0 ? row.left_g : null,
+            corrected_g: isAdmin ? row.corrected_g : null,
+            answered:
+              isAdmin && row.answered_at !== null ? { by: row.answered_by_name, at: row.answered_at } : null,
+            weight_changed: isAdmin && row.weight_changed === 1,
+            // Nothing left on the spool, or a weight set since: there is nothing to ask.
+            left_g:
+              isAdmin && row.weight_changed !== 1 && row.left_g !== null && row.left_g > 0
+                ? row.left_g
+                : null,
           }
         : null,
   };
 }
 
-/** One round trip to D1 for the three parts. */
-export async function getMachine(db: D1Database, requestId: number, now = new Date()): Promise<Machine> {
+/** One round trip to D1 for the three parts. `isAdmin`: who reads it (`usageOf`). */
+export async function getMachine(
+  db: D1Database,
+  requestId: number,
+  isAdmin: boolean,
+  now = new Date(),
+): Promise<Machine> {
   const [progressResult, jobsResult, usageResult] = await db.batch<ProgressRow | JobRow | UsageRow>([
     db
       .prepare(
@@ -146,6 +160,9 @@ export async function getMachine(db: D1Database, requestId: number, now = new Da
                 u.name AS answered_by_name,
                 CASE WHEN b.runout_at IS NOT NULL AND b.runout_empty IS NULL AND b.status = 'booked'
                      THEN i.quantity END AS left_g,
+                CASE WHEN b.runout_at IS NULL OR b.status <> 'booked' THEN 0
+                     WHEN b.runout_empty IS NULL THEN i.quantity_set_at >= b.runout_at
+                     ELSE b.runout_weight_changed END AS weight_changed,
                 i.code AS spool_code
          FROM bridge_bookings b
          LEFT JOIN users u ON u.id = b.answered_by
@@ -159,7 +176,7 @@ export async function getMachine(db: D1Database, requestId: number, now = new Da
     ...job,
     print_error: printErrorOf(job.state, failed_notice),
   }));
-  const usage = ((usageResult?.results ?? []) as UsageRow[]).map(usageOf);
+  const usage = ((usageResult?.results ?? []) as UsageRow[]).map((row) => usageOf(row, isAdmin));
   return {
     progress: progress
       ? { ...progress, stale: isProgressStale(progress.state, progress.received_at, now) }

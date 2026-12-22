@@ -96,7 +96,8 @@ app.openapi(
     description:
       'Own jobs; admins all of them. Jobs of others → 404. With `machine`: what the printer bridge reported ' +
       'for this job – the live progress of its print (`stale` when there are no fresh values), its machine jobs ' +
-      'and the filament used per spool. Only this call carries it, so only the owner and admins read it.',
+      'and the filament used per spool. Only this call carries it, so only the owner and admins read it; what is ' +
+      "left on a spool, its code and who answered a run-out's question are for admins.",
     request: { params: IdParamSchema },
     responses: { 200: jsonContent(JobDetailSchema, 'The job'), 404: errorResponses[404] },
   }),
@@ -104,7 +105,8 @@ app.openapi(
     const user = c.get('user');
     const job = await getVisibleJob(c.env.DB, user, c.req.valid('param').id);
     // The bridge only knows the 3D printer.
-    const machine = job.printer === '3d' ? await getMachine(c.env.DB, job.id) : EMPTY_MACHINE;
+    const machine =
+      job.printer === '3d' ? await getMachine(c.env.DB, job.id, user.role === 'admin') : EMPTY_MACHINE;
     return c.json({ ...forViewer(user, job), machine }, 200);
   },
 );

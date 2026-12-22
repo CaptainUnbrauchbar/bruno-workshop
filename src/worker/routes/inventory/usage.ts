@@ -146,8 +146,8 @@ app.openapi(
     summary: 'Was the spool empty?',
     description:
       'The question of a print whose filament ran out, when nobody answered it at the printer. Yes: what the ' +
-      'inventory still has on the spool is taken off, it has 0 g then and its gross weight follows. No: the spool ' +
-      'stays as it is. Once: a booking without an open question is a 409 and nothing changes.',
+      'inventory still has on the spool is taken off, it has 0 g then and its gross weight follows – unless a person ' +
+      'set its weight after it ran out: that one stays (`weight_changed`). No: the spool stays as it is. Once: a booking without an open question is a 409 and nothing changes.',
     request: { params: BookingParamSchema, body: jsonBody(BookingRunoutAnswerSchema) },
     responses: {
       200: jsonContent(BookingRunoutResultSchema, 'Answered'),
@@ -168,6 +168,7 @@ app.openapi(
         spool_id: outcome.spool_id,
         empty,
         corrected_g: outcome.corrected_g,
+        weight_changed: outcome.weight_changed,
         remaining_g: outcome.remaining_g,
       },
       200,
