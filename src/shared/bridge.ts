@@ -217,6 +217,22 @@ export const PrinterFansSchema = z.object({
 });
 export type PrinterFans = z.infer<typeof PrinterFansSchema>;
 
+const cameraCheck = z.boolean().nullable();
+
+/** The switches of the printer's own camera checks, as the printer names them; each `null` while it does not say. */
+export const PrinterCameraChecksSchema = z.object({
+  /** Watches for spaghetti, a print that failed in the air. */
+  spaghetti_detector: cameraCheck,
+  /** The printer pauses by itself when a check finds something. */
+  print_halt: cameraCheck,
+  /** `medium` in every report seen; other words are shown as they come. */
+  halt_print_sensitivity: z.string().nullable(),
+  printing_monitor: cameraCheck,
+  first_layer_inspector: cameraCheck,
+  buildplate_marker_detector: cameraCheck,
+});
+export type PrinterCameraChecks = z.infer<typeof PrinterCameraChecksSchema>;
+
 /** `tested_on` is a date, `YYYY-MM-DD`. */
 export const FirmwareCheckSchema = z.object({
   status: z.string().min(1) as unknown as z.ZodType<FirmwareStatus | (string & {})>,
@@ -288,6 +304,8 @@ export const PrinterSnapshotSchema = z.object({
   /** The fans the P2S reports, in percent; `null` while unknown. (`airduct_mode` is not read: its names are not
    * confirmed yet.) */
   fans: PrinterFansSchema.nullable().optional(),
+  /** The printer's own camera checks (AP-48), read only; `null` when it reports none, absent on an older bridge. */
+  camera_checks: PrinterCameraChecksSchema.nullable().optional(),
 });
 export type PrinterSnapshot = z.infer<typeof PrinterSnapshotSchema>;
 

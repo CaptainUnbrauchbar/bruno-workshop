@@ -284,3 +284,47 @@ describe('spools that are the bridge’s copy', () => {
     expect(markers[0]?.textContent).not.toContain('spools');
   });
 });
+
+describe('the camera checks in the details', () => {
+  const CHECKS = {
+    spaghetti_detector: true,
+    print_halt: true,
+    halt_print_sensitivity: 'medium',
+    printing_monitor: true,
+    first_layer_inspector: true,
+    buildplate_marker_detector: true,
+  };
+  const details = (name: string) => screen.getByRole('region', { name });
+  const ALL_ON =
+    'Kameraprüfungen' + 'Spaghetti an · Pause an (mittel) · Überwachung an · Erste Schicht an · Platte an';
+
+  it('one line of facts while all are on, without a warning', async () => {
+    useLanguage('de');
+    view({ ...PRINTING, camera_checks: CHECKS });
+    await settle();
+    const card = details('Platte und Drucker');
+    expect(card.textContent).toContain(ALL_ON);
+    expect(card.querySelector('dl .text-warn')).toBeNull();
+  });
+
+  it('says calmly what to do when the pause on spaghetti is off', async () => {
+    useLanguage('de');
+    view({ ...PRINTING, camera_checks: { ...CHECKS, print_halt: false } });
+    await settle();
+    const card = details('Platte und Drucker');
+    expect(within(card).getByText('Pause aus').className).toContain('text-warn');
+    expect(
+      within(card).getByText(
+        'Der Drucker pausiert bei Spaghetti nicht von selbst: am Druckerbildschirm einschalten.',
+      ),
+    ).toBeTruthy();
+    // No alarm: nothing is announced or opened for a setting.
+    expect(within(card).queryByRole('alert')).toBeNull();
+  });
+
+  it('has no row with an older bridge', async () => {
+    view(PRINTING);
+    await settle();
+    expect(within(details('Plate and printer')).queryByText('Camera checks')).toBeNull();
+  });
+});

@@ -641,7 +641,10 @@ they need it. Read the section of the area you change; keep it current in the sa
   details list the part cooling, chamber and heat break fans in percent (`fanRows`; none without `fans`), and under
   the printer's firmware a quiet line when it is `newer` or `older` than the one the bridge was tested with
   (`firmwareNote`; nothing for `tested`, `unknown` or another status). `airduct_mode` is not read: its names are
-  not confirmed yet. **Plate warnings & plate scan (`plate-detection-pwa`):** a print paused with a `print_error` shows a warn
+  not confirmed yet. The **printer's own camera checks** (bridge `camera_checks`, AP-48, optional) are one row of the
+  details, `Spaghetti on · Pause on (medium) · Monitoring on · First layer on · Plate on` (`cameraChecks`; a switch the
+  printer does not name is left out); with the spaghetti detection off, or only its pause, that fact turns to the warn
+  colour and one line says to switch it on at the printer's screen. Read only: nothing here changes the switches. **Plate warnings & plate scan (`plate-detection-pwa`):** a print paused with a `print_error` shows a warn
   notice on the job card with the code as the printer writes it (`0500-8051`, `formatPrintErrorCode`) beside the
   text: for any code but the plate warnings the bridge's own text (`print_error_message`, in the language the app
   asked for), the generic “Paused with a printer warning” only when the bridge has none. The two plate
