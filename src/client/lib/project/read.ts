@@ -5,7 +5,7 @@
 // checked and bounded. DOM-free; the app runs it in a worker (worker.ts).
 
 import { openArchive, PROJECT_LIMITS, type Archive, type ProjectLimits } from './archive';
-import { invalid, ProjectError, unsupported } from './error';
+import { invalid, ProjectError, prusaSlicer, unsupported } from './error';
 import { paintingOf } from './paint';
 import {
   PART_KINDS,
@@ -211,7 +211,7 @@ async function readModel(
       return;
     }
     if (PRUSA_PAINTING.some((painting) => at.local(painting) !== undefined))
-      throw unsupported('a painted project of PrusaSlicer, whose painting is not read');
+      throw prusaSlicer('a painted project of PrusaSlicer, whose painting is not read');
     const text = at.get('paint_color');
     let main = 0;
     if (text !== undefined && text !== '') {
@@ -408,7 +408,7 @@ async function refuseSpecialVolumes(archive: Archive): Promise<void> {
           const key = at.get('key');
           const value = at.get('value');
           if ((key === 'volume_type' && value !== 'ModelPart') || (key === 'modifier' && value !== '0'))
-            throw unsupported('a cut-out, a modifier or a support part of PrusaSlicer');
+            throw prusaSlicer('a cut-out, a modifier or a support part of PrusaSlicer');
           if (key !== 'extruder') return;
           const colour = colourOf(value) ?? 1;
           if (inside.volume === null) inside.object = colour;
@@ -422,7 +422,7 @@ async function refuseSpecialVolumes(archive: Archive): Promise<void> {
       },
     });
   }
-  if (colours.size > 1) throw unsupported('a project of PrusaSlicer in several colours');
+  if (colours.size > 1) throw prusaSlicer('a project of PrusaSlicer in several colours');
 }
 
 /** The number at the beginning of a setting ("0.28", "15%"), when it is in a range that makes sense. */

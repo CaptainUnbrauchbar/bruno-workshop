@@ -2421,6 +2421,7 @@ const slicing = {
     current: 'aktuell, sobald der Drucker läuft',
     noSlots: 'Die Bridge meldet keine Plätze.',
     unknown: 'Filament unbekannt',
+    notLoaded: 'nicht im AMS',
   },
   profile: {
     title: 'Profil',
@@ -2455,12 +2456,12 @@ const slicing = {
       'Die Düse ist noch nicht bekannt: schalte den Drucker einmal ein. Bis dahin gibt es keine Profile.',
     kindUnknown: 'Art unbekannt',
     kindUnknownHint:
-      'Der Drucker meldet diese Düse, aber ihre Art (Standard oder High Flow) lässt sich nicht lesen. Dafür kann nichts geslict werden.',
+      'Der Drucker meldet diese Düse, aber ihre Art (Standard oder High Flow) lässt sich nicht lesen. Dafür kann nichts gesliced werden.',
   },
   plate: {
     title: 'Druckplatte',
     choose: 'Druckplatte wählen',
-    needed: 'Das Modell wird für die Platte auf dem Bett geslict: stell sie zuerst ein.',
+    needed: 'Das Modell wird für die Platte auf dem Bett gesliced: stell sie zuerst ein.',
     hint: 'Die Platte einstellen bestätigt sie nie als frei.',
   },
   project: {
@@ -2522,7 +2523,9 @@ const slicing = {
     project_invalid:
       'Die Datei ist beschädigt oder kein 3MF-Projekt. Speicher sie in Bambu Studio oder OrcaSlicer neu und lad sie noch einmal hoch.',
     project_unsupported:
-      'Im Projekt steckt etwas, das sich hier nicht lesen lässt, zum Beispiel Aussparungen oder Farben aus PrusaSlicer. Mit einer STL geht es, oder mit einem Projekt aus Bambu Studio oder OrcaSlicer.',
+      'Im Projekt steckt etwas, das sich hier nicht lesen lässt, zum Beispiel sehr viele Teile oder eine unbekannte Art von Teil. Vereinfach es in Bambu Studio oder OrcaSlicer, speicher es neu und lad es noch einmal hoch.',
+    project_prusaslicer:
+      'Das Projekt kommt aus PrusaSlicer und hat Aussparungen, Farben oder eine Bemalung, die sich hier nicht lesen lassen. Exportier es in PrusaSlicer als STL und lad die hoch: Aussparungen sind dann schon abgezogen, Farben fallen weg. Oder nimm ein Projekt aus Bambu Studio oder OrcaSlicer.',
     project_sliced:
       'Diese Datei ist schon gesliced, für einen Drucker und sein Filament. Lad das ungeslicete Projekt hoch, oder frag den Admin, ob er diese Datei in die Warteschlange legt.',
     project_too_large: 'Das Projekt ist zu groß, um hier gesliced zu werden. Teil es in kleinere auf.',
@@ -2614,7 +2617,7 @@ const slicing = {
     unreadable: 'Die Vorschau ist nicht lesbar.',
     newerVersion: 'Die Vorschau hat ein neueres Format, als diese App liest.',
     noWebgl: 'Dieser Browser kann kein 3D zeichnen (WebGL fehlt).',
-    label: 'Schichtvorschau des geslicten Drucks',
+    label: 'Schichtvorschau des gesliceten Drucks',
   },
 };
 

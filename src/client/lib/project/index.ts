@@ -47,7 +47,7 @@ export function loadProject(
       } else if (data.type === 'done') {
         end();
         resolve(data.project);
-      } else fail(new ProjectError(data.problem, data.reason));
+      } else fail(new ProjectError(data.problem, data.reason, data.prusaSlicer));
     };
     // The worker did not load, or ran out of memory.
     worker.onerror = () => fail(new ProjectError('unreadable_here', 'the worker ended'));

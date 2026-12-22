@@ -2482,6 +2482,7 @@ const slicing = {
     current: 'current while the printer runs',
     noSlots: 'The bridge reports no slots.',
     unknown: 'unknown filament',
+    notLoaded: 'not in the AMS',
   },
   profile: {
     title: 'Profile',
@@ -2583,7 +2584,9 @@ const slicing = {
     project_invalid:
       'The file is damaged or not a 3MF project. Save it again in Bambu Studio or OrcaSlicer and upload it once more.',
     project_unsupported:
-      'The project holds something that cannot be read here, such as cut-outs or colours from PrusaSlicer. An STL works, or a project from Bambu Studio or OrcaSlicer.',
+      'Something in the project cannot be read here, for example a great many parts or a kind of part that is not known. Simplify it in Bambu Studio or OrcaSlicer, save it again and upload it once more.',
+    project_prusaslicer:
+      'The project comes from PrusaSlicer and has cut-outs, colours or painting that cannot be read here. Export it from PrusaSlicer as an STL and upload that: cut-outs are taken away in it already, colours are lost. Or use a project from Bambu Studio or OrcaSlicer.',
     project_sliced:
       'This file is sliced already, for one printer and its filament. Upload the unsliced project, or ask the admin to put this file into the queue.',
     project_too_large: 'The project is too large to be sliced here. Split it into smaller ones.',

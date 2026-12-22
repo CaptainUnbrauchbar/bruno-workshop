@@ -10,10 +10,17 @@ import type { Project, ProjectPlate, StageModel } from '../../lib/project';
 import { PlatePicture, usePlateTitle } from './ProjectPlates';
 import type { SliceModel } from './useSliceModel';
 
-/** The app's own text for a code of the bridge or of the reader in the browser; `null`: the bridge's words. */
-export function slicingFailure(code: string | null | undefined, t: Messages): string | null {
+/** The app's own text for a code of the bridge or of the reader in the browser; `null`: the bridge's words. The bridge
+ * has one code for all it cannot read and names PrusaSlicer only in its `detail`. */
+export function slicingFailure(
+  code: string | null | undefined,
+  t: Messages,
+  detail?: string | null,
+): string | null {
   const texts: Partial<Record<string, string>> = t.slicing.failures;
-  return (code && Object.hasOwn(texts, code) && texts[code]) || null;
+  const key =
+    code === 'project_unsupported' && detail?.includes('PrusaSlicer') ? 'project_prusaslicer' : code;
+  return (key && Object.hasOwn(texts, key) && texts[key]) || null;
 }
 
 /** The colours of the stage: a filament for each of the project's, or `one` for everything. */
@@ -150,7 +157,7 @@ export function CutOutNote({ stage, top }: { stage: StageModel | null; top: numb
   if (!hasCutOut(stage)) return null;
   return (
     <p
-      className="pointer-events-none absolute left-4 flex items-center gap-2 rounded-control border lg:left-6 border-line bg-surface/90 px-2.5 py-1.5 text-xs"
+      className="pointer-events-none absolute left-4 flex items-center gap-2 rounded-control border border-line lg:left-6 bg-surface/90 px-2.5 py-1.5 text-xs"
       style={{ top: top + 8 }}
     >
       <span aria-hidden className="size-3 shrink-0 rounded-[3px] border border-warn bg-warn/35" />

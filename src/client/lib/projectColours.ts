@@ -12,6 +12,8 @@ export interface ColourFilament {
   choice: BridgeFilamentChoice;
   /** "PLA White", or the material. */
   name: string;
+  /** The app's spool; `null` for a material, and for a slot the app has no spool for. */
+  spoolId: number | null;
   /** The slot it is in ("A1"); `null` for one that lies on the shelf. */
   place: string | null;
   material: string | null;

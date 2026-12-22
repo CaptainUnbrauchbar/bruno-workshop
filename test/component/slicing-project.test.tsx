@@ -251,7 +251,9 @@ describe('a project on the admin’s slicing page', () => {
     expect(button('Colour 1: PLA White. Change')).toBeTruthy();
     expect(button('Colour 2: PLA Black. Change')).toBeTruthy();
     // Not in the AMS: the spool on the shelf is much nearer than white and black.
-    expect(button('Colour 3: PLA Red. Change')).toBeTruthy();
+    expect(button('Colour 3: PLA Red, not in the AMS. Change').textContent).toContain(
+      'not in the AMS · 700 g',
+    );
     expect(colors()).toMatchObject({ 1: '#FFFFFF', 2: '#1A1A1A', 3: '#E00000' });
     fireEvent.click(button(/^Colour 4: /));
     fireEvent.click(screen.getByRole('radio', { name: /A1.*PLA White/ }));
@@ -274,7 +276,7 @@ describe('a project on the admin’s slicing page', () => {
     await open('admin', 'two-colours.3mf');
     fireEvent.click(button(/^Colour 1: /));
     fireEvent.click(screen.getByRole('radio', { name: /PETG Red/ }));
-    expect(button('Colour 1: PETG Red. Change')).toBeTruthy();
+    expect(button('Colour 1: PETG Red, not in the AMS. Change')).toBeTruthy();
     expect(button('Colour 2: PETG Black. Change')).toBeTruthy();
     expect(button('Slice').disabled).toBe(false);
   });
@@ -307,7 +309,7 @@ describe('a project on the admin’s slicing page', () => {
   it('refuses in the browser what the bridge would refuse', async () => {
     await open('admin', 'prusa.3mf');
     expect(screen.getByText('This project cannot be sliced here')).toBeTruthy();
-    expect(screen.getByText(/PrusaSlicer/)).toBeTruthy();
+    expect(screen.getByText(/Export it from PrusaSlicer as an STL/)).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Slice' })).toBeNull();
   });
 
@@ -380,7 +382,8 @@ describe('a project on the admin’s slicing page', () => {
     expect(screen.getByText('14 filament changes')).toBeTruthy();
     const rows = screen.getAllByRole('listitem').map((entry) => entry.textContent);
     expect(rows).toContain('A1PLA White520 g12.5 g of it purged');
-    expect(rows).toContain('PLA Red8 g6 g of it purged');
+    // The print cannot start before it is loaded.
+    expect(rows).toContain('PLA Rednot in the AMS8 g6 g of it purged');
     // A1 holds 500 g.
     expect(screen.getByText('Spool runs short')).toBeTruthy();
     fireEvent.click(button('Go on with plate 1'));
@@ -392,6 +395,29 @@ describe('a project on the admin’s slicing page', () => {
     expect(sent()).toMatchObject({ replaceJob: 77, body: { plate: 2 } });
     fireEvent.click(button('Show result'));
     expect(screen.getByText('14 filament changes')).toBeTruthy();
+  });
+
+  it('finds a spool in the slot it was put into since', async () => {
+    state.slicings = [DONE];
+    state.slots = [
+      slot(0, 'PLA White', 'PLA', '#FFFFFF', 7),
+      slot(2, 'PLA Red', 'PLA', '#E00000', 12),
+      slot(3, 'PLA Black', 'PLA', '#1A1A1A', 8),
+    ];
+    await open('admin', 'plates.3mf');
+    expect(screen.queryByText('not in the AMS')).toBeNull();
+    expect(screen.getAllByRole('listitem').map((entry) => entry.textContent)).toContain(
+      'A3PLA Red8 g6 g of it purged',
+    );
+  });
+
+  it('says it also of the one spool a person sliced for through the app', async () => {
+    const { filaments, ...rest } = DONE;
+    state.slicings = [
+      { ...rest, target: null, spool_id: 12, filaments: [filaments![1]!], filament_changes: 0 } as Slicing,
+    ];
+    await open('admin', 'plates.3mf');
+    expect(screen.getByText('PLA Red · not in the AMS')).toBeTruthy();
   });
 
   it('opens at the plate its address names', async () => {
@@ -415,6 +441,25 @@ describe('a project on the admin’s slicing page', () => {
     await open('admin', 'plates.3mf', '?slicing=bad');
     expect(screen.getByText(/Es liegt nicht alles auf der Druckplatte/)).toBeTruthy();
   });
+
+  it.each([
+    ['a part of an unknown kind', /Simplify it in Bambu Studio or OrcaSlicer/, /PrusaSlicer/],
+    ['a painted project of PrusaSlicer', /Export it from PrusaSlicer as an STL/, /Simplify/],
+  ])('knows a way out where the bridge refuses %s', async (detail, says, not) => {
+    state.slicings = [
+      {
+        ...DONE,
+        id: 'bad',
+        status: 'failed',
+        job_id: null,
+        result: null,
+        error: { code: 'project_unsupported', message: 'x', detail, exit_code: null },
+      } as unknown as Slicing,
+    ];
+    await open('admin', 'plates.3mf', '?slicing=bad');
+    const text = screen.getByText(says).textContent!;
+    expect(text).not.toMatch(not);
+  });
 });
 
 describe('a project on a person’s own slicing page', () => {
@@ -428,6 +473,7 @@ describe('a project on a person’s own slicing page', () => {
     fireEvent.click(button(/^Colour 1: /));
     expect(screen.queryByText('In the AMS')).toBeNull();
     fireEvent.click(screen.getByRole('radio', { name: /PLA Red/ }));
+    expect(screen.queryByText(/not in the AMS/)).toBeNull();
     expect(body()).toMatchObject({
       plate: 1,
       filaments: [

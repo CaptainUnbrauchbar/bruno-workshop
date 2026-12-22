@@ -44,6 +44,7 @@ export const spoolFilaments = (spools: readonly Spool[]): ColourFilament[] =>
     .map((spool) => ({
       key: `spool ${spool.id}`,
       choice: { kind: 'spool', spool_id: spool.id },
+      spoolId: spool.id,
       name: spoolName(spool),
       place: null,
       material: spool.material,

@@ -50,8 +50,8 @@ export function LayerPreviewControls({
         <div
           role="group"
           aria-label={p.groupsLabel}
-          className="pointer-events-auto absolute left-4 flex flex-wrap gap-2"
-          style={{ top }}
+          className="pointer-events-auto absolute left-4 flex flex-wrap gap-2 lg:left-6"
+          style={{ top: top + 8 }}
         >
           {groups.map((group) => {
             const on = shown.has(group);
@@ -80,7 +80,7 @@ export function LayerPreviewControls({
         <input
           type="range"
           className="layer-slider pointer-events-auto absolute right-2"
-          style={{ top: top + 56, bottom: bottom + 64 }}
+          style={{ top: top + 64, bottom: bottom + 64 }}
           min={1}
           max={count}
           step={1}

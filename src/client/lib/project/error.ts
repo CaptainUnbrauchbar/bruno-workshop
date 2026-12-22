@@ -12,15 +12,20 @@ export type ProjectProblem = (typeof PROJECT_PROBLEMS)[number];
 
 export class ProjectError extends Error {
   readonly problem: ProjectProblem;
+  /** Refused for what only PrusaSlicer writes: its person has a way out that others do not need. */
+  readonly prusaSlicer: boolean;
 
   /** `reason`: English, for the console; it never quotes the file. */
-  constructor(problem: ProjectProblem, reason: string) {
+  constructor(problem: ProjectProblem, reason: string, prusaSlicer = false) {
     super(reason);
     this.name = 'ProjectError';
     this.problem = problem;
+    this.prusaSlicer = prusaSlicer;
   }
 }
 
 export const invalid = (reason: string) => new ProjectError('project_invalid', reason);
 export const unsupported = (reason: string) => new ProjectError('project_unsupported', reason);
+/** What PrusaSlicer keeps in a way of its own, which is not read. */
+export const prusaSlicer = (reason: string) => new ProjectError('project_unsupported', reason, true);
 export const tooLarge = (reason: string) => new ProjectError('project_too_large', reason);

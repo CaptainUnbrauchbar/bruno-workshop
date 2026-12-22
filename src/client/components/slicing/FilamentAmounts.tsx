@@ -10,6 +10,8 @@ export interface FilamentAmount {
   key: string;
   /** "A1", or `null` without a slot. */
   place: string | null;
+  /** A spool, not just a material: without a place it has to be loaded first. */
+  spool: boolean;
   name: string;
   color: string | null;
   grams: number | null;
@@ -21,9 +23,12 @@ const grams = (value: number) => formatNumber(Math.round(value * 10) / 10);
 export function FilamentAmounts({
   filaments,
   changes,
+  loadedKnown = false,
 }: {
   filaments: readonly FilamentAmount[];
   changes: number | null;
+  /** What is in the AMS is known: a spool that is not says so (never for a person without a view of the AMS). */
+  loadedKnown?: boolean;
 }) {
   const t = useT();
   const c = t.slicing.check;
@@ -34,9 +39,14 @@ export function FilamentAmounts({
         {filaments.map((entry) => (
           <li key={entry.key} className="flex min-h-[52px] items-center gap-3 px-3 py-2">
             <SpoolSwatchRing color={entry.color} className="size-8" />
-            <span className="min-w-0 flex-1 truncate text-[15px] font-medium">
-              {entry.place && <span className="figure muted mr-2 text-xs">{entry.place}</span>}
-              {entry.name}
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-[15px] font-medium">
+                {entry.place && <span className="figure muted mr-2 text-xs">{entry.place}</span>}
+                {entry.name}
+              </span>
+              {loadedKnown && entry.spool && !entry.place && (
+                <span className="block text-xs text-warn">{t.slicing.spool.notLoaded}</span>
+              )}
             </span>
             <span className="shrink-0 text-right">
               <span className="figure block text-[15px] font-semibold">

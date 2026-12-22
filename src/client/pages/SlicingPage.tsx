@@ -123,6 +123,7 @@ const LayerPreview = lazy(() => import('../components/slicing/LayerPreview'));
 const slotFilament = (option: SpoolOption, place: string): ColourFilament => ({
   key: option.key,
   choice: { kind: 'slot', target: option.target },
+  spoolId: option.slot.spool?.id ?? null,
   name: option.name ?? option.material ?? '',
   place,
   material: option.slot.reported?.tray_type || option.material,
@@ -299,12 +300,11 @@ export function SlicingPage() {
     setPlateNumber(slicing.plate ?? null);
     if (slicing.target) setSpoolKey(targetKey(slicing.target));
   }, [slicing]);
-  /** What a filament of a slicing is among those to choose from now. */
-  const findFilament = (used: Pick<SlicingUsedFilament, 'target' | 'spool_id'>) =>
-    candidates.find(
-      ({ key, choice }) =>
-        (used.target !== null && key === targetKey(used.target)) ||
-        (used.target === null && choice.kind === 'spool' && choice.spool_id === used.spool_id),
+  /** What a filament of a slicing is among those to choose from now: the spool, wherever it is by now; a slot only
+   * where the app knew no spool. */
+  const findFilament = ({ target, spool_id }: Pick<SlicingUsedFilament, 'target' | 'spool_id'>) =>
+    candidates.find(({ key, spoolId }) =>
+      spool_id !== null ? spoolId === spool_id : target !== null && key === targetKey(target),
     ) ?? null;
   const adoptedColours = useRef<string | null>(null);
   const candidatesKnown = slots.data !== undefined && !inventory.isPending;
@@ -552,6 +552,7 @@ export function SlicingPage() {
     return {
       key: String(index),
       place: known?.place ?? null,
+      spool: used.spool_id !== null,
       name: known?.name ?? used.material ?? s.spool.unknown,
       color: used.color_hex?.slice(0, 7) ?? known?.color ?? null,
       grams: used.grams,
@@ -559,6 +560,8 @@ export function SlicingPage() {
       left: known?.grams ?? null,
     };
   });
+  /** The spool of a print in one filament that has no slot of its own: one a person sliced through the app. */
+  const loneSpool = slicing && !slicing.target ? findFilament(usedFilaments[0] ?? slicing) : null;
   const short = (
     amounts.length > 1
       ? amounts.map((entry) => ({
@@ -666,7 +669,12 @@ export function SlicingPage() {
           <h2 className="section-title">{inColours ? s.project.colours.title : s.spool.title}</h2>
           {colours.several && <OneColourSwitch colours={colours} />}
           {inColours ? (
-            <ColourRows colours={colours} filaments={project?.filaments ?? []} onChoose={setPickFor} />
+            <ColourRows
+              colours={colours}
+              filaments={project?.filaments ?? []}
+              loadedKnown={slots.data !== undefined}
+              onChoose={setPickFor}
+            />
           ) : (
             <SpoolPicker
               options={options}
@@ -729,6 +737,8 @@ export function SlicingPage() {
             slicing={slicing}
             spoolLabel={resultSpoolLabel}
             filaments={amounts}
+            loadedKnown={slots.data !== undefined}
+            notLoaded={loneSpool && !loneSpool.place && slots.data ? loneSpool.name : null}
             canChange={amounts.length > 1 || resultSpool !== null}
             profileTitle={resultProfileTexts?.title ?? ''}
             profileSupports={resultProfileTexts?.supports ?? null}
@@ -904,7 +914,12 @@ export function SlicingPage() {
         <div className="space-y-4">
           <OneColourSwitch colours={colours} />
           {inColours ? (
-            <ColourRows colours={colours} filaments={project?.filaments ?? []} onChoose={setPickFor} />
+            <ColourRows
+              colours={colours}
+              filaments={project?.filaments ?? []}
+              loadedKnown={slots.data !== undefined}
+              onChoose={setPickFor}
+            />
           ) : (
             <SpoolPicker
               options={options}

@@ -92,11 +92,14 @@ export function OneColourSwitch({ colours }: { colours: Colours }) {
 export function ColourRows({
   colours,
   filaments,
+  loadedKnown = false,
   onChoose,
 }: {
   colours: Colours;
   /** The author's, colour 1 first. */
   filaments: readonly ProjectFilament[];
+  /** What is in the AMS is known: a spool that is not says so (never for a person without a view of the AMS). */
+  loadedKnown?: boolean;
   onChoose: (colour: number) => void;
 }) {
   const t = useT();
@@ -106,6 +109,8 @@ export function ColourRows({
       <ul className="divide-y divide-line rounded-field border border-line">
         {colours.all.map((colour) => {
           const filament = colours.chosen.get(colour) ?? null;
+          const notLoaded =
+            loadedKnown && filament?.choice.kind === 'spool' ? t.slicing.spool.notLoaded : null;
           const facts = [
             filament?.place,
             filament?.grams != null ? t.slots.grams(formatNumber(Math.round(filament.grams))) : null,
@@ -116,7 +121,10 @@ export function ColourRows({
               <button
                 type="button"
                 className="flex min-h-[60px] w-full items-center gap-3 px-3 py-2 text-left hover:bg-raised"
-                aria-label={c.change(number, filament?.name ?? c.none)}
+                aria-label={c.change(
+                  number,
+                  [filament?.name ?? c.none, notLoaded].filter(Boolean).join(', '),
+                )}
                 onClick={() => onChoose(colour)}
               >
                 <span className="flex w-24 shrink-0 items-center gap-2">
@@ -129,8 +137,12 @@ export function ColourRows({
                   <span className={cn('block truncate text-[15px] font-semibold', !filament && 'text-warn')}>
                     {filament?.name ?? c.none}
                   </span>
-                  {facts.length > 0 && (
-                    <span className="figure muted block text-xs">{facts.join(' · ')}</span>
+                  {(notLoaded || facts.length > 0) && (
+                    <span className="muted block text-xs">
+                      {notLoaded}
+                      {notLoaded && facts.length > 0 && ' · '}
+                      <span className="figure whitespace-nowrap">{facts.join(' · ')}</span>
+                    </span>
                   )}
                 </span>
                 <span aria-hidden className="muted text-lg">

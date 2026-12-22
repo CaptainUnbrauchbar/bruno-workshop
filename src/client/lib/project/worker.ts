@@ -8,7 +8,7 @@ import type { Project } from './types';
 export type ProjectWorkerMessage =
   | { type: 'progress'; percent: number }
   | { type: 'done'; project: Project }
-  | { type: 'failed'; problem: ProjectProblem; reason: string };
+  | { type: 'failed'; problem: ProjectProblem; reason: string; prusaSlicer: boolean };
 
 /** The part of a worker's global scope this file uses: the app's types know only the page's. */
 const scope = self as unknown as {
@@ -37,6 +37,7 @@ scope.onmessage = ({ data }) => {
         type: 'failed',
         problem: error instanceof ProjectError ? error.problem : 'unreadable_here',
         reason: error instanceof Error ? error.message : 'unknown',
+        prusaSlicer: error instanceof ProjectError && error.prusaSlicer,
       }),
   );
 };

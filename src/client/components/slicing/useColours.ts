@@ -15,6 +15,7 @@ import {
 export const plainFilament = (material: string, color: string | null): ColourFilament => ({
   key: `material ${materialKeyOf(material)} ${color}`,
   choice: { kind: 'material', material, color_hex: color },
+  spoolId: null,
   name: material,
   place: null,
   material,

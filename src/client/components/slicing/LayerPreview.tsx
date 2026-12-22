@@ -18,7 +18,7 @@ export interface LayerPreviewProps {
 }
 
 /** The height the chips take above the picture and the readout below it. */
-const CHIPS_PX = 56;
+const CHIPS_PX = 64;
 const READOUT_PX = 64;
 
 export default function LayerPreview({ file, insets }: LayerPreviewProps) {

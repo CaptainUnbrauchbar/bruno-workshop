@@ -15,6 +15,7 @@ const filament = (
 ): ColourFilament => ({
   key,
   choice: { kind: 'spool', spool_id: 1 },
+  spoolId: 1,
   name: key,
   place,
   material,

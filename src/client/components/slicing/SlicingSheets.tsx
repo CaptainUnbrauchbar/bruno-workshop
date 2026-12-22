@@ -111,7 +111,7 @@ export function SlicingFailed({
 }) {
   const t = useT();
   const f = t.slicing.failed;
-  const own = slicingFailure(slicing.error?.code, t);
+  const own = slicingFailure(slicing.error?.code, t, slicing.error?.detail);
   return (
     <div className="space-y-3" role="alert">
       <div className="flex items-center gap-3">
@@ -138,6 +138,10 @@ interface CheckProps {
   spoolLabel: string | null;
   /** Every filament of a print in several; none for one filament. */
   filaments?: readonly FilamentAmount[];
+  /** What is in the AMS is known: a spool that is not says so. */
+  loadedKnown?: boolean;
+  /** The spool of a print in one filament that is not in the AMS. */
+  notLoaded?: string | null;
   /** Another spool can be chosen. */
   canChange: boolean;
   /** The profile as the summary names it ("0.16 mm High Quality"), and its supports on their own line. */
@@ -157,6 +161,8 @@ export function SlicingCheck({
   slicing,
   spoolLabel,
   filaments = [],
+  loadedKnown = false,
+  notLoaded = null,
   canChange,
   profileTitle,
   profileSupports,
@@ -196,6 +202,11 @@ export function SlicingCheck({
         <p className="min-w-0 text-[13px]">
           <span className="block font-medium">{profileTitle}</span>
           <span className="muted block">{facts}</span>
+          {!several && notLoaded && (
+            <span className="block text-warn">
+              {notLoaded} · {t.slicing.spool.notLoaded}
+            </span>
+          )}
         </p>
         {short.length === 0 && canChange && (
           <button type="button" className="btn btn-ghost btn-sm -mt-1 -mr-2 shrink-0" onClick={onOtherSpool}>
@@ -203,7 +214,13 @@ export function SlicingCheck({
           </button>
         )}
       </div>
-      {several && <FilamentAmounts filaments={filaments} changes={slicing.filament_changes ?? null} />}
+      {several && (
+        <FilamentAmounts
+          filaments={filaments}
+          changes={slicing.filament_changes ?? null}
+          loadedKnown={loadedKnown}
+        />
+      )}
       {short.length > 0 && (
         <div className="flex items-start gap-3 rounded-field bg-warn-soft p-3 text-warn" role="status">
           <TriangleAlert className="mt-0.5 size-5 shrink-0" aria-hidden />

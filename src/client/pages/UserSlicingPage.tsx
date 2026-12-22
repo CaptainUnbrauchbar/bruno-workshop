@@ -505,6 +505,7 @@ export function UserSlicingPage() {
   const amounts = usedFilaments.map((used, index) => ({
     key: String(index),
     place: null,
+    spool: used.spool_id !== null,
     name: findFilament(used)?.name ?? used.material ?? s.spool.unknown,
     color: used.color_hex?.slice(0, 7) ?? null,
     grams: used.grams,

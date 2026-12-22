@@ -26,8 +26,8 @@ export interface SliceModel {
   stage: StageModel | null;
   /** How much of a project is read. */
   percent: number | null;
-  /** `load`: it could not be fetched, or is no STL; else why the project is refused. */
-  problem: 'load' | ProjectProblem | null;
+  /** `load`: it could not be fetched, or is no STL; else why the project is refused, a key of the texts. */
+  problem: 'load' | ProjectProblem | 'project_prusaslicer' | null;
 }
 
 type Loaded = { stl: StageModel } | { project: Project };
@@ -61,7 +61,13 @@ export function useSliceModel(
       (error: unknown) => {
         if (signal.aborted) return;
         if (error instanceof ProjectError) console.warn('Project not readable:', error.message);
-        setProblem(error instanceof ProjectError ? error.problem : 'load');
+        setProblem(
+          !(error instanceof ProjectError)
+            ? 'load'
+            : error.prusaSlicer
+              ? 'project_prusaslicer'
+              : error.problem,
+        );
       },
     );
     return () => controller.abort();
