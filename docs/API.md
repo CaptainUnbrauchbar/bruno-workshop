@@ -337,7 +337,8 @@ curl -b cookies.txt $BASE/api/slicing/catalog
 # {"connected":true,"available":true,"reason":null,"nozzle":{"diameter_mm":0.4,"flow":"standard"},
 #  "plate_type":"textured_pei","max_model_bytes":104857600,"mock":false,
 #  "profiles":[{"id":"server:0.20mm Standard @BBL P2S","name":"0.20mm Standard @BBL P2S","layer_height_mm":0.2,
-#               "variant":"standard","tree_supports":null,"supports":false}],"left_today":20}
+#               "variant":"standard","tree_supports":null,"supports":false}],
+#  "model_formats":["stl","3mf"],"max_filaments":4,"left_today":20}   – an older bridge: ["stl"] and 1
 # reason: offline | nozzle_unknown | no_machine_preset | plate_unknown
 
 # Slice an STL of the request: a spool of the inventory with filament left, or a material
@@ -345,10 +346,17 @@ curl -b cookies.txt -H "$J" -d '{"file_id":11,"profile_id":"server:0.20mm Standa
   "filament":{"kind":"spool","spool_id":7},"orient":true}' $BASE/api/slicing/requests/17      # 202
 # {"id":"…","status":"requested",…}   – 409 one is under way, 429 the day's 20 are used up, 503 no bridge
 
+# A plate of an unsliced 3MF project: everything in one `filament`, or `filaments` with one per colour of the project
+curl -b cookies.txt -H "$J" -d '{"file_id":12,"plate":2,"profile_id":"server:0.20mm Standard @BBL P2S",
+  "filaments":[{"colour":1,"filament":{"kind":"spool","spool_id":7}},
+               {"colour":3,"filament":{"kind":"material","material":"PETG","color_hex":"#C1121F"}}]}' \
+  $BASE/api/slicing/requests/17      # 202; 400 for a sliced file, more filaments than `max_filaments`, both or neither
+
 curl -b cookies.txt $BASE/api/slicing/$SLICING        # every 2 s while it runs
 # status requested → waiting (position: 1 = next) → fetching → slicing → importing → done | failed | cancelled
 # done: result {print_time_seconds, filament_grams, layer_count, preview}, cost_eur (an estimate), job_id,
-#       current (the latest of the file), outdated (spool_changed | file_deleted | request_changed)
+#       filaments [{colours, spool_id, material, color_hex, grams, purged_grams}] (grams with the purged part),
+#       filament_changes, plate, current (the latest of the file and plate), outdated (spool_changed | file_deleted | request_changed)
 curl -b cookies.txt $BASE/api/slicing/requests/17     # the slicings of the request, newest first
 curl -b cookies.txt -X POST $BASE/api/slicing/$SLICING/cancel     # 202, while under way
 curl -b cookies.txt -X POST $BASE/api/slicing/$SLICING/discard    # stopped, or its job on hold deleted, at the bridge
@@ -361,9 +369,15 @@ whatever becomes of their requests (admins: no limit). One the bridge has not en
 file, rejecting it or moving it to the paper printer discards its results; another spool, material or colour marks them
 `outdated`, also one under way. Losing `slicing.own` or the account cancels what waits or runs. The request's owner and
 admins see every slicing of it, whoever started it; only the person who did, and admins, cancel or discard one (403
-otherwise). A person's slicing never takes the place of an admin's: while a job an admin sliced from the same file has
-not ended, theirs ends `failed` with `error.code` `sliced_by_admin`. Pushes: `slicing_ended` (the person's own slicing ended) and, for admins,
+otherwise). A person's slicing never takes the place of an admin's: while a job an admin sliced from the same file (and
+plate) has not ended, theirs ends `failed` with `error.code` `sliced_by_admin`. Pushes: `slicing_ended` (the person's own slicing ended) and, for admins,
 `request_sliced` (a requester's result is ready to print).
+
+**3MF projects:** `plate` is the plate's number in the project (`null` for an STL; without it a project with one plate is
+sliced, one with several ends `failed` with `plate_missing`). The bridge reads the project and decides: `failed` with
+`error.code` `project_invalid`, `project_unsupported`, `project_sliced`, `project_too_large`, `plate_missing`,
+`plate_unknown_in_project`, `colours_missing`, `materials_mixed`, `too_many_filaments`, `colours_lost` or
+`does_not_fit`. Every plate has its own result and job.
 
 The bridge uploads a result's preview with `PUT /api/bridge/slicings/{slicing_id}/preview` (gzipped, at most
 8 MiB) before it reports the end as the event `slicing_ended`; 404 for one nobody wants any more.
