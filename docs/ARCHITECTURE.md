@@ -581,7 +581,10 @@ they need it. Read the section of the area you change; keep it current in the sa
   restarts); “Try now” starts no try sooner than 3 s after the last. It runs only while the view or sheet is open and
   the page visible, and closes WebSocket and WebRTC at once when the view closes, the page is hidden or the printer
   snapshot's query fails to reach the bridge (read from the query cache, no second poll; it opens again when the
-  snapshot comes through). The frame (docs/DESIGN.md of the main repository, “Camera frame”): 16:9 on `#141416` in
+  snapshot comes through). For the badge "who watches" on the touch panel at the printer the app tells the bridge the
+  signed-in person (`user:<id>` and the name) with every ticket, reports `POST /api/camera/viewing` every 15 s while
+  the picture plays and `POST /api/camera/viewing/end` when it stops (`client/lib/cameraViewing.ts`, tested in
+  `camera-viewing.test.ts`; a bridge from before this answers 404 once and is left alone). The frame (docs/DESIGN.md of the main repository, “Camera frame”): 16:9 on `#141416` in
   both modes, the state at the top left on an opaque dark chip – `[live]` in light red `#FF7B72` with the cursor,
   the brackets and other states in the chip's light tones (index.css, `.camera-*`) – and full screen at the bottom
   right (`components/printer/useCameraFullscreen.ts`): the Fullscreen API on the frame where the browser has it
@@ -983,6 +986,11 @@ they need it. Read the section of the area you change; keep it current in the sa
     app's `updated_at`, else the time of the answer: the bridge's clock is no fact here) with the filament's
     colour. Whose print runs it never says; when it is the viewer's own request it says so and links to it. With the inventory and the camera five tabs share the phone's bar, and “My jobs” takes its short
     label as the admins' does.
+  - Who watches: `BridgeHub` sends the bridge `camera.viewers` after its `hello` and whenever somebody starts or
+    stops (section 2.3 of `docs/CAMERA_CHANNEL.md` in the main repository), one entry per person with the name, whether
+    they are an admin and since when; somebody back within 60 s keeps their start. The object stores ids and times
+    only, 60 s longer than somebody watches, and reads names and roles from D1 for the message
+    (`worker/services/camera/viewers.ts`, tested in `test/api/cameraViewers.test.ts`). No viewer ever sees the list.
 - **Layer preview (admins, AP-61):** the check step of the slicing view shows the bridge's preview of a sliced
   print (`GET /api/slicings/{id}/preview`, a file in the format BLP v1, described in `src/shared/slicing.ts` and the
   bridge's OpenAPI document; the bridge's writer `src/services/slicing/preview.ts` is the reference). The app's own

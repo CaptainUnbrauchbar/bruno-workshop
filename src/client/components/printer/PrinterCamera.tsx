@@ -14,12 +14,15 @@
 
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { LoaderCircle } from 'lucide-react';
-import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { bridgeApi, BRIDGE_READ_RETRY_DELAY_MS, retryBridgeRead } from '../../api/bridge';
 import { bridgeKeys, useDocumentVisible } from '../../api/bridgeQueries';
+import { queryKeys } from '../../api/queries';
 import { useT } from '../../i18n';
+import type { AuthStatus } from '../../../shared/schemas';
 import type { BridgeSettings } from '../../lib/bridge';
 import { rememberBridgeFlag, rememberedBridgeFlag } from '../../lib/bridgeMemory';
+import { createCameraViewing } from '../../lib/cameraViewing';
 import { cn } from '../../lib/cn';
 import { useCameraQuality } from './useCameraQuality';
 import {
@@ -137,6 +140,20 @@ export function PrinterCamera({ settings, revision, variant = 'view' }: PrinterC
   const expected = usePrinterCameraExpected(variant === 'view' ? settings : null, revision);
   const noCamera = variant === 'view' && expected === false;
 
+  // Who watches, for the touch panel at the printer; one for the view, so that a reconnect or another quality goes on.
+  const viewing = useMemo(
+    () =>
+      createCameraViewing({
+        person: () => {
+          const user = queryClient.getQueryData<AuthStatus>(queryKeys.auth)?.user;
+          return user ? { id: `user:${user.id}`, name: user.name } : null;
+        },
+        report: (details) => bridgeApi.cameraViewing(settings, details),
+        end: (details) => bridgeApi.cameraViewingEnd(settings, details),
+      }),
+    [settings, queryClient],
+  );
+
   const running = visible && !bridgeAway && supported;
   useEffect(() => {
     const host = hostRef.current;
@@ -146,24 +163,30 @@ export function PrinterCamera({ settings, revision, variant = 'view' }: PrinterC
       url: settings.url,
       quality,
       fetchStatus: (signal) => bridgeApi.camera(settings, { signal }),
-      fetchTicket: async (signal) => (await bridgeApi.cameraTicket(settings, { signal })).ticket,
+      fetchTicket: async (signal) =>
+        (await bridgeApi.cameraTicket(settings, { signal, viewing: viewing.details() })).ticket,
       createPlayer: async (hooks) => {
         const { createCameraPlayer } = await import('./cameraPlayer');
         if (closed) throw new Error('closed');
         return createCameraPlayer(host, hooks);
       },
-      onState: setState,
+      onState: (next) => {
+        setState(next);
+        if (next.phase === 'live') viewing.playing();
+        else if (next.phase !== 'checking' && next.phase !== 'connecting') viewing.stopped();
+      },
     });
     controlRef.current = control;
     return () => {
       closed = true;
       control.stop();
+      viewing.stopped();
       controlRef.current = null;
       host.replaceChildren();
       setState(INITIAL);
     };
     // Another quality is another stream: the camera starts again with it.
-  }, [running, settings, noCamera, quality]);
+  }, [running, settings, noCamera, quality, viewing]);
 
   const phase: CameraPhase = !supported ? 'unsupported' : bridgeAway ? 'unreachable' : state.phase;
   const retry = () => {

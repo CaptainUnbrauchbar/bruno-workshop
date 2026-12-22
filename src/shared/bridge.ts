@@ -84,6 +84,21 @@ export type LiveTicket = z.infer<typeof LiveTicketSchema>;
 export const BridgeCameraStatusSchema = z.object({ available: z.boolean() });
 export type BridgeCameraStatus = z.infer<typeof BridgeCameraStatusSchema>;
 
+/**
+ * What the app says of itself while it shows the camera's picture directly from the bridge: with the ticket of the
+ * camera's WebSocket and every 15 s to `POST /api/camera/viewing` (tokens admin and slicer; ended with
+ * `POST /api/camera/viewing/end` and the `viewer_id`). For the touch panel's badge "who watches"; the bridge keeps it
+ * in memory only.
+ */
+export interface BridgeCameraViewing {
+  /** A random id for each picture that is started, the same in all its reports. */
+  viewer_id: string;
+  /** `user:<id>`, as in `camera.viewers` of the control channel (./realtimeCamera.ts), and the name. */
+  person: { id: string; name: string } | null;
+  /** For how long it has been watched already: keeps the start across a restart of the bridge. */
+  watching_seconds: number;
+}
+
 // --- The printer snapshot (`GET /api/printer`, tokens admin and panel) ---
 //
 // What the bridge knows about the printer right now. Every value the bridge does not know is `null` – the app shows
