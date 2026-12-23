@@ -129,6 +129,7 @@ function PrintWarningNotice({ warning, settings, revision }: { warning: PrintWar
       <div role="status" className="flex min-w-0 items-start gap-2.5">
         <AlertTriangle className="mt-0.5 size-4 shrink-0 text-warn" aria-hidden />
         <div className="flex min-w-0 flex-col gap-0.5">
+          {warning.title && <strong className="text-base font-semibold">{warning.title}</strong>}
           <p className="m-0 break-words">{warning.text}</p>
           <span className="figure text-xs text-ink-2">{warning.codeText}</span>
         </div>
