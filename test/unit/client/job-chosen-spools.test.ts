@@ -69,6 +69,13 @@ describe('where a filament is printed from', () => {
     expect(jobFilamentSlot(BLACK, result(MISSING), DE)).toEqual({ kind: 'open', label: 'offen' });
   });
 
+  it('stays known with every blocker of a chosen spool', () => {
+    for (const code of ['spool_in_two_slots', 'spool_slot_unverified', 'spool_slot_taken']) {
+      const seen = result(withResult(MISSING, { blockers: [{ code, scope: 'job', message: 'x' }] }));
+      expect(jobFilamentSlot(WHITE, seen, EN)).toEqual({ kind: 'slot', label: 'A1' });
+    }
+  });
+
   it('says nothing while the job is blocked by more than a spool, as an older bridge has it', () => {
     const nozzle = { code: 'nozzle_mismatch', scope: 'job', message: 'Another nozzle.' };
     const more = result(withResult(MISSING, { blockers: [...result(MISSING).blockers, nozzle] }));

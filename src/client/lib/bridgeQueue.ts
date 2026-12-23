@@ -173,6 +173,7 @@ const SPOOL_BLOCKERS: ReadonlySet<string> = new Set([
   'spool_not_loaded',
   'spool_in_two_slots',
   'spool_slot_unverified',
+  'spool_slot_taken',
 ]);
 
 /**
