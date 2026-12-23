@@ -658,7 +658,8 @@ they need it. Read the section of the area you change; keep it current in the sa
   printer does not name is left out); with the spaghetti detection off, or only its pause, that fact turns to the warn
   colour and one line says to switch it on at the printer's screen. Read only: nothing here changes the switches. **Plate warnings & plate scan (`plate-detection-pwa`):** a print paused with a `print_error` shows a warn
   notice on the job card with the code as the printer writes it (`0500-8051`, `formatPrintErrorCode`) beside the
-  text: for any code but the plate warnings the bridge's own text (`print_error_message`, in the language the app
+  text: “Spaghetti detected” with what to do for the printer's camera check (`0300-8003`, `isSpaghettiCode`), for any
+  other code but the plate warnings the bridge's own text (`print_error_message`, in the language the app
   asked for), the generic “Paused with a printer warning” only when the bridge has none. The two plate
   warnings – `0500-8051` the plate does not match the sliced one (naming the plate the camera saw,
   `detected_plate_type`), `0500-8062` the plate marker not detected – get “Ignore issue”: behind a confirmation that
