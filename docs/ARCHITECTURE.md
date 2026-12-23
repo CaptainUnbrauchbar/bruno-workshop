@@ -1324,6 +1324,11 @@ they need it. Read the section of the area you change; keep it current in the sa
       that lost its connection turns to “no current values” by itself and never shows an old figure as the
       state of the print. The ticket's build plate stands at the percent while it is known (`TicketStub`,
       `percent`).
+    - **In the lists** (`JobCard.tsx`, My jobs and the admin queue): the card of a printed 3D request that prints reads
+      the same answer with the same hook, so it follows the same rules and shows nobody more than the request's page:
+      the percent below the plate, beside the state the time left or what else the print does (“paused”,
+      “preparing”). Without current values it looks as before. No other card asks; with one printer that is one call
+      every 30 s per open list, shared with the request's page beside it.
     - **Staying current without hammering the Worker** (`api/requestQueries.ts`, `progressPollInterval`): the
       page asks `…/progress` every 30 s while its request prints and the page is visible, every 60 s while the
       printer is silent, and not at all for a request that waits (unless its print shows as starting), is done

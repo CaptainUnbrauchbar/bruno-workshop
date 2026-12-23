@@ -17,7 +17,7 @@ import type { Job, QueueSummary } from '../../shared/schemas';
 import { useT } from '../i18n';
 import { cn } from '../lib/cn';
 import { Printer3D } from './icons';
-import { formatShortDate } from '../lib/format';
+import { formatNumber, formatShortDate } from '../lib/format';
 import { describeDue, dueTone } from '../lib/jobs';
 
 export const STATUS_ICONS: Record<JobStatus, LucideIcon> = {
@@ -101,17 +101,19 @@ const STUB_ICONS: Record<Exclude<JobStatus, 'printing'>, { icon: LucideIcon; ton
 /**
  * Stub of the queue ticket: the place in large figures, the build plate while printing, otherwise the status.
  * With `percent` (the live progress of the print, where the page has it) the plate stands at that height
- * instead of filling in a loop.
+ * instead of filling in a loop; with `figure` the figure stands below it instead of the word.
  */
 export function TicketStub({
   job,
   queues,
   percent,
+  figure = false,
   className,
 }: {
   job: Job;
   queues?: QueueSummary;
   percent?: number | null;
+  figure?: boolean;
   className?: string;
 }) {
   const t = useT();
@@ -137,7 +139,13 @@ export function TicketStub({
             <i />
           </div>
         )}
-        <span className="lbl text-accent-ink">{t.jobs.stub.printing}</span>
+        {figure && typeof percent === 'number' ? (
+          <span className="figure text-[15px] leading-none font-bold text-accent-ink">
+            {t.requestProgress.percent(formatNumber(percent))}
+          </span>
+        ) : (
+          <span className="lbl text-accent-ink">{t.jobs.stub.printing}</span>
+        )}
       </div>
     );
   }

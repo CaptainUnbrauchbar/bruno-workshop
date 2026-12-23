@@ -1607,6 +1607,7 @@ const requestProgress = {
   progress: 'Progress',
   percent: (value: string) => `${value}%`,
   remaining: 'Remaining',
+  left: (time: string) => `${time} left`,
   finishAt: 'Done at',
   layer: 'Layer',
   filament: 'Filament',

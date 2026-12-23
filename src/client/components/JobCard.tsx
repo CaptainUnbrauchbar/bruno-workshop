@@ -1,5 +1,6 @@
 // A job in the lists: an open one as a queue ticket (stub with the place, status light), a closed one as a plain
-// row. Admins get quick actions (next status, moving). The title link covers the whole ticket.
+// row. Admins get quick actions (next status, moving). The title link covers the whole ticket. A request that prints
+// shows its live progress: percent and time left, read as its own page reads them.
 
 import {
   ArrowDown,
@@ -19,11 +20,13 @@ import { Link } from 'react-router';
 import { fileUrl, nextStatus, type JobStatus } from '../../shared/jobs';
 import type { Job, QueueSummary } from '../../shared/schemas';
 import { useAdminUpdateJob, useMoveJob } from '../api/queries';
+import { useRequestProgress } from '../api/requestQueries';
 import { useT } from '../i18n';
 import { cn } from '../lib/cn';
-import { formatRelative } from '../lib/format';
+import { formatMinutes, formatRelative } from '../lib/format';
 import { displayColor, displayMaterial } from '../lib/jobs';
 import { useOnline } from '../lib/online';
+import { barTone, type ProgressView } from '../lib/requestProgress';
 import { toast } from '../lib/toast';
 import { ApiLabel, DueLabel, PrinterLabel, StatusLight, TicketStub } from './JobBadges';
 
@@ -112,8 +115,44 @@ function AdminActions({ job, isFirst, isLast }: { job: Job; isFirst?: boolean; i
   );
 }
 
-export const JobCard = memo(function JobCard({
+/**
+ * Beside the state of a request that prints: the time left, or what else its print does. No word for old values, and
+ * none for a finished plate: the request prints on, or is ready in a moment.
+ */
+function LiveNote({ progress }: { progress: ProgressView }) {
+  const t = useT();
+  const { phase, remainingMinutes } = progress;
+  if (phase === 'stale' || phase === 'finished' || (phase === 'printing' && remainingMinutes === null)) {
+    return null;
+  }
+  const tone = barTone(phase);
+  return (
+    <span
+      className={cn(
+        'figure text-xs whitespace-nowrap',
+        tone === 'warn' ? 'text-warn' : tone === 'bad' ? 'text-bad' : 'text-ink-2',
+      )}
+    >
+      {phase === 'printing' && remainingMinutes !== null
+        ? t.requestProgress.left(formatMinutes(remainingMinutes))
+        : t.requestProgress.state[phase]}
+    </span>
+  );
+}
+
+/** Only a printed 3D request asks for its live progress, so a list costs one small call per print and interval. */
+export const JobCard = memo(function JobCard(props: JobCardProps) {
+  const live = props.job.printer === '3d' && props.job.status === 'printing';
+  return live ? <LiveTicket {...props} /> : <Ticket {...props} progress={null} />;
+});
+
+function LiveTicket(props: JobCardProps) {
+  return <Ticket {...props} progress={useRequestProgress(props.job)} />;
+}
+
+function Ticket({
   job,
+  progress,
   queues,
   to,
   selected = false,
@@ -121,7 +160,7 @@ export const JobCard = memo(function JobCard({
   adminActions = false,
   isFirst,
   isLast,
-}: JobCardProps) {
+}: JobCardProps & { progress: ProgressView | null }) {
   const t = useT();
   const thumb = job.files.find((f) => f.kind === 'image' && !f.deleted_at);
   const liveFiles = job.files.filter((f) => !f.deleted_at).length;
@@ -161,11 +200,14 @@ export const JobCard = memo(function JobCard({
         selected && 'ring-2 ring-mark',
       )}
     >
-      <TicketStub job={job} queues={queues} />
+      <TicketStub job={job} queues={queues} percent={progress?.percent} figure />
       <div className="flex min-w-0 flex-1 flex-col">
         <div className="flex flex-1 gap-3 py-3 pr-3 pl-3.5">
           <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-            <StatusLight status={job.status} />
+            <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
+              <StatusLight status={job.status} />
+              {progress && <LiveNote progress={progress} />}
+            </div>
             <h3 className="line-clamp-2 leading-snug font-semibold break-words hyphens-auto">
               <Link
                 to={to}
@@ -226,4 +268,4 @@ export const JobCard = memo(function JobCard({
       </div>
     </article>
   );
-});
+}
