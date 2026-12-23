@@ -232,7 +232,7 @@ export function SlicingPage() {
     }
   }, [profileList, profileId]);
   // The grams left from the app's own inventory, as the printer view shows them (the bridge's copy may be older).
-  const weights = useSpoolWeights(settings !== null);
+  const weights = useSpoolWeights(settings !== null, slots.data?.slots);
   const options = useMemo(
     () => spoolOptions(withInventoryWeights(slots.data?.slots, weights)),
     [slots.data, weights],

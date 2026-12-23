@@ -923,7 +923,9 @@ they need it. Read the section of the area you change; keep it current in the sa
   `['bridge', 'slots', revision]`), **except the grams left**: those come from the app's own inventory, the cached
   full list (`useSpoolWeights`, `withInventoryWeights` in `client/lib/slots.ts`; the picker's spools too), so a
   weighing shows at once and the bridge's copy, which may be minutes old, does not count; a spool the list does not
-  hold keeps the bridge's grams. The live connection writes every `slots` message (sent by the bridge after each
+  hold keeps the bridge's grams. When the bridge says other grams than the list, the list is read again, once: a page
+  that stays open so learns of a weighing on another device (`differingWeights`). The spools a run-out can go on with
+  take their grams from there, too (`runoutWithWeights`). The live connection writes every `slots` message (sent by the bridge after each
   change of an assignment, and once after connecting) into that query (`onSlots` in `client/lib/printerLive.ts`;
   a list that fails the guard is ignored, the connection goes on); what the printer reports (a spool pushed in, a
   slot read, the feeding slot) changes without such a message, so the query is fetched again whenever the snapshot's

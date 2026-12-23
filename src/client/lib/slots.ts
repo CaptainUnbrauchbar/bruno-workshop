@@ -283,12 +283,29 @@ export function spoolWeights(items: readonly WeighedItem[] | undefined): Readonl
 }
 
 /** The spool with the grams of the inventory where it knows the spool; otherwise the bridge's value. */
-export function withInventoryWeight<T extends Pick<BridgeSpool, 'id' | 'quantity_g'>>(
+export function withInventoryWeight<T extends { id: number; quantity_g: number | null }>(
   spool: T,
   weights: ReadonlyMap<number, number>,
 ): T {
   const grams = weights.get(spool.id);
   return grams === undefined || grams === spool.quantity_g ? spool : { ...spool, quantity_g: grams };
+}
+
+/**
+ * The spools in the slots whose grams the bridge says otherwise than the inventory's list here, with the bridge's
+ * grams; '' for none. One of the two is older: a new difference is the sign to read the list again.
+ */
+export function differingWeights(
+  slots: readonly BridgeSlot[] | undefined,
+  weights: ReadonlyMap<number, number>,
+): string {
+  return (slots ?? [])
+    .flatMap(({ spool }) =>
+      spool && (weights.get(spool.id) ?? spool.quantity_g) !== spool.quantity_g
+        ? `${spool.id}:${spool.quantity_g}`
+        : [],
+    )
+    .join(' ');
 }
 
 /** The slots with the grams of the inventory for their spools; everything else as the bridge says. */

@@ -9,7 +9,8 @@
 // this device (lib/bridgeSpoolHint.ts).
 
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
-import { useCallback, useMemo } from 'react';
+import { useCallback, useEffect, useMemo } from 'react';
+import type { BridgeSlot } from '../../../shared/bridge';
 import type { Language } from '../../../shared/i18n/core';
 import { buildCategoryIndex, type CategoryIndex } from '../../../shared/inventory/categories';
 import { netWeight, numberAttribute, syncFilament } from '../../../shared/inventory/filament';
@@ -32,7 +33,7 @@ import { useLanguage } from '../../i18n';
 import { compareText } from '../../lib/format';
 import { tellBridgeSpoolsChanged } from '../../lib/bridgeSpoolHint';
 import { buildLocationIndex } from '../../lib/inventory/locations';
-import { spoolWeights } from '../../lib/slots';
+import { differingWeights, spoolWeights } from '../../lib/slots';
 import { queryKeys } from '../queries';
 import { inventoryApi as api } from './client';
 
@@ -75,9 +76,12 @@ export function useItem(id: number) {
 
 /**
  * The grams left per filament spool (`lib/slots.ts`, `spoolWeights`) from the cached full list, for the printer
- * view's slots; asked only while `enabled` (admins with a bridge).
+ * view's slots; asked only while `enabled` (admins with a bridge). With the bridge's `slots` the list is read again,
+ * once, when the bridge says other grams: somebody weighed the spool on another device, or a print was booked. Its
+ * copy may also be the older one: then the list stays as it is.
  */
-export function useSpoolWeights(enabled: boolean) {
+export function useSpoolWeights(enabled: boolean, slots?: readonly BridgeSlot[]) {
+  const qc = useQueryClient();
   const { data } = useQuery({
     queryKey: inventoryKeys.items,
     queryFn: api.listItems,
@@ -85,7 +89,12 @@ export function useSpoolWeights(enabled: boolean) {
     enabled,
     select: spoolWeights,
   });
-  return data ?? NO_WEIGHTS;
+  const weights = data ?? NO_WEIGHTS;
+  const differing = differingWeights(slots, weights);
+  useEffect(() => {
+    if (differing !== '') void qc.invalidateQueries({ queryKey: inventoryKeys.items });
+  }, [differing, qc]);
+  return weights;
 }
 
 const NO_WEIGHTS: ReadonlyMap<number, number> = new Map();

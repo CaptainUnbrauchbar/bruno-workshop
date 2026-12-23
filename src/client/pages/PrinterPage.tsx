@@ -146,7 +146,7 @@ export function PrinterPage() {
   const status = statusFromPrinter(settings !== null, snapshot, printer.error);
   const slots = useBridgeSlots(settings, revision, traySignature(snapshot));
   // A slot's grams from the inventory, which a weighing changes at once; the bridge's copy may be minutes old.
-  const weights = useSpoolWeights(settings !== null);
+  const weights = useSpoolWeights(settings !== null, slots.data?.slots);
   const plug = useBridgePlug(settings, revision);
   // The plug says it is off: the printer has no power – "off", not "unreachable".
   const poweredOff = snapshot !== undefined && printerPoweredOff(plug.data, snapshot.connection.reachable);

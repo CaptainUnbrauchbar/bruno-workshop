@@ -10,7 +10,12 @@ import {
   runoutHistory,
   spanText,
 } from '../../../src/client/lib/bookingRunout';
-import { runoutIsCurrent, runoutSlotHint, runoutView } from '../../../src/client/lib/runoutNow';
+import {
+  runoutIsCurrent,
+  runoutSlotHint,
+  runoutView,
+  runoutWithWeights,
+} from '../../../src/client/lib/runoutNow';
 import { DE, EN } from './messages';
 
 const BLACK = {
@@ -56,6 +61,28 @@ const runout = (more: Partial<BridgeRunout> = {}): BridgeRunout => ({
   ...more,
 });
 const german = (more?: Partial<BridgeRunout>) => runoutView(runout(more), DE, 'de');
+
+describe("the grams from the app's own inventory", () => {
+  it('stand on the spools to go on with; what the inventory does not know stays the bridge’s', () => {
+    const seen = runout({
+      next: { slot: A2, by_itself: false, spool: BLACK, same_color: true },
+      others: [other(true), other(false)],
+    });
+    const shown = runoutWithWeights(
+      seen,
+      new Map([
+        [12, 427],
+        [31, 99],
+      ]),
+    );
+    expect(shown.next!.spool).toEqual({ ...BLACK, quantity_g: 427 });
+    expect(shown.others.map(({ spool }) => spool!.quantity_g)).toEqual([99, 640]);
+    expect(runoutView(shown, EN, 'en').facts).toContain('427 g');
+    // What is left after the print is the bridge's forecast.
+    expect(shown.left_g).toBe(44);
+    expect(runoutWithWeights(runout(), new Map([[12, 427]])).others).toEqual([]);
+  });
+});
 
 describe('what the bridge says', () => {
   it('passes the guard and the schema, also when nothing ran out', () => {
