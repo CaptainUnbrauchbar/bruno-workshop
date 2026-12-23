@@ -399,7 +399,7 @@ export const en = {
       hmsTitle: 'Printer error',
       hmsNoText: 'The printer view shows what it means.',
       request: (title: string) => `“${title}”`,
-      slicedTitle: 'Sliced by the requester – ready to print',
+      slicedTitle: 'Sliced by the requester',
       slicedBody: (name: string, title: string) => `${name}: “${title}”`,
       slicingDoneTitle: 'Slicing done',
       slicingFailedTitle: 'Slicing failed',

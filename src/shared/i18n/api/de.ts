@@ -383,7 +383,7 @@ export const de = {
       hmsTitle: 'Druckerfehler',
       hmsNoText: 'Was er bedeutet, zeigt die Druckeransicht.',
       request: (title: string) => `„${title}“`,
-      slicedTitle: 'Vom Auftraggeber gesliced – bereit zum Drucken',
+      slicedTitle: 'Vom Auftraggeber gesliced',
       slicedBody: (name: string, title: string) => `${name}: „${title}“`,
       slicingDoneTitle: 'Slicen fertig',
       slicingFailedTitle: 'Slicen fehlgeschlagen',

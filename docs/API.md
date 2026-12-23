@@ -381,7 +381,7 @@ file, rejecting it or moving it to the paper printer discards its results; anoth
 admins see every slicing of it, whoever started it; only the person who did, and admins, cancel or discard one (403
 otherwise). A person's slicing never takes the place of an admin's: while a job an admin sliced from the same file (and
 plate) has not ended, theirs ends `failed` with `error.code` `sliced_by_admin`. Pushes: `slicing_ended` (the person's own slicing ended) and, for admins,
-`request_sliced` (a requester's result is ready to print).
+`request_sliced` (a requester's own slicing is done).
 
 **3MF projects:** `plate` is the plate's number in the project (`null` for an STL; without it a project with one plate is
 sliced, one with several ends `failed` with `plate_missing`). The bridge reads the project and decides: `failed` with

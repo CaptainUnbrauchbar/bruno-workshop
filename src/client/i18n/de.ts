@@ -288,7 +288,7 @@ const push = {
       print_paused: 'Filament leer, Filamentwechsel, ein Fehler',
       hms_error: 'Ein Fehler, den der Drucker meldet (HMS)',
       slicing_ended: 'Fertig oder fehlgeschlagen, auch beim Slicen in der Slicing-Ansicht',
-      request_sliced: 'Vom Auftraggeber gesliced – bereit zum Drucken',
+      request_sliced: 'Vom Auftraggeber gesliced',
     },
     loadFailed: 'Die Schalter konnten nicht geladen werden.',
   },
@@ -757,8 +757,7 @@ const bridgeQueue = {
   holdReason: {
     upload_failed:
       'Wieder zurückgehalten: Die Datei ist nicht beim Drucker angekommen. Es wurde nichts gestartet.',
-    preflight_blocked:
-      'Wieder zurückgehalten: Die Vorabprüfung direkt vor dem Start hat ein Problem gefunden (siehe unten).',
+    preflight_blocked: 'Wieder zurückgehalten: Die Vorabprüfung hat ein Problem gefunden (siehe unten).',
     mapping_changed:
       'Wieder zurückgehalten: Die Filamente liegen jetzt in anderen Slots als bei der Freigabe. Prüfe und gib erneut frei.',
     start_refused: 'Wieder zurückgehalten: Die Bridge hat den Start abgelehnt. Es wurde nichts gestartet.',
@@ -2782,7 +2781,7 @@ const userSlicing = {
   },
   admin: {
     title: 'Vom Auftraggeber gesliced',
-    ready: 'bereit zum Drucken',
+    ready: 'gesliced',
     print: 'Drucken',
     hint: 'Wartet angehalten in der Warteschlange; Freigeben und die Druckplatte bestätigen passieren dort.',
     outdated: 'veraltet',

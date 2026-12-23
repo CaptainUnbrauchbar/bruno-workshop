@@ -1446,8 +1446,8 @@ they need it. Read the section of the area you change; keep it current in the sa
     picker, nozzle and layer preview; `components/slicing/FilamentPicker.tsx` with the workshop's spools or a
     material; `UserSlicingSheets.tsx` for the wait in the line and the check with the cost; shared helpers in
     `components/slicing/view.tsx`), `api/userSlicing.ts` (every 2 s while one is under way),
-    `components/RequestSlicingCard.tsx` (the owner's card on the request page; the admin's “Sliced by the requester
-    – ready to print” with the way to the queue), “Slice” on the STL in `FileList`.
+    `components/RequestSlicingCard.tsx` (the owner's card on the request page; the admin's “Sliced by the requester”
+    with the way to the queue), “Slice” on the STL in `FileList`.
 - **PWA and offline:** `vite-plugin-pwa` (`generateSW`, `registerType: 'prompt'`, active in the build only;
   `UpdatePrompt` shows new versions). The app shell is precached. `GET /api/jobs|admin/jobs` NetworkFirst
   (cache `api-data`); photos of jobs and spool photos CacheFirst (`api-images`, only `.webp/.jpg`, no STL).
