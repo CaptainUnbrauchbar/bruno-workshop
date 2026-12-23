@@ -7,6 +7,7 @@ import type { BridgeJob, BridgePlateStatus, DetectPlateResult, PrinterSnapshot }
 import {
   DETECTED_PLATE_ID_UNREAD,
   formatPrintErrorCode,
+  isSpaghettiCode,
   PRINT_ERROR_PLATE_MARKER_MISSING,
   PRINT_ERROR_PLATE_MISMATCH,
 } from '../../shared/printer';
@@ -16,12 +17,14 @@ import { isWorking } from './printer';
 
 // --- Paused with a warning -------------------------------------------------------------------------------------
 
-export type PrintWarningKind = 'plate_mismatch' | 'plate_marker_missing' | 'other';
+export type PrintWarningKind = 'plate_mismatch' | 'plate_marker_missing' | 'spaghetti' | 'other';
 
 export interface PrintWarning {
   /** The code as the printer shows it: `0500-8051`. */
   codeText: string;
   kind: PrintWarningKind;
+  /** The warning in two words, above the text: only for spaghetti. */
+  title?: string;
   text: string;
   /** `POST /api/printer/ignore` may let the printer go on: only the two plate warnings. */
   ignorable: boolean;
@@ -29,7 +32,8 @@ export interface PrintWarning {
 
 /**
  * The warning a paused print stands still for, or `null` when the printer is not paused or reports no code (also an
- * older bridge without `print_error`). The plate mismatch names the plate the camera saw when it knows it; any other
+ * older bridge without `print_error`). The plate mismatch names the plate the camera saw when it knows it, spaghetti
+ * has short words of its own (the printer's text is three sentences long and names it in the middle); any other
  * code says what the bridge says it means (`print_error_message`, in the language the app asked for), the generic
  * line only when the bridge has no text for it. The code stands beside the text as a detail.
  */
@@ -47,6 +51,9 @@ export function describePrintWarning(
   }
   if (code === PRINT_ERROR_PLATE_MARKER_MISSING) {
     return { codeText, kind: 'plate_marker_missing', text: w.plateMarkerMissing, ignorable: true };
+  }
+  if (isSpaghettiCode(code)) {
+    return { codeText, kind: 'spaghetti', title: w.spaghetti, text: w.spaghettiHint, ignorable: false };
   }
   const message = snapshot.print_error_message?.trim();
   return { codeText, kind: 'other', text: message || w.other, ignorable: false };

@@ -108,6 +108,21 @@ describe('a print paused with a printer warning', () => {
     expect(notice.textContent).not.toContain(CATALOGS.en.printer.warning.other);
   });
 
+  it('spaghetti: named in two words, what to do, and the code', async () => {
+    view({
+      ...PRINTING,
+      state: 'paused',
+      print_error: 50_364_419,
+      print_error_message: 'A long text of the printer.',
+    });
+    await settle();
+    const notice = within(jobCard()).getByRole('status');
+    expect(within(notice).getByText('Spaghetti detected')).toBeTruthy();
+    expect(notice.textContent).toContain(CATALOGS.en.printer.warning.spaghettiHint);
+    expect(notice.textContent).toContain('0300-8003');
+    expect(notice.textContent).not.toContain('A long text');
+  });
+
   it('the generic line only when the bridge has no text', async () => {
     view({ ...PRINTING, state: 'paused', print_error: 50_348_044, print_error_message: null });
     await settle();

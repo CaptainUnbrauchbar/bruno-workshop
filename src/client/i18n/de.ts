@@ -569,6 +569,9 @@ const printer = {
         : 'Platte passt nicht zum Slicing. Am Drucker wechseln und dort fortsetzen, oder ignorieren.',
     plateMarkerMissing:
       'Plattenmarker nicht erkannt. Platte am Drucker prüfen und dort fortsetzen, oder ignorieren.',
+    spaghetti: 'Spaghetti erkannt',
+    spaghettiHint:
+      'Der Drucker hat den Druck angehalten. Prüf ihn mit der Kamera oder am Drucker, dann setz ihn fort oder brich ihn ab.',
     other: 'Pausiert mit einer Druckerwarnung. Prüf den Drucker.',
     ignore: 'Ignorieren',
     ignoring: 'Wird ignoriert …',
