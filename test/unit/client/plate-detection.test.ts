@@ -118,6 +118,21 @@ describe('describePrintWarning', () => {
     expect(describePrintWarning(mismatch, EN)?.text).not.toBe('Plate mismatch.');
   });
 
+  it('names spaghetti in short words of its own, as the printer reported it on 2026-12-23', () => {
+    const spaghetti = { ...paused(50_364_419), print_error_message: 'A long text of the printer.' };
+    expect(describePrintWarning(spaghetti, EN)).toEqual({
+      codeText: '0300-8003',
+      kind: 'spaghetti',
+      title: 'Spaghetti detected',
+      text: EN.printer.warning.spaghettiHint,
+      ignorable: false,
+    });
+    expect(describePrintWarning(spaghetti, DE)?.title).toBe('Spaghetti erkannt');
+    for (const code of [0x0c00_8042, 0x0c00_c004]) {
+      expect(describePrintWarning(paused(code), EN)?.kind).toBe('spaghetti');
+    }
+  });
+
   it('says nothing unless the printer is paused with a code', () => {
     for (const code of [null, undefined, 0]) {
       expect(describePrintWarning(paused(code), EN)).toBeNull();

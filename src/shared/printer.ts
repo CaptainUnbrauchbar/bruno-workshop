@@ -201,6 +201,16 @@ export function isRunoutCode(code: number | null | undefined): boolean {
   return [0x07, 0x12, 0x18, 0x2a].includes((code >>> 24) & 0xff) && (low === 0x8011 || low === 0x801a);
 }
 
+/**
+ * `print_error` of the printer's camera check for spaghetti: `0300-8003` (seen on the P2S, 2026-12-23, with the
+ * pause), `0C00-8042` and `0C00-C004` (by the HMS lists).
+ */
+const SPAGHETTI_CODES: ReadonlySet<number> = new Set([0x0300_8003, 0x0c00_8042, 0x0c00_c004]);
+
+/** Whether a `print_error` says that the printer's camera saw spaghetti. */
+export const isSpaghettiCode = (code: number | null | undefined): boolean =>
+  typeof code === 'number' && SPAGHETTI_CODES.has(code);
+
 /** From this id on a unit is an AMS HT, which has one slot. */
 export const AMS_HT_FIRST_ID = 128;
 

@@ -593,6 +593,9 @@ const printer = {
         : 'Plate does not match the sliced one. Swap it at the printer and resume there, or ignore.',
     plateMarkerMissing:
       'Plate marker not detected. Check the plate at the printer and resume there, or ignore.',
+    spaghetti: 'Spaghetti detected',
+    spaghettiHint:
+      'The printer paused the print. Check it with the camera or at the printer, then resume or cancel it.',
     other: 'Paused with a printer warning. Check the printer.',
     ignore: 'Ignore issue',
     ignoring: 'Ignoring …',
