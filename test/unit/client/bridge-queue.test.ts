@@ -354,6 +354,22 @@ describe('fallback texts for values a newer bridge adds', () => {
     );
   });
 
+  it('does not claim a start for a pre-flight that took a release back, and calls a sliced result just sliced', () => {
+    // A spool pulled out after the release blocks the job as well, with no start under way.
+    expect(holdReasonText('preflight_blocked', EN)).toBe(
+      'Back on hold: the pre-flight check found a problem (see below).',
+    );
+    expect(holdReasonText('preflight_blocked', DE)).toBe(
+      'Wieder zurückgehalten: Die Vorabprüfung hat ein Problem gefunden (siehe unten).',
+    );
+    expect([EN.userSlicing.admin.ready, DE.userSlicing.admin.ready]).toEqual(['sliced', 'gesliced']);
+    // The notification, and its name in the settings.
+    expect([EN.api.push.machine.slicedTitle, DE.api.push.machine.slicedTitle]).toEqual([
+      'Sliced by the requester',
+      'Vom Auftraggeber gesliced',
+    ]);
+  });
+
   it('explains every hold reason in EN and DE, with a fallback and nothing for null or absent', () => {
     for (const reason of BRIDGE_HOLD_REASONS) {
       expect(holdReasonText(reason, EN)).toBe(EN.bridgeQueue.holdReason[reason]);

@@ -1,5 +1,5 @@
 // Slicing for users in the client: the request's cards (the owner's slicings, the admin's "sliced by the requester –
-// ready to print"), the sheets of the person's slicing page (waiting in the server's line, the check with the cost),
+// sliced"), the sheets of the person's slicing page (waiting in the server's line, the check with the cost),
 // the filament picker and the defaults of the page. The API calls are replaced.
 import { fireEvent, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -305,13 +305,15 @@ describe('the request’s cards', () => {
     expect(container.textContent).toBe('');
   });
 
-  it('the admin sees the requester’s result ready to print, with the way to the queue, and discards it', async () => {
+  it('the admin sees the requester’s sliced result, with the way to the queue, and discards it', async () => {
     vi.spyOn(userSlicingApi, 'list').mockResolvedValue({ slicings: [DONE] });
     const discard = vi.spyOn(userSlicingApi, 'discard').mockResolvedValue({ ...DONE, status: 'discarded' });
     renderApp(<AdminSlicedCard requestId={2} ownerId={3} />);
     await settle();
     expect(screen.getByText('Sliced by the requester')).toBeTruthy();
-    expect(screen.getByText('ready to print')).toBeTruthy();
+    // Not "ready to print": its spool may not be loaded.
+    expect(screen.getByText('sliced')).toBeTruthy();
+    expect(screen.queryByText(/ready to print/)).toBeNull();
     expect(screen.getByRole('link', { name: 'Print' }).getAttribute('href')).toBe('/admin/printer?tab=queue');
     fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
     await settle();

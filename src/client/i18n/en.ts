@@ -303,7 +303,7 @@ const push = {
       print_paused: 'The filament ran out, a filament change, an error',
       hms_error: 'An error the printer reports (HMS)',
       slicing_ended: 'Done or failed, also for a slicing in the slicing view',
-      request_sliced: 'Sliced by the requester – ready to print',
+      request_sliced: 'Sliced by the requester',
     },
     loadFailed: 'The switches could not be loaded.',
   },
@@ -787,8 +787,7 @@ const bridgeQueue = {
   },
   holdReason: {
     upload_failed: 'Back on hold: the file did not reach the printer. Nothing was started.',
-    preflight_blocked:
-      'Back on hold: the pre-flight check right before the start found a problem (see below).',
+    preflight_blocked: 'Back on hold: the pre-flight check found a problem (see below).',
     mapping_changed:
       'Back on hold: the filaments now map to other slots than when you released it. Check and release again.',
     start_refused: 'Back on hold: the bridge refused the start. Nothing was started.',
@@ -801,6 +800,9 @@ const bridgeQueue = {
   slotExternal: 'Ext',
   slotHt: (n: string) => `HT${n}`,
   slotUnused: 'unused',
+  slotOpen: 'unmapped',
+  takeSpool: (spool: string, slot: string) => `Take ${spool} from ${slot}`,
+  takeSpoolExternal: (spool: string) => `Take ${spool} from the external holder`,
   nozzle: (mm: string) => `${mm} mm nozzle`,
   filamentsLabel: 'Filaments',
   actions: {
@@ -869,6 +871,7 @@ const bridgeQueue = {
     deleted: 'Job deleted.',
     moved: 'Queue order updated.',
     preflightChecked: 'Pre-flight check updated.',
+    spoolTaken: 'Spool changed. The job stays on hold.',
   },
   loading: 'Loading print queue …',
   unavailable: 'The bridge does not offer the print queue API yet.',
@@ -2848,7 +2851,7 @@ const userSlicing = {
   },
   admin: {
     title: 'Sliced by the requester',
-    ready: 'ready to print',
+    ready: 'sliced',
     print: 'Print',
     hint: 'On hold in the queue; releasing it and confirming the plate happen there.',
     outdated: 'outdated',

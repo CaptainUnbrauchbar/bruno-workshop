@@ -1,5 +1,6 @@
 // One machine job card in the bridge's print queue (AP-26): authenticated thumbnail, plate & duration/weight
-// facts, filament swatches with resolved AMS/external slot labels, pre-flight blockers & warnings, and
+// facts, filament swatches with resolved AMS/external slot labels and the spools chosen for them, pre-flight notes,
+// blockers (a missing chosen spool with the loaded ones to take instead) & warnings, and
 // state-gated actions (release only, never a direct print start), and the switch "power off after the print" while
 // the job has not ended (AP-44, only with a plug).
 
@@ -9,6 +10,7 @@ import {
   ChevronDown,
   ChevronUp,
   Hourglass,
+  Info,
   LoaderCircle,
   RefreshCw,
   XCircle,
@@ -18,19 +20,22 @@ import type { BridgeJob } from '../../../shared/bridge';
 import { useLanguage, useT } from '../../i18n';
 import type { BridgeSettings } from '../../lib/bridge';
 import {
+  chosenSpoolLabel,
   failureReasonText,
-  filamentSlotDisplay,
   filamentTargetView,
   holdReasonText,
   isBridgeJobActive,
   jobActions,
   jobDurationText,
+  jobFilamentSlot,
   jobStatusView,
   jobWeightText,
   outcomeView,
   plateTypeLabel,
   preflightView,
   printErrorView,
+  spoolTakes,
+  type SpoolTake,
 } from '../../lib/bridgeQueue';
 import { cn } from '../../lib/cn';
 import { formatNumber } from '../../lib/format';
@@ -60,6 +65,8 @@ interface BridgeJobCardProps {
   onDelete: (job: BridgeJob) => void;
   onMove: (id: number, to: 'up' | 'down') => void;
   onCheckPreflight: (id: number) => void;
+  /** Takes a loaded spool for a chosen one that is in no slot (a queued job). */
+  onTakeSpool?: (id: number, take: SpoolTake) => void;
   /**
    * The job is released and its start waits for the plate alone (to-do `release-plate-clearance-prompt`): the card
    * says so in teal and offers the plate check (the plate sheet).
@@ -83,6 +90,7 @@ export function BridgeJobCard({
   onDelete,
   onMove,
   onCheckPreflight,
+  onTakeSpool,
   onCheckPlate,
 }: BridgeJobCardProps) {
   const t = useT();
@@ -101,7 +109,9 @@ export function BridgeJobCard({
   const [errorOpen, setErrorOpen] = useState(false);
   const errorBoxId = useId();
   const outcome = outcomeView(job.outcome, t);
-  const mapping = preflightResult?.print_mapping ?? null;
+  // Quiet notes, such as a chosen spool in another slot: about the print to come, so none for one that runs or ended.
+  const notes =
+    job.status === 'QUEUED' && preflightResult?.status === 'passed' ? (preflightResult.notes ?? []) : [];
 
   const duration = jobDurationText(job.estimated_time_s, lang);
   const weight = jobWeightText(job.weight_grams, lang);
@@ -186,7 +196,7 @@ export function BridgeJobCard({
       {job.filaments.length > 0 && (
         <ul className="m-0 flex list-none flex-wrap gap-1.5 p-0" aria-label={q.filamentsLabel}>
           {job.filaments.map((filament) => {
-            const slot = filamentSlotDisplay(filament, mapping, t);
+            const slot = jobFilamentSlot(filament, preflightResult, t);
             const grams = jobWeightText(filament.used_grams, lang);
             // What the mapped slot held when the pre-flight read it: "file colour → slot colour".
             const target =
@@ -206,9 +216,13 @@ export function BridgeJobCard({
                   style={filament.color_hex ? ({ '--c': filament.color_hex } as CSSProperties) : undefined}
                   aria-hidden
                 />
-                <span className="font-medium text-ink">{filament.type}</span>
+                <span className="font-medium text-ink">
+                  {chosenSpoolLabel(job, filament) ?? filament.type}
+                </span>
                 {grams && <span className="figure muted">{grams}</span>}
-                {target && <ArrowRight className="size-3 shrink-0 text-muted" aria-hidden />}
+                {(target || slot.kind === 'open') && (
+                  <ArrowRight className="size-3 shrink-0 text-muted" aria-hidden />
+                )}
                 {(slot.kind === 'slot' || slot.kind === 'external') && (
                   <span
                     className="figure inline-flex items-center gap-1 rounded-xs bg-accent-soft px-1.5 py-0.5 font-semibold text-accent-ink"
@@ -232,9 +246,21 @@ export function BridgeJobCard({
                   </span>
                 )}
                 {slot.kind === 'unused' && <span className="muted">{slot.label}</span>}
+                {slot.kind === 'open' && <span className="font-medium text-warn">{slot.label}</span>}
               </li>
             );
           })}
+        </ul>
+      )}
+
+      {notes.length > 0 && (
+        <ul className="muted m-0 flex list-none flex-col gap-1 p-0 text-xs">
+          {notes.map((note, idx) => (
+            <li key={`${note.code}-${idx}`} className="flex items-start gap-2">
+              <Info className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+              <span>{note.message}</span>
+            </li>
+          ))}
         </ul>
       )}
 
@@ -244,7 +270,21 @@ export function BridgeJobCard({
           {preflightResult.blockers.map((blocker, idx) => (
             <li key={`${blocker.code}-${idx}`} className="flex items-start gap-2">
               <XCircle className="mt-0.5 size-3.5 shrink-0 text-bad" aria-hidden />
-              <span>{blocker.message}</span>
+              <span className="flex min-w-0 flex-col items-start gap-2">
+                {blocker.message}
+                {onTakeSpool &&
+                  spoolTakes(job, blocker, t).map((take) => (
+                    <button
+                      key={take.spoolId}
+                      type="button"
+                      className="btn btn-secondary btn-sm mb-1 text-left"
+                      disabled={busy}
+                      onClick={() => onTakeSpool(job.id, take)}
+                    >
+                      {take.label}
+                    </button>
+                  ))}
+              </span>
             </li>
           ))}
         </ul>

@@ -1,6 +1,6 @@
 // The slicings of a request on its page (slicing for users). For its owner: per model file the latest slicing –
 // under way, failed or its result with time, grams and the filament's cost – and the way to the slicing page. For
-// an admin: a result the requester sliced, "ready to print", with the way to the queue where it waits on hold
+// an admin: a result the requester sliced, with the way to the queue where it waits on hold
 // (releasing it, its pre-flight and the plate's confirmation happen there, never here) and "Discard".
 
 import { Layers } from 'lucide-react';

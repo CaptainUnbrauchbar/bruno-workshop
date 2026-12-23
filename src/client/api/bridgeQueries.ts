@@ -439,9 +439,24 @@ export function useBridgeQueueActions(settings: BridgeSettings | null, revision:
     onSettled,
   });
 
+  const takeJobSpool = useMutation({
+    meta: { errorToast: false },
+    mutationFn: ({ id, filamentId, spoolId }: { id: number; filamentId: number; spoolId: number }) =>
+      bridgeApi.takeJobSpool(requireSettings(), id, { filamentId, spoolId }),
+    // The answer is the job as it is now: shown at once, before the queue is fetched again.
+    onSuccess: async (job) => {
+      await queryClient.cancelQueries({ queryKey: bridgeKeys.queue(revision) });
+      queryClient.setQueryData<BridgeQueueOverview>(bridgeKeys.queue(revision), (old) =>
+        old ? withJob(old, job) : old,
+      );
+    },
+    onSettled,
+  });
+
   return {
     confirmPlate,
     setPlateType,
+    takeJobSpool,
     releaseJob,
     holdJob,
     cancelJob,
