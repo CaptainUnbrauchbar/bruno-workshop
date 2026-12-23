@@ -940,7 +940,6 @@ const slots = {
     done: 'Done',
     confirmAssign: 'Assign',
     confirmLink: 'Link',
-    replaceLink: 'Replace the ID',
   },
   pickTitle: (slot: string) => `Spool for ${slot}`,
   linkTitle: (slot: string) => `Link a spool to ${slot}`,
@@ -948,7 +947,11 @@ const slots = {
   searchPlaceholder: 'Name, material, colour, maker',
   pickHint: 'Matching material first. The bridge writes material, colour and temperatures into the slot.',
   pickHintBambu: 'Original Bambu spool: only the spool with its Bambu spool ID fits.',
-  linkHint: 'The spool gets the Bambu spool ID of this slot in the inventory. Spools without one come first.',
+  linkHint:
+    'The spool gets the Bambu spool ID of this slot in the inventory. Only spools without one are listed: to link another, remove its ID on its page first.',
+  alreadyLinked:
+    'This spool already has another Bambu spool ID. Remove the ID on its page first, then link it anew.',
+  linkNone: 'Every spool has a Bambu spool ID. Remove the ID on the spool’s page first, then link it anew.',
   noBambuMatch: 'No spool in the inventory has this Bambu spool ID.',
   noBambuMatchAction: 'Link a spool to it',
   spoolsLoading: 'Loading spools …',
@@ -960,7 +963,6 @@ const slots = {
   inSlot: (slot: string) => `in ${slot}, moves here`,
   inSlotLink: (slot: string) => `in ${slot}`,
   current: 'in this slot',
-  hasBambuId: 'has a Bambu spool ID',
   progressTitle: (slot: string) => `Spool into ${slot}`,
   stepWrite: 'Write the slot · the printer confirms',
   stepK: 'Select the K profile',

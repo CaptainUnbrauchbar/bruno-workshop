@@ -632,6 +632,8 @@ export function jobWeightText(grams: number | null, lang: Language): string | nu
 /** Shows the bridge's own localized error message for HTTP/API refusals (e.g. 409), or a friendly error title. */
 export function bridgeActionErrorMessage(error: unknown, t: Messages, appOrigin: string): string {
   if (error instanceof BridgeError) {
+    // The bridge's words offer to confirm a replacement, which the app does not have.
+    if (error.details.some(({ path }) => path === 'spools.already_linked')) return t.slots.alreadyLinked;
     if (
       (error.kind === 'http' || error.kind === 'forbidden' || error.kind === 'unauthorized') &&
       error.message

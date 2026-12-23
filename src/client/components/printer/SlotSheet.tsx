@@ -26,7 +26,6 @@ import {
   assignProgress,
   findSlot,
   gramsText,
-  isAlreadyLinked,
   isSlotsAwaitedError,
   slotKey,
   reportedFacts,
@@ -124,7 +123,6 @@ function SpoolRow({
   const marks = [
     choice.current ? s.current : null,
     choice.inSlot ? (link ? s.inSlotLink : s.inSlot)(slotLabel(choice.inSlot, t)) : null,
-    link && spool.bambu_tray_uuid ? s.hasBambuId : null,
     choice.sameMaterial ? s.sameMaterial : null,
   ].filter((mark): mark is string => mark !== null);
   return (
@@ -279,12 +277,12 @@ export function SlotSheet({
     );
   };
 
-  const startLink = (spool: BridgeSpool, replace: boolean) => {
+  const startLink = (spool: BridgeSpool) => {
     const uuid = slot?.reported?.tray_uuid;
     if (!uuid) return;
     setLinkError(null);
     actions.link.mutate(
-      { spoolId: spool.id, trayUuid: uuid, replace },
+      { spoolId: spool.id, trayUuid: uuid },
       {
         onSuccess: (linked) => {
           toast.success(s.linked(linked.name, label));
@@ -459,7 +457,13 @@ export function SlotSheet({
               </button>
             </div>
           ) : (
-            <p className="muted text-sm">{all.length === 0 ? s.spoolsEmpty : s.spoolsNoMatch}</p>
+            <p className="muted text-sm">
+              {all.length === 0
+                ? s.spoolsEmpty
+                : link && all.every((spool) => spool.bambu_tray_uuid !== null)
+                  ? s.linkNone
+                  : s.spoolsNoMatch}
+            </p>
           )
         ) : (
           <ul className="m-0 flex list-none flex-col gap-2 p-0">
@@ -479,21 +483,7 @@ export function SlotSheet({
         )}
         {stale && <Notice tone="plain">{stale}</Notice>}
         {link && linkError !== null && (
-          <Notice tone="bad">
-            <span className="flex flex-col items-start gap-2">
-              {bridgeActionErrorMessage(linkError, t, origin)}
-              {isAlreadyLinked(linkError) && chosen && (
-                <button
-                  type="button"
-                  className="btn btn-danger-line btn-sm"
-                  disabled={pending}
-                  onClick={() => startLink(chosen.spool, true)}
-                >
-                  {s.actions.replaceLink}
-                </button>
-              )}
-            </span>
-          </Notice>
+          <Notice tone="bad">{bridgeActionErrorMessage(linkError, t, origin)}</Notice>
         )}
       </div>
     );
@@ -508,7 +498,7 @@ export function SlotSheet({
           disabled={chosen === null || chosen.current || pending || stale !== null}
           onClick={() => {
             if (!chosen) return;
-            if (link) startLink(chosen.spool, false);
+            if (link) startLink(chosen.spool);
             else startAssign(chosen.spool);
           }}
         >

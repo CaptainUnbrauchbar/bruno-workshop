@@ -432,8 +432,8 @@ export function spoolChoices(
 }
 
 /**
- * The spools to offer for linking to an unknown Bambu spool: those without a Bambu spool ID first (another one
- * would have to be replaced), the slot's material first, then by name.
+ * The spools to offer for linking to an unknown Bambu spool: only those without a Bambu spool ID (the owner's rule, as
+ * on the touch panel: an ID is removed on the spool's page first), the slot's material first, then by name.
  */
 export function linkChoices(
   spools: readonly BridgeSpool[],
@@ -445,7 +445,7 @@ export function linkChoices(
   const material = normalizeMaterial(slot.reported?.tray_type);
   const placed = slotsBySpool(slots);
   return spools
-    .filter((spool) => spoolMatches(spool, query))
+    .filter((spool) => spool.bambu_tray_uuid === null && spoolMatches(spool, query))
     .map((spool) => ({
       spool,
       sameMaterial: material !== '' && normalizeMaterial(spool.material) === material,
@@ -454,19 +454,8 @@ export function linkChoices(
     }))
     .sort(
       (a, b) =>
-        Number(a.spool.bambu_tray_uuid !== null) - Number(b.spool.bambu_tray_uuid !== null) ||
-        Number(b.sameMaterial) - Number(a.sameMaterial) ||
-        collator(lang).compare(a.spool.name, b.spool.name),
+        Number(b.sameMaterial) - Number(a.sameMaterial) || collator(lang).compare(a.spool.name, b.spool.name),
     );
-}
-
-/** A refused link because the spool already has another Bambu spool ID: it may be sent again with `replace`. */
-export function isAlreadyLinked(error: unknown): boolean {
-  return (
-    error instanceof BridgeError &&
-    error.status === 409 &&
-    error.details.some((detail) => detail.path === 'spools.already_linked')
-  );
 }
 
 // --- Progress and outcome of an assignment ---------------------------------------------------------------------

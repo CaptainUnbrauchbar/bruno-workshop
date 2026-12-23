@@ -1582,20 +1582,15 @@ export const bridgeApi = {
   },
   /**
    * Gives a spool of the app the spool ID of an original Bambu spool (`POST /api/spools/{id}/link`); the bridge then
-   * assigns it to the slot that holds that spool by itself. `replace`: overwrite another ID the spool has.
+   * assigns it to the slot that holds that spool by itself. It refuses (409) a spool that has another ID; its `replace`
+   * is never sent: an ID is removed on the spool's page first.
    */
-  linkBambuSpool: (
-    settings: BridgeSettings,
-    spoolId: number,
-    trayUuid: string,
-    replace = false,
-    options: ReadOptions = {},
-  ) =>
+  linkBambuSpool: (settings: BridgeSettings, spoolId: number, trayUuid: string, options: ReadOptions = {}) =>
     bridgeRequest<BridgeSpool>(settings, `/api/spools/${spoolId}/link`, {
       timeoutMs: SPOOL_LINK_TIMEOUT_MS,
       ...options,
       method: 'POST',
-      body: replace ? { bambu_tray_uuid: trayUuid, replace: true } : { bambu_tray_uuid: trayUuid },
+      body: { bambu_tray_uuid: trayUuid },
       guard: isBridgeSpool,
     }),
 };

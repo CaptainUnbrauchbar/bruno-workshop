@@ -953,9 +953,10 @@ they need it. Read the section of the area you change; keep it current in the sa
   for the filament ID and the nozzle –, `failed`: a warning that the values are written and the profile has to be
   selected at the printer; a Bambu spool: the printer keeps its own). Closing the sheet lets it run on (a toast
   reports the end). **Link** – for an unknown original Bambu spool (or a Bambu slot no spool matches): pick a spool
-  (those without a Bambu spool ID first) → `POST /api/spools/{id}/link` with `{ bambu_tray_uuid }`; the bridge then
-  assigns it by itself with the next report; a spool that has another ID is refused (`spools.already_linked`) and
-  can be sent again with `replace: true` (“Replace the ID”). **Remove** – after an inline confirmation `DELETE
+  (only those without a Bambu spool ID, as on the touch panel: an ID is removed on the spool's page first) →
+  `POST /api/spools/{id}/link` with `{ bambu_tray_uuid }`; the bridge then assigns it by itself with the next report.
+  It refuses a spool that got another ID meanwhile (`spools.already_linked`); the app says so in its own words,
+  because the bridge's offer its `replace`, which the app never sends. **Remove** – after an inline confirmation `DELETE
   /api/slots/{ams_id}/{tray_id}` (nothing goes to the printer). Assigning is disabled with the reason when the
   slot feeds the extruder, is empty, is still being read (AMS `state` not 11 or tag fields not reported), or the
   printer reports nothing for it (the bridge's own checks, `slotAssignBlock` in `client/lib/slots.ts`); every

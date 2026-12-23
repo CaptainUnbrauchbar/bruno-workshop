@@ -907,7 +907,6 @@ const slots = {
     done: 'Fertig',
     confirmAssign: 'Zuordnen',
     confirmLink: 'Verknüpfen',
-    replaceLink: 'ID ersetzen',
   },
   pickTitle: (slot: string) => `Spule für ${slot}`,
   linkTitle: (slot: string) => `Spule mit ${slot} verknüpfen`,
@@ -915,7 +914,12 @@ const slots = {
   searchPlaceholder: 'Name, Material, Farbe, Hersteller',
   pickHint: 'Passendes Material zuerst. Die Bridge schreibt Material, Farbe und Temperaturen in den Slot.',
   pickHintBambu: 'Originale Bambu-Spule: Nur die Spule mit ihrer Bambu-Spulen-ID passt.',
-  linkHint: 'Die Spule bekommt im Inventar die Bambu-Spulen-ID dieses Slots. Spulen ohne ID zuerst.',
+  linkHint:
+    'Die Spule bekommt im Inventar die Bambu-Spulen-ID dieses Slots. Hier stehen nur Spulen ohne ID: Um eine andere zu verknüpfen, entferne ihre ID zuerst auf ihrer Seite.',
+  alreadyLinked:
+    'Diese Spule hat schon eine andere Bambu-Spulen-ID. Entferne sie zuerst auf der Seite der Spule, dann verknüpf sie neu.',
+  linkNone:
+    'Jede Spule hat schon eine Bambu-Spulen-ID. Entferne sie zuerst auf der Seite der Spule, dann verknüpf sie neu.',
   noBambuMatch: 'Keine Spule im Inventar hat diese Bambu-Spulen-ID.',
   noBambuMatchAction: 'Spule damit verknüpfen',
   spoolsLoading: 'Lade Spulen …',
@@ -927,7 +931,6 @@ const slots = {
   inSlot: (slot: string) => `in ${slot}, wechselt hierher`,
   inSlotLink: (slot: string) => `in ${slot}`,
   current: 'in diesem Slot',
-  hasBambuId: 'hat eine Bambu-Spulen-ID',
   progressTitle: (slot: string) => `Spule in ${slot}`,
   stepWrite: 'Slot schreiben · Drucker bestätigt',
   stepK: 'K-Profil wählen',
