@@ -66,6 +66,7 @@ import type { Messages } from '../i18n';
 import { getLanguage } from '../i18n';
 import { readCapped } from '../lib/blp';
 import type { BridgeSettings } from '../lib/bridge';
+import { localNetworkBlock, type LocalNetworkBlock } from '../lib/localNetwork';
 
 /** How long a call may take before it counts as unreachable. */
 export const BRIDGE_TIMEOUT_MS = 8000;
@@ -102,10 +103,15 @@ export type BridgeErrorKind =
  * `BRIDGE_READ_RETRIES` times. A browser can drop a call before it reaches the bridge (Firefox, now and then,
  * right after quick reloads of the page), and without a retry the view showed "unreachable" until its next poll.
  * A time-out, an answer of the bridge (a refused token, an error, an unreadable answer) and a cancelled query are
- * not retried: they would only come again, or nobody waits for them.
+ * not retried: they would only come again, or nobody waits for them; nor is a call the browser itself blocks.
  */
 export function retryBridgeRead(failureCount: number, error: Error): boolean {
-  return error instanceof BridgeError && error.kind === 'network' && failureCount < BRIDGE_READ_RETRIES;
+  return (
+    error instanceof BridgeError &&
+    error.kind === 'network' &&
+    error.localNetwork !== 'denied' &&
+    failureCount < BRIDGE_READ_RETRIES
+  );
 }
 
 export class BridgeError extends Error {
@@ -120,6 +126,8 @@ export class BridgeError extends Error {
   /** The spools a release is expected to empty, when the error body carries them (a release refused for the run-out
    * prompt, `ReleaseConflict.runout`); `null` otherwise. Entries that do not pass the guard are dropped. */
   readonly runout: BridgeRunoutForecast[] | null;
+  /** `network` and `timeout`: the browser's permission for the local network is missing; `null` otherwise. */
+  readonly localNetwork: LocalNetworkBlock | null;
 
   constructor(
     kind: BridgeErrorKind,
@@ -129,6 +137,7 @@ export class BridgeError extends Error {
     details: { path: string; message: string }[] = [],
     job: BridgeJob | null = null,
     runout: BridgeRunoutForecast[] | null = null,
+    localNetwork: LocalNetworkBlock | null = null,
   ) {
     super(message);
     this.name = 'BridgeError';
@@ -138,7 +147,13 @@ export class BridgeError extends Error {
     this.details = details;
     this.job = job;
     this.runout = runout;
+    this.localNetwork = localNetwork;
   }
+}
+
+/** The error of a call that got no answer, with what the browser's permission for the local network says about it. */
+async function noAnswer(kind: 'network' | 'timeout', settings: BridgeSettings): Promise<BridgeError> {
+  return new BridgeError(kind, kind, 0, '', [], null, null, await localNetworkBlock(settings.url));
 }
 
 /** The error of an error body, with the job and the run-out forecast it may carry. */
@@ -858,10 +873,10 @@ export async function bridgeRequest<T>(
     try {
       res = await doFetch(settings.url + path, init);
     } catch (err) {
-      if (timedOut) throw new BridgeError('timeout', 'timeout');
+      if (timedOut) throw await noAnswer('timeout', settings);
       // Aborted by the caller (a query that is no longer needed): pass it on as it is.
       if (options.signal?.aborted) throw err;
-      throw new BridgeError('network', 'network');
+      throw await noAnswer('network', settings);
     }
 
     if (res.status === 204) return undefined as T;
@@ -869,7 +884,7 @@ export async function bridgeRequest<T>(
     try {
       data = await res.json();
     } catch {
-      if (timedOut) throw new BridgeError('timeout', 'timeout');
+      if (timedOut) throw await noAnswer('timeout', settings);
       data = null;
     }
     if (!res.ok) {
@@ -956,9 +971,9 @@ async function bridgeBinaryRequest<T>(
     try {
       res = await doFetch(settings.url + path, init);
     } catch (err) {
-      if (timedOut) throw new BridgeError('timeout', 'timeout');
+      if (timedOut) throw await noAnswer('timeout', settings);
       if (options.signal?.aborted) throw err;
-      throw new BridgeError('network', 'network');
+      throw await noAnswer('network', settings);
     }
 
     if (!res.ok) {
@@ -1114,7 +1129,9 @@ export function bridgeUploadRequest<T>(
       clearTimeout(stall);
       stall = setTimeout(() => {
         finish(() =>
-          reject(sent ? new UploadUnconfirmedError('timeout') : new BridgeError('timeout', 'timeout')),
+          sent
+            ? reject(new UploadUnconfirmedError('timeout'))
+            : void noAnswer('timeout', settings).then(reject),
         );
         xhr.abort();
       }, options.stallMs ?? BRIDGE_UPLOAD_STALL_MS);
@@ -1155,7 +1172,9 @@ export function bridgeUploadRequest<T>(
     // After the whole file went out, the bridge may have it all the same.
     xhr.onerror = () =>
       finish(() =>
-        reject(sent ? new UploadUnconfirmedError('network') : new BridgeError('network', 'network')),
+        sent
+          ? reject(new UploadUnconfirmedError('network'))
+          : void noAnswer('network', settings).then(reject),
       );
     xhr.onabort = () => finish(() => reject(cancelled()));
     watch();
@@ -1582,20 +1601,15 @@ export const bridgeApi = {
   },
   /**
    * Gives a spool of the app the spool ID of an original Bambu spool (`POST /api/spools/{id}/link`); the bridge then
-   * assigns it to the slot that holds that spool by itself. `replace`: overwrite another ID the spool has.
+   * assigns it to the slot that holds that spool by itself. It refuses (409) a spool that has another ID; its `replace`
+   * is never sent: an ID is removed on the spool's page first.
    */
-  linkBambuSpool: (
-    settings: BridgeSettings,
-    spoolId: number,
-    trayUuid: string,
-    replace = false,
-    options: ReadOptions = {},
-  ) =>
+  linkBambuSpool: (settings: BridgeSettings, spoolId: number, trayUuid: string, options: ReadOptions = {}) =>
     bridgeRequest<BridgeSpool>(settings, `/api/spools/${spoolId}/link`, {
       timeoutMs: SPOOL_LINK_TIMEOUT_MS,
       ...options,
       method: 'POST',
-      body: replace ? { bambu_tray_uuid: trayUuid, replace: true } : { bambu_tray_uuid: trayUuid },
+      body: { bambu_tray_uuid: trayUuid },
       guard: isBridgeSpool,
     }),
 };
@@ -1611,6 +1625,16 @@ export interface BridgeErrorText {
 export function describeBridgeError(error: unknown, t: Messages, appOrigin: string): BridgeErrorText {
   const b = t.bridge;
   if (!(error instanceof BridgeError)) return { title: b.errors.unknown, hints: [] };
+  if (error.localNetwork === 'denied') {
+    return { title: b.errors.localNetworkDenied, hints: [b.hints.allowInSettings] };
+  }
+  if (error.localNetwork === 'prompt') {
+    // The browser asks only once it finds the bridge: with the VPN off there is no prompt to answer.
+    return {
+      title: b.errors.localNetworkPrompt,
+      hints: [b.hints.allowInPrompt, b.hints.network, b.hints.running],
+    };
+  }
   switch (error.kind) {
     case 'network':
       return {
@@ -1633,7 +1657,14 @@ export function describeBridgeError(error: unknown, t: Messages, appOrigin: stri
 }
 
 /** What the status light shows. */
-export type BridgeStatus = 'unconfigured' | 'checking' | 'connected' | 'token' | 'unreachable';
+export type BridgeStatus = 'unconfigured' | 'checking' | 'connected' | 'token' | 'blocked' | 'unreachable';
+
+/** The status after a failed call. */
+export function failedStatus(error: unknown): BridgeStatus {
+  if (!(error instanceof BridgeError)) return 'unreachable';
+  if (error.localNetwork) return 'blocked';
+  return error.kind === 'unauthorized' || error.kind === 'forbidden' ? 'token' : 'unreachable';
+}
 
 /** The status from the settings and the last health check (`error` of the check, if it failed). */
 export function bridgeStatus(
@@ -1642,9 +1673,6 @@ export function bridgeStatus(
   error: unknown,
 ): BridgeStatus {
   if (!configured) return 'unconfigured';
-  if (error instanceof BridgeError) {
-    return error.kind === 'unauthorized' || error.kind === 'forbidden' ? 'token' : 'unreachable';
-  }
-  if (error) return 'unreachable';
+  if (error) return failedStatus(error);
   return health ? 'connected' : 'checking';
 }

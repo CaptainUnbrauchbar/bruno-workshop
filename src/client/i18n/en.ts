@@ -396,12 +396,15 @@ const bridge = {
     checking: 'Checking',
     connected: 'Connected',
     token: 'Token refused',
+    blocked: 'Not allowed',
     unreachable: 'Unreachable',
   },
   statusLabel: (status: string) => `Printer bridge: ${status}`,
   errors: {
     network: 'The bridge cannot be reached.',
     timeout: 'The bridge did not answer in time.',
+    localNetworkDenied: 'The browser blocks the local network for this app.',
+    localNetworkPrompt: 'The browser has not allowed this app the local network yet.',
     unauthorized: 'The bridge refused the token.',
     forbidden: 'The bridge does not accept this token here.',
     invalidResponse: (status: number) =>
@@ -420,6 +423,9 @@ const bridge = {
     certificate:
       'Open the address once in the browser: a certificate warning means the bridge needs a valid HTTPS certificate.',
     running: 'Is the home server on and the bridge running?',
+    allowInSettings:
+      'Allow this app the local network in the browser’s site settings, then try again. The icon beside the address leads there, in the installed app its menu.',
+    allowInPrompt: 'If the browser asks for access to the local network, allow it, then try again.',
     token: 'Copy the admin token again from the configuration of the bridge (ADMIN_TOKEN).',
     adminToken: 'Use the admin token, not the token of the panel or the slicer.',
     address: 'Check the address: it should point to the bridge itself.',
@@ -943,7 +949,6 @@ const slots = {
     done: 'Done',
     confirmAssign: 'Assign',
     confirmLink: 'Link',
-    replaceLink: 'Replace the ID',
   },
   pickTitle: (slot: string) => `Spool for ${slot}`,
   linkTitle: (slot: string) => `Link a spool to ${slot}`,
@@ -951,7 +956,11 @@ const slots = {
   searchPlaceholder: 'Name, material, colour, maker',
   pickHint: 'Matching material first. The bridge writes material, colour and temperatures into the slot.',
   pickHintBambu: 'Original Bambu spool: only the spool with its Bambu spool ID fits.',
-  linkHint: 'The spool gets the Bambu spool ID of this slot in the inventory. Spools without one come first.',
+  linkHint:
+    'The spool gets the Bambu spool ID of this slot in the inventory. Only spools without one are listed: to link another, remove its ID on its page first.',
+  alreadyLinked:
+    'This spool already has another Bambu spool ID. Remove the ID on its page first, then link it anew.',
+  linkNone: 'Every spool has a Bambu spool ID. Remove the ID on the spool’s page first, then link it anew.',
   noBambuMatch: 'No spool in the inventory has this Bambu spool ID.',
   noBambuMatchAction: 'Link a spool to it',
   spoolsLoading: 'Loading spools …',
@@ -963,7 +972,6 @@ const slots = {
   inSlot: (slot: string) => `in ${slot}, moves here`,
   inSlotLink: (slot: string) => `in ${slot}`,
   current: 'in this slot',
-  hasBambuId: 'has a Bambu spool ID',
   progressTitle: (slot: string) => `Spool into ${slot}`,
   stepWrite: 'Write the slot · the printer confirms',
   stepK: 'Select the K profile',
@@ -1608,6 +1616,7 @@ const requestProgress = {
   progress: 'Progress',
   percent: (value: string) => `${value}%`,
   remaining: 'Remaining',
+  left: (time: string) => `${time} left`,
   finishAt: 'Done at',
   layer: 'Layer',
   filament: 'Filament',

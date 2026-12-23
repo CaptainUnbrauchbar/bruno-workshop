@@ -678,7 +678,6 @@ export type BridgeSpoolList = z.infer<typeof BridgeSpoolListSchema>;
 /** `POST /api/spools/{id}/link`: gives a spool of the app a Bambu spool ID (the app never links tags here). */
 export const BridgeSpoolLinkRequestSchema = z.object({
   bambu_tray_uuid: z.string().regex(/^(?!0{32}$)[0-9A-F]{32}$/),
-  replace: z.boolean().optional(),
 });
 export type BridgeSpoolLinkRequest = z.infer<typeof BridgeSpoolLinkRequestSchema>;
 

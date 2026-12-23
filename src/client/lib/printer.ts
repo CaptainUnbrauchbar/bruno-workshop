@@ -14,7 +14,7 @@ import type {
 import { formatClock, formatMinutes, formatShortDate } from '../../shared/format';
 import { formatNumber, type Language } from '../../shared/i18n/core';
 import { PRINTER_STAGES, type PrinterStageName, type PrinterState } from '../../shared/printer';
-import { BridgeError, type BridgeStatus } from '../api/bridge';
+import { BridgeError, failedStatus, type BridgeStatus } from '../api/bridge';
 import type { Messages } from '../i18n';
 
 // --- Polling ---------------------------------------------------------------------------------------------------
@@ -468,7 +468,7 @@ export function navPrinter(
     const light: Light =
       status === 'connected'
         ? { tone: 'ok', live: false }
-        : status === 'token' || status === 'unreachable'
+        : status === 'token' || status === 'blocked' || status === 'unreachable'
           ? { tone: 'bad', live: false }
           : { tone: 'muted', live: status === 'checking' };
     return { light, progress: null, label: bridgeWord, notable: light.tone === 'bad' };
@@ -514,10 +514,7 @@ export function statusFromPrinter(
   if (error) {
     // It answers, in a version this app cannot read: connected all the same.
     if (error instanceof BridgeError && error.kind === 'unsupported_version') return 'connected';
-    if (error instanceof BridgeError && (error.kind === 'unauthorized' || error.kind === 'forbidden')) {
-      return 'token';
-    }
-    return 'unreachable';
+    return failedStatus(error);
   }
   return snapshot ? 'connected' : 'checking';
 }

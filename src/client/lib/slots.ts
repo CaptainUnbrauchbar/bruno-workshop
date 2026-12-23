@@ -283,12 +283,29 @@ export function spoolWeights(items: readonly WeighedItem[] | undefined): Readonl
 }
 
 /** The spool with the grams of the inventory where it knows the spool; otherwise the bridge's value. */
-export function withInventoryWeight<T extends Pick<BridgeSpool, 'id' | 'quantity_g'>>(
+export function withInventoryWeight<T extends { id: number; quantity_g: number | null }>(
   spool: T,
   weights: ReadonlyMap<number, number>,
 ): T {
   const grams = weights.get(spool.id);
   return grams === undefined || grams === spool.quantity_g ? spool : { ...spool, quantity_g: grams };
+}
+
+/**
+ * The spools in the slots whose grams the bridge says otherwise than the inventory's list here, with the bridge's
+ * grams; '' for none. One of the two is older: a new difference is the sign to read the list again.
+ */
+export function differingWeights(
+  slots: readonly BridgeSlot[] | undefined,
+  weights: ReadonlyMap<number, number>,
+): string {
+  return (slots ?? [])
+    .flatMap(({ spool }) =>
+      spool && (weights.get(spool.id) ?? spool.quantity_g) !== spool.quantity_g
+        ? `${spool.id}:${spool.quantity_g}`
+        : [],
+    )
+    .join(' ');
 }
 
 /** The slots with the grams of the inventory for their spools; everything else as the bridge says. */
@@ -415,8 +432,8 @@ export function spoolChoices(
 }
 
 /**
- * The spools to offer for linking to an unknown Bambu spool: those without a Bambu spool ID first (another one
- * would have to be replaced), the slot's material first, then by name.
+ * The spools to offer for linking to an unknown Bambu spool: only those without a Bambu spool ID (the owner's rule, as
+ * on the touch panel: an ID is removed on the spool's page first), the slot's material first, then by name.
  */
 export function linkChoices(
   spools: readonly BridgeSpool[],
@@ -428,7 +445,7 @@ export function linkChoices(
   const material = normalizeMaterial(slot.reported?.tray_type);
   const placed = slotsBySpool(slots);
   return spools
-    .filter((spool) => spoolMatches(spool, query))
+    .filter((spool) => spool.bambu_tray_uuid === null && spoolMatches(spool, query))
     .map((spool) => ({
       spool,
       sameMaterial: material !== '' && normalizeMaterial(spool.material) === material,
@@ -437,19 +454,8 @@ export function linkChoices(
     }))
     .sort(
       (a, b) =>
-        Number(a.spool.bambu_tray_uuid !== null) - Number(b.spool.bambu_tray_uuid !== null) ||
-        Number(b.sameMaterial) - Number(a.sameMaterial) ||
-        collator(lang).compare(a.spool.name, b.spool.name),
+        Number(b.sameMaterial) - Number(a.sameMaterial) || collator(lang).compare(a.spool.name, b.spool.name),
     );
-}
-
-/** A refused link because the spool already has another Bambu spool ID: it may be sent again with `replace`. */
-export function isAlreadyLinked(error: unknown): boolean {
-  return (
-    error instanceof BridgeError &&
-    error.status === 409 &&
-    error.details.some((detail) => detail.path === 'spools.already_linked')
-  );
 }
 
 // --- Progress and outcome of an assignment ---------------------------------------------------------------------

@@ -7,7 +7,7 @@ import type { BridgeRunout, BridgeRunoutSpool } from '../../shared/bridge';
 import { formatNumber, type Language } from '../../shared/i18n/core';
 import type { Messages } from '../i18n';
 import { formatClock } from './format';
-import { gramsText, isExternalSlot, slotLabel, swatchColor } from './slots';
+import { gramsText, isExternalSlot, slotLabel, swatchColor, withInventoryWeight } from './slots';
 
 export interface RunoutLine {
   title: string;
@@ -51,6 +51,13 @@ const spoolGrams = (spool: BridgeRunoutSpool | null, t: Messages, lang: Language
 /** "44" – what the inventory keeps, in whole grams. */
 const wholeGrams = (grams: number | null, lang: Language): string | null =>
   grams === null ? null : formatNumber(Math.round(grams), lang);
+
+/** The run-out with the grams of the inventory (`spoolWeights`) for the spools the print can go on with. */
+export function runoutWithWeights(runout: BridgeRunout, weights: ReadonlyMap<number, number>): BridgeRunout {
+  const weighed = <T extends { spool: BridgeRunoutSpool | null }>(entry: T): T =>
+    entry.spool ? { ...entry, spool: withInventoryWeight(entry.spool, weights) } : entry;
+  return { ...runout, next: runout.next && weighed(runout.next), others: runout.others.map(weighed) };
+}
 
 export function runoutView(runout: BridgeRunout, t: Messages, lang: Language): RunoutView {
   const r = t.runoutNow;

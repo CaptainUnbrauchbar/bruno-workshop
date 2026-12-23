@@ -1,7 +1,8 @@
 // The admin's printer view (AP-14): the bridge's printer snapshot, polled (lib/printer.ts decides how often). States:
-// not set up on this device, asking, the bridge unreachable / token refused / a newer version / something else
-// answering (each with what to check), the printer unreachable from the bridge (the last values stay, marked), values
-// of a simulation or a replay (marked), and the printer itself (with “Ignore issue” on a plate warning pause).
+// not set up on this device, asking, the bridge unreachable / not allowed by the browser / token refused / a newer
+// version / something else answering (each with what to check), the printer unreachable from the bridge (the last
+// values stay, marked), values of a simulation or a replay (marked), and the printer itself (with “Ignore issue” on a
+// plate warning pause).
 
 import {
   Gauge,
@@ -12,6 +13,7 @@ import {
   RefreshCw,
   ServerOff,
   Settings,
+  ShieldBan,
 } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router';
@@ -83,13 +85,15 @@ function ErrorState({
   const text = describeBridgeError(error, t, window.location.origin);
   const kind = error instanceof BridgeError ? error.kind : null;
   const icon =
-    kind === 'unauthorized' || kind === 'forbidden'
-      ? KeyRound
-      : kind === 'unsupported_version'
-        ? RefreshCw
-        : kind === 'invalid_response'
-          ? PlugZap
-          : ServerOff;
+    error instanceof BridgeError && error.localNetwork
+      ? ShieldBan
+      : kind === 'unauthorized' || kind === 'forbidden'
+        ? KeyRound
+        : kind === 'unsupported_version'
+          ? RefreshCw
+          : kind === 'invalid_response'
+            ? PlugZap
+            : ServerOff;
   return (
     <EmptyState
       icon={icon}
@@ -146,7 +150,7 @@ export function PrinterPage() {
   const status = statusFromPrinter(settings !== null, snapshot, printer.error);
   const slots = useBridgeSlots(settings, revision, traySignature(snapshot));
   // A slot's grams from the inventory, which a weighing changes at once; the bridge's copy may be minutes old.
-  const weights = useSpoolWeights(settings !== null);
+  const weights = useSpoolWeights(settings !== null, slots.data?.slots);
   const plug = useBridgePlug(settings, revision);
   // The plug says it is off: the printer has no power – "off", not "unreachable".
   const poweredOff = snapshot !== undefined && printerPoweredOff(plug.data, snapshot.connection.reachable);
@@ -168,6 +172,7 @@ export function PrinterPage() {
     );
   } else if (snapshot) {
     const away = !snapshot.connection.reachable;
+    const problem = describeBridgeError(printer.error, t, window.location.origin);
     const plateAttention = snapshot.plate.state !== 'clear';
     const tabs = [
       ['status', t.printer.tabs.status],
@@ -215,10 +220,9 @@ export function PrinterPage() {
         <SourceNotice snapshot={snapshot} />
         {printer.error ? (
           <Notice tone="bad">
-            <span className="font-semibold">
-              {describeBridgeError(printer.error, t, window.location.origin).title}
-            </span>{' '}
+            <span className="font-semibold">{problem.title}</span>{' '}
             {t.printer.stale(formatClock(snapshot.generated_at))}
+            {printer.error instanceof BridgeError && printer.error.localNetwork && ` ${problem.hints[0]}`}
           </Notice>
         ) : away && poweredOff ? (
           <Notice tone="quiet">{t.plug.printerOff}</Notice>

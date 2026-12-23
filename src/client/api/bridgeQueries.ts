@@ -763,8 +763,8 @@ export function useBridgeSlotActions(settings: BridgeSettings | null, revision: 
 
   const link = useMutation({
     meta: { errorToast: false },
-    mutationFn: ({ spoolId, trayUuid, replace }: { spoolId: number; trayUuid: string; replace?: boolean }) =>
-      bridgeApi.linkBambuSpool(requireSettings(), spoolId, trayUuid, replace),
+    mutationFn: ({ spoolId, trayUuid }: { spoolId: number; trayUuid: string }) =>
+      bridgeApi.linkBambuSpool(requireSettings(), spoolId, trayUuid),
     onError,
     onSettled: () => {
       onSettled();

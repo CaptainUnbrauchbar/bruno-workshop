@@ -525,7 +525,18 @@ they need it. Read the section of the area you change; keep it current in the sa
   answered), `unsupported_version` (a contract of a newer version than the app reads). The queries that read the
   bridge (health, printer, queue, slots, spools, plug, camera, slicing) try a `network` error again twice after
   400 ms (`retryBridgeRead`): Firefox drops a call now and then right after quick reloads of the page, and the
-  view showed "unreachable" until its next poll; a time-out or an answer of the bridge is not retried. `describeBridgeError`
+  view showed "unreachable" until its next poll; a time-out or an answer of the bridge is not retried.
+  **The browser's permission for the local network:** Chrome asks the user before a public page may call an address in
+  the local network, and the bridge's tailnet address counts as one. Until it is allowed a call fails like one to a
+  bridge that is away (`Failed to fetch`; nothing reaches the bridge) or waits for the prompt until the time-out, and
+  after a few dismissed prompts Chrome blocks it by itself. So a call that failed without an answer reads the
+  permission's state (`localNetworkBlock` in `client/lib/localNetwork.ts`: `local-network`, before that
+  `local-network-access`; `loopback-network` for a bridge on this computer; a browser without them says nothing), and
+  the `BridgeError` carries it (`localNetwork`: `prompt`, `denied` or null; the `kind` stays). The status light and the
+  navigation then say “Not allowed” (`blocked`), the printer view and the connection test what to do. Chrome asks only
+  once it finds the bridge, so with the VPN off the state is `prompt` as well: its hints name the VPN, too. A blocked
+  call is not retried at once. `fetch` needs no `targetAddressSpace`: that is for `http://` addresses, and it changes
+  nothing about the permission (tried in Chrome 159). `describeBridgeError`
   makes the bilingual texts with hints (VPN, `APP_ORIGINS` with the app's origin, certificate, token, updating
   the app). The shapes the client reads are zod schemas in `src/shared/bridge.ts` (error body,
   `GET /api/health`, the printer snapshot, the machine queue / plate contracts, the results of the printer
@@ -924,7 +935,9 @@ they need it. Read the section of the area you change; keep it current in the sa
   `['bridge', 'slots', revision]`), **except the grams left**: those come from the app's own inventory, the cached
   full list (`useSpoolWeights`, `withInventoryWeights` in `client/lib/slots.ts`; the picker's spools too), so a
   weighing shows at once and the bridge's copy, which may be minutes old, does not count; a spool the list does not
-  hold keeps the bridge's grams. The live connection writes every `slots` message (sent by the bridge after each
+  hold keeps the bridge's grams. When the bridge says other grams than the list, the list is read again, once: a page
+  that stays open so learns of a weighing on another device (`differingWeights`). The spools a run-out can go on with
+  take their grams from there, too (`runoutWithWeights`). The live connection writes every `slots` message (sent by the bridge after each
   change of an assignment, and once after connecting) into that query (`onSlots` in `client/lib/printerLive.ts`;
   a list that fails the guard is ignored, the connection goes on); what the printer reports (a spool pushed in, a
   slot read, the feeding slot) changes without such a message, so the query is fetched again whenever the snapshot's
@@ -952,9 +965,10 @@ they need it. Read the section of the area you change; keep it current in the sa
   for the filament ID and the nozzle –, `failed`: a warning that the values are written and the profile has to be
   selected at the printer; a Bambu spool: the printer keeps its own). Closing the sheet lets it run on (a toast
   reports the end). **Link** – for an unknown original Bambu spool (or a Bambu slot no spool matches): pick a spool
-  (those without a Bambu spool ID first) → `POST /api/spools/{id}/link` with `{ bambu_tray_uuid }`; the bridge then
-  assigns it by itself with the next report; a spool that has another ID is refused (`spools.already_linked`) and
-  can be sent again with `replace: true` (“Replace the ID”). **Remove** – after an inline confirmation `DELETE
+  (only those without a Bambu spool ID, as on the touch panel: an ID is removed on the spool's page first) →
+  `POST /api/spools/{id}/link` with `{ bambu_tray_uuid }`; the bridge then assigns it by itself with the next report.
+  It refuses a spool that got another ID meanwhile (`spools.already_linked`); the app says so in its own words,
+  because the bridge's offer its `replace`, which the app never sends. **Remove** – after an inline confirmation `DELETE
   /api/slots/{ams_id}/{tray_id}` (nothing goes to the printer). Assigning is disabled with the reason when the
   slot feeds the extruder, is empty, is still being read (AMS `state` not 11 or tag fields not reported), or the
   printer reports nothing for it (the bridge's own checks, `slotAssignBlock` in `client/lib/slots.ts`); every
@@ -984,8 +998,8 @@ they need it. Read the section of the area you change; keep it current in the sa
   phone the users moved to “More” to keep five tabs). It carries the status of the bridge and the printer
   (`usePrinterNav`, `navPrinter`): the same snapshot query every 30 s while visible (nothing in a hidden tab), the
   status from it once asked and from the health check (every 60 s) before; in the rail a light with the progress
-  while a print runs, on the tab a dot while something runs or something is wrong (bridge unreachable, token
-  refused, printer unreachable, paused, failed). The page header shows the status light, a link to the settings.
+  while a print runs, on the tab a dot while something runs or something is wrong (bridge unreachable or not
+  allowed by the browser, token refused, printer unreachable, paused, failed). The page header shows the status light, a link to the settings.
 - **Camera for friends** (camera-for-friends; permissions `camera.own` and `camera.always`): people who are not
   admins watch through the app, not the VPN – the Realtime player (`client/lib/realtimeCamera.ts`) in the shared
   frame (`components/camera/RealtimeCamera.tsx`, quality by layout as above; it runs only while the page is visible;
@@ -1322,6 +1336,11 @@ they need it. Read the section of the area you change; keep it current in the sa
       that lost its connection turns to “no current values” by itself and never shows an old figure as the
       state of the print. The ticket's build plate stands at the percent while it is known (`TicketStub`,
       `percent`).
+    - **In the lists** (`JobCard.tsx`, My jobs and the admin queue): the card of a printed 3D request that prints reads
+      the same answer with the same hook, so it follows the same rules and shows nobody more than the request's page:
+      the percent below the plate, beside the state the time left or what else the print does (“paused”,
+      “preparing”). Without current values it looks as before. No other card asks; with one printer that is one call
+      every 30 s per open list, shared with the request's page beside it.
     - **Staying current without hammering the Worker** (`api/requestQueries.ts`, `progressPollInterval`): the
       page asks `…/progress` every 30 s while its request prints and the page is visible, every 60 s while the
       printer is silent, and not at all for a request that waits (unless its print shows as starting), is done

@@ -22,6 +22,7 @@ import type {
 import { isRunoutCode } from '../../../shared/printer';
 import { describeBridgeError, type SlotAddress } from '../../api/bridge';
 import { useBridgeActiveJob, useBridgePrinterActions, useBridgeRunout } from '../../api/bridgeQueries';
+import { useSpoolWeights } from '../../api/inventory/queries';
 import { useLanguage, useT } from '../../i18n';
 import type { BridgeSettings } from '../../lib/bridge';
 import { rememberedBridgeFlag } from '../../lib/bridgeMemory';
@@ -46,7 +47,7 @@ import {
 } from '../../lib/printer';
 import { lastKnownText, printerPoweredOff } from '../../lib/plug';
 import { powerOffAfterOffered } from '../../lib/powerOffAfter';
-import { runoutIsCurrent, runoutView } from '../../lib/runoutNow';
+import { runoutIsCurrent, runoutView, runoutWithWeights } from '../../lib/runoutNow';
 import { slotsAvailable, staleSlotsMarker, staleSpoolsMarker } from '../../lib/slots';
 import { toast } from '../../lib/toast';
 import { ConfirmDialog } from '../ConfirmDialog';
@@ -535,7 +536,11 @@ export function PrinterView({
       : null;
   const showPlug = plug?.configured === true;
   const lastRunout = useBridgeRunout(settings, revision, isWorking(snapshot.state) && !poweredOff);
-  const runout = lastRunout && runoutIsCurrent(lastRunout, snapshot.state === 'paused') ? lastRunout : null;
+  const weights = useSpoolWeights(lastRunout !== null);
+  const runout =
+    lastRunout && runoutIsCurrent(lastRunout, snapshot.state === 'paused')
+      ? runoutWithWeights(lastRunout, weights)
+      : null;
   return (
     <div className="flex flex-col gap-4 lg:gap-6">
       <div className="grid grid-cols-1 gap-4 lg:gap-6 xl:grid-cols-[minmax(0,4fr)_minmax(0,3fr)]">

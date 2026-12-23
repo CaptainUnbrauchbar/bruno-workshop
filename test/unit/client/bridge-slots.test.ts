@@ -14,7 +14,6 @@ import {
   assignProgress,
   holderShowsFilament,
   slotReleaseAction,
-  isAlreadyLinked,
   kProfileOutcome,
   linkChoices,
   replaceSlot,
@@ -207,8 +206,7 @@ describe('slot calls', () => {
       await bridgeApi.releaseSlot(SETTINGS, { ams_id: 255, tray_id: 254 }, { fetch });
       await bridgeApi.spools(SETTINGS, '', { fetch });
       await bridgeApi.spools(SETTINGS, ' pla white ', { fetch });
-      await bridgeApi.linkBambuSpool(SETTINGS, 7, UUID, false, { fetch });
-      await bridgeApi.linkBambuSpool(SETTINGS, 7, UUID, true, { fetch });
+      await bridgeApi.linkBambuSpool(SETTINGS, 7, UUID, { fetch });
     } finally {
       spy.mockRestore();
     }
@@ -220,18 +218,13 @@ describe('slot calls', () => {
       { method: 'GET', url: `${base}/api/spools?limit=200`, body: null },
       { method: 'GET', url: `${base}/api/spools?limit=200&q=pla+white`, body: null },
       { method: 'POST', url: `${base}/api/spools/7/link`, body: JSON.stringify({ bambu_tray_uuid: UUID }) },
-      {
-        method: 'POST',
-        url: `${base}/api/spools/7/link`,
-        body: JSON.stringify({ bambu_tray_uuid: UUID, replace: true }),
-      },
     ]);
     expect(timeouts[1]).toBe(SLOT_ASSIGN_TIMEOUT_MS);
     // The external holder's release waits for the printer to show it empty.
     expect(timeouts[2]).toBe(SLOT_ASSIGN_TIMEOUT_MS);
   });
 
-  it('keeps the bridge’s refusal as it words it, and tells an already linked spool apart', async () => {
+  it('keeps the bridge’s refusal as it words it', async () => {
     const refused = (async () =>
       json(409, {
         error: {
@@ -241,14 +234,12 @@ describe('slot calls', () => {
         },
         spool: null,
       })) as typeof globalThis.fetch;
-    const error = await bridgeApi.linkBambuSpool(SETTINGS, 7, UUID, false, { fetch: refused }).then(
+    const error = await bridgeApi.linkBambuSpool(SETTINGS, 7, UUID, { fetch: refused }).then(
       () => null,
       (err: unknown) => err,
     );
     expect(error).toBeInstanceOf(BridgeError);
     expect((error as BridgeError).message).toBe('Die Spule hat schon eine andere Bambu-Spulen-ID.');
-    expect(isAlreadyLinked(error)).toBe(true);
-    expect(isAlreadyLinked(new BridgeError('http', 'x', 409, 'conflict'))).toBe(false);
   });
 });
 
@@ -381,9 +372,9 @@ describe('the spool picker', () => {
     expect(spoolChoices(spools, external, [external], '', 'en').map((c) => c.spool.id)).toContain(3);
   });
 
-  it('links spools without a Bambu spool ID first', () => {
+  it('links only spools without a Bambu spool ID', () => {
     const unknown = { ...BAMBU, unknown_bambu_spool: true };
-    expect(linkChoices(spools, unknown, [unknown], '', 'en').map((c) => c.spool.id)).toEqual([7, 2, 1, 3]);
+    expect(linkChoices(spools, unknown, [unknown], '', 'en').map((c) => c.spool.id)).toEqual([7, 2, 1]);
   });
 });
 
