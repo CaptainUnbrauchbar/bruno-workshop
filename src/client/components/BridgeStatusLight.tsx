@@ -10,6 +10,7 @@ const TONE: Record<BridgeStatus, string> = {
   unconfigured: 'text-muted',
   checking: 'text-ink-2',
   token: 'text-bad',
+  blocked: 'text-bad',
   unreachable: 'text-bad',
 };
 
@@ -18,6 +19,7 @@ const RAIL_TONE: Record<BridgeStatus, string> = {
   unconfigured: 'text-rail-muted',
   checking: 'text-rail-muted',
   token: 'text-rail-bad',
+  blocked: 'text-rail-bad',
   unreachable: 'text-rail-bad',
 };
 

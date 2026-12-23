@@ -396,12 +396,15 @@ const bridge = {
     checking: 'Checking',
     connected: 'Connected',
     token: 'Token refused',
+    blocked: 'Not allowed',
     unreachable: 'Unreachable',
   },
   statusLabel: (status: string) => `Printer bridge: ${status}`,
   errors: {
     network: 'The bridge cannot be reached.',
     timeout: 'The bridge did not answer in time.',
+    localNetworkDenied: 'The browser blocks the local network for this app.',
+    localNetworkPrompt: 'The browser has not allowed this app the local network yet.',
     unauthorized: 'The bridge refused the token.',
     forbidden: 'The bridge does not accept this token here.',
     invalidResponse: (status: number) =>
@@ -420,6 +423,9 @@ const bridge = {
     certificate:
       'Open the address once in the browser: a certificate warning means the bridge needs a valid HTTPS certificate.',
     running: 'Is the home server on and the bridge running?',
+    allowInSettings:
+      'Allow this app the local network in the browser’s site settings, then try again. The icon beside the address leads there, in the installed app its menu.',
+    allowInPrompt: 'If the browser asks for access to the local network, allow it, then try again.',
     token: 'Copy the admin token again from the configuration of the bridge (ADMIN_TOKEN).',
     adminToken: 'Use the admin token, not the token of the panel or the slicer.',
     address: 'Check the address: it should point to the bridge itself.',

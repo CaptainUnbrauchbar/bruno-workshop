@@ -525,7 +525,18 @@ they need it. Read the section of the area you change; keep it current in the sa
   answered), `unsupported_version` (a contract of a newer version than the app reads). The queries that read the
   bridge (health, printer, queue, slots, spools, plug, camera, slicing) try a `network` error again twice after
   400 ms (`retryBridgeRead`): Firefox drops a call now and then right after quick reloads of the page, and the
-  view showed "unreachable" until its next poll; a time-out or an answer of the bridge is not retried. `describeBridgeError`
+  view showed "unreachable" until its next poll; a time-out or an answer of the bridge is not retried.
+  **The browser's permission for the local network:** Chrome asks the user before a public page may call an address in
+  the local network, and the bridge's tailnet address counts as one. Until it is allowed a call fails like one to a
+  bridge that is away (`Failed to fetch`; nothing reaches the bridge) or waits for the prompt until the time-out, and
+  after a few dismissed prompts Chrome blocks it by itself. So a call that failed without an answer reads the
+  permission's state (`localNetworkBlock` in `client/lib/localNetwork.ts`: `local-network`, before that
+  `local-network-access`; `loopback-network` for a bridge on this computer; a browser without them says nothing), and
+  the `BridgeError` carries it (`localNetwork`: `prompt`, `denied` or null; the `kind` stays). The status light and the
+  navigation then say “Not allowed” (`blocked`), the printer view and the connection test what to do. Chrome asks only
+  once it finds the bridge, so with the VPN off the state is `prompt` as well: its hints name the VPN, too. A blocked
+  call is not retried at once. `fetch` needs no `targetAddressSpace`: that is for `http://` addresses, and it changes
+  nothing about the permission (tried in Chrome 159). `describeBridgeError`
   makes the bilingual texts with hints (VPN, `APP_ORIGINS` with the app's origin, certificate, token, updating
   the app). The shapes the client reads are zod schemas in `src/shared/bridge.ts` (error body,
   `GET /api/health`, the printer snapshot, the machine queue / plate contracts, the results of the printer
@@ -986,8 +997,8 @@ they need it. Read the section of the area you change; keep it current in the sa
   phone the users moved to “More” to keep five tabs). It carries the status of the bridge and the printer
   (`usePrinterNav`, `navPrinter`): the same snapshot query every 30 s while visible (nothing in a hidden tab), the
   status from it once asked and from the health check (every 60 s) before; in the rail a light with the progress
-  while a print runs, on the tab a dot while something runs or something is wrong (bridge unreachable, token
-  refused, printer unreachable, paused, failed). The page header shows the status light, a link to the settings.
+  while a print runs, on the tab a dot while something runs or something is wrong (bridge unreachable or not
+  allowed by the browser, token refused, printer unreachable, paused, failed). The page header shows the status light, a link to the settings.
 - **Camera for friends** (camera-for-friends; permissions `camera.own` and `camera.always`): people who are not
   admins watch through the app, not the VPN – the Realtime player (`client/lib/realtimeCamera.ts`) in the shared
   frame (`components/camera/RealtimeCamera.tsx`, quality by layout as above; it runs only while the page is visible;

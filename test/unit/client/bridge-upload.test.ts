@@ -278,6 +278,18 @@ async function failure(promise: Promise<unknown>): Promise<unknown> {
 
 describe('bridgeApi.uploadJob', () => {
   afterEach(() => vi.useRealTimers());
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('says that the browser blocks the local network when nothing went out', async () => {
+    vi.stubGlobal('location', { hostname: 'queue.example.org' });
+    vi.stubGlobal('navigator', { permissions: { query: () => Promise.resolve({ state: 'denied' }) } });
+    const { xhr, create } = fakeXhr();
+    const done = failure(
+      bridgeApi.uploadJob(SETTINGS, { file: file(), filename: 'a.gcode.3mf', plate: 1 }, { xhr: create }),
+    );
+    xhr.onerror?.();
+    expect(await done).toMatchObject({ kind: 'network', localNetwork: 'denied' });
+  });
 
   it('posts the file and the plate with the token and the language, without cookies', async () => {
     const { xhr, create } = fakeXhr();

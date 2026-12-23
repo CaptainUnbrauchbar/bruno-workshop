@@ -381,12 +381,15 @@ const bridge = {
     checking: 'Prüfe',
     connected: 'Verbunden',
     token: 'Token abgelehnt',
+    blocked: 'Nicht erlaubt',
     unreachable: 'Nicht erreichbar',
   },
   statusLabel: (status: string) => `Drucker-Bridge: ${status}`,
   errors: {
     network: 'Die Bridge ist nicht erreichbar.',
     timeout: 'Die Bridge hat nicht rechtzeitig geantwortet.',
+    localNetworkDenied: 'Der Browser blockiert für diese App das lokale Netzwerk.',
+    localNetworkPrompt: 'Der Browser hat dieser App das lokale Netzwerk noch nicht erlaubt.',
     unauthorized: 'Die Bridge hat den Token abgelehnt.',
     forbidden: 'Die Bridge nimmt diesen Token hier nicht an.',
     invalidResponse: (status: number) =>
@@ -406,6 +409,10 @@ const bridge = {
     certificate:
       'Öffne die Adresse einmal im Browser: Eine Zertifikatswarnung heißt, dass die Bridge ein gültiges HTTPS-Zertifikat braucht.',
     running: 'Ist der Heimserver an und läuft die Bridge?',
+    allowInSettings:
+      'Erlaube dieser App das lokale Netzwerk in den Website-Einstellungen des Browsers und versuch es noch einmal. Dorthin führt das Symbol neben der Adresse, in der installierten App ihr Menü.',
+    allowInPrompt:
+      'Wenn der Browser nach dem Zugriff auf das lokale Netzwerk fragt, erlaube ihn und versuch es noch einmal.',
     token: 'Kopiere den Admin-Token noch einmal aus der Konfiguration der Bridge (ADMIN_TOKEN).',
     adminToken: 'Nimm den Admin-Token, nicht den des Panels oder des Slicers.',
     address: 'Prüfe die Adresse: Sie sollte auf die Bridge selbst zeigen.',
