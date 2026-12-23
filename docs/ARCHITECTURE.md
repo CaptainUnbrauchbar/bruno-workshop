@@ -900,6 +900,15 @@ they need it. Read the section of the area you change; keep it current in the sa
   print” goes into the same body (`power_off_after`, see the smart plug). The chips draw “file colour →
   slot colour” when the result keeps what the mapped slot held (`preflight_result.filaments`: `target_color_hex`, and
   `target_material` only when it differs from the file's; `filamentTargetView`), in the existing chip and swatch.
+  **The chosen spools of a job** (`app-job-chosen-spools`): a job sliced on the bridge keeps the spool a person chose
+  per filament (`filament_spools`), and every pre-flight looks up its slot. The chip names that spool with the code on
+  its label (`chosenSpoolLabel`; not where a slot set by hand comes first). One that moved is a quiet note
+  (`preflight_result.notes`, while the job is queued). One that is in no slot blocks the job (`spool_not_loaded`): the
+  other filaments keep showing their slots, from their own `status` and `target`, as long as the job waits for a spool
+  and nothing else (`jobFilamentSlot`, the panel's rule), and the blocker offers the loaded spools of the same kind
+  (`substitutes`), one button each, only on hold (`spoolTakes`). Taking one is `PATCH /api/jobs/{id}` with
+  `filament_spools`; the answer is shown at once, and the job stays on hold for a release of its own. A bridge without
+  these fields: the card as before.
   **Upload into the
   queue (`app-upload-to-bridge`):** “Upload” beside the title of the queued jobs opens a sheet
   (`components/printer/BridgeUploadSheet.tsx`; pure helpers in `client/lib/bridgeUpload.ts`): a file picker for

@@ -798,6 +798,9 @@ const bridgeQueue = {
   slotExternal: 'Ext',
   slotHt: (n: string) => `HT${n}`,
   slotUnused: 'unused',
+  slotOpen: 'unmapped',
+  takeSpool: (spool: string, slot: string) => `Take ${spool} from ${slot}`,
+  takeSpoolExternal: (spool: string) => `Take ${spool} from the external holder`,
   nozzle: (mm: string) => `${mm} mm nozzle`,
   filamentsLabel: 'Filaments',
   actions: {
@@ -866,6 +869,7 @@ const bridgeQueue = {
     deleted: 'Job deleted.',
     moved: 'Queue order updated.',
     preflightChecked: 'Pre-flight check updated.',
+    spoolTaken: 'Spool changed. The job stays on hold.',
   },
   loading: 'Loading print queue …',
   unavailable: 'The bridge does not offer the print queue API yet.',

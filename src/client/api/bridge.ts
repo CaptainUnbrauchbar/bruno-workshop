@@ -12,6 +12,7 @@ import type {
   BridgeCameraStatus,
   BridgeCameraViewing,
   BridgeErrorResponse,
+  BridgeFilamentTarget,
   BridgeHealth,
   BridgeJob,
   BridgeJobPowerOffAfterRequest,
@@ -175,17 +176,19 @@ const isGrams = (value: unknown): boolean =>
   typeof value === 'number' && Number.isFinite(value) && value >= 0;
 const isCount = (value: unknown): boolean => Number.isInteger(value) && (value as number) >= 0;
 
+/** A slot of an AMS, or the external spool (`FilamentTarget`). */
+export function isFilamentTarget(value: unknown): value is BridgeFilamentTarget {
+  if (typeof value !== 'object' || value === null) return false;
+  const { kind, unit, slot } = value as Record<string, unknown>;
+  return kind === 'external' || (kind === 'ams' && isCount(unit) && isCount(slot));
+}
+
 /** One spool of a release refused for the run-out prompt (`RunoutForecast`). */
 export function isBridgeRunoutForecast(value: unknown): value is BridgeRunoutForecast {
   if (typeof value !== 'object' || value === null) return false;
   const v = value as Record<string, unknown>;
-  const target = v.target as Record<string, unknown> | null | undefined;
-  const targetOk =
-    typeof target === 'object' &&
-    target !== null &&
-    (target.kind === 'external' || (target.kind === 'ams' && isCount(target.unit) && isCount(target.slot)));
   return (
-    targetOk &&
+    isFilamentTarget(v.target) &&
     isGrams(v.remaining_grams) &&
     isGrams(v.needed_grams) &&
     isGrams(v.ahead_grams) &&
@@ -419,6 +422,18 @@ const isPreflightMessage = shape({
   message: isString,
 });
 
+const spoolName = { spool_id: isInt(1), name: isString, code: nullable(isString) };
+
+const isJobSpool = shape({ ...spoolName, filament_id: isInt(1) });
+
+const isPreflightBlocker = shape({
+  code: isString,
+  scope: isOpenEnum,
+  message: isString,
+  filament_id: optional(isInt(1)),
+  substitutes: optional(arrayOf(shape({ ...spoolName, target: isFilamentTarget }))),
+});
+
 const isPrintMapping = shape({
   use_ams: isBoolean,
   ams_mapping: arrayOf(isInt(Number.MIN_SAFE_INTEGER)),
@@ -432,6 +447,9 @@ const isPrintMapping = shape({
 
 const isFilamentMapping = shape({
   filament_id: isInt(1),
+  status: optional(isOpenEnum),
+  match_kind: optional(isOpenEnum),
+  target: optional(nullable(isFilamentTarget)),
   target_material: optional(nullable(isString)),
   target_color_hex: optional(nullable(isString)),
 });
@@ -440,8 +458,9 @@ const isPreflightResult = shape({
   phase: isOpenEnum,
   status: oneOf(['passed', 'blocked']),
   checked_at: isTime,
-  blockers: arrayOf(isPreflightMessage),
+  blockers: arrayOf(isPreflightBlocker),
   warnings: arrayOf(isPreflightMessage),
+  notes: optional(arrayOf(isPreflightMessage)),
   print_mapping: nullable(isPrintMapping),
   filaments: optional(arrayOf(isFilamentMapping)),
 });
@@ -487,6 +506,7 @@ const isBridgeJobShape = shape({
   power_off_after: optional(isBoolean),
   print_error: optional(nullable(isJobPrintError)),
   thumbnail_version: optional(nullable(isString)),
+  filament_spools: optional(arrayOf(isJobSpool)),
 });
 
 export function isBridgeJob(value: unknown): value is BridgeJob {
@@ -1399,6 +1419,22 @@ export const bridgeApi = {
     bridgeRequest<BridgeJob>(settings, `/api/jobs/${id}/preflight`, {
       ...options,
       method: 'POST',
+      guard: isBridgeJob,
+    }),
+  /**
+   * Takes another spool for a filament of a job on hold (`PATCH /api/jobs/{id}`), as a person chose it from the
+   * `substitutes` of `spool_not_loaded`: the bridge runs the pre-flight with it and answers with the job, still on hold.
+   */
+  takeJobSpool: (
+    settings: BridgeSettings,
+    id: number,
+    { filamentId, spoolId }: { filamentId: number; spoolId: number },
+    options: ReadOptions = {},
+  ) =>
+    bridgeRequest<BridgeJob>(settings, `/api/jobs/${id}`, {
+      ...options,
+      method: 'PATCH',
+      body: { filament_spools: [{ filament_id: filamentId, spool_id: spoolId }] },
       guard: isBridgeJob,
     }),
   /** Current plate status (`GET /api/plate`). */

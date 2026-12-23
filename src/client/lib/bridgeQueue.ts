@@ -3,8 +3,11 @@
 
 import type {
   BridgeJob,
+  BridgeFilamentTarget,
   BridgeJobFilament,
+  BridgeJobSpool,
   BridgePlateStatus,
+  BridgePreflightBlocker,
   BridgePreflightResult,
   BridgePrintMapping,
   BridgeQueueDecision,
@@ -104,6 +107,8 @@ export type FilamentSlotDisplay =
   | { kind: 'slot'; label: string }
   | { kind: 'external'; label: string }
   | { kind: 'unused'; label: string }
+  /** It waits for its chosen spool, while the others have their slots. */
+  | { kind: 'open'; label: string }
   | { kind: 'unmapped' };
 
 /** `ams_id` of the external spool holder in `ams_mapping2`; `slot_id` 255 there means the filament is unused. */
@@ -154,6 +159,81 @@ export function filamentSlotDisplay(
   if (value >= AMS_HT_FIRST_ID) return amsSlotDisplay(value, 0, t);
   if (value >= 0) return amsSlotDisplay(Math.floor(value / 4), value % 4, t);
   return { kind: 'unmapped' };
+}
+
+const targetSlotDisplay = (target: BridgeFilamentTarget, t: Messages): FilamentSlotDisplay =>
+  target.kind === 'external'
+    ? { kind: 'external', label: t.bridgeQueue.slotExternal }
+    : amsSlotDisplay(target.unit, target.slot, t);
+
+// --- The spools a person chose (`filament_spools`) ---------------------------------------------------------------
+
+/** The blockers of a chosen spool that cannot be printed from as it is: all of them wait for a person at the AMS. */
+const SPOOL_BLOCKERS: ReadonlySet<string> = new Set([
+  'spool_not_loaded',
+  'spool_in_two_slots',
+  'spool_slot_unverified',
+]);
+
+/**
+ * Where a filament of a job is printed from: by the mapping, and while the job waits for a chosen spool and nothing
+ * else (it has no mapping then) by the filament's own state, so that only the missing one is open. As on the panel.
+ */
+export function jobFilamentSlot(
+  filament: Pick<BridgeJobFilament, 'id'>,
+  result: BridgePreflightResult | null | undefined,
+  t: Messages,
+): FilamentSlotDisplay {
+  if (!result || result.print_mapping) return filamentSlotDisplay(filament, result?.print_mapping, t);
+  const waitsForSpool =
+    result.blockers.length > 0 && result.blockers.every(({ code }) => SPOOL_BLOCKERS.has(code));
+  const entry = result.filaments?.find(({ filament_id }) => filament_id === filament.id);
+  if (!waitsForSpool || !entry) return { kind: 'unmapped' };
+  return entry.status === 'mapped' && entry.target
+    ? targetSlotDisplay(entry.target, t)
+    : { kind: 'open', label: t.bridgeQueue.slotOpen };
+}
+
+/** A spool as a person finds it: "PLA Black (F004)". */
+const spoolLabel = ({ name, code }: Pick<BridgeJobSpool, 'name' | 'code'>): string =>
+  code ? `${name} (${code})` : name;
+
+/** The spool a person chose for a filament; `null` without one and where a slot set by hand comes before it. */
+export function chosenSpoolLabel(
+  job: Pick<BridgeJob, 'filament_spools' | 'preflight_result'>,
+  filament: Pick<BridgeJobFilament, 'id'>,
+): string | null {
+  const spool = job.filament_spools?.find(({ filament_id }) => filament_id === filament.id);
+  const entry = job.preflight_result?.filaments?.find(({ filament_id }) => filament_id === filament.id);
+  return spool && entry?.match_kind !== 'manual' ? spoolLabel(spool) : null;
+}
+
+/** A loaded spool a person may take for a missing one; `label` is its button. */
+export interface SpoolTake {
+  filamentId: number;
+  spoolId: number;
+  label: string;
+}
+
+/** The loaded spools of the same kind a blocker offers, only while the job is on hold. None is taken by itself. */
+export function spoolTakes(
+  job: Pick<BridgeJob, 'status' | 'on_hold'>,
+  blocker: BridgePreflightBlocker,
+  t: Messages,
+): SpoolTake[] {
+  const { filament_id: filamentId, substitutes = [] } = blocker;
+  if (job.status !== 'QUEUED' || !job.on_hold || filamentId === undefined) return [];
+  return substitutes.map((spool) => {
+    const slot = targetSlotDisplay(spool.target, t);
+    return {
+      filamentId,
+      spoolId: spool.spool_id,
+      label:
+        slot.kind === 'slot'
+          ? t.bridgeQueue.takeSpool(spoolLabel(spool), slot.label)
+          : t.bridgeQueue.takeSpoolExternal(spoolLabel(spool)),
+    };
+  });
 }
 
 // --- Job status, lights & partitioning -------------------------------------------------------------------------

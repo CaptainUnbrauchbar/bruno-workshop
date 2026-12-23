@@ -13,10 +13,9 @@ import type {
   SlicingProfileList,
   StartSlicingBody,
 } from '../../shared/bridgeSlicing';
-import type { BridgeFilamentTarget } from '../../shared/bridge';
 import type { BridgeSettings } from '../lib/bridge';
 import { BLP_MAX_BYTES, gunzipIfNeeded } from '../lib/blp';
-import { bridgeBytesRequest, bridgeRequest, type ReadOptions } from './bridge';
+import { bridgeBytesRequest, bridgeRequest, isFilamentTarget, type ReadOptions } from './bridge';
 
 /** The preview is about a megabyte for a large print, over the VPN: more time than a JSON call. */
 export const SLICING_PREVIEW_TIMEOUT_MS = 60_000;
@@ -78,18 +77,6 @@ function isNozzle(value: unknown): value is Record<string, unknown> {
   );
 }
 
-function isTarget(value: unknown): value is BridgeFilamentTarget {
-  if (!isRecord(value)) return false;
-  if (value.kind === 'external') return true;
-  return (
-    value.kind === 'ams' &&
-    Number.isInteger(value.unit) &&
-    (value.unit as number) >= 0 &&
-    Number.isInteger(value.slot) &&
-    (value.slot as number) >= 0
-  );
-}
-
 const isRotation = (value: unknown) =>
   isRecord(value) && isNumber(value.x) && isNumber(value.y) && isNumber(value.z);
 
@@ -136,7 +123,7 @@ function isUsedFilament(value: unknown): boolean {
     Array.isArray(value.colours) &&
     value.colours.every(isId) &&
     (value.spool_id === null || isId(value.spool_id)) &&
-    (value.target === null || isTarget(value.target)) &&
+    (value.target === null || isFilamentTarget(value.target)) &&
     isGramsOrNull(value.grams) &&
     isGramsOrNull(value.purged_grams)
   );
@@ -160,7 +147,7 @@ export function isSlicing(value: unknown): value is Slicing {
     isRecord(v.profile) &&
     isString(v.profile.id) &&
     isString(v.profile.name) &&
-    (v.target === null || isTarget(v.target)) &&
+    (v.target === null || isFilamentTarget(v.target)) &&
     (v.origin === undefined || v.origin === 'admin' || v.origin === 'app') &&
     (v.spool_id === null || isId(v.spool_id)) &&
     (v.filament === null || isFilament(v.filament)) &&

@@ -771,6 +771,9 @@ const bridgeQueue = {
   slotExternal: 'Ext',
   slotHt: (n: string) => `HT${n}`,
   slotUnused: 'ungenutzt',
+  slotOpen: 'offen',
+  takeSpool: (spool: string, slot: string) => `${spool} aus ${slot} nehmen`,
+  takeSpoolExternal: (spool: string) => `${spool} vom externen Halter nehmen`,
   nozzle: (mm: string) => `${mm} mm Düse`,
   filamentsLabel: 'Filamente',
   actions: {
@@ -835,6 +838,7 @@ const bridgeQueue = {
     deleted: 'Job gelöscht.',
     moved: 'Reihenfolge aktualisiert.',
     preflightChecked: 'Vorabprüfung aktualisiert.',
+    spoolTaken: 'Spule gewechselt. Der Job bleibt zurückgehalten.',
   },
   loading: 'Lade Druckwarteschlange …',
   unavailable: 'Die Bridge bietet die Warteschlangen-API noch nicht an.',

@@ -22,6 +22,7 @@ import {
   queuePollStopped,
   releaseRefusal,
   withBusyJob,
+  type SpoolTake,
 } from '../../lib/bridgeQueue';
 
 /** The notes without the one of `id` (the same map when it has none). */
@@ -258,6 +259,14 @@ export function BridgeQueueView({
     void runJobAction(id, () => actions.checkJobPreflight.mutateAsync(id), q.toasts.preflightChecked);
   };
 
+  const handleTakeSpool = (id: number, { filamentId, spoolId }: SpoolTake) => {
+    void runJobAction(
+      id,
+      () => actions.takeJobSpool.mutateAsync({ id, filamentId, spoolId }),
+      q.toasts.spoolTaken,
+    );
+  };
+
   const confirmCancel = async () => {
     if (!cancelTarget) return;
     const id = cancelTarget.id;
@@ -438,6 +447,7 @@ export function BridgeQueueView({
                 othersReleased={otherJobReleased(jobs, job)}
                 busy={busyIds.has(job.id)}
                 note={releaseNotes.get(job.id) ?? null}
+                onTakeSpool={handleTakeSpool}
                 onCheckPlate={waitingForPlate?.id === job.id ? () => requestPlateSheet(null) : undefined}
                 onRelease={(job) => void handleRelease(job)}
                 onHold={handleHold}

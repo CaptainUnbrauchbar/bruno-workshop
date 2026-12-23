@@ -358,6 +358,31 @@ export const BridgePreflightMessageSchema = z.object({
 });
 export type BridgePreflightMessage = z.infer<typeof BridgePreflightMessageSchema>;
 
+/** A slot a filament maps to: an AMS unit (from 0; an AMS HT from 128) and its slot (from 0), or the external spool. */
+export const BridgeFilamentTargetSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('ams'), unit: z.number().int().min(0), slot: z.number().int().min(0) }),
+  z.object({ kind: z.literal('external') }),
+]);
+export type BridgeFilamentTarget = z.infer<typeof BridgeFilamentTargetSchema>;
+
+/** A spool of the inventory as a person finds it: its name and the code on its label. */
+const BridgeSpoolNameSchema = z.object({
+  spool_id: z.number().int().min(1),
+  name: z.string(),
+  code: z.string().nullable(),
+});
+
+/** The spool a person chose for a filament of a job. The bridge looks up its slot at every pre-flight. */
+export const BridgeJobSpoolSchema = BridgeSpoolNameSchema.extend({ filament_id: z.number().int().min(1) });
+export type BridgeJobSpool = z.infer<typeof BridgeJobSpoolSchema>;
+
+/** A blocker; with `spool_not_loaded` the filament it is about and the loaded spools a person may take instead. */
+export const BridgePreflightBlockerSchema = BridgePreflightMessageSchema.extend({
+  filament_id: z.number().int().min(1).optional(),
+  substitutes: z.array(BridgeSpoolNameSchema.extend({ target: BridgeFilamentTargetSchema })).optional(),
+});
+export type BridgePreflightBlocker = z.infer<typeof BridgePreflightBlockerSchema>;
+
 export const BridgePrintMappingSchema = z.object({
   use_ams: z.boolean(),
   ams_mapping: z.array(z.number().int()),
@@ -367,12 +392,17 @@ export type BridgePrintMapping = z.infer<typeof BridgePrintMappingSchema>;
 
 /**
  * One used filament of the file in a pre-flight result: what its mapped slot held when the check read it, for
- * "file colour → slot colour". Only the fields this app reads; both absent without a mapped slot and on older
- * bridges.
+ * "file colour → slot colour", and where it is printed from. Only the fields this app reads; what the slot held is
+ * absent without a mapped slot and on older bridges.
  */
 export const BridgeFilamentMappingSchema = z.object({
   /** `id` of the job's filament. */
   filament_id: z.number().int().min(1),
+  /** Whether it has its slot (`mapped`), also while another filament blocks the job. */
+  status: openEnum<'mapped' | 'unmapped' | 'ambiguous' | 'mismatch'>().optional(),
+  /** How it found it: `spool`, the slot its chosen spool is in now; `manual`, a slot set by hand, which comes first. */
+  match_kind: openEnum<'spool' | 'manual' | 'unmapped'>().optional(),
+  target: BridgeFilamentTargetSchema.nullable().optional(),
   /** The material the mapped slot reported, as the printer names it. */
   target_material: z.string().nullable().optional(),
   /** The colour the mapped slot reported, `#RRGGBB` or `#RRGGBBAA` as given. */
@@ -385,8 +415,11 @@ export const BridgePreflightResultSchema = z.object({
   phase: openEnum<BridgePreflightPhase>(),
   status: z.enum(['passed', 'blocked']),
   checked_at: isoTime,
-  blockers: z.array(BridgePreflightMessageSchema),
+  blockers: z.array(BridgePreflightBlockerSchema),
   warnings: z.array(BridgePreflightMessageSchema),
+  /** Worth knowing and no reason to hesitate, such as a chosen spool in another slot (`spool_moved`): shown quietly.
+   * Absent without any, and on older bridges. */
+  notes: z.array(BridgePreflightMessageSchema).optional(),
   print_mapping: BridgePrintMappingSchema.nullable(),
   /** Each used filament and what its mapped slot held; absent on older bridges and older results. */
   filaments: z.array(BridgeFilamentMappingSchema).optional(),
@@ -441,6 +474,8 @@ export const BridgeJobSchema = z.object({
   preflight_result: BridgePreflightResultSchema.nullable().optional(),
   /** Why the bridge put the job back on hold after a start that failed before the send; absent on older bridges. */
   hold_reason: openEnum<BridgeHoldReason>().nullable().optional(),
+  /** The spools a person chose for its filaments; empty for an uploaded file, absent on older bridges. */
+  filament_spools: z.array(BridgeJobSpoolSchema).optional(),
   /** The job's file is still stored on the bridge; `false`: an ended job lost it (the newest ended jobs keep theirs)
    * and cannot be queued again – the file must be uploaded again. Absent on older bridges (read as stored). */
   has_file: z.boolean().optional(),
@@ -474,13 +509,6 @@ export type BridgeReleaseRequest = z.infer<typeof BridgeReleaseRequestSchema>;
 /** `PUT /api/jobs/{id}/power-off-after`: the switch of a job that has not ended, also while it prints. */
 export const BridgeJobPowerOffAfterRequestSchema = z.object({ value: z.boolean() });
 export type BridgeJobPowerOffAfterRequest = z.infer<typeof BridgeJobPowerOffAfterRequestSchema>;
-
-/** A slot a filament maps to: an AMS unit (from 0; an AMS HT from 128) and its slot (from 0), or the external spool. */
-export const BridgeFilamentTargetSchema = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('ams'), unit: z.number().int().min(0), slot: z.number().int().min(0) }),
-  z.object({ kind: z.literal('external') }),
-]);
-export type BridgeFilamentTarget = z.infer<typeof BridgeFilamentTargetSchema>;
 
 /**
  * A spool a job is expected to empty, or to leave with the reserve or less (`tight`; bridge `RunoutForecast`,
