@@ -9,6 +9,7 @@ import {
   BLP_FORMAT,
   BLP_MAJOR,
   SLICING_MAX_COLOUR,
+  SLICING_MAX_COPIES,
   SLICING_MAX_PLATE,
   type SlicingErrorCode,
   type SlicingProfileQuality,
@@ -77,6 +78,8 @@ export const SlicingProfileListSchema = z.object({
   model_formats: z.array(z.string()).optional(),
   /** How many different filaments one print may have; missing from an older bridge: 1. */
   max_filaments: z.number().int().min(1).optional(),
+  /** How many copies of a model one slicing takes; missing from an older bridge, which ignores `copies`: 1. */
+  max_copies: z.number().int().min(1).optional(),
   /** A stand-in slices (a bridge with mock hardware): the results are made up. */
   mock: z.boolean(),
   /**
@@ -136,6 +139,11 @@ export const StartSlicingBodySchema = z.object({
   rotate: SlicingRotationSchema.optional(),
   /** OrcaSlicer lays the model down itself; `rotate` is then ignored. */
   orient: z.boolean().optional(),
+  /**
+   * How often the model, or the whole plate, lies on the bed, arranged by OrcaSlicer; missing: once. When not all fit
+   * the slicing fails with `copies_do_not_fit`.
+   */
+  copies: z.number().int().min(1).max(SLICING_MAX_COPIES).optional(),
   /**
    * The job of an earlier result of this model to replace: the bridge deletes it inside the queue's transaction when
    * the new result is imported, only while it still waits on hold; otherwise it stays and the slicing carries the
@@ -221,6 +229,8 @@ export const SlicingSchema = z.object({
   filament_changes: z.number().int().min(0).nullable().optional(),
   rotate: SlicingRotationSchema,
   orient: z.boolean(),
+  /** How often it lies on the bed; the figures are those of all. Missing from an older bridge: 1. */
+  copies: z.number().int().min(1).optional(),
   /** The nozzle it is sliced for; missing from an older bridge. */
   nozzle: SlicingNozzleSchema.optional(),
   /** The job this slicing replaces once its result is imported; `null` for none or an id that was ignored. */

@@ -175,6 +175,10 @@ export const de = {
     slicingModelTooLarge: 'Diese Datei ist zu groß, um hier gesliced zu werden.',
     slicingTooManyFilaments: (limit: number) =>
       `Ein Druck kann höchstens ${limit} verschiedene Filamente haben. Gib mehreren Farben dasselbe.`,
+    slicingTooManyCopies: (limit: number) =>
+      limit === 1
+        ? 'Der Rechner am Drucker kann noch nicht mehrere Stück auf einmal drucken.'
+        : `Höchstens ${limit} Stück lassen sich auf einmal slicen.`,
     slicingProfileUnknown: 'Dieses Profil kann nicht gewählt werden. Wähl das Profil noch einmal.',
     slicingSpoolUnknown: 'Diese Spule ist nicht im Inventar, oder auf ihr ist kein Filament mehr.',
     slicingBusy: 'Du slicest gerade schon etwas. Warte, bis es fertig ist.',

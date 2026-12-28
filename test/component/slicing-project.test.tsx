@@ -19,6 +19,8 @@ import { IDLE, newQueryClient, REVISION, SETTINGS, settle, useLanguage } from '.
 const state = vi.hoisted(() => ({
   filename: 'box.3mf',
   desktop: true,
+  /** How many the request asks for. */
+  quantity: 1,
   /** The worker answers with the triangles of a plate once this is settled. */
   drawing: Promise.resolve(),
   profiles: {} as Record<string, unknown>,
@@ -37,6 +39,7 @@ const job = () => ({
   user_id: 3,
   user_name: 'Requester',
   status: 'queued',
+  quantity: state.quantity,
   material: null,
   color_hex: null,
   spool_id: null,
@@ -167,11 +170,13 @@ beforeEach(() => {
   Object.assign(state, {
     filename: 'box.3mf',
     desktop: true,
+    quantity: 1,
     drawing: Promise.resolve(),
     profiles: {
       ...profileList(NOZZLE_PROFILES['0.4']),
       model_formats: ['stl', '3mf'],
       max_filaments: 4,
+      max_copies: 100,
     },
     catalog: {
       connected: true,
@@ -191,6 +196,7 @@ beforeEach(() => {
       max_model_bytes: 1_000_000,
       model_formats: ['stl', '3mf'],
       max_filaments: 4,
+      max_copies: 100,
       mock: false,
       left_today: null,
     },
@@ -250,6 +256,48 @@ describe('a project on the admin’s slicing page', () => {
     const { body } = sent();
     expect(body).toMatchObject({ plate: 2 });
     expect(body).not.toHaveProperty('orient');
+  });
+
+  it('takes as many copies as the request asks for, and as many as are chosen', async () => {
+    state.quantity = 3;
+    await open('admin', 'cut-out.3mf');
+    const copies = screen.getByRole('textbox', { name: 'Copies' }) as HTMLInputElement;
+    expect(copies.value).toBe('3');
+    expect(screen.getByText('requested: 3 · OrcaSlicer arranges them')).toBeTruthy();
+    expect(sent().body).toMatchObject({ copies: 3 });
+    fireEvent.click(button('One copy more'));
+    expect(sent().body).toMatchObject({ copies: 4 });
+    // Empty while a number is typed: the last one stands until then, and when the field is left.
+    fireEvent.change(copies, { target: { value: '' } });
+    expect(copies.value).toBe('');
+    fireEvent.blur(copies);
+    expect(copies.value).toBe('4');
+    fireEvent.change(copies, { target: { value: '250' } });
+    expect(copies.value).toBe('100');
+    expect(button('One copy more').disabled).toBe(true);
+    fireEvent.change(copies, { target: { value: '1' } });
+    fireEvent.blur(copies);
+    expect(button('One copy less').disabled).toBe(true);
+    expect(sent().body).not.toHaveProperty('copies');
+  });
+
+  it('copies a plate with several objects as a whole, once unless chosen', async () => {
+    state.quantity = 3;
+    await open('admin', 'plates.3mf');
+    fireEvent.click(screen.getByRole('radio', { name: /Plate 2/ }));
+    await settle();
+    expect((screen.getByRole('textbox', { name: 'Copies' }) as HTMLInputElement).value).toBe('1');
+    expect(screen.getByText('requested: 3 · the whole plate each time')).toBeTruthy();
+    fireEvent.click(button('One copy more'));
+    expect(sent().body).toMatchObject({ plate: 2, copies: 2 });
+  });
+
+  it('offers no copies where the bridge takes one', async () => {
+    state.quantity = 3;
+    state.profiles = { ...(state.profiles as object), max_copies: undefined };
+    await open('admin', 'cut-out.3mf');
+    expect(screen.queryByRole('textbox', { name: 'Copies' })).toBeNull();
+    expect(sent().body).not.toHaveProperty('copies');
   });
 
   it('shows no choice of plates for a single one, and a spool as for an STL for one colour', async () => {
@@ -494,6 +542,29 @@ describe('a project on the admin’s slicing page', () => {
     expect(screen.getByRole('radio', { name: /Plate 1/ }).getAttribute('aria-checked')).toBe('true');
   });
 
+  it('says how many copies fit, and offers that number in the set-up', async () => {
+    const message = 'Only 16 of 40 copies fit on the plate.';
+    const error = { code: 'copies_do_not_fit', message, detail: '16 of 40', exit_code: null };
+    state.slicings = [
+      {
+        ...DONE,
+        id: 'bad',
+        plate: 1,
+        copies: 40,
+        status: 'failed',
+        job_id: null,
+        result: null,
+        error,
+      } as unknown as Slicing,
+    ];
+    await open('admin', 'plates.3mf', '?slicing=bad');
+    expect(screen.getByText(message)).toBeTruthy();
+    expect(screen.queryByText(/OrcaSlicer says/)).toBeNull();
+    fireEvent.click(within(screen.getByRole('alert')).getByRole('button'));
+    await settle();
+    expect((screen.getByRole('textbox', { name: 'Copies' }) as HTMLInputElement).value).toBe('16');
+  });
+
   it('says a refusal in the app’s own words, in German', async () => {
     useLanguage('de');
     state.slicings = [
@@ -564,6 +635,14 @@ describe('a project on a person’s own slicing page', () => {
         { colour: 2, filament: { kind: 'spool', spool_id: 8 } },
       ],
     });
+  });
+
+  it('sends how many copies the person wants', async () => {
+    state.quantity = 2;
+    await open('own', 'cut-out.3mf');
+    expect(body()).toMatchObject({ copies: 2 });
+    fireEvent.click(button('One copy less'));
+    expect(body()).toMatchObject({ copies: 1 });
   });
 
   it('takes the project’s own colours in a material without spools', async () => {

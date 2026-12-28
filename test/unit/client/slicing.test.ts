@@ -584,12 +584,12 @@ describe('the guards of a bridge that slices 3MF projects', () => {
 
   it('take what it slices, and an older bridge without a word of it', () => {
     const old = { profiles: [], machine: 'P2S', max_model_bytes: 1, formats: ['stl'], mock: false };
-    const list = { ...old, model_formats: ['stl', '3mf'], max_filaments: 4 };
+    const list = { ...old, model_formats: ['stl', '3mf'], max_filaments: 4, max_copies: 100 };
     for (const good of [old, list]) {
       expect(SlicingProfileListSchema.safeParse(good).success).toBe(true);
       expect(isSlicingProfileList(good)).toBe(true);
     }
-    for (const change of [{ model_formats: [3] }, { max_filaments: 0 }]) {
+    for (const change of [{ model_formats: [3] }, { max_filaments: 0 }, { max_copies: 0 }]) {
       expect(SlicingProfileListSchema.safeParse({ ...list, ...change }).success).toBe(false);
       expect(isSlicingProfileList({ ...list, ...change })).toBe(false);
     }

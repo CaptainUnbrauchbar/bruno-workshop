@@ -136,9 +136,10 @@ export type HeldCatalog = {
     tree_supports: boolean | null;
     supports: boolean;
   }[];
-  /** Both missing from a bridge older than the 3MF projects. */
+  /** Missing from an older bridge. */
   model_formats?: string[] | undefined;
   max_filaments?: number | undefined;
+  max_copies?: number | undefined;
   received_at: number;
 };
 

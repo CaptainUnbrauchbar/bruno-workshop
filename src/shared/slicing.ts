@@ -57,10 +57,12 @@ export type BlpFeature = (typeof BLP_FEATURES)[number];
 // --- What can be sliced --------------------------------------------------------------------------------------------
 
 /** What a bridge slices when it does not say so: one from before the 3MF projects (docs/SLICING_3MF.md, umbrella). */
-export const SLICING_OLD_BRIDGE = { model_formats: ['stl'], max_filaments: 1 } as const;
+export const SLICING_OLD_BRIDGE = { model_formats: ['stl'], max_filaments: 1, max_copies: 1 } as const;
 /** The highest number of a colour (a project's filament) and of a plate a start can name. */
 export const SLICING_MAX_COLOUR = 64;
 export const SLICING_MAX_PLATE = 1000;
+/** How many copies of a model a start can ask for; what the bridge takes is its `max_copies`. */
+export const SLICING_MAX_COPIES = 100;
 
 /** A file that is sliced already: made for one printer, it belongs in the queue's upload. */
 export const isSlicedFile = (filename: string): boolean => /\.gcode(\.3mf)?$/i.test(filename);
@@ -121,6 +123,7 @@ export const SLICING_ERROR_CODES = [
   'settings_refused',
   'filament_plate_mismatch',
   'does_not_fit',
+  'copies_do_not_fit',
   'too_complex',
   'timeout',
   'slicer_busy',
@@ -151,6 +154,15 @@ export const SLICING_ERROR_CODES = [
   'colours_lost',
 ] as const;
 export type SlicingErrorCode = (typeof SLICING_ERROR_CODES)[number];
+
+/** How many copies would have fitted, from an error `copies_do_not_fit` ("16 of 40"); `null` when not known. */
+export function copiesThatFit(
+  error: { code: string; detail: string | null } | null | undefined,
+): number | null {
+  const fit =
+    error?.code === 'copies_do_not_fit' ? /^(\d+) of \d+$/.exec(error.detail ?? '')?.[1] : undefined;
+  return Number(fit) || null;
+}
 
 /** What a finished slicing has to say without having failed; the bridge may add codes. */
 export const SLICING_WARNING_CODES = [

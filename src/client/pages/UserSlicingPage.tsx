@@ -14,7 +14,7 @@ import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router';
 import type { SlicingProfile } from '../../shared/bridgeSlicing';
 import type { Spool } from '../../shared/schemas';
-import { isSlicedFile, SLICING_OLD_BRIDGE, sliceableFormat } from '../../shared/slicing';
+import { copiesThatFit, isSlicedFile, SLICING_OLD_BRIDGE, sliceableFormat } from '../../shared/slicing';
 import {
   isOpenSlicing,
   SLICED_BY_ADMIN,
@@ -56,6 +56,7 @@ import {
   PLAIN_MATERIALS,
   spoolFilaments,
 } from '../components/slicing/FilamentPicker';
+import { Copies } from '../components/slicing/Copies';
 import { NozzleInfo } from '../components/slicing/NozzleInfo';
 import { profileTexts, profileTextsOfName, ProfilePicker } from '../components/slicing/ProfilePicker';
 import { ProjectPlates, usePlateTitle } from '../components/slicing/ProjectPlates';
@@ -250,6 +251,8 @@ export function UserSlicingPage() {
   const [axis, setAxis] = useState<Axis>('z');
   const [step, setStep] = useState(45);
   const [orient, setOrient] = useState(false);
+  /** `null`: as many as the request asks for. */
+  const [chosenCopies, setCopies] = useState<number | null>(null);
   const [faceMode, setFaceMode] = useState(false);
   const [faces, setFaces] = useState<FaceIndex | null>(null);
   const [selectedFace, setSelectedFace] = useState<number | null>(null);
@@ -283,6 +286,11 @@ export function UserSlicingPage() {
     plain: true,
   });
   const { adopt } = colours;
+  const maxCopies = catalog.data?.max_copies ?? SLICING_OLD_BRIDGE.max_copies;
+  /** A plate with several objects is copied as a whole: how often is not what the request counts. */
+  const wholePlate = plate !== null && plate.objects > 1;
+  const wished = job?.quantity ?? 1;
+  const copies = Math.min(maxCopies, chosenCopies ?? (wholePlate ? 1 : wished));
   /** Each colour in a filament of its own; else everything in the one. */
   const inColours = colours.several && !colours.one;
 
@@ -300,6 +308,7 @@ export function UserSlicingPage() {
     adopted.current = slicing.id;
     if (slicing.rotate) setTurn(quatOfRotation(slicing.rotate));
     setOrient(slicing.orient);
+    setCopies(slicing.copies);
     if (slicing.profile) setProfileId(slicing.profile.id);
     setPlateNumber(slicing.plate);
     if (slicing.filament.spool_id !== null) setChoice({ kind: 'spool', spool_id: slicing.filament.spool_id });
@@ -384,6 +393,7 @@ export function UserSlicingPage() {
           : { filament: choice! }),
         orient: turned && orient,
         ...(turned && !orient ? { rotate: rotationOf(turn) } : {}),
+        copies,
       },
       {
         onSuccess: (next) => {
@@ -403,6 +413,7 @@ export function UserSlicingPage() {
     setPlateNumber(number);
     setTurn(IDENTITY);
     setOrient(false);
+    setCopies(null);
     setFaceMode(false);
     setSelectedFace(null);
   };
@@ -449,8 +460,14 @@ export function UserSlicingPage() {
     setSelectedFace(null);
     setFaceMode(false);
   };
+  /** Back in the set-up; of too many copies the number that fits stands there. */
+  const toSetup = () => {
+    const fit = copiesThatFit(slicing?.error);
+    if (fit !== null) setCopies(fit);
+    setEditing(true);
+  };
   const back = () => {
-    if ((phase === 'check' || phase === 'failed') && waiting) setEditing(true);
+    if ((phase === 'check' || phase === 'failed') && waiting) toSetup();
     else void navigate(requestUrl);
   };
 
@@ -549,6 +566,18 @@ export function UserSlicingPage() {
     </div>
   );
 
+  const copiesControl = (row: boolean) =>
+    maxCopies > 1 && (
+      <Copies
+        value={copies}
+        max={maxCopies}
+        wished={wished}
+        wholePlate={wholePlate}
+        onChange={setCopies}
+        row={row}
+      />
+    );
+
   const dock = (
     <div className="card divide-y divide-line overflow-hidden">
       {severalPlates && plate && <PlateRow plate={plate} onClick={() => setSheet('plates')} />}
@@ -584,6 +613,7 @@ export function UserSlicingPage() {
         {profileView && <span className="muted block truncate text-xs">{profileView.supports}</span>}
         <NotTakenLine entries={lost} />
       </DockRow>
+      {copiesControl(true)}
       {nozzle && <NozzleInfo nozzle={nozzle} row />}
     </div>
   );
@@ -619,6 +649,7 @@ export function UserSlicingPage() {
             <Busy text={t.common.loading} />
           )}
         </section>
+        {maxCopies > 1 && <section className="border-t border-line pt-5">{copiesControl(false)}</section>}
         {author && (
           <section className="space-y-2 border-t border-line pt-5">
             <h2 className="section-title">{s.project.author.title}</h2>
@@ -657,7 +688,7 @@ export function UserSlicingPage() {
           <SlicingFailed
             slicing={slicing}
             calm={slicing.error?.code === SLICED_BY_ADMIN ? u.slicedByAdmin : undefined}
-            onBack={() => setEditing(true)}
+            onBack={toSetup}
           />
         )}
         {phase === 'check' && slicing && (

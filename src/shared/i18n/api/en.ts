@@ -177,6 +177,10 @@ export const en = {
     slicingModelTooLarge: 'This file is too large to be sliced here.',
     slicingTooManyFilaments: (limit: number) =>
       `One print can have at most ${limit} different filaments. Give some colours the same one.`,
+    slicingTooManyCopies: (limit: number) =>
+      limit === 1
+        ? 'The printer’s computer cannot print several copies at once yet.'
+        : `At most ${limit} copies can be sliced at once.`,
     slicingProfileUnknown: 'This profile cannot be chosen. Choose the profile again.',
     slicingSpoolUnknown: 'This spool is not in the inventory, or it has no filament left.',
     slicingBusy: 'You are slicing something already. Wait until it has ended.',

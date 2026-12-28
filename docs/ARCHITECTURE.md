@@ -1099,6 +1099,14 @@ they need it. Read the section of the area you change; keep it current in the sa
   view and is aborted when the view is left; the route is keyed on request and file. Powering the printer on,
   the camera's plate check and its boot belong to AP-62. Push when a slicing is done: not yet (the bridge sends no
   notice for it).
+- **Copies on both slicing pages (`components/slicing/Copies.tsx`):** how often the model, or the whole plate of a project,
+  is printed at once; OrcaSlicer arranges the copies. Shown when the bridge's `max_copies` is above 1. It starts at the
+  request's quantity (at 1 for a plate with several objects, because the quantity does not say how often the plate is
+  meant), and a slicing that is opened again brings its own number. When not all fit, the bridge ends the slicing with
+  `copies_do_not_fit`; the way back to the set-up puts in the number that does (`copiesThatFit` in
+  `src/shared/slicing.ts`). The result and the request's cards name the number, as the figures are those of all copies.
+- **The files of a request (`components/FileList.tsx`):** a tap on a model opens its 3D preview; the download is a
+  button of its own beside it. What has no preview (PDFs, STEP files) is downloaded with a tap.
 - **3MF projects on both slicing pages (`docs/SLICING_3MF.md` in the umbrella repo; migration 0019):** an unsliced
   project (`.3mf`, `.stl.3mf`) is sliced plate by plate, with its cut-outs and a filament per colour. The bridge's
   `model_formats` and `max_filaments` say what it can; without them (`SLICING_OLD_BRIDGE`) only an STL in one

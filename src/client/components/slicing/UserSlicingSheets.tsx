@@ -104,7 +104,11 @@ export function UserSlicingCheck({
   const result = slicing.result;
   const minutes = result?.print_time_seconds != null ? result.print_time_seconds / 60 : null;
   const grams = result?.filament_grams ?? null;
-  const facts = [profileSupports, result?.layer_count != null ? c.layers(result.layer_count) : null]
+  const facts = [
+    slicing.copies > 1 ? c.copies(slicing.copies) : null,
+    profileSupports,
+    result?.layer_count != null ? c.layers(result.layer_count) : null,
+  ]
     .filter(Boolean)
     .join(' · ');
   const warnings = slicing.warnings.filter((w) => w.code !== 'no_preview');
