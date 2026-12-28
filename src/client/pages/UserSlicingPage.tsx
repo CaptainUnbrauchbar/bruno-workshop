@@ -58,6 +58,7 @@ import {
 } from '../components/slicing/FilamentPicker';
 import { Copies } from '../components/slicing/Copies';
 import { NozzleInfo } from '../components/slicing/NozzleInfo';
+import { OtherModels, OtherModelsRow, useOtherModels } from '../components/slicing/OtherModels';
 import { profileTexts, profileTextsOfName, ProfilePicker } from '../components/slicing/ProfilePicker';
 import { ProjectPlates, usePlateTitle } from '../components/slicing/ProjectPlates';
 import {
@@ -258,7 +259,7 @@ export function UserSlicingPage() {
   const [selectedFace, setSelectedFace] = useState<number | null>(null);
   const [profileId, setProfileId] = useState<string | null>(null);
   const [choice, setChoice] = useState<SlicingFilamentChoice | null>(null);
-  const [sheet, setSheet] = useState<'plates' | 'colours' | 'filament' | 'profile' | null>(null);
+  const [sheet, setSheet] = useState<'plates' | 'colours' | 'filament' | 'profile' | 'others' | null>(null);
   /** The colour a filament is being chosen for. */
   const [pickFor, setPickFor] = useState<number | null>(null);
   const [profileDraft, setProfileDraft] = useState<string | null>(null);
@@ -290,7 +291,17 @@ export function UserSlicingPage() {
   /** A plate with several objects is copied as a whole: how often is not what the request counts. */
   const wholePlate = plate !== null && plate.objects > 1;
   const wished = job?.quantity ?? 1;
-  const copies = Math.min(maxCopies, chosenCopies ?? (wholePlate ? 1 : wished));
+  const others = useOtherModels({
+    files: job?.files,
+    fileId,
+    copies: chosenCopies ?? 1,
+    maxModels: catalog.data?.max_models ?? SLICING_OLD_BRIDGE.max_models,
+    maxCopies,
+  });
+  const { adopt: adoptOthers } = others;
+  /** What the other models on the plate leave of the pieces. */
+  const mostCopies = maxCopies - others.pieces;
+  const copies = Math.min(mostCopies, chosenCopies ?? (wholePlate ? 1 : wished));
   /** Each colour in a filament of its own; else everything in the one. */
   const inColours = colours.several && !colours.one;
 
@@ -309,6 +320,7 @@ export function UserSlicingPage() {
     if (slicing.rotate) setTurn(quatOfRotation(slicing.rotate));
     setOrient(slicing.orient);
     setCopies(slicing.copies);
+    adoptOthers(slicing.others);
     if (slicing.profile) setProfileId(slicing.profile.id);
     setPlateNumber(slicing.plate);
     if (slicing.filament.spool_id !== null) setChoice({ kind: 'spool', spool_id: slicing.filament.spool_id });
@@ -394,6 +406,7 @@ export function UserSlicingPage() {
         orient: turned && orient,
         ...(turned && !orient ? { rotate: rotationOf(turn) } : {}),
         copies,
+        ...(others.pieces > 0 && { others: others.chosen }),
       },
       {
         onSuccess: (next) => {
@@ -570,7 +583,7 @@ export function UserSlicingPage() {
     maxCopies > 1 && (
       <Copies
         value={copies}
-        max={maxCopies}
+        max={mostCopies}
         wished={wished}
         wholePlate={wholePlate}
         onChange={setCopies}
@@ -614,6 +627,7 @@ export function UserSlicingPage() {
         <NotTakenLine entries={lost} />
       </DockRow>
       {copiesControl(true)}
+      {others.files.length > 0 && <OtherModelsRow others={others} onClick={() => setSheet('others')} />}
       {nozzle && <NozzleInfo nozzle={nozzle} row />}
     </div>
   );
@@ -650,6 +664,12 @@ export function UserSlicingPage() {
           )}
         </section>
         {maxCopies > 1 && <section className="border-t border-line pt-5">{copiesControl(false)}</section>}
+        {others.files.length > 0 && (
+          <section className="space-y-3 border-t border-line pt-5">
+            <h2 className="section-title">{s.others.title}</h2>
+            <OtherModels others={others} orient={orient} />
+          </section>
+        )}
         {author && (
           <section className="space-y-2 border-t border-line pt-5">
             <h2 className="section-title">{s.project.author.title}</h2>
@@ -849,6 +869,10 @@ export function UserSlicingPage() {
           {panelContent}
         </section>
       )}
+
+      <BottomSheet open={sheet === 'others'} onClose={() => setSheet(null)} title={s.others.title}>
+        <OtherModels others={others} orient={orient} />
+      </BottomSheet>
 
       <BottomSheet open={sheet === 'plates'} onClose={() => setSheet(null)} title={s.project.plates.title}>
         {project && (

@@ -181,6 +181,12 @@ export const en = {
       limit === 1
         ? 'The printer’s computer cannot print several copies at once yet.'
         : `At most ${limit} copies can be sliced at once.`,
+    slicingTooManyModels: (limit: number) =>
+      limit === 1
+        ? 'The printer’s computer cannot put several models on one plate yet.'
+        : `At most ${limit} different models can be sliced at once.`,
+    slicingOthersNotStl: 'Only STL files of this request can share a plate.',
+    slicingModelsTooLarge: 'These models are too large together to be sliced here. Slice them one by one.',
     slicingProfileUnknown: 'This profile cannot be chosen. Choose the profile again.',
     slicingSpoolUnknown: 'This spool is not in the inventory, or it has no filament left.',
     slicingBusy: 'You are slicing something already. Wait until it has ended.',

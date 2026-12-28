@@ -10,6 +10,7 @@ import {
   BLP_MAJOR,
   SLICING_MAX_COLOUR,
   SLICING_MAX_COPIES,
+  SLICING_MAX_MODELS,
   SLICING_MAX_PLATE,
   type SlicingErrorCode,
   type SlicingProfileQuality,
@@ -80,6 +81,8 @@ export const SlicingProfileListSchema = z.object({
   max_filaments: z.number().int().min(1).optional(),
   /** How many copies of a model one slicing takes; missing from an older bridge, which ignores `copies`: 1. */
   max_copies: z.number().int().min(1).optional(),
+  /** How many different STLs one slicing takes; missing from an older bridge, which ignores `others`: 1. */
+  max_models: z.number().int().min(1).optional(),
   /** A stand-in slices (a bridge with mock hardware): the results are made up. */
   mock: z.boolean(),
   /**
@@ -144,6 +147,19 @@ export const StartSlicingBodySchema = z.object({
    * the slicing fails with `copies_do_not_fit`.
    */
   copies: z.number().int().min(1).max(SLICING_MAX_COPIES).optional(),
+  /**
+   * Further STLs of the request on the same plate, each file once, in the same filament and profile; only beside an
+   * STL. `rotate` turns the model of `file_id` alone.
+   */
+  others: z
+    .array(
+      z.object({
+        file_id: z.number().int().positive(),
+        copies: z.number().int().min(1).max(SLICING_MAX_COPIES),
+      }),
+    )
+    .max(SLICING_MAX_MODELS - 1)
+    .optional(),
   /**
    * The job of an earlier result of this model to replace: the bridge deletes it inside the queue's transaction when
    * the new result is imported, only while it still waits on hold; otherwise it stays and the slicing carries the
@@ -231,6 +247,16 @@ export const SlicingSchema = z.object({
   orient: z.boolean(),
   /** How often it lies on the bed; the figures are those of all. Missing from an older bridge: 1. */
   copies: z.number().int().min(1).optional(),
+  /** The further STLs on the same plate; missing from an older bridge: none. */
+  others: z
+    .array(
+      z.object({
+        file_id: z.number().int().positive(),
+        filename: z.string().nullable(),
+        copies: z.number().int().min(1),
+      }),
+    )
+    .optional(),
   /** The nozzle it is sliced for; missing from an older bridge. */
   nozzle: SlicingNozzleSchema.optional(),
   /** The job this slicing replaces once its result is imported; `null` for none or an id that was ignored. */

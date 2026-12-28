@@ -5,7 +5,14 @@
 // Worker; the client imports types and the pure helpers only.
 
 import { z } from 'zod';
-import { SLICING_MAX_COLOUR, SLICING_MAX_COPIES, SLICING_MAX_PLATE } from './slicing';
+import {
+  othersOnce,
+  SLICING_MAX_COLOUR,
+  SLICING_MAX_COPIES,
+  SLICING_MAX_MODELS,
+  SLICING_MAX_PLATE,
+  type SlicingOther,
+} from './slicing';
 
 /** The feature the bridge names in `hello` when it slices for the app. */
 export const SLICING_FEATURE = 'slicing';
@@ -87,6 +94,8 @@ export const SlicingCatalogMessageSchema = z.object({
   max_filaments: z.number().int().min(1).max(SLICING_MAX_COLOUR).optional(),
   /** How many copies of a model one slicing takes; missing from an older bridge: 1. */
   max_copies: z.number().int().min(1).optional(),
+  /** How many different STLs one slicing puts on a plate; missing from an older bridge: 1. */
+  max_models: z.number().int().min(1).optional(),
 });
 
 export const SLICING_CHANNEL_STATUSES = [
@@ -171,6 +180,8 @@ export type SlicingAppMessage =
       orient: boolean;
       /** How often the model or the plate lies on the bed. A bridge up to v0.15.0 ignores it. */
       copies: number;
+      /** Further STLs of the request on the same plate; left out for none. A bridge up to v0.16.0 ignores it. */
+      others?: SlicingOther[];
       replaces_job_id: number | null;
       user_id: number;
       /**
@@ -296,6 +307,11 @@ export const SlicingCatalogSchema = z
       .min(1)
       .meta({ description: 'How many different filaments one print may have' }),
     max_copies: z.number().int().min(1).meta({ description: 'How many copies of a model one slicing takes' }),
+    max_models: z
+      .number()
+      .int()
+      .min(1)
+      .meta({ description: 'How many different STLs of a request one slicing puts on the plate' }),
     /** How many slicings the person has left today; `null` for admins (no limit). */
     left_today: z.number().int().min(0).nullable(),
   })
@@ -330,7 +346,24 @@ export const StartSlicingBodySchema = z
           'How often the model, or the whole plate of a project, lies on the bed, arranged by OrcaSlicer. When not all ' +
           'fit, the slicing fails with `copies_do_not_fit`',
       }),
+    others: z
+      .array(
+        z.object({
+          file_id: z.number().int().positive(),
+          copies: z.number().int().min(1).max(SLICING_MAX_COPIES),
+        }),
+      )
+      .max(SLICING_MAX_MODELS - 1)
+      .optional()
+      .meta({
+        description:
+          'Further STLs of the request on the same plate, each as often as `copies` says: one job, in the same ' +
+          'filament and profile. Only beside an STL, each file once, at most `max_models` with the one of `file_id` ' +
+          'and `max_copies` pieces in all (both of the catalog). `rotate` turns the model of `file_id` alone; the ' +
+          'result counts as that file’s',
+      }),
   })
+  .refine(othersOnce, { path: ['others'] })
   .refine((body) => (body.filament === undefined) !== (body.filaments === undefined), { path: ['filaments'] })
   .meta({ id: 'StartSlicing' });
 export type StartSlicingBody = z.infer<typeof StartSlicingBodySchema>;
@@ -384,6 +417,15 @@ export const UserSlicingSchema = z
     copies: z.number().int().min(1).meta({
       description: 'How often the model or the plate lies on the bed; the figures are those of all of them',
     }),
+    others: z
+      .array(
+        z.object({
+          file_id: z.number().int().positive(),
+          filename: z.string(),
+          copies: z.number().int().min(1),
+        }),
+      )
+      .meta({ description: 'The further STLs on the same plate; the figures are those of everything on it' }),
     nozzle: z.object({ diameter_mm: z.number().nullable(), flow: z.string().nullable() }).nullable(),
     plate_type: z.string().nullable(),
     result: z

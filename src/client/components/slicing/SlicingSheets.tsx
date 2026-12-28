@@ -6,7 +6,6 @@
 import { TriangleAlert } from 'lucide-react';
 import { Link } from 'react-router';
 import type { Slicing } from '../../../shared/bridgeSlicing';
-import { copiesThatFit } from '../../../shared/slicing';
 import type { SlicingJobState } from '../../api/slicingQueries';
 import { useT } from '../../i18n';
 import { cn } from '../../lib/cn';
@@ -14,6 +13,7 @@ import { formatBytes, formatMinutes, formatNumber } from '../../lib/format';
 import { formatElapsed, PROGRESS_STEPS, secondsSince, stepState } from '../../lib/slicing';
 import { FilamentAmounts, type FilamentAmount } from './FilamentAmounts';
 import { NotTaken } from './AuthorSettings';
+import { OthersLine } from './OthersLine';
 import { lostColours, slicingFailure } from './ProjectSetup';
 
 interface ProgressProps {
@@ -120,9 +120,10 @@ export function SlicingFailed({
   const t = useT();
   const f = t.slicing.failed;
   const own = slicingFailure(slicing.error?.code, t, slicing.error?.detail);
-  // Words of its own only for what the text does not say: it names those colours and that number itself.
+  // Words of its own only for what the text does not say: it names those colours and those numbers itself.
   const said =
-    lostColours(slicing.error?.code, slicing.error?.detail) !== null || copiesThatFit(slicing.error) !== null;
+    lostColours(slicing.error?.code, slicing.error?.detail) !== null ||
+    slicing.error?.code === 'copies_do_not_fit';
   return (
     <div className="space-y-3" role={calm ? 'status' : 'alert'}>
       <div className="flex items-center gap-3">
@@ -132,8 +133,8 @@ export function SlicingFailed({
       {slicing.error && <p className="text-[15px]">{own ?? slicing.error.message}</p>}
       {slicing.error?.detail && !said && (
         <p className="figure muted rounded-field border border-line bg-sunk px-3 py-2 text-xs break-words">
-          {/* A project's refusal is the server's, not OrcaSlicer's. */}
-          {!own && f.slicerSays} {slicing.error.detail}
+          {/* A project's refusal is the server's, not OrcaSlicer's, and so is that a file is no STL. */}
+          {!own && slicing.error.code !== 'model_invalid' && f.slicerSays} {slicing.error.detail}
         </p>
       )}
       <button type="button" className="btn btn-primary w-full" onClick={onBack}>
@@ -193,7 +194,7 @@ export function SlicingCheck({
   const grams = result?.filament_grams ?? null;
   const copies = slicing.copies ?? 1;
   const facts = [
-    copies > 1 ? c.copies(copies) : null,
+    copies > 1 || slicing.others?.length ? c.copies(copies) : null,
     profileSupports,
     result?.layer_count != null ? c.layers(result.layer_count) : null,
   ]
@@ -221,6 +222,7 @@ export function SlicingCheck({
         <p className="min-w-0 text-[13px]">
           <span className="block font-medium">{profileTitle}</span>
           <span className="muted block">{facts}</span>
+          <OthersLine others={slicing.others} />
           {!several && notLoaded && (
             <span className="block text-warn">
               {notLoaded} · {t.slicing.spool.notLoaded}

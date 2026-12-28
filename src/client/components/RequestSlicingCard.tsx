@@ -9,6 +9,7 @@ import { SLICING_LAYOUT_WARNINGS } from '../../shared/slicing';
 import { isOpenSlicing, SLICED_BY_ADMIN, type UserSlicing } from '../../shared/userSlicing';
 import { useDiscardUserSlicing, useUserSlicings } from '../api/userSlicing';
 import { useT } from '../i18n';
+import { OthersLine } from './slicing/OthersLine';
 import { profileTextsOfName } from './slicing/ProfilePicker';
 import { cn } from '../lib/cn';
 import { formatEuro, formatMinutes, formatNumber } from '../lib/format';
@@ -57,7 +58,7 @@ function Figures({ slicing }: { slicing: UserSlicing }) {
   if (!r || r.print_time_seconds == null || r.filament_grams == null) return null;
   return (
     <span className="figure muted block text-xs">
-      {slicing.copies > 1 && `${t.slicing.check.copies(slicing.copies)} · `}
+      {(slicing.copies > 1 || slicing.others.length > 0) && `${t.slicing.check.copies(slicing.copies)} · `}
       {t.userSlicing.card.stats(
         formatMinutes(r.print_time_seconds / 60),
         formatNumber(Math.round(r.filament_grams * 10) / 10),
@@ -109,6 +110,7 @@ export function OwnerSlicingCard({ requestId, sliceable }: OwnerProps) {
                       <ModelName slicing={slicing} filename={filename} />
                     </span>
                     <Figures slicing={slicing} />
+                    <OthersLine others={slicing.others} />
                     {slicing.outdated && (
                       <span className="block text-xs text-warn">{u.check.outdated[slicing.outdated]}</span>
                     )}
@@ -177,6 +179,7 @@ export function AdminSlicedCard({ requestId, ownerId }: { requestId: number; own
                   )}
                 </span>
                 <Figures slicing={slicing} />
+                <OthersLine others={slicing.others} />
                 {slicing.outdated && (
                   <span className="block text-xs text-warn">
                     {a.outdated} · {t.userSlicing.check.outdated[slicing.outdated]}

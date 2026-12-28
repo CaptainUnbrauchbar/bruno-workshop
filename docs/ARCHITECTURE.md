@@ -1105,6 +1105,12 @@ they need it. Read the section of the area you change; keep it current in the sa
   meant), and a slicing that is opened again brings its own number. When not all fit, the bridge ends the slicing with
   `copies_do_not_fit`; the way back to the set-up puts in the number that does (`copiesThatFit` in
   `src/shared/slicing.ts`). The result and the request's cards name the number, as the figures are those of all copies.
+- **Further models on the plate (`components/slicing/OtherModels.tsx`):** the request's other STLs, each with a number, 0
+  unless chosen; a section of the desktop column, a row of the phone's dock that opens a sheet. Shown beside an STL when
+  the bridge's `max_models` is above 1. `useOtherModels` keeps the numbers within `max_models` and, together with the
+  copies, `max_copies`. They lie as in their files: the 3D view holds and turns only the page's own model, and the hint
+  below says so. The Worker checks that they are STLs of the request (`others` in `params_json`); a deleted one takes the
+  result with it (`printsFile` in `services/userSlicing.ts`). The result and the request's cards name them (`OthersLine`).
 - **The files of a request (`components/FileList.tsx`):** a tap on a model opens its 3D preview; the download is a
   button of its own beside it. What has no preview (PDFs, STEP files) is downloaded with a tap.
 - **3MF projects on both slicing pages (`docs/SLICING_3MF.md` in the umbrella repo; migration 0019):** an unsliced

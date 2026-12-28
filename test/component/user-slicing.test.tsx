@@ -42,6 +42,7 @@ const DONE: UserSlicing = {
   rotate: { x: 0, y: 0, z: 0 },
   orient: false,
   copies: 1,
+  others: [],
   nozzle: { diameter_mm: 0.4, flow: 'standard' },
   plate_type: 'textured_pei',
   result: {
@@ -272,6 +273,23 @@ describe('the request’s cards', () => {
     expect(link.getAttribute('href')).toBe('/job/2/slice/11');
     expect(link.textContent).toContain('1 h 15 min · 23.4 g');
     expect(link.textContent).not.toMatch(/cop(y|ies)/);
+  });
+
+  it('name the further models on the plate, to the owner and to the admin who prints them', async () => {
+    const others = [
+      { file_id: 12, filename: 'foot.stl', copies: 2 },
+      { file_id: 13, filename: 'lid.stl', copies: 1 },
+    ];
+    vi.spyOn(userSlicingApi, 'list').mockResolvedValue({ slicings: [{ ...DONE, others }] });
+    renderApp(
+      <>
+        <OwnerSlicingCard requestId={2} sliceable={[]} />
+        <AdminSlicedCard requestId={2} ownerId={3} />
+      </>,
+    );
+    await settle();
+    expect(screen.getAllByText(/1 copy · 1 h 15 min/)).toHaveLength(2);
+    expect(screen.getAllByText('with 2 × foot.stl, 1 × lid.stl')).toHaveLength(2);
   });
 
   it('say how many copies the figures are for, to the owner and to the admin who prints them', async () => {

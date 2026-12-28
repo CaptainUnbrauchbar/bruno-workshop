@@ -2561,6 +2561,19 @@ const slicing = {
     wholePlate: 'jeweils die ganze Platte',
     arranged: 'OrcaSlicer ordnet sie an',
   },
+  others: {
+    title: 'Weitere Modelle dazu',
+    none: 'Keine',
+    chosen: (models: number, pieces: number) =>
+      `${plural('de', models, 'Modell', 'Modelle')} · ${plural('de', pieces, 'Stück', 'Stück')}`,
+    less: (name: string) => `Ein Stück weniger von ${name}`,
+    more: (name: string) => `Ein Stück mehr von ${name}`,
+    count: (name: string) => `Stückzahl von ${name}`,
+    together: 'Alles wird ein Druck, im selben Filament und Profil.',
+    asInFile: 'Die weiteren Modelle liegen wie in ihrer Datei.',
+    oriented: 'OrcaSlicer legt alle Modelle selbst hin.',
+    with: (list: string) => `dazu ${list}`,
+  },
   project: {
     reading: (percent: string) => `Lese Projekt · ${percent} %`,
     refused: 'Dieses Projekt lässt sich hier nicht slicen',

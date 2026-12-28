@@ -19,7 +19,7 @@ import type { Context } from 'hono';
 import { API_MESSAGES } from '../../shared/i18n/api';
 import { canSliceOwn } from '../../shared/permissions';
 import { ErrorResponseSchema, type Job } from '../../shared/schemas';
-import { sliceableFormat, SLICING_OLD_BRIDGE } from '../../shared/slicing';
+import { piecesOf, sliceableFormat, SLICING_OLD_BRIDGE } from '../../shared/slicing';
 import {
   isOpenSlicing,
   SlicingCatalogSchema,
@@ -57,6 +57,7 @@ import {
   hasSlicingUnderWay,
   insertSlicing,
   markOutdated,
+  printsFile,
   previewKey,
   requestSlicings,
   slicingsToday,
@@ -161,6 +162,7 @@ app.openapi(
         model_formats: [...(catalog?.model_formats ?? SLICING_OLD_BRIDGE.model_formats)],
         max_filaments: catalog?.max_filaments ?? SLICING_OLD_BRIDGE.max_filaments,
         max_copies: catalog?.max_copies ?? SLICING_OLD_BRIDGE.max_copies,
+        max_models: catalog?.max_models ?? SLICING_OLD_BRIDGE.max_models,
         left_today: left,
       },
       200,
@@ -199,7 +201,8 @@ app.openapi(
       'The owner with `slicing.own` (admins too), while the request waits; an STL of it, or a plate of an ' +
       'unsliced 3MF project (`model_formats` of the catalog); a server preset of the catalog; a spool of the ' +
       'inventory with filament left, or a material – one for everything, or one per colour of the project. The ' +
-      'bridge reads the project itself and decides. One under way per person, 20 a day. The result replaces the ' +
+      'bridge reads the project itself and decides. Further STLs of the request (`others`) can share the plate of an ' +
+      'STL. One under way per person, 20 a day. The result replaces the ' +
       'earlier one of the same file and plate, but never an admin’s: then it ends `failed` with ' +
       '`sliced_by_admin`. The bridge slices; the job it becomes waits on hold for an admin.',
     request: { params: IdParamSchema, body: jsonBody(StartSlicingBodySchema) },
@@ -221,7 +224,8 @@ app.openapi(
     if (!canSliceOwn(user) || (user.role !== 'admin' && job.user_id !== user.id))
       throw forbidden((m) => m.errors.slicingNotAllowed);
     if (job.printer !== '3d' || job.status !== 'queued') throw forbidden((m) => m.errors.slicingNotWaiting);
-    const file = (await listModelFiles(c.env.DB, id)).find((f) => f.id === body.file_id);
+    const files = await listModelFiles(c.env.DB, id);
+    const file = files.find((f) => f.id === body.file_id);
     const format = file ? sliceableFormat(file.filename) : null;
     if (!file || !format) throw validationError((m) => m.errors.slicingNotAModel);
 
@@ -239,7 +243,24 @@ app.openapi(
     if (format === 'stl' && (body.filaments || body.plate != null))
       throw validationError((m) => m.errors.slicingNotAProject);
     const mostCopies = catalog.max_copies ?? SLICING_OLD_BRIDGE.max_copies;
-    if (body.copies > mostCopies) throw validationError((m) => m.errors.slicingTooManyCopies(mostCopies));
+    const wanted = body.others ?? [];
+    const pieces = piecesOf(body.copies, wanted);
+    if (pieces > mostCopies) throw validationError((m) => m.errors.slicingTooManyCopies(mostCopies));
+    const mostModels = catalog.max_models ?? SLICING_OLD_BRIDGE.max_models;
+    if (wanted.length + 1 > mostModels)
+      throw validationError((m) => m.errors.slicingTooManyModels(mostModels));
+    const others = wanted.map(({ file_id, copies }) => {
+      const other = files.find((f) => f.id === file_id);
+      if (format !== 'stl' || !other || sliceableFormat(other.filename) !== 'stl')
+        throw validationError((m) => m.errors.slicingOthersNotStl);
+      return { file_id, filename: other.filename, copies, size: other.size };
+    });
+    if (
+      others.length > 0 &&
+      catalog.max_model_bytes > 0 &&
+      others.reduce((all, other) => all + other.size, file.size) > catalog.max_model_bytes
+    )
+      throw validationError((m) => m.errors.slicingModelsTooLarge);
     const plate = body.plate ?? null;
 
     const lookOf = async (choice: SlicingFilamentChoice) => {
@@ -292,6 +313,9 @@ app.openapi(
             rotate: body.orient ? null : (body.rotate ?? null),
             orient: body.orient,
             copies: body.copies,
+            ...(others.length > 0
+              ? { others: others.map(({ file_id, filename, copies }) => ({ file_id, filename, copies })) }
+              : {}),
             replaces_job_id: earlier?.job_id ?? null,
             by_admin: user.role === 'admin',
           },
@@ -486,7 +510,7 @@ export async function discardRequest(c: Context<AppEnv>, requestId: number, file
 /** The slicings of a request (or file) whose result is still to come or counts. */
 async function wantedSlicings(c: Context<AppEnv>, requestId: number, fileId?: number): Promise<SlicingRow[]> {
   return (await requestSlicings(c.env.DB, requestId)).filter(
-    (row) => (fileId === undefined || row.file_id === fileId) && wantsPreview(row),
+    (row) => (fileId === undefined || printsFile(row, fileId)) && wantsPreview(row),
   );
 }
 

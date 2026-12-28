@@ -45,6 +45,8 @@ export interface SlicingParams {
   orient: boolean;
   /** Not there in rows from before several could be asked for: 1. */
   copies?: number;
+  /** Further STLs of the request on the same plate, with their names then; missing for none. */
+  others?: { file_id: number; filename: string; copies: number }[];
   replaces_job_id: number | null;
   /** An admin asked for it; not there in rows from before it was kept. */
   by_admin?: boolean;
@@ -113,6 +115,10 @@ export function paramsOf(row: Row): SlicingParams {
   });
 }
 
+/** Whether a file is printed by this slicing: its model, or one of the others on the plate. */
+export const printsFile = (row: Row, fileId: number): boolean =>
+  row.file_id === fileId || (paramsOf(row).others ?? []).some((other) => other.file_id === fileId);
+
 /** The message of the channel that starts this slicing at the bridge (also again after a reconnect). */
 export function startMessage(row: Row): SlicingAppMessage {
   const params = paramsOf(row);
@@ -129,6 +135,7 @@ export function startMessage(row: Row): SlicingAppMessage {
     rotate: params.rotate,
     orient: params.orient,
     copies: params.copies ?? 1,
+    ...(params.others ? { others: params.others.map(({ file_id, copies }) => ({ file_id, copies })) } : {}),
     replaces_job_id: params.replaces_job_id,
     user_id: row.user_id,
     by_admin: params.by_admin === true,
@@ -682,6 +689,7 @@ export function toApi(row: Row, lang: Language): UserSlicing {
     rotate: params.rotate,
     orient: params.orient,
     copies: params.copies ?? 1,
+    others: params.others ?? [],
     nozzle: stored?.nozzle ?? null,
     plate_type: stored?.plate_type ?? null,
     result: stored?.result ? { ...stored.result, preview: row.preview_key !== null } : null,

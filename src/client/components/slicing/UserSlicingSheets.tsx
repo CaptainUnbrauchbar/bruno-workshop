@@ -11,6 +11,7 @@ import { formatEuro, formatMinutes, formatNumber } from '../../lib/format';
 import { formatElapsed, secondsSince } from '../../lib/slicing';
 import { NotTaken } from './AuthorSettings';
 import { FilamentAmounts, type FilamentAmount } from './FilamentAmounts';
+import { OthersLine } from './OthersLine';
 import { SlicingProgress } from './SlicingSheets';
 
 interface ProgressProps {
@@ -105,7 +106,7 @@ export function UserSlicingCheck({
   const minutes = result?.print_time_seconds != null ? result.print_time_seconds / 60 : null;
   const grams = result?.filament_grams ?? null;
   const facts = [
-    slicing.copies > 1 ? c.copies(slicing.copies) : null,
+    slicing.copies > 1 || slicing.others.length > 0 ? c.copies(slicing.copies) : null,
     profileSupports,
     result?.layer_count != null ? c.layers(result.layer_count) : null,
   ]
@@ -132,6 +133,7 @@ export function UserSlicingCheck({
         <p className="min-w-0 text-[13px]">
           <span className="block font-medium">{profileTitle}</span>
           <span className="muted block">{facts}</span>
+          <OthersLine others={slicing.others} />
         </p>
         {slicing.cost_eur !== null && (
           <p className="shrink-0 text-right text-[13px]">

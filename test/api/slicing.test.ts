@@ -1048,6 +1048,107 @@ describe('several copies', () => {
   });
 });
 
+describe('several STLs on one plate', () => {
+  const startOf = (cookie: string, file: number, body: Record<string, unknown> = {}) =>
+    call(`/api/slicing/requests/${REQUEST}`, {
+      method: 'POST',
+      cookie,
+      body: { file_id: file, profile_id: PROFILE.id, filament: { kind: 'spool', spool_id: 7 }, ...body },
+    });
+  /** As `ready`, with a second STL and a bridge that takes several. */
+  async function withFoot(catalog: Record<string, unknown> = { max_copies: 100, max_models: 3 }) {
+    const known = await ready();
+    known.bridge.send(catalogMessage(catalog));
+    await settle();
+    const foot = await json<JobFile>(await upload(REQUEST, known.lea, 'model', 'foot.stl', SAMPLE.stl));
+    return { ...known, foot };
+  }
+
+  it('go to the bridge each with its count, and the slicing names them', async () => {
+    const { lea, file, foot, bridge, token } = await withFoot();
+    const catalog = await json<SlicingCatalog>(await call('/api/slicing/catalog', { cookie: lea }));
+    expect(catalog.max_models).toBe(3);
+
+    const others = [{ file_id: foot.id, copies: 2 }];
+    const both = await json<UserSlicing>(await startOf(lea, file.id, { copies: 2, others }));
+    expect(both).toMatchObject({
+      file_id: file.id,
+      copies: 2,
+      others: [{ ...others[0], filename: 'foot.stl' }],
+    });
+    await settle();
+    expect(bridge.received.filter((m) => m.type === 'slicing.start').at(-1)).toMatchObject({
+      file_id: file.id,
+      copies: 2,
+      others,
+    });
+    await sendEvents(token, [ended(both)]);
+    expect(await get(lea, both.id)).toMatchObject({ status: 'done', others: [{ filename: 'foot.stl' }] });
+
+    // Alone again: nothing of the others is said, as before there were any.
+    expect((await json<UserSlicing>(await startOf(lea, file.id))).others).toEqual([]);
+    await settle();
+    expect(bridge.received.filter((m) => m.type === 'slicing.start').at(-1)).not.toHaveProperty('others');
+  });
+
+  it('are refused where a bridge would leave them out, and beyond its limits', async () => {
+    const { lea, file, foot, bridge } = await withFoot({ max_copies: 100 });
+    const of = (...ids: number[]) => ids.map((file_id) => ({ file_id, copies: 1 }));
+    const refused = async (body: Record<string, unknown>) => {
+      const res = await startOf(lea, file.id, body);
+      expect(res.status, JSON.stringify(body)).toBe(400);
+      return ((await res.json()) as { error: { message: string } }).error.message;
+    };
+    expect(await refused({ others: of(foot.id) })).toContain('several models');
+
+    bridge.send(
+      catalogMessage({ max_copies: 10, max_models: 2, max_model_bytes: Math.ceil(file.size * 1.5) }),
+    );
+    await settle();
+    expect(await refused({ others: of(foot.id) })).toContain('too large together');
+    bridge.send(catalogMessage({ max_copies: 10, max_models: 2 }));
+    await settle();
+    expect(await refused({ copies: 6, others: [{ file_id: foot.id, copies: 5 }] })).toContain('At most 10');
+    const third = await json<JobFile>(await upload(REQUEST, lea, 'model', 'lid.stl', SAMPLE.stl));
+    expect(await refused({ others: of(foot.id, third.id) })).toContain('At most 2 different models');
+    await refused({ others: of(file.id) });
+    await refused({ others: of(foot.id, foot.id) });
+    await refused({ others: [{ file_id: foot.id, copies: 0 }] });
+    expect(await refused({ others: of(9999) })).toContain('Only STL files of this request');
+    expect(
+      (await startOf(lea, file.id, { copies: 5, others: [{ file_id: foot.id, copies: 5 }] })).status,
+    ).toBe(202);
+  });
+
+  it('take no project and none beside one', async () => {
+    const { lea, file } = await withFoot({
+      max_copies: 100,
+      max_models: 3,
+      model_formats: ['stl', '3mf'],
+    });
+    const project = await json<JobFile>(
+      await upload(REQUEST, lea, 'model', 'box.3mf', exampleProject('plates.3mf')),
+    );
+    for (const [main, other] of [
+      [file.id, project.id],
+      [project.id, file.id],
+    ])
+      expect((await startOf(lea, main!, { others: [{ file_id: other, copies: 1 }] })).status).toBe(400);
+  });
+
+  it('go with a file that is deleted, whichever of them it is', async () => {
+    const { lea, file, foot, token, bridge } = await withFoot();
+    const both = await json<UserSlicing>(
+      await startOf(lea, file.id, { others: [{ file_id: foot.id, copies: 1 }] }),
+    );
+    await sendEvents(token, [ended(both, { result: { ...ended(both).data.result, preview: false } })]);
+    await call(`/api/jobs/${REQUEST}/files/${foot.id}`, { method: 'DELETE', cookie: lea });
+    await settle();
+    expect(bridge.received.find((m) => m.type === 'slicing.discard')).toMatchObject({ slicing_id: both.id });
+    expect((await get(lea, both.id)).status).toBe('discarded');
+  });
+});
+
 describe('3MF projects', () => {
   const RED = { kind: 'material', material: 'PETG', color_hex: '#ff0000' } as const;
   const BLACK = { kind: 'spool', spool_id: 7 } as const;
