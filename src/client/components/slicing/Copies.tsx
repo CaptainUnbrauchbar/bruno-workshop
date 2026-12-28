@@ -7,6 +7,68 @@ import { useId, useState } from 'react';
 import { useT } from '../../i18n';
 import { formatNumber } from '../../lib/format';
 
+interface CountFieldProps {
+  id?: string;
+  value: number;
+  min: number;
+  max: number;
+  /** What the buttons do, and the field's name where no label stands beside it. */
+  labels: { less: string; more: string; field?: string };
+  describedBy?: string;
+  onChange: (count: number) => void;
+}
+
+/** A number of pieces: typed, or one less and one more. */
+export function CountField({ id, value, min, max, labels, describedBy, onChange }: CountFieldProps) {
+  /** What is being typed, until it is left: the field may be empty meanwhile. */
+  const [draft, setDraft] = useState<string | null>(null);
+  const step = (by: number) => {
+    setDraft(null);
+    onChange(Math.min(max, Math.max(min, value + by)));
+  };
+  return (
+    <div className="flex items-center gap-1">
+      <button
+        type="button"
+        className="btn btn-secondary btn-icon"
+        aria-label={labels.less}
+        disabled={value <= min}
+        onClick={() => step(-1)}
+      >
+        <Minus className="size-5" aria-hidden />
+      </button>
+      <input
+        id={id}
+        type="text"
+        inputMode="numeric"
+        autoComplete="off"
+        className="input figure w-16 text-center"
+        value={draft ?? String(value)}
+        aria-label={labels.field}
+        aria-describedby={describedBy}
+        onFocus={(event) => event.target.select()}
+        onChange={(event) => {
+          const typed = event.target.value.replace(/\D/g, '').slice(0, 4);
+          const count = Math.min(max, Number(typed));
+          const taken = typed !== '' && count >= min;
+          setDraft(taken ? String(count) : '');
+          if (taken) onChange(count);
+        }}
+        onBlur={() => setDraft(null)}
+      />
+      <button
+        type="button"
+        className="btn btn-secondary btn-icon"
+        aria-label={labels.more}
+        disabled={value >= max}
+        onClick={() => step(1)}
+      >
+        <Plus className="size-5" aria-hidden />
+      </button>
+    </div>
+  );
+}
+
 interface CopiesProps {
   value: number;
   max: number;
@@ -23,59 +85,26 @@ export function Copies({ value, max, wished, wholePlate, onChange, row = false }
   const t = useT();
   const c = t.slicing.copies;
   const id = useId();
-  /** What is being typed, until it is left: the field may be empty meanwhile. */
-  const [draft, setDraft] = useState<string | null>(null);
   const hints = [
     wished > 1 && c.wished(formatNumber(wished)),
     wholePlate && c.wholePlate,
     value > 1 && c.arranged,
   ].filter((hint) => hint !== false);
-  const step = (by: number) => {
-    setDraft(null);
-    onChange(Math.min(max, Math.max(1, value + by)));
-  };
   return (
     <div className={row ? 'space-y-1 px-4 py-3' : 'space-y-2'}>
       <div className="flex items-center justify-between gap-3">
         <label htmlFor={id} className={row ? 'lbl' : 'section-title'}>
           {c.title}
         </label>
-        <div className="flex items-center gap-1">
-          <button
-            type="button"
-            className="btn btn-secondary btn-icon"
-            aria-label={c.less}
-            disabled={value <= 1}
-            onClick={() => step(-1)}
-          >
-            <Minus className="size-5" aria-hidden />
-          </button>
-          <input
-            id={id}
-            className="input figure w-16 px-1 text-center"
-            inputMode="numeric"
-            autoComplete="off"
-            value={draft ?? String(value)}
-            aria-describedby={hints.length > 0 ? `${id}-hint` : undefined}
-            onFocus={(event) => event.target.select()}
-            onChange={(event) => {
-              const typed = event.target.value.replace(/\D/g, '').slice(0, 4);
-              const copies = Math.min(max, Number(typed));
-              setDraft(copies >= 1 ? String(copies) : '');
-              if (copies >= 1) onChange(copies);
-            }}
-            onBlur={() => setDraft(null)}
-          />
-          <button
-            type="button"
-            className="btn btn-secondary btn-icon"
-            aria-label={c.more}
-            disabled={value >= max}
-            onClick={() => step(1)}
-          >
-            <Plus className="size-5" aria-hidden />
-          </button>
-        </div>
+        <CountField
+          id={id}
+          value={value}
+          min={1}
+          max={max}
+          labels={{ less: c.less, more: c.more }}
+          describedBy={hints.length > 0 ? `${id}-hint` : undefined}
+          onChange={onChange}
+        />
       </div>
       {hints.length > 0 && (
         <p id={`${id}-hint`} className="muted text-xs">

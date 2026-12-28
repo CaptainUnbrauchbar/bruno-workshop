@@ -140,6 +140,7 @@ export type HeldCatalog = {
   model_formats?: string[] | undefined;
   max_filaments?: number | undefined;
   max_copies?: number | undefined;
+  max_models?: number | undefined;
   received_at: number;
 };
 

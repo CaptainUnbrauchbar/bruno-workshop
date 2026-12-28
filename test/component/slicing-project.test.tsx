@@ -21,6 +21,8 @@ const state = vi.hoisted(() => ({
   desktop: true,
   /** How many the request asks for. */
   quantity: 1,
+  /** Further files of the request, by their names; their ids follow from 2 on. */
+  more: [] as string[],
   /** The worker answers with the triangles of a plate once this is settled. */
   drawing: Promise.resolve(),
   profiles: {} as Record<string, unknown>,
@@ -43,16 +45,14 @@ const job = () => ({
   material: null,
   color_hex: null,
   spool_id: null,
-  files: [
-    {
-      id: 1,
-      kind: 'model',
-      filename: state.filename,
-      url: '/api/files/1/box',
-      size: 1000,
-      deleted_at: null,
-    },
-  ],
+  files: [state.filename, ...state.more].map((filename, index) => ({
+    id: index + 1,
+    kind: 'model',
+    filename,
+    url: `/api/files/${index + 1}/box`,
+    size: 1000,
+    deleted_at: filename.startsWith('gone') ? '2026-12-20T10:00:00Z' : null,
+  })),
 });
 
 vi.mock('../../src/client/components/slicing/SlicingStage', () => ({
@@ -171,12 +171,14 @@ beforeEach(() => {
     filename: 'box.3mf',
     desktop: true,
     quantity: 1,
+    more: [],
     drawing: Promise.resolve(),
     profiles: {
       ...profileList(NOZZLE_PROFILES['0.4']),
       model_formats: ['stl', '3mf'],
       max_filaments: 4,
       max_copies: 100,
+      max_models: 3,
     },
     catalog: {
       connected: true,
@@ -197,6 +199,7 @@ beforeEach(() => {
       model_formats: ['stl', '3mf'],
       max_filaments: 4,
       max_copies: 100,
+      max_models: 3,
       mock: false,
       left_today: null,
     },
@@ -675,6 +678,8 @@ describe('a project on a person’s own slicing page', () => {
         filament_changes: 1,
         rotate: null,
         orient: false,
+        copies: 1,
+        others: [],
         result: {
           print_time_seconds: 3600,
           filament_grams: 25,
@@ -702,5 +707,106 @@ describe('a project on a person’s own slicing page', () => {
   it('tells a friend that a sliced project cannot be sliced again', async () => {
     await open('own', 'sliced.3mf');
     expect(screen.getByText(/ask the admin/)).toBeTruthy();
+  });
+});
+
+describe.each(['admin', 'own'] as const)('further models on the plate, on the page of %s', (page) => {
+  /** A box as an ASCII STL. */
+  const STL = new TextEncoder().encode(
+    `solid box\n${[
+      [0, 0, 0, 10, 0, 0, 0, 10, 0],
+      [0, 0, 0, 0, 10, 0, 0, 0, 10],
+      [0, 0, 0, 0, 0, 10, 10, 0, 0],
+      [10, 0, 0, 0, 0, 10, 0, 10, 0],
+    ]
+      .map(
+        (c) =>
+          `facet normal 0 0 1\nouter loop\n${[0, 3, 6].map((at) => `vertex ${c.slice(at, at + 3).join(' ')}`).join('\n')}\nendloop\nendfacet`,
+      )
+      .join('\n')}\nendsolid box\n`,
+  );
+  const openStl = (search = '') => open(page, STL, search);
+  const body = () => {
+    const call = sent() as unknown as Record<string, unknown>;
+    return (page === 'admin' ? call.body : call) as Record<string, unknown>;
+  };
+  beforeEach(() => {
+    Object.assign(state, {
+      filename: 'pad.stl',
+      quantity: 2,
+      more: ['foot.stl', 'box.3mf', 'gone.stl', 'lid.stl', 'rim.stl'],
+    });
+  });
+
+  it('each get a number, and go along with it', async () => {
+    await openStl();
+    expect(screen.getByRole('heading', { name: 'Add more models' })).toBeTruthy();
+    expect(screen.queryByRole('textbox', { name: 'Copies of box.3mf' })).toBeNull();
+    expect(screen.queryByRole('textbox', { name: 'Copies of gone.stl' })).toBeNull();
+    expect(body()).not.toHaveProperty('others');
+
+    const foot = screen.getByRole('textbox', { name: 'Copies of foot.stl' }) as HTMLInputElement;
+    expect(foot.value).toBe('0');
+    expect(button('One copy less of foot.stl').disabled).toBe(true);
+    fireEvent.click(button('One copy more of foot.stl'));
+    fireEvent.click(button('One copy more of foot.stl'));
+    expect(body()).toMatchObject({ file_id: 1, copies: 2, others: [{ file_id: 2, copies: 2 }] });
+
+    // No more pieces than the bridge takes, all of them together.
+    fireEvent.change(foot, { target: { value: '250' } });
+    expect(foot.value).toBe('99');
+    const copies = screen.getByRole('textbox', { name: 'Copies' }) as HTMLInputElement;
+    expect(copies.value).toBe('1');
+    expect(button('One copy more').disabled).toBe(true);
+    fireEvent.change(foot, { target: { value: '0' } });
+    fireEvent.blur(foot);
+    expect(copies.value).toBe('2');
+    expect(body()).not.toHaveProperty('others');
+  });
+
+  it('are at most as many as the bridge takes', async () => {
+    await openStl();
+    fireEvent.click(button('One copy more of foot.stl'));
+    fireEvent.click(button('One copy more of lid.stl'));
+    expect(button('One copy more of rim.stl').disabled).toBe(true);
+    expect(button('One copy more of lid.stl').disabled).toBe(false);
+    fireEvent.click(button('One copy less of foot.stl'));
+    expect(button('One copy more of rim.stl').disabled).toBe(false);
+  });
+
+  it('open from a row of the phone’s dock, which says how many there are', async () => {
+    state.desktop = false;
+    await openStl();
+    fireEvent.click(button(/Add more models.*None/));
+    fireEvent.click(button('One copy more of foot.stl'));
+    fireEvent.click(button('One copy more of lid.stl'));
+    fireEvent.click(button('One copy more of lid.stl'));
+    expect(screen.getByText('2 models · 3 copies')).toBeTruthy();
+  });
+
+  it('say that OrcaSlicer lays all of them down with "Auto"', async () => {
+    await openStl();
+    expect(screen.getByText(/The other models lie as in their files/)).toBeTruthy();
+    fireEvent.click(button('Auto'));
+    expect(screen.getByText(/OrcaSlicer lays all models down itself/)).toBeTruthy();
+  });
+
+  it.each([
+    ['the bridge takes one', { max_models: undefined }, ['foot.stl'], 'pad.stl'],
+    ['the request has no other STL', {}, ['box.3mf'], 'pad.stl'],
+  ])('are not offered when %s', async (_name, change, more, filename) => {
+    Object.assign(state, { filename, more });
+    state.profiles = { ...state.profiles, ...change };
+    state.catalog = { ...state.catalog, ...change };
+    await openStl();
+    expect(button('Slice')).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'Add more models' })).toBeNull();
+  });
+
+  it('are not offered beside a project', async () => {
+    Object.assign(state, { filename: 'cut-out.3mf', more: ['foot.stl'] });
+    await open(page, 'cut-out.3mf');
+    expect(button('Slice')).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'Add more models' })).toBeNull();
   });
 });

@@ -179,6 +179,13 @@ export const de = {
       limit === 1
         ? 'Der Rechner am Drucker kann noch nicht mehrere Stück auf einmal drucken.'
         : `Höchstens ${limit} Stück lassen sich auf einmal slicen.`,
+    slicingTooManyModels: (limit: number) =>
+      limit === 1
+        ? 'Der Rechner am Drucker kann noch nicht mehrere Modelle auf eine Platte legen.'
+        : `Höchstens ${limit} verschiedene Modelle lassen sich auf einmal slicen.`,
+    slicingOthersNotStl: 'Nur STL-Dateien dieser Anfrage können sich eine Platte teilen.',
+    slicingModelsTooLarge:
+      'Diese Modelle sind zusammen zu groß, um hier gesliced zu werden. Slice sie einzeln.',
     slicingProfileUnknown: 'Dieses Profil kann nicht gewählt werden. Wähl das Profil noch einmal.',
     slicingSpoolUnknown: 'Diese Spule ist nicht im Inventar, oder auf ihr ist kein Filament mehr.',
     slicingBusy: 'Du slicest gerade schon etwas. Warte, bis es fertig ist.',

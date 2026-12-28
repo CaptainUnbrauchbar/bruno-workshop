@@ -57,12 +57,32 @@ export type BlpFeature = (typeof BLP_FEATURES)[number];
 // --- What can be sliced --------------------------------------------------------------------------------------------
 
 /** What a bridge slices when it does not say so: one from before the 3MF projects (docs/SLICING_3MF.md, umbrella). */
-export const SLICING_OLD_BRIDGE = { model_formats: ['stl'], max_filaments: 1, max_copies: 1 } as const;
+export const SLICING_OLD_BRIDGE = {
+  model_formats: ['stl'],
+  max_filaments: 1,
+  max_copies: 1,
+  max_models: 1,
+} as const;
 /** The highest number of a colour (a project's filament) and of a plate a start can name. */
 export const SLICING_MAX_COLOUR = 64;
 export const SLICING_MAX_PLATE = 1000;
 /** How many copies of a model a start can ask for; what the bridge takes is its `max_copies`. */
 export const SLICING_MAX_COPIES = 100;
+/** How many different STLs of a request a start can put on one plate; what the bridge takes is its `max_models`. */
+export const SLICING_MAX_MODELS = 16;
+
+/** Another STL of the same request on the same plate, and how often. */
+export type SlicingOther = { file_id: number; copies: number };
+/** Everything on the plate: the model and the others. */
+export const piecesOf = (copies: number, others: readonly SlicingOther[]): number =>
+  others.reduce((all, other) => all + other.copies, copies);
+/** Whether every model is named once, the start's own included. */
+export const othersOnce = (start: {
+  file_id: number;
+  others?: readonly SlicingOther[] | undefined;
+}): boolean =>
+  new Set([start.file_id, ...(start.others ?? []).map((other) => other.file_id)]).size ===
+  (start.others ?? []).length + 1;
 
 /** A file that is sliced already: made for one printer, it belongs in the queue's upload. */
 export const isSlicedFile = (filename: string): boolean => /\.gcode(\.3mf)?$/i.test(filename);

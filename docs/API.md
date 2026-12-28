@@ -348,7 +348,7 @@ curl -b cookies.txt $BASE/api/slicing/catalog
 #  "plate_type":"textured_pei","max_model_bytes":104857600,"mock":false,
 #  "profiles":[{"id":"server:0.20mm Standard @BBL P2S","name":"0.20mm Standard @BBL P2S","layer_height_mm":0.2,
 #               "variant":"standard","tree_supports":null,"supports":false}],
-#  "model_formats":["stl","3mf"],"max_filaments":4,"max_copies":100,"left_today":20}   – an older bridge: ["stl"], 1 and 1
+#  "model_formats":["stl","3mf"],"max_filaments":4,"max_copies":100,"max_models":16,"left_today":20}   – an older bridge: ["stl"], 1, 1 and 1
 # reason: offline | nozzle_unknown | no_machine_preset | plate_unknown
 
 # Slice an STL of the request: a spool of the inventory with filament left, or a material
@@ -356,6 +356,8 @@ curl -b cookies.txt -H "$J" -d '{"file_id":11,"profile_id":"server:0.20mm Standa
   "filament":{"kind":"spool","spool_id":7},"orient":true}' $BASE/api/slicing/requests/17      # 202
 # {"id":"…","status":"requested",…}   – 409 one is under way, 429 the day's 20 are used up, 503 no bridge
 # "copies":4 prints the model (or the whole plate of a project) four times, arranged by OrcaSlicer; 400 above `max_copies`
+# "others":[{"file_id":13,"copies":2}] puts further STLs of the request on the same plate, each with its own number; 400 for
+#   another file, more than `max_models` models, or more than `max_copies` pieces or `max_model_bytes` in all
 
 # A plate of an unsliced 3MF project: everything in one `filament`, or `filaments` with one per colour of the project
 curl -b cookies.txt -H "$J" -d '{"file_id":12,"plate":2,"profile_id":"server:0.20mm Standard @BBL P2S",
@@ -387,6 +389,11 @@ plate) has not ended, theirs ends `failed` with `error.code` `sliced_by_admin`. 
 **Copies:** `copies` of a start (default 1) and of a slicing; the figures are those of all copies, and the job is one print.
 When not all of them fit on the plate, the slicing ends `failed` with `error.code` `copies_do_not_fit`, and `error.detail`
 says how many do (`16 of 40`) where it is known.
+
+**Several models:** `others` of a start, and of a slicing with each `filename` (`[]` without any). They share the filament
+and the profile; `rotate` turns the model of `file_id` alone, `orient` lays all of them down. It is one slicing and one job
+of `file_id`. `error.detail` of `copies_do_not_fit` then counts all pieces (`16 of 50 pieces`). Deleting any of the files
+discards the result.
 
 **3MF projects:** `plate` is the plate's number in the project (`null` for an STL; without it a project with one plate is
 sliced, one with several ends `failed` with `plate_missing`). The bridge reads the project and decides: `failed` with

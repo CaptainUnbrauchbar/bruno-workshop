@@ -65,9 +65,14 @@ export function isSlicingProfileList(value: unknown): value is SlicingProfileLis
       (Array.isArray(value.model_formats) && value.model_formats.every(isString))) &&
     (value.max_filaments === undefined || isId(value.max_filaments)) &&
     (value.max_copies === undefined || isId(value.max_copies)) &&
+    (value.max_models === undefined || isId(value.max_models)) &&
     typeof value.mock === 'boolean' &&
     (value.nozzle === undefined || (isNozzle(value.nozzle) && typeof value.nozzle.known === 'boolean'))
   );
+}
+
+function isOther(value: unknown): boolean {
+  return isRecord(value) && isId(value.file_id) && isStringOrNull(value.filename) && isId(value.copies);
 }
 
 function isNozzle(value: unknown): value is Record<string, unknown> {
@@ -157,6 +162,7 @@ export function isSlicing(value: unknown): value is Slicing {
     isRotation(v.rotate) &&
     typeof v.orient === 'boolean' &&
     (v.copies === undefined || isId(v.copies)) &&
+    (v.others === undefined || (Array.isArray(v.others) && v.others.every(isOther))) &&
     (v.nozzle === undefined || isNozzle(v.nozzle)) &&
     (v.replaces_job_id === undefined || v.replaces_job_id === null || isId(v.replaces_job_id)) &&
     isStringOrNull(v.plate_type) &&

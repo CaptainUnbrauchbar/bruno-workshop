@@ -582,14 +582,31 @@ describe('the guards of a bridge that slices 3MF projects', () => {
     }
   });
 
+  it('take the further models on the plate, also before the bridge knows their names', () => {
+    const other = { file_id: 12, filename: 'foot.stl', copies: 2 };
+    for (const others of [undefined, [], [other], [{ ...other, filename: null }]]) {
+      expect(SlicingSchema.safeParse({ ...PLATE, others }).success).toBe(true);
+      expect(isSlicing({ ...PLATE, others })).toBe(true);
+    }
+    for (const others of [null, [{ ...other, copies: 0 }], [{ file_id: 12, copies: 1 }], [7]]) {
+      expect(SlicingSchema.safeParse({ ...PLATE, others }).success, JSON.stringify(others)).toBe(false);
+      expect(isSlicing({ ...PLATE, others }), JSON.stringify(others)).toBe(false);
+    }
+  });
+
   it('take what it slices, and an older bridge without a word of it', () => {
     const old = { profiles: [], machine: 'P2S', max_model_bytes: 1, formats: ['stl'], mock: false };
-    const list = { ...old, model_formats: ['stl', '3mf'], max_filaments: 4, max_copies: 100 };
+    const list = { ...old, model_formats: ['stl', '3mf'], max_filaments: 4, max_copies: 100, max_models: 16 };
     for (const good of [old, list]) {
       expect(SlicingProfileListSchema.safeParse(good).success).toBe(true);
       expect(isSlicingProfileList(good)).toBe(true);
     }
-    for (const change of [{ model_formats: [3] }, { max_filaments: 0 }, { max_copies: 0 }]) {
+    for (const change of [
+      { model_formats: [3] },
+      { max_filaments: 0 },
+      { max_copies: 0 },
+      { max_models: 0 },
+    ]) {
       expect(SlicingProfileListSchema.safeParse({ ...list, ...change }).success).toBe(false);
       expect(isSlicingProfileList({ ...list, ...change })).toBe(false);
     }

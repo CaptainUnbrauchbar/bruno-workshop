@@ -71,6 +71,7 @@ import {
 } from '../components/slicing/ProjectSetup';
 import { profileTexts, profileTextsOfName, ProfilePicker } from '../components/slicing/ProfilePicker';
 import { NozzleInfo } from '../components/slicing/NozzleInfo';
+import { OtherModels, OtherModelsRow, useOtherModels } from '../components/slicing/OtherModels';
 import { PlatePicker } from '../components/slicing/PlatePicker';
 import { SlicingHeader } from '../components/slicing/SlicingHeader';
 import { SlicingCheck, SlicingFailed, SlicingProgress } from '../components/slicing/SlicingSheets';
@@ -220,7 +221,9 @@ export function SlicingPage() {
   const [selectedFace, setSelectedFace] = useState<number | null>(null);
   const [profileId, setProfileId] = useState<string | null>(null);
   const [spoolKey, setSpoolKey] = useState<string | null>(null);
-  const [sheet, setSheet] = useState<'plates' | 'colours' | 'spool' | 'profile' | 'reslice' | null>(null);
+  const [sheet, setSheet] = useState<
+    'plates' | 'colours' | 'spool' | 'profile' | 'others' | 'reslice' | null
+  >(null);
   /** The colour a filament is being chosen for. */
   const [pickFor, setPickFor] = useState<number | null>(null);
   const [profileDraft, setProfileDraft] = useState<string | null>(null);
@@ -273,7 +276,17 @@ export function SlicingPage() {
   /** A plate with several objects is copied as a whole: how often is not what the request counts. */
   const wholePlate = plate !== null && plate.objects > 1;
   const wished = job?.quantity ?? 1;
-  const copies = Math.min(maxCopies, chosenCopies ?? (wholePlate ? 1 : wished));
+  const others = useOtherModels({
+    files: job?.files,
+    fileId,
+    copies: chosenCopies ?? 1,
+    maxModels: profiles.data?.max_models ?? SLICING_OLD_BRIDGE.max_models,
+    maxCopies,
+  });
+  const { adopt: adoptOthers } = others;
+  /** What the other models on the plate leave of the pieces. */
+  const mostCopies = maxCopies - others.pieces;
+  const copies = Math.min(mostCopies, chosenCopies ?? (wholePlate ? 1 : wished));
   /** Each colour in a filament of its own; else everything in the one spool. */
   const inColours = colours.several && !colours.one;
 
@@ -310,6 +323,7 @@ export function SlicingPage() {
     setTurn(quatOfRotation(slicing.rotate));
     setOrient(slicing.orient);
     setCopies(slicing.copies ?? 1);
+    adoptOthers(slicing.others ?? []);
     setProfileId(slicing.profile.id);
     setPlateNumber(slicing.plate ?? null);
     if (slicing.target) setSpoolKey(targetKey(slicing.target));
@@ -400,6 +414,7 @@ export function SlicingPage() {
         : { target: target!.target }),
       ...turnBody,
       ...(copies > 1 && { copies }),
+      ...(others.pieces > 0 && { others: others.chosen }),
     };
     start.mutate(
       { body, replaceJob: (plate ? result : slicing)?.job_id ?? null },
@@ -626,7 +641,7 @@ export function SlicingPage() {
     maxCopies > 1 && (
       <Copies
         value={copies}
-        max={maxCopies}
+        max={mostCopies}
         wished={wished}
         wholePlate={wholePlate}
         onChange={setCopies}
@@ -679,6 +694,7 @@ export function SlicingPage() {
         <NotTakenLine entries={lost} />
       </DockRow>
       {copiesControl(true)}
+      {others.files.length > 0 && <OtherModelsRow others={others} onClick={() => setSheet('others')} />}
       {nozzle && <NozzleInfo nozzle={nozzle} row />}
       {printer.data && (
         <PlatePicker value={plateType} pending={setPlateType.isPending} onChange={changePlate} row />
@@ -728,6 +744,12 @@ export function SlicingPage() {
           )}
         </section>
         {maxCopies > 1 && <section className="border-t border-line pt-5">{copiesControl(false)}</section>}
+        {others.files.length > 0 && (
+          <section className="space-y-3 border-t border-line pt-5">
+            <h2 className="section-title">{s.others.title}</h2>
+            <OtherModels others={others} orient={orient} />
+          </section>
+        )}
         {author && (
           <section className="space-y-2 border-t border-line pt-5">
             <h2 className="section-title">{s.project.author.title}</h2>
@@ -927,6 +949,10 @@ export function SlicingPage() {
           {panelContent}
         </section>
       )}
+
+      <BottomSheet open={sheet === 'others'} onClose={() => setSheet(null)} title={s.others.title}>
+        <OtherModels others={others} orient={orient} />
+      </BottomSheet>
 
       <BottomSheet open={sheet === 'plates'} onClose={() => setSheet(null)} title={s.project.plates.title}>
         {project && (

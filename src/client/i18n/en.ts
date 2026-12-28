@@ -2624,6 +2624,20 @@ const slicing = {
     wholePlate: 'the whole plate each time',
     arranged: 'OrcaSlicer arranges them',
   },
+  /** Further STLs of the request on the same plate. */
+  others: {
+    title: 'Add more models',
+    none: 'None',
+    chosen: (models: number, pieces: number) =>
+      `${plural('en', models, 'model', 'models')} · ${plural('en', pieces, 'copy', 'copies')}`,
+    less: (name: string) => `One copy less of ${name}`,
+    more: (name: string) => `One copy more of ${name}`,
+    count: (name: string) => `Copies of ${name}`,
+    together: 'All of it is one print, in the same filament and profile.',
+    asInFile: 'The other models lie as in their files.',
+    oriented: 'OrcaSlicer lays all models down itself.',
+    with: (list: string) => `with ${list}`,
+  },
   /** An unsliced 3MF project: its plates, colours and the settings of its author. */
   project: {
     reading: (percent: string) => `Reading project · ${percent} %`,
