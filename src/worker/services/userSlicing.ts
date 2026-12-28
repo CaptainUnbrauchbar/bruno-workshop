@@ -43,6 +43,8 @@ export interface SlicingParams {
   filaments?: (SlicingColours[number] & { material: string | null; color_hex: string | null })[];
   rotate: SlicingRotation | null;
   orient: boolean;
+  /** Not there in rows from before several could be asked for: 1. */
+  copies?: number;
   replaces_job_id: number | null;
   /** An admin asked for it; not there in rows from before it was kept. */
   by_admin?: boolean;
@@ -126,6 +128,7 @@ export function startMessage(row: Row): SlicingAppMessage {
       : { filament: params.filament }),
     rotate: params.rotate,
     orient: params.orient,
+    copies: params.copies ?? 1,
     replaces_job_id: params.replaces_job_id,
     user_id: row.user_id,
     by_admin: params.by_admin === true,
@@ -678,6 +681,7 @@ export function toApi(row: Row, lang: Language): UserSlicing {
     filament_changes: stored?.filament_changes ?? null,
     rotate: params.rotate,
     orient: params.orient,
+    copies: params.copies ?? 1,
     nozzle: stored?.nozzle ?? null,
     plate_type: stored?.plate_type ?? null,
     result: stored?.result ? { ...stored.result, preview: row.preview_key !== null } : null,

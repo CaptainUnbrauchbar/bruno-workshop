@@ -160,6 +160,7 @@ app.openapi(
         profiles: catalog?.profiles ?? [],
         model_formats: [...(catalog?.model_formats ?? SLICING_OLD_BRIDGE.model_formats)],
         max_filaments: catalog?.max_filaments ?? SLICING_OLD_BRIDGE.max_filaments,
+        max_copies: catalog?.max_copies ?? SLICING_OLD_BRIDGE.max_copies,
         left_today: left,
       },
       200,
@@ -237,6 +238,8 @@ app.openapi(
     // An STL has neither plates nor colours.
     if (format === 'stl' && (body.filaments || body.plate != null))
       throw validationError((m) => m.errors.slicingNotAProject);
+    const mostCopies = catalog.max_copies ?? SLICING_OLD_BRIDGE.max_copies;
+    if (body.copies > mostCopies) throw validationError((m) => m.errors.slicingTooManyCopies(mostCopies));
     const plate = body.plate ?? null;
 
     const lookOf = async (choice: SlicingFilamentChoice) => {
@@ -288,6 +291,7 @@ app.openapi(
             ...(body.filaments ? { filaments } : {}),
             rotate: body.orient ? null : (body.rotate ?? null),
             orient: body.orient,
+            copies: body.copies,
             replaces_job_id: earlier?.job_id ?? null,
             by_admin: user.role === 'admin',
           },

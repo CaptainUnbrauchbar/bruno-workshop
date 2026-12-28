@@ -1,7 +1,8 @@
-// Files of a job on the detail page: photos as a grid (tap = large), models with a 3D preview, models and
-// PDFs for download. Deleted files (retention period) stay visible, greyed out.
+// Files of a job on the detail page: photos as a grid (tap = large), models with a 3D preview (tap) and the download as
+// a button of its own; what has no preview (PDFs, other models) is downloaded with a tap. Deleted files (retention
+// period) stay visible, greyed out.
 
-import { Box, Download, FileBox, FileText, ImageOff, Trash2 } from 'lucide-react';
+import { Download, FileBox, FileText, ImageOff, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import type { JobFile } from '../../shared/schemas';
@@ -89,13 +90,12 @@ export function FileList({
       )}
       {others.length > 0 && (
         <ul className="card divide-y divide-stone-200 dark:divide-stone-800">
-          {others.map((file) => (
-            <li key={file.id} className="flex items-center">
-              <a
-                href={file.url}
-                download={file.filename}
-                className="flex min-h-14 min-w-0 flex-1 items-center gap-3 py-2 pr-2 pl-4 hover:bg-stone-50 dark:hover:bg-stone-800/40"
-              >
+          {others.map((file) => {
+            const preview = file.kind === 'model' && previewExtension(file.filename) !== null;
+            const row =
+              'flex min-h-14 min-w-0 flex-1 items-center gap-3 py-2 pr-2 pl-4 text-left hover:bg-stone-50 dark:hover:bg-stone-800/40';
+            const about = (
+              <>
                 <FileKindIcon kind={file.kind} className="size-6 shrink-0 text-accent-ink" />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-medium">{file.filename}</span>
@@ -104,27 +104,41 @@ export function FileList({
                     <span className="muted block text-xs">{slicedHint}</span>
                   )}
                 </span>
-                <Download className="muted size-5 shrink-0" aria-label={t.files.download} />
-              </a>
-              {printNow && isSliceableModel(file, formats) && (
-                <Link to={printNow(file)} className="btn btn-tonal btn-sm mr-1 shrink-0">
-                  {actionLabel ?? t.slicing.printNow}
-                  <span className="sr-only"> ({file.filename})</span>
-                </Link>
-              )}
-              {file.kind === 'model' && previewExtension(file.filename) && (
-                <button
-                  type="button"
-                  className="btn btn-ghost btn-icon mr-1 shrink-0"
-                  onClick={() => setModel(file)}
-                  aria-label={t.files.previewOf(file.filename)}
-                  title={t.files.preview}
-                >
-                  <Box className="size-5 text-accent-ink" />
-                </button>
-              )}
-            </li>
-          ))}
+              </>
+            );
+            return (
+              <li key={file.id} className="flex items-center">
+                {preview ? (
+                  <button type="button" className={row} onClick={() => setModel(file)}>
+                    <span className="sr-only">{t.files.preview}: </span>
+                    {about}
+                  </button>
+                ) : (
+                  <a href={file.url} download={file.filename} className={row}>
+                    {about}
+                    <Download className="muted mr-2 size-5 shrink-0" aria-label={t.files.download} />
+                  </a>
+                )}
+                {printNow && isSliceableModel(file, formats) && (
+                  <Link to={printNow(file)} className="btn btn-tonal btn-sm mr-1 shrink-0">
+                    {actionLabel ?? t.slicing.printNow}
+                    <span className="sr-only"> ({file.filename})</span>
+                  </Link>
+                )}
+                {preview && (
+                  <a
+                    href={file.url}
+                    download={file.filename}
+                    className="btn btn-ghost btn-icon mr-1 shrink-0"
+                    aria-label={t.files.downloadOf(file.filename)}
+                    title={t.files.download}
+                  >
+                    <Download className="muted size-5" aria-hidden />
+                  </a>
+                )}
+              </li>
+            );
+          })}
         </ul>
       )}
       {deleted.length > 0 && (

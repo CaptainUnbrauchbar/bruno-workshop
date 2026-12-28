@@ -41,6 +41,7 @@ const DONE: UserSlicing = {
   filament_changes: 0,
   rotate: { x: 0, y: 0, z: 0 },
   orient: false,
+  copies: 1,
   nozzle: { diameter_mm: 0.4, flow: 'standard' },
   plate_type: 'textured_pei',
   result: {
@@ -270,6 +271,19 @@ describe('the request’s cards', () => {
     const link = screen.getByRole('link', { name: /clip\.stl/ });
     expect(link.getAttribute('href')).toBe('/job/2/slice/11');
     expect(link.textContent).toContain('1 h 15 min · 23.4 g');
+    expect(link.textContent).not.toMatch(/cop(y|ies)/);
+  });
+
+  it('say how many copies the figures are for, to the owner and to the admin who prints them', async () => {
+    vi.spyOn(userSlicingApi, 'list').mockResolvedValue({ slicings: [{ ...DONE, copies: 4 }] });
+    renderApp(
+      <>
+        <OwnerSlicingCard requestId={2} sliceable={[]} />
+        <AdminSlicedCard requestId={2} ownerId={3} />
+      </>,
+    );
+    await settle();
+    expect(screen.getAllByText(/4 copies · 1 h 15 min · 23\.4 g/)).toHaveLength(2);
   });
 
   it('the owner sees no failure when an admin sliced the model already, and no result whose job is gone', async () => {

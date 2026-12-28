@@ -57,6 +57,7 @@ function Figures({ slicing }: { slicing: UserSlicing }) {
   if (!r || r.print_time_seconds == null || r.filament_grams == null) return null;
   return (
     <span className="figure muted block text-xs">
+      {slicing.copies > 1 && `${t.slicing.check.copies(slicing.copies)} · `}
       {t.userSlicing.card.stats(
         formatMinutes(r.print_time_seconds / 60),
         formatNumber(Math.round(r.filament_grams * 10) / 10),

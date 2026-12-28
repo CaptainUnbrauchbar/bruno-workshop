@@ -1321,6 +1321,7 @@ const files = {
   showPhoto: (name: string) => `Foto ${name} groß anzeigen`,
   preview: '3D-Vorschau',
   previewOf: (name: string) => `3D-Vorschau von ${name}`,
+  downloadOf: (name: string) => `${name} herunterladen`,
   deletedOn: (date: string) => `gelöscht am ${date}`,
   solid: 'massiv',
   atMost: (volume: string) => `höchstens ${volume}`,
@@ -2552,6 +2553,14 @@ const slicing = {
     needed: 'Das Modell wird für die Platte auf dem Bett gesliced: stell sie zuerst ein.',
     hint: 'Die Platte einstellen bestätigt sie nie als frei.',
   },
+  copies: {
+    title: 'Stückzahl',
+    less: 'Ein Stück weniger',
+    more: 'Ein Stück mehr',
+    wished: (count: string) => `gewünscht: ${count}`,
+    wholePlate: 'jeweils die ganze Platte',
+    arranged: 'OrcaSlicer ordnet sie an',
+  },
   project: {
     reading: (percent: string) => `Lese Projekt · ${percent} %`,
     refused: 'Dieses Projekt lässt sich hier nicht slicen',
@@ -2667,6 +2676,7 @@ const slicing = {
   },
   check: {
     layers: (count: number) => plural('de', count, 'Schicht', 'Schichten'),
+    copies: (count: number) => plural('de', count, 'Stück', 'Stück'),
     short: 'Spule reicht nicht',
     shortText: (slot: string, left: string, needed: string) =>
       `${slot} hat noch ${left} g · nötig ${needed} g`,

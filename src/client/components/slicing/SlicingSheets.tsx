@@ -6,6 +6,7 @@
 import { TriangleAlert } from 'lucide-react';
 import { Link } from 'react-router';
 import type { Slicing } from '../../../shared/bridgeSlicing';
+import { copiesThatFit } from '../../../shared/slicing';
 import type { SlicingJobState } from '../../api/slicingQueries';
 import { useT } from '../../i18n';
 import { cn } from '../../lib/cn';
@@ -119,6 +120,9 @@ export function SlicingFailed({
   const t = useT();
   const f = t.slicing.failed;
   const own = slicingFailure(slicing.error?.code, t, slicing.error?.detail);
+  // Words of its own only for what the text does not say: it names those colours and that number itself.
+  const said =
+    lostColours(slicing.error?.code, slicing.error?.detail) !== null || copiesThatFit(slicing.error) !== null;
   return (
     <div className="space-y-3" role={calm ? 'status' : 'alert'}>
       <div className="flex items-center gap-3">
@@ -126,7 +130,7 @@ export function SlicingFailed({
         <h2 className="text-[15px] font-semibold">{(calm ?? f).title}</h2>
       </div>
       {slicing.error && <p className="text-[15px]">{own ?? slicing.error.message}</p>}
-      {slicing.error?.detail && !lostColours(slicing.error.code, slicing.error.detail) && (
+      {slicing.error?.detail && !said && (
         <p className="figure muted rounded-field border border-line bg-sunk px-3 py-2 text-xs break-words">
           {/* A project's refusal is the server's, not OrcaSlicer's. */}
           {!own && f.slicerSays} {slicing.error.detail}
@@ -187,7 +191,12 @@ export function SlicingCheck({
   const result = slicing.result;
   const minutes = result?.print_time_seconds != null ? result.print_time_seconds / 60 : null;
   const grams = result?.filament_grams ?? null;
-  const facts = [profileSupports, result?.layer_count != null ? c.layers(result.layer_count) : null]
+  const copies = slicing.copies ?? 1;
+  const facts = [
+    copies > 1 ? c.copies(copies) : null,
+    profileSupports,
+    result?.layer_count != null ? c.layers(result.layer_count) : null,
+  ]
     .filter(Boolean)
     .join(' · ');
   const warnings = slicing.warnings.filter((w) => w.code !== 'no_preview');

@@ -1360,6 +1360,7 @@ const files = {
   showPhoto: (name: string) => `Show photo ${name} large`,
   preview: '3D preview',
   previewOf: (name: string) => `3D preview of ${name}`,
+  downloadOf: (name: string) => `Download ${name}`,
   deletedOn: (date: string) => `deleted on ${date}`,
   solid: 'solid',
   atMost: (volume: string) => `at most ${volume}`,
@@ -2615,6 +2616,14 @@ const slicing = {
     needed: 'The model is sliced for the plate on the bed: set it first.',
     hint: 'Setting the plate never confirms it as clear.',
   },
+  copies: {
+    title: 'Copies',
+    less: 'One copy less',
+    more: 'One copy more',
+    wished: (count: string) => `requested: ${count}`,
+    wholePlate: 'the whole plate each time',
+    arranged: 'OrcaSlicer arranges them',
+  },
   /** An unsliced 3MF project: its plates, colours and the settings of its author. */
   project: {
     reading: (percent: string) => `Reading project · ${percent} %`,
@@ -2733,6 +2742,7 @@ const slicing = {
   },
   check: {
     layers: (count: number) => plural('en', count, 'layer', 'layers'),
+    copies: (count: number) => plural('en', count, 'copy', 'copies'),
     short: 'Spool runs short',
     shortText: (slot: string, left: string, needed: string) =>
       `${slot} has ${left} g left · needs ${needed} g`,

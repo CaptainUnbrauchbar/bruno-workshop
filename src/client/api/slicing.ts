@@ -64,6 +64,7 @@ export function isSlicingProfileList(value: unknown): value is SlicingProfileLis
     (value.model_formats === undefined ||
       (Array.isArray(value.model_formats) && value.model_formats.every(isString))) &&
     (value.max_filaments === undefined || isId(value.max_filaments)) &&
+    (value.max_copies === undefined || isId(value.max_copies)) &&
     typeof value.mock === 'boolean' &&
     (value.nozzle === undefined || (isNozzle(value.nozzle) && typeof value.nozzle.known === 'boolean'))
   );
@@ -155,6 +156,7 @@ export function isSlicing(value: unknown): value is Slicing {
     (v.filament_changes === undefined || isCountOrNull(v.filament_changes)) &&
     isRotation(v.rotate) &&
     typeof v.orient === 'boolean' &&
+    (v.copies === undefined || isId(v.copies)) &&
     (v.nozzle === undefined || isNozzle(v.nozzle)) &&
     (v.replaces_job_id === undefined || v.replaces_job_id === null || isId(v.replaces_job_id)) &&
     isStringOrNull(v.plate_type) &&

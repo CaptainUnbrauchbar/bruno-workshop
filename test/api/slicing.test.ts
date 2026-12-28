@@ -1007,6 +1007,47 @@ describe('an admin’s slicing of somebody’s request', () => {
   });
 });
 
+describe('several copies', () => {
+  const startOf = (cookie: string, file: number, body: Record<string, unknown> = {}) =>
+    call(`/api/slicing/requests/${REQUEST}`, {
+      method: 'POST',
+      cookie,
+      body: { file_id: file, profile_id: PROFILE.id, filament: { kind: 'spool', spool_id: 7 }, ...body },
+    });
+
+  it('go to the bridge as asked for, and the slicing says so; without a word it is one', async () => {
+    const { lea, file, bridge, token } = await ready();
+    bridge.send(catalogMessage({ max_copies: 100 }));
+    await settle();
+    const catalog = await json<SlicingCatalog>(await call('/api/slicing/catalog', { cookie: lea }));
+    expect(catalog.max_copies).toBe(100);
+
+    const four = await json<UserSlicing>(await startOf(lea, file.id, { copies: 4 }));
+    expect(four.copies).toBe(4);
+    await settle();
+    expect(bridge.received.filter((m) => m.type === 'slicing.start').at(-1)).toMatchObject({ copies: 4 });
+    await sendEvents(token, [ended(four)]);
+    expect(await get(lea, four.id)).toMatchObject({ status: 'done', copies: 4 });
+
+    const one = await json<UserSlicing>(await startOf(lea, file.id));
+    expect(one.copies).toBe(1);
+    await settle();
+    expect(bridge.received.filter((m) => m.type === 'slicing.start').at(-1)).toMatchObject({ copies: 1 });
+  });
+
+  it('are refused where a bridge would print one only, and beyond the limit', async () => {
+    const { lea, file, bridge } = await ready();
+    const catalog = await json<SlicingCatalog>(await call('/api/slicing/catalog', { cookie: lea }));
+    expect(catalog.max_copies).toBe(1);
+    expect((await startOf(lea, file.id, { copies: 2 })).status).toBe(400);
+    bridge.send(catalogMessage({ max_copies: 10 }));
+    await settle();
+    for (const copies of [0, 1.5, 11, 101])
+      expect((await startOf(lea, file.id, { copies })).status).toBe(400);
+    expect((await startOf(lea, file.id, { copies: 10 })).status).toBe(202);
+  });
+});
+
 describe('3MF projects', () => {
   const RED = { kind: 'material', material: 'PETG', color_hex: '#ff0000' } as const;
   const BLACK = { kind: 'spool', spool_id: 7 } as const;
